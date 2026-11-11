@@ -120,6 +120,7 @@ const ambient = {
     }),
   getMyResult: () => Effect.succeed({ mode: 'provisional', total: '0.00', groups: [], lines: [] }),
   getEntryHistory: () => Effect.succeed({ revisions: [], events: [], rounds: [] }),
+  getReviewTracking: () => Effect.succeed({ available: false }),
 }
 
 const screen = (
