@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useApi, useRunApi, useLoadFailure } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
@@ -9,6 +11,16 @@ import { assessmentApi } from '../../api.ts'
 import { reviewPolicyOf, type Draft } from './model.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
+
+const styles = stylex.create({
+  // told apart from the list it was chosen from, which ends just above it
+  result: {
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: tokens.border,
+    paddingTop: 16,
+  },
+})
 
 export function ReviewRouteTest({ batchId, draft }: { batchId: string; draft: Draft }) {
   const [open, setOpen] = useState(false)
@@ -82,7 +94,11 @@ function RouteTest({
           retryLabel={commonMessages.action_retry()}
           loadingLabel={commonMessages.state_loading()}
         >
-          {result.data !== undefined && <ReviewRoutes stages={result.data.stages} />}
+          {result.data !== undefined && (
+            <div {...stylex.props(styles.result)}>
+              <ReviewRoutes stages={result.data.stages} />
+            </div>
+          )}
         </AsyncSection>
       )}
     </FormDialog>

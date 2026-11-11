@@ -1,38 +1,69 @@
-import { useState } from 'react'
-import { useQuery } from '@qualy/web-runtime/query'
-import { useApiQuery } from '@qualy/web-runtime'
-import { Button } from '@qualy/ui/button'
-import { SidePanel } from '@qualy/ui/admin'
-import { ReviewRoutes } from './ReviewRoutes.tsx'
-import { assessmentApi } from '../api.ts'
+import * as stylex from '@stylexjs/stylex'
+import { useList } from '@qualy/web-i18n'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { ReviewerList } from './ReviewRoutes.tsx'
+import { stagePlace, stageStaffingNote } from './stage-words.ts'
+import { useReviewTracking } from './use-review-tracking.ts'
 import * as m from '#messages'
 
+// Where an open round stands and whose hands it is in, said in place.
+//
+// Rows of the claim's own status rather than a door to somewhere else: the
+// answer is two lines, and a reader asking "who has this" should not have to
+// open anything to be told. It draws nothing when the reader may not ask or
+// when no round is open, so a settled claim carries no empty heading.
+
+const styles = stylex.create({
+  rows: {
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    columnGap: 16,
+    rowGap: 6,
+    margin: 0,
+    fontSize: 13.5,
+    lineHeight: 1.625,
+  },
+  row: { display: 'contents' },
+  label: { color: tokens.mutedForeground, whiteSpace: 'nowrap' },
+  value: { margin: 0, minWidth: 0, overflowWrap: 'anywhere' },
+  name: { fontWeight: 500 },
+  place: { display: 'block', fontSize: 12, color: tokens.mutedForeground },
+  missing: { color: tokens.warningForeground },
+})
+
 export function ReviewTracking({ entryId }: { entryId: string }) {
-  const query = useApiQuery(assessmentApi)
-  const [open, setOpen] = useState(false)
-  const result = useQuery({
-    ...query.assessment.getReviewTracking.queryOptions({ params: { entryId } }),
-    staleTime: 15_000,
-    refetchInterval: open ? 30_000 : false,
-    retry: false,
-  })
-  if (result.data?.available !== true) return null
-  const tracking = result.data
+  const listed = useList()
+  const tracking = useReviewTracking(entryId)
+  if (tracking === null) return null
   return (
-    <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-        {m.review_trackingTitle()}
-      </Button>
-      <SidePanel open={open} title={m.review_trackingTitle()} onClose={() => setOpen(false)}>
-        {tracking.state === 'awaiting_supplement' && (
-          <p role="status">{m.review_trackingWaitingSupplement()}</p>
-        )}
-        {tracking.stages.length === 0 ? (
-          <p>{m.review_trackingConcluded()}</p>
-        ) : (
-          <ReviewRoutes stages={tracking.stages} currentOnly />
-        )}
-      </SidePanel>
-    </>
+    <dl {...stylex.props(styles.rows)} data-testid="review-tracking" data-state={tracking.state}>
+      {tracking.stages.map((stage) => {
+        const place = stagePlace(stage, listed)
+        const unstaffed = stageStaffingNote(stage)
+        return (
+          <div key={`${stage.route}:${stage.id}`} {...stylex.props(styles.row)}>
+            <div {...stylex.props(styles.row)}>
+              <dt {...stylex.props(styles.label)}>{m.review_trackingStage()}</dt>
+              <dd {...stylex.props(styles.value)} data-testid="review-tracking-stage">
+                <span {...stylex.props(styles.name)}>{stage.label ?? place}</span>
+                {stage.label !== null && place !== '' && (
+                  <span {...stylex.props(styles.place)}>{place}</span>
+                )}
+              </dd>
+            </div>
+            <div {...stylex.props(styles.row)}>
+              <dt {...stylex.props(styles.label)}>{m.review_trackingWho()}</dt>
+              <dd {...stylex.props(styles.value)} data-testid="review-tracking-who">
+                {unstaffed !== null ? (
+                  <span {...stylex.props(styles.missing)}>{unstaffed}</span>
+                ) : (
+                  <ReviewerList people={stage.reviewers} />
+                )}
+              </dd>
+            </div>
+          </div>
+        )
+      })}
+    </dl>
   )
 }

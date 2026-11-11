@@ -9,6 +9,7 @@ import { entryStatusMessage, trimAmount, type EntryDto } from '../entry/model.ts
 import { summaryOf, type ReviewDto } from './model.ts'
 import { useFinePointer } from './pointer.ts'
 import { Pane } from './Pane.tsx'
+import { stagePlace } from './stage-words.ts'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 
@@ -528,7 +529,11 @@ function Route({
                         ? (stage.skipped === 'no-holder'
                             ? m.review_stageNoHolder
                             : m.review_stageSkipped)()
-                        : (stage.label ?? `${stage.nodeName}／${listed(stage.roleNames)}`)}
+                        : (stage.label ??
+                          stagePlace(
+                            { nodeName: stage.nodeName, roleNames: stage.roleNames },
+                            listed,
+                          ))}
                   </span>
                   <span {...stylex.props(styles.spacer)} />
                   {/* what happened at this step, where the eye already is:

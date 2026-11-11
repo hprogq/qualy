@@ -49,6 +49,7 @@ const MONO = "'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace"
 
 const styles = stylex.create({
   stack: { display: 'flex', flexDirection: 'column', gap: 32 },
+  headEnd: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 12 },
   rules: {
     display: 'flex',
     flexDirection: 'column',
@@ -407,12 +408,14 @@ export function RulesTab({
         />
       </EditorSection>
 
-      <ReviewRouteTest batchId={batchId} draft={draft} />
       {draft.mode === 'review' ? (
         <>
           <StepChain
             batchId={batchId}
             chain="normal"
+            // beside the heading of the route it walks: it tries both routes,
+            // and the ordinary one is where a reader starts
+            action={<ReviewRouteTest batchId={batchId} draft={draft} />}
             steps={normal}
             options={options}
             problems={problems}
@@ -665,6 +668,7 @@ function StepChain({
   onOpen,
   onAdd,
   note,
+  action,
 }: {
   batchId: string
   chain: 'normal' | 'escalation'
@@ -678,6 +682,8 @@ function StepChain({
   onAdd: (at?: number) => void
   /** a line said under the chain, when there is something to say about it */
   note?: ReactNode
+  /** something to do about the route, at the far end of its heading */
+  action?: ReactNode
 }) {
   const query = useApiQuery(assessmentApi)
   // who covers each level, asked for the whole chain at once so that the
@@ -734,15 +740,18 @@ function StepChain({
       title={title}
       hint={(chain === 'normal' ? m.items_reviewChainLong : m.items_escalationLong)()}
       aside={
-        wrong > 0 ? (
-          <SectionCount tone="error">{m.items_stagesWrong({ count: wrong })}</SectionCount>
-        ) : chainProblem !== undefined ? (
-          <SectionCount tone={chainProblem.tone}>{problemWords(chainProblem)}</SectionCount>
-        ) : waiting > 0 ? (
-          <SectionCount tone="pending">{m.items_pendingCount({ count: waiting })}</SectionCount>
-        ) : short > 0 ? (
-          <SectionCount tone="pending">{m.items_stagesShort({ count: short })}</SectionCount>
-        ) : undefined
+        <span {...stylex.props(styles.headEnd)}>
+          {wrong > 0 ? (
+            <SectionCount tone="error">{m.items_stagesWrong({ count: wrong })}</SectionCount>
+          ) : chainProblem !== undefined ? (
+            <SectionCount tone={chainProblem.tone}>{problemWords(chainProblem)}</SectionCount>
+          ) : waiting > 0 ? (
+            <SectionCount tone="pending">{m.items_pendingCount({ count: waiting })}</SectionCount>
+          ) : short > 0 ? (
+            <SectionCount tone="pending">{m.items_stagesShort({ count: short })}</SectionCount>
+          ) : null}
+          {action}
+        </span>
       }
       testId={chain === 'normal' ? 'review-chain' : 'escalation-chain'}
       block={block}

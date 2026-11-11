@@ -4,7 +4,6 @@ import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { choiceLabel, displayTitle, kindOf, type AtomicSchema } from '@qualy/value-schema'
 import { useApiQuery } from '@qualy/web-runtime'
-import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -12,8 +11,8 @@ import { assessmentApi } from '../api.ts'
 
 import { useBatchZone } from '../batch/zone.ts'
 import { EntryDetail } from './EntryDetail.tsx'
+import type { DeterminationView } from './EntryStatusCard.tsx'
 import { ReasonDialog } from '../items/ReasonDialog.tsx'
-import { sourceLabelOf } from './source.ts'
 import { entryRefusalReason } from './refusals.ts'
 import { RedetermineDialog, type RedetermineInput } from './RedetermineDialog.tsx'
 import { type EntryDto, type ItemDto } from './model.ts'
@@ -42,27 +41,6 @@ import * as m from '#messages'
 const styles = stylex.create({
   spacer: { flexGrow: 1 },
   ghostInk: { color: tokens.mutedForeground },
-  card: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10,
-    borderRadius: tokens.radiusLg,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    backgroundColor: tokens.surfaceMuted,
-    paddingInline: 16,
-    paddingBlock: 14,
-  },
-  cardHead: { display: 'flex', alignItems: 'center', gap: 8 },
-  cardTitle: { fontSize: 13, fontWeight: 600 },
-  cardWhen: { fontSize: 12, color: tokens.mutedForeground },
-  values: { display: 'flex', flexDirection: 'column', gap: 6, margin: 0 },
-  valueRow: { display: 'flex', alignItems: 'baseline', gap: 10, fontSize: 13 },
-  valueKey: { flexShrink: 0, minWidth: '5rem', color: tokens.mutedForeground },
-  valueOne: { minWidth: 0, margin: 0, overflowWrap: 'anywhere', fontWeight: 500 },
-  quiet: { fontSize: 13, color: tokens.mutedForeground },
-  stale: { fontSize: 12, color: tokens.warning },
 })
 
 /** what a determination carries, as the staff read model answers it */
@@ -139,6 +117,7 @@ export function ManagedEntrySheet({
     setIntervention((current) => ({ kind, open: true, session: current.session + 1 }))
   // Close the panel without changing its copy or clearing the reason during its exit.
   const closeIntervention = () => setIntervention((current) => ({ ...current, open: false }))
+  const determination = useDetermination(recognition, entry, item.id)
   const withdrawing = intervention.kind === 'void'
   const [correcting, setCorrecting] = useState<'reopen' | 'redetermine' | null>(null)
   // a correction offered but not open now carries the server's reason; the
@@ -190,7 +169,7 @@ export function ManagedEntrySheet({
         trail={trail}
         onClose={onClose}
         {...(summary === undefined ? {} : { summary })}
-        aside={<Determination recognition={recognition} entry={entry} itemId={item.id} />}
+        determination={determination}
         footer={
           acts ? (
             <>
@@ -344,13 +323,10 @@ function CorrectionKey({
 }
 
 /**
- * What this claim currently stands recognised as.
+ * What this claim currently stands recognised as, as the office is told it.
  *
- * First in the drawer, above the claim's own fields, because it is what the
- * reader came to check: the filing says what was claimed, and this says what
- * the round decided about it. No amount beside it - what a determination is
- * worth is the ledger's to say, and a second number here would be a second
- * answer.
+ * No amount beside it - what a determination is worth is the ledger's to
+ * say, and a second number here would be a second answer.
  *
  * The values are addressed by opaque recognition ids, which is how the
  * contract stores them and exactly what a reader must never be shown: a
@@ -360,15 +336,11 @@ function CorrectionKey({
  * fields are drawn in its order. An id the contract does not know is not
  * printed at all: a value whose meaning is gone says less than nothing.
  */
-function Determination({
-  recognition,
-  entry,
-  itemId,
-}: {
-  recognition: RecognitionDto | null
-  entry: EntryDto
-  itemId: string
-}) {
+function useDetermination(
+  recognition: RecognitionDto | null,
+  entry: EntryDto,
+  itemId: string,
+): DeterminationView | null {
   const query = useApiQuery(assessmentApi)
   const locale = useLocale()
   const zone = useBatchZone()
@@ -377,21 +349,13 @@ function Determination({
     enabled: recognition !== null,
     staleTime: 60_000,
   })
-
-  if (recognition === null) {
-    return (
-      <div {...stylex.props(styles.card)} data-testid="entry-recognition" data-state="none">
-        <p {...stylex.props(styles.cardTitle)}>{m.recognition_title()}</p>
-        <p {...stylex.props(styles.quiet)}>{m.recognition_none()}</p>
-      </div>
-    )
-  }
+  if (recognition === null) return null
 
   const values = (recognition.values ?? {}) as Record<string, unknown>
   const fields = contract.data?.contract?.fields ?? []
   // in the contract's own order, which is the order the determination was
   // made in; anything the contract does not name is left out
-  const shown = fields.flatMap((field) => {
+  const rows = fields.flatMap((field) => {
     if (!Object.hasOwn(values, field.id)) return []
     const value = values[field.id]
     if (value === null || value === undefined || value === '') return []
@@ -402,63 +366,35 @@ function Determination({
         label: displayTitle(schema, field.id, locale),
         text:
           kindOf(schema) === 'choice'
-            ? choiceLabel(schema as never, String(value), locale)
+            ? (choiceLabel(schema as never, String(value), locale) ?? String(value))
             : typeof value === 'boolean'
               ? (value ? m.recognition_yes : m.recognition_no)()
               : String(value),
       },
     ]
   })
-  // a determination judges one version of a filing; if the participant has
-  // revised since, the reader is looking at a decision about older material
-  const stale =
-    entry.currentRevision !== null && entry.currentRevision.id !== recognition.entryRevisionId
   // the batch's calendar and clock, to the minute: seconds and a
   // machine's default ordering were never read here
   const when = formatDateTime(new Date(recognition.createdAt), locale, 'month-day-long-clock', zone)
-
-  return (
-    <div
-      {...stylex.props(styles.card)}
-      data-testid="entry-recognition"
-      data-source={recognition.source}
-      data-by-panel={recognition.byPanel}
-    >
-      <div {...stylex.props(styles.cardHead)}>
-        <p {...stylex.props(styles.cardTitle)}>{m.recognition_title()}</p>
-        <Badge variant="outline">{sourceLabelOf(recognition.source)()}</Badge>
-        <span {...stylex.props(styles.spacer)} />
-        <span {...stylex.props(styles.cardWhen)}>
-          {recognition.byPanel
-            ? m.recognition_byPanel({ when })
-            : m.recognition_by({
-                who: recognition.createdByName ?? m.event_somebody(),
-                when,
-              })}
-        </span>
-      </div>
-      {shown.length > 0 ? (
-        <dl {...stylex.props(styles.values)}>
-          {shown.map((field) => (
-            <div key={field.id} {...stylex.props(styles.valueRow)}>
-              <dt {...stylex.props(styles.valueKey)}>{field.label}</dt>
-              <dd {...stylex.props(styles.valueOne)}>{field.text}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        // Two different silences. A determination that carried values which
-        // the contract can no longer name is a lost version, and worth
-        // saying. A question that never had values to determine is not -
-        // it is simply that kind of question, and calling that a lost
-        // version accuses the round of something that never happened.
-        !contract.isPending && (
-          <p {...stylex.props(styles.quiet)}>
-            {(Object.keys(values).length > 0 ? m.recognition_opaque : m.recognition_noValues)()}
-          </p>
-        )
-      )}
-      {stale && <p {...stylex.props(styles.stale)}>{m.recognition_stale()}</p>}
-    </div>
-  )
+  return {
+    source: recognition.source,
+    byline: recognition.byPanel
+      ? m.recognition_byPanel({ when })
+      : m.recognition_by({ who: recognition.createdByName ?? m.event_somebody(), when }),
+    byPanel: recognition.byPanel,
+    rows,
+    // Two different silences. A determination that carried values which the
+    // contract can no longer name is a lost version, and worth saying. A
+    // question that never had values to determine is not - it is simply
+    // that kind of question, and calling that a lost version accuses the
+    // round of something that never happened. Neither is said while the
+    // contract is still being read.
+    emptyNote: contract.isPending
+      ? null
+      : (Object.keys(values).length > 0 ? m.recognition_opaque : m.recognition_noValues)(),
+    // a determination judges one version of a filing; if the participant has
+    // revised since, the reader is looking at a decision about older material
+    stale:
+      entry.currentRevision !== null && entry.currentRevision.id !== recognition.entryRevisionId,
+  }
 }

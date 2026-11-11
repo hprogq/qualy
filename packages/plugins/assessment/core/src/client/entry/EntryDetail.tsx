@@ -1,12 +1,13 @@
-import { ReviewTracking } from '../review/ReviewTracking.tsx'
+import { EntryStatusCard, type DeterminationView } from './EntryStatusCard.tsx'
 import { recognitionRows } from './recognition-values.ts'
 import { EntryFiles } from '../../attachment/contexts.ts'
 import { AttachmentScope } from './AttachmentScope.tsx'
+import type { SupportedLocale } from '@qualy/i18n-contract'
 import { useLocale } from '@qualy/web-i18n'
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
-import { AlertCircleIcon, XIcon } from 'lucide-react'
+import { XIcon } from 'lucide-react'
 import { useApiQuery } from '@qualy/web-runtime'
 
 import { Badge } from '@qualy/ui/badge'
@@ -51,30 +52,6 @@ import * as m from '#messages'
 const styles = stylex.create({
   // What the round decided, in the office's own card shape: the answer above
   // the filing it was asked of.
-  standing: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10,
-    borderRadius: tokens.radiusLg,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    backgroundColor: tokens.surfaceMuted,
-    paddingInline: 16,
-    paddingBlock: 14,
-  },
-  standingHead: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  standingTitle: { margin: 0, fontSize: 13, fontWeight: 600 },
-  standingWhen: { margin: 0, fontSize: 12, color: tokens.mutedForeground },
-  standingList: {
-    display: 'grid',
-    gap: 6,
-    gridTemplateColumns: 'auto minmax(0, 1fr)',
-    margin: 0,
-  },
-  standingRow: { display: 'contents' },
-  standingLabel: { fontSize: 13, color: tokens.mutedForeground, whiteSpace: 'nowrap' },
-  standingValue: { margin: 0, fontSize: 13.5, fontWeight: 500, overflowWrap: 'anywhere' },
   panel: {
     display: 'flex',
     width: '100%',
@@ -210,17 +187,20 @@ const styles = stylex.create({
   },
   // why it came back, first: it is the reason this drawer was opened at
   // all when the claim is waiting on its owner
-  notice: {
+  // why the claim is waiting, inside the card that says it is: no surface
+  // of its own, only a rule over it
+  why: {
     display: 'flex',
     flexDirection: 'column',
     gap: 6,
-    borderRadius: `calc(${tokens.radiusLg} + 4px)`,
-    backgroundColor: tokens.surfaceMuted,
-    padding: 12,
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: `color-mix(in oklab, ${tokens.foreground} 8%, transparent)`,
+    paddingTop: 12,
   },
-  noticeAsk: {
-    gap: 10,
-  },
+  whyAsk: { gap: 10 },
+  whyLabel: { flexShrink: 0, fontSize: 13, fontWeight: 600 },
+  askKey: { alignSelf: 'flex-start' },
   noticeHead: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -228,15 +208,6 @@ const styles = stylex.create({
     gap: 8,
   },
   // sent back: waiting on its owner, in the amber the workspace uses for it
-  noticeReturned: {
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 12%, ${tokens.background})`,
-  },
-  noticeTitle: {
-    flexShrink: 0,
-    fontSize: 14,
-    fontWeight: 600,
-  },
-  noticeTitleReturned: { color: tokens.warningForeground },
   reasonBadge: {
     backgroundColor: tokens.background,
     fontWeight: 400,
@@ -282,26 +253,6 @@ const styles = stylex.create({
   anywhere: {
     minWidth: 0,
     overflowWrap: 'anywhere',
-  },
-  askHead: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-  },
-  askIcon: {
-    width: 16,
-    height: 16,
-    flexShrink: 0,
-    color: tokens.warningForeground,
-  },
-  askTitle: {
-    minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    fontSize: 14,
-    fontWeight: 600,
-    color: tokens.warningForeground,
   },
   askNeeds: {
     display: 'flex',
@@ -479,7 +430,7 @@ export function EntryDetail({
   trail,
   onClose,
   onSupplement,
-  aside,
+  determination,
   footer,
   summary,
 }: {
@@ -493,8 +444,12 @@ export function EntryDetail({
   onClose: () => void
   /** answering the open ask, when the reader is the one being asked */
   onSupplement?: () => void
-  /** said before the claim's own fields: what a staff reader needs first */
-  aside?: ReactNode
+  /**
+   * What the claim stands determined as, where the host reads that from a
+   * source of its own: the office's drawer is told more than the claim's own
+   * read carries. Absent, it is the claim's own standing determination.
+   */
+  determination?: DeterminationView | null
   /** the acts, which belong to whoever opened this and not to the claim */
   footer?: ReactNode
 }) {
@@ -520,6 +475,7 @@ export function EntryDetail({
       .map((one) => ({ ...one, roundNo: round.roundNo })),
   )
   const versions = history.data?.revisions.length ?? 0
+  const standing = standingOf(entry, locale, zone)
   // Read back against the form this version was written under, not the one
   // the question carries today. An administrator editing the question after
   // somebody filed moved answers out from under the reader: a field since
@@ -663,107 +619,100 @@ export function EntryDetail({
                 <EntryTrail entryId={entry.id} />
               ) : (
                 <>
-                  {aside}
-                  {entry.refusal !== null && (
-                    <div
-                      data-testid="entry-refusal"
-                      data-kind={entry.refusal.kind}
-                      {...stylex.props(
-                        styles.notice,
-                        entry.refusal.kind !== 'rejected' && styles.noticeReturned,
-                      )}
-                    >
-                      <div {...stylex.props(styles.noticeHead)}>
-                        <p
-                          {...stylex.props(
-                            styles.noticeTitle,
-                            entry.refusal.kind !== 'rejected' && styles.noticeTitleReturned,
-                          )}
-                        >
-                          {(entry.refusal.kind === 'rejected'
-                            ? m.entry_refusedTitle
-                            : m.entry_returnedTitle)()}
-                        </p>
-                        {entry.refusal.reason !== null && (
-                          <Badge
-                            variant="outline"
-                            className={stylex.props(styles.reasonBadge).className}
-                          >
-                            {entry.refusal.reason}
-                          </Badge>
-                        )}
-                        <span {...stylex.props(styles.spacer)} />
-                        <span {...stylex.props(styles.noticeWhen)} data-testid="refusal-when">
-                          {timeOf(entry.refusal.at, locale, zone)}
-                        </span>
-                      </div>
-                      {(entry.refusal.comment ?? '') !== '' && (
-                        <div>
-                          <p {...stylex.props(styles.fieldLabel)}>{m.review_comment()}</p>
-                          <p {...stylex.props(styles.prose)}>{entry.refusal.comment}</p>
-                        </div>
-                      )}
-                      <SuggestedChanges
-                        suggested={entry.refusal.suggestedPayload}
-                        payload={payload}
-                        fields={fields}
-                      />
-                    </div>
-                  )}
-
-                  {/* the open ask, with its answer one press away */}
-                  {entry.supplement !== null && (
-                    <div
-                      data-testid="supplement-ask"
-                      {...stylex.props(styles.notice, styles.noticeAsk, styles.noticeReturned)}
-                    >
-                      <div {...stylex.props(styles.askHead)}>
-                        <AlertCircleIcon
-                          aria-hidden
-                          className={stylex.props(styles.askIcon).className}
-                        />
-                        <p {...stylex.props(styles.askTitle)}>{m.entry_supplementTitle()}</p>
-                      </div>
-                      <p {...stylex.props(styles.prose)}>{entry.supplement.instructions}</p>
-                      {entry.supplement.requirements.length > 0 && (
-                        <div {...stylex.props(styles.askNeeds)}>
-                          <p {...stylex.props(styles.quietNote)}>{m.supplement_needs()}</p>
-                          {entry.supplement.requirements.map((asked) => (
-                            <span key={asked.key} {...stylex.props(styles.askPiece)}>
-                              <span aria-hidden {...stylex.props(styles.askDot)} />
-                              <span {...stylex.props(styles.askPieceName)}>{asked.label}</span>
-                              <span {...stylex.props(styles.askPieceKind)}>
-                                {(asked.kind === 'file'
-                                  ? m.supplement_addFile
-                                  : m.supplement_addText)()}
-                              </span>
-                              {asked.required && (
-                                <span {...stylex.props(styles.askPieceRequired)}>
-                                  {m.supplement_pieceRequired()}
-                                </span>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <Button
-                        size="sm"
-                        disabled={onSupplement === undefined}
-                        onClick={() => onSupplement?.()}
+                  {/* Where the claim stands, first: what is happening to
+                    it, what it stands determined as, whose hands an open
+                    round is in - and, inside the same card, why it is
+                    waiting on its owner when it is. One description, so a
+                    refusal is never read apart from the state it caused. */}
+                  <EntryStatusCard
+                    entry={entry}
+                    item={item}
+                    determination={determination === undefined ? standing : determination}
+                    {...(determination === undefined
+                      ? {}
+                      : {
+                          testId: 'entry-recognition',
+                          determinationTestId: 'entry-determination',
+                        })}
+                  >
+                    {entry.refusal !== null && (
+                      <div
+                        data-testid="entry-refusal"
+                        data-kind={entry.refusal.kind}
+                        {...stylex.props(styles.why)}
                       >
-                        {m.entry_supplementAnswer()}
-                      </Button>
-                    </div>
-                  )}
+                        <div {...stylex.props(styles.noticeHead)}>
+                          <p {...stylex.props(styles.whyLabel)}>
+                            {(entry.refusal.kind === 'rejected'
+                              ? m.status_refusalWhy
+                              : m.status_returnWhy)()}
+                          </p>
+                          {entry.refusal.reason !== null && (
+                            <Badge
+                              variant="outline"
+                              className={stylex.props(styles.reasonBadge).className}
+                            >
+                              {entry.refusal.reason}
+                            </Badge>
+                          )}
+                          <span {...stylex.props(styles.spacer)} />
+                          <span {...stylex.props(styles.noticeWhen)} data-testid="refusal-when">
+                            {timeOf(entry.refusal.at, locale, zone)}
+                          </span>
+                        </div>
+                        {(entry.refusal.comment ?? '') !== '' && (
+                          <div>
+                            <p {...stylex.props(styles.fieldLabel)}>{m.review_comment()}</p>
+                            <p {...stylex.props(styles.prose)}>{entry.refusal.comment}</p>
+                          </div>
+                        )}
+                        <SuggestedChanges
+                          suggested={entry.refusal.suggestedPayload}
+                          payload={payload}
+                          fields={fields}
+                        />
+                      </div>
+                    )}
 
-                  {/* What the round decided, above what was filed: it is the
-                    answer, and the filing is the question it was asked of.
-                    Not where the reader brought their own card for it - the
-                    office's drawer says more about a determination than this
-                    does, and two of them would disagree the moment one of
-                    them is the one being corrected. */}
-                  <ReviewTracking entryId={entry.id} />
-                  {aside === undefined && <RecognizedValues entry={entry} />}
+                    {/* the open ask, with its answer one press away */}
+                    {entry.supplement !== null && (
+                      <div
+                        data-testid="supplement-ask"
+                        {...stylex.props(styles.why, styles.whyAsk)}
+                      >
+                        <p {...stylex.props(styles.prose)}>{entry.supplement.instructions}</p>
+                        {entry.supplement.requirements.length > 0 && (
+                          <div {...stylex.props(styles.askNeeds)}>
+                            <p {...stylex.props(styles.quietNote)}>{m.supplement_needs()}</p>
+                            {entry.supplement.requirements.map((asked) => (
+                              <span key={asked.key} {...stylex.props(styles.askPiece)}>
+                                <span aria-hidden {...stylex.props(styles.askDot)} />
+                                <span {...stylex.props(styles.askPieceName)}>{asked.label}</span>
+                                <span {...stylex.props(styles.askPieceKind)}>
+                                  {(asked.kind === 'file'
+                                    ? m.supplement_addFile
+                                    : m.supplement_addText)()}
+                                </span>
+                                {asked.required && (
+                                  <span {...stylex.props(styles.askPieceRequired)}>
+                                    {m.supplement_pieceRequired()}
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <Button
+                          size="sm"
+                          disabled={onSupplement === undefined}
+                          onClick={() => onSupplement?.()}
+                          className={stylex.props(styles.askKey).className}
+                        >
+                          {m.entry_supplementAnswer()}
+                        </Button>
+                      </div>
+                    )}
+                  </EntryStatusCard>
 
                   <section {...stylex.props(styles.section)}>
                     <div {...stylex.props(styles.sectionHead)}>
@@ -890,7 +839,7 @@ export function EntryDetail({
 }
 
 /**
- * What the claim was finally recognised as.
+ * What the claim was finally recognised as, from the claim's own read.
  *
  * Not what each reviewer along the way thought: a determination a later
  * round replaced is the middle of an argument, and putting every round's
@@ -899,52 +848,31 @@ export function EntryDetail({
  *
  * The values are addressed by ids that name nothing on their own, so the
  * frozen contract that judged them travels with them; an id it does not know
- * is not printed at all.
+ * is not printed at all, and a determination with nothing to print is not
+ * shown as one.
  */
-function RecognizedValues({ entry }: { entry: EntryDto }) {
-  const locale = useLocale()
-  const zone = useBatchZone()
+function standingOf(
+  entry: EntryDto,
+  locale: SupportedLocale,
+  zone: string | undefined,
+): DeterminationView | null {
   const standing = entry.recognition ?? null
   if (standing === null) return null
-  const rows = recognitionRows(standing, locale)
-  if (rows.length === 0) return null
-  // a determination judges one version of a filing; a later revision means
-  // the reader is looking at a decision about older material
-  const stale =
-    entry.currentRevision !== null && entry.currentRevision.id !== standing.entryRevisionId
-  return (
-    <section
-      {...stylex.props(styles.standing)}
-      data-testid="entry-recognized"
-      data-stale={stale}
-      data-by-panel={standing.byPanel}
-    >
-      <div {...stylex.props(styles.standingHead)}>
-        <p {...stylex.props(styles.standingTitle)}>{m.recognition_title()}</p>
-        <Badge variant="outline">{sourceLabelOf(standing.source)()}</Badge>
-        <span {...stylex.props(styles.spacer)} />
-        <p {...stylex.props(styles.standingWhen)}>
-          {standing.byPanel
-            ? m.recognition_byPanel({ when: timeOf(standing.createdAt, locale, zone) })
-            : standing.actorName === null
-              ? timeOf(standing.createdAt, locale, zone)
-              : m.recognition_by({
-                  who: standing.actorName,
-                  when: timeOf(standing.createdAt, locale, zone),
-                })}
-        </p>
-      </div>
-      <dl {...stylex.props(styles.standingList)}>
-        {rows.map((row) => (
-          <div key={row.id} {...stylex.props(styles.standingRow)} data-recognized={row.id}>
-            <dt {...stylex.props(styles.standingLabel)}>{row.label}</dt>
-            <dd {...stylex.props(styles.standingValue)}>{row.text}</dd>
-          </div>
-        ))}
-      </dl>
-      {stale && <p {...stylex.props(styles.fieldCleared)}>{m.recognition_stale()}</p>}
-    </section>
-  )
+  const when = timeOf(standing.createdAt, locale, zone)
+  return {
+    source: standing.source,
+    byline: standing.byPanel
+      ? m.recognition_byPanel({ when })
+      : standing.actorName === null
+        ? when
+        : m.recognition_by({ who: standing.actorName, when }),
+    byPanel: standing.byPanel,
+    rows: recognitionRows(standing, locale),
+    emptyNote: null,
+    // a determination judges one version of a filing; a later revision means
+    // the reader is looking at a decision about older material
+    stale: entry.currentRevision !== null && entry.currentRevision.id !== standing.entryRevisionId,
+  }
 }
 
 const timeOf = momentOf
