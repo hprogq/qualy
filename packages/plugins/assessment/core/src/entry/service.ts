@@ -314,6 +314,8 @@ export interface EntryRoundView {
   readonly submittedAt: number
   readonly completedAt: number | null
   readonly events: readonly {
+    /** what a determination names as the word that made it */
+    readonly id: string
     readonly kind: string
     readonly actorId: string | null
     readonly actorName: string | null
@@ -2634,6 +2636,7 @@ export const makeEntryMethods = (deps: EntryDeps): EntryMethods => {
               submittedAt: round.createdAt,
               completedAt: round.completedAt,
               events: (events.get(round.id) ?? []).map((event) => ({
+                id: event.id,
                 kind: event.kind,
                 ...actor(event),
                 reason: event.reason,

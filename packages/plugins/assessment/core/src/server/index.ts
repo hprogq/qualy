@@ -8590,6 +8590,7 @@ export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (
               round.completedAt === null ? null : new Date(round.completedAt).toISOString(),
             supplements: round.supplements.map(supplementDto),
             events: round.events.map((event) => ({
+              id: event.id,
               kind: event.kind,
               actorId: event.actorId,
               actorName: event.actorName,

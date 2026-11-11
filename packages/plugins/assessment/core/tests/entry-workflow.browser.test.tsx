@@ -1405,30 +1405,304 @@ describe('filing a claim', () => {
     await page.getByRole('button', { name: /审核记录/ }).click()
     // the reviewer's own words, which the fixture supplied
     await expect.element(page.getByText('证明日期与填报不符，请核对。')).toBeVisible()
-    // the account holds the version, the decision, and the advice - three
-    // kinds of node, whatever each of them is phrased as
+    // the account holds the version and the decision, whatever each of them
+    // is phrased as - and the advice is part of the decision's own node, not
+    // a second thing that happened
+    const nodes = page.getByTestId('trail-node').elements()
+    const kinds = nodes.map((node) => node.getAttribute('data-kind'))
+    expect(kinds).toContain('version')
+    expect(kinds).toContain('act')
+    const advice = page.getByTestId('trail-suggestion').elements()[0]
+    expect(advice).toBeDefined()
+    expect(advice!.closest('[data-testid="trail-node"]')?.getAttribute('data-kind')).toBe('act')
+    // Advice is read, never applied - the frozen decision, guarded on the
+    // structure rather than on a word. What the decision forbids is a
+    // control that puts the advice into the claim, so what is asserted is
+    // that the block carrying the advice offers nothing to press at all.
+    expect(advice!.querySelectorAll('button, [role="button"], input')).toHaveLength(0)
+    // and it is the advice: the reviewer's words are inside that node
+    expect(advice!.textContent).toContain('建议补充退役日期')
+  })
+
+  // What one act determined is read under that act. A determination used to
+  // stand as a line of its own beside the approval that made it, which read
+  // as two things happening, and an administrator's correction and the
+  // approval it replaced were then four lines for two acts.
+  it('tells each determination under the act that made it, and one act once', async () => {
+    const level = (value: string, over: Record<string, unknown>) => ({
+      source: 'review',
+      entryRevisionId: REVISION_ID,
+      fields: [
+        {
+          id: 'rec-level',
+          schema: {
+            type: 'string',
+            enum: ['school', 'province'],
+            title: '认定级别',
+            'x-qualy-enumLabels': { school: '校级', province: '省级' },
+          },
+        },
+      ],
+      values: { 'rec-level': value },
+      actorName: '王老师',
+      byPanel: false,
+      reviewInstanceId: null,
+      reviewEventId: null,
+      ...over,
+    })
+    const standing = entry({ status: 'approved', currentReviewInstanceId: INSTANCE_ID })
+    await screen(
+      {
+        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
+        listMyEntries: () =>
+          Effect.succeed({
+            participantId: PARTICIPANT_ID,
+            entries: [standing],
+            nextCursor: null,
+            attention: { unreadEntryIds: [] },
+          }),
+        getEntryHistory: () =>
+          Effect.succeed({
+            reviewersShown: true,
+            entry: standing,
+            revisions: [
+              {
+                id: REVISION_ID,
+                revisionNo: 1,
+                itemRevisionId: REVISION_ID,
+                payload: { summary: '入伍经历' },
+                note: null,
+                source: 'self',
+                actorId: PARTICIPANT_ID,
+                subjectId: PARTICIPANT_ID,
+                attachments: [],
+                createdAt: '2026-03-02T00:00:00.000Z',
+              },
+            ],
+            rounds: [
+              {
+                id: INSTANCE_ID,
+                roundNo: 1,
+                state: 'completed',
+                outcome: 'approved',
+                revisionId: REVISION_ID,
+                origin: 'initial',
+                supersedesInstanceId: null,
+                appealedInstanceId: null,
+                submittedAt: '2026-03-03T00:00:00.000Z',
+                completedAt: '2026-03-04T00:00:00.000Z',
+                events: [
+                  {
+                    id: 'event-submit',
+                    kind: 'submitted',
+                    actorId: PARTICIPANT_ID,
+                    actorName: null,
+                    byRound: false,
+                    reason: null,
+                    comment: null,
+                    suggestedPayload: null,
+                    at: '2026-03-03T00:00:00.000Z',
+                  },
+                  {
+                    id: 'event-approve',
+                    kind: 'approved',
+                    actorId: 'teacher',
+                    actorName: '王老师',
+                    byRound: false,
+                    reason: null,
+                    comment: null,
+                    suggestedPayload: null,
+                    at: '2026-03-04T00:00:00.000Z',
+                  },
+                ],
+                supplements: [],
+              },
+            ],
+            // the administrator's correction, on the claim's own log
+            events: [
+              {
+                kind: 'recognition-corrected',
+                actorId: 'admin',
+                actorName: '赵主任',
+                reason: '级别认定有误',
+                at: '2026-03-06T00:00:00.000Z',
+              },
+            ],
+            recognitions: [
+              level('school', {
+                id: 'recognition-first',
+                createdAt: '2026-03-04T00:00:00.000Z',
+                reviewInstanceId: INSTANCE_ID,
+                reviewEventId: 'event-approve',
+              }),
+              level('province', {
+                id: 'recognition-corrected',
+                source: 'redetermination',
+                actorName: '赵主任',
+                createdAt: '2026-03-06T00:00:00.000Z',
+              }),
+            ],
+          }),
+      },
+      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
+      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
+    )
+    await page.getByTestId('claim-row').first().click()
+    await page.getByRole('button', { name: /审核记录/ }).click()
+    await expect.element(page.getByTestId('history-recognition').first()).toBeVisible()
+    const determined = page.getByTestId('history-recognition').elements()
+    const nodeOf = (id: string) =>
+      determined
+        .find((one) => one.getAttribute('data-recognition-id') === id)
+        ?.closest('[data-testid="trail-node"]')
+    // both are part of an act's own node, and neither has a node to itself
+    expect(determined).toHaveLength(2)
+    expect(nodeOf('recognition-first')?.getAttribute('data-kind')).toBe('act')
+    expect(nodeOf('recognition-corrected')?.getAttribute('data-kind')).toBe('act')
+    expect(nodeOf('recognition-first')).not.toBe(nodeOf('recognition-corrected'))
+    // what the round's approval determined, then what the correction made it
+    expect(nodeOf('recognition-first')?.textContent).toContain('王老师')
+    expect(nodeOf('recognition-first')?.textContent).toContain('校级')
+    expect(nodeOf('recognition-corrected')?.textContent).toContain('赵主任')
+    expect(nodeOf('recognition-corrected')?.textContent).toContain('省级')
     const kinds = page
       .getByTestId('trail-node')
       .elements()
       .map((node) => node.getAttribute('data-kind'))
-    expect(kinds).toContain('version')
-    expect(kinds).toContain('act')
-    expect(kinds).toContain('suggestion')
-    // Advice is read, never applied - the frozen decision, guarded on the
-    // structure rather than on a word. The assertion here used to look for
-    // a button named 套用, a label the product does not use anywhere, so it
-    // held however the advice node was built and whatever an apply control
-    // ended up called. What the decision actually forbids is a control that
-    // puts the advice into the claim, so what is asserted is that the node
-    // carrying the advice offers nothing to press at all.
-    const advice = page
-      .getByTestId('trail-node')
-      .elements()
-      .find((node) => node.getAttribute('data-kind') === 'suggestion')
-    expect(advice).toBeDefined()
-    expect(advice!.querySelectorAll('button, [role="button"], input')).toHaveLength(0)
-    // and it is the advice: the reviewer's words are inside that node
-    expect(advice!.textContent).toContain('建议补充退役日期')
+    expect(kinds).not.toContain('recognition')
+    // the submission, the approval and the correction: three acts, three lines
+    expect(kinds.filter((kind) => kind === 'act')).toHaveLength(3)
+  })
+
+  // Withdrawing writes the act twice: once as the round's closing event and
+  // once on the claim's own log for the activity feed. The account is read
+  // by a person, and one act is one line.
+  it('tells a withdrawal once though the round and the claim both logged it', async () => {
+    const withdrawn = entry({ status: 'draft', currentReviewInstanceId: INSTANCE_ID })
+    await screen(
+      {
+        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
+        listMyEntries: () =>
+          Effect.succeed({
+            participantId: PARTICIPANT_ID,
+            entries: [withdrawn],
+            nextCursor: null,
+            attention: { unreadEntryIds: [] },
+          }),
+        getEntryHistory: () =>
+          Effect.succeed({
+            reviewersShown: true,
+            entry: withdrawn,
+            revisions: [],
+            rounds: [
+              {
+                id: INSTANCE_ID,
+                roundNo: 1,
+                state: 'completed',
+                outcome: 'cancelled',
+                revisionId: REVISION_ID,
+                origin: 'initial',
+                supersedesInstanceId: null,
+                appealedInstanceId: null,
+                submittedAt: '2026-03-03T00:00:00.000Z',
+                completedAt: '2026-03-04T00:00:00.000Z',
+                events: [
+                  {
+                    id: 'event-submit',
+                    kind: 'submitted',
+                    actorId: PARTICIPANT_ID,
+                    actorName: null,
+                    byRound: false,
+                    reason: null,
+                    comment: null,
+                    suggestedPayload: null,
+                    at: '2026-03-03T00:00:00.000Z',
+                  },
+                  {
+                    id: 'event-cancel',
+                    kind: 'cancelled-by-submitter',
+                    actorId: PARTICIPANT_ID,
+                    actorName: null,
+                    byRound: false,
+                    reason: null,
+                    comment: null,
+                    suggestedPayload: null,
+                    at: '2026-03-04T00:00:00.000Z',
+                  },
+                ],
+                supplements: [],
+              },
+            ],
+            events: [
+              {
+                kind: 'withdrawn-by-submitter',
+                actorId: PARTICIPANT_ID,
+                actorName: null,
+                reason: null,
+                at: '2026-03-04T00:00:00.000Z',
+              },
+            ],
+            recognitions: [],
+          }),
+      },
+      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
+      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
+    )
+    await page.getByTestId('claim-row').first().click()
+    await page.getByRole('button', { name: /审核记录/ }).click()
+    await expect.element(page.getByTestId('trail-round')).toBeVisible()
+    const nodes = page.getByTestId('trail-node').elements()
+    // the submission and the withdrawal, both inside the round they belong to
+    expect(nodes).toHaveLength(2)
+    expect(nodes.every((node) => node.closest('[data-testid="trail-round"]') !== null)).toBe(true)
+  })
+
+  // The head of the drawer says where the claim stands as one statement, and
+  // why it is waiting is part of that statement rather than a notice beside it.
+  it('says where a returned claim stands, with why inside the same card', async () => {
+    const returned = entry({
+      status: 'needs_revision',
+      currentReviewInstanceId: INSTANCE_ID,
+      refusal: {
+        kind: 'returned',
+        reason: '申报信息不完整',
+        comment: '请补充退役日期。',
+        suggestedPayload: null,
+        actorName: '王老师',
+        at: '2026-03-04T00:00:00.000Z',
+      },
+    })
+    await screen(
+      {
+        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
+        listMyEntries: () =>
+          Effect.succeed({
+            participantId: PARTICIPANT_ID,
+            entries: [returned],
+            nextCursor: null,
+            attention: { unreadEntryIds: [] },
+          }),
+        getEntryHistory: () =>
+          Effect.succeed({
+            reviewersShown: true,
+            entry: returned,
+            revisions: [],
+            events: [],
+            rounds: [],
+            recognitions: [],
+          }),
+      },
+      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
+      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
+    )
+    await page.getByTestId('claim-row').first().click()
+    const status = page.getByTestId('entry-status')
+    await expect.element(status).toHaveAttribute('data-status', 'returned')
+    await expect.element(status.getByTestId('entry-refusal')).toMatchTextContent('请补充退役日期。')
+    // nothing stands determined, and no round is open to say whose hands it is in
+    await expect.element(status).toHaveAttribute('data-state', 'none')
+    expect(status.getByTestId('entry-recognized').elements()).toHaveLength(0)
+    expect(status.getByTestId('review-tracking').elements()).toHaveLength(0)
   })
 
   it('reads a claim back against the form it was filed under', async () => {

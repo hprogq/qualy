@@ -1,4 +1,5 @@
 import { RecognitionValues } from './RecognitionValues.tsx'
+import { recognitionRows } from './recognition-values.ts'
 import { sourceLabelOf } from './source.ts'
 import { EntryFiles } from '../../attachment/contexts.ts'
 import { AttachmentScope } from './AttachmentScope.tsx'
@@ -279,7 +280,7 @@ interface Node {
   readonly at: string
   /** its place in the served ascending order, for same-instant ordering */
   readonly seq: number
-  readonly kind: 'version' | 'act' | 'ask' | 'answer' | 'suggestion' | 'transition'
+  readonly kind: 'version' | 'act' | 'ask' | 'answer' | 'transition' | 'recognition'
   /** how loudly the thread marks it: a decision against you, or the newest word */
   readonly weight: 'plain' | 'strong' | 'alert'
   readonly render: () => ReactNode
@@ -530,6 +531,66 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
     return said?.comment ?? null
   }
 
+  // A determination is told where it was made: under the word that made it.
+  // One round's final approval, the office's record, an administrator's
+  // re-determination - each already has its own line here, and a second
+  // line beside it saying "determination" read as a second thing happening.
+  const recognitions = data.recognitions ?? []
+  const placed = new Set<string>()
+  const ofEvent = new Map<string, Recognition>()
+  for (const one of recognitions) {
+    if (one.reviewEventId !== null) ofEvent.set(one.reviewEventId, one)
+  }
+  // The claim's own log repeats, for the activity feed, some acts a round's
+  // closing event already tells. One act is one line: the round's line
+  // stands, and where the log knows the act more exactly (given up, not
+  // merely taken back) the round's line takes that word.
+  const twinned = new Set<number>()
+  const retold = new Map<Round['events'][number], string>()
+  for (const [index, event] of data.events.entries()) {
+    const twin = ROUND_TWIN[event.kind]
+    if (twin === undefined) continue
+    for (const round of data.rounds) {
+      const match = round.events.find(
+        (one) => one.kind === twin.kind && sameMoment(one.at, event.at) && !retold.has(one),
+      )
+      if (match === undefined) continue
+      twinned.add(index)
+      retold.set(match, twin.retell ? event.kind : match.kind)
+      break
+    }
+  }
+  // what the office or a rule determined of one version, with no round and
+  // no line of its own: it reads under the version it judged
+  const ofVersion = new Map<string, Recognition[]>()
+  const looseEventOf = new Map<number, Recognition>()
+  for (const one of recognitions) {
+    if (one.reviewInstanceId !== null && byId.has(one.reviewInstanceId)) continue
+    const kinds = DETERMINING_ACTS[one.source]
+    const index =
+      kinds === undefined
+        ? -1
+        : data.events.findIndex(
+            (event, at) =>
+              !looseEventOf.has(at) &&
+              kinds.includes(event.kind) &&
+              sameMoment(event.at, one.createdAt),
+          )
+    if (index !== -1) {
+      looseEventOf.set(index, one)
+      placed.add(one.id)
+    } else if (one.source === 'record' || one.source === 'import' || one.source === 'system') {
+      const held = ofVersion.get(one.entryRevisionId)
+      if (held === undefined) ofVersion.set(one.entryRevisionId, [one])
+      else held.push(one)
+    }
+  }
+  const versionDeterminations = (revisionId: string): readonly Recognition[] => {
+    const held = ofVersion.get(revisionId) ?? []
+    for (const one of held) placed.add(one.id)
+    return held
+  }
+
   const items: TrailItem[] = []
   let seq = 0
 
@@ -575,19 +636,33 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
       })
     }
 
+    // a determination of this round whose own word is not on the page (an
+    // older round, a fixture) still belongs to the round's approval
+    const unspoken = recognitions.filter(
+      (one) =>
+        one.reviewInstanceId === round.id &&
+        (one.reviewEventId === null || !events.some((event) => event.id === one.reviewEventId)),
+    )
+    const lastApproval = events.findLastIndex((event) => event.kind === 'approved')
+    const judged = data.revisions.find((one) => one.id === round.revisionId)
+
     for (const [index, event] of events.entries()) {
-      const decisive = event.kind === 'rejected' || event.kind === 'revision-required'
+      const kind = retold.get(event) ?? event.kind
+      const decisive = kind === 'rejected' || kind === 'revision-required'
       const opensRound = round.origin !== 'reroute' && opener === 'event' && index === 0
       const endsRound = ended && index === events.length - 1
+      const determined =
+        ofEvent.get(event.id) ?? (index === lastApproval ? (unspoken.shift() ?? null) : null)
+      if (determined !== null) placed.add(determined.id)
       nodes.push({
         key: `e:${round.id}:${index}`,
         at: event.at,
         seq: seq++,
         kind: 'act',
-        weight: decisive ? 'alert' : event.kind === 'approved' ? 'strong' : 'plain',
+        weight: decisive ? 'alert' : kind === 'approved' ? 'strong' : 'plain',
         render: () => (
           <Act
-            event={event}
+            event={kind === event.kind ? event : { ...event, kind }}
             subject={subject}
             roundNo={round.roundNo}
             revisionNo={judgedNo}
@@ -597,27 +672,11 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
                 ? (successorOf.get(round.id)?.roundNo ?? null)
                 : null
             }
+            determined={determined}
+            formConfig={judged?.formConfig}
           />
         ),
       })
-      // advice, not a fact about the past: its own block, and it says so
-      if (event.suggestedPayload != null) {
-        const revision = data.revisions.find((one) => one.id === round.revisionId)
-        nodes.push({
-          key: `s:${round.id}:${index}`,
-          at: event.at,
-          seq: seq++,
-          kind: 'suggestion',
-          weight: 'plain',
-          render: () => (
-            <Suggestion
-              payload={event.suggestedPayload}
-              formConfig={revision?.formConfig}
-              subject={subject}
-            />
-          ),
-        })
-      }
     }
 
     for (const supplement of round.supplements) {
@@ -653,6 +712,7 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
     if (opener === 'version') {
       const revision = data.revisions.find((one) => one.id === round.revisionId)
       if (revision !== undefined) {
+        const determinations = versionDeterminations(revision.id)
         nodes.push({
           key: `v:${revision.id}`,
           at: revision.createdAt,
@@ -665,14 +725,17 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
               subject={subject}
               marker="started"
               markerNo={round.roundNo}
+              determinations={determinations}
             />
           ),
         })
       }
     }
 
-    for (const recognition of data.recognitions ?? []) {
-      if (recognition.reviewInstanceId !== round.id) continue
+    // only what found no line to stand under keeps a line of its own
+    for (const recognition of recognitions) {
+      if (recognition.reviewInstanceId !== round.id || placed.has(recognition.id)) continue
+      placed.add(recognition.id)
       nodes.push(recognitionNode(recognition, seq++))
     }
 
@@ -689,6 +752,7 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
   // versions no round ever judged: drafts still on the desk, edits between
   for (const revision of data.revisions) {
     if (roundOfRevision.has(revision.id)) continue
+    const determinations = versionDeterminations(revision.id)
     items.push({
       kind: 'loose',
       key: `v:${revision.id}`,
@@ -699,7 +763,9 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
         seq: seq++,
         kind: 'version',
         weight: 'plain',
-        render: () => <Version revision={revision} subject={subject} />,
+        render: () => (
+          <Version revision={revision} subject={subject} determinations={determinations} />
+        ),
       },
     })
   }
@@ -707,6 +773,8 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
   // what happened to the claim that no round explains - being sent back
   // because the question changed, most of all
   for (const [index, event] of data.events.entries()) {
+    if (twinned.has(index)) continue
+    const determined = looseEventOf.get(index) ?? null
     items.push({
       kind: 'loose',
       key: `o:${index}`,
@@ -716,21 +784,23 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
         at: event.at,
         seq: seq++,
         kind: 'act',
-        weight: 'plain',
+        weight: determined !== null ? 'strong' : 'plain',
         render: () => (
-          <div {...stylex.props(styles.stack)}>
+          <>
             <Line title={actTitle(event, subject)} at={event.at} />
             {event.reason !== null && (
               <Quoted label={m.entry_trailReasonLabel()}>{event.reason}</Quoted>
             )}
-          </div>
+            {determined !== null && <Determined recognition={determined} />}
+          </>
         ),
       },
     })
   }
 
-  for (const recognition of data.recognitions ?? []) {
-    if (recognition.reviewInstanceId !== null && byId.has(recognition.reviewInstanceId)) continue
+  for (const recognition of recognitions) {
+    if (placed.has(recognition.id)) continue
+    placed.add(recognition.id)
     const node = recognitionNode(recognition, seq++)
     items.push({ kind: 'loose', key: node.key, at: node.at, node })
   }
@@ -746,22 +816,39 @@ function useTrail(data: History, subject: string | undefined): readonly TrailIte
   )
 }
 
-function recognitionNode(
-  recognition: NonNullable<History['recognitions']>[number],
-  seq: number,
-): Node {
+/**
+ * The acts on a claim's own log that a round's closing event already tells,
+ * by the event that tells them. `retell` where the log's word is the more
+ * exact of the two and the round's line should say it.
+ */
+const ROUND_TWIN: Record<string, { readonly kind: string; readonly retell: boolean }> = {
+  'withdrawn-by-submitter': { kind: 'cancelled-by-submitter', retell: false },
+  'abandoned-by-submitter': { kind: 'cancelled-by-submitter', retell: true },
+  'revision-required': { kind: 'returned-for-revision', retell: false },
+  'voided-by-staff': { kind: 'cancelled-by-staff', retell: false },
+}
+
+/** the acts outside any round that make a determination, by where it came from */
+const DETERMINING_ACTS: Record<string, readonly string[]> = {
+  redetermination: ['recognition-corrected', 'rejection-overturned'],
+  system: ['auto-approved'],
+}
+
+/** written in one transaction: the clock may differ by a tick, never by a beat */
+const sameMoment = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 1500
+
+type Recognition = NonNullable<History['recognitions']>[number]
+
+/** a determination nothing on the page explains, on a line of its own */
+function recognitionNode(recognition: Recognition, seq: number): Node {
   return {
     key: `recognition:${recognition.id}`,
     at: recognition.createdAt,
     seq,
-    kind: 'act',
+    kind: 'recognition',
     weight: 'strong',
     render: () => (
-      <div
-        {...stylex.props(styles.stack)}
-        data-testid="history-recognition"
-        data-recognition-id={recognition.id}
-      >
+      <>
         <Line
           title={m.recognition_history()}
           at={recognition.createdAt}
@@ -770,10 +857,31 @@ function recognitionNode(
         {recognition.actorName !== null && (
           <p {...stylex.props(styles.quietNote)}>{recognition.actorName}</p>
         )}
-        <RecognitionValues snapshot={recognition} />
-      </div>
+        <Determined recognition={recognition} bare />
+      </>
     ),
   }
+}
+
+/**
+ * What an act determined the claim as, under the act: the values in the
+ * words of the question version that judged them.
+ */
+function Determined({ recognition, bare = false }: { recognition: Recognition; bare?: boolean }) {
+  const locale = useLocale()
+  // a question with nothing to determine has nothing to list, and a card
+  // saying so under every approval would be noise
+  if (recognitionRows(recognition, locale).length === 0) return null
+  return (
+    <div
+      {...stylex.props(styles.card)}
+      data-testid="history-recognition"
+      data-recognition-id={recognition.id}
+    >
+      {!bare && <p {...stylex.props(styles.cardTitle)}>{m.recognition_history()}</p>}
+      <RecognitionValues snapshot={recognition} />
+    </div>
+  )
 }
 
 /** the head of a node: what it is, and when - always in that order */
@@ -863,11 +971,14 @@ function Version({
   subject,
   marker,
   markerNo,
+  determinations = [],
 }: {
   revision: Revision
   subject: string | undefined
   marker?: 'started'
   markerNo?: number
+  /** what this version was determined as without a round to say it in */
+  determinations?: readonly Recognition[]
 }) {
   return (
     <>
@@ -912,6 +1023,9 @@ function Version({
               }
         }
       />
+      {determinations.map((one) => (
+        <Determined key={one.id} recognition={one} />
+      ))}
     </>
   )
 }
@@ -944,6 +1058,8 @@ function Act({
   revisionNo,
   marker,
   continuedBy,
+  determined = null,
+  formConfig,
 }: {
   event: Round['events'][number]
   subject: string | undefined
@@ -954,6 +1070,10 @@ function Act({
   marker?: 'started' | 'ended' | undefined
   /** the round that carries on from here, when a re-route ended this one */
   continuedBy?: number | null
+  /** what this act determined the claim as, when it determined anything */
+  determined?: Recognition | null
+  /** the form the judged version was written under, for reading advice back */
+  formConfig?: unknown
 }) {
   // "submitted" alone does not say WHAT went in; where the version is
   // known, the sentence carries it
@@ -984,6 +1104,12 @@ function Act({
         // own sentence under the reviewer's name for it.
         <Quoted label={commentLabelOf(event.kind)()}>{event.comment}</Quoted>
       )}
+      {/* advice given with the decision is part of the decision's line: it
+          is not a second thing that happened, and it says it is advice */}
+      {event.suggestedPayload != null && (
+        <Suggestion payload={event.suggestedPayload} formConfig={formConfig} subject={subject} />
+      )}
+      {determined !== null && <Determined recognition={determined} />}
     </>
   )
 }
@@ -1132,7 +1258,7 @@ function Suggestion({
   subject: string | undefined
 }) {
   return (
-    <div {...stylex.props(styles.card)}>
+    <div {...stylex.props(styles.card)} data-testid="trail-suggestion">
       <div {...stylex.props(styles.headRow)}>
         <p {...stylex.props(styles.cardTitle)}>{m.entry_suggestionTitle()}</p>
         <span {...stylex.props(styles.spacer)} />

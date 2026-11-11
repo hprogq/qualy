@@ -19,8 +19,12 @@ const WITH_ACTOR: Record<string, Message> = {
   'recommend-approve': m.event_recommendApprove,
   'recommend-reject': m.event_recommendReject,
   'cancelled-by-submitter': m.event_withdrawn,
+  // the same act on the claim's own log, where no round was open to close
+  'withdrawn-by-submitter': m.event_withdrawn,
   // the office withdrew the record this round was contesting
   'cancelled-by-staff': m.event_cancelledByStaff,
+  // and the record itself taken back, on the claim's own log
+  'voided-by-staff': m.event_cancelledByStaff,
   'returned-for-revision': m.event_returnedForRevision,
   'revision-required': m.event_returnedForRevision,
   appealed: m.event_appealed,
@@ -48,6 +52,8 @@ const WITHOUT_ACTOR: Record<string, Message> = {
   'assignee-not-found': m.event_noReviewer,
   'assignee-found': m.event_reviewerFound,
   'cancelled-item-voided': m.event_itemVoided,
+  // a question that takes effect on filing: a rule approved it, not a person
+  'auto-approved': m.event_autoApproved,
   // the claim's own trail, where no round was open to say it
   'voided-with-item': m.event_entryItemVoided,
   // the person whose claim it is left the roster, and the round with them
@@ -87,6 +93,7 @@ const ROUND_VOICE: Record<string, Message> = {
 const OWN_VOICE: Record<string, Message> = {
   submitted: m.event_youSubmitted,
   'cancelled-by-submitter': m.event_youWithdrew,
+  'withdrawn-by-submitter': m.event_youWithdrew,
   appealed: m.event_youAppealed,
   'abandoned-by-submitter': m.event_youAbandoned,
   'supplement-submitted': m.event_youSupplemented,

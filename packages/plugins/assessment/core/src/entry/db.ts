@@ -1681,6 +1681,7 @@ export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[])
         new Map<
           string,
           {
+            id: string
             kind: string
             actorId: string | null
             actorName: string | null
@@ -1699,6 +1700,7 @@ export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[])
               join.onRef('u.tenantId', '=', 're.tenantId').onRef('u.id', '=', 're.actorId'),
             )
             .select([
+              're.id',
               're.reviewInstanceId',
               're.kind',
               're.actorId',
@@ -1719,6 +1721,7 @@ export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[])
             const grouped = new Map<
               string,
               {
+                id: string
                 kind: string
                 actorId: string | null
                 actorName: string | null
@@ -1730,6 +1733,7 @@ export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[])
             >()
             for (const row of rows) {
               const event = {
+                id: row.id,
                 kind: row.kind,
                 actorId: row.actorId,
                 actorName: row.actorName,

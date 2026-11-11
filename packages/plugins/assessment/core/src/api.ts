@@ -2448,6 +2448,8 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
             completedAt: Schema.NullOr(Schema.String),
             events: Schema.Array(
               Schema.Struct({
+                /** what a determination's `reviewEventId` points at */
+                id: Schema.String,
                 kind: Schema.String,
                 actorId: Schema.NullOr(Schema.String),
                 actorName: Schema.NullOr(Schema.String),
