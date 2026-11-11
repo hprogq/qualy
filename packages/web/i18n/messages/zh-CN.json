@@ -18,7 +18,7 @@
   "release_assetFailedTitle": "页面加载失败",
   "release_assetFailedHint": "请检查网络连接后刷新页面。",
   "release_clientProtocolTitle": "需要刷新页面",
-  "release_clientProtocolHint": "抱歉，页面需要刷新后才能继续使用。",
+  "release_clientProtocolHint": "抱歉，Qualy 需要刷新后才能继续使用。",
   "action_reloadPage": "刷新页面",
   "state_unanswered": "未填写",
   "action_clear": "清除",
