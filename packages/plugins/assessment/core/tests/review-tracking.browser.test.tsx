@@ -23,7 +23,7 @@ const stage = {
 }
 
 describe('review tracking entry point', () => {
-  it('offers a scoped route and current reviewer when the server permits it', async () => {
+  it('names the current step and its reviewers in place when the server permits it', async () => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
@@ -34,15 +34,51 @@ describe('review tracking entry point', () => {
       }),
       children: <ReviewTracking entryId={entryId} />,
     })
-    await page.getByRole('button', { name: '审核去向' }).click()
-    await expect.element(page.getByRole('dialog', { name: '审核去向' })).toBeVisible()
-    await expect.element(page.getByText('专业初审', { exact: true })).toBeVisible()
-    await expect.element(page.getByText('李老师（T202001）', { exact: true })).toBeVisible()
-    await expect.element(page.getByText('当前节点', { exact: true })).toBeVisible()
-    expect(page.getByRole('heading', { name: '复核审核', exact: true }).elements()).toHaveLength(0)
+    const tracking = page.getByTestId('review-tracking')
+    await expect.element(tracking.getByText('专业初审', { exact: true })).toBeVisible()
+    // whose roles they are, as a phrase rather than two levels of a path
+    await expect
+      .element(tracking.getByText('计算机专业的专业负责人', { exact: true }))
+      .toBeVisible()
+    // by name and number: the number is what tells two of one name apart
+    const who = tracking.getByTestId('reviewer')
+    await expect.element(who).toMatchTextContent('李老师')
+    await expect.element(who).toMatchTextContent('(T202001)')
+    // the answer is on the page, not behind a control
+    expect(page.getByRole('button').elements()).toHaveLength(0)
+    expect(page.getByRole('dialog').elements()).toHaveLength(0)
+    // a reader without the directory reads the name and is offered no way in
+    expect(tracking.getByRole('link').elements()).toHaveLength(0)
   })
 
-  it('names a concluded review without leaving a current reviewer on screen', async () => {
+  it('links a reviewer to their own page for a reader who may open the directory', async () => {
+    await renderScreen({
+      client: fakeClient({
+        app: {
+          getManifest: () =>
+            Effect.succeed({
+              ...emptyManifest(),
+              pages: [
+                {
+                  id: 'auth/user-detail',
+                  path: '/organization/users/:userId',
+                  layout: 'app-shell',
+                },
+              ],
+            }),
+        },
+        assessment: {
+          getReviewTracking: () =>
+            Effect.succeed({ available: true, state: 'active', roundNo: 1, stages: [stage] }),
+        },
+      }),
+      children: <ReviewTracking entryId={entryId} />,
+    })
+    const link = page.getByTestId('review-tracking').getByRole('link')
+    await expect.element(link).toHaveAttribute('href', '/organization/users/reviewer-id')
+  })
+
+  it('draws nothing for a concluded review', async () => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
@@ -51,14 +87,18 @@ describe('review tracking entry point', () => {
             Effect.succeed({ available: true, state: 'completed', roundNo: 1, stages: [] }),
         },
       }),
-      children: <ReviewTracking entryId={entryId} />,
+      children: (
+        <>
+          <ReviewTracking entryId={entryId} />
+          <span data-testid="after">after</span>
+        </>
+      ),
     })
-    await page.getByRole('button', { name: '审核去向' }).click()
-    await expect.element(page.getByText('当前没有进行中的审核', { exact: true })).toBeVisible()
-    expect(document.body.textContent).not.toContain('T202001')
+    await expect.element(page.getByTestId('after')).toBeVisible()
+    expect(page.getByTestId('review-tracking').elements()).toHaveLength(0)
   })
 
-  it('does not offer a route or expose staff when the permission is withheld', async () => {
+  it('draws nothing and exposes no staff when the permission is withheld', async () => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
@@ -66,10 +106,16 @@ describe('review tracking entry point', () => {
           getReviewTracking: () => Effect.succeed({ available: false }),
         },
       }),
-      children: <ReviewTracking entryId={entryId} />,
+      children: (
+        <>
+          <ReviewTracking entryId={entryId} />
+          <span data-testid="after">after</span>
+        </>
+      ),
     })
-    expect(page.getByRole('button', { name: '审核去向' }).elements()).toHaveLength(0)
-    expect(document.body.textContent).not.toContain('T202001')
+    await expect.element(page.getByTestId('after')).toBeVisible()
+    expect(page.getByTestId('review-tracking').elements()).toHaveLength(0)
+    expect(document.body.textContent).not.toContain('李老师')
   })
 
   it('distinguishes waiting for the participant from waiting for a reviewer', async () => {
@@ -88,8 +134,33 @@ describe('review tracking entry point', () => {
       }),
       children: <ReviewTracking entryId={entryId} />,
     })
-    await page.getByRole('button', { name: '审核去向' }).click()
-    await expect.element(page.getByRole('status')).toHaveTextContent('等待参评人员补充材料')
+    await expect
+      .element(page.getByTestId('review-tracking'))
+      .toHaveAttribute('data-state', 'awaiting_supplement')
+  })
+
+  it('says why a step has nobody to act at it', async () => {
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: emptyManifest() },
+        assessment: {
+          getReviewTracking: () =>
+            Effect.succeed({
+              available: true,
+              state: 'active',
+              roundNo: 2,
+              stages: [{ ...stage, reviewers: [], blockedReason: 'no-independent-reviewer' }],
+            }),
+        },
+      }),
+      children: <ReviewTracking entryId={entryId} />,
+    })
+    await expect
+      .element(
+        page.getByTestId('review-tracking').getByText('该环节的审核人均需回避', { exact: true }),
+      )
+      .toBeVisible()
+    expect(page.getByTestId('reviewer').elements()).toHaveLength(0)
   })
 
   it('reads previous authoritative values using their frozen field labels', async () => {
@@ -139,10 +210,17 @@ describe('review tracking entry point', () => {
       children: <ReviewRecognitions entryId={entryId} currentRound="round-now" />,
     })
     const prior = page.getByTestId('prior-recognitions')
-    await expect.element(prior.getByText('当时的赛事级别', { exact: true })).toBeVisible()
-    await expect.element(prior.getByText('国家级', { exact: true })).toBeVisible()
-    await expect.element(prior.getByText('审核认定（李老师）', { exact: true })).toBeVisible()
-    expect(prior.element().textContent).not.toContain('not-a-previous-value')
+    // one line per determination; its values are read in a panel over the
+    // page, so the column keeps its length however many there are
+    const line = prior.getByTestId('prior-recognition')
+    await expect.element(line).toMatchTextContent('李老师')
+    expect(line.elements()).toHaveLength(1)
+    expect(prior.element().textContent).not.toContain('国家级')
+    await line.click()
+    const sheet = page.getByTestId('values-sheet')
+    await expect.element(sheet.getByText('当时的赛事级别', { exact: true })).toBeVisible()
+    await expect.element(sheet.getByText('国家级', { exact: true })).toBeVisible()
+    expect(document.body.textContent).not.toContain('not-a-previous-value')
   })
 
   it('tests an unsaved policy for a selected batch participant', async () => {
@@ -189,7 +267,9 @@ describe('review tracking entry point', () => {
     })
     await page.getByRole('button', { name: '测试审核链条', exact: true }).click()
     await page.getByRole('checkbox', { name: '周予安' }).click()
-    await expect.element(page.getByText('李老师（T202001）', { exact: true })).toBeVisible()
+    const person = page.getByTestId('reviewer')
+    await expect.element(person).toMatchTextContent('李老师')
+    await expect.element(person).toMatchTextContent('(T202001)')
     expect(preview).toHaveBeenCalledWith({
       params: { batchId: entryId },
       payload: {

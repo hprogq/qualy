@@ -900,6 +900,30 @@ describe('the history under the flow pane', () => {
     const card = grounds.closest('[data-testid="prior-round-card"]') as HTMLElement
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1)
   })
+
+  // A round a route change opened carries no event of its own: nobody
+  // submitted anything into it. Its record used to be a lone dash, which
+  // read as nothing having happened to a claim on its fifth round.
+  it('opens a re-routed round with the change that began it', async () => {
+    await page.viewport(1440, 900)
+    await open({
+      getReviewInstance: () => Effect.succeed({ review: { ...withHistory(), events: [] } }),
+    })
+    await expect.element(page.getByTestId('round-timeline')).toBeVisible()
+    const lines = page.getByTestId('round-timeline').getByRole('listitem').elements()
+    expect(lines).toHaveLength(1)
+    expect(lines[0]!.getAttribute('data-kind')).toBe('transition')
+    expect(page.getByTestId('round-empty').elements()).toHaveLength(0)
+  })
+
+  it('says in words that a round has no record yet', async () => {
+    await page.viewport(1440, 900)
+    await open({ getReviewInstance: () => Effect.succeed({ review: { ...review, events: [] } }) })
+    await expect.element(page.getByTestId('round-empty')).toBeVisible()
+    // a sentence, not a mark standing in for one
+    expect(page.getByTestId('round-empty').element().textContent?.trim().length).toBeGreaterThan(1)
+    expect(page.getByTestId('round-timeline').elements()).toHaveLength(0)
+  })
 })
 
 // The claim above, read by the shell the product actually draws around the

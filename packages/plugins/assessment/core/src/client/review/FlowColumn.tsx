@@ -1,6 +1,5 @@
-import { ReviewTracking } from './ReviewTracking.tsx'
-import { ReviewRecognitions } from './ReviewRecognitions.tsx'
-import { RecognitionValues } from '../entry/RecognitionValues.tsx'
+import { ReviewRecognitions, ValuesLine, type ValueSheet } from './ReviewRecognitions.tsx'
+import { recognitionRows } from '../entry/recognition-values.ts'
 import { useLocale } from '@qualy/web-i18n'
 import { memo } from 'react'
 import * as stylex from '@stylexjs/stylex'
@@ -12,7 +11,7 @@ import { Kbd } from '@qualy/ui/kbd'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { reviewEventMessage } from './events.ts'
-import { timeLabel, type ReviewDto } from './model.ts'
+import { timeLabel, valuesOf, type ReviewDto } from './model.ts'
 import { useBatchZone } from '../batch/zone.ts'
 import { useFinePointer } from './pointer.ts'
 import { EscalationNotice } from './EscalationNotice.tsx'
@@ -210,10 +209,6 @@ const styles = stylex.create({
     borderTopColor: tokens.border,
     paddingTop: 8,
   },
-  emptyMark: {
-    fontSize: 14,
-    color: tokens.mutedForeground,
-  },
   timeline: {
     display: 'flex',
     flexDirection: 'column',
@@ -304,6 +299,20 @@ const styles = stylex.create({
   },
 })
 
+/** one line of the round's own record */
+interface Moment {
+  readonly key: string
+  readonly kind: string
+  readonly title: string
+  readonly reason: string | null
+  readonly comment: string | null
+  readonly at: string
+  /** what the step determined, to be read whole on request */
+  readonly determined: ValueSheet | null
+  /** what the step advised changing, likewise */
+  readonly advised: ValueSheet | null
+}
+
 /**
  * How the filing got here and what has been said about it.
  *
@@ -344,6 +353,73 @@ export const FlowColumn = memo(function FlowColumn({
     spoken === null || previous === null
       ? ''
       : spoken.message(spoken.needsActor ? { who: previous.actorName ?? m.event_somebody() } : {})
+  // What has happened in this round, oldest first. A round a route change
+  // opened carries no event of its own - nobody submitted anything into it -
+  // so its first line is that change, told the way the claim's full account
+  // tells it; without it the round read as one nothing had happened in.
+  const words = { yes: m.recognition_yes(), no: m.recognition_no() }
+  const moments: Moment[] = [
+    ...(rerouted && previous !== null
+      ? [
+          {
+            key: 'reroute',
+            kind: 'transition',
+            title: m.entry_roundReroutedStart(),
+            reason: null,
+            comment: m.entry_roundReroutedFrom({ no: previous.roundNo }),
+            at: review.submittedAt,
+            determined: null,
+            advised: null,
+          },
+        ]
+      : []),
+    ...review.events.map((event, index): Moment => {
+      const said = reviewEventMessage(event.kind, event.actorName !== null)
+      const advice =
+        event.suggestedPayload == null
+          ? []
+          : valuesOf(review.form.formConfig, event.suggestedPayload, words).filter(
+              (row) =>
+                Object.hasOwn(event.suggestedPayload as Record<string, unknown>, row.key) &&
+                row.ids.length === 0,
+            )
+      return {
+        key: `e:${String(index)}`,
+        kind: event.kind,
+        // the submission names the version it carried in - the round judges
+        // exactly one, and the trail should say which
+        title:
+          event.kind === 'submitted'
+            ? m.entry_trailSubmittedBy({
+                who: event.actorName ?? m.event_somebody(),
+                no: review.revision.revisionNo,
+              })
+            : said.message(said.needsActor ? { who: event.actorName ?? m.event_somebody() } : {}),
+        reason: event.reason,
+        comment: event.comment,
+        at: event.at,
+        determined:
+          event.recognition === undefined
+            ? null
+            : {
+                title: m.recognition_history(),
+                rows: recognitionRows(event.recognition, locale),
+                note:
+                  event.recognition.reason === null
+                    ? null
+                    : { label: m.recognition_reasonLabel(), text: event.recognition.reason },
+              },
+        advised:
+          advice.length === 0
+            ? null
+            : {
+                title: m.entry_suggestionTitle(),
+                standing: m.entry_suggestionAdvisory(),
+                rows: advice.map((row) => ({ id: row.key, label: row.label, text: row.value })),
+              },
+      }
+    }),
+  ]
   return (
     <Pane as="section" part="flow" innerXstyle={paneStyles.inner}>
       <section {...stylex.props(styles.body)}>
@@ -455,10 +531,20 @@ export const FlowColumn = memo(function FlowColumn({
                     dressed in one: nobody ruled, so the line goes grey and
                     says exactly what happened. */}
                 {earlier.map((one, index) => {
-                  const took = one.kind === 'cancelled-by-submitter'
-                  const grounds = took
-                    ? m.review_earlierWithdrawn()
-                    : (one.reason ?? m.review_earlierReturned())
+                  // only a refusal has grounds; every other ending is named
+                  // for what it was, in grey, so an approved round is never
+                  // listed as one that was sent back
+                  const ending =
+                    one.kind === 'cancelled-by-submitter'
+                      ? m.review_earlierWithdrawn
+                      : one.kind === 'approved'
+                        ? m.review_earlierApproved
+                        : one.kind === 'rerouted'
+                          ? m.review_earlierRerouted
+                          : null
+                  const took = ending !== null
+                  const grounds =
+                    ending === null ? (one.reason ?? m.review_earlierReturned()) : ending()
                   return (
                     // Wrap by the column's own width, never squeeze: the
                     // grounds are the row's point and keep a floor of their
@@ -487,9 +573,16 @@ export const FlowColumn = memo(function FlowColumn({
                 })}
               </div>
             )}
-            {!withdrawn && <p {...stylex.props(styles.hint)}>{m.review_previousHint()}</p>}
+            {/* only after a refusal: a round that was withdrawn, re-routed or
+                approved asked for nothing this version could have answered */}
+            {!withdrawn && !rerouted && previous.kind !== 'approved' && (
+              <p {...stylex.props(styles.hint)}>{m.review_previousHint()}</p>
+            )}
           </div>
         )}
+        {/* what earlier rounds and the office determined, with the history
+            it belongs to and above the line that starts this round's own */}
+        <ReviewRecognitions entryId={review.entryId} currentRound={review.id} />
         {/* What has happened since this round opened, told apart from the
             history above it: the card is why it came back, these are what
             has been said about the answer to that. The rule draws only
@@ -502,33 +595,22 @@ export const FlowColumn = memo(function FlowColumn({
             <p {...stylex.props(styles.quiet)}>{m.review_awaitingYou()}</p>
           )}
         </div>
-        <ReviewRecognitions entryId={review.entryId} currentRound={review.id} />
-        <ReviewTracking entryId={review.entryId} />
-        {review.events.length === 0 ? (
-          <p {...stylex.props(styles.emptyMark)}>–</p>
+        {moments.length === 0 ? (
+          // a round nothing has been said in yet still says so, in words
+          <p {...stylex.props(styles.quiet)} data-testid="round-empty">
+            {m.review_thisRoundEmpty()}
+          </p>
         ) : (
           // A timeline, not a numbered list: dots on one thread, the last
           // solid because it is where the round stands now. The two lines of
           // an event are told apart by weight and colour - the name of what
           // happened in ink, the words said about it in grey - so the quote
           // bar the comment used to carry has nothing left to add.
-          <ol {...stylex.props(styles.timeline)}>
-            {review.events.map((event, index) => {
-              const said = reviewEventMessage(event.kind, event.actorName !== null)
-              // the submission names the version it carried in - the round
-              // judges exactly one, and the trail should say which
-              const title =
-                event.kind === 'submitted'
-                  ? m.entry_trailSubmittedBy({
-                      who: event.actorName ?? m.event_somebody(),
-                      no: review.revision.revisionNo,
-                    })
-                  : said.message(
-                      said.needsActor ? { who: event.actorName ?? m.event_somebody() } : {},
-                    )
-              const last = index === review.events.length - 1
+          <ol {...stylex.props(styles.timeline)} data-testid="round-timeline">
+            {moments.map((moment, index) => {
+              const last = index === moments.length - 1
               return (
-                <li key={index} {...stylex.props(styles.event)}>
+                <li key={moment.key} data-kind={moment.kind} {...stylex.props(styles.event)}>
                   <span {...stylex.props(styles.rail)}>
                     {!last && <span aria-hidden {...stylex.props(styles.railLine)} />}
                     <span
@@ -538,19 +620,34 @@ export const FlowColumn = memo(function FlowColumn({
                   </span>
                   <div {...stylex.props(styles.eventBody)}>
                     <div {...stylex.props(styles.eventHead)}>
-                      <p {...stylex.props(styles.eventTitle)}>{title}</p>
-                      {event.reason !== null && <Badge variant="outline">{event.reason}</Badge>}
+                      <p {...stylex.props(styles.eventTitle)}>{moment.title}</p>
+                      {moment.reason !== null && <Badge variant="outline">{moment.reason}</Badge>}
                       <span {...stylex.props(styles.spacer)} />
-                      <p {...stylex.props(styles.eventWhen)}>{timeLabel(event.at, locale, zone)}</p>
+                      <p {...stylex.props(styles.eventWhen)}>
+                        {timeLabel(moment.at, locale, zone)}
+                      </p>
                     </div>
-                    {event.recognition !== undefined && (
-                      <div {...stylex.props(styles.eventComment)}>
-                        <RecognitionValues snapshot={event.recognition} />
-                        {event.recognition.reason !== null && <p>{event.recognition.reason}</p>}
-                      </div>
+                    {moment.comment !== null && (
+                      <p {...stylex.props(styles.eventComment)}>{moment.comment}</p>
                     )}
-                    {event.comment !== null && (
-                      <p {...stylex.props(styles.eventComment)}>{event.comment}</p>
+                    {/* what this step determined, and what it advised: each
+                        one line until it is wanted, so a round of several
+                        steps still reads as a timeline */}
+                    {moment.determined !== null && (
+                      <ValuesLine
+                        quiet
+                        testId="event-recognition"
+                        head={m.recognition_show()}
+                        sheet={{ ...moment.determined, sub: moment.title }}
+                      />
+                    )}
+                    {moment.advised !== null && (
+                      <ValuesLine
+                        quiet
+                        testId="event-suggestion"
+                        head={m.entry_suggestionTitle()}
+                        sheet={{ ...moment.advised, sub: moment.title }}
+                      />
                     )}
                   </div>
                 </li>

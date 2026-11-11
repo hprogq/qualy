@@ -5,7 +5,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
@@ -166,64 +166,69 @@ function SiblingFiling({
           </p>
         )}
       </DialogHeader>
-      <AsyncSection
-        pending={sibling.isPending}
-        error={
-          sibling.error ? loadFailure.of(sibling.error, { missing: [REVIEW_NOT_FOUND] }) : null
-        }
-        retrying={sibling.isFetching}
-        loadingLabel={commonMessages.state_loading()}
-        retryLabel={commonMessages.action_retry()}
-        onRetry={() => void sibling.refetch()}
-        skeleton={<Skeleton className={stylex.props(styles.skeleton).className} />}
-      >
-        <dl {...stylex.props(styles.fieldList)}>
-          {fields.map((field) => {
-            const raw = answerOf(record, field.key)
-            const cited = field.type === 'attachment' ? idsOf(raw) : []
-            const shown = displayValueOf(field, raw, words) || valueOf(raw)
-            return (
-              <div key={field.key} {...stylex.props(styles.fieldRow)}>
-                <dt {...stylex.props(styles.fieldName)}>
-                  <span {...stylex.props(styles.anywhere)}>{field.label}</span>
-                  {cited.length > 0 && (
-                    <span {...stylex.props(styles.filesCount)}>
-                      {m.review_filesCount({ count: cited.length })}
-                    </span>
-                  )}
-                </dt>
-                <dd {...stylex.props(styles.fieldValue)}>
-                  {field.type === 'attachment' ? (
-                    cited.length === 0 ? (
+      {/* the body is what scrolls, inside the panel's padding: left to the
+          panel itself, the scrollbar ran down its edge and squared off the
+          corners it passed */}
+      <DialogBody>
+        <AsyncSection
+          pending={sibling.isPending}
+          error={
+            sibling.error ? loadFailure.of(sibling.error, { missing: [REVIEW_NOT_FOUND] }) : null
+          }
+          retrying={sibling.isFetching}
+          loadingLabel={commonMessages.state_loading()}
+          retryLabel={commonMessages.action_retry()}
+          onRetry={() => void sibling.refetch()}
+          skeleton={<Skeleton className={stylex.props(styles.skeleton).className} />}
+        >
+          <dl {...stylex.props(styles.fieldList)}>
+            {fields.map((field) => {
+              const raw = answerOf(record, field.key)
+              const cited = field.type === 'attachment' ? idsOf(raw) : []
+              const shown = displayValueOf(field, raw, words) || valueOf(raw)
+              return (
+                <div key={field.key} {...stylex.props(styles.fieldRow)}>
+                  <dt {...stylex.props(styles.fieldName)}>
+                    <span {...stylex.props(styles.anywhere)}>{field.label}</span>
+                    {cited.length > 0 && (
+                      <span {...stylex.props(styles.filesCount)}>
+                        {m.review_filesCount({ count: cited.length })}
+                      </span>
+                    )}
+                  </dt>
+                  <dd {...stylex.props(styles.fieldValue)}>
+                    {field.type === 'attachment' ? (
+                      cited.length === 0 ? (
+                        <span {...stylex.props(styles.mutedInk)}>–</span>
+                      ) : (
+                        <span {...stylex.props(styles.fileRow)}>
+                          {cited.map((attachmentId) => (
+                            <AttachmentLink
+                              key={attachmentId}
+                              attachmentId={attachmentId}
+                              variant="card"
+                            />
+                          ))}
+                        </span>
+                      )
+                    ) : shown === '' ? (
                       <span {...stylex.props(styles.mutedInk)}>–</span>
                     ) : (
-                      <span {...stylex.props(styles.fileRow)}>
-                        {cited.map((attachmentId) => (
-                          <AttachmentLink
-                            key={attachmentId}
-                            attachmentId={attachmentId}
-                            variant="card"
-                          />
-                        ))}
-                      </span>
-                    )
-                  ) : shown === '' ? (
-                    <span {...stylex.props(styles.mutedInk)}>–</span>
-                  ) : (
-                    shown
-                  )}
-                </dd>
+                      shown
+                    )}
+                  </dd>
+                </div>
+              )
+            })}
+            {filing !== undefined && filing.revision.note !== null && (
+              <div {...stylex.props(styles.fieldRow)}>
+                <dt {...stylex.props(styles.fieldName)}>{m.entry_note()}</dt>
+                <dd {...stylex.props(styles.fieldValue)}>{filing.revision.note}</dd>
               </div>
-            )
-          })}
-          {filing !== undefined && filing.revision.note !== null && (
-            <div {...stylex.props(styles.fieldRow)}>
-              <dt {...stylex.props(styles.fieldName)}>{m.entry_note()}</dt>
-              <dd {...stylex.props(styles.fieldValue)}>{filing.revision.note}</dd>
-            </div>
-          )}
-        </dl>
-      </AsyncSection>
+            )}
+          </dl>
+        </AsyncSection>
+      </DialogBody>
     </AttachmentScope>
   )
 }
