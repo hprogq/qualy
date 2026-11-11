@@ -5,6 +5,8 @@ import {
   useApi,
   useApiQuery,
   useLoadFailure,
+  usePageAvailable,
+  usePageNavigate,
   usePageQueryState,
   usePageQueryUpdate,
 } from '@qualy/web-runtime'
@@ -25,6 +27,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { assessmentApi } from '../api.ts'
 
 import { ManagedEntrySheet } from '../entry/ManagedEntrySheet.tsx'
+import { BatchNotices } from '../batch/BatchNotices.tsx'
 import { type RedetermineInput } from '../entry/RedetermineDialog.tsx'
 import { sayEntryFailure } from '../entry/refusals.ts'
 import { standingRows, type Standing } from '../entry/standing.ts'
@@ -49,26 +52,22 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   // what waits on this reader, said once over the account with the way there
-  waiting: {
-    display: 'flex',
-    flexShrink: 0,
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 12,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 10%, ${tokens.background})`,
-    paddingInline: 16,
-    paddingBlock: 8,
+  // over the foot of the workspace, which fills the seat and scrolls inside
+  // itself: only the card takes the pointer, the room around it lets it by
+  floating: {
+    position: 'absolute',
+    insetInline: 0,
+    bottom: 0,
+    zIndex: 40,
+    pointerEvents: 'none',
   },
-  waitingWords: { flexGrow: 1, fontSize: 13, color: tokens.surfaceMutedForeground },
   // The workspace runs to the edges of the room it is given, and so does its
   // outline while it loads; what stands in for it otherwise - why it could
   // not be read, a paper with no questions - is set in from them the way a
   // page is, or it reads as the layout having broken against the column
   // beside it.
   seat: {
+    position: 'relative',
     display: 'flex',
     minWidth: 0,
     minHeight: 0,
@@ -265,6 +264,9 @@ export function ParticipantEntries({
       .map((row) => [row.entryId, row.instanceId] as const),
   )
   const firstAwaiting = [...awaiting.values()][0]
+  // the workbench is a page of its own, and not every reader of this one has it
+  const reviewable = usePageAvailable('assessment/review-instance')
+  const navigate = usePageNavigate()
 
   const opened = claims.find((one) => one.entry.id === entryId) ?? null
   // kept mounted while the drawer shuts, or it would vanish rather than close
@@ -370,31 +372,37 @@ export function ParticipantEntries({
                     onRetry={() => void result.refetch()}
                   />
                 )}
-                {firstAwaiting !== undefined && (
-                  <div
-                    data-testid="awaiting-me"
-                    data-count={awaiting.size}
-                    {...stylex.props(styles.waiting)}
-                  >
-                    <span {...stylex.props(styles.waitingWords)}>
-                      {m.entries_awaitingYouCount({ count: awaiting.size })}
-                    </span>
-                    <Button asChild size="sm" variant="outline">
-                      <PageLink
-                        page="assessment/review-instance"
-                        params={{ batchId, instanceId: firstAwaiting }}
-                      >
-                        {m.entries_goReview()}
-                      </PageLink>
-                    </Button>
-                  </div>
-                )}
               </>
             }
             fit="parent"
           />
         )}
       </AsyncSection>
+
+      {/* What waits on this reader, floating over the foot of the workspace
+          rather than standing as a band across its head: the band cost a
+          row of every column for something read once, and the way to the
+          workbench is the same one press here. */}
+      {firstAwaiting !== undefined && reviewable && (
+        <div {...stylex.props(styles.floating)}>
+          <BatchNotices
+            notices={[
+              {
+                id: 'awaiting-me',
+                testId: 'awaiting-me',
+                tone: 'info',
+                label: m.entries_awaitingYouCount({ count: awaiting.size }),
+                actionLabel: m.entries_goReview(),
+                onSelect: () =>
+                  navigate('assessment/review-instance', {
+                    params: { batchId, instanceId: firstAwaiting },
+                  }),
+                attributes: { 'data-count': awaiting.size, 'data-instance': firstAwaiting },
+              },
+            ]}
+          />
+        </div>
+      )}
 
       {lingering !== null && itemsById.get(lingering.entry.itemId) !== undefined && (
         <ManagedEntrySheet

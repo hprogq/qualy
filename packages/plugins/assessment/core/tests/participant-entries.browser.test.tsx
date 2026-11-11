@@ -564,9 +564,8 @@ describe('reading somebody’s entries', () => {
           .map((row) => row.getAttribute('data-entry')),
       )
       .toEqual([entryId(2)])
-    expect(
-      page.getByTestId('awaiting-me').getByRole('link').element().getAttribute('href'),
-    ).toContain(INSTANCE)
+    // one press away, and the press goes to the round that is waiting
+    await expect.element(page.getByTestId('awaiting-me')).toHaveAttribute('data-instance', INSTANCE)
   })
 
   it('reads no queue for a reader who does not review in the round', async () => {
