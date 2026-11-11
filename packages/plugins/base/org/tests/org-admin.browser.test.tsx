@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import * as m from '#messages'
 
 // loaded through the registry the host actually uses, so a screen that lost
 // its key would fail here rather than at runtime
@@ -409,7 +410,7 @@ describe('the organization screen', () => {
       route: '/admin/org',
       children: <OrgPage />,
     })
-    await page.getByRole('button', { name: '在软件学院下新建组织' }).click()
+    await page.getByRole('button', { name: m.tree_rowAdd({ name: '软件学院' }) }).click()
     const task = page.getByTestId('node-task')
     await expect.element(task).toHaveAttribute('data-task', 'create')
     // the unit itself stayed shut
@@ -423,7 +424,7 @@ describe('the organization screen', () => {
     // a class may hold nothing: the way to add under it is there and barred,
     // so the column reads the same down the tree and says why
     await expect
-      .element(page.getByRole('button', { name: '在软件2301班下新建组织' }))
+      .element(page.getByRole('button', { name: m.tree_rowAdd({ name: '软件2301班' }) }))
       .toHaveAttribute('data-barred', 'true')
   })
 
@@ -438,7 +439,7 @@ describe('the organization screen', () => {
       route: '/admin/org',
       children: <OrgPage />,
     })
-    await page.getByRole('button', { name: '在软件学院下新建组织' }).click()
+    await page.getByRole('button', { name: m.tree_rowAdd({ name: '软件学院' }) }).click()
     const task = page.getByTestId('node-task')
     await task.getByRole('textbox', { name: '名称' }).fill('软件2301班')
     await page.getByRole('button', { name: '创建', exact: true }).click()
@@ -461,7 +462,7 @@ describe('the organization screen', () => {
       route: '/admin/org',
       children: <OrgPage />,
     })
-    await page.getByRole('button', { name: '在软件学院下新建组织' }).click()
+    await page.getByRole('button', { name: m.tree_rowAdd({ name: '软件学院' }) }).click()
     const task = page.getByTestId('node-task')
     const name = task.getByRole('textbox', { name: '名称' })
     await name.fill('软件2301班')

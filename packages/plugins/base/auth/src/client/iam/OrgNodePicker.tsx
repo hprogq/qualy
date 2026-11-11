@@ -4,6 +4,8 @@ import { XIcon } from 'lucide-react'
 import { useQuery } from '@qualy/web-runtime/query'
 import type { OrgNodePickerContext, PickedOrgNode } from '@qualy/ui-contract'
 import { useApiQuery } from '@qualy/web-runtime'
+import { useLocale } from '@qualy/web-i18n'
+import { orgNodeOrder } from '@qualy/org-contract'
 
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -188,6 +190,7 @@ export default function OrgNodePicker({ context }: { context: OrgNodePickerConte
         name: row.name,
         parentId: row.parentId,
         orgTypeId: row.orgTypeId,
+        sortOrder: row.sortOrder,
       })),
     [context.nodes, options.data],
   )
@@ -221,13 +224,25 @@ export function OrgNodeChooser({
   truncated,
 }: {
   context: OrgNodePickerContext
-  nodes: readonly { id: string; name: string; parentId: string | null; orgTypeId?: string }[]
+  nodes: readonly {
+    id: string
+    name: string
+    parentId: string | null
+    orgTypeId?: string
+    sortOrder?: number | undefined
+  }[]
   /** the kinds of unit by id; with none, the kind filter is not offered */
   typeNames: ReadonlyMap<string, string>
   loading: boolean
   /** the units are only part of what exists */
   truncated: boolean
 }) {
+  const locale = useLocale()
+  // Single selection is ordered by OrgTree; the checkbox tree and flat results share this order.
+  const ordered = useMemo(
+    () => (context.single === true ? nodes : nodes.toSorted(orgNodeOrder(locale))),
+    [nodes, locale, context.single],
+  )
   const [search, setSearch] = useState('')
   const [orgTypeId, setOrgTypeId] = useState('')
 
@@ -235,7 +250,7 @@ export function OrgNodeChooser({
     node.orgTypeId === undefined ? undefined : typeNames.get(node.orgTypeId)
 
   const filtering = search.trim() !== '' || orgTypeId !== ''
-  const matches = nodes.filter(
+  const matches = ordered.filter(
     (node) =>
       (search.trim() === '' || node.name.toLowerCase().includes(search.trim().toLowerCase())) &&
       (orgTypeId === '' || node.orgTypeId === orgTypeId),
@@ -404,7 +419,7 @@ export function OrgNodeChooser({
           <TreeSelect
             value={context.value}
             onChange={announce}
-            nodes={nodes}
+            nodes={ordered}
             emptyLabel={m.picker_noUnits()}
             emptyHint={m.picker_noUnitsHint()}
             meta={badge}

@@ -526,6 +526,7 @@ const placeableNodes = (
         'n.name',
         'n.depth',
         'n.orgTypeId',
+        'n.sortOrder',
         // the parent, not the path: a picker needs the shape of the tree, and
         // the materialized path is the database's own addressing - handing it
         // over publishes the shape of an organization to whoever holds a leaf
@@ -1609,6 +1610,7 @@ export const make = Effect.fn('Iam.users.make')(function* () {
           nodes: nodes.slice(0, limit).map((row) => ({
             orgNodeId: row.id,
             name: row.name,
+            sortOrder: row.sortOrder,
             // a parent outside the caller's reach is not named: the tree they
             // are shown starts where their authority does
             parentId: nodes.some((other) => other.id === row.parentId) ? row.parentId : null,

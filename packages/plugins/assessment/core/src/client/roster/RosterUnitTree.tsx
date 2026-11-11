@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { useLocale } from '@qualy/web-i18n'
+import { orgNodeOrder } from '@qualy/org-contract'
 import * as stylex from '@stylexjs/stylex'
 import { EllipsisIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -25,6 +27,7 @@ interface Unit {
   readonly id: string
   readonly name: string
   readonly parentId: string | null
+  readonly sortOrder?: number | undefined
 }
 
 const styles = stylex.create({
@@ -71,6 +74,8 @@ export function RosterUnitTree({
   onSelect: (unit: string) => void
   onScope: (scope: 'self' | 'subtree') => void
 }) {
+  const locale = useLocale()
+  const ordered = useMemo(() => units.toSorted(orgNodeOrder(locale)), [units, locale])
   const [search, setSearch] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const term = search.trim().toLowerCase()
@@ -78,13 +83,13 @@ export function RosterUnitTree({
     const known = new Set(units.map((unit) => unit.id))
     const tops: Unit[] = []
     const children = new Map<string, Unit[]>()
-    for (const unit of units) {
+    for (const unit of ordered) {
       if (unit.parentId === null || !known.has(unit.parentId)) tops.push(unit)
       else children.set(unit.parentId, [...(children.get(unit.parentId) ?? []), unit])
     }
     return { tops, children }
-  }, [units])
-  const matches = units.filter((unit) => unit.name.toLowerCase().includes(term))
+  }, [units, ordered])
+  const matches = ordered.filter((unit) => unit.name.toLowerCase().includes(term))
   const row = (unit: Unit, depth: number) => (
     <TreeRow
       key={unit.id}

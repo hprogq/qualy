@@ -296,6 +296,7 @@ export default function UsersPage() {
       id: entry.orgNodeId,
       name: entry.name,
       parentId: entry.parentId,
+      sortOrder: entry.sortOrder,
       kind: kindOf.get(entry.orgTypeId) ?? '',
       own: entry.userCount,
       total: totalOf(entry.orgNodeId),

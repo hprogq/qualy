@@ -92,6 +92,7 @@ export function useCandidates(batchId: string, open: boolean) {
       id: node.id,
       name: node.name,
       parentId: node.parentId,
+      sortOrder: node.sortOrder,
     })),
     userTypes: (kinds.data?.userTypes ?? []).map((kind) => ({ id: kind.id, name: kind.name })),
     rows: rows.map((row) => ({

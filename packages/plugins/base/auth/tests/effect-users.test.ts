@@ -718,8 +718,8 @@ describe.runIf(postgresAvailable).concurrent('what a caller may read about peopl
           // a node below the subtree anchor: it is a place a user may stand,
           // and returning only the anchor made it unreachable
           yield* runSql(sql`
-            insert into org_nodes (tenant_id, parent_id, org_type_id, name, path, depth)
-            values (${f.tenant}, ${f.right}, ${orgType}, 'Under', 'r.right.under', 2)`)
+            insert into org_nodes (tenant_id, parent_id, org_type_id, name, path, depth, sort_order)
+            values (${f.tenant}, ${f.right}, ${orgType}, 'Under', 'r.right.under', 2, 7)`)
           const options = yield* iam.users.options(f.as, undefined, 200)
           // truncation is reported rather than presented as the whole list
           const cut = yield* iam.users.options(f.as, undefined, 1)
@@ -732,6 +732,7 @@ describe.runIf(postgresAvailable).concurrent('what a caller may read about peopl
       // so it is not a place this screen offers
       expect(answer.options.nodes.map((node) => node.name)).toEqual(['Root', 'Right', 'Under'])
       expect(answer.options.nodes.find((node) => node.name === 'Under')!.manageable).toBe(false)
+      expect(answer.options.nodes.find((node) => node.name === 'Under')!.sortOrder).toBe(7)
       // the assignable types come back with what each admits, so the screen
       // pairs a person with a place in one round trip
       expect(answer.options.userTypes.map((type) => type.code)).toEqual(['staff'])

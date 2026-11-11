@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { useLocale } from '@qualy/web-i18n'
+import { orgNodeOrder } from '@qualy/org-contract'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { EllipsisIcon } from 'lucide-react'
@@ -71,6 +73,7 @@ export interface UnitNode {
   readonly id: string
   readonly name: string
   readonly parentId: string | null
+  readonly sortOrder?: number | undefined
   readonly kind: string
   /** people standing at this unit itself */
   readonly own: number
@@ -101,6 +104,8 @@ export function UnitTree({
   onOpen: (id: string) => void
   onScope: (next: 'self' | 'subtree') => void
 }) {
+  const locale = useLocale()
+  const ordered = useMemo(() => units.toSorted(orgNodeOrder(locale)), [units, locale])
   const [search, setSearch] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const term = search.trim().toLowerCase()
@@ -109,13 +114,13 @@ export function UnitTree({
     const known = new Set(units.map((unit) => unit.id))
     const under = new Map<string, UnitNode[]>()
     const tops: UnitNode[] = []
-    for (const unit of units) {
+    for (const unit of ordered) {
       // a unit whose parent this reader cannot see is a top of what they can
       if (unit.parentId === null || !known.has(unit.parentId)) tops.push(unit)
       else under.set(unit.parentId, [...(under.get(unit.parentId) ?? []), unit])
     }
     return { roots: tops, childrenOf: under }
-  }, [units])
+  }, [units, ordered])
 
   const rows: { unit: UnitNode; depth: number }[] = []
   const walk = (unit: UnitNode, depth: number) => {
@@ -125,7 +130,7 @@ export function UnitTree({
   }
   for (const root of roots) walk(root, 0)
   const matches =
-    term === '' ? null : units.filter((unit) => unit.name.toLowerCase().includes(term))
+    term === '' ? null : ordered.filter((unit) => unit.name.toLowerCase().includes(term))
 
   const row = (unit: UnitNode, depth: number, folding: boolean) => {
     const people = scope === 'self' ? unit.own : unit.total

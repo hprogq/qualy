@@ -736,6 +736,7 @@ export const identityApiGroup = HttpApiGroup.make('identity')
           Schema.Struct({
             orgNodeId: Schema.String,
             name: Schema.String,
+            sortOrder: Schema.optional(Schema.Number),
             /** null for a root, or for a node whose parent is out of reach */
             parentId: Schema.NullOr(Schema.String),
             depth: Schema.Number,

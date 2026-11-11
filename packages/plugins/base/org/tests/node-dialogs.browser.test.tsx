@@ -16,6 +16,7 @@ const ROOT = '22222222-2222-4222-8222-222222222201'
 const KLASS = '22222222-2222-4222-8222-222222222203'
 
 const shape = shapeOf({
+  locale: 'zh-CN',
   rootIds: [ROOT],
   nodes: [
     {

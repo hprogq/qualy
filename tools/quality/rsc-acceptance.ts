@@ -972,12 +972,14 @@ const signedInContext = async (
     readonly javaScriptEnabled?: boolean
     readonly width?: number
     readonly timezoneId?: string
+    readonly locale?: string
   } = {},
 ) => {
   const context = await browser.newContext({
     javaScriptEnabled: options.javaScriptEnabled ?? true,
     viewport: { width: options.width ?? 1400, height: 900 },
     ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
+    ...(options.locale === undefined ? {} : { locale: options.locale }),
   })
   let cookie = browserSessions.get(who)
   if (cookie === undefined) {
@@ -986,6 +988,9 @@ const signedInContext = async (
   }
   await context.addCookies([
     { name: 'qualy_session', value: cookie.slice('qualy_session='.length), url: site },
+    ...(options.locale === undefined
+      ? []
+      : [{ name: QUALY_LOCALE_COOKIE, value: options.locale, url: site }]),
   ])
   return context
 }
@@ -2072,9 +2077,15 @@ const frozenLiveChannels = async (browser: Browser, batch: string) => {
 }
 
 const shellFirstPaint = async (browser: Browser) => {
-  for (const width of [1440, 390]) {
-    const context = await signedInContext(browser, 'admin', { width })
+  for (const [width, locale] of [
+    [1440, 'zh-CN'],
+    [390, 'zh-CN'],
+    [1440, 'en-US'],
+    [390, 'en-US'],
+  ] as const) {
+    const context = await signedInContext(browser, 'admin', { width, locale })
     try {
+      let organizationNames: readonly string[] | undefined
       for (const address of ['/library/formulas', '/organization/tree', '/organization/users']) {
         const page = await context.newPage()
         const errors: string[] = []
@@ -2093,6 +2104,31 @@ const shellFirstPaint = async (browser: Browser) => {
           const head = page.locator('[data-shell-head]')
           const side = page.getByTestId('side-nav')
           await heading.waitFor()
+          const treeRows = () =>
+            inPage<readonly { name: string; depth: string; children: string; people: string }[]>(
+              page,
+              `[...document.querySelectorAll('[data-testid="tree-row"]')].map(row => ({
+                name: row.getAttribute('data-node-name'),
+                depth: row.getAttribute('data-depth'),
+                children: row.getAttribute('data-children'),
+                people: row.getAttribute('data-people'),
+              }))`,
+            )
+          if (address === '/organization/tree') await page.getByTestId('org-tree').waitFor()
+          const rowsBefore = address === '/organization/tree' ? await treeRows() : null
+          const userTreeRows = () =>
+            inPage<readonly { name: string; tally: string }[]>(
+              page,
+              `[...document.querySelectorAll('[data-testid="unit-tree"] [data-node-name]')].map(row => ({
+                name: row.getAttribute('data-node-name'),
+                tally: row.querySelector('[data-tally]')?.textContent,
+              }))`,
+            )
+          if (address === '/organization/users' && width >= 1280) {
+            await page.getByTestId('unit-tree').waitFor()
+          }
+          const usersBefore =
+            address === '/organization/users' && width >= 1280 ? await userTreeRows() : null
           await inPage(page, 'document.fonts.ready.then(() => true)')
           const before = await Promise.all([heading.boundingBox(), head.boundingBox()])
           const sidebar = await side.isVisible()
@@ -2114,13 +2150,42 @@ const shellFirstPaint = async (browser: Browser) => {
             )
           })
           check(
-            `keeps the shell geometry during hydration (${address}, ${width}px)`,
+            `keeps the shell geometry during hydration (${address}, ${width}px, ${locale})`,
             stable &&
               sidebar === width >= 1024 &&
               (await side.isVisible()) === sidebar &&
               errors.length === 0,
             { before, after, sidebar, errors },
           )
+          if (rowsBefore !== null) {
+            const rowsAfter = await treeRows()
+            organizationNames = rowsAfter.map((row) => row.name)
+            const documentLocale = await page.locator('html').getAttribute('data-locale')
+            check(
+              `keeps organization rows and counts through hydration (${width}px, ${locale})`,
+              rowsBefore.length > 0 &&
+                JSON.stringify(rowsBefore) === JSON.stringify(rowsAfter) &&
+                documentLocale === locale &&
+                errors.length === 0,
+              { before: rowsBefore, after: rowsAfter, documentLocale, errors },
+            )
+          }
+          if (usersBefore !== null) {
+            const usersAfter = await userTreeRows()
+            check(
+              `keeps the users organization order and counts through hydration (${locale})`,
+              usersBefore.length > 0 &&
+                JSON.stringify(usersBefore) === JSON.stringify(usersAfter) &&
+                errors.length === 0,
+              { before: usersBefore, after: usersAfter, errors },
+            )
+            check(
+              `uses the same organization order on the structure and users pages (${locale})`,
+              JSON.stringify(organizationNames) ===
+                JSON.stringify(usersAfter.map((row) => row.name)),
+              { structure: organizationNames, users: usersAfter },
+            )
+          }
         } finally {
           resume()
           await page.close()

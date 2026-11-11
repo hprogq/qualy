@@ -524,7 +524,12 @@ export const peoplePickerView = defineUiSlot({
 
 export interface PeoplePickerViewContext {
   /** the units this reader may look in, however the caller found them */
-  nodes: readonly { id: string; name: string; parentId: string | null }[]
+  nodes: readonly {
+    id: string
+    name: string
+    parentId: string | null
+    sortOrder?: number | undefined
+  }[]
   /** the tree is only part of what exists, and says so */
   nodesTruncated?: boolean
   /** the kinds of people the list may be narrowed to */
@@ -713,6 +718,7 @@ export interface OrgNodePickerContext {
     name: string
     parentId: string | null
     orgTypeId?: string
+    sortOrder?: number | undefined
   }[]
   /**
    * Whether the supplied units are still on their way.

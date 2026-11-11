@@ -1265,6 +1265,7 @@ export class Assessment extends Context.Service<
           name: string
           parentId: string | null
           orgTypeId: string
+          sortOrder: number
         }[]
         roles: readonly {
           id: string
@@ -1667,7 +1668,13 @@ export class Assessment extends Context.Service<
       as: Principal,
     ) => Effect.Effect<
       {
-        units: readonly { id: string; name: string; parentId: string | null; orgTypeId: string }[]
+        units: readonly {
+          id: string
+          name: string
+          parentId: string | null
+          orgTypeId: string
+          sortOrder: number
+        }[]
         orgTypes: readonly { id: string; name: string }[]
         userTypes: readonly { id: string; name: string }[]
       },
@@ -1773,6 +1780,7 @@ export class Assessment extends Context.Service<
           parentId: string | null
           depth: number
           orgTypeId: string
+          sortOrder: number
         }[]
         orgTypes: readonly { id: string; name: string }[]
       },

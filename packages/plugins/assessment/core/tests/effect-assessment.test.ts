@@ -2200,6 +2200,7 @@ describe.runIf(postgresAvailable).concurrent('the assessment service', () => {
           },
           f.principal,
         )
+        yield* runSql(sql`update org_nodes set sort_order = 9 where id = ${f.class1}`)
         const units = yield* assessment.staffOptions(f.tenant, batch.id, {}, f.principal)
         const here = yield* assessment.staffOptions(
           f.tenant,
@@ -2230,6 +2231,7 @@ describe.runIf(postgresAvailable).concurrent('the assessment service', () => {
     // where the people stand, and every unit above them: a college reviewer
     // has to be appointable once rather than class by class
     expect(units.nodes.map((node) => node.name)).toEqual(['College', 'Grade A', 'Class 1'])
+    expect(units.nodes.find((node) => node.name === 'Class 1')!.sortOrder).toBe(9)
     expect(units.roles).toEqual([])
     // the role carrying batch administration is shown and refused, not hidden:
     // "reaches beyond this batch" is something somebody can act on

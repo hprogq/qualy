@@ -514,6 +514,7 @@ const lineageStep = Schema.Struct({ nodeId: Schema.String, nodeTypeId: Schema.St
 const rosterUnitView = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
+  sortOrder: Schema.optional(Schema.Number),
   parentId: Schema.NullOr(Schema.String),
   /** the unit's kind, named in the response's `orgTypes` */
   orgTypeId: Schema.String,
@@ -3165,6 +3166,7 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
           Schema.Struct({
             id: Schema.String,
             name: Schema.String,
+            sortOrder: Schema.optional(Schema.Number),
             /** null for a unit whose parent is not one of this batch's own */
             parentId: Schema.NullOr(Schema.String),
             orgTypeId: Schema.String,
@@ -4208,6 +4210,7 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
           Schema.Struct({
             id: Schema.String,
             name: Schema.String,
+            sortOrder: Schema.optional(Schema.Number),
             /** null for a root, or for a node whose parent is out of reach */
             parentId: Schema.NullOr(Schema.String),
             depth: Schema.Number,

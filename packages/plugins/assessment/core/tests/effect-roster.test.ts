@@ -514,6 +514,7 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
         const assessment = yield* Assessment
         // drawn from grade A, whose students stand in classes 1 and 2
         const batch = yield* activateBatch(f, 'Batch', [f.gradeA])
+        yield* runSql(sql`update org_nodes set sort_order = 7 where id = ${f.class1}`)
         const units = () =>
           Effect.map(
             assessment.listRosterUnits(f.tenant, batch.id, {}, f.principal),
@@ -539,6 +540,7 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
     // unit above them - never a corner of the organization it did not reach
     expect(idsOf(before)).toEqual([f.root, f.gradeA, f.class1, f.class2].sort())
     expect(idsOf(before)).not.toContain(f.class3)
+    expect(before.find((unit) => unit.id === f.class1)!.sortOrder).toBe(7)
 
     // moving people out does not move the round. The tree is what this batch
     // admitted, and it admitted them from class 1
@@ -634,9 +636,9 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
         // is simply missing its tail - and the administrator standing in the
         // tail cannot name their own unit.
         yield* runSql(sql`
-          insert into org_nodes (tenant_id, org_type_id, parent_id, name, path, depth)
+          insert into org_nodes (tenant_id, org_type_id, parent_id, name, path, depth, sort_order)
           select ${f.tenant}, ${f.classType}, ${f.gradeB},
-                 'Wing ' || n, ('r.b.k' || lpad(n::text, 4, '0'))::ltree, 2
+                 'Wing ' || n, ('r.b.k' || lpad(n::text, 4, '0'))::ltree, 2, n
           from generate_series(1, 600) as n`)
         const offered = (yield* assessment.scopeOptions(f.tenant, f.principal)).nodes
         const total = one<{ count: string }>(
@@ -651,6 +653,7 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
     expect(offered.length).toBeGreaterThan(500)
     // the last unit in path order: the one a ceiling takes away first
     expect(offered.at(-1)!.name).toBe('Wing 600')
+    expect(offered.at(-1)!.sortOrder).toBe(600)
   })
 })
 

@@ -2245,7 +2245,14 @@ export const batchUnits = (tenantId: string, batchId: string, held: Authorizatio
     .query((k) =>
       k
         .selectFrom('OrgNode as unit')
-        .select(['unit.id', 'unit.name', 'unit.depth', 'unit.parentId', 'unit.orgTypeId'])
+        .select([
+          'unit.id',
+          'unit.name',
+          'unit.depth',
+          'unit.parentId',
+          'unit.orgTypeId',
+          'unit.sortOrder',
+        ])
         .distinct()
         .where('unit.tenantId', '=', tenantId)
         .where((eb) =>
@@ -2281,6 +2288,7 @@ export const batchUnits = (tenantId: string, batchId: string, held: Authorizatio
         return rows.map((row) => ({
           id: row.id,
           name: row.name,
+          sortOrder: row.sortOrder,
           // a parent outside this set is not named: the tree a reader is shown
           // starts where the batch, and their own authority, does
           parentId: within.has(row.parentId as string) ? (row.parentId as string) : null,
@@ -3100,6 +3108,7 @@ export const listRosterUnits = (
         'n.name as name',
         eb.cast<string | null>('n.parentId', 'text').as('parentId'),
         eb.cast<string>('n.orgTypeId', 'text').as('orgTypeId'),
+        'n.sortOrder',
       ])
       .where('n.tenantId', '=', tenantId)
       .where((eb) =>
@@ -3885,7 +3894,7 @@ export const scopeOptions = (tenantId: string, held: AuthorizationScope) =>
     .query((k) =>
       k
         .selectFrom('OrgNode')
-        .select(['id', 'name', 'depth', 'orgTypeId'])
+        .select(['id', 'name', 'depth', 'orgTypeId', 'sortOrder'])
         .select((eb) => [
           eb
             .selectFrom('OrgNode as parent')
@@ -3920,6 +3929,7 @@ export const scopeOptions = (tenantId: string, held: AuthorizationScope) =>
             parentId: string | null
             depth: number
             orgTypeId: string
+            sortOrder: number
           }[],
       ),
     )

@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useLocale } from '@qualy/web-i18n'
+import { orgNodeOrder } from '@qualy/org-contract'
 import { ChevronRightIcon, NetworkIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
@@ -140,6 +142,7 @@ export interface OrgTreeNode {
   name: string
   parentId: string | null
   manageable?: boolean
+  sortOrder?: number | undefined
 }
 
 interface Shape {
@@ -208,7 +211,9 @@ export function OrgTree({
   flat?: boolean
   xstyle?: StyleXStyles
 }) {
-  const shape = shapeOf(nodes)
+  const locale = useLocale()
+  const ordered = useMemo(() => nodes.toSorted(orgNodeOrder(locale)), [nodes, locale])
+  const shape = shapeOf(ordered)
   if (nodes.length === 0) {
     return (
       <Blank
@@ -222,7 +227,7 @@ export function OrgTree({
   if (flat === true) {
     return (
       <ul {...stylex.props(styles.list, xstyle)}>
-        {nodes.map((node) => (
+        {ordered.map((node) => (
           <li key={node.id}>
             <Name
               node={node}

@@ -1,6 +1,8 @@
 import type { Effect } from 'effect'
 import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
 import type { orgApi } from './api.ts'
+import type { SupportedLocale } from '@qualy/i18n-contract'
+import { orgNodeOrder } from '@qualy/org-contract'
 
 // The organization as this screen holds it: the tree, the kinds a unit can
 // be, and the rules saying which kind may stand under which.
@@ -31,15 +33,18 @@ export interface OrgShape {
 }
 
 export const shapeOf = (input: {
+  locale: SupportedLocale
   nodes: readonly OrgTreeNodeDto[]
   rootIds: readonly string[]
   types: readonly OrgTypeDto[]
   rules: readonly OrgRuleDto[]
 }): OrgShape => {
-  const byId = new Map(input.nodes.map((node) => [node.id, node]))
+  const order = orgNodeOrder(input.locale)
+  const nodes = input.nodes.toSorted(order)
+  const byId = new Map(nodes.map((node) => [node.id, node]))
   const rootSet = new Set(input.rootIds)
   const childrenOf = new Map<string, OrgTreeNodeDto[]>()
-  for (const node of input.nodes) {
+  for (const node of nodes) {
     // forest roots always render top-level, never nested under another
     // visible node (a bare self anchor can be the ancestor of a granted
     // subtree; both are roots of the forest)
@@ -48,18 +53,16 @@ export const shapeOf = (input: {
     siblings.push(node)
     childrenOf.set(node.parentId, siblings)
   }
-  for (const siblings of childrenOf.values()) {
-    siblings.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
-  }
   const roots = input.rootIds
     .map((id) => byId.get(id))
     .filter((node): node is OrgTreeNodeDto => node !== undefined)
+    .sort(order)
   const nodesOfType = new Map<string, number>()
   for (const node of input.nodes) {
     nodesOfType.set(node.orgTypeId, (nodesOfType.get(node.orgTypeId) ?? 0) + 1)
   }
   return {
-    nodes: input.nodes,
+    nodes,
     byId,
     childrenOf,
     roots,

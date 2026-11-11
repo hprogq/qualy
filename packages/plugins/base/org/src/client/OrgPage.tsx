@@ -1,5 +1,5 @@
 'use client'
-import { assertNever, isUseCaseApiFailure } from '@qualy/web-i18n'
+import { assertNever, isUseCaseApiFailure, useLocale } from '@qualy/web-i18n'
 import { useQueryClient } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useMemo, useState } from 'react'
@@ -55,6 +55,7 @@ const styles = stylex.create({
 })
 
 export default function OrgPage() {
+  const locale = useLocale()
   const api = useApi(orgApi)
   const runApi = useRunApi()
   const handlePlatformFailure = useHandlePlatformFailure()
@@ -178,12 +179,13 @@ export default function OrgPage() {
   const shape = useMemo(
     () =>
       shapeOf({
+        locale,
         nodes: treeQuery.data?.nodes ?? [],
         rootIds: treeQuery.data?.roots ?? [],
         types: typesQuery.data?.types ?? [],
         rules: rulesQuery.data?.rules ?? [],
       }),
-    [treeQuery.data, typesQuery.data, rulesQuery.data],
+    [locale, treeQuery.data, typesQuery.data, rulesQuery.data],
   )
 
   // A unit opens beside the tree only when somebody asks for one; the tree

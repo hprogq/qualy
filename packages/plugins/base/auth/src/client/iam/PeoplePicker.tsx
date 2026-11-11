@@ -84,7 +84,12 @@ export default function PeoplePicker({ context }: { context: PeoplePickerContext
   return (
     <PeoplePickerView
       context={{
-        nodes: nodes.map((row) => ({ id: row.orgNodeId, name: row.name, parentId: row.parentId })),
+        nodes: nodes.map((row) => ({
+          id: row.orgNodeId,
+          name: row.name,
+          parentId: row.parentId,
+          sortOrder: row.sortOrder,
+        })),
         nodesTruncated: options.data?.truncated === true,
         userTypes: options.data?.userTypes ?? [],
         rows: (people.data?.items ?? []).map((row) => ({
