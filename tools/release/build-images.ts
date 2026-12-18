@@ -1,7 +1,8 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline'
 import { repoRoot } from '../lib/manifest.ts'
 import { checkoutOf } from './context.ts'
 
@@ -158,31 +159,55 @@ if (snapshot) {
 }
 
 try {
-  for (const [name, dockerfile] of IMAGES) {
-    if (tagged.length > 0) unmoved(`before ${name} was built`)
-    const tag = `${name}:${release}`
-    console.log(`release-build: ${tag} from ${dockerfile} for ${platform}`)
-    const built = spawnSync(
-      'docker',
-      [
-        'build',
-        '--platform',
-        platform,
-        '--file',
-        path.join(context, dockerfile),
-        '--build-arg',
-        `QUALY_RELEASE=${release}`,
-        '--build-arg',
-        `QUALY_REVISION=${revision}`,
-        '--tag',
-        tag,
-        context,
-      ],
-      { cwd: context, stdio: 'inherit' },
-    )
-    if (built.status !== 0) abandon(`${name} failed to build`)
-    tagged.push(tag)
-  }
+  // The three at once. They share a context and nothing else, and one after
+  // another they left the runner waiting: in CI the server image took about
+  // 140s, mostly its web build, and the two sandbox images another 37s of
+  // package downloads behind it. Each build's lines carry its image's name,
+  // since three plain BuildKit logs interleaved name no image a reader can
+  // act on. The checkout is compared once they are all done, which is the
+  // only point a later build could have read a tree an earlier one did not.
+  const built = await Promise.all(
+    IMAGES.map(([name, dockerfile]) => {
+      const tag = `${name}:${release}`
+      console.log(`release-build: ${tag} from ${dockerfile} for ${platform}`)
+      const child = spawn(
+        'docker',
+        [
+          'build',
+          '--progress',
+          'plain',
+          '--platform',
+          platform,
+          '--file',
+          path.join(context, dockerfile),
+          '--build-arg',
+          `QUALY_RELEASE=${release}`,
+          '--build-arg',
+          `QUALY_REVISION=${revision}`,
+          '--tag',
+          tag,
+          context,
+        ],
+        { cwd: context, stdio: ['ignore', 'pipe', 'pipe'] },
+      )
+      for (const stream of [child.stdout, child.stderr]) {
+        readline.createInterface({ input: stream }).on('line', (line) => {
+          console.log(`[${name}] ${line}`)
+        })
+      }
+      return new Promise<{ name: string; tag: string; ok: boolean }>((resolve) => {
+        child.on('error', (error) => {
+          console.error(`[${name}] ${String(error)}`)
+          resolve({ name, tag, ok: false })
+        })
+        child.on('close', (status) => resolve({ name, tag, ok: status === 0 }))
+      })
+    }),
+  )
+  // a tag that exists is this run's to remove, whichever build failed
+  for (const { tag, ok } of built) if (ok) tagged.push(tag)
+  const failed = built.filter(({ ok }) => !ok).map(({ name }) => name)
+  if (failed.length > 0) abandon(`${failed.join(', ')} failed to build`)
   unmoved('while the images were being built')
 
   if (exportWeb !== undefined) {
