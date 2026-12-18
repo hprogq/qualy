@@ -1,8 +1,9 @@
 import { inspect } from 'node:util'
 import { TenantSettings } from '@qualy/settings-contract/effect'
 import { sql } from 'kysely'
-import { Effect, Exit, Layer } from 'effect'
-import { databaseFor, runSql } from '@qualy/plugin-database/testkit'
+import { Effect, Exit, Layer, ManagedRuntime } from 'effect'
+import { afterAll } from 'vitest'
+import { databaseFor, releaseBeforeDrop, runSql } from '@qualy/plugin-database/testkit'
 import { assembledLayer } from '@qualy/api-kit/assembled'
 import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
@@ -112,20 +113,50 @@ export const stack = (url: string) => {
   )
 }
 
-export const run = <A, E>(
-  url: string,
-  effect: Effect.Effect<
-    A,
-    E,
-    | Assessment
-    | Storage
-    | Rbac
-    | Orm
-    | DatabaseNotifications
-    | ScoringRuntimeCatalog
-    | ScoringAuthoringPolicyCatalog
-  >,
-) => Effect.runPromiseExit(Effect.provide(effect, stack(url)))
+export const run = <A, E>(url: string, effect: Effect.Effect<A, E, RunServices>) =>
+  runtimeFor(url).runPromiseExit(effect)
+
+// One running stack per scratch database for the whole file, not one per call.
+//
+// Each call used to build the stack again: an orm, a pool, the notification
+// listener, and the permission catalog synced into the database, about 55
+// statements and 125-150ms before the test's own first one. Measured on
+// 2026-12-19: recognition.test.ts alone went from 11.7s to 7.5s. In a full
+// run the saving is smaller (about 3% of the suite's CPU), since most of what
+// it saves is waiting on round trips that other files overlap anyway.
+// Every file still gets its own database and every case its own tenant, so
+// what is shared is the services, which is how the application runs them.
+const runtimes = new Map<string, ManagedRuntime.ManagedRuntime<RunServices, unknown>>()
+
+type RunServices =
+  | Assessment
+  | Storage
+  | Rbac
+  | Orm
+  | DatabaseNotifications
+  | ScoringRuntimeCatalog
+  | ScoringAuthoringPolicyCatalog
+
+const runtimeFor = (url: string) => {
+  let runtime = runtimes.get(url)
+  if (!runtime) {
+    const made = ManagedRuntime.make(stack(url))
+    runtimes.set(url, made)
+    // released by the test context before it drops the database
+    releaseBeforeDrop(url, async () => {
+      runtimes.delete(url)
+      await made.dispose()
+    })
+    runtime = made
+  }
+  return runtime
+}
+
+// a file that never disposes its context still leaves nothing running
+afterAll(async () => {
+  for (const runtime of runtimes.values()) await runtime.dispose()
+  runtimes.clear()
+})
 
 export const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isSuccess(exit)) return exit.value
