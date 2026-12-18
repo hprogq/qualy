@@ -123,6 +123,7 @@ fixture 并要求诊断出现。
 18ms),`strategy = file_copy` 反而慢 4 倍;`--pool=threads` 无差别;`--no-isolate` 省 CPU
 (75s → 52s)但墙钟只快 1.4s,而它把文件间的模块隔离也一起关掉了,不值。
 瓶颈从来不是并行度——是**单个最慢文件**决定墙钟(现在是 assembly.test.ts 的 7.2s)。
+(当时的结论只对当时的规模成立,2026-12-19 套件涨到 CI 上 Node 与浏览器各约 9 分钟后改判,见「CI 分片」。)
 浏览器套件那边 `browser.isolate=false` 与 `browser.fileParallelism` 都不动分毫,
 剩下的 12s 基本是 Chromium 启动与四个文件各自经 Vite 加载整张模块图。
 
@@ -188,8 +189,8 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
 - **命令**:`pnpm test:coverage`(报告在 `coverage/node`)、`pnpm test:browser:coverage`(`coverage/browser`,只有 Chromium;
   WebKit 不是 V8,不测)。浏览器配置的 root 是 apps/web,include 必须是绝对路径:写 `../../packages/...` 实测只统计到 5 个文件。
   lcov 以仓库根为 `projectRoot`,两份报告对同一文件给出同一路径。
-- **CI**:就在 ci.yml 原有的那一次测试里收集——`ci` 跑 `pnpm test:coverage`、`browser` 跑 `pnpm test:browser:coverage`,
-  各自上传,不另跑一遍。起初写成独立的 `coverage.yml`(main 的 ci 成功后经 `workflow_run` 把两套测试整个重跑),同一天撤掉:
+- **CI**:就在 ci.yml 原有的那一次测试里收集——`node` 各分片跑 `pnpm test:coverage --shard`、`browser` 各分片跑
+  `pnpm test:browser:coverage --shard`,各自上传,由 Codecov 按提交合并,不另跑一遍(分片见下方「CI 分片」)。起初写成独立的 `coverage.yml`(main 的 ci 成功后经 `workflow_run` 把两套测试整个重跑),同一天撤掉:
   为多一份数据付出一整次重跑,而开着覆盖率的全量在本机与不开时结果一致,插桩不构成门禁风险。上传 `continue-on-error`,
   Codecov 收不下(服务故障、fork 来的 PR 拿不到 OIDC)只记 warning,不影响 `release-eligible`;不设阈值。上传走 OIDC(job 级
   `id-token: write`),不存任何 Codecov token;`codecov.yml` 让状态只作参考、不发 PR 评论。
@@ -246,3 +247,32 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
   在 Apple 芯片上构建 linux/amd64 再 `--check`,docker 会把平台不符的警告混进每条探测的输出,检查成片失败,这是本机的假象,
   要么构建 `--platform linux/arm64`,要么以 CI 的 amd64 结果为准。
   注意本机的 agent shell 不触发 mise 的目录钩子,要用 `mise exec --` 才拿到 `mise.toml` 固定的版本。
+
+## CI 分片(2026-12-19 改判)
+
+8 月的结论「瓶颈不是并行度」是在 Node 套件十几秒时得出的。到 12 月,两套测试在 CI 上已各占一个 4 核 runner 约 9 分钟,
+整次 CI 约 14 分钟,主任务里 Node 测试后面还串着构建和发布冒烟。
+
+**测量**(Node 26.15.1、Effect 4.2.1):
+
+| 套件                 | 文件 | 各文件耗时之和 | 墙钟  | 实际并行度 |
+| -------------------- | ---- | -------------- | ----- | ---------- |
+| Node,CI 带覆盖率     | 486  | 953 s          | 518 s | 约 1.8     |
+| Chromium,CI 带覆盖率 | 153  | 1186 s         | 560 s | 约 2.1     |
+| Node,本机 12 核      | 489  | 1083 s         | 137 s | 约 7.9     |
+| Chromium,本机 12 核  | 153  | —              | 91 s  | —          |
+
+本机 Node 全量 user+sys 共约 857 CPU 秒,CI runner 更慢且只有 4 核,所以 CI 上这两套是 CPU 受限:加 runner 近似线性见效,
+单个最慢文件(Node 约 40 s、浏览器约 100 s)离墙钟还远。数据库也不是瓶颈:建库走模板拷贝,一次完整服务栈(ORM、连接池、
+通知监听)约 125–150 ms,按约 500 次调用估算只占 assessment 套件 CPU 时间的两三成。
+
+**做法**:
+
+- ci.yml 的 `node` 与 `browser` 各拆成 3 个 matrix 分片,`fail-fast: false`;每个 Node 分片自带 postgres 与 mailpit。
+  原 `ci` 任务只留装配锁、迁移门禁、构建与生产启动冒烟,改名 `build`,与测试分片并行。时区复核只在浏览器第 1 片跑。
+- Vitest 自带的 `--shard` 按路径哈希等分文件数,实测 3 片的 Node 负载为 485/288/310 s(本机各文件耗时之和)。
+  `tools/quality/size-shards.ts` 改为按源文件字节数从大到小贪心装箱,得到 330/408/345 s(理想 361 s);浏览器 230/285/210 s
+  (理想 242 s)。不维护耗时表:字节数随用例增减自然变化,各分片对同一文件列表算出同一划分。
+- 本机不受影响:不带 `--shard` 时分片器不参与。
+
+**以后再议**:若某片持续明显偏重,再考虑提交一份按文件的耗时表;单测内重复构建服务栈的成本见上,收益有限,先不动。

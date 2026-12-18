@@ -35,9 +35,21 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint:types
 
-  ci:
+  # The Node suite, in three shards that run side by side. On one 4-core
+  # runner it took about 520s and held up the build checks queued behind it,
+  # while its own runner sat at about two cores busy: the suite is many
+  # database-backed files, not one long one. tools/quality/size-shards.ts
+  # says how the files are split. Each shard brings its own postgres and
+  # mailpit, so no shard waits on another's databases.
+  node:
+    name: node (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      # every shard reports, so one failure does not hide another
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # the one token Codecov accepts from this job: an OIDC identity for the
     # upload below, nothing that can write to the repository
     permissions:
@@ -48,6 +60,112 @@ jobs:
       # silently skip when it is unreachable
       QUALY_REQUIRE_POSTGRES_TESTS: '1'
       QUALY_REQUIRE_MAILPIT_TESTS: '1'
+      # see the build job for why every node process shares one compile cache
+      NODE_COMPILE_CACHE: /tmp/node-compile-cache
+    services:
+      postgres:
+        # same image as the local compose stack
+        image: pgvector/pgvector:pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
+        env:
+          POSTGRES_USER: qualy
+          POSTGRES_PASSWORD: qualy
+          POSTGRES_DB: qualy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qualy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # the smtp mail backend's contract suite delivers here and reads the
+      # messages back through its api
+      mailpit:
+        image: axllent/mailpit:v1.31.2
+        ports:
+          - 1025:1025
+          - 8025:8025
+    steps:
+      # the lineage upgrade suite reads migrations out of older commits
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+      # the supervised development suites start the web service under Bun
+      - name: read the development runtime pin
+        id: dev-runtime
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const version = /^bun\s*=\s*"([^"]+)"/m.exec(fs.readFileSync("mise.toml", "utf8"))?.[1];
+            if (!version) throw new Error("mise.toml has no Bun version");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          '
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.dev-runtime.outputs.version }}
+      - uses: actions/cache@v6
+        with:
+          path: /tmp/node-compile-cache
+          key: node-compile-26.15.1-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: node-compile-26.15.1-
+      - run: pnpm install --frozen-lockfile
+      # the same durability trade as the build job, for the same reason
+      - name: a database nobody has to recover
+        env:
+          PGPASSWORD: qualy
+        run: |
+          for setting in fsync=off synchronous_commit=off full_page_writes=off log_lock_waits=on; do
+            psql -h localhost -U qualy -d qualy -c "alter system set ${setting/=/ = }"
+          done
+          psql -h localhost -U qualy -d qualy -c 'select pg_reload_conf()'
+      # Auth HTTP tests drive real navigations and concurrent tabs.
+      - name: resolve playwright version
+        id: playwright
+        run: echo "version=$(node -e "console.log(require('playwright/package.json').version)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}
+      - name: install chromium
+        timeout-minutes: 8
+        run: |
+          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80qualy-ci > /dev/null
+          pnpm exec playwright install --with-deps chromium
+      # No build anywhere in this job, deliberately. A suite that needs the
+      # frontend built is a suite coupled to it, and the web plugin's own
+      # tests were: they pointed at client-dist and died with WebUnservable.
+      # Measured while it runs: V8 coverage costs this suite about a fifth of
+      # its time, not a second run.
+      - run: pnpm test:coverage --shard=${{ matrix.shard }}/3
+      # This shard's coverage, for Codecov's history and file view
+      # (tools/quality/coverage-scope.ts says what it is a fraction of).
+      # Codecov merges the three uploads of one commit. Only shown, never a
+      # gate: a failed upload - Codecov down, or a pull request from a fork,
+      # which gets no OIDC token - is a warning.
+      - name: hand the node coverage to Codecov
+        id: codecov
+        continue-on-error: true
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: coverage/node/lcov.info
+          disable_search: true
+          flags: node
+      - if: steps.codecov.outcome == 'failure'
+        run: echo "::warning::Codecov did not take the node coverage report"
+
+  # What the repository promises beyond its tests: the assembly lock and the
+  # migration lineage hold, the web release builds and is whole, and a real
+  # production boot serves it.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
       # One on-disk V8 compile cache for every node process in this job.
       # This tree runs as type-stripped sources with no bundler, so each
       # process - the vitest host, every forked backend and vite child, the
@@ -172,28 +290,6 @@ jobs:
           printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
           printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80qualy-ci > /dev/null
           pnpm exec playwright install --with-deps chromium
-      # Before the build, deliberately. A suite that needs the frontend built
-      # is a suite coupled to it, and the web plugin's own tests were: they
-      # pointed at client-dist and died here with WebUnservable. Reordering
-      # this would have hidden that instead of fixing it, and made every test
-      # run wait for a bundle. Measured while it runs: V8 coverage costs this
-      # suite about a fifth of its time, not a second run.
-      - run: pnpm test:coverage
-      # The coverage of the run just made, for Codecov's history and file view
-      # (tools/quality/coverage-scope.ts says what it is a fraction of). Only
-      # shown, never a gate: a failed upload - Codecov down, or a pull
-      # request from a fork, which gets no OIDC token - is a warning.
-      - name: hand the node coverage to Codecov
-        id: codecov
-        continue-on-error: true
-        uses: codecov/codecov-action@v7
-        with:
-          use_oidc: true
-          files: coverage/node/lcov.info
-          disable_search: true
-          flags: node
-      - if: steps.codecov.outcome == 'failure'
-        run: echo "::warning::Codecov did not take the node coverage report"
       - name: build web superset and stage assets
         run: pnpm build
       - name: the staged web release is whole
@@ -253,9 +349,16 @@ jobs:
   # instance - only ever showed up on a fresh cache, which a developer
   # machine almost never is. No postgres: components talk to stubbed
   # clients, so this leg runs parallel to the integration job.
+  # Three shards, split by tools/quality/size-shards.ts: one runner took
+  # about 560s with two of its four cores busy.
   browser:
+    name: browser (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # the one token Codecov accepts from this job: an OIDC identity for the
     # upload below, nothing that can write to the repository
     permissions:
@@ -285,15 +388,18 @@ jobs:
       # One line per test as it finishes, not per file: a file whose page
       # stops answering never finishes, and the default reporter then says
       # nothing about which of its tests was running.
-      - run: pnpm test:browser:coverage --reporter=verbose
+      - run: pnpm test:browser:coverage --reporter=verbose --shard=${{ matrix.shard }}/3
+      # two files under a second time zone, once per run rather than per shard
       - name: Verify scheduling across device time zones
+        if: matrix.shard == 1
         run: |
           pnpm exec vitest run --config vitest.browser.new-york.config.ts apps/web/tests/date-time-picker.browser.test.tsx
           pnpm exec vitest run --config vitest.browser.new-york.config.ts packages/plugins/assessment/core/tests/batch-admin.browser.test.tsx -t 'submits the UTC time typed'
-      # The coverage of the run just made, for Codecov's history and file view
-      # (tools/quality/coverage-scope.ts says what it is a fraction of). Only
-      # shown, never a gate: a failed upload - Codecov down, or a pull
-      # request from a fork, which gets no OIDC token - is a warning.
+      # This shard's coverage, for Codecov's history and file view
+      # (tools/quality/coverage-scope.ts says what it is a fraction of).
+      # Codecov merges the three uploads of one commit. Only shown, never a
+      # gate: a failed upload - Codecov down, or a pull request from a fork,
+      # which gets no OIDC token - is a warning.
       - name: hand the Chromium coverage to Codecov
         id: codecov
         continue-on-error: true
@@ -442,7 +548,7 @@ jobs:
   gate:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'release-eligible' || 'ci-summary' }}
     if: ${{ always() }}
-    needs: [static, ci, browser, browser-webkit, image]
+    needs: [static, node, build, browser, browser-webkit, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

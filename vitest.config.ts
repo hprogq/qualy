@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, defaultExclude } from 'vitest/config'
 import { coverageScope } from './tools/quality/coverage-scope.ts'
+import { SizeShards } from './tools/quality/size-shards.ts'
 
 // Where the scratch databases go.
 //
@@ -26,6 +27,8 @@ export default defineConfig({
     env: testDatabaseUrl(),
     // the #messages facades the code under test imports
     globalSetup: ['tools/quality/messages-setup.ts'],
+    // CI runs this suite as parallel shards; see the sequencer for how it splits
+    sequence: { sequencer: SizeShards },
     setupFiles: ['tools/quality/messages-install.ts'],
     // measured only when asked (`pnpm test:coverage`); see the scope module
     coverage: coverageScope('node', repoRoot, repoRoot, 'coverage/node'),

@@ -11,6 +11,7 @@ import { defineConfig } from 'vitest/config'
 import { qualyPlugins, qualyRelease } from '@qualy/web-build/vite'
 import { qualyMessages } from '@qualy/message-build/vite'
 import { coverageScope } from './tools/quality/coverage-scope.ts'
+import { SizeShards } from './tools/quality/size-shards.ts'
 
 const stylexUnplugin =
   stylexUnpluginModule.default as unknown as (typeof stylexUnpluginModule)['default']['default']
@@ -99,6 +100,8 @@ export default defineConfig({
     // instrumented capture showed zero events reaching the document while
     // click() reported success. A genuine regression fails twice.
     retry: 1,
+    // CI runs this suite as parallel shards; see the sequencer for how it splits
+    sequence: { sequencer: SizeShards },
     // runs in the browser before any test module: pins the cascade layer
     // order the document pins in production (apps/web/src/rsc/Document.tsx), and
     // holds each test until the previous one's overlays have left
