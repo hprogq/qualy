@@ -38,7 +38,7 @@ jobs:
   # The Node suite, in three shards that run side by side. On one 4-core
   # runner it took about 520s and held up the build checks queued behind it,
   # while its own runner sat at about two cores busy: the suite is many
-  # database-backed files, not one long one. tools/quality/size-shards.ts
+  # database-backed files, not one long one. tools/quality/weighted-shards.ts
   # says how the files are split. Each shard brings its own postgres and
   # mailpit, so no shard waits on another's databases.
   node:
@@ -142,6 +142,9 @@ jobs:
       # Measured while it runs: V8 coverage costs this suite about a fifth of
       # its time, not a second run.
       - run: pnpm test:coverage --shard=${{ matrix.shard }}/3
+        env:
+          # what tools/quality/test-weights.ts reads to rebalance the shards
+          QUALY_TEST_REPORT: test-report.json
       # This shard's coverage, for Codecov's history and file view
       # (tools/quality/coverage-scope.ts says what it is a fraction of).
       # Codecov merges the three uploads of one commit. Only shown, never a
@@ -158,6 +161,17 @@ jobs:
           flags: node
       - if: steps.codecov.outcome == 'failure'
         run: echo "::warning::Codecov did not take the node coverage report"
+      # How long each file of this shard took, kept a fortnight for whoever
+      # next refreshes tools/quality/test-weights.json from it.
+      - name: keep this shard's timings
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-timings-node-${{ matrix.shard }}
+          path: test-report.json
+          retention-days: 14
+          if-no-files-found: ignore
 
   # What the repository promises beyond its tests: the assembly lock and the
   # migration lineage hold, the web release builds and is whole, and a real
@@ -208,24 +222,6 @@ jobs:
         with:
           node-version: 26.15.1
           cache: pnpm
-      - name: read the development runtime pin
-        id: dev-runtime
-        run: |
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const version = /^bun\s*=\s*"([^"]+)"/m.exec(fs.readFileSync("mise.toml", "utf8"))?.[1];
-            if (!version) throw new Error("mise.toml has no Bun version");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
-          '
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ steps.dev-runtime.outputs.version }}
-      # The compile cache below is filled by the first step of every run and
-      # then thrown away with the runner, so every run paid for it and no run
-      # arrived with one. Keyed by what decides its contents - the node that
-      # wrote the bytecode and the dependency set that was compiled - and
-      # restored from the newest near miss, because a cache that is mostly
-      # right still saves most of the compiling.
       - uses: actions/cache@v6
         with:
           path: /tmp/node-compile-cache
@@ -273,7 +269,7 @@ jobs:
         run: pnpm qualy database verify
       - name: drop guard
         run: pnpm qualy database drop-guard
-      # Auth HTTP tests drive real navigations and concurrent tabs.
+      # the content security policy check opens the signed-in pages in chromium
       - name: resolve playwright version
         id: playwright
         run: echo "version=$(node -e "console.log(require('playwright/package.json').version)")" >> "$GITHUB_OUTPUT"
@@ -330,11 +326,6 @@ jobs:
       # the policy the shell sends is only known to be enforceable by a
       # browser running the page under it: chromium opens the boot graph
       # against a host that enforces rather than reports
-      - name: Node API and Bun development renderer work together
-        timeout-minutes: 3
-        env:
-          QUALY_TEST_DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
-        run: pnpm test:dev-web
       - name: the content security policy can be enforced
         env:
           DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
@@ -344,12 +335,81 @@ jobs:
           CSP_REQUIRE_SIGNED_IN: '1'
         run: node tools/quality/check-csp-enforce.ts
 
+  # The development renderer and the Node API, together the way `pnpm dev`
+  # runs them: a supervised backend, the web service under Bun, real pages in
+  # Chromium. It needs no production build, so it is not queued behind one: as
+  # a step of the build job it added 141s to that job's 353s.
+  dev-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # see the build job for why every node process shares one compile cache
+      NODE_COMPILE_CACHE: /tmp/node-compile-cache
+    services:
+      postgres:
+        # same image as the local compose stack
+        image: pgvector/pgvector:pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
+        env:
+          POSTGRES_USER: qualy
+          POSTGRES_PASSWORD: qualy
+          POSTGRES_DB: qualy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qualy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+      - name: read the development runtime pin
+        id: dev-runtime
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const version = /^bun\s*=\s*"([^"]+)"/m.exec(fs.readFileSync("mise.toml", "utf8"))?.[1];
+            if (!version) throw new Error("mise.toml has no Bun version");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          '
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.dev-runtime.outputs.version }}
+      - uses: actions/cache@v6
+        with:
+          path: /tmp/node-compile-cache
+          key: node-compile-26.15.1-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: node-compile-26.15.1-
+      - run: pnpm install --frozen-lockfile
+      - name: resolve playwright version
+        id: playwright
+        run: echo "version=$(node -e "console.log(require('playwright/package.json').version)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}
+      - name: install chromium
+        timeout-minutes: 8
+        run: |
+          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80qualy-ci > /dev/null
+          pnpm exec playwright install --with-deps chromium
+      - name: Node API and Bun development renderer work together
+        timeout-minutes: 4
+        env:
+          QUALY_TEST_DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
+        run: pnpm test:dev-web
+
   # The component suite, in the one environment that is always cold. Its
   # whole failure class - dependency scanning, chunk graphs, one react
   # instance - only ever showed up on a fresh cache, which a developer
   # machine almost never is. No postgres: components talk to stubbed
   # clients, so this leg runs parallel to the integration job.
-  # Three shards, split by tools/quality/size-shards.ts: one runner took
+  # Three shards, split by tools/quality/weighted-shards.ts: one runner took
   # about 560s with two of its four cores busy.
   browser:
     name: browser (${{ matrix.shard }}/3)
@@ -388,7 +448,9 @@ jobs:
       # One line per test as it finishes, not per file: a file whose page
       # stops answering never finishes, and the default reporter then says
       # nothing about which of its tests was running.
-      - run: pnpm test:browser:coverage --reporter=verbose --shard=${{ matrix.shard }}/3
+      - run: >-
+          pnpm test:browser:coverage --shard=${{ matrix.shard }}/3
+          --reporter=verbose --reporter=json --outputFile.json=test-report.json
       # two files under a second time zone, once per run rather than per shard
       - name: Verify scheduling across device time zones
         if: matrix.shard == 1
@@ -411,6 +473,17 @@ jobs:
           flags: browser
       - if: steps.codecov.outcome == 'failure'
         run: echo "::warning::Codecov did not take the Chromium coverage report"
+      # How long each file of this shard took, kept a fortnight for whoever
+      # next refreshes tools/quality/test-weights.json from it.
+      - name: keep this shard's timings
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-timings-browser-${{ matrix.shard }}
+          path: apps/web/test-report.json
+          retention-days: 14
+          if-no-files-found: ignore
 
   # WebKit covers cold-start timing and shared keyboard controls whose pointer
   # focus and selection differ from Chromium. A focused leg rather than the
@@ -442,14 +515,12 @@ jobs:
       - run: pnpm test:browser:webkit
 
   # The release, built the way a release is built - the server image and the
-  # two sandbox images, one tag - and then treated the way a deployment
-  # treats it. The server image is inspected from the outside first: this
-  # checkout's manifest, lock and lineage inside, nothing of the development
-  # toolchain, the assembly resolving against its own lock with nothing
-  # mounted. Then deploy/compose.yaml runs the release on a throwaway
-  # project: migrate, serve, reach both sandboxes, back up, restore, serve
-  # again. No pnpm install here on purpose: a release is used, not built
-  # upon, and the three scripts import nothing beyond node.
+  # two sandbox images, one tag - inspected from the outside: this checkout's
+  # manifest, lock and lineage inside, nothing of the development toolchain,
+  # the assembly resolving against its own lock with nothing mounted. Then
+  # each image is scanned. No pnpm install here on purpose: a release is
+  # used, not built upon, and the build script imports nothing beyond node.
+  # release-smoke below deploys the same release on a runner of its own.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -460,15 +531,9 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 26.15.1
-          cache: pnpm
-      # The images build from the repository alone, but the smoke seeds the
-      # deployment from this checkout, as deploy/README.md does: that is a
-      # source checkout with its dependencies installed.
-      - run: pnpm install --frozen-lockfile
       - name: build the release images, and inspect the server image
         run: node tools/release/build-images.ts ci --check
       # What the three images carry that has a published, fixable, high or
@@ -532,6 +597,29 @@ jobs:
         with:
           sarif_file: trivy-qualy-sandbox-authoring.sarif
           category: trivy-qualy-sandbox-authoring
+
+  # The same release, built again on a runner of its own and treated the way
+  # a deployment treats it: deploy/compose.yaml runs it on a throwaway
+  # project - migrate, serve, reach both sandboxes, back up, restore, serve
+  # again. Building twice costs a second runner's
+  # time, which is free here; the scans above and this smoke no longer queue
+  # behind each other, and together they made the image job the longest leg
+  # of the run at 396s.
+  release-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+      # the smoke seeds the deployment from this checkout, as deploy/README.md
+      # does: a source checkout with its dependencies installed
+      - run: pnpm install --frozen-lockfile
+      - name: build the release images, and inspect the server image
+        run: node tools/release/build-images.ts ci --check
       - name: the release deploys, migrates, serves, backs up and restores
         run: node tools/quality/release-smoke.ts ci
 
@@ -548,7 +636,7 @@ jobs:
   gate:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'release-eligible' || 'ci-summary' }}
     if: ${{ always() }}
-    needs: [static, node, build, browser, browser-webkit, image]
+    needs: [static, node, build, dev-web, browser, browser-webkit, image, release-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
