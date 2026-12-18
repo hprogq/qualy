@@ -4,6 +4,9 @@ import { HttpClientError, HttpClientRequest, HttpClientResponse } from 'effect/h
 import { QueryClient, hydrate } from '@tanstack/query-core'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { answersOf, isSessionRefusal, serverQueries, settle, within } from '../src/queries.ts'
+import { HttpApi, HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
+import { uuidInput } from '@qualy/api-kit/schema'
+import { readApiExit, withRenderRequest } from '../src/request.ts'
 
 // What a page's server entry hands over of its reads: answers under the
 // keys the page reads with, a refusal the page shows as it is as a plain
@@ -53,6 +56,40 @@ describe('how a read ended', () => {
     expect(() => settle(Exit.failCause(Cause.interrupt()))).toThrow()
     expect(() => settle(Schema.decodeUnknownExit(Schema.String)(1))).toThrow()
     expect(() => settle(Exit.die(new Error('defect')))).toThrow('defect')
+  })
+
+  // Somebody types "xxx" where a record's id goes. The client cannot write
+  // that request at all; before, its refusal reached the render as a schema
+  // failure and took the whole document down. Nothing was asked, so there is
+  // nothing to hand over: the page asks for itself and says what it says for
+  // an address that names nothing.
+  it('leaves a read whose address cannot be written to the page', async () => {
+    const api = HttpApi.make('probe').add(
+      HttpApiGroup.make('people').add(
+        HttpApiEndpoint.get('getPerson', '/people/:personId', {
+          params: Schema.Struct({ personId: uuidInput }),
+          success: Schema.String,
+        }),
+      ),
+    )
+    const asked: string[] = []
+    const exit = await withRenderRequest(
+      {
+        url: new URL('http://site.test/people/xxx'),
+        renderedAt: 0,
+        locale: 'zh-CN',
+        release: { releaseId: 'r', clientProtocol: 1 },
+        apiOrigin: 'http://api.test',
+        dispatchApi: async (sent: Request) => {
+          asked.push(sent.url)
+          return new Response('"never"', { headers: { 'content-type': 'application/json' } })
+        },
+        cookie: undefined,
+      } as never,
+      () => readApiExit(api, (client) => client.people.getPerson({ params: { personId: 'xxx' } })),
+    )
+    expect(asked).toEqual([])
+    expect(settle(exit)).toEqual({ kind: 'unanswered' })
   })
 
   it("tells the session's refusals from the rest", () => {

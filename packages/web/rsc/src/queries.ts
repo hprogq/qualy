@@ -2,7 +2,7 @@ import { Cause, Exit, Option } from 'effect'
 import { QueryClient, dehydrate, type DehydratedState, type QueryKey } from '@tanstack/query-core'
 import type { Arrival, Coming } from '@qualy/web-runtime/query-handoff'
 import { reportRenderFailure } from '@qualy/release-contract/render-diagnostics'
-import { renderCorrelation } from './request.ts'
+import { READ_UNFORMABLE, renderCorrelation } from './request.ts'
 
 // What a page's server entry reads on the page's behalf, and how it hands
 // that over (docs/adr/0012-rsc-data-mode.md).
@@ -57,6 +57,8 @@ const unanswered = (error: unknown): boolean => {
     _tag?: unknown
     reason?: { _tag?: unknown; response?: { status?: unknown } }
   }
+  // a request the address could not write: the page asks, and answers itself
+  if (_tag === READ_UNFORMABLE) return true
   if (_tag !== 'HttpClientError') return false
   if (reason?._tag === 'TransportError') return true
   const status = reason?.response?.status

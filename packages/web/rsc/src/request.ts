@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ComponentType } from 'react'
-import { Effect, type Exit, type Schema } from 'effect'
+import { Cause, Effect, Exit, Option, type Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientError } from 'effect/http'
 import {
   HttpApiClient,
@@ -169,15 +169,52 @@ const reading = <ApiId extends string, Groups extends HttpApiGroup.Constraint, A
   api: HttpApi.HttpApi<ApiId, Groups>,
   read: (client: HttpApiClient.Client<Groups>) => Effect.Effect<A, E>,
   request: RenderRequest,
-) =>
-  HttpApiClient.make(api, {
+  /** told the moment the read goes out, for telling a request never formed */
+  onSent?: () => void,
+) => {
+  const network = listened(request)
+  return HttpApiClient.make(api, {
     baseUrl: request.apiOrigin,
     transformClient: asTheViewer(request),
   }).pipe(
     Effect.flatMap(read),
     Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(FetchHttpClient.Fetch, listened(request)),
+    Effect.provideService(
+      FetchHttpClient.Fetch,
+      onSent === undefined
+        ? network
+        : (input, init) => {
+            onSent()
+            return network(input, init)
+          },
+    ),
   ) as Effect.Effect<A, E>
+}
+
+/**
+ * A read whose request could not even be written: the address it was asked
+ * from holds a value the contract does not accept - somebody typed "xxx"
+ * where a record's id goes. Nothing was asked of the server, so there is no
+ * answer to hand the page; the page asks for itself and says what it says
+ * for an address that names nothing. Before this, the client's refusal to
+ * encode reached the render as a schema failure and took the whole document
+ * down with it.
+ */
+export const READ_UNFORMABLE = 'READ_UNFORMABLE'
+
+const unformable = { _tag: READ_UNFORMABLE } as const
+
+/** whether the cause is the client refusing to write the request at all */
+const refusedToEncode = (cause: Cause.Cause<unknown>): boolean => {
+  if (Cause.hasDies(cause)) return false
+  const failure = Cause.findErrorOption(cause)
+  return (
+    Option.isSome(failure) &&
+    typeof failure.value === 'object' &&
+    failure.value !== null &&
+    (failure.value as { _tag?: unknown })._tag === 'SchemaError'
+  )
+}
 
 /**
  * Reads through an api contract as the viewer of the document being
@@ -211,8 +248,20 @@ export const readApiExit = <ApiId extends string, Groups extends HttpApiGroup.Co
 ): Promise<Exit.Exit<A, E | HttpClientError.HttpClientError | Schema.SchemaError>> => {
   type Read = Promise<Exit.Exit<A, E | HttpClientError.HttpClientError | Schema.SchemaError>>
   const request = renderRequest()
-  const run = () =>
-    Effect.runPromiseExit(reading(api, read, request), { signal: request.signal }) as Read
+  const run = async () => {
+    let sent = false
+    const exit = (await Effect.runPromiseExit(
+      reading(api, read, request, () => {
+        sent = true
+      }),
+      { signal: request.signal },
+    )) as Awaited<Read>
+    // a schema failure before anything went out is the request that could
+    // not be written, not an answer that would not decode
+    return Exit.isFailure(exit) && !sent && refusedToEncode(exit.cause)
+      ? (Exit.fail(unformable) as unknown as Awaited<Read>)
+      : exit
+  }
   if (options.key === undefined || request.reads === undefined) return run()
   const hash = hashKey(options.key)
   const made = request.reads.get(hash)
