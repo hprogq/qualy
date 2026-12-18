@@ -147,7 +147,8 @@ describe('a horizontal field aligns by what it holds', () => {
       return field === null ? null : getComputedStyle(field).alignItems
     }
     await expect.poll(() => align('bare')).toBe('center')
-    expect(align('stacked')).toBe('flex-start')
+    // Chromium 160 reports flex-start under its newer name, flow-start
+    expect(['flex-start', 'flow-start']).toContain(align('stacked'))
   })
 })
 
