@@ -116,11 +116,22 @@ type EntryStatusKey =
 interface StatusWords {
   readonly key: EntryStatusKey
   readonly title: Message
-  readonly detail: Message | null
+  readonly detail: string | null
   /** waiting on the claim's owner, which is the one state drawn in amber */
   readonly waits: boolean
   /** what to call the determination shown under it */
   readonly determination: Message
+}
+
+/**
+ * What a claim counts for, as the line it is listed under says it: the same
+ * figure and the same reading, so the card and the list never disagree.
+ */
+export interface EntryWorth {
+  /** the figure, two places; null where nothing is known yet */
+  readonly amount: string | null
+  /** counted now, taken off, counted once approved, or not counted at all */
+  readonly as: 'counted' | 'deducted' | 'pending' | 'none'
 }
 
 /**
@@ -129,18 +140,25 @@ interface StatusWords {
  * The round running now outranks the status: an appeal leaves the claim
  * standing where it stood (§32.21), so the status alone would say "approved"
  * all through the argument about whether it should be.
+ *
+ * The second line says what the standing means for the reader's score, with
+ * the figure where the list has one. It never claims more than the list: a
+ * cap or a best-of rule is the ledger's to apply, and "计入" here is the
+ * line's own word for what it counts, not a promise about the total.
  */
 function entryStatusOf(
   entry: EntryDto,
   item: ItemDto,
   determination: DeterminationView | null,
+  worth: EntryWorth | null,
 ): StatusWords {
   const administrative = entry.source === 'record' || entry.source === 'import'
   const stands = determination !== null
+  const amount = worth?.amount ?? null
   const say = (
     key: EntryStatusKey,
     title: Message,
-    detail: Message | null,
+    detail: string | null,
     more: { waits?: boolean; determination?: Message } = {},
   ): StatusWords => ({
     key,
@@ -149,69 +167,106 @@ function entryStatusOf(
     waits: more.waits ?? false,
     determination: more.determination ?? m.status_determinationBefore,
   })
+  // what a settled claim counts for, said the way its line says it
+  const counted =
+    amount === null
+      ? null
+      : worth?.as === 'deducted'
+        ? m.status_deductedAmount({ amount: amount.replace(/^-/, '') })
+        : worth?.as === 'counted'
+          ? m.status_countedAmount({ amount })
+          : null
+  // a sentence in two forms: with the figure where the line has one
+  const either = (plain: () => string, withAmount: (values: { amount: string }) => string) =>
+    amount === null || worth?.as === 'none' ? plain() : withAmount({ amount })
   if (entry.status === 'voided') {
     return administrative
-      ? say('record-revoked', m.status_revokedTitle, m.status_notCounted)
+      ? say('record-revoked', m.status_revokedTitle, m.status_revokedDetail())
       : voidedWithItem(entry, item)
-        ? say('voided-with-item', m.status_voidedWithItemTitle, m.status_notCounted)
-        : say('abandoned', m.status_abandonedTitle, m.status_notCounted)
+        ? say('voided-with-item', m.status_voidedWithItemTitle, m.status_voidedWithItemDetail())
+        : say('abandoned', m.status_abandonedTitle, m.status_abandonedDetail())
   }
   if (entry.supplement !== null) {
-    return say('awaiting-supplement', m.status_supplementTitle, m.status_supplementDetail, {
-      waits: true,
-    })
+    return say(
+      'awaiting-supplement',
+      m.status_supplementTitle,
+      either(m.status_supplementDetail, m.status_supplementDetailAmount),
+      { waits: true },
+    )
   }
   if (contested(entry)) {
     const appeal = entry.openRound?.origin === 'appeal'
+    // what holds while it is argued: the determination and what it counts
+    // for, or the refusal that is being contested
+    const holds = stands
+      ? counted === null
+        ? (appeal ? m.status_appealKeeps : m.status_reopenKeeps)()
+        : (appeal ? m.status_appealKeepsAmount : m.status_reopenKeepsAmount)({ counted })
+      : (appeal ? m.status_appealKeepsRefusal : m.status_reopenKeepsRefusal)()
     return say(
       appeal ? 'appealing' : 'reopened',
       appeal ? m.status_appealTitle : m.status_reopenTitle,
-      appeal
-        ? stands
-          ? m.status_appealKeeps
-          : m.status_appealKeepsRefusal
-        : stands
-          ? m.status_reopenKeeps
-          : m.status_reopenKeepsRefusal,
+      holds,
       { determination: m.status_determinationStanding },
     )
   }
   if (entry.openRound !== null || entry.status === 'in_review') {
-    return say('in-review', m.status_inReviewTitle, m.status_inReviewDetail)
+    return say(
+      'in-review',
+      m.status_inReviewTitle,
+      either(m.status_inReviewDetail, m.status_inReviewDetailAmount),
+    )
   }
   if (entry.status === 'needs_revision') {
-    return say('returned', m.status_returnedTitle, m.status_returnedDetail, { waits: true })
+    return say(
+      'returned',
+      m.status_returnedTitle,
+      either(m.status_returnedDetail, m.status_returnedDetailAmount),
+      { waits: true },
+    )
   }
   if (entry.status === 'rejected') {
     return administrative
-      ? say('record-overturned', m.status_overturnedTitle, m.status_notCounted)
-      : say('rejected', m.status_rejectedTitle, m.status_notCounted)
+      ? say('record-overturned', m.status_overturnedTitle, m.status_overturnedDetail())
+      : say('rejected', m.status_rejectedTitle, m.status_rejectedDetail())
   }
+  const result = { determination: m.recognition_history }
+  // the line's own word where the list says it counts for nothing: a cap or a
+  // best-of rule left this one out, and the card must not say otherwise
+  const settled =
+    counted ?? (worth?.as === 'none' ? m.status_settledNotCounted() : m.status_settledCounts())
   // an administrative fact is settled the moment it is written, whatever
   // state the row carries for it
   if (administrative) {
-    return say('recorded', m.status_recordedTitle, null, {
-      determination: m.recognition_history,
-    })
+    return say('recorded', m.status_recordedTitle, m.status_recordedDetail({ settled }), result)
   }
   if (entry.status === 'approved') {
-    const result = { determination: m.recognition_history }
     return determination?.source === 'redetermination'
-      ? say('redetermined', m.status_redeterminedTitle, null, result)
+      ? say(
+          'redetermined',
+          m.status_redeterminedTitle,
+          m.status_redeterminedDetail({ settled }),
+          result,
+        )
       : determination?.source === 'system'
-        ? say('direct', m.status_directTitle, null, result)
-        : say('approved', m.status_approvedTitle, null, result)
+        ? say('direct', m.status_directTitle, m.status_directDetail({ settled }), result)
+        : say('approved', m.status_approvedTitle, m.status_approvedDetail({ settled }), result)
   }
   // a draft with a round behind it exists because something was asked of it
   return entry.currentReviewInstanceId !== null
-    ? say('revising', m.status_revisingTitle, m.status_revisingDetail)
-    : say('draft', m.status_draftTitle, m.status_draftDetail)
+    ? say(
+        'revising',
+        m.status_revisingTitle,
+        either(m.status_revisingDetail, m.status_revisingDetailAmount),
+      )
+    : say('draft', m.status_draftTitle, either(m.status_draftDetail, m.status_draftDetailAmount))
 }
 
 export function EntryStatusCard({
   entry,
   item,
   determination,
+  worth = null,
   testId = 'entry-status',
   determinationTestId = 'entry-recognized',
   children,
@@ -219,12 +274,14 @@ export function EntryStatusCard({
   entry: EntryDto
   item: ItemDto
   determination: DeterminationView | null
+  /** what the claim counts for, as its line in the list says it */
+  worth?: EntryWorth | null
   testId?: string
   determinationTestId?: string
   /** why it is waiting, in the host's own blocks: the refusal, the open ask */
   children?: ReactNode
 }) {
-  const status = entryStatusOf(entry, item, determination)
+  const status = entryStatusOf(entry, item, determination, worth)
   const running = entry.openRound !== null
   const tracking = useReviewTracking(entry.id, running)
   const shown =
@@ -250,7 +307,11 @@ export function EntryStatusCard({
             </span>
           )}
         </div>
-        {status.detail !== null && <p {...stylex.props(styles.detail)}>{status.detail()}</p>}
+        {status.detail !== null && (
+          <p {...stylex.props(styles.detail)} data-testid="entry-status-detail">
+            {status.detail}
+          </p>
+        )}
       </div>
 
       {children}

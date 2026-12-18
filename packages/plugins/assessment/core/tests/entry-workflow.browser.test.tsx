@@ -1698,6 +1698,8 @@ describe('filing a claim', () => {
     await page.getByTestId('claim-row').first().click()
     const status = page.getByTestId('entry-status')
     await expect.element(status).toHaveAttribute('data-status', 'returned')
+    // and says what that means for the score in a sentence, not just a word
+    await expect.element(status.getByTestId('entry-status-detail')).toBeVisible()
     await expect.element(status.getByTestId('entry-refusal')).toMatchTextContent('请补充退役日期。')
     // nothing stands determined, and no round is open to say whose hands it is in
     await expect.element(status).toHaveAttribute('data-state', 'none')

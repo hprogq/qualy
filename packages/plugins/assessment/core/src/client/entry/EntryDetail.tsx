@@ -628,6 +628,21 @@ export function EntryDetail({
                     entry={entry}
                     item={item}
                     determination={determination === undefined ? standing : determination}
+                    worth={
+                      summary === undefined
+                        ? null
+                        : {
+                            amount: summary.amount,
+                            as:
+                              summary.amountTone === 'ink'
+                                ? 'counted'
+                                : summary.amountTone === 'negative'
+                                  ? 'deducted'
+                                  : summary.amountTone === 'pending'
+                                    ? 'pending'
+                                    : 'none',
+                          }
+                    }
                     {...(determination === undefined
                       ? {}
                       : {
