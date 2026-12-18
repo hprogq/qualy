@@ -35,21 +35,21 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint:types
 
-  # The Node suite, in three shards that run side by side. On one 4-core
+  # The Node suite, in four shards that run side by side. On one 4-core
   # runner it took about 520s and held up the build checks queued behind it,
   # while its own runner sat at about two cores busy: the suite is many
   # database-backed files, not one long one. tools/quality/weighted-shards.ts
   # says how the files are split. Each shard brings its own postgres and
   # mailpit, so no shard waits on another's databases.
   node:
-    name: node (${{ matrix.shard }}/3)
+    name: node (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       # every shard reports, so one failure does not hide another
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     # the one token Codecov accepts from this job: an OIDC identity for the
     # upload below, nothing that can write to the repository
     permissions:
@@ -141,13 +141,13 @@ jobs:
       # tests were: they pointed at client-dist and died with WebUnservable.
       # Measured while it runs: V8 coverage costs this suite about a fifth of
       # its time, not a second run.
-      - run: pnpm test:coverage --shard=${{ matrix.shard }}/3
+      - run: pnpm test:coverage --shard=${{ matrix.shard }}/4
         env:
           # what tools/quality/test-weights.ts reads to rebalance the shards
           QUALY_TEST_REPORT: test-report.json
       # This shard's coverage, for Codecov's history and file view
       # (tools/quality/coverage-scope.ts says what it is a fraction of).
-      # Codecov merges the three uploads of one commit. Only shown, never a
+      # Codecov merges the uploads of one commit. Only shown, never a
       # gate: a failed upload - Codecov down, or a pull request from a fork,
       # which gets no OIDC token - is a warning.
       - name: hand the node coverage to Codecov
@@ -416,16 +416,16 @@ jobs:
   # instance - only ever showed up on a fresh cache, which a developer
   # machine almost never is. No postgres: components talk to stubbed
   # clients, so this leg runs parallel to the integration job.
-  # Three shards, split by tools/quality/weighted-shards.ts: one runner took
+  # Four shards, split by tools/quality/weighted-shards.ts: one runner took
   # about 560s with two of its four cores busy.
   browser:
-    name: browser (${{ matrix.shard }}/3)
+    name: browser (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     # the one token Codecov accepts from this job: an OIDC identity for the
     # upload below, nothing that can write to the repository
     permissions:
@@ -456,11 +456,11 @@ jobs:
       # stops answering never finishes, and the default reporter then says
       # nothing about which of its tests was running.
       - run: >-
-          pnpm test:browser:coverage --shard=${{ matrix.shard }}/3
+          pnpm test:browser:coverage --shard=${{ matrix.shard }}/4
           --reporter=verbose --reporter=json --outputFile.json=test-report.json
       # This shard's coverage, for Codecov's history and file view
       # (tools/quality/coverage-scope.ts says what it is a fraction of).
-      # Codecov merges the three uploads of one commit. Only shown, never a
+      # Codecov merges the uploads of one commit. Only shown, never a
       # gate: a failed upload - Codecov down, or a pull request from a fork,
       # which gets no OIDC token - is a warning.
       - name: hand the Chromium coverage to Codecov
@@ -619,8 +619,9 @@ jobs:
       # the smoke seeds the deployment from this checkout, as deploy/README.md
       # does: a source checkout with its dependencies installed
       - run: pnpm install --frozen-lockfile
-      - name: build the release images, and inspect the server image
-        run: node tools/release/build-images.ts ci --check
+      # the image job inspects these same images; here they are only deployed
+      - name: build the release images
+        run: node tools/release/build-images.ts ci
       - name: the release deploys, migrates, serves, backs up and restores
         run: node tools/quality/release-smoke.ts ci
 
