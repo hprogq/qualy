@@ -166,7 +166,7 @@ export async function checkLayoutPreferences(page: Page, rosterUrl: string, user
       context,
       rosterUrl,
       (next) => next.locator('[data-testid="roster-tree-toggle"][aria-expanded="false"]').waitFor(),
-      { rail: 52, side: 0, hidden: true },
+      { rail: 64, side: 0, hidden: true },
     )
     const open = await context.newPage()
     await open.goto(rosterUrl)
@@ -177,7 +177,7 @@ export async function checkLayoutPreferences(page: Page, rosterUrl: string, user
       context,
       rosterUrl,
       (next) => next.locator('[data-testid="split-handle"][aria-valuenow="296"]').waitFor(),
-      { rail: 52, side: 296, hidden: false },
+      { rail: 64, side: 296, hidden: false },
     )
     await firstPaint(
       context,
