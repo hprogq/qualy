@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { lockPathFor, productRootFor, readLock, readManifest } from '@qualy/assembly'
 import { walkSources } from '../lib/walk.ts'
+import { TYPE_CHECKER } from '../quality/type-engine.ts'
 
 // A plugin must typecheck on its own, not merely in company.
 //
@@ -48,7 +49,7 @@ afterAll(() => {
 // warm. It lives under node_modules, which is already nobody's to commit and
 // goes away with the install it belongs to.
 const buildInfoFor = (dir: string) =>
-  path.join('node_modules/.cache/qualy-isolation', `${dir.replaceAll('/', '-')}.tsbuildinfo`)
+  path.join('node_modules/.cache/qualy-isolation-tsrs', `${dir.replaceAll('/', '-')}.tsbuildinfo`)
 
 const run = promisify(execFile)
 
@@ -62,7 +63,7 @@ const run = promisify(execFile)
 // holds a whole program in memory.
 const typecheckAlone = async (dir: string) => {
   const probe = probeFor(dir)
-  fs.mkdirSync(path.join(repoRoot, 'node_modules/.cache/qualy-isolation'), { recursive: true })
+  fs.mkdirSync(path.join(repoRoot, 'node_modules/.cache/qualy-isolation-tsrs'), { recursive: true })
   fs.writeFileSync(
     probe,
     JSON.stringify({
@@ -75,7 +76,10 @@ const typecheckAlone = async (dir: string) => {
     }),
   )
   try {
-    await run('node_modules/.bin/tsc', ['-p', probe, '--noEmit'], {
+    // the compiler the typecheck gate runs (tools/quality/type-engine.ts), so
+    // a plugin is held to the same checker alone as in company; on a cold CI
+    // runner tsc took this file to 82s, most of a shard
+    await run(TYPE_CHECKER[0], [...TYPE_CHECKER.slice(1), '-p', probe, '--noEmit'], {
       cwd: repoRoot,
       encoding: 'utf8',
     })
