@@ -142,7 +142,7 @@
     "@types/react-dom": "catalog:",
     "@types/ws": "^8.18.2",
     "react-dom": "catalog:",
-    "ws": "8.22.0"
+    "ws": "8.23.3"
   },
   "peerDependencies": {
     "react": "catalog:"

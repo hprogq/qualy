@@ -20,7 +20,7 @@ catalog:
   # whether the build left anything undone
   lightningcss: 1.33.0
   '@types/node': 24.19.2
-  chokidar: 6.0.0
+  chokidar: 6.0.1
   typescript: 7.0.2
   # instance validation for the value-schema scoring contracts (json schema
   # 2020-12 plus the x-qualy-* keywords); the assignability prover next to it
@@ -44,8 +44,8 @@ catalog:
   # fine grains - the core, the JS regex engine, the TypeScript grammar -
   # so no other language, theme or wasm engine reaches the browser. The two
   # packages move as one version: langs are built against the core's types
-  shiki: 4.5.0
-  '@shikijs/langs': 4.5.0
+  shiki: 4.6.1
+  '@shikijs/langs': 4.6.1
   # reads and writes the administrative import workbook, server-side only:
   # the template a recorder downloads and the file they send back. It never
   # reaches the browser - the parser lives behind the api, because a
@@ -88,7 +88,7 @@ catalog:
   axe-core: 4.14.1
   # not the repository's formatter (that is oxfmt): the formula editor's
   # language server in sandbox-authoring formats documents with it at runtime
-  prettier: 3.9.10
+  prettier: 3.10.3
   # the message compiler (docs/adr/0011-i18n-paraglide.md): build-time only,
   # pinned exactly and upgraded on their own, since the ICU plugin is young
   # and a range would move the compiler of every sentence silently
@@ -108,14 +108,14 @@ catalog:
   '@types/react': 19.3.4
   '@types/react-dom': 19.3.0
   '@tanstack/query-core': 5.105.0
-  '@tanstack/react-query': 5.105.0
+  '@tanstack/react-query': 5.108.8
   sirv: 3.0.2
   argon2: 0.45.3
   # the connection a login entrance's upstream is reached over: an Agent whose
   # lookup answers with the address the outbound policy already checked, so a
   # second resolution cannot move the request somewhere else. The same version
   # @effect/platform-node already installs.
-  undici: 8.12.3
+  undici: 8.14.1
   # the parser a CAS validation answer is split with, and nothing more: the
   # driver refuses any document type or entity declaration before it runs,
   # turns its entity processing off and decodes the five predefined entities
@@ -127,17 +127,17 @@ catalog:
   # library's default entry is its v2 challenge format; v1 lives under /v1
   # and is not to be used. The widget ships an /external build whose workers
   # are imported separately, so the strict CSP's worker-src 'self' holds.
-  altcha-lib: 2.8.0
-  altcha: 3.5.0
+  altcha-lib: 2.10.0
+  altcha: 3.9.0
   # the OpenID Connect relying party: discovery, the code grant with PKCE,
   # ID Token validation (signature, issuer, audience, nonce, time) and
   # UserInfo. Every request it makes goes through the auth outbound port,
   # handed in as its customFetch. Only the OIDC driver uses it; GitHub's
   # flow is a few requests of its own.
-  openid-client: 6.8.8
+  openid-client: 6.9.1
   # handing mail to an SMTP relay: the smtp mail backend's transport, with
   # its own TLS modes and timeouts. Ships its own types.
-  nodemailer: 10.2.1
+  nodemailer: 10.6.7
   clsx: 2.1.1
   # the animation library behind @qualy/ui's motion primitives, and behind
   # screens that animate something those primitives do not cover. Every
@@ -146,11 +146,11 @@ catalog:
   motion: 14.6.0
   # the icon set behind @qualy/ui and every plugin's screens: one version, so
   # the browser holds one copy
-  lucide-react: 1.61.0
+  lucide-react: 1.94.0
   # brand marks lucide no longer carries (it dropped them in 1.0): the sign-in
   # doors' GitHub and GitLab, as their owners draw them. One named export per
   # icon and no side effects, so the browser takes only the marks it imports
-  simple-icons: 16.36.0
+  simple-icons: 16.41.0
   '@vitest/browser-playwright': 5.1.2
   'vitest-browser-react': 2.3.0
   playwright: 1.66.0
@@ -162,9 +162,9 @@ catalog:
   '@stylexjs/unplugin': 0.19.2
   # Mantine is the commodity widget substrate behind @qualy/ui (ADR 0010);
   # hooks is core's peer dependency and must match its version exactly
-  '@mantine/core': 9.7.4
-  '@mantine/dates': 9.7.4
-  '@mantine/hooks': 9.7.4
+  '@mantine/core': 9.9.1
+  '@mantine/dates': 9.9.1
+  '@mantine/hooks': 9.9.1
   # the date components' own formatting engine; nothing else in the product
   # uses it, and no domain date logic moves onto it
   dayjs: 1.11.23
@@ -178,7 +178,7 @@ catalog:
   # the download credential an EdgeOne delivery carries: signed here as an
   # ES256 JWT, verified by the edge function, which is bundled from the same
   # protocol module so both ends read the token through one implementation
-  jose: 6.2.13
+  jose: 6.3.1
   # tencent cloud real user monitoring, browser only: the reporting sdk the
   # rum-tencent provider loads when a deployment has reporting switched on.
   # Pinned exactly, because a minor release of it changes what leaves a
@@ -188,7 +188,7 @@ catalog:
   # the rum control plane, for the source map uploader a release pipeline runs.
   # The per-product package rather than `tencentcloud-sdk-nodejs`: the whole
   # sdk unpacks to 44 MB for three calls, and this one to 220 KB.
-  tencentcloud-sdk-nodejs-rum: 4.1.332
+  tencentcloud-sdk-nodejs-rum: 4.1.366
   date-fns: 4.4.0
   '@date-fns/tz': 1.5.0
 # Transitive versions pinned forward, with the reason each one is here.
