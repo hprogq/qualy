@@ -1,5 +1,5 @@
 import type React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
@@ -18,6 +18,13 @@ const mount = (router: ReturnType<typeof createMemoryRouter>) => {
 }
 
 describe('the RSC route error screen', () => {
+  // A press leaves the pointer where it was, and the next test's retry
+  // button can draw right under it and report its hover colour; the colours
+  // asserted here are the resting ones.
+  beforeEach(async () => {
+    await userEvent.hover(document.documentElement, { position: { x: 1, y: 1 } })
+  })
+
   it('holds an instant failed retry, ignores another press, and shows the server reference', async () => {
     const requestId = '2493330c-c85b-488c-a533-a95008204f42'
     let attempts = 0
@@ -133,9 +140,6 @@ describe('the RSC route error screen', () => {
         sheets.forEach((sheet) => (sheet.disabled = true))
         const button = page.getByRole('button', { name: '重试' }).element()
         const home = page.getByRole('link', { name: '返回首页' }).element()
-        // an earlier test's press can leave the pointer where this retry
-        // button now draws, and the resting colours are what is asserted
-        await userEvent.unhover(button)
         // the product's own button, restated: 36px, 8px corners, the primary
         // ground and the outline's hairline from the same tokens
         expect(getComputedStyle(button).height).toBe('36px')
