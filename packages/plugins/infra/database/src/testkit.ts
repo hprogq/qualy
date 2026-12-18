@@ -213,6 +213,38 @@ const ensureTemplate = async (admin: Pool, folder: string): Promise<string> => {
   }
 }
 
+/**
+ * What else holds connections to a scratch database until it is disposed.
+ *
+ * A suite that keeps one runtime for the whole file instead of building its
+ * stack per test still has that runtime connected when the context drops the
+ * database, and a drop under live connections fails and then forces its way
+ * through, which leaves the runtime's own shutdown waiting on dead sockets.
+ * Registering the runtime's release here makes the context release it first,
+ * in the order everything else here is torn down: whoever uses the database,
+ * then the database.
+ */
+const heldOn = new Map<string, (() => Promise<void>)[]>()
+
+/** releases `release` before the scratch database at `url` is dropped */
+export const releaseBeforeDrop = (url: string, release: () => Promise<void>): void => {
+  heldOn.set(url, [...(heldOn.get(url) ?? []), release])
+}
+
+const releaseHolders = async (url: string): Promise<unknown[]> => {
+  const releases = heldOn.get(url) ?? []
+  heldOn.delete(url)
+  const errors: unknown[] = []
+  for (const release of releases.reverse()) {
+    try {
+      await release()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  return errors
+}
+
 export interface TestContextOptions {
   /**
    * 'apply' is the production path and the default: the plugin runs the
@@ -420,7 +452,17 @@ export async function createTestContext(
     // layer's own finalizer, so by the time the database goes there is nothing
     // connected to it. A drop that has to force its way past live backends is
     // a leak the suite should be reporting, not working around.
-    dispose: () => teardown({ scope, admin, name }),
+    dispose: async () => {
+      const held = await releaseHolders(url.href)
+      try {
+        await teardown({ scope, admin, name })
+      } catch (error) {
+        throw held.length > 0 ? new AggregateError([...held, error], 'teardown failed') : error
+      }
+      if (held.length > 0) {
+        throw new AggregateError(held, `failed to release what held the test database ${name}`)
+      }
+    },
   }
 }
 
