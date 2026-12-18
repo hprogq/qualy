@@ -10,6 +10,7 @@ import {
   resolvePluginModuleUrl,
 } from '@qualy/assembly/host'
 import { manifestPath } from '../lib/manifest.ts'
+import { TYPE_CHECKER } from './type-engine.ts'
 
 // Ui.react("./client/X.tsx") is a string, and TypeScript resolves modules
 // only at real import sites - so on its own, a typo'd path or a module whose
@@ -32,10 +33,9 @@ import { manifestPath } from '../lib/manifest.ts'
 
 /** transient, and named so a stray copy is obviously not source */
 const ASSERTION_FILE = '__qualy-component-check__.tsx'
-const TSC = path.resolve('node_modules/.bin/tsc')
 // this program is the plugin's client program plus one generated file, so it
 // keeps its own build info rather than sharing the one `pnpm typecheck` writes
-const CACHE = 'node_modules/.cache/qualy-components'
+const CACHE = 'node_modules/.cache/qualy-components-tsrs'
 
 interface Reference {
   pluginId: string
@@ -133,8 +133,9 @@ function checkPlugin(packageDir: string, references: readonly Reference[]): stri
   let compilerFailure: string | undefined
   try {
     execFileSync(
-      TSC,
+      TYPE_CHECKER[0],
       [
+        ...TYPE_CHECKER.slice(1),
         '-p',
         clientDir,
         '--noEmit',

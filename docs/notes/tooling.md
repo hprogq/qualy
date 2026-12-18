@@ -178,7 +178,7 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
 | `typescript/no-unnecessary-type-assertion`                            | error                                    | 首轮自动修复 379 条,其中 5 条是误报(防字面量放宽、断言成更宽类型),自动修复后 typecheck 失败,已恢复并带理由抑制                              |
 | `typescript/unbound-method`、`no-base-to-string`、`no-misused-spread` | off                                      | 分别是方法语法声明的接口、有意的 `String(unknown)`、按码点计数的展开                                                                        |
 
-**两条路径**:`pnpm lint` 不看类型(约 0.5 秒);`pnpm lint:types` 开 tsgolint(本机 16 秒、峰值约 4.7 GB,CI 4 核 16 GB 可承受),失效 disable 注释只在这一路报——类型感知规则的抑制注释在快路径上必然显得「失效」。CI 新增 `static` job(无数据库,与其他 job 并行):`format:check → lint → typecheck → lint:types`,`typecheck` 从主 job 挪到这里。
+**两条路径**:`pnpm lint` 不看类型(约 0.5 秒);`pnpm lint:types` 开类型感知规则(原为 tsgolint,本机 16 秒、峰值约 4.7 GB;2026-12-19 起跑在 tsrs 上,约 6 秒、1.2 GB,见 [tsrs 复评](tsrs-evaluation-2026-12.md)),失效 disable 注释只在这一路报——类型感知规则的抑制注释在快路径上必然显得「失效」。CI 新增 `static` job(无数据库,与其他 job 并行):`format:check → lint → typecheck → lint:types`,`typecheck` 从主 job 挪到这里。
 
 ## 覆盖率:V8 + Codecov,只展示不门禁(2026-09-30 接入)
 

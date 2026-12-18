@@ -3,6 +3,7 @@ import os from 'node:os'
 import fs from 'node:fs'
 import path from 'node:path'
 import { compileMessages } from '../../packages/build/messages/src/compile.ts'
+import { TYPE_CHECKER } from './type-engine.ts'
 
 // no plugin names in root scripts: web-side programs are discovered from the
 // packages tree (every plugin client directory owns a tsconfig.json, and so
@@ -83,9 +84,9 @@ const projects = [
 // Build info per project, so a second run rechecks what changed rather than
 // every program from scratch - the difference between nine seconds and one.
 // It lives under node_modules because it is derived, machine-local and
-// disposable; the compiler falls back to a full check whenever it cannot use
+// disposable, and named for the compiler that wrote it; the compiler falls back to a full check whenever it cannot use
 // what it finds there.
-const cache = 'node_modules/.cache/qualy-typecheck'
+const cache = 'node_modules/.cache/qualy-typecheck-tsrs'
 fs.mkdirSync(cache, { recursive: true })
 const buildInfo = (project: string) =>
   path.join(
@@ -119,8 +120,16 @@ const lane = async (): Promise<void> => {
     const project = projects[next++]!
     await new Promise<void>((resolve) => {
       execFile(
-        './node_modules/.bin/tsc',
-        ['-p', project, '--noEmit', '--incremental', '--tsBuildInfoFile', buildInfo(project)],
+        TYPE_CHECKER[0],
+        [
+          ...TYPE_CHECKER.slice(1),
+          '-p',
+          project,
+          '--noEmit',
+          '--incremental',
+          '--tsBuildInfoFile',
+          buildInfo(project),
+        ],
         // the output of one program at a time, kept together: interleaved
         // diagnostics from three compilers name no file a reader can act on
         (error, stdout, stderr) => {
