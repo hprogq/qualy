@@ -15,7 +15,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 
-const IMAGE = 'node:24-alpine'
+const IMAGE = 'node:26-alpine'
 // under the HOME share on purpose: the macos tmpdir (/var/folders) rides a
 // different share channel where the container->host direction was measured
 // to hang, while the home share carries both - and the real sockets live

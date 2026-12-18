@@ -4,9 +4,11 @@
 # type-strips real paths outside node_modules), pruned to the compiler's
 # closure; platform binaries (tsc, esbuild) resolve for linux at install.
 # the exact node the repository's toolchain pins (mise.toml, CI), by digest
-ARG NODE_IMAGE=node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
+ARG NODE_IMAGE=node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 FROM ${NODE_IMAGE} AS builder
-RUN corepack enable
+# Node 25 stopped bundling corepack; it comes from npm at a pinned version
+# and still takes pnpm's version from package.json#packageManager
+RUN npm install --global corepack@0.37.0 && corepack enable
 WORKDIR /app
 COPY . .
 # --ignore-scripts on purpose: the repo root's prepare patches a dev-only

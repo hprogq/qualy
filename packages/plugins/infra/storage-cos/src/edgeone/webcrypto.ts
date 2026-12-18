@@ -22,7 +22,7 @@ import type { webcrypto } from 'node:crypto'
 type Crypto = webcrypto.Crypto
 type SubtleCrypto = webcrypto.SubtleCrypto
 type CryptoKey = webcrypto.CryptoKey
-type BufferSource = webcrypto.BufferSource
+type BufferSource = NodeJS.BufferSource
 type JsonWebKey = webcrypto.JsonWebKey
 type AlgorithmIdentifier = webcrypto.AlgorithmIdentifier
 type EcdsaParams = webcrypto.EcdsaParams
@@ -32,10 +32,10 @@ type KeyUsage = webcrypto.KeyUsage
 
 const native = (): Crypto => globalThis.crypto
 
-const decodeBase64url = (value: string): Uint8Array =>
+const decodeBase64url = (value: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
 
-const bytesOf = (source: BufferSource): Uint8Array =>
+const bytesOf = (source: BufferSource): Uint8Array<ArrayBuffer> =>
   source instanceof ArrayBuffer
     ? new Uint8Array(source)
     : new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
@@ -43,7 +43,7 @@ const bytesOf = (source: BufferSource): Uint8Array =>
 const COORDINATE_BYTES: Readonly<Record<string, number>> = { 'P-256': 32 }
 
 /** a public EC JWK as the uncompressed point raw import takes, or null for anything else */
-const pointOf = (jwk: JsonWebKey): Uint8Array | null => {
+const pointOf = (jwk: JsonWebKey): Uint8Array<ArrayBuffer> | null => {
   if (jwk.kty !== 'EC' || jwk.d !== undefined) return null
   const size = jwk.crv === undefined ? undefined : COORDINATE_BYTES[jwk.crv]
   if (size === undefined || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return null
@@ -69,7 +69,7 @@ const byName = <A>(algorithm: A): A => {
 }
 
 /** one DER INTEGER holding an unsigned big-endian value */
-const derInteger = (value: Uint8Array): Uint8Array => {
+const derInteger = (value: Uint8Array): Uint8Array<ArrayBuffer> => {
   let start = 0
   while (start < value.length - 1 && value[start] === 0) start++
   const pad = value[start]! >= 0x80 ? 1 : 0
@@ -82,7 +82,7 @@ const derInteger = (value: Uint8Array): Uint8Array => {
 }
 
 /** an ES256 r || s signature as the DER SEQUENCE of r and s */
-export const derSignatureOf = (signature: Uint8Array): Uint8Array => {
+export const derSignatureOf = (signature: Uint8Array): Uint8Array<ArrayBuffer> => {
   const r = derInteger(signature.subarray(0, 32))
   const s = derInteger(signature.subarray(32))
   const out = new Uint8Array(2 + r.length + s.length)

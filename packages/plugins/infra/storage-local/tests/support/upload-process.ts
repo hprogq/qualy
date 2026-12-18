@@ -20,4 +20,4 @@ const result = await Effect.runPromiseExit(
   }),
 )
 process.send?.(result._tag)
-process.disconnect()
+process.disconnect?.()

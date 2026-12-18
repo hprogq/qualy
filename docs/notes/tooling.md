@@ -229,3 +229,20 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
     net/http、tls、xml、template、asn1 都不经手外部输入,等 TypeScript 用新 Go 重新构建);server 的 fast-xml-parser 三条(见上一条,
     服务端从不加载 cos-js-sdk-v5,浏览器里用的是它 webpack 内联的那份,1.10.1 已是最新)。
 - CodeQL 早已是仓库的默认设置(javascript-typescript 与 actions 两种分析,每次推送都跑),不另写 workflow。
+
+## Node 26(2026-12-19 换装)
+
+26 于 2026-10 进入 LTS,从 24.22.2 换到 26.15.1。版本仍只在 `mise.toml` 写一处,工作流、三个 Dockerfile 的摘要、
+`sandbox-uds-gate.ts` 的镜像都跟着改,`release-inputs.test.ts` 保证它们一致。CI 没有改用 mise:`setup-node` 加这条测试已经够,
+不为省一次替换在发布流水线里多引入一个第三方 action。
+
+- **corepack 不再随 Node 发布**(25 起)。三个 Dockerfile 原先 `RUN corepack enable`,换镜像后构建直接 `corepack: not found`。
+  改为先 `npm install --global corepack@0.37.0` 再 enable,pnpm 版本照旧取 `package.json#packageManager`;
+  最终镜像删 npm / corepack 的那一步不变,`check-release-image.ts` 仍断言它们不在。CI 用 `pnpm/action-setup`,不受影响。
+- **`@types/node` 26**:`webcrypto.BufferSource` 移到全局 `NodeJS.BufferSource`,且只收非共享的 `ArrayBuffer` 视图,
+  EdgeOne 的 WebCrypto 适配把字节工具的返回值标成 `Uint8Array<ArrayBuffer>`;`process.disconnect` 变成可选成员,三处改为 `?.()`。
+- 运行时行为没有需要改代码的地方:全量 Node 测试、Chromium 与 WebKit 浏览器测试、沙箱 UDS 门禁都在 26.15.1 上通过;
+  本机 linux/arm64 的 `release:build --check` 与整套 `release-smoke`(迁移、蓝绿升级、回滚、备份恢复)也通过。
+  在 Apple 芯片上构建 linux/amd64 再 `--check`,docker 会把平台不符的警告混进每条探测的输出,检查成片失败,这是本机的假象,
+  要么构建 `--platform linux/arm64`,要么以 CI 的 amd64 结果为准。
+  注意本机的 agent shell 不触发 mise 的目录钩子,要用 `mise exec --` 才拿到 `mise.toml` 固定的版本。

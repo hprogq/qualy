@@ -23,7 +23,7 @@ interface FetchEvent {
 
 type Crypto = webcrypto.Crypto
 type CryptoKey = webcrypto.CryptoKey
-type BufferSource = webcrypto.BufferSource
+type BufferSource = NodeJS.BufferSource
 
 const script = await bundleEdgeFunction()
 
@@ -49,7 +49,7 @@ const edgeOneCrypto = (): Crypto => {
       (crypto.subtle.generateKey as (...a: unknown[]) => unknown)(...args),
     sign: async (algorithm: unknown, key: CryptoKey, data: BufferSource) => {
       hashByName(algorithm)
-      return nodeCrypto.sign('sha256', data as Uint8Array, {
+      return nodeCrypto.sign('sha256', data, {
         key: nodeCrypto.KeyObject.from(key),
         dsaEncoding: 'der',
       })

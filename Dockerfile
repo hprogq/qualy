@@ -30,10 +30,12 @@
 # the exact node the repository's toolchain pins (mise.toml, CI), by digest:
 # a tag is a name somebody can move, and a release rebuilt from the same
 # commit has to start from the same bytes
-ARG NODE_IMAGE=node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+ARG NODE_IMAGE=node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e
 
 FROM ${NODE_IMAGE} AS source
-RUN corepack enable
+# Node 25 stopped bundling corepack; it comes from npm at a pinned version
+# and still takes pnpm's version from package.json#packageManager
+RUN npm install --global corepack@0.37.0 && corepack enable
 WORKDIR /app
 COPY . .
 

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 //
 // A release is meant to be a function of the commit: the same checkout and
 // lock build the same three images. A base image named by a tag is not part
-// of the commit - `node:24-bookworm-slim` today and next month are different
+// of the commit - `node:26-bookworm-slim` today and next month are different
 // bytes, and nothing in the repository would show that anything moved. So the
 // bases are pinned by digest, and the node they carry is the one the rest of
 // the toolchain runs: the version mise installs for development and CI sets

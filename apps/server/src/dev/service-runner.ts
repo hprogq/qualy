@@ -174,4 +174,4 @@ await Effect.runPromise(
 // Everything acquired has been released by now, and the channel is a
 // referenced handle: left open, this process would sit here having finished,
 // while a supervisor waits for it to be gone.
-if (process.connected) process.disconnect()
+if (process.connected) process.disconnect?.()

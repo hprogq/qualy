@@ -359,7 +359,7 @@ NodeRuntime.runMain(launched, {
     // asked to. The supervisor is waiting for this process to be gone before
     // it lets the next one take the port, so sitting there is the one thing
     // it must not do.
-    if (process.connected) process.disconnect()
+    if (process.connected) process.disconnect?.()
     if (Exit.isSuccess(exit)) return onExit(0)
     if (Cause.hasInterruptsOnly(exit.cause)) return onExit(0)
     onExit(1)

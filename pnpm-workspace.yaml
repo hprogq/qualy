@@ -19,7 +19,7 @@ catalog:
   # read by the staged-web gate, which re-minifies the served css to ask
   # whether the build left anything undone
   lightningcss: 1.33.0
-  '@types/node': 24.19.2
+  '@types/node': 26.6.12
   chokidar: 6.0.1
   typescript: 7.0.2
   # instance validation for the value-schema scoring contracts (json schema
