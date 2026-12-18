@@ -177,9 +177,15 @@ export const watchBatch = (input: {
           Effect.andThen(
             Effect.all([
               admissions({ outcome }),
-              Effect.logInfo('assessment live connection refused').pipe(
-                Effect.annotateLogs({ batchId, outcome }),
-              ),
+              // a page left open past its session (signed out in another tab,
+              // expired, revoked) is turned away like this when it next
+              // connects, which is routine and already counted by admissions;
+              // only a refusal somebody might act on is a line at the default
+              // level
+              (outcome === 'unauthenticated' || outcome === 'identity-changed'
+                ? Effect.logDebug('assessment live connection refused')
+                : Effect.logInfo('assessment live connection refused')
+              ).pipe(Effect.annotateLogs({ batchId, outcome })),
             ]),
             Effect.as(refuseLiveSocket(socket, refusal), HttpServerResponse.empty()),
           )
