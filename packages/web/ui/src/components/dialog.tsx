@@ -151,6 +151,11 @@ const styles = stylex.create({
     gap: 24,
     overflowY: 'auto',
     overscrollBehavior: 'contain',
+    // The product's hairline thumb and no track, as the overlay scrollbars
+    // elsewhere draw it. Left to the platform, a window that always shows
+    // its scrollbars drew a full track with its own border down the panel.
+    scrollbarWidth: 'thin',
+    scrollbarColor: `${tokens.border} transparent`,
     // a margin traded for padding at net zero, so a focus ring at the scroll
     // edge has room instead of being clipped
     margin: -4,

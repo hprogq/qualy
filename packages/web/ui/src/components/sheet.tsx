@@ -121,7 +121,9 @@ const styles = stylex.create({
     overflowX: 'hidden',
     overflowY: 'auto',
     overscrollBehaviorY: 'contain',
+    // the hairline thumb with no track, as in a dialog (dialog.tsx)
     scrollbarWidth: 'thin',
+    scrollbarColor: `${tokens.border} transparent`,
     paddingInline: 24,
     paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
   },
