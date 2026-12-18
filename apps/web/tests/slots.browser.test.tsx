@@ -19,14 +19,13 @@ declare module '@qualy/ui-contract' {
 }
 const TOKEN = defineUiSlot({ key: 'test/slot', cardinality: 'one' })
 
-const invalidSlots = () => {
+const _invalidSlots = () => {
   // @ts-expect-error This token's context is required.
   const missing = <UiSlot token={TOKEN} />
   // @ts-expect-error A differently shaped context does not widen the token.
   const wrong = <UiSlot token={TOKEN} context={{ navigationId: 'other' }} />
   return [missing, wrong]
 }
-void invalidSlots
 
 function Counter({ context }: { context: string }) {
   const [clicks, setClicks] = useState(0)

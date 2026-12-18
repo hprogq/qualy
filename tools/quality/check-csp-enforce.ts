@@ -66,7 +66,7 @@ try {
   const visit = async (route: string, settle = 1500) => {
     await page.goto(`${base}${route}`, { waitUntil: 'networkidle' })
     await delay(settle)
-    const reported = (await page.evaluate('window.__csp')) as string[]
+    const reported = await page.evaluate<string[]>('window.__csp')
     for (const line of reported) violations.push(`${route}: ${line}`)
     opened.push(route)
     console.log(

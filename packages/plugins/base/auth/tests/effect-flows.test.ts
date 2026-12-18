@@ -726,7 +726,7 @@ describe.runIf(postgresAvailable)('one redirect through somebody else’s server
   it('will not open a payload that was moved onto another flow', async () => {
     const db = await createTestContext('flows-payload')
     try {
-      const f = await seed(db.url)
+      await seed(db.url)
       const moved = await run(
         db.url,
         Effect.gen(function* () {
@@ -752,7 +752,6 @@ describe.runIf(postgresAvailable)('one redirect through somebody else’s server
       expect(Cause.pretty((moved as Exit.Failure<unknown, unknown>).cause)).toContain(
         'SecretUnreadable',
       )
-      void f
     } finally {
       await db.dispose()
     }
@@ -1295,7 +1294,6 @@ describe.runIf(postgresAvailable)('showing it is you again', () => {
 
 /** the type the driver-facing surface hands over, kept honest here */
 const _shape: (provider: ResolvedProvider) => string = (provider) => provider.code
-void _shape
 
 /** the newest session of the seeded person: the device it was made for, and how long it runs */
 const newestSession = (person: string) =>

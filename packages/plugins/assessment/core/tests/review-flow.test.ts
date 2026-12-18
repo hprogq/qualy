@@ -2929,7 +2929,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
             { decision: 'approve', comment: '这次齐了' },
             reviewer,
           )
-          const current = yield* assessment.appealEntry(f.t, one_.id, { reason: '仍有异议' }, s1)
+          yield* assessment.appealEntry(f.t, one_.id, { reason: '仍有异议' }, s1)
 
           // the other claim keeps one filing throughout: rejected, and asked
           // again unchanged, which is the participant's right (§32.65). Both
@@ -2979,7 +2979,6 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
             where origin = 'appeal' and entry_id in (${one_.id}, ${two.id})
             order by created_at, id`)
 
-          void current
           return { first, second, sameFiling, late, contested, together }
         }),
       ),

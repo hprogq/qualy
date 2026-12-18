@@ -807,7 +807,7 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
     )
 
     const opened = (exit: unknown) =>
-      ok(exit as never) as { meta: { id: string }; target: { kind: string } }
+      ok<{ meta: { id: string }; target: { kind: string } }, unknown>(exit as never)
     expect(opened(result.subject).target.kind).toBe('stream')
     expect(opened(result.judge).meta.id).toBeDefined()
     expect(opened(result.admin).meta.id).toBeDefined()

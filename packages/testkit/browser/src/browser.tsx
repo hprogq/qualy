@@ -261,7 +261,7 @@ export function renderScreen({
     await router.navigate(href, options)
   }
   function TestDocument() {
-    const data = useLoaderData() as { manifest: Manifest; generation: number }
+    const data = useLoaderData<{ manifest: Manifest; generation: number }>()
     return (
       <RuntimeProvider
         key={data.generation}

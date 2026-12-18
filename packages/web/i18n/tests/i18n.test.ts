@@ -116,6 +116,6 @@ it('separates platform failures while preserving exhaustive domain payloads', ()
   const domain = { _tag: 'EXAMPLE_MISSING', id: 'x' } as Failure
   if (domain && domain._tag === 'EXAMPLE_MISSING') {
     // @ts-expect-error another endpoint failure's payload is inaccessible
-    void domain.count
+    const _count = domain.count
   }
 })

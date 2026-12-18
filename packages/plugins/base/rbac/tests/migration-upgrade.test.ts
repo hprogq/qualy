@@ -35,13 +35,11 @@ describe.runIf(postgresAvailable)('the tenant-role-anchor-null migration', () =>
          values ($1, 'keeper', 'Keeper', 'tenant', 'active', 'allow-list') returning id`,
         [tenant],
       )
-      const org = (
-        await db.row<{ id: string }>(
-          `insert into roles (tenant_id, code, name, kind, status, anchor_mode)
-           values ($1, 'warden', 'Warden', 'org', 'active', 'unrestricted') returning id`,
-          [tenant],
-        )
-      ).id
+      await db.row<{ id: string }>(
+        `insert into roles (tenant_id, code, name, kind, status, anchor_mode)
+         values ($1, 'warden', 'Warden', 'org', 'active', 'unrestricted') returning id`,
+        [tenant],
+      )
 
       await runMigrations(db.url, { folder: MIGRATIONS_FOLDER, entities: [] })
 
@@ -61,7 +59,6 @@ describe.runIf(postgresAvailable)('the tenant-role-anchor-null migration', () =>
           [tenant],
         ),
       ).rejects.toThrow(/chk_roles_anchor_kind/)
-      void org
     } finally {
       await db.dispose()
     }

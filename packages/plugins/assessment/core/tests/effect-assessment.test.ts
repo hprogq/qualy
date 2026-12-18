@@ -2338,10 +2338,8 @@ describe.runIf(postgresAvailable).concurrent('the assessment service', () => {
               values (${f.tenant}, ${id}, ${role}, ${f.gradeA}, 'subtree')`)
             return id
           })
-        const zoe = yield* person('Zoe')
-        const ada = yield* person('Ada')
-        void zoe
-        void ada
+        yield* person('Zoe')
+        yield* person('Ada')
         const batch = yield* assessment.createBatch(
           f.tenant,
           {

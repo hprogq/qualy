@@ -151,7 +151,7 @@ const record = async (readyAt: number, until: number): Promise<readonly Frame[]>
     began = Date.now()
     await page.goto(BASE, { waitUntil: 'commit' })
     // navigation start on the page's own clock, which the frames are stamped by
-    const origin = (await page.evaluate('performance.timeOrigin')) as number
+    const origin = await page.evaluate<number>('performance.timeOrigin')
     await delay(until + 500)
     await cdp.send('Page.stopScreencast')
     await context.close()

@@ -256,7 +256,6 @@ export function EvidenceForm({
     onChange({ ...value, [key]: next })
   const dropField = (key: string) => {
     const { [key]: gone, ...rest } = value
-    void gone
     onChange(rest)
   }
 

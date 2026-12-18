@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { Deferred, Effect, Exit, Fiber, Layer, Result } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { literal, text } from '@qualy/text'
-import { booted, systemActor } from '@qualy/rbac-contract/testkit'
+import { booted } from '@qualy/rbac-contract/testkit'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
@@ -433,7 +433,6 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
         AccessDenied.name === 'AccessDenied' ? 'ACCESS_DENIED' : 'ACCESS_DENIED',
       )
       expect(tagOf(result.tooLong)).toBe('SETTING_VALUE_INVALID')
-      void systemActor
     } finally {
       await db.dispose()
     }

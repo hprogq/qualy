@@ -375,7 +375,7 @@ describe('the formula language service', { concurrent: false }, () => {
         Effect.provide(RpcClient.make(FormulaAuthoringRpcs), context).pipe(Scope.provide(ownScope)),
       )
       const workspacesBefore = lspWorkspaceCount(ownTmp)
-      const opened = await Effect.runPromise(ownClient.OpenLsp({ initialSource: FIXTURE }))
+      await Effect.runPromise(ownClient.OpenLsp({ initialSource: FIXTURE }))
       expect(lspWorkspaceCount(ownTmp)).toBe(workspacesBefore + 1)
       const reaped = Date.now() + 15_000
       const sessionsOf = () =>
@@ -388,7 +388,6 @@ describe('the formula language service', { concurrent: false }, () => {
       // The manager owns closing sessions until cleanup completes: zero is
       // a completion condition, not just refusal of subsequent requests.
       expect(lspWorkspaceCount(ownTmp)).toBe(workspacesBefore)
-      void opened
     } finally {
       await Effect.runPromise(Scope.close(ownScope, Exit.void))
       own.kill('SIGKILL')

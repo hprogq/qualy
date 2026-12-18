@@ -153,13 +153,7 @@ describe.runIf(postgresAvailable)('where withdraw ends and abandon does not', ()
             { decision: 'reject', comment: 'not enough' },
             f.principal(f.reviewer),
           )
-          const appealed = yield* assessment.appealEntry(
-            f.t,
-            entry.id,
-            { reason: 'the certificate is genuine' },
-            s1,
-          )
-          void appealed
+          yield* assessment.appealEntry(f.t, entry.id, { reason: 'the certificate is genuine' }, s1)
           const withdrawn = yield* Effect.exit(
             assessment.setEntryStatus(f.t, entry.id, 'draft', s1),
           )

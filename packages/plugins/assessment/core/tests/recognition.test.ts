@@ -2132,7 +2132,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             scoring: twoFactScoring,
             stages: [at(f, 'n1'), at(f, 'n2')],
           })
-          const { entryId, instanceId } = yield* claimed(f, g, g.p1)
+          const { instanceId } = yield* claimed(f, g, g.p1)
           const reviewer = f.principal(f.reviewer)
           const first = yield* assessment.getReviewInstance(f.t, instanceId, reviewer)
           // the first stage confirms the seeded fact and determines the
@@ -2151,7 +2151,6 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const second = yield* assessment.getReviewInstance(f.t, instanceId, reviewer)
           const subject = yield* assessment.getReviewInstance(f.t, instanceId, f.principal(f.s1))
           // and a question that asks for nothing offers no form
-          void entryId
           return { first, second, subject }
         }),
       ),

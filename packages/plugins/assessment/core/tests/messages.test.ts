@@ -9,7 +9,7 @@ describe("this package's messages", () => {
   it('takes a number where a plural reads one', () => {
     expect(m.roster_count({ count: 2 }, { locale: 'en-US' })).toContain('2')
     // @ts-expect-error a plural reads a number, not a string
-    void (() => m.roster_count({ count: 'abc' }, { locale: 'en-US' }))
+    const _wrong = () => m.roster_count({ count: 'abc' }, { locale: 'en-US' })
   })
 
   it('refuses to guess a language where there is no page', () => {

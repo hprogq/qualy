@@ -18,7 +18,7 @@ import { installImmediateRequests } from './support/requests.tsx'
 
 const declaring = vi.hoisted(() => ({ attempts: 0, refuse: true }))
 vi.mock('@qualy/browser-observability/api-routes', async (actual) => {
-  const real = (await actual()) as typeof import('@qualy/browser-observability/api-routes')
+  const real = await actual<typeof import('@qualy/browser-observability/api-routes')>()
   return {
     ...real,
     registerApiRoutes: (routes: Parameters<typeof real.registerApiRoutes>[0]) => {

@@ -534,12 +534,11 @@ const movements = TERMS.slice(1).map((term, index) => {
     else if (next.classNo !== row.classNo) classChanged += 1
   }
   const olderCohorts = new Map<string, number>()
-  for (const [student, row] of after) {
+  for (const [student] of after) {
     if (before.has(student)) continue
     joined += 1
     const cohort = `20${student.slice(0, 2)}`
     olderCohorts.set(cohort, (olderCohorts.get(cohort) ?? 0) + 1)
-    void row
   }
   return {
     from: TERMS[index],

@@ -23,7 +23,7 @@ import { fetched, installImmediateRequests } from './support/requests.tsx'
 // the stand-in) fail at different assertions below.
 const declared = vi.hoisted(() => ({ built: false, count: 0 }))
 vi.mock('@qualy/browser-observability/api-routes', async (actual) => {
-  const real = (await actual()) as typeof import('@qualy/browser-observability/api-routes')
+  const real = await actual<typeof import('@qualy/browser-observability/api-routes')>()
   declared.built = true
   return {
     ...real,

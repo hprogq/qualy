@@ -778,7 +778,6 @@ export const describedRefinement = (
   const words = description.trim()
   if (refinement === null) return words === '' ? null : { ...parameter, description: words }
   const { description: _dropped, ...body } = refinement as AtomicSchema & { description?: string }
-  void _dropped
   const bare = body as AtomicSchema
   if (words === '' && JSON.stringify(bare) === JSON.stringify(parameter)) return null
   return words === '' ? bare : { ...bare, description: words }

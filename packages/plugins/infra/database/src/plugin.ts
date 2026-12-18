@@ -103,10 +103,9 @@ export interface DatabaseScope<T extends readonly unknown[]> {
   ) => Effect.Effect<A, QueryFailed, Orm>
 }
 
-export const scope = <const T extends readonly unknown[]>(entities: T): DatabaseScope<T> => {
+export const scope = <const T extends readonly unknown[]>(_entities: T): DatabaseScope<T> => {
   // the value fixes the type; the manager itself arrives ambiently, which is
   // what lets a call made inside a transaction join it
-  void entities
   return {
     query: (run) => Effect.flatMap(entityManager<T>(), (em) => query(() => run(kyselyOf(em)))),
   }

@@ -491,7 +491,6 @@ describe.runIf(postgresAvailable)('the formula api over http', () => {
   }, 120_000)
 
   it('walks the browser flow: create, read, save the draft, publish', async () => {
-    void tenantId
     const created = await call('POST', '/api/assessment/formula-functions', {
       name: '认定分值',
     })

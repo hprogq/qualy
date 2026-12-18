@@ -431,7 +431,7 @@ const REFUSED_HEADER = QUALY_RENDER_REFUSED_HEADER
  * Code run in the page, as source: this program is type-checked for node,
  * and what runs in a browser is the browser's to type.
  */
-const inPage = <A>(page: Page, source: string) => page.evaluate(source) as Promise<A>
+const inPage = <A>(page: Page, source: string) => page.evaluate<A>(source)
 
 /** resolves once the page's react has taken the document over */
 const hydrated = (page: Page) =>

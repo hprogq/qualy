@@ -1142,7 +1142,6 @@ export default defineFormula({
         Effect.provide(
           Effect.gen(function* () {
             const f = yield* seedFormulaFixture('fs-down')
-            const library = yield* FormulaLibrary
             const catalog = yield* ScoringRuntimeCatalog
             const store = yield* FormulaRuntimeStore
             // published while the sandbox was alive? no - publication needs
@@ -1185,7 +1184,6 @@ export default defineFormula({
                         'quickjs-test', '[]'::jsonb, '[]'::jsonb, ${f.admin}, 2)
                 returning id`),
             ).id
-            void library
             const resolved = yield* store.resolve({ tenantId: f.t, versionId })
             const frozen = {
               config: { versionId },

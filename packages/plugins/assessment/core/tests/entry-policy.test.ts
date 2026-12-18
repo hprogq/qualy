@@ -496,14 +496,13 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
             order by created_at, id`)
           // an item whose stage names a level this person has no unit of
           // cannot be anchored at all, and that is the configuration's fault
-          const noSuchLevel = yield* runSql(sql`
+          yield* runSql(sql`
             update assessment_item_revisions
             set review_policy = jsonb_set(
               review_policy,
               '{normal,stages,0,selector,nodeTypeId}',
               to_jsonb(gen_random_uuid()::text))
             where id = (select current_revision_id from assessment_items where id = ${g.item.id})`)
-          void noSuchLevel
           const second = yield* assessment.createEntry(
             f.t,
             { itemId: g.item.id, participantId: g.p2, payload: {} },

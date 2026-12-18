@@ -147,7 +147,7 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             },
             as,
           )
-          const published = yield* library.publish(
+          yield* library.publish(
             f.t,
             created.id,
             {
@@ -156,7 +156,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             },
             as,
           )
-          void published
           const versionId = one<{ id: string }>(
             yield* runSql(
               sql`select id from assessment_formula_versions where function_id = ${created.id}`,
@@ -362,7 +361,7 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             },
             as,
           )
-          const published = yield* library.publish(
+          yield* library.publish(
             f.t,
             created.id,
             {
@@ -371,7 +370,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             },
             as,
           )
-          void published
           const versionId = one<{ id: string }>(
             yield* runSql(
               sql`select id from assessment_formula_versions where function_id = ${created.id}`,
@@ -495,7 +493,7 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             },
             as,
           )
-          const published = yield* library.publish(
+          yield* library.publish(
             f.t,
             created.id,
             {
@@ -504,7 +502,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             },
             as,
           )
-          void published
           const versionId = one<{ id: string }>(
             yield* runSql(
               sql`select id from assessment_formula_versions where function_id = ${created.id}`,
