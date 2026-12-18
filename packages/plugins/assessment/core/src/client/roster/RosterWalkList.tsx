@@ -513,6 +513,9 @@ export function RosterWalkList({
         onKeyDown={onFieldKey}
         onBlur={() => setOpening(null)}
         lead={<SearchIcon aria-hidden {...stylex.props(styles.glass)} />}
+        // the small glass needs less than the default seat, and in this narrow
+        // column the placeholder needs every pixel it can get
+        leadWidth={30}
         tail={walk.stale ? <Spinner aria-label={commonMessages.state_loading()} /> : undefined}
       />
       {filtered && (
