@@ -6974,6 +6974,10 @@ const reviewDto = (review: ReviewDetailView) => ({
             ...one,
             at: new Date(one.at).toISOString(),
           })),
+          recognitions: review.context.recognitions.map((one) => ({
+            ...one,
+            createdAt: new Date(one.createdAt).toISOString(),
+          })),
         },
   events: review.events.map((event) => ({
     kind: event.kind,

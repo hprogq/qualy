@@ -50,6 +50,7 @@ import {
 import { SupplementDialog, type WordedSupplement } from './SupplementDialog.tsx'
 import { type WorkbenchPart } from './Pane.tsx'
 import { useBenchColumns } from './bench-columns.tsx'
+import { benchLayout } from './workbench.stylex.ts'
 import { QueueRail } from './QueueRail.tsx'
 import { PartStrip, PersonStrip } from './WorkbenchStrips.tsx'
 import { queuePlaceOf } from './queue-place.ts'
@@ -127,15 +128,9 @@ const styles = stylex.create({
     flexShrink: 1,
     flexBasis: '0%',
     flexDirection: 'column',
-    // No rule of its own along the top: the shell's context bar already ends
-    // in one, and the two drew a two-pixel band across the head of the
-    // workbench.
-    borderLeftWidth: {
-      default: 0,
-      [lg]: 1,
-    },
-    borderLeftStyle: 'solid',
-    borderLeftColor: tokens.border,
+    // No rule of its own along either edge it shares with the shell: the
+    // context bar above ends in one, and so does the rail beside it, and a
+    // second line against either drew a two-pixel band.
   },
   readonlyBar: {
     borderBottomWidth: 1,
@@ -215,16 +210,8 @@ const styles = stylex.create({
     position: 'relative',
     gridTemplateColumns: {
       default: null,
-      // Each column has a floor. Without one the fixed rail at the end kept
-      // its width and the other two paid for it, and the middle one - how the
-      // filing has been handled - went under 200px on a laptop. The floors
-      // give way together where the bench is narrower than all three: beside
-      // the shell's rail a laptop's bench is narrower than the window says,
-      // and floors that could not give pushed the terms off its right edge.
-      // Each of the outer two is as wide as the reviewer dragged it, once
-      // they have (bench-columns.tsx); until then the three share the width
-      // nearly evenly, the reference column a little the narrowest.
-      [lg]: 'var(--bench-flow, minmax(min(17rem, 32%), 1fr)) minmax(min(18rem, 35%), 1.1fr) var(--bench-about, minmax(min(16rem, 30%), 0.85fr))',
+      // one template with the outline the bench stands in (BenchSkeleton)
+      [lg]: benchLayout.columns,
     },
     gridTemplateRows: {
       default: null,

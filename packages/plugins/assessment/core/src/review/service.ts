@@ -36,7 +36,9 @@ import {
   currentRecognitionOf,
   insertRecognition,
   recognitionById,
+  recognitionsOfEntry,
 } from '../scoring/recognition-db.ts'
+import { recognitionViewOf } from '../scoring/recognition-view.ts'
 import { boundedCounter } from '@qualy/telemetry/metrics'
 import { projectEntrySummary } from '../entry/summary.ts'
 import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/server'
@@ -80,6 +82,7 @@ import {
   nextRoundNo,
   participantOf,
   revisionAttachmentsOf,
+  roundsOfEntry,
   setEntryState,
   staffReachesParticipant,
 } from '../entry/db.ts'
@@ -405,6 +408,16 @@ export interface ReviewContextView {
     readonly actorName: string | null
     readonly at: number
   }[]
+  /**
+   * What the claim was determined as before this round, newest first, each
+   * read through the question version that judged it (§32.99). Part of the
+   * round's own read so the column it stands in arrives whole, rather than
+   * filling in after the page from the claim's full history.
+   */
+  readonly recognitions: readonly (Effect.Success<ReturnType<typeof recognitionViewOf>> & {
+    /** the round that made it; null for the office's or an administrator's */
+    readonly roundNo: number | null
+  })[]
 }
 
 /**
@@ -914,6 +927,24 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
         const previous = yield* previousConclusion(tenantId, row.entryId, row.roundNo)
         const before = yield* revisionBefore(tenantId, row.entryId, revision.revisionNo)
         const older = yield* earlierConclusions(tenantId, row.entryId, row.roundNo)
+        const roundNoOf = new Map(
+          (yield* roundsOfEntry(tenantId, row.entryId)).map((one) => [one.id, one.roundNo]),
+        )
+        const determinations = yield* Effect.forEach(
+          (yield* recognitionsOfEntry(tenantId, row.entryId))
+            .filter((one) => one.reviewInstanceId !== row.id)
+            .toReversed(),
+          (one) =>
+            recognitionViewOf(one, veiled).pipe(
+              Effect.map((shown) => ({
+                ...shown,
+                roundNo:
+                  one.reviewInstanceId === null
+                    ? null
+                    : (roundNoOf.get(one.reviewInstanceId) ?? null),
+              })),
+            ),
+        )
         context = {
           worth: {
             each: typeof each === 'string' ? each : null,
@@ -957,6 +988,7 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
             .map(({ actorId, ...one }) =>
               veiled && actorId !== row.subjectUserId ? { ...one, actorName: null } : one,
             ),
+          recognitions: determinations,
         }
       }
       const standingAt = [...policy.normal, ...policy.escalation].find(

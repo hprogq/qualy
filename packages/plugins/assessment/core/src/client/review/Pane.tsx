@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { Message } from '@qualy/i18n-contract'
 import { ScrollArea } from '@qualy/ui/scroll-area'
+import { workbenchColumn } from './workbench.stylex.ts'
 import * as m from '#messages'
 
 /**
@@ -84,6 +85,30 @@ const styles = stylex.create({
   },
 })
 
+/**
+ * Whether what a pane holds runs past the room it scrolls in, kept current
+ * as parts fold and the window changes. The last part's hairline answers to
+ * it: under room it closes the column, at the column's floor it only doubles
+ * the decision bar's line.
+ */
+function useRunsPast() {
+  const viewport = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const [past, setPast] = useState(false)
+  useEffect(() => {
+    const port = viewport.current
+    const inner = content.current
+    if (port === null || inner === null || typeof ResizeObserver === 'undefined') return
+    const measure = () => setPast(port.scrollHeight > port.clientHeight + 1)
+    const watcher = new ResizeObserver(measure)
+    watcher.observe(port)
+    watcher.observe(inner)
+    measure()
+    return () => watcher.disconnect()
+  }, [])
+  return { viewport, content, past }
+}
+
 const TRACK = {
   flow: styles.inFlowTrack,
   filing: styles.inFilingTrack,
@@ -102,6 +127,7 @@ export function Pane({
   label,
   xstyle,
   innerXstyle,
+  header,
   footer,
   children,
 }: {
@@ -119,18 +145,28 @@ export function Pane({
   xstyle?: stylex.StyleXStyles
   /** the content column: padding and gap */
   innerXstyle?: stylex.StyleXStyles
+  /** pinned to the pane's top, outside the scroll: the column's own name */
+  header?: ReactNode
   /** pinned to the pane's floor, outside the scroll */
   footer?: ReactNode
   children: ReactNode
 }) {
+  const runs = useRunsPast()
   return (
     <As
       data-workbench-part={part}
       aria-label={label}
       {...stylex.props(styles.pane, TRACK[part], part === 'filing' && styles.opensHere, xstyle)}
     >
-      <ScrollArea className={stylex.props(styles.scroller).className}>
-        <div {...stylex.props(styles.column, innerXstyle)}>{children}</div>
+      {header}
+      <ScrollArea viewportRef={runs.viewport} className={stylex.props(styles.scroller).className}>
+        <div
+          ref={runs.content}
+          data-overflows={runs.past || undefined}
+          {...stylex.props(workbenchColumn, styles.column, innerXstyle)}
+        >
+          {children}
+        </div>
       </ScrollArea>
       {footer}
     </As>

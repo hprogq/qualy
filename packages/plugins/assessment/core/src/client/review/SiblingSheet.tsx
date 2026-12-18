@@ -26,6 +26,11 @@ import * as m from '#messages'
 const REVIEW_NOT_FOUND = 'ASSESSMENT_REVIEW_NOT_FOUND'
 
 const styles = stylex.create({
+  // One height from the moment it opens, the window's to cap: the filing
+  // scrolls inside it. Sized to what it held, the panel opened at the
+  // outline's height and grew when the filing arrived - every first time,
+  // never again once the claim was cached.
+  panel: { height: 'min(85dvh, 44rem)' },
   title: {
     display: 'flex',
     alignItems: 'baseline',
@@ -84,10 +89,6 @@ const styles = stylex.create({
   mutedInk: {
     color: tokens.mutedForeground,
   },
-  skeleton: {
-    height: '8rem',
-    width: '100%',
-  },
 })
 
 /**
@@ -115,7 +116,7 @@ export function SiblingSheet({
 }) {
   return (
     <Dialog open={open && entryId !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="36rem">
+      <DialogContent size="36rem" xstyle={styles.panel}>
         {/* mounted only while open, so nothing is asked before it is */}
         {entryId !== null && (
           <SiblingFiling instanceId={instanceId} itemTitle={itemTitle} entryId={entryId} />
@@ -179,7 +180,16 @@ function SiblingFiling({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void sibling.refetch()}
-          skeleton={<Skeleton className={stylex.props(styles.skeleton).className} />}
+          skeleton={
+            <div aria-hidden {...stylex.props(styles.fieldList)}>
+              {[44, 28, 36, 52].map((width, index) => (
+                <div key={index} {...stylex.props(styles.fieldRow)}>
+                  <Skeleton height={14} width={`${String(Math.min(width, 30))}%`} radius={4} />
+                  <Skeleton height={20} width={`${String(width)}%`} radius={4} />
+                </div>
+              ))}
+            </div>
+          }
         >
           <dl {...stylex.props(styles.fieldList)}>
             {fields.map((field) => {

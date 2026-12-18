@@ -16,43 +16,44 @@ import { useBatchZone } from '../batch/zone.ts'
 import { useFinePointer } from './pointer.ts'
 import { EscalationNotice } from './EscalationNotice.tsx'
 import { Pane } from './Pane.tsx'
+import { ColumnHead, WorkbenchSection } from './WorkbenchSection.tsx'
 import * as m from '#messages'
 
-const belowLg = '@media (max-width: 1023.98px)'
 const lg = '@media (min-width: 1024px)'
 
 const paneStyles = stylex.create({
+  // the sections run edge to edge and carry their own insets
   inner: {
-    gap: 16,
-    padding: 20,
+    gap: 0,
+    padding: 0,
   },
 })
 
 const styles = stylex.create({
-  body: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-  },
-  deskHead: {
-    display: {
-      default: 'flex',
-      [belowLg]: 'none',
-    },
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 10,
-    rowGap: 4,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.border,
-    paddingBottom: 8,
-  },
   heading: {
     flexShrink: 0,
-    fontSize: 14,
+    margin: 0,
+    fontSize: 15,
     fontWeight: 600,
     whiteSpace: 'nowrap',
+  },
+  // only where there is a notice to seat: an empty seat held a band of
+  // nothing over the first part
+  noticeSeat: {
+    display: { default: 'block', ':empty': 'none' },
+    paddingInline: { default: 16, [lg]: 20 },
+    paddingTop: 16,
+    paddingBottom: 4,
+  },
+  // the round is waiting on this reader: said in the amber the workspace
+  // uses for whatever waits on somebody
+  waitingMark: {
+    borderRadius: '9999px',
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 16%, transparent)`,
+    paddingInline: 8,
+    paddingBlock: 2,
+    fontWeight: 500,
+    color: tokens.warningForeground,
   },
   noShrink: {
     flexShrink: 0,
@@ -75,35 +76,11 @@ const styles = stylex.create({
     backgroundColor: `color-mix(in oklab, ${tokens.surfaceMuted} 60%, transparent)`,
     padding: 14,
   },
-  prevHead: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: 8,
-    rowGap: 4,
-  },
   prevTitle: {
     minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 176,
     fontSize: 14,
     fontWeight: 600,
     textWrap: 'pretty',
-  },
-  prevWhen: {
-    display: 'flex',
-    flexShrink: 0,
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  roundBadge: {
-    backgroundColor: tokens.background,
-  },
-  time: {
-    fontSize: 12,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
   },
   verdictRow: {
     display: 'flex',
@@ -138,21 +115,7 @@ const styles = stylex.create({
   earlier: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 4,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-    paddingTop: 8,
-  },
-  earlierHead: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: tokens.mutedForeground,
+    gap: 6,
   },
   quiet: {
     fontSize: 12,
@@ -194,20 +157,6 @@ const styles = stylex.create({
     fontSize: 12,
     lineHeight: 1.625,
     color: tokens.mutedForeground,
-  },
-  thisRound: {
-    display: {
-      default: 'flex',
-      [belowLg]: 'none',
-    },
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  thisRoundRule: {
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-    paddingTop: 8,
   },
   timeline: {
     display: 'flex',
@@ -286,7 +235,8 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 4,
     alignSelf: 'flex-start',
-    paddingLeft: 26,
+    paddingInline: 16,
+    paddingBlock: 12,
     fontSize: 12,
     color: tokens.mutedForeground,
   },
@@ -421,13 +371,16 @@ export const FlowColumn = memo(function FlowColumn({
     }),
   ]
   return (
-    <Pane as="section" part="flow" innerXstyle={paneStyles.inner}>
-      <section {...stylex.props(styles.body)}>
-        {/* Only beside the other columns. Stacked, the anchor strip already
-            says which part this is and which round it is on, and a second
-            heading under it read as a third voice saying the same thing. */}
-        <div {...stylex.props(styles.deskHead)}>
-          <h3 {...stylex.props(styles.heading)}>{m.review_prior()}</h3>
+    <Pane
+      as="section"
+      part="flow"
+      innerXstyle={paneStyles.inner}
+      header={
+        // Only beside the other columns. Stacked, the anchor strip already
+        // says which part this is and which round it is on, and a second
+        // heading under it read as a third voice saying the same thing.
+        <ColumnHead>
+          <h2 {...stylex.props(styles.heading)}>{m.review_prior()}</h2>
           <Badge variant="secondary" className={stylex.props(styles.noShrink).className}>
             {m.review_stateRound({ round: review.roundNo })}
           </Badge>
@@ -448,44 +401,38 @@ export const FlowColumn = memo(function FlowColumn({
               </FineHint>
             )}
           </Button>
+        </ColumnHead>
+      }
+    >
+      {/* the notice the reviewer must not scroll past, in the column where
+          the desk keeps the whole story; below lg it stands over the pager
+          instead, where no page can hide it */}
+      {!lifted && (
+        <div {...stylex.props(styles.noticeSeat)}>
+          <EscalationNotice review={review} />
         </div>
-        {/* the notice the reviewer must not scroll past, in the column
-            where the desk keeps the whole story; below lg it stands over
-            the pager instead, where no page can hide it */}
-        {!lifted && <EscalationNotice review={review} />}
-        {previous !== null && (
+      )}
+      {previous !== null && (
+        <WorkbenchSection
+          title={m.review_previousSection()}
+          summary={`${m.review_stateRound({ round: previous.roundNo })}　${timeLabel(previous.at, locale, zone)}`}
+          testId="section-previous"
+        >
           <div data-testid="prior-round-card" {...stylex.props(styles.prevCard)}>
-            {/* Wrap, never squeeze - and by the column's own width, not the
-                window's: pinning the badge and the time to the title's line
-                left the title min-content wide in a narrow column, which
-                set a long sentence one character per line. The title keeps
-                at least its basis and the datum pair drops below when the
-                line cannot hold all three. */}
-            <div {...stylex.props(styles.prevHead)}>
-              <p {...stylex.props(styles.prevTitle)}>
-                {(withdrawn
-                  ? m.review_previousWithdrawn
-                  : rerouted
-                    ? m.review_previousRerouted
-                    : previous.kind === 'approved'
-                      ? m.review_previousApproved
-                      : m.review_previousTitle)()}
-              </p>
-              <span {...stylex.props(styles.prevWhen)}>
-                <Badge variant="secondary" className={stylex.props(styles.roundBadge).className}>
-                  {m.review_stateRound({ round: previous.roundNo })}
-                </Badge>
-                <span {...stylex.props(styles.time)}>{timeLabel(previous.at, locale, zone)}</span>
-              </span>
-            </div>
-            {/* One line, and the name gives way first. A reviewer's full
-                title runs long, and left to wrap it pushed the reason onto a
-                third line and the card into the space the comment needed;
-                the reason is the shorter and the more useful of the two, so
-                it keeps its width and the name ellipses. Both carry their
-                full text as a tooltip. */}
-            {/* the verdict chips only where a verdict exists: the withdrawn
-                and re-routed cards' titles already say the whole of it */}
+            <p {...stylex.props(styles.prevTitle)}>
+              {(withdrawn
+                ? m.review_previousWithdrawn
+                : rerouted
+                  ? m.review_previousRerouted
+                  : previous.kind === 'approved'
+                    ? m.review_previousApproved
+                    : m.review_previousTitle)()}
+            </p>
+            {/* One line, and the name gives way first: the reason is the
+                shorter and the more useful of the two, so it keeps its width
+                and the name ellipses. Both carry their full text as a
+                tooltip. Only where a verdict exists: the withdrawn and
+                re-routed titles already say the whole of it. */}
             {!withdrawn && !rerouted && (
               <div {...stylex.props(styles.verdictRow)}>
                 {/* what was done, in the colour of what it was: a refusal read
@@ -511,90 +458,81 @@ export const FlowColumn = memo(function FlowColumn({
             {previous.comment !== null && (
               <p {...stylex.props(styles.comment)}>{previous.comment}</p>
             )}
-            {/* the rounds before that, a line each: whether the same thing
-                has been asked for three times is not answerable from the
-                latest round alone */}
-            {earlier.length > 0 && (
-              <div {...stylex.props(styles.earlier)}>
-                <div {...stylex.props(styles.earlierHead)}>
-                  <p {...stylex.props(styles.sectionLabel)}>{m.review_earlierRounds()}</p>
-                  <span {...stylex.props(styles.spacer)} />
-                  <p {...stylex.props(styles.quiet)}>
-                    {m.review_earlierCount({ count: earlier.length })}
-                  </p>
-                </div>
-                {/* Round, grounds, time - never who. This list answers
-                    "where has this been getting stuck", and the grounds
-                    answer that directly; a name only matters when tracing
-                    responsibility, which is the full trail's job. A
-                    withdrawal has no grounds to show and must not be
-                    dressed in one: nobody ruled, so the line goes grey and
-                    says exactly what happened. */}
-                {earlier.map((one, index) => {
-                  // only a refusal has grounds; every other ending is named
-                  // for what it was, in grey, so an approved round is never
-                  // listed as one that was sent back
-                  const ending =
-                    one.kind === 'cancelled-by-submitter'
-                      ? m.review_earlierWithdrawn
-                      : one.kind === 'approved'
-                        ? m.review_earlierApproved
-                        : one.kind === 'rerouted'
-                          ? m.review_earlierRerouted
-                          : null
-                  const took = ending !== null
-                  const grounds =
-                    ending === null ? (one.reason ?? m.review_earlierReturned()) : ending()
-                  return (
-                    // Wrap by the column's own width, never squeeze: the
-                    // grounds are the row's point and keep a floor of their
-                    // own; when the line cannot also hold the clock, the
-                    // clock drops to its own line instead of erasing the
-                    // grounds or running out of the card.
-                    <span
-                      key={index}
-                      data-testid="earlier-row"
-                      {...stylex.props(styles.earlierRow)}
-                    >
-                      <span {...stylex.props(styles.earlierNo)}>
-                        {m.review_stateRound({ round: one.roundNo })}
-                      </span>
-                      <span
-                        title={grounds}
-                        {...stylex.props(styles.grounds, took && styles.groundsTook)}
-                      >
-                        {grounds}
-                      </span>
-                      <span {...stylex.props(styles.earlierWhen)}>
-                        {timeLabel(one.at, locale, zone)}
-                      </span>
-                    </span>
-                  )
-                })}
-              </div>
-            )}
             {/* only after a refusal: a round that was withdrawn, re-routed or
                 approved asked for nothing this version could have answered */}
             {!withdrawn && !rerouted && previous.kind !== 'approved' && (
               <p {...stylex.props(styles.hint)}>{m.review_previousHint()}</p>
             )}
           </div>
-        )}
-        {/* what earlier rounds and the office determined, with the history
-            it belongs to and above the line that starts this round's own */}
-        <ReviewRecognitions entryId={review.entryId} currentRound={review.id} />
-        {/* What has happened since this round opened, told apart from the
-            history above it: the card is why it came back, these are what
-            has been said about the answer to that. The rule draws only
-            where there IS history - a first round has nothing to be told
-            apart from, and the pane's own header already drew a line. */}
-        <div {...stylex.props(styles.thisRound, previous !== null && styles.thisRoundRule)}>
-          <p {...stylex.props(styles.sectionLabel)}>{m.review_thisRound()}</p>
-          <span {...stylex.props(styles.spacer)} />
-          {review.state !== 'completed' && review.capabilities.canDecide && (
-            <p {...stylex.props(styles.quiet)}>{m.review_awaitingYou()}</p>
-          )}
-        </div>
+        </WorkbenchSection>
+      )}
+      {/* the rounds before that, a line each: whether the same thing has
+          been asked for three times is not answerable from the latest round
+          alone */}
+      {earlier.length > 0 && (
+        <WorkbenchSection
+          title={m.review_earlierRounds()}
+          summary={m.review_earlierCount({ count: earlier.length })}
+          testId="section-earlier"
+        >
+          <div {...stylex.props(styles.earlier)}>
+            {/* Round, grounds, time - never who. This list answers "where has
+                this been getting stuck", and the grounds answer that
+                directly; a name only matters when tracing responsibility,
+                which is the full trail's job. */}
+            {earlier.map((one, index) => {
+              // only a refusal has grounds; every other ending is named for
+              // what it was, in grey, so an approved round is never listed
+              // as one that was sent back
+              const ending =
+                one.kind === 'cancelled-by-submitter'
+                  ? m.review_earlierWithdrawn
+                  : one.kind === 'approved'
+                    ? m.review_earlierApproved
+                    : one.kind === 'rerouted'
+                      ? m.review_earlierRerouted
+                      : null
+              const took = ending !== null
+              const grounds =
+                ending === null ? (one.reason ?? m.review_earlierReturned()) : ending()
+              return (
+                // Wrap by the column's own width, never squeeze: when the
+                // line cannot also hold the clock, the clock drops to its
+                // own line instead of erasing the grounds.
+                <span key={index} data-testid="earlier-row" {...stylex.props(styles.earlierRow)}>
+                  <span {...stylex.props(styles.earlierNo)}>
+                    {m.review_stateRound({ round: one.roundNo })}
+                  </span>
+                  <span
+                    title={grounds}
+                    {...stylex.props(styles.grounds, took && styles.groundsTook)}
+                  >
+                    {grounds}
+                  </span>
+                  <span {...stylex.props(styles.earlierWhen)}>
+                    {timeLabel(one.at, locale, zone)}
+                  </span>
+                </span>
+              )
+            })}
+          </div>
+        </WorkbenchSection>
+      )}
+      {/* what earlier rounds and the office determined, between the history
+          it belongs to and this round's own record */}
+      <ReviewRecognitions recognitions={review.context?.recognitions ?? []} />
+      {/* What has happened since this round opened, told apart from the
+          history above it: that is why it came back, this is what has been
+          said about the answer to it. */}
+      <WorkbenchSection
+        title={m.review_thisRound()}
+        summary={
+          review.state !== 'completed' && review.capabilities.canDecide ? (
+            <span {...stylex.props(styles.waitingMark)}>{m.review_awaitingYou()}</span>
+          ) : undefined
+        }
+        testId="section-round"
+      >
         {moments.length === 0 ? (
           // a round nothing has been said in yet still says so, in words
           <p {...stylex.props(styles.quiet)} data-testid="round-empty">
@@ -604,8 +542,7 @@ export const FlowColumn = memo(function FlowColumn({
           // A timeline, not a numbered list: dots on one thread, the last
           // solid because it is where the round stands now. The two lines of
           // an event are told apart by weight and colour - the name of what
-          // happened in ink, the words said about it in grey - so the quote
-          // bar the comment used to carry has nothing left to add.
+          // happened in ink, the words said about it in grey.
           <ol {...stylex.props(styles.timeline)} data-testid="round-timeline">
             {moments.map((moment, index) => {
               const last = index === moments.length - 1
@@ -655,18 +592,18 @@ export const FlowColumn = memo(function FlowColumn({
             })}
           </ol>
         )}
-        {/* the stacked page's way into the whole story, sitting where the
-            story just ended; beside the columns the heading row carries it */}
-        <button type="button" onClick={onTrail} {...stylex.props(styles.trailDoor)}>
-          {m.review_trailFullOpen()}
-          {earlier.length > 0 && (
-            <span {...stylex.props(styles.nums)}>
-              {m.review_earlierCount({ count: earlier.length })}
-            </span>
-          )}
-          <ChevronRightIcon aria-hidden className={stylex.props(styles.chevron).className} />
-        </button>
-      </section>
+      </WorkbenchSection>
+      {/* the stacked page's way into the whole story, sitting where the story
+          just ended; beside the columns the heading row carries it */}
+      <button type="button" onClick={onTrail} {...stylex.props(styles.trailDoor)}>
+        {m.review_trailFullOpen()}
+        {earlier.length > 0 && (
+          <span {...stylex.props(styles.nums)}>
+            {m.review_earlierCount({ count: earlier.length })}
+          </span>
+        )}
+        <ChevronRightIcon aria-hidden className={stylex.props(styles.chevron).className} />
+      </button>
     </Pane>
   )
 })

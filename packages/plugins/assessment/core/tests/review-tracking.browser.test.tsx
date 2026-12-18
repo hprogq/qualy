@@ -36,10 +36,10 @@ describe('review tracking entry point', () => {
     })
     const tracking = page.getByTestId('review-tracking')
     await expect.element(tracking.getByText('专业初审', { exact: true })).toBeVisible()
-    // whose roles they are, as a phrase rather than two levels of a path
-    await expect
-      .element(tracking.getByText('计算机专业的专业负责人', { exact: true }))
-      .toBeVisible()
+    // a named step is told by its name: how it is staffed is the
+    // administrator's business, not the reader's
+    expect(tracking.element().textContent).not.toContain('计算机专业')
+    expect(tracking.element().textContent).not.toContain('专业负责人')
     // by name and number: the number is what tells two of one name apart
     const who = tracking.getByTestId('reviewer')
     await expect.element(who).toMatchTextContent('李老师')
@@ -164,9 +164,10 @@ describe('review tracking entry point', () => {
   })
 
   it('reads previous authoritative values using their frozen field labels', async () => {
+    // the round's own read carries what came before it, already in order
     const recognition = {
       id: 'recognition-before',
-      source: 'review',
+      source: 'review' as const,
       entryRevisionId: 'revision-before',
       fields: [
         {
@@ -183,31 +184,11 @@ describe('review tracking entry point', () => {
       createdAt: '2026-09-01T00:00:00Z',
       actorName: '李老师',
       byPanel: false,
-      reviewEventId: 'event-before',
-      reviewInstanceId: 'round-before',
+      roundNo: 2,
     }
     await renderScreen({
-      client: fakeClient({
-        app: { getManifest: emptyManifest() },
-        assessment: {
-          getEntryHistory: () =>
-            Effect.succeed({
-              revisions: [],
-              events: [],
-              rounds: [],
-              recognitions: [
-                recognition,
-                {
-                  ...recognition,
-                  id: 'recognition-now',
-                  reviewInstanceId: 'round-now',
-                  values: { level: 'not-a-previous-value' },
-                },
-              ],
-            }),
-        },
-      }),
-      children: <ReviewRecognitions entryId={entryId} currentRound="round-now" />,
+      client: fakeClient({ app: { getManifest: emptyManifest() } }),
+      children: <ReviewRecognitions recognitions={[recognition]} />,
     })
     const prior = page.getByTestId('prior-recognitions')
     // one line per determination; its values are read in a panel over the
@@ -220,7 +201,7 @@ describe('review tracking entry point', () => {
     const sheet = page.getByTestId('values-sheet')
     await expect.element(sheet.getByText('当时的赛事级别', { exact: true })).toBeVisible()
     await expect.element(sheet.getByText('国家级', { exact: true })).toBeVisible()
-    expect(document.body.textContent).not.toContain('not-a-previous-value')
+    await expect.element(page.getByText('第 2 轮').first()).toBeVisible()
   })
 
   it('tests an unsaved policy for a selected batch participant', async () => {

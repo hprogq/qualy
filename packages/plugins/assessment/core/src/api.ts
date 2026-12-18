@@ -1458,6 +1458,14 @@ const reviewDetailView = Schema.Struct({
           at: Schema.String,
         }),
       ),
+      /** what the claim was determined as before this round, newest first */
+      recognitions: Schema.Array(
+        Schema.Struct({
+          ...entryRecognitionView.fields,
+          /** the round that made it; null for the office's or an administrator's */
+          roundNo: Schema.NullOr(Schema.Number),
+        }),
+      ),
     }),
   ),
   /** where the round stands, and what both routes are */

@@ -158,7 +158,7 @@ const styles = stylex.create({
     display: { default: 'flex', [lg]: 'contents', [personCompact]: 'grid' },
     minWidth: 0,
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     gridTemplateColumns: {
       default: null,
       [personCompact]: 'minmax(0, 60%) minmax(0, 1fr)',
@@ -167,10 +167,14 @@ const styles = stylex.create({
     gridRow: { default: null, [personCompact]: 2 },
     alignSelf: { default: null, [personCompact]: 'start' },
   },
+  // a hairline between where they stand and what they filed, where the two
+  // share a line: a comma there read as a stray mark
   contextDivider: {
-    display: { default: 'inline', [personCompact]: 'none', [lg]: 'none' },
+    display: { default: 'inline-block', [personCompact]: 'none', [lg]: 'none' },
     flexShrink: 0,
-    color: tokens.mutedForeground,
+    width: 1,
+    height: 12,
+    backgroundColor: tokens.border,
   },
   // a name longer than the bar ends in an ellipsis rather than running
   // under the keys beside it; the number after it stays whole
@@ -213,7 +217,7 @@ const styles = stylex.create({
     minWidth: 0,
     flexGrow: { default: 0, [lg]: 1 },
     flexShrink: 1,
-    flexBasis: { default: '67%', [lg]: '0%', [personCompact]: 'auto' },
+    flexBasis: { default: 'auto', [lg]: '0%', [personCompact]: 'auto' },
     maxWidth: { default: '67%', [lg]: '22rem', [personCompact]: '100%' },
     gridColumn: { default: null, [personCompact]: 'auto' },
     gridRow: { default: null, [personCompact]: 'auto' },
@@ -226,9 +230,9 @@ const styles = stylex.create({
     // wraps under the name; only the phone grid sets it against the right
     justifyContent: { default: 'flex-start', [personCompact]: 'flex-end' },
     gap: 4,
-    flexGrow: { default: 1, [lg]: 0 },
+    flexGrow: { default: 0, [lg]: 0, [personCompact]: 1 },
     flexShrink: 1,
-    flexBasis: { default: '0%', [lg]: '100%' },
+    flexBasis: { default: 'auto', [lg]: '100%', [personCompact]: '0%' },
     minWidth: 0,
     fontSize: 12,
     color: tokens.mutedForeground,
@@ -274,25 +278,17 @@ const styles = stylex.create({
     paddingInline: { default: 8, [personCompact]: 4 },
     color: tokens.mutedForeground,
   },
-  compactWords: { display: { default: 'inline', [personCompact]: 'none' } },
+  // the mark stands for the words only where the words have gone
   keysGlyph: {
     display: { default: 'none', [personCompact]: 'inline-flex' },
-    width: 15,
-    height: 15,
+    width: 16,
+    height: 16,
   },
-  runAtWords: { display: { default: null, [personCompact]: 'none' } },
-  runAtFigures: { display: { default: 'none', [personCompact]: 'inline' } },
+  roomyWords: { display: { default: 'inline-flex', [personCompact]: 'none' }, gap: 4 },
   runAt: {
     flexShrink: 0,
     fontSize: 12,
     whiteSpace: 'nowrap',
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  runStandalone: { display: { default: 'block', [personCompact]: 'none' } },
-  queuePosition: {
-    display: 'none',
-    marginInlineStart: 2,
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
@@ -497,9 +493,7 @@ export function PersonStrip({
                 <span {...stylex.props(styles.unitName)}>{review.unitName}</span>
               )
             )}
-            <span aria-hidden {...stylex.props(styles.contextDivider)}>
-              ,
-            </span>
+            <span aria-hidden {...stylex.props(styles.contextDivider)} />
             <p
               title={
                 round !== null && round !== undefined
@@ -547,74 +541,83 @@ export function PersonStrip({
                 {m.review_hadSupplements()}
               </Badge>
             )}
-            {/* who else is waiting: looked up when the reviewer wants to jump, so
-          it sits with the other ways of moving about rather than by the name */}
-            <Button
-              variant="ghost"
-              size="sm"
-              data-testid="queue-key"
-              aria-label={
-                run === null
-                  ? m.review_queueKey()
-                  : `${m.review_queueKey()} ${m.review_runPosition({ at: run.at, count: run.total })}`
-              }
-              className={stylex.props(styles.queueKey).className}
-              onClick={onQueue}
-            >
-              <ListIcon aria-hidden className={stylex.props(styles.queueKeyIcon).className} />
-              <span data-testid="queue-key-label" {...stylex.props(styles.compactWords)}>
-                {m.review_queueKey()}
-              </span>
-              {fine && (
-                <span {...stylex.props(styles.compactWords)}>
-                  <FineHint>
-                    <Kbd>Q</Kbd>
-                  </FineHint>
-                </span>
-              )}
-              {run !== null && (
-                <span
-                  data-testid="queue-position"
-                  data-at={run.at}
-                  data-total={run.total}
-                  {...stylex.props(styles.queuePosition)}
-                >
-                  {m.review_runPositionShort({ at: run.at, count: run.total })}
-                </span>
-              )}
-            </Button>
-            {run !== null && (
-              <p
-                data-testid="run-position"
-                data-at={run.at}
-                data-total={run.total}
-                data-done={run.done}
-                {...stylex.props(styles.runAt, styles.runStandalone)}
-              >
-                <span {...stylex.props(styles.runAtWords)}>
-                  {m.review_runPosition({ at: run.at, count: run.total })}
-                </span>
-                <span {...stylex.props(styles.runAtFigures)}>
-                  {m.review_runPositionShort({ at: run.at, count: run.total })}
-                </span>
-              </p>
-            )}
+            {/* Who else is waiting, and where in the run this one is, as one
+              key: the list's mark and the place in figures, with the words in
+              its name and on hover. Spelled out across the bar they took the
+              room the person's own name needed, and said the place twice. */}
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-testid="queue-key"
+                    aria-label={
+                      run === null
+                        ? m.review_queueKey()
+                        : `${m.review_queueKey()} ${m.review_runPosition({ at: run.at, count: run.total })}`
+                    }
+                    className={stylex.props(styles.queueKey).className}
+                    onClick={onQueue}
+                  >
+                    <ListIcon aria-hidden className={stylex.props(styles.queueKeyIcon).className} />
+                    {/* the word and its key where the bar has room for them;
+                        narrower, the mark and the figures say it, and the
+                        name and the hover say the rest */}
+                    <span data-testid="queue-key-label" {...stylex.props(styles.roomyWords)}>
+                      {m.review_queueKey()}
+                    </span>
+                    {fine && (
+                      <span {...stylex.props(styles.roomyWords)}>
+                        <FineHint>
+                          <Kbd>Q</Kbd>
+                        </FineHint>
+                      </span>
+                    )}
+                    {run !== null && (
+                      <span
+                        data-testid="run-position"
+                        data-at={run.at}
+                        data-total={run.total}
+                        data-done={run.done}
+                        {...stylex.props(styles.runAt)}
+                      >
+                        {m.review_runPositionShort({ at: run.at, count: run.total })}
+                      </span>
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {m.review_queueKey()}
+                  {fine && <Kbd>Q</Kbd>}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             {/* The keys panel is only useful where a keyboard can use it. */}
             {fine && (
               <FineHint>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-testid="keys-open"
-                  aria-label={m.review_keysTitle()}
-                  className={stylex.props(styles.keysHint).className}
-                  onClick={onKeys}
-                >
-                  <KeyboardIcon aria-hidden {...stylex.props(styles.keysGlyph)} />
-                  <span data-testid="keys-label" {...stylex.props(styles.compactWords)}>
-                    {m.review_keysTitle()} <Kbd>?</Kbd>
-                  </span>
-                </Button>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        data-testid="keys-open"
+                        aria-label={m.review_keysTitle()}
+                        className={stylex.props(styles.keysHint).className}
+                        onClick={onKeys}
+                      >
+                        <KeyboardIcon aria-hidden {...stylex.props(styles.keysGlyph)} />
+                        <span data-testid="keys-label" {...stylex.props(styles.roomyWords)}>
+                          {m.review_keysTitle()} <Kbd>?</Kbd>
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {m.review_keysTitle()} <Kbd>?</Kbd>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </FineHint>
             )}
           </div>

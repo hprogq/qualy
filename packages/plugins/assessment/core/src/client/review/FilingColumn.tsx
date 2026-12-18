@@ -7,7 +7,7 @@ import { memo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { FineHint } from './hint.tsx'
 import { AtWidth } from '@qualy/ui/at-width'
-import { ChevronRightIcon, DownloadIcon, SparklesIcon } from 'lucide-react'
+import { ChevronRightIcon, DownloadIcon } from 'lucide-react'
 import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
 import { Kbd } from '@qualy/ui/kbd'
@@ -30,6 +30,7 @@ import { useBatchZone } from '../batch/zone.ts'
 import { useFinePointer } from './pointer.ts'
 import { PART_LABEL, Pane, type WorkbenchPart } from './Pane.tsx'
 import { EscalationNotice } from './EscalationNotice.tsx'
+import { ColumnHead, WorkbenchSection } from './WorkbenchSection.tsx'
 import * as m from '#messages'
 
 const belowLg = '@media (max-width: 1023.98px)'
@@ -44,49 +45,17 @@ const styles = stylex.create({
     borderLeftStyle: 'solid',
     borderLeftColor: tokens.border,
   },
+  // the sections run edge to edge and carry their own insets
   inner: {
-    gap: 16,
-    padding: 20,
-  },
-  insight: {
-    display: 'flex',
-    flexShrink: 0,
-    flexDirection: 'column',
-    gap: 4,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-    backgroundColor: `color-mix(in oklab, ${tokens.surfaceMuted} 30%, transparent)`,
-    paddingInline: 20,
-    paddingBlock: 12,
-  },
-  insightHead: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 2,
+    gap: 0,
+    padding: 0,
   },
   // in the theme's own ink: the workbench is greyscale but for the two
   // verdict colours, and the machine's note is not a verdict
-  insightIcon: {
-    width: 14,
-    height: 14,
-    flexShrink: 0,
-    color: tokens.mutedForeground,
-  },
-  insightTitle: {
-    fontSize: 12,
-    fontWeight: 600,
-  },
   spacer: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '0%',
-  },
-  insightCaveat: {
-    fontSize: 11,
-    color: tokens.mutedForeground,
   },
   insightBody: {
     fontSize: 14,
@@ -94,7 +63,8 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   summary: {
-    marginTop: -4,
+    marginInline: 16,
+    marginTop: 12,
     display: {
       default: 'flex',
       [lg]: 'none',
@@ -134,44 +104,18 @@ const styles = stylex.create({
     flexShrink: 0,
     color: tokens.mutedForeground,
   },
-  filing: {
-    display: 'flex',
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    flexDirection: 'column',
-    gap: 14,
-  },
   phoneEscalation: {
     display: { default: 'block', [lg]: 'none' },
-  },
-  filingHead: {
-    display: 'flex',
-    flexDirection: 'column',
-    borderBottomWidth: {
-      default: 1,
-      [belowLg]: 0,
-    },
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.border,
-    paddingBottom: {
-      default: 8,
-      [belowLg]: 0,
-    },
-  },
-  headRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 10,
+    paddingInline: 16,
+    paddingTop: 12,
   },
   headTitle: {
     display: {
       default: null,
       [belowLg]: 'none',
     },
-    fontSize: 14,
+    margin: 0,
+    fontSize: 15,
     fontWeight: 600,
   },
   filedVersion: {
@@ -183,10 +127,9 @@ const styles = stylex.create({
   xs: {
     fontSize: 12,
   },
+  // reading against another version: said in the ink the strip uses for it
   compareCount: {
-    paddingTop: 6,
-    fontSize: 12,
-    color: tokens.mutedForeground,
+    color: tokens.foreground,
   },
   fieldList: {
     display: 'flex',
@@ -196,7 +139,7 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: 6,
-    paddingBottom: 20,
+    paddingBottom: { default: 20, ':last-child': 4 },
   },
   fieldName: {
     display: 'flex',
@@ -299,27 +242,6 @@ const styles = stylex.create({
     minWidth: 0,
     fontSize: 16,
     lineHeight: 1.625,
-  },
-  supSection: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-  },
-  supHead: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: 10,
-    rowGap: 4,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-    paddingTop: 12,
-  },
-  supTitle: {
-    flexShrink: 0,
-    fontSize: 14,
-    fontWeight: 600,
   },
   supNote: {
     fontSize: 12,
@@ -530,22 +452,49 @@ export const FilingColumn = memo(function FilingColumn({
         label={PART_LABEL.filing()}
         xstyle={styles.frame}
         innerXstyle={styles.inner}
-        footer={
-          !RESERVED.insight ? undefined : (
-            // What the machine noticed, on the pane's own floor: there whatever
-            // the filing's length, so the checks always sit after the evidence,
-            // never over it. The caveat is part of the block: a machine's note
-            // without its error bar reads as a verdict.
-            <aside {...stylex.props(styles.insight)}>
-              <div {...stylex.props(styles.insightHead)}>
-                <SparklesIcon aria-hidden className={stylex.props(styles.insightIcon).className} />
-                <p {...stylex.props(styles.insightTitle)}>{m.review_insight()}</p>
-                <span {...stylex.props(styles.spacer)} />
-                <p {...stylex.props(styles.insightCaveat)}>{m.review_insightCaveat()}</p>
-              </div>
-              <p {...stylex.props(styles.insightBody)}>{m.review_insightSoon()}</p>
-            </aside>
-          )
+        header={
+          // at every width: the version and the compare keys are the filing's
+          // own, and stacked the strip above names the part but not these
+          <ColumnHead everywhere>
+            <h2 {...stylex.props(styles.headTitle)}>{m.review_payloadTitle()}</h2>
+            <p {...stylex.props(styles.filedVersion)}>
+              {m.review_filedVersion({
+                no: review.revision.revisionNo,
+                at: timeLabel(review.submittedAt, locale, zone),
+              })}
+            </p>
+            <span {...stylex.props(styles.spacer)} />
+            {review.revision.revisionNo > 1 && (
+              <>
+                <Button
+                  variant={comparing === null ? 'outline' : 'secondary'}
+                  size="sm"
+                  className={stylex.props(styles.xs).className}
+                  onClick={() => onCompare(comparing === null ? 'previous' : null)}
+                >
+                  {(comparing === null ? m.review_compareOn : m.review_compareOff)()}
+                  {fine && (
+                    <FineHint>
+                      <Kbd>D</Kbd>
+                    </FineHint>
+                  )}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={stylex.props(styles.xs).className}
+                  onClick={onVersions}
+                >
+                  {m.review_pickVersion()}
+                  {fine && (
+                    <FineHint>
+                      <Kbd>⇧D</Kbd>
+                    </FineHint>
+                  )}
+                </Button>
+              </>
+            )}
+          </ColumnHead>
         }
       >
         {/* under the columns' line only: the flow column carries it beside */}
@@ -576,65 +525,28 @@ export const FilingColumn = memo(function FilingColumn({
           </span>
           <ChevronRightIcon aria-hidden className={stylex.props(styles.summaryChevron).className} />
         </button>
-        <section {...stylex.props(styles.filing)}>
-          <div {...stylex.props(styles.filingHead)}>
-            <div {...stylex.props(styles.headRow)}>
-              {/* stacked, the strip names the part; the version and the
-                compare key are what is left to say */}
-              <h3 {...stylex.props(styles.headTitle)}>{m.review_payloadTitle()}</h3>
-              <p {...stylex.props(styles.filedVersion)}>
-                {m.review_filedVersion({
-                  no: review.revision.revisionNo,
-                  at: timeLabel(review.submittedAt, locale, zone),
-                })}
-              </p>
-              <span {...stylex.props(styles.spacer)} />
-              {review.revision.revisionNo > 1 && (
-                <>
-                  <Button
-                    variant={comparing === null ? 'outline' : 'secondary'}
-                    size="sm"
-                    className={stylex.props(styles.xs).className}
-                    onClick={() => onCompare(comparing === null ? 'previous' : null)}
-                  >
-                    {(comparing === null ? m.review_compareOn : m.review_compareOff)()}
-                    {fine && (
-                      <FineHint>
-                        <Kbd>D</Kbd>
-                      </FineHint>
-                    )}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className={stylex.props(styles.xs).className}
-                    onClick={onVersions}
-                  >
-                    {m.review_pickVersion()}
-                    {fine && (
-                      <FineHint>
-                        <Kbd>⇧D</Kbd>
-                      </FineHint>
-                    )}
-                  </Button>
-                </>
-              )}
-            </div>
-            {/* It closes over rather than leaving a blank line behind: the
-              row reserved its height so nothing would jump, which traded a
-              jump for a permanent gap above the rule. Collapsing gives the
-              space back on the way out, so neither happens. The version it
-              was reading against lingers through the exit - the sentence has
-              to stay whole while it is leaving. */}
-            <Appear key={String(arrived)} show={against !== null} collapse>
-              <p {...stylex.props(styles.compareCount)}>
+        {/* What was filed, every field in the order it was asked - the files
+            included, each under the question that asked for it. One part,
+            not two: a certificate is the answer to its question, not a heap
+            of "materials" apart from the filing. */}
+        <WorkbenchSection
+          title={m.review_filedSection()}
+          testId="section-filed"
+          summary={
+            // the count of changes while reading against another version,
+            // and lingering through the exit so the sentence stays whole
+            against !== null || lingeringAgainst !== null ? (
+              <span {...stylex.props(styles.compareCount)} data-testid="compare-count">
                 {m.review_compareCount({
                   count: changes,
-                  no: lingeringAgainst?.revisionNo ?? 0,
+                  no: (against ?? lingeringAgainst)?.revisionNo ?? 0,
                 })}
-              </p>
-            </Appear>
-          </div>
+              </span>
+            ) : (
+              m.review_fieldsCount({ count: fields.length })
+            )
+          }
+        >
           <dl {...stylex.props(styles.fieldList)}>
             {fields.map((field) => {
               const now = shown(field, answerOf(record, field.key))
@@ -750,23 +662,36 @@ export const FilingColumn = memo(function FilingColumn({
               </div>
             )}
           </dl>
-        </section>
+        </WorkbenchSection>
 
         {/* What a reviewer asked for mid-round and what came back, after the
           filing and apart from it: these questions were written by whoever
           was reviewing at the time, so they are not the item's fields and
           must not read as though the filer answered them unprompted. */}
         {review.supplements.length > 0 && (
-          <section {...stylex.props(styles.supSection)}>
-            <div {...stylex.props(styles.supHead)}>
-              <p {...stylex.props(styles.supTitle)}>{m.review_supplementSection()}</p>
-              <span {...stylex.props(styles.spacer)} />
-              <p {...stylex.props(styles.supNote)}>{m.review_supplementSectionNote()}</p>
-            </div>
+          <WorkbenchSection
+            title={m.review_supplementSection()}
+            summary={m.review_supplementCount({ count: review.supplements.length })}
+            testId="section-supplements"
+          >
+            <p {...stylex.props(styles.supNote)}>{m.review_supplementSectionNote()}</p>
             {review.supplements.map((one) => (
               <SupplementCard key={one.id} supplement={one} endedBy={review.outcome} />
             ))}
-          </section>
+          </WorkbenchSection>
+        )}
+
+        {/* What the machine noticed, after the evidence and never over it.
+            The caveat is part of the part: a machine's note without its
+            error bar reads as a verdict. */}
+        {RESERVED.insight && (
+          <WorkbenchSection
+            title={m.review_insight()}
+            summary={m.review_insightCaveat()}
+            testId="section-insight"
+          >
+            <p {...stylex.props(styles.insightBody)}>{m.review_insightSoon()}</p>
+          </WorkbenchSection>
         )}
       </Pane>
     </AttachmentScope>

@@ -422,8 +422,11 @@ describe('the queue in brief', () => {
 
   // Beside the rail of a laptop the queue has no room for a column of
   // projects; the same choice is a select above the list.
-  it('picks from a select where the rail leaves no room for the index', async () => {
-    await page.viewport(1024, 768)
+  // The board, not the window, decides: from 1024px the rail folds to its
+  // icons and the board has the index's room again, so a board too narrow
+  // for it is one under the shell's drawer width.
+  it('picks from a select where the board leaves no room for the index', async () => {
+    await page.viewport(900, 768)
     await shelled(both())
     await expect.element(rows().first()).toBeVisible()
     await expect.element(page.getByTestId('queue-scope')).toBeVisible()

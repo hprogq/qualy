@@ -9,6 +9,7 @@ import { entryStatusMessage, trimAmount, type EntryDto } from '../entry/model.ts
 import { summaryOf, type ReviewDto } from './model.ts'
 import { useFinePointer } from './pointer.ts'
 import { Pane } from './Pane.tsx'
+import { ColumnHead, WorkbenchSection } from './WorkbenchSection.tsx'
 import { stagePlace } from './stage-words.ts'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
@@ -22,55 +23,21 @@ const paneStyles = stylex.create({
     borderLeftStyle: 'solid',
     borderLeftColor: tokens.border,
   },
+  // the sections run edge to edge and carry their own insets
   inner: {
-    gap: 16,
-    padding: {
-      default: 16,
-      '@media (min-width: 1024px)': 20,
-    },
+    gap: 0,
+    padding: 0,
   },
 })
 
 const styles = stylex.create({
+  columnTitle: { margin: 0, fontSize: 15, fontWeight: 600 },
   fixed: { flexShrink: 0 },
-  clauseCard: {
-    display: 'flex',
-    flexShrink: 0,
-    flexDirection: 'column',
-    gap: 8,
-    borderRadius: `calc(${tokens.radiusLg} + 4px)`,
-    backgroundColor: `color-mix(in oklab, ${tokens.surfaceMuted} 60%, transparent)`,
-    paddingInline: 12,
-    paddingBlock: 10,
-  },
-  caption: {
-    fontSize: 11,
-    fontWeight: 500,
-    letterSpacing: '0.025em',
-    textTransform: 'uppercase',
-    color: tokens.mutedForeground,
-  },
   clauseBody: {
     fontSize: 14,
     lineHeight: 1.625,
     textWrap: 'pretty',
     color: tokens.mutedForeground,
-  },
-  block: {
-    display: 'flex',
-    flexShrink: 0,
-    flexDirection: 'column',
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-    paddingTop: 16,
-  },
-  blockFirst: { borderTopWidth: 0, paddingTop: 0 },
-  headRow: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 8,
   },
   noShrink: {
     flexShrink: 0,
@@ -86,6 +53,7 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
     color: tokens.mutedForeground,
   },
+  asideHere: { fontWeight: 500, color: tokens.foreground },
   siblingList: {
     display: 'flex',
     flexDirection: 'column',
@@ -178,11 +146,13 @@ const styles = stylex.create({
   routeStack: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 6,
+    gap: 8,
   },
+  // which road, said quietly over its steps: the steps are what is read
   routeName: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: 500,
+    color: tokens.mutedForeground,
   },
   step: {
     display: 'flex',
@@ -241,12 +211,13 @@ const styles = stylex.create({
   stepNameCurrent: {
     fontWeight: 500,
   },
+  // wraps rather than ending in an ellipsis: a list of who stands at a
+  // step cut short is the one thing a reader came here to read
   stepWho: {
     minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
+    overflowWrap: 'anywhere',
     fontSize: 12,
+    lineHeight: 1.5,
     color: tokens.mutedForeground,
   },
   opinions: {
@@ -306,6 +277,11 @@ export const ContextRail = memo(function ContextRail({
       // the desk needs the border to mark where the reference column starts
       xstyle={paneStyles.frame}
       innerXstyle={paneStyles.inner}
+      header={
+        <ColumnHead>
+          <h2 {...stylex.props(styles.columnTitle)}>{m.review_aboutSection()}</h2>
+        </ColumnHead>
+      }
     >
       <AboutParts review={review} onOpenSibling={onOpenSibling} />
     </Pane>
@@ -333,6 +309,21 @@ function AboutParts({
   const fine = useFinePointer()
   const listed = useList()
   const context = review.context
+  const worthRows =
+    context === null
+      ? 0
+      : [context.worth.each, context.worth.maxEntries, context.worth.groupCap].filter(
+          (one) => one !== null,
+        ).length
+  // the step the round stands at, by the name the rail gives it, for the
+  // line that stands for the route while it is folded
+  const at = [...review.chain.normal, ...review.chain.escalation].find(
+    (stage) => stage.id === review.chain.stageId,
+  )
+  const standing =
+    at === undefined || review.state === 'completed'
+      ? null
+      : (at.label ?? stagePlace({ nodeName: at.nodeName, roleNames: at.roleNames }, listed))
   // Blocks under hairlines rather than four bordered cards: at 19rem a card's
   // border and padding cost more width than they buy, and boxing every peer
   // makes four parts of one question read as four unrelated panels. The
@@ -341,22 +332,22 @@ function AboutParts({
   return (
     <>
       {/* the clause. Reserved, not written: nothing in the round carries the
-          wording yet, so the block holds its place. */}
+          wording yet, so the part holds its place. */}
       {RESERVED.basis && (
-        <section {...stylex.props(styles.clauseCard)}>
-          <p {...stylex.props(styles.caption)}>{m.entry_basis()}</p>
+        <WorkbenchSection title={m.entry_basis()} testId="section-basis">
           <p {...stylex.props(styles.clauseBody)}>{m.entry_basisSoon()}</p>
-        </section>
+        </WorkbenchSection>
       )}
 
-      {/* first on the rail while the clause above is put away: a rule over
-          the first block divides it from nothing */}
-      <section {...stylex.props(styles.block, !RESERVED.basis && styles.blockFirst)}>
-        <p {...stylex.props(styles.caption)}>{m.review_chainTitle()}</p>
+      <WorkbenchSection
+        title={m.review_chainTitle()}
+        summary={standing === null ? undefined : m.review_chainAt({ step: standing })}
+        testId="section-chain"
+      >
         <Route
           stages={review.chain.normal}
           here={review.chain.route === 'normal' ? review.chain.stageId : null}
-          title={review.chain.escalation.length > 0 ? m.review_routeNormal() : null}
+          title={m.review_routeNormal()}
           listed={listed}
         />
         {review.chain.escalation.length > 0 && (
@@ -367,11 +358,10 @@ function AboutParts({
             listed={listed}
           />
         )}
-      </section>
+      </WorkbenchSection>
 
-      {context !== null && (
-        <section {...stylex.props(styles.block)}>
-          <p {...stylex.props(styles.caption)}>{m.review_aboutTitle()}</p>
+      {context !== null && worthRows > 0 && (
+        <WorkbenchSection title={m.review_aboutTitle()} testId="section-worth">
           {context.worth.each !== null && (
             <AboutRow label={m.review_aboutEach()} value={trimAmount(context.worth.each)} />
           )}
@@ -390,26 +380,23 @@ function AboutParts({
               value={trimAmount(context.worth.groupCap)}
             />
           )}
-        </section>
+        </WorkbenchSection>
       )}
 
       {context !== null && context.siblings.length > 0 && (
-        <section {...stylex.props(styles.block)}>
-          <div {...stylex.props(styles.headRow)}>
-            <p {...stylex.props(styles.caption, styles.noShrink)}>{m.review_siblingsTitle()}</p>
-            <span {...stylex.props(styles.spacer)} />
-            {/* the keys, once, over the list they open - rather than the
-                count, which the list itself already shows */}
-            {fine && (
+        <WorkbenchSection
+          title={m.review_siblingsTitle()}
+          testId="section-siblings"
+          // the keys, once, over the list they open - rather than the count,
+          // which the list itself already shows
+          summary={
+            fine ? (
               <FineHint>
-                <span {...stylex.props(styles.aside)}>
-                  {m.review_siblingsKeys({
-                    count: Math.min(context.siblings.length, 9),
-                  })}
-                </span>
+                {m.review_siblingsKeys({ count: Math.min(context.siblings.length, 9) })}
               </FineHint>
-            )}
-          </div>
+            ) : undefined
+          }
+        >
           <ul {...stylex.props(styles.siblingList)}>
             {context.siblings.map((sibling, index) => (
               <li key={sibling.entryId}>
@@ -460,7 +447,7 @@ function AboutParts({
             context.siblings.length >= context.worth.maxEntries && (
               <p {...stylex.props(styles.note)}>{m.review_siblingsFull()}</p>
             )}
-        </section>
+        </WorkbenchSection>
       )}
     </>
   )
@@ -487,8 +474,8 @@ function Route({
   here,
   listed,
 }: {
-  /** named only when there are two routes to tell apart */
-  title: string | null
+  /** which road this is: the ordinary one or the one a dispute climbs */
+  title: string
   stages: ReviewDto['chain']['normal']
   here: string | null
   listed: ReturnType<typeof useList>
@@ -497,13 +484,14 @@ function Route({
   return (
     <div {...stylex.props(styles.routeStack)}>
       {/* the route's name is part of the map, not another caption: the
-          caption above says what the block is, this says which road */}
-      {title !== null && <p {...stylex.props(styles.routeName)}>{title}</p>}
+          heading above says what the part is, this says which road */}
+      <p {...stylex.props(styles.routeName)}>{title}</p>
       <ol {...stylex.props(styles.routeStack)}>
         {stages.map((stage, index) => {
           const current = stage.id === here
           // behind the step this round stands at, so it has been through
           const passed = at !== -1 && index < at
+          const place = stagePlace({ nodeName: stage.nodeName, roleNames: stage.roleNames }, listed)
           return (
             <li key={stage.id} {...stylex.props(styles.step)}>
               <span
@@ -520,26 +508,23 @@ function Route({
               </span>
               <div {...stylex.props(styles.stepBody)}>
                 <div {...stylex.props(styles.stepHead)}>
-                  {/* the administrator's name for the step where one exists;
-                      the unit-and-roles composite only as the fallback */}
+                  {/* The administrator's name for the step where one exists,
+                      the unit-and-roles phrase otherwise. Every step is
+                      named, those still to come included: the route is the
+                      question's published configuration (§32.101), and only
+                      who stands at a later step may be kept back. */}
                   <span {...stylex.props(styles.stepName, current && styles.stepNameCurrent)}>
-                    {stage.veiled === true
-                      ? m.review_stageVeiled()
-                      : stage.nodeName === null
-                        ? (stage.skipped === 'no-holder'
-                            ? m.review_stageNoHolder
-                            : m.review_stageSkipped)()
-                        : (stage.label ??
-                          stagePlace(
-                            { nodeName: stage.nodeName, roleNames: stage.roleNames },
-                            listed,
-                          ))}
+                    {stage.nodeName === null
+                      ? (stage.skipped === 'no-holder'
+                          ? m.review_stageNoHolder
+                          : m.review_stageSkipped)()
+                      : (stage.label ?? place)}
                   </span>
                   <span {...stylex.props(styles.spacer)} />
                   {/* what happened at this step, where the eye already is:
                       a step with nothing beside it is one still ahead */}
                   {(current || passed) && (
-                    <span {...stylex.props(styles.aside)}>
+                    <span {...stylex.props(styles.aside, current && styles.asideHere)}>
                       {(current
                         ? m.review_stageHere
                         : stage.skipped === 'reviewer-conflict'
@@ -548,11 +533,15 @@ function Route({
                     </span>
                   )}
                 </div>
+                {/* who stands there: "current" only for the step the round is
+                    at; nothing at all where the phase keeps it back */}
                 {stage.nodeName !== null && stage.reviewers !== null && (
                   <span {...stylex.props(styles.stepWho)}>
                     {stage.reviewers.length === 0
-                      ? m.review_stageNobody()
-                      : m.review_stageReviewers({ who: listed(stage.reviewers) })}
+                      ? (current ? m.review_stageNobody : m.review_stageNobodyThere)()
+                      : (current ? m.review_stageReviewers : m.review_stageHolders)({
+                          who: listed(stage.reviewers),
+                        })}
                   </span>
                 )}
                 {/* what the concluded sitting here said, name by name: the

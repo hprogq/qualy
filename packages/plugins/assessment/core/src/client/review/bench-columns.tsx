@@ -85,6 +85,35 @@ const remembered = (): Widths | null => {
   }
 }
 
+// as wide as it was dragged where the bench has the room, and giving way
+// to its floor where it has not
+const varsOf = (widths: Widths | null) =>
+  (widths === null
+    ? {}
+    : {
+        '--bench-flow': `minmax(${FLOW_FLOOR}, ${String(widths.flow)}px)`,
+        '--bench-about': `minmax(${ABOUT_FLOOR}, ${String(widths.about)}px)`,
+      }) as CSSProperties
+
+/** the widths this device remembers, once the page is its own */
+function useRemembered() {
+  const hydrating = useHydrating()
+  const [widths, setWidths] = useState<Widths | null>(() => (hydrating ? null : remembered()))
+  useEffect(() => {
+    setWidths((now) => now ?? remembered())
+  }, [])
+  return [widths, setWidths] as const
+}
+
+/**
+ * The remembered widths alone, for the outline the bench stands in before
+ * its round arrives: drawn at the bench's own proportions, the outline's
+ * columns jumped to the dragged ones the moment the round replaced it.
+ */
+export function useBenchWidths(): CSSProperties {
+  return varsOf(useRemembered()[0])
+}
+
 /**
  * The bench's column widths and the two handles that set them.
  *
@@ -100,11 +129,7 @@ export function useBenchColumns(
   bench: HTMLElement | null,
   labels: { flow: string; about: string },
 ) {
-  const hydrating = useHydrating()
-  const [widths, setWidths] = useState<Widths | null>(() => (hydrating ? null : remembered()))
-  useEffect(() => {
-    setWidths((now) => now ?? remembered())
-  }, [])
+  const [widths, setWidths] = useRemembered()
   const [held, setHeld] = useState<keyof Widths | null>(null)
   const [over, setOver] = useState<keyof Widths | null>(null)
   const latest = useRef(widths)
@@ -139,14 +164,17 @@ export function useBenchColumns(
     [bench],
   )
 
-  const commit = useCallback((next: Widths) => {
-    setWidths(next)
-    try {
-      window.localStorage.setItem(STORE, JSON.stringify(next))
-    } catch {
-      // a device that will not remember still resizes
-    }
-  }, [])
+  const commit = useCallback(
+    (next: Widths) => {
+      setWidths(next)
+      try {
+        window.localStorage.setItem(STORE, JSON.stringify(next))
+      } catch {
+        // a device that will not remember still resizes
+      }
+    },
+    [setWidths],
+  )
 
   useEffect(() => {
     if (held === null || bench === null) return
@@ -232,16 +260,9 @@ export function useBenchColumns(
     )
   }
 
-  // as wide as it was dragged where the bench has the room, and giving way
-  // to its floor where it has not
-  const vars = {
-    ...(widths === null
-      ? {}
-      : {
-          '--bench-flow': `minmax(${FLOW_FLOOR}, ${widths.flow}px)`,
-          '--bench-about': `minmax(${ABOUT_FLOOR}, ${widths.about}px)`,
-        }),
-  } as CSSProperties
-
-  return { vars, handles: [handle('flow'), handle('about')], custom: widths !== null }
+  return {
+    vars: varsOf(widths),
+    handles: [handle('flow'), handle('about')],
+    custom: widths !== null,
+  }
 }

@@ -274,9 +274,14 @@ describe('the wake-ups of one decision', () => {
   })
 })
 
-const open = (stubs: Record<string, unknown> = {}, locale: 'zh-CN' | 'en-US' = 'zh-CN') =>
+const open = (
+  stubs: Record<string, unknown> = {},
+  locale: 'zh-CN' | 'en-US' = 'zh-CN',
+  storage: Record<string, string> = {},
+) =>
   renderScreen({
     locale,
+    storage,
     client: reviewClient({
       app: {
         getManifest: () =>
@@ -702,9 +707,8 @@ describe('one workbench, three widths', () => {
     await expect.element(place).toHaveAttribute('data-done', '1')
     await expect.element(place).toHaveAttribute('data-total', '2')
     expect(page.getByTestId('run-position').elements()).toHaveLength(1)
-    // On a desk the key keeps only its name; the compact figure is mounted
-    // for the phone breakpoint but does not become a second visible count.
-    await expect.element(page.getByTestId('queue-position')).not.toBeVisible()
+    // the place is the queue key's own figure, not a second count beside it
+    expect(place.element().closest('[data-testid="queue-key"]')).not.toBeNull()
   })
 
   // The narrow key retains its accessible name and the current position.
@@ -715,17 +719,11 @@ describe('one workbench, three widths', () => {
       await expect.element(page.getByText('中国机器人大赛').first()).toBeVisible()
       const key = page.getByTestId('queue-key')
       await expect.element(key).toBeVisible()
-      const compactPlace = page.getByTestId('queue-position')
-      const deskPlace = page.getByTestId('run-position')
-      if (width < 768) {
-        await expect.element(compactPlace).not.toBeVisible()
-        await expect.element(deskPlace).not.toBeVisible()
-        expect(key.element().getAttribute('aria-label')).toContain('1')
-      } else {
-        await expect.element(compactPlace).not.toBeVisible()
-        await expect.element(deskPlace).toBeVisible()
-        expect(deskPlace.element().textContent).toContain('1')
-      }
+      // the place in figures on the key, and in words in its name
+      const place = key.getByTestId('run-position')
+      await expect.element(place).toBeVisible()
+      expect(place.element().textContent).toContain('1')
+      expect(key.element().getAttribute('aria-label')).toContain('1')
       await key.click()
       await expect.element(page.getByTestId('queue-sheet')).toBeVisible()
     })
@@ -742,11 +740,8 @@ describe('one workbench, three widths', () => {
         const key = page.getByTestId('queue-key')
         await expect.element(key).toBeVisible()
         const seat = key.element() as HTMLElement
-        // the key's own word, without the letter that presses it
-        const bare = seat.cloneNode(true) as HTMLElement
-        for (const letter of bare.querySelectorAll('kbd')) letter.remove()
-        for (const place of bare.querySelectorAll('[data-testid="queue-position"]')) place.remove()
-        const word = (bare.textContent ?? '').trim().toLowerCase()
+        // the key's own word is its name, ahead of the place it adds
+        const word = (seat.getAttribute('aria-label') ?? '').split(' ')[0]!.trim().toLowerCase()
         expect(word).not.toBe('')
         expect(seat.scrollWidth).toBeLessThanOrEqual(seat.clientWidth + 1)
         const back = page.getByTestId('queue-back').element().getAttribute('aria-label') ?? ''
@@ -878,6 +873,58 @@ const withHistory = () => ({
   },
 })
 
+// The outline the bench stands in before its round arrives has the round's
+// columns: in their order, at their proportions, and at the widths the
+// reviewer dragged them to. At proportions of its own every rule moved
+// across the screen the moment the round replaced it.
+describe('the outline before the round', () => {
+  for (const dragged of [false, true]) {
+    it(`draws each column where the round’s will stand${dragged ? ', dragged widths included' : ''}`, async () => {
+      await page.viewport(1440, 900)
+      const storage: Record<string, string> = dragged
+        ? { 'qualy:review-bench-columns': JSON.stringify({ flow: 420, about: 300 }) }
+        : {}
+      let arrive!: () => void
+      const arrived = new Promise<void>((resolve) => {
+        arrive = resolve
+      })
+      const boxes = (cells: readonly Element[]) =>
+        cells.map((cell) => {
+          const box = cell.getBoundingClientRect()
+          return [Math.round(box.left), Math.round(box.width)]
+        })
+      try {
+        await open(
+          { getReviewInstance: () => Effect.promise(() => arrived).pipe(Effect.as({ review })) },
+          'zh-CN',
+          storage,
+        )
+        const outline = page.getByTestId('bench-skeleton-columns')
+        await expect.element(outline).toBeVisible()
+        // the queue beside it has arrived and the outline has settled
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        const drawn = boxes([...outline.element().children])
+        arrive()
+        await expect.element(page.getByTestId('bench-skeleton')).not.toBeInTheDocument()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        const parts = ['flow', 'filing', 'about'].map((part) =>
+          document.querySelector(`[data-workbench-part="${part}"]`)!,
+        )
+        const landed = boxes(parts)
+        expect(drawn.length).toBe(3)
+        drawn.forEach(([left, width], index) => {
+          expect(Math.abs(left! - landed[index]![0]!)).toBeLessThanOrEqual(1)
+          expect(Math.abs(width! - landed[index]![1]!)).toBeLessThanOrEqual(1)
+        })
+        // and the widths really were the dragged ones, not the bench's own
+        if (dragged) expect(Math.abs(landed[0]![1]! - 420)).toBeLessThanOrEqual(1)
+      } finally {
+        arrive()
+      }
+    })
+  }
+})
+
 describe('the history under the flow pane', () => {
   it('keeps the grounds readable and the clock inside the card, however narrow the column', async () => {
     // three columns at exactly the beside breakpoint: the flow column at
@@ -897,8 +944,63 @@ describe('the history under the flow pane', () => {
     const grounds = page.getByText('相关时间不在有效范围内').first().element() as HTMLElement
     expect(grounds.getBoundingClientRect().width).toBeGreaterThan(60)
     // and the card itself holds everything, clock included
-    const card = grounds.closest('[data-testid="prior-round-card"]') as HTMLElement
-    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1)
+    const part = grounds.closest('[data-testid="section-earlier"]') as HTMLElement
+    expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth + 1)
+  })
+
+  // A part's name and what it holds start where the column's own name does:
+  // the folding chevron stands at the far end of the heading row, not in a
+  // gutter in front of the name that set every part in by its width.
+  it('starts every part at the column’s own edge, its chevron at the far end', async () => {
+    await page.viewport(1440, 900)
+    await open({ getReviewInstance: () => Effect.succeed({ review: withHistory() }) })
+    await expect.element(page.getByText('中国机器人大赛').first()).toBeVisible()
+    const flow = document.querySelector('[data-workbench-part="flow"]')!
+    const edge = flow.querySelector('[data-testid="column-head"] h2')!.getBoundingClientRect().left
+    const parts = [...flow.querySelectorAll('section')]
+    expect(parts.length).toBeGreaterThan(1)
+    for (const part of parts) {
+      const heading = part.querySelector('h3')!
+      const name = heading.querySelector('span')!.getBoundingClientRect()
+      expect(Math.abs(name.left - edge)).toBeLessThanOrEqual(1)
+      const chevron = heading.querySelector('svg')!.getBoundingClientRect()
+      expect(chevron.left).toBeGreaterThan(name.right)
+      const key = heading.querySelector('button')!
+      expect(
+        key.getBoundingClientRect().right - parseFloat(getComputedStyle(key).paddingRight),
+      ).toBeCloseTo(chevron.right, 0)
+      const body = heading.parentElement!.nextElementSibling?.firstElementChild
+      if (body instanceof HTMLElement) {
+        const start =
+          body.getBoundingClientRect().left + parseFloat(getComputedStyle(body).paddingLeft)
+        expect(Math.abs(start - edge)).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+
+  // The last part's hairline closes a column with room under it. A column
+  // that runs past its height ends flush with the decision bar, where that
+  // hairline only doubled the bar's own line and floated loose over it
+  // whenever the scroll bounced at the end.
+  it('draws the last part’s hairline only while the column has room under it', async () => {
+    await page.viewport(1440, 400)
+    await open({ getReviewInstance: () => Effect.succeed({ review: withHistory() }) })
+    await expect.element(page.getByText('中国机器人大赛').first()).toBeVisible()
+    const flow = document.querySelector('[data-workbench-part="flow"]')!
+    const last = () => [...flow.querySelectorAll('section')].at(-1)!
+    const ruled = () => getComputedStyle(last()).borderBottomColor !== 'rgba(0, 0, 0, 0)'
+    await expect.poll(() => flow.querySelector('[data-overflows]') !== null).toBe(true)
+    expect(ruled()).toBe(false)
+    // every part but the last keeps its line
+    for (const part of [...flow.querySelectorAll('section')].slice(0, -1)) {
+      expect(getComputedStyle(part).borderBottomColor).not.toBe('rgba(0, 0, 0, 0)')
+    }
+    // folded down to their headings, the parts leave room, and the line returns
+    for (const key of [...flow.querySelectorAll<HTMLButtonElement>('section h3 button')]) {
+      if (key.getAttribute('aria-expanded') === 'true') key.click()
+    }
+    await expect.poll(() => flow.querySelector('[data-overflows]') === null).toBe(true)
+    expect(ruled()).toBe(true)
   })
 
   // A round a route change opened carries no event of its own: nobody
@@ -2035,9 +2137,8 @@ describe('the queue, a page at a time', () => {
     await rows().first().click()
     await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-total', '23')
     await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-at', '21')
-    // The desk place is the one visible count on the bar. The compact count
-    // remains mounted only for the phone breakpoint.
-    await expect.element(page.getByTestId('queue-position')).not.toBeVisible()
+    // one count on the bar, and it is the queue key's
+    expect(page.getByTestId('run-position').elements()).toHaveLength(1)
     await page.getByTestId('queue-key').click()
     await expect.element(page.getByTestId('queue-sheet')).toBeVisible()
     // the rail opens on the page the filing stands on
@@ -2256,12 +2357,11 @@ describe('where the person being judged stands', () => {
         for (const part of [heading, number, last]) {
           expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(key.left)
         }
-        // The place is carried in the queue button's accessible name.
-        const place = page.getByTestId('queue-position').element()
+        // The place is the queue key's own figure.
+        const place = page.getByTestId('run-position').element()
         expect(place.closest('[data-testid="queue-key"]')).toBe(
           page.getByTestId('queue-key').element(),
         )
-        await expect.element(page.getByTestId('queue-position')).not.toBeVisible()
         const bar = page
           .getByTestId('review-item')
           .element()
@@ -2287,9 +2387,10 @@ describe('where the person being judged stands', () => {
       const keys = page.getByTestId('keys-open')
       await expect.element(keys).toBeVisible()
       await expect.element(keys).toHaveAccessibleName('键盘快捷键')
+      // the words give way to the marks; the place stays, in figures
       await expect.element(page.getByTestId('queue-key-label')).not.toBeVisible()
       await expect.element(page.getByTestId('keys-label')).not.toBeVisible()
-      await expect.element(page.getByTestId('run-position')).not.toBeVisible()
+      await expect.element(page.getByTestId('run-position')).toBeVisible()
       const person = page.getByRole('heading', { level: 2, name: review.participantName }).element()
       const last = page.getByTestId('review-unit').element().querySelector('[data-path-step="1"]')!
       await vi.waitFor(() => {
@@ -2320,7 +2421,8 @@ describe('where the person being judged stands', () => {
     frame.style.width = '900px'
     await expect.element(page.getByTestId('queue-key-label')).toBeVisible()
     await expect.element(page.getByTestId('keys-label')).toBeVisible()
-    await expect.element(page.getByTestId('run-position')).toBeVisible()
+    // the place is the queue key's own figure, beside its word
+    await expect.element(page.getByTestId('queue-key').getByTestId('run-position')).toBeVisible()
   })
 
   // A claim whose only answer is a file has no summary; opened from the
@@ -2378,6 +2480,72 @@ describe('where the person being judged stands', () => {
     await expect.element(sheet.getByText('考核表.pdf').first()).toBeVisible()
     // only the claim that was opened
     expect(new Set(asked)).toEqual(new Set([SIBLING_ID]))
+  })
+
+  // The panel stands at one height from the moment it opens and the filing
+  // scrolls inside it. Sized to its content, it opened at the outline's
+  // height and grew when the filing arrived, every first time a claim was
+  // opened and never again once it was cached.
+  it('opens another claim at the height it keeps, however long the filing', async () => {
+    await page.viewport(1440, 900)
+    const SIBLING_ID = '66666666-6666-4666-8666-666666666666'
+    let arrive!: () => void
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const fields = Array.from({ length: 24 }, (_, index) => ({
+      key: `f${String(index)}`,
+      type: 'text',
+      label: `字段 ${String(index + 1)}`,
+    }))
+    await open({
+      getReviewInstance: () =>
+        Effect.succeed({
+          review: {
+            ...review,
+            context: {
+              ...review.context,
+              siblings: [
+                { entryId: ENTRY_ID, values: [], status: 'in_review', current: true },
+                { entryId: SIBLING_ID, values: [], status: 'approved', current: false },
+              ],
+            },
+          },
+        }),
+      getReviewSibling: () =>
+        Effect.promise(() => arrived).pipe(
+          Effect.as({
+            sibling: {
+              files: [],
+              entryId: SIBLING_ID,
+              status: 'approved',
+              submittedAt: '2026-03-02T00:00:00.000Z',
+              revision: {
+                revisionNo: 1,
+                payload: Object.fromEntries(fields.map((field) => [field.key, '内容'])),
+                note: null,
+              },
+              form: { itemType: 'evidence', formConfig: { fields } },
+            },
+          }),
+        ),
+    })
+    await expect.element(page.getByText(review.itemTitle).first()).toBeVisible()
+    await userEvent.keyboard('{Alt>}2{/Alt}')
+    const sheet = page.getByRole('dialog')
+    await expect.element(sheet).toBeVisible()
+    // the entrance settles before the panel is measured
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const waiting = sheet.element().getBoundingClientRect().height
+    arrive()
+    await expect.element(sheet.getByText('字段 24')).toBeInTheDocument()
+    expect(sheet.element().getBoundingClientRect().height).toBeCloseTo(waiting, 0)
+    // the filing runs past the panel and scrolls inside it
+    const body = sheet.element().querySelector<HTMLElement>('[data-slot="dialog-body"]')!
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+    // behind the product's hairline thumb, with no track of its own
+    expect(getComputedStyle(body).scrollbarWidth).toBe('thin')
+    expect(getComputedStyle(body).scrollbarColor).toMatch(/ transparent$|rgba\(0, 0, 0, 0\)$/)
   })
 
   // On a desk the item wraps under the name and reads from the line's start,

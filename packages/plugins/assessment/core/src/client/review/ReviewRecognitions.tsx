@@ -6,8 +6,9 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@q
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { recognitionRows } from '../entry/recognition-values.ts'
 import { sourceLabelOf } from '../entry/source.ts'
-import { useEntryHistory, timeLabel } from './model.ts'
+import { timeLabel, type ReviewDto } from './model.ts'
 import { useBatchZone } from '../batch/zone.ts'
+import { WorkbenchSection } from './WorkbenchSection.tsx'
 import * as m from '#messages'
 
 // What the claim was determined as before, one line each.
@@ -18,11 +19,6 @@ import * as m from '#messages'
 // same panel a sibling claim is read in, and the column keeps its length.
 
 const styles = stylex.create({
-  history: { display: 'flex', flexDirection: 'column', gap: 4 },
-  head: { display: 'flex', alignItems: 'baseline', gap: 8 },
-  title: { margin: 0, fontSize: 12, fontWeight: 600, color: tokens.mutedForeground },
-  spacer: { flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
-  quiet: { margin: 0, fontSize: 12, color: tokens.mutedForeground },
   list: { display: 'flex', flexDirection: 'column' },
   line: {
     marginInline: -6,
@@ -167,35 +163,29 @@ export function ValuesLine({
   )
 }
 
+/**
+ * What the claim was determined as before this round, as the round's own
+ * read carries it: in the column from the first paint, never filled in
+ * after it from a second request.
+ */
 export function ReviewRecognitions({
-  entryId,
-  currentRound,
+  recognitions,
 }: {
-  entryId: string
-  currentRound: string
+  recognitions: NonNullable<ReviewDto['context']>['recognitions']
 }) {
-  const history = useEntryHistory(entryId, true)
   const locale = useLocale()
   const zone = useBatchZone()
-  const previous = (history.data?.recognitions ?? []).filter(
-    (one) => one.reviewInstanceId !== currentRound,
-  )
-  if (previous.length === 0) return null
-  const roundNoOf = new Map((history.data?.rounds ?? []).map((round) => [round.id, round.roundNo]))
+  if (recognitions.length === 0) return null
   return (
-    <section {...stylex.props(styles.history)} data-testid="prior-recognitions">
-      <div {...stylex.props(styles.head)}>
-        <h4 {...stylex.props(styles.title)}>{m.recognition_prior()}</h4>
-        <span {...stylex.props(styles.spacer)} />
-        <p {...stylex.props(styles.quiet)}>
-          {m.recognition_priorCount({ count: previous.length })}
-        </p>
-      </div>
+    <WorkbenchSection
+      title={m.recognition_prior()}
+      summary={m.recognition_priorCount({ count: recognitions.length })}
+      testId="prior-recognitions"
+    >
       <div {...stylex.props(styles.list)}>
-        {previous.toReversed().map((one) => {
-          const roundNo =
-            one.reviewInstanceId === null ? undefined : roundNoOf.get(one.reviewInstanceId)
-          const round = roundNo === undefined ? undefined : m.review_stateRound({ round: roundNo })
+        {recognitions.map((one) => {
+          const round =
+            one.roundNo === null ? undefined : m.review_stateRound({ round: one.roundNo })
           const when = timeLabel(one.createdAt, locale, zone)
           const source = sourceLabelOf(one.source)()
           return (
@@ -220,6 +210,6 @@ export function ReviewRecognitions({
           )
         })}
       </div>
-    </section>
+    </WorkbenchSection>
   )
 }
