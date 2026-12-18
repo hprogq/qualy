@@ -242,6 +242,16 @@ describe('the roster on the results page', () => {
           ),
       })
       await expect.element(rows().first()).toBeVisible()
+      // The batch's own entry fade may still be playing when the first row
+      // shows; it is the arrival of the batch, not of the totals. Let it
+      // finish so what follows can only be what the totals do.
+      // (A pending total's shimmer loops forever and is left alone.)
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+          .map((animation) => animation.finished),
+      )
       const row = rows().first().element()
       const card = page.getByTestId('roster').element()
       const before = card.getBoundingClientRect()
