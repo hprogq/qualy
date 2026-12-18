@@ -2516,7 +2516,7 @@
   "recognition_show": "认定内容",
   "review_thisRoundEmpty": "本轮暂无审核记录",
   "recognition_reasonLabel": "认定说明",
-  "review_stagePlace": "{node}的{roles}",
+  "review_stagePlace": "{node} / {roles}",
   "review_trackingStage": "当前环节",
   "status_draftTitle": "申报尚未提交",
   "status_draftDetail": "提交后进入审核，审核通过前不计入成绩",

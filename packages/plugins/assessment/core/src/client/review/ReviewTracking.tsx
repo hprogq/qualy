@@ -45,10 +45,9 @@ export function ReviewTracking({ entryId }: { entryId: string }) {
             <div {...stylex.props(styles.row)}>
               <dt {...stylex.props(styles.label)}>{m.review_trackingStage()}</dt>
               <dd {...stylex.props(styles.value)} data-testid="review-tracking-stage">
+                {/* the step by the name it was given; how it is staffed is the
+                    administrator's business, said only where nobody named it */}
                 <span {...stylex.props(styles.name)}>{stage.label ?? place}</span>
-                {stage.label !== null && place !== '' && (
-                  <span {...stylex.props(styles.place)}>{place}</span>
-                )}
               </dd>
             </div>
             <div {...stylex.props(styles.row)}>

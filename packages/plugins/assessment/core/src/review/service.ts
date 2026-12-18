@@ -194,7 +194,7 @@ export interface ReviewInboxItem {
 export interface ReviewStageView {
   readonly id: string
   readonly index: number
-  /** a step this reader is not told about: only that it is there */
+  /** a step still to come whose holders this reader is not told (§32.101) */
   readonly veiled: boolean
   /** the administrator's name for the step, when the policy carries one */
   readonly label: string | null
@@ -792,9 +792,9 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
       resolveReviewers: boolean
       workingRecognitions?: boolean
       /**
-       * Leave out what stands after the step being judged at: the steps to
-       * come and who holds them. The phase decides; the shape of the route
-       * (how many steps) stays, because the rail draws it.
+       * Leave out who holds the steps after the one being judged at. The
+       * phase decides. The steps themselves are the route's published shape
+       * and stay named (§32.101): only the people standing at them are kept.
        */
       veilAhead?: boolean
       /**
@@ -969,28 +969,19 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
           : route === 'escalation')
       const stageView = (stage: ResolvedStage, route: 'normal' | 'escalation'): ReviewStageView => {
         const said = opinionsByStage.get(stage.id)
-        if (ahead(stage, route)) {
-          return {
-            id: stage.id,
-            index: stage.index,
-            veiled: true,
-            label: null,
-            nodeName: null,
-            roleNames: [],
-            reviewers: null,
-            skipped: null,
-            opinions: null,
-          }
-        }
         return {
-          veiled: false,
+          veiled: ahead(stage, route),
           id: stage.id,
           index: stage.index,
           label: stage.label,
           nodeName: stage.nodeId === null ? null : (names.nodes.get(stage.nodeId) ?? null),
           roleNames: stage.roleIds.map((roleId) => names.roles.get(roleId) ?? roleId),
+          // the holders of a step still to come are the one thing the phase
+          // may keep back; the step's name and place are the route itself
           reviewers:
-            view.resolveReviewers && !veiled ? (reviewersByStage.get(stage.id) ?? []) : null,
+            view.resolveReviewers && !veiled && !ahead(stage, route)
+              ? (reviewersByStage.get(stage.id) ?? [])
+              : null,
           // the resolution-time reasons off the snapshot, and the run-time
           // one off the round's own trail: a staffed step stepped over
           // because only conflicted people held it

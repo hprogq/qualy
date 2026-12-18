@@ -1329,7 +1329,7 @@ const reviewRouteStageView = Schema.Struct({
 const reviewStageView = Schema.Struct({
   id: Schema.String,
   index: Schema.Number,
-  /** a step this reader is not told about: only that it is there */
+  /** a step still to come whose holders this reader is not told (§32.101) */
   veiled: Schema.Boolean,
   /** the administrator's name for the step, when the policy carries one */
   label: Schema.NullOr(Schema.String),

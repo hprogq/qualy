@@ -3,9 +3,9 @@ import * as m from '#messages'
 // How a review step is put into words, shared by every surface that names one.
 
 /**
- * Who a step is held by, as a phrase: the roles of a unit. The unit owns the
- * roles rather than standing over them, so the two are not set side by side
- * with a divider the way a path's levels are.
+ * Who a step is held by, as the configuration says it: the unit, then its
+ * roles. How a route is staffed is the administrator's business, so outside
+ * the configuration screens this stands only for a step nobody named.
  */
 export const stagePlace = (
   stage: { readonly nodeName: string | null; readonly roleNames: readonly string[] },

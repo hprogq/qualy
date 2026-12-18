@@ -433,6 +433,14 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
                 events: namesIn(staffFirst).events,
                 reviewers: namesIn(staffSecond).reviewers,
                 previous: staffSecond.context?.previous?.actorName ?? null,
+                // every step by its name, the ones still to come included
+                steps: [...staffSecond.chain.normal, ...staffSecond.chain.escalation].map(
+                  (stage) => ({
+                    named: stage.label !== null || stage.nodeName !== null,
+                    veiled: stage.veiled,
+                    reviewers: stage.reviewers,
+                  }),
+                ),
               },
               trail: others(history.events, judges),
               activity: activity.items
@@ -467,6 +475,13 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
     expect(shut.staff.previous).toBe('Reviewer')
     expect(shut.staff.reviewers).toContainEqual(['Reviewer'])
     expect(shut.staff.events.some(([, , name]) => name === 'Reviewer')).toBe(true)
+    // the route is the question's published shape: a step still to come is
+    // named, and only who stands at it may be kept back (§32.101)
+    expect(shut.staff.steps.length).toBeGreaterThan(0)
+    expect(shut.staff.steps.every((step) => step.named)).toBe(true)
+    expect(
+      shut.staff.steps.filter((step) => step.veiled).every((step) => step.reviewers === null),
+    ).toBe(true)
 
     const open = await told('veil-doors-open', [...REVIEW_OPEN, 'assessment.review.view-reviewers'])
     expect(open.deskAsk).toBe('Reviewer')

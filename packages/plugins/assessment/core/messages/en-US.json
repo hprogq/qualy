@@ -2516,7 +2516,7 @@
   "recognition_show": "Determined values",
   "review_thisRoundEmpty": "Nothing has been recorded in this round yet",
   "recognition_reasonLabel": "Determination note",
-  "review_stagePlace": "{roles} at {node}",
+  "review_stagePlace": "{node} / {roles}",
   "review_trackingStage": "Current step",
   "status_draftTitle": "Not submitted yet",
   "status_draftDetail": "Once submitted it goes to review. It does not count until approved",

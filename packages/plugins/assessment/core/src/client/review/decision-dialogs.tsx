@@ -2035,9 +2035,7 @@ export function EscalateDialog({
                         may do is the same at every rung - any of them can
                         settle it - so the chain says the names and stops */}
                     <span {...stylex.props(styles.stageName)}>
-                      {stage.veiled === true
-                        ? m.review_stageVeiled()
-                        : (stage.label ?? stage.nodeName ?? m.review_stageSkipped())}
+                      {stage.label ?? stage.nodeName ?? m.review_stageSkipped()}
                     </span>
                   </li>
                 )
