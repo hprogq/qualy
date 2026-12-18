@@ -114,8 +114,10 @@ describe.runIf(postgresAvailable)('the upload door', () => {
     const reasonOf = (exit_: Exit.Exit<unknown, unknown>) =>
       Exit.isSuccess(exit_)
         ? 'ok'
-        : (((exit_.cause as { reasons?: readonly { _tag?: string; error?: { _tag?: string } }[] })
-            .reasons ?? [])[0]?.error?._tag ?? 'DIED')
+        : ((
+            (exit_.cause as { reasons?: readonly { _tag?: string; error?: { _tag?: string } }[] })
+              .reasons ?? []
+          )[0]?.error?._tag ?? 'DIED')
     expect(reasonOf(missing)).toBe('STORAGE_RESERVATION_NOT_FOUND')
     expect(reasonOf(exit.value.nonsense)).toBe('STORAGE_RESERVATION_NOT_FOUND')
   })

@@ -552,7 +552,7 @@ export { x } from '/tmp/x'
 
 ```ts
 let x: any
-;(foo as any) < any > foo
+;((foo as any) < any) > foo
 ```
 
 拒绝 suppression：

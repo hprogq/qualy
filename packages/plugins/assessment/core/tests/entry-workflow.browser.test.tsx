@@ -2783,10 +2783,7 @@ describe('judging a submission', () => {
     // then for five seconds the pill offers the way back
     await page.getByRole('button', { name: /^通过/ }).click()
     expect(decided).not.toHaveBeenCalled()
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /^通过/ })
-      .click()
+    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
     await expect
       .element(page.getByTestId('decision-staged'))
       .toHaveAttribute('data-decision', 'approve')
@@ -2862,10 +2859,7 @@ describe('judging a submission', () => {
     await page.getByTestId('queue-run').first().click()
     await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-total', '1')
     await page.getByRole('button', { name: /^通过/ }).click()
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /^通过/ })
-      .click()
+    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
     await expect.element(page.getByTestId('run-done')).toBeVisible()
     await expect.element(page.getByTestId('review-done-left')).toHaveAttribute('data-count', '1')
     await page.getByTestId('review-next-run').click()
@@ -2916,10 +2910,7 @@ describe('judging a submission', () => {
     await page.getByTestId('queue-run').first().click()
     await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-total', '2')
     await page.getByRole('button', { name: /^通过/ }).click()
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /^通过/ })
-      .click()
+    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
     await expect.poll(addressNow).toContain(other)
     await expect
       .poll(() =>
@@ -3221,10 +3212,7 @@ describe('judging a submission', () => {
       await vi.waitFor(() => expect(addressNow()).toContain(id))
       await page.getByRole('button', { name: /退回/ }).click()
       await expect.element(page.getByLabelText('审核意见', { exact: false })).toHaveValue(said[id])
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: /取消/ })
-        .click()
+      await page.getByRole('dialog').getByRole('button', { name: /取消/ }).click()
       await vi.waitFor(() => expect(page.getByRole('dialog').elements()).toHaveLength(0))
     }
     const second = addressNow().includes(OTHER_ID)

@@ -335,13 +335,12 @@ type SuccessServices<S> =
           : never
 
 type ServicesOf<Endpoint> = Endpoint extends HttpApiEndpoint.ConstraintRequest
-  ?
-      | Endpoint['~Params']['EncodingServices']
-      | Endpoint['~Query']['EncodingServices']
-      | Endpoint['~Payload']['EncodingServices']
-      | Endpoint['~Headers']['EncodingServices']
-      | SuccessServices<Endpoint['~Success']>
-      | Endpoint['~Error']['DecodingServices']
+  ? | Endpoint['~Params']['EncodingServices']
+    | Endpoint['~Query']['EncodingServices']
+    | Endpoint['~Payload']['EncodingServices']
+    | Endpoint['~Headers']['EncodingServices']
+    | SuccessServices<Endpoint['~Success']>
+    | Endpoint['~Error']['DecodingServices']
   : never
 
 /**

@@ -698,10 +698,7 @@ describe('one workbench, three widths', () => {
     expect(document.querySelectorAll('[data-testid="queue-back"]')).toHaveLength(1)
 
     await page.getByRole('button', { name: /^通过/ }).click()
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /^通过/ })
-      .click()
+    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
     // the next one is the second of the same two, with the first behind it
     await expect.element(place).toHaveAttribute('data-at', '2')
     await expect.element(place).toHaveAttribute('data-done', '1')
@@ -1268,10 +1265,7 @@ describe('a round the address names that is not there', () => {
       .element(page.getByTestId('review-failure'))
       .toHaveAttribute('data-state', 'offline')
     reachable = true
-    await page
-      .getByTestId('review-failure')
-      .getByRole('button', { name: /重试/ })
-      .click()
+    await page.getByTestId('review-failure').getByRole('button', { name: /重试/ }).click()
     await expect.element(page.getByTestId('queue-key')).toBeVisible()
     expect(page.getByTestId('review-failure').elements()).toHaveLength(0)
   })
