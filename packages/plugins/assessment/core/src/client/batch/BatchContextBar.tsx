@@ -195,7 +195,12 @@ const styles = stylex.create({
     paddingBlock: { default: null, [breakpoints.phone]: 7 },
     height: { default: null, [breakpoints.phone]: 47 },
   },
+  // A row of its own, centred like the key beside it: as a block, the
+  // stage line sat on its text baseline with a line's descent left under it,
+  // and read higher than the words across from it.
   mobileProgress: {
+    display: 'flex',
+    alignItems: 'center',
     minWidth: 0,
     flex: '1 1 0%',
     containerType: 'inline-size',
