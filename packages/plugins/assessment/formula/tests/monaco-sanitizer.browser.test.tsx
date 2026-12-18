@@ -14,7 +14,7 @@ afterEach(() => purify.removeAllHooks())
 
 describe('the sanitizer Monaco actually imports', () => {
   it('uses the patched upstream release', () => {
-    expect(purify.version).toBe('3.4.17')
+    expect(purify.version).toBe('3.5.1')
   })
 
   // Adapted from DOMPurify 3.4.16's IN_PLACE hook-detachment regression:

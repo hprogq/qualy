@@ -43,17 +43,17 @@ describe('what a release is built on', () => {
     const vendored = fromFormula.resolve('monaco-editor/base/browser/dompurify/dompurify')
     const declared = createRequire(vendored).resolve('dompurify')
     const source = fs.readFileSync(vendored, 'utf8')
-    // Upstream 3.4.17's npm ESM artifact, with only the unavailable source-map
+    // Upstream 3.5.1's npm ESM artifact, with only the unavailable source-map
     // trailer removed, exactly as Monaco's original vendoring does.
     expect(createHash('sha256').update(source).digest('hex')).toBe(
-      'a23ba9b1063ff7f345fca86a1380cf144b2c26083c73b66e200d20b4a07d8ea0',
+      '73658ce95ed37dec18ba76275d5a087e0335ff40cd9d640179a69ed5711024cc',
     )
     expect(source).toBe(
       fs
         .readFileSync(path.join(path.dirname(declared), 'purify.es.mjs'), 'utf8')
         .replace(/\n\/\/# sourceMappingURL=purify\.es\.mjs\.map\s*$/, '\n'),
     )
-    expect(source).toContain('@license DOMPurify 3.4.17')
+    expect(source).toContain('@license DOMPurify 3.5.1')
     expect(source).not.toContain('sourceMappingURL')
   })
 
