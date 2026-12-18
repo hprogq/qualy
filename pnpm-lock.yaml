@@ -204,14 +204,14 @@ catalogs:
       specifier: 5.2.0
       version: 5.2.0
     '@mikro-orm/core':
-      specifier: 7.2.5
-      version: 7.2.5
+      specifier: 7.2.15
+      version: 7.2.15
     '@mikro-orm/migrations':
-      specifier: 7.2.5
-      version: 7.2.5
+      specifier: 7.2.15
+      version: 7.2.15
     '@mikro-orm/postgresql':
-      specifier: 7.2.5
-      version: 7.2.5
+      specifier: 7.2.15
+      version: 7.2.15
     '@shikijs/langs':
       specifier: 4.5.0
       version: 4.5.0
@@ -303,8 +303,8 @@ catalogs:
       specifier: 6.2.13
       version: 6.2.13
     kysely:
-      specifier: 0.29.6
-      version: 0.29.6
+      specifier: 0.29.9
+      version: 0.29.9
     lightningcss:
       specifier: 1.33.0
       version: 1.33.0
@@ -576,7 +576,7 @@ importers:
         version: 4.4.0
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0
@@ -757,7 +757,7 @@ importers:
         version: link:../../packages/web/runtime
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
 
   apps/web:
     dependencies:
@@ -1012,7 +1012,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
     devDependencies:
       '@qualy/auth-contract':
         specifier: workspace:*
@@ -1192,7 +1192,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -1288,7 +1288,7 @@ importers:
         version: 4.4.0
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -1358,7 +1358,7 @@ importers:
         version: 4.0.6(effect@4.0.6)(redis@6.2.1)
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -1448,7 +1448,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -1494,7 +1494,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -1554,7 +1554,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -1576,7 +1576,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -1666,7 +1666,7 @@ importers:
         version: 5.12.1
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -1923,7 +1923,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -1998,7 +1998,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -2081,7 +2081,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -2141,7 +2141,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -2175,7 +2175,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -2241,7 +2241,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
@@ -2266,7 +2266,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -2323,7 +2323,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -2351,7 +2351,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -2390,7 +2390,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -2458,7 +2458,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/plugin-captcha':
         specifier: workspace:*
         version: link:../captcha
@@ -2482,7 +2482,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
     devDependencies:
       '@qualy/testkit':
         specifier: workspace:*
@@ -2526,13 +2526,13 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@mikro-orm/migrations':
         specifier: 'catalog:'
-        version: 7.2.5(@mikro-orm/core@7.2.5)
+        version: 7.2.15(@mikro-orm/core@7.2.15)
       '@mikro-orm/postgresql':
         specifier: 'catalog:'
-        version: 7.2.5(@mikro-orm/core@7.2.5)
+        version: 7.2.15(@mikro-orm/core@7.2.15)
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -2553,7 +2553,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -2722,7 +2722,7 @@ importers:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../database
@@ -2734,13 +2734,13 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
 
   packages/plugins/infra/storage:
     dependencies:
       '@mikro-orm/core':
         specifier: 'catalog:'
-        version: 7.2.5
+        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -2764,7 +2764,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
 
   packages/plugins/infra/storage-cos:
     dependencies:
@@ -2834,7 +2834,7 @@ importers:
         version: 4.0.6
       kysely:
         specifier: 'catalog:'
-        version: 0.29.6
+        version: 0.29.9
     devDependencies:
       '@qualy/tsconfig':
         specifier: workspace:*
@@ -3694,8 +3694,8 @@ packages:
   '@messageformat/parser@5.2.0':
     resolution: {integrity: sha512-sc3hNZ0JtC32GhL5nUgPbh2ilcwji4G+Vmj/vhMd8hZaH//NDOvkfwKK1mFnRWG5h2DpksN8xr/HB5/+vMg3iw==}
 
-  '@mikro-orm/core@7.2.5':
-    resolution: {integrity: sha512-YF2q2Druxw4PQf/DoN1jZgYZdWfgQUWZWEapXIs0Oc/mC5HvD21nVncruDz2qMitmihro1oPhb9gI4LR5u8BEw==}
+  '@mikro-orm/core@7.2.15':
+    resolution: {integrity: sha512-pz6Lo383Vmb/OWYxtVgbzLzdLboFA9shildQi1FGvjUoTM0mzzIgAVwBojCv6PasDpIw2McsTOd/GDs4uiKeIQ==}
     engines: {node: '>= 22.17.0'}
     peerDependencies:
       dataloader: 2.2.3
@@ -3703,23 +3703,23 @@ packages:
       dataloader:
         optional: true
 
-  '@mikro-orm/migrations@7.2.5':
-    resolution: {integrity: sha512-1nq+ger9gpPTTjxJF4GyrIXtTO/fhZGjlYjw6MSLcnVyCy0xoCMpz/cYYcz95J9HuT2tEInK41oi+ZUqIfTUEg==}
+  '@mikro-orm/migrations@7.2.15':
+    resolution: {integrity: sha512-s6FnmHpjg5VrA6i+CorozPvfdxmT/pLO+j86/pldTGaaaqC0MdmyF/p3Y00bT357p4/83VFYWxWcVl5qu/rQFA==}
     engines: {node: '>= 22.17.0'}
     peerDependencies:
-      '@mikro-orm/core': 7.2.5
+      '@mikro-orm/core': 7.2.15
 
-  '@mikro-orm/postgresql@7.2.5':
-    resolution: {integrity: sha512-2mDdd3DBQLxtLIyzkNahwxeZdDeSbQjwnp26JRnElXkq6u/X5AUwBagbrf/iu9m3a83GvkP6xxOnGL4bPeAJNA==}
+  '@mikro-orm/postgresql@7.2.15':
+    resolution: {integrity: sha512-e//ND/4wVIWG9Pj/VTvHAyrRP3lPJ6hRXfhhi6LgYVdkDmwt787NSZS51bgAGpzK4PORbuWq/WgZrciIgqgBcg==}
     engines: {node: '>= 22.17.0'}
     peerDependencies:
-      '@mikro-orm/core': 7.2.5
+      '@mikro-orm/core': 7.2.15
 
-  '@mikro-orm/sql@7.2.5':
-    resolution: {integrity: sha512-sXctGMJ/QKeugdX3xKltKXVeHavkuGuo/LhH0In1htw+uylAXjyzxzsO8rTb/sS+Ay3tZaaB/Y2eK5dCl4ZAVw==}
+  '@mikro-orm/sql@7.2.15':
+    resolution: {integrity: sha512-iGlM/LMfFgg+UijZNmdM4z38X2kLea7EpxxLZdcSVvgrkGFBNw8srtIpnzTUxJ41/M4/lEma3aMZiZMgPGkYCQ==}
     engines: {node: '>= 22.17.0'}
     peerDependencies:
-      '@mikro-orm/core': 7.2.5
+      '@mikro-orm/core': 7.2.15
 
   '@napi-rs/wasm-runtime@1.2.1':
     resolution: {integrity: sha512-KjZdi8Q1wh89gsVmghvbrMgWl6ZWmRmHV6wjB7/g4Zf0dyO+hH3neZUtuDNPO00qq5YE5RITVWvrIZKRaAmzGQ==}
@@ -5277,8 +5277,8 @@ packages:
     resolution: {integrity: sha512-nbD8lB9EB3wNdMhOCdx5Li8DxnLbvKByylRLcJ1h+4SkrowVeECAyZlyiKMThF7xFdRz0jSQ2MoJr+wXux2y0Q==}
     engines: {node: '>=20.0.0'}
 
-  kysely@0.29.6:
-    resolution: {integrity: sha512-hHaB8C/rfzDDtr/t8YZwxAuPJTT0zHyaPoVzcXwDYhYNAgH/4sIfVhi/XLLIY+bL/FqaIJnjATDbi8ObSELmxg==}
+  kysely@0.29.9:
+    resolution: {integrity: sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA==}
     engines: {node: '>=22.0.0'}
 
   lazystream@1.0.1:
@@ -5723,8 +5723,8 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres-interval@4.1.0:
-    resolution: {integrity: sha512-nJLACcOHi2iyRuMJeW6CuIA0Dc0i1YEpRr26XDyHAfxPjYUJOFxwZjmOc5oFFctTTh/OlRAMlnlXEJvr170fJg==}
+  postgres-interval@4.1.1:
+    resolution: {integrity: sha512-5aTyRq8JEMsJ3vxIObeQVcUNmpfaDm6dL8lmhuDYqx7ZActRedLkUM/lcPn71gN6sTUy2TmZ0Itc7QI2CsS8Lg==}
     engines: {node: '>=12'}
 
   prettier@3.9.10:
@@ -6848,30 +6848,31 @@ snapshots:
     dependencies:
       moo: 0.5.3
 
-  '@mikro-orm/core@7.2.5': {}
+  '@mikro-orm/core@7.2.15': {}
 
-  '@mikro-orm/migrations@7.2.5(@mikro-orm/core@7.2.5)':
+  '@mikro-orm/migrations@7.2.15(@mikro-orm/core@7.2.15)':
     dependencies:
-      '@mikro-orm/core': 7.2.5
-      '@mikro-orm/sql': 7.2.5(@mikro-orm/core@7.2.5)
+      '@mikro-orm/core': 7.2.15
+      '@mikro-orm/sql': 7.2.15(@mikro-orm/core@7.2.15)
 
-  '@mikro-orm/postgresql@7.2.5(@mikro-orm/core@7.2.5)':
+  '@mikro-orm/postgresql@7.2.15(@mikro-orm/core@7.2.15)':
     dependencies:
-      '@mikro-orm/core': 7.2.5
-      '@mikro-orm/sql': 7.2.5(@mikro-orm/core@7.2.5)
-      kysely: 0.29.6
+      '@mikro-orm/core': 7.2.15
+      '@mikro-orm/sql': 7.2.15(@mikro-orm/core@7.2.15)
+      kysely: 0.29.9
       pg: 8.23.1
+      pg-connection-string: 2.14.1
       pg-cursor: 2.22.1(pg@8.23.1)
       postgres-array: 3.0.4
       postgres-date: 2.1.0
-      postgres-interval: 4.1.0
+      postgres-interval: 4.1.1
     transitivePeerDependencies:
       - pg-native
 
-  '@mikro-orm/sql@7.2.5(@mikro-orm/core@7.2.5)':
+  '@mikro-orm/sql@7.2.15(@mikro-orm/core@7.2.15)':
     dependencies:
-      '@mikro-orm/core': 7.2.5
-      kysely: 0.29.6
+      '@mikro-orm/core': 7.2.15
+      kysely: 0.29.9
 
   '@napi-rs/wasm-runtime@1.2.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
     dependencies:
@@ -8134,7 +8135,7 @@ snapshots:
 
   kysely@0.28.17: {}
 
-  kysely@0.29.6: {}
+  kysely@0.29.9: {}
 
   lazystream@1.0.1:
     dependencies:
@@ -8534,7 +8535,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres-interval@4.1.0: {}
+  postgres-interval@4.1.1: {}
 
   prettier@3.9.10: {}
 
