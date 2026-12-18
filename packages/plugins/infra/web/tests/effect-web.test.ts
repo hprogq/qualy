@@ -20,6 +20,7 @@ import { FetchHttpClient, HttpRouter, HttpServerRequest, HttpServerResponse } fr
 import { OtlpSerialization, OtlpTracer } from 'effect/observability'
 import fs from 'node:fs'
 import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -120,7 +121,10 @@ beforeAll(async () => {
       response.end('{}')
     })
   })
-  await new Promise<void>((resolve) => receiver.listen(3246, '127.0.0.1', resolve))
+  // the system picks the port: a fixed one collided with another test file's
+  // listener whenever the two files happened to run side by side
+  await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve))
+  const { port: receiverPort } = receiver.address() as AddressInfo
   scope = await Effect.runPromise(Scope.make())
   // built first and handed in, so the test can ask the registry the same
   // question the serve chain asks it per request. The judgement itself is
@@ -149,7 +153,7 @@ beforeAll(async () => {
     Layer.provide(platformTracerOff),
     Layer.provide(
       OtlpTracer.layer({
-        url: 'http://127.0.0.1:3246/v1/traces',
+        url: `http://127.0.0.1:${receiverPort}/v1/traces`,
         resource: { serviceName: 'web-test' },
         exportInterval: 50,
       }).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(FetchHttpClient.layer)),
