@@ -8,6 +8,7 @@ import { manifestPath } from '../manifest.ts'
 import { logLine, resolveLogging } from '../logging.ts'
 import { PROTOCOL, type PluginRoot } from './protocol.ts'
 import {
+  backendAssembly,
   backendPrepared,
   forkBackend,
   forkService,
@@ -397,42 +398,71 @@ const stageWorld = async (kind: 'backend' | 'session'): Promise<void> => {
   const backend = own(forkBackend(env))
   const preparingSince = performance.now()
   candidate = { backend, services: new Map(), committed: false }
-  let prepared: Prepared
-  try {
-    prepared = await racingStop(backendPrepared(backend))
-  } catch (error) {
-    if (error instanceof Abandoned) {
-      await stop(backend, 5_000)
-      candidate = null
-      return
-    }
+  const services = candidate.services
+  // Both answers are listened for from the fork on, since the second can
+  // arrive while the first is still being acted on; and neither may become an
+  // unhandled rejection when the child dies before saying it.
+  const assembled = backendAssembly(backend)
+  const preparation = backendPrepared(backend)
+  void assembled.catch(() => {})
+  void preparation.catch(() => {})
+
+  /** a candidate that never got ready: everything it started stops, and it is said once */
+  const failed = async (error: unknown, starting: Promise<unknown>) => {
+    // a service started on the assembly's word finishes starting first: one
+    // still preparing would be filed after the stop below and outlive it
+    await starting
+    await Promise.all([backend, ...services.values()].map((child) => stop(child, 5_000)))
+    if (candidate?.backend === backend) candidate = null
+    if (error instanceof Abandoned) return
     say(
       active.backend === null
         ? `backend failed to start: ${error instanceof Error ? error.message : String(error)}`
         : `backend reload failed; keeping ${active.backend.name}`,
       'Warn',
     )
-    candidate = null
+  }
+
+  let reported: Prepared
+  try {
+    reported = await racingStop(assembled)
+  } catch (error) {
+    await failed(error, Promise.resolve())
     return
   }
   if (candidate === null) return // superseded while preparing
 
   // The file that changed said "backend only", but the candidate's own
-  // resolution says which services this assembly wants. If those have moved,
-  // the classification was wrong and this becomes a session after all.
-  const wholeSession = kind === 'session' || !sameTopology(prepared.topology)
+  // resolution says which services this assembly wants and what each is built
+  // from. If those have moved, the classification was wrong and this becomes
+  // a session after all.
+  const wholeSession = kind === 'session' || !sameTopology(reported.topology)
   if (wholeSession && kind === 'backend') say('the development topology moved; staging the session')
 
-  if (wholeSession && active.backend !== null) {
-    // with a world already running, the replacement is all-or-nothing: a half
-    // staged session that then fails would have taken the working one away
-    const ready = await startServices(prepared.topology, candidate.services, { tolerant: false })
-    if (!ready) {
-      say(`session reload failed; keeping ${active.backend.name}`, 'Warn')
-      await discard()
-      return
-    }
+  // A session's services start on the assembly's word, so they prepare
+  // beside the rest of the backend's preparation rather than after it. With
+  // a world already running the replacement is all-or-nothing: a half staged
+  // session that then fails would have taken the working one away. A first
+  // world lets a failing service stay failed instead - a working api beats
+  // nothing while a config is fixed.
+  const starting = wholeSession
+    ? startServices(reported.topology, services, { tolerant: active.backend === null })
+    : Promise.resolve(true)
+
+  try {
+    await racingStop(preparation)
+  } catch (error) {
+    await failed(error, starting)
+    return
   }
+  if (!(await starting)) {
+    if (!stopRequested && active.backend !== null) {
+      say(`session reload failed; keeping ${active.backend.name}`, 'Warn')
+    }
+    await discard()
+    return
+  }
+  if (candidate === null) return
 
   candidate.committed = true
   const switchingSince = performance.now()
@@ -452,34 +482,41 @@ const stageWorld = async (kind: 'backend' | 'session'): Promise<void> => {
   // this source SAYS, so the watcher must follow them even when the process
   // that reported them fails to come up - otherwise the fix for the failure
   // on screen is a save nobody sees
-  adopt(prepared)
+  adopt(reported)
+  // A session's services are let in beside the backend: the old world is
+  // gone, so their ports are free, and none of them needs the api to start.
+  // Told first that the backend is switching, they hold page requests until
+  // it answers rather than forwarding them to a port nobody holds yet.
+  let accepting: Promise<void> = Promise.resolve()
+  if (wholeSession) {
+    for (const [key, child] of services) active.services.set(key, child)
+    tellBackendStatus('switching')
+    accepting = acceptServices(services)
+  }
   if (!(await listening(origin, backend, 60_000, () => stopRequested))) {
     // A readiness that never arrived is a failure, and the world has to read
     // as one. Saying "did not come up" and then filing the same child as
     // serving - which is what this did - leaves the supervisor's own picture
     // wrong: a candidate that never listened held the active slot, the
-    // services beside it were accepted against an api that was not there, and
+    // services beside it were kept against an api that was not there, and
     // the next save reloaded something that had never run.
     if (!stopRequested) say(`${backend.name} did not come up; no backend is running`, 'Error')
     tellBackendStatus('failed')
     if (active.backend === backend) active.backend = null
     await stop(backend, 20_000)
-    await Promise.all([...candidate.services.values()].map((child) => stop(child, 5_000)))
+    // let in beside it, they finish starting before they are stopped: one
+    // stopped mid-start reports a failure of its own that is not the news
+    await accepting
+    await Promise.all([...services.values()].map((child) => stop(child, 5_000)))
+    for (const [key, child] of services) {
+      if (active.services.get(key) === child) active.services.delete(key)
+    }
     candidate = null
     await resyncWatcher()
     return
   }
 
-  if (wholeSession) {
-    if (candidate.services.size === 0) {
-      // first boot, or a session whose services were never staged: start them
-      // now and let a failing one stay failed rather than taking the api with
-      // it - a working api beats nothing while a config is fixed
-      await startServices(prepared.topology, candidate.services, { tolerant: true })
-    }
-    for (const [key, child] of candidate.services) active.services.set(key, child)
-    await acceptServices(candidate.services)
-  }
+  await accepting
   candidate = null
   say(
     wholeSession

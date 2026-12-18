@@ -13,7 +13,7 @@ import {
   shutdownStartMessage,
 } from './shutdown.ts'
 import { devTopology, pluginRoots } from './dev/topology.ts'
-import { supervisedPrepareFence } from './dev/fence.ts'
+import { announceAssembly, supervisedPrepareFence } from './dev/fence.ts'
 import { verifyAssembly } from './verify-assembly.ts'
 import { manifestPath } from './manifest.ts'
 import { stillFinalizing, traceLayerLifecycle } from '@qualy/plugin-kit/shutdown-trace'
@@ -110,6 +110,17 @@ const prepare = Effect.gen(function* () {
 
 const resolution = await Effect.runPromise(Effect.provide(prepare, logs)).catch(refuse)
 mark('assembly verified')
+// What this assembly asks a development session to run is settled now; the
+// supervisor starts those services while the rest of this boot goes on.
+try {
+  announceAssembly(
+    () => devTopology(resolution),
+    () => pluginRoots(resolution),
+  )
+} catch (error) {
+  // a dev service that does not resolve is a crafted refusal like any other
+  refuse(error)
+}
 
 // What the server says - navigation, permission names, a sign-in method's
 // form - it says from the messages compiled beside the product
@@ -134,7 +145,7 @@ mark('application composed')
 // The line: nothing above it acquired anything, and a supervisor staging this
 // process as a replacement holds it here until the process it replaces has
 // gone. Unsupervised this returns at once and the boot carries straight on.
-await supervisedPrepareFence(devTopology(resolution), pluginRoots(resolution)).catch(refuse)
+await supervisedPrepareFence().catch(refuse)
 
 /**
  * One report per failed boot, through the application logger.

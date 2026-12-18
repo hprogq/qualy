@@ -30,14 +30,28 @@ export interface PluginRoot {
 export const PROTOCOL = 1
 
 export type ChildMessage =
+  /**
+   * What a candidate's assembly asks for, said the moment it is known.
+   *
+   * Before the candidate has finished preparing, because nothing that
+   * follows changes it: the descriptors are imported and resolved, and the
+   * rest of the preparation is messages and composition. The supervisor
+   * starts a session's services on this, beside the backend, rather than
+   * after it.
+   */
   | {
       readonly protocol: typeof PROTOCOL
-      readonly type: 'prepared'
+      readonly type: 'assembly'
       readonly role: 'backend'
       /** the development services this assembly asks for */
       readonly topology: readonly DevServiceSpec[]
       /** every active plugin's real package directory */
       readonly roots: readonly PluginRoot[]
+    }
+  | {
+      readonly protocol: typeof PROTOCOL
+      readonly type: 'prepared'
+      readonly role: 'backend'
     }
   | {
       readonly protocol: typeof PROTOCOL

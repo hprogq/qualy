@@ -173,13 +173,21 @@ const awaits = <Found extends ChildMessage>(
     })
   })
 
-/** what a candidate backend reports, or a rejection if it never got there */
-export const backendPrepared = (child: Child): Promise<Prepared> =>
+/** what a candidate's assembly asks for, or a rejection if it never resolved one */
+export const backendAssembly = (child: Child): Promise<Prepared> =>
+  awaits(
+    child,
+    (message): message is Extract<ChildMessage, { type: 'assembly'; role: 'backend' }> =>
+      message.type === 'assembly' && message.role === 'backend',
+  ).then(({ topology, roots }) => ({ topology, roots }))
+
+/** a candidate backend done with everything that touches nothing, or a rejection */
+export const backendPrepared = (child: Child): Promise<void> =>
   awaits(
     child,
     (message): message is Extract<ChildMessage, { type: 'prepared'; role: 'backend' }> =>
       message.type === 'prepared' && message.role === 'backend',
-  )
+  ).then(() => undefined)
 
 export const servicePrepared = (child: Child): Promise<void> =>
   awaits(

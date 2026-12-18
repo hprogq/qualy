@@ -63,15 +63,21 @@ const spawnBackend = (): ChildProcess => {
   return child
 }
 
-type PreparedBackend = Extract<ChildMessage, { type: 'prepared'; role: 'backend' }>
+type AssemblyReport = Extract<ChildMessage, { type: 'assembly'; role: 'backend' }>
 
+/** the backend's own messages, in the order it said them, once it says it is prepared */
 const prepared = (child: ChildProcess) =>
-  new Promise<PreparedBackend>((resolve, reject) => {
+  new Promise<{ assembly: AssemblyReport; said: ChildMessage['type'][] }>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('no prepared message')), 90_000)
+    const said: ChildMessage['type'][] = []
+    let assembly: AssemblyReport | undefined
     child.on('message', (message: ChildMessage) => {
+      said.push(message.type)
+      if (message.type === 'assembly' && message.role === 'backend') assembly = message
       if (message.type === 'prepared' && message.role === 'backend') {
         clearTimeout(timer)
-        resolve(message)
+        if (assembly === undefined) reject(new Error('prepared without reporting its assembly'))
+        else resolve({ assembly, said })
       }
     })
     child.once('exit', (code) => {
@@ -107,14 +113,20 @@ const waitUntilAlive = async (within = 60_000): Promise<void> => {
 describe.runIf(postgresAvailable)('a supervised backend', () => {
   it('reports what it prepared and waits to be told to run', async () => {
     const candidate = spawnBackend()
-    const report = await prepared(candidate)
-    expect(report.protocol).toBe(PROTOCOL)
-    expect(report.role).toBe('backend')
-    // what this assembly asks for beside it, resolved through the same
-    // dependency graph the runtime was built from. A headless assembly - one
-    // whose manifest does not run the web plugin - reports nothing here,
-    // because the topology is read from what runs.
-    expect(report.topology.map((service) => service.key)).toContain('@qualy/plugin-web:web')
+    const { assembly, said } = await prepared(candidate)
+    expect(assembly.protocol).toBe(PROTOCOL)
+    // what this assembly asks for beside it, said before the rest of the
+    // preparation so a session's services can start alongside it, and
+    // resolved through the same dependency graph the runtime was built from.
+    // A headless assembly - one whose manifest does not run the web plugin -
+    // reports nothing here, because the topology is read from what runs.
+    expect(said).toEqual(['assembly', 'prepared'])
+    const web = assembly.topology.find((service) => service.key === '@qualy/plugin-web:web')
+    expect(web).toBeDefined()
+    // and what that service is built from, which is what a reload compares
+    expect(JSON.parse(web!.builtFrom!)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ plugin: '@qualy/plugin-web' })]),
+    )
 
     // prepared means composed, not running: nothing answers on the port and
     // nothing will until this candidate is accepted

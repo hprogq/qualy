@@ -39,6 +39,12 @@ type ServiceStart = { spec: DevServiceSpec; origin: string; reportsBackendStatus
 let told: ServiceStart | null = null
 let onSpec: (() => void) | null = null
 const backendListeners = new Set<(status: DevBackendStatus) => void>()
+// The last thing said about the backend, for a listener that subscribes after
+// it was said. A session's services are let in beside a backend that has not
+// reached its port yet, and told so before their own server has subscribed;
+// a status that reached nobody would leave that server forwarding requests to
+// a port nobody answers.
+let backendStatus: DevBackendStatus | undefined
 
 /**
  * The one way this process is asked to stop, whoever is asking.
@@ -82,6 +88,7 @@ process.on('message', (raw: unknown) => {
     Deferred.doneUnsafe(accepted, Effect.void)
   }
   if (message.type === 'backend-status') {
+    backendStatus = message.status
     for (const listener of backendListeners) listener(message.status)
   }
   // a refusal and a stop end the same way here, and the same way a lost
@@ -128,6 +135,7 @@ const context: DevServiceContext = {
       ? {
           onBackendStatus: (listener: (status: DevBackendStatus) => void) => {
             backendListeners.add(listener)
+            if (backendStatus !== undefined) listener(backendStatus)
             return () => {
               backendListeners.delete(listener)
             }

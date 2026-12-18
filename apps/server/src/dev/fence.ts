@@ -30,15 +30,31 @@ const leave = (reason: string): never => {
 }
 
 /**
+ * Tell the supervisor what this assembly asks for, as soon as it is resolved.
+ *
+ * Unsupervised there is nobody to tell, and the topology is not computed.
+ */
+export function announceAssembly(
+  topology: () => readonly DevServiceSpec[],
+  roots: () => readonly PluginRoot[],
+): void {
+  if (!supervised()) return
+  tell({
+    protocol: PROTOCOL,
+    type: 'assembly',
+    role: 'backend',
+    topology: topology(),
+    roots: roots(),
+  })
+}
+
+/**
  * Report readiness to be launched, then wait to be told to.
  *
  * Resolves when the host accepts. It never resolves on a refusal - the
  * process ends instead, because a refused candidate has nothing else to do.
  */
-export async function supervisedPrepareFence(
-  topology: readonly DevServiceSpec[],
-  roots: readonly PluginRoot[],
-): Promise<void> {
+export async function supervisedPrepareFence(): Promise<void> {
   if (!supervised()) return
 
   // The lease, for the whole lifetime rather than for this wait: a supervisor
@@ -72,6 +88,6 @@ export async function supervisedPrepareFence(
     process.on('message', onMessage)
     // said last: a host that answers instantly must find the listener already
     // installed
-    tell({ protocol: PROTOCOL, type: 'prepared', role: 'backend', topology, roots })
+    tell({ protocol: PROTOCOL, type: 'prepared', role: 'backend' })
   })
 }
