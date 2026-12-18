@@ -269,7 +269,7 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
 **做法**:
 
 - ci.yml 的 `node` 与 `browser` 各拆成 3 个 matrix 分片,`fail-fast: false`;每个 Node 分片自带 postgres 与 mailpit。
-  原 `ci` 任务只留装配锁、迁移门禁、构建与生产启动冒烟,改名 `build`,与测试分片并行。时区复核只在浏览器第 1 片跑。
+  原 `ci` 任务只留装配锁、迁移门禁、构建与生产启动冒烟,改名 `build`,与测试分片并行。时区复核起初放在浏览器第 1 片,那一片因此最长,后移到 `dev-web`。
   第一轮整次 CI 从约 14 分钟降到 6 分 55 秒。
 - **分片怎么切**:Vitest 自带的 `--shard` 按路径哈希等分文件数,本机测得 3 片的 Node 负载为 485/288/310 s。先改按源文件字节数
   贪心装箱,本机模拟 330/408/345 s,但 CI 第一轮实测是 178/173/282 s:启动编译器、沙箱或整套服务的文件(plugin-isolation、
@@ -283,6 +283,10 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
 - **非测试任务**:`dev-web`(Node API 与 Bun 开发渲染器)不需要生产构建,从 `build` 拆成独立任务(原占 `build` 的 141/353 s);
   `image` 只构建、检查与扫描镜像,发布冒烟(117 s)拆到 `release-smoke`,在自己的 runner 上再构建一遍:公开仓库的 runner
   不计费,用一次重复构建换掉关键路径上的扫描(约 56 s)。`image` 的构建脚本只用 node 内置模块,不再 `pnpm install`。
+  `tools/release/build-images.ts` 把三个镜像改为同时构建、日志逐行带镜像名(原先主镜像约 140 s 后两个沙箱镜像再串行约 37 s)。
+- **第二轮实测**(按 CI 报告重写耗时表之前):整次 6 分 09 秒;Node 分片测试步骤 252/165/246 s,浏览器 228(+26 时区)/157/187 s,
+  `build` 207 s、`dev-web` 211 s、`image` 258 s、`release-smoke` 248 s。首版耗时表混用了 CI 日志与本机数据,随后用 CI 的
+  `test-timings-*` 报告重写。
 - **为什么是 3 片**:每个分片有约 60–90 s 的固定准备(服务容器、Node、pnpm、Chromium),测试部分按片数摊薄。
   3 片时 Node 与浏览器分片预计都在 4–4.5 分钟内,而 `release-smoke`(构建约 190 s + 冒烟约 117 s + 准备)约 5.5 分钟,
   是新的关键路径;再加片只多烧准备时间,整次 CI 不会更快。等镜像构建或冒烟变快、测试分片重新成为最长一条时再加。

@@ -403,6 +403,13 @@ jobs:
         env:
           QUALY_TEST_DATABASE_URL: postgres://qualy:qualy@localhost:5432/qualy
         run: pnpm test:dev-web
+      # Two browser files under a second time zone. Here rather than in a
+      # browser shard: this job already has chromium and finishes well inside
+      # the run, while the shard that carried it was the longest one.
+      - name: Verify scheduling across device time zones
+        run: |
+          pnpm exec vitest run --config vitest.browser.new-york.config.ts apps/web/tests/date-time-picker.browser.test.tsx
+          pnpm exec vitest run --config vitest.browser.new-york.config.ts packages/plugins/assessment/core/tests/batch-admin.browser.test.tsx -t 'submits the UTC time typed'
 
   # The component suite, in the one environment that is always cold. Its
   # whole failure class - dependency scanning, chunk graphs, one react
@@ -451,12 +458,6 @@ jobs:
       - run: >-
           pnpm test:browser:coverage --shard=${{ matrix.shard }}/3
           --reporter=verbose --reporter=json --outputFile.json=test-report.json
-      # two files under a second time zone, once per run rather than per shard
-      - name: Verify scheduling across device time zones
-        if: matrix.shard == 1
-        run: |
-          pnpm exec vitest run --config vitest.browser.new-york.config.ts apps/web/tests/date-time-picker.browser.test.tsx
-          pnpm exec vitest run --config vitest.browser.new-york.config.ts packages/plugins/assessment/core/tests/batch-admin.browser.test.tsx -t 'submits the UTC time typed'
       # This shard's coverage, for Codecov's history and file view
       # (tools/quality/coverage-scope.ts says what it is a fraction of).
       # Codecov merges the three uploads of one commit. Only shown, never a
