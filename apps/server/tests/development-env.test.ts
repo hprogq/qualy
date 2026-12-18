@@ -104,12 +104,24 @@ describe("a development session's environment", () => {
     expect(read).not.toHaveBeenCalled()
     expect(notice).not.toHaveBeenCalled()
     expect(env).toEqual({
+      NODE_COMPILE_CACHE: '/repo/node_modules/.cache/node-compile',
       ...shell,
       NODE_ENV: 'development',
       QUALY_DEV_SUPERVISED: '1',
       QUALY_CONFIG: '/repo/qualy.yml',
     })
     expect(shell).toEqual({ PORT: '3222', DATABASE_URL: 'postgres://inherited/preview' })
+  })
+
+  it('gives every child one compile cache beside the other caches, unless one is already set', () => {
+    const given = developmentEnv({ envFile: null, manifest: '/repo/qualy.yml', shell: {} })
+    expect(given.NODE_COMPILE_CACHE).toBe('/repo/node_modules/.cache/node-compile')
+    const own = developmentEnv({
+      envFile: null,
+      manifest: '/repo/qualy.yml',
+      shell: { NODE_COMPILE_CACHE: '/elsewhere' },
+    })
+    expect(own.NODE_COMPILE_CACHE).toBe('/elsewhere')
   })
 
   it('runs with no .env at all', () => {
