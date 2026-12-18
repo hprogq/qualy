@@ -84,5 +84,9 @@ export const documentBudgets: readonly ScreenBudget[] = [
 // The entry alone, measured 2026-11-08 at 70184 Brotli bytes; +10% rounded up
 // to 1 KiB.
 export const documentEntryBrotliBudget = 76 * 1024
-// Everything the entry imports, measured 2026-11-08 at 217370; same rule.
-export const documentBootBrotliBudget = 234 * 1024
+// Everything the entry imports, measured 2026-11-08 at 217370 and again on
+// 2026-12-19 at 242301, after the product's own growth had taken it to 239079
+// and the December upgrades (vite and react-router +1209, the vite react
+// plugins +203, Mantine, TanStack Query and the rest +1658) carried it past
+// 234 KiB; same rule from the newer measurement.
+export const documentBootBrotliBudget = 261 * 1024

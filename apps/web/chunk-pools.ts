@@ -15,12 +15,22 @@ export const MESSAGE_POOL_BYTES = 48 * 1024
 
 export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = {
   groups: [
+    // Two leaves every document loads before anything else, each its own
+    // request of a few hundred bytes: vite's preload helper (which
+    // @vitejs/plugin-rsc 0.5.41 stopped sharing a chunk with) and the
+    // document's identity, which leans only on the platform pool below.
+    {
+      name: 'boot-leaves',
+      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/]session[\\/]document-identity\.ts$)/,
+      priority: 4,
+      includeDependenciesRecursively: false,
+    },
     // The typed transport's schemas and implementation have no UI imports.
     // Keep those mutually dependent leaves together without pulling widgets
     // or query observers into the bootstrap graph.
     {
       name: 'platform-api',
-      test: /[\\/](?:node_modules[\\/]effect[\\/]|packages[\\/](?:core[\\/](?:api-kit|text)|contracts[\\/](?:app|auth|i18n|release|ui))[\\/]src[\\/])/,
+      test: /[\\/](?:node_modules[\\/]effect[\\/]|packages[\\/](?:core[\\/](?:api-kit|text)|contracts[\\/](?:app|auth|i18n|release|settings|ui))[\\/]src[\\/])/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
