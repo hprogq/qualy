@@ -38,6 +38,7 @@ import { acceptTitleNavigation } from './rsc-title-navigation.ts'
 import { acceptAccessPaint } from './rsc-access-paint.ts'
 import { acceptParticipantLoading } from './rsc-participant-loading.ts'
 import { acceptShellHandoff } from './rsc-shell-handoff.ts'
+import { acceptRapidBack, acceptRapidBackAcrossDocuments } from './rsc-rapid-back.ts'
 
 // The server-rendered document, accepted end to end on data of its own
 // (docs/adr/0012-rsc-data-mode.md).
@@ -2379,6 +2380,25 @@ const checks = async () => {
     [started, accounts.student.email],
   )
   await acceptShellHandoff({ context: await signedInContext(browser, 'student'), site, check })
+  await acceptRapidBack({
+    context: await signedInContext(browser, 'admin'),
+    site,
+    batchId: started,
+    check,
+  })
+  {
+    const people = await scratch.row<{ first: string; second: string }>(
+      `select (select id from users where email = $1)::text as first,
+              (select id from users where email = $2)::text as second`,
+      [accounts.student.email, accounts.admin.email],
+    )
+    await acceptRapidBackAcrossDocuments({
+      context: await signedInContext(browser, 'admin'),
+      site,
+      people: [people.first, people.second],
+      check,
+    })
+  }
   await acceptParticipantLoading({
     browser,
     context: await signedInContext(browser, 'admin'),
