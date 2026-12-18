@@ -127,6 +127,10 @@ function checkPlugin(packageDir: string, references: readonly Reference[]): stri
   fs.mkdirSync(CACHE, { recursive: true })
   const buildInfo = path.join(CACHE, `${path.basename(packageDir)}.tsbuildinfo`)
   let output: string
+  // a compiler that never ran, died on a signal, or refused its project
+  // before checking any file has said nothing about the references, so it
+  // is a failure rather than an empty list of diagnostics
+  let compilerFailure: string | undefined
   try {
     execFileSync(
       TSC,
@@ -144,11 +148,24 @@ function checkPlugin(packageDir: string, references: readonly Reference[]): stri
     )
     output = ''
   } catch (error) {
-    const failure = error as { stdout?: string; stderr?: string }
+    const failure = error as {
+      stdout?: string
+      stderr?: string
+      status?: number | null
+      message?: string
+    }
     output = `${failure.stdout ?? ''}${failure.stderr ?? ''}`
+    // diagnostics are the only reason a compiler that ran exits non-zero;
+    // without one positioned at a file it failed before checking anything
+    if (typeof failure.status !== 'number' || !/\(\d+,\d+\): error TS\d+:/.test(output)) {
+      const detail = output.trim().split('\n').slice(0, 5).join('\n') || failure.message
+      compilerFailure = `${checkable[0]!.pluginId}: the compiler did not check src/client - ${detail}`
+    }
   } finally {
     fs.rmSync(assertions, { force: true })
   }
+
+  if (compilerFailure !== undefined) return [...failures, compilerFailure]
 
   // the project's own errors are reported by its own typecheck pass; only what
   // landed on the assertion file says anything about a component reference
