@@ -158,8 +158,8 @@ catalog:
   # the styling compiler for product layout and visuals. One version across
   # the workspace - two copies of the stylex runtime would split the
   # injected CSS
-  '@stylexjs/stylex': 0.19.1
-  '@stylexjs/unplugin': 0.19.1
+  '@stylexjs/stylex': 0.19.2
+  '@stylexjs/unplugin': 0.19.2
   # Mantine is the commodity widget substrate behind @qualy/ui (ADR 0010);
   # hooks is core's peer dependency and must match its version exactly
   '@mantine/core': 9.7.4
@@ -220,7 +220,7 @@ overrides:
   monaco-editor>dompurify: 3.4.17
 
 patchedDependencies:
-  '@stylexjs/unplugin@0.19.1': patches/@stylexjs__unplugin@0.19.1.patch
+  '@stylexjs/unplugin@0.19.2': patches/@stylexjs__unplugin@0.19.2.patch
   monaco-editor@0.57.0: patches/monaco-editor@0.57.0.patch
 minimumReleaseAgeExclude:
   - '@mikro-orm/core@7.2.5'

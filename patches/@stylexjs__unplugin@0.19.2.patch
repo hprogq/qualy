@@ -1,5 +1,5 @@
 diff --git a/lib/consts.js b/lib/consts.js
-index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..3332848ba9eff5561665a2dde5f21d439236a74b 100644
+index 778750bb7719d2a8951e515edd4f2e61edc0eeaf..30b4c966dde642aa05848333c82f4552c00eb5b3 100644
 --- a/lib/consts.js
 +++ b/lib/consts.js
 @@ -3,7 +3,7 @@
@@ -65,7 +65,7 @@ index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..3332848ba9eff5561665a2dde5f21d43
  
  function ensure(){
    let el=document.getElementById(STYLE_ID);
-@@ -36,26 +82,47 @@ function disableLink() {
+@@ -43,26 +89,47 @@ function disableLink() {
  async function fetchCSS() {
    const t = Date.now();
    const r = await fetch(DEV_CSS_PATH + '?t=' + t, {cache: 'no-store'});
@@ -123,7 +123,7 @@ index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..3332848ba9eff5561665a2dde5f21d43
      const el = document.getElementById(STYLE_ID);
      if (el && el.parentNode) el.parentNode.removeChild(el);
    });
-@@ -63,6 +130,12 @@ if(import.meta.hot){
+@@ -70,6 +137,12 @@ if(import.meta.hot){
  
  export {};
  `;
@@ -137,10 +137,10 @@ index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..3332848ba9eff5561665a2dde5f21d43
  const DEV_CSS_PATH='${DEV_CSS_PATH}';
  
 diff --git a/lib/core.js b/lib/core.js
-index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93acf0da7b 100644
+index ad0e42e4f85511e68f68354d6c7ce8a243551c13..5900fa7002914aa15dfcee22ed53069e114ff475 100644
 --- a/lib/core.js
 +++ b/lib/core.js
-@@ -34,7 +34,29 @@ function pickCssAssetFromRollupBundle(bundle, choose) {
+@@ -35,7 +35,29 @@ function pickCssAssetFromRollupBundle(bundle, choose) {
  }
  function processCollectedRulesToCSS(rules, options) {
    if (!rules || rules.length === 0) return '';
@@ -171,7 +171,7 @@ index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93
      useLayers: options.useCSSLayers ?? false,
      enableLTRRTLComments: options?.enableLTRRTLComments
    });
-@@ -281,6 +303,7 @@ const unpluginFactory = (userOptions = {}, metaOptions) => {
+@@ -283,6 +305,7 @@ const unpluginFactory = (userOptions = {}, metaOptions) => {
    }
    function resetState() {
      stylexRulesById.clear();
@@ -179,7 +179,7 @@ index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93
      if (devPersistToDisk) {
        try {
          _nodeFs.default.rmSync(DISK_RULES_PATH, {
-@@ -289,7 +312,12 @@ const unpluginFactory = (userOptions = {}, metaOptions) => {
+@@ -291,7 +314,12 @@ const unpluginFactory = (userOptions = {}, metaOptions) => {
        } catch {}
      }
    }
@@ -193,7 +193,7 @@ index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93
      const merged = new Map();
      if (devPersistToDisk) {
        try {
-@@ -305,11 +333,17 @@ const unpluginFactory = (userOptions = {}, metaOptions) => {
+@@ -307,11 +335,17 @@ const unpluginFactory = (userOptions = {}, metaOptions) => {
      } catch {}
      for (const [k, v] of stylexRulesById.entries()) merged.set(k, v);
      const allRules = Array.from(merged.values()).flat();
@@ -214,7 +214,7 @@ index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93
    async function persistRulesToDisk(id, rules) {
      if (!devPersistToDisk) return;
 diff --git a/lib/es/consts.mjs b/lib/es/consts.mjs
-index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..230deb69b166229b4ef3b050614f2c4e57c388d3 100644
+index 2c56a4de5dbbc9f3ad05adb2caf1065edabc9890..81abad02012bdcd1f93f0a6dc787226ab0ba6650 100644
 --- a/lib/es/consts.mjs
 +++ b/lib/es/consts.mjs
 @@ -5,7 +5,53 @@ export const VIRTUAL_STYLEX_RUNTIME_SCRIPT = `
@@ -271,7 +271,7 @@ index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..230deb69b166229b4ef3b050614f2c4e
  
  function ensure(){
    let el=document.getElementById(STYLE_ID);
-@@ -30,26 +76,47 @@ function disableLink() {
+@@ -37,26 +83,47 @@ function disableLink() {
  async function fetchCSS() {
    const t = Date.now();
    const r = await fetch(DEV_CSS_PATH + '?t=' + t, {cache: 'no-store'});
@@ -329,7 +329,7 @@ index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..230deb69b166229b4ef3b050614f2c4e
      const el = document.getElementById(STYLE_ID);
      if (el && el.parentNode) el.parentNode.removeChild(el);
    });
-@@ -57,6 +124,12 @@ if(import.meta.hot){
+@@ -64,6 +131,12 @@ if(import.meta.hot){
  
  export {};
  `;
@@ -343,10 +343,10 @@ index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..230deb69b166229b4ef3b050614f2c4e
  const DEV_CSS_PATH='${DEV_CSS_PATH}';
  
 diff --git a/lib/es/core.mjs b/lib/es/core.mjs
-index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0a0ae387e 100644
+index 4c8e37685eff00434ef8d1b3d125aaf522dfe03d..d6a3e99dd3a0e2e724ee2beec00d8375b4fb5975 100644
 --- a/lib/es/core.mjs
 +++ b/lib/es/core.mjs
-@@ -25,7 +25,29 @@ export function pickCssAssetFromRollupBundle(bundle, choose) {
+@@ -26,7 +26,29 @@ export function pickCssAssetFromRollupBundle(bundle, choose) {
  }
  function processCollectedRulesToCSS(rules, options) {
    if (!rules || rules.length === 0) return '';
@@ -377,7 +377,7 @@ index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0
      useLayers: options.useCSSLayers ?? false,
      enableLTRRTLComments: options?.enableLTRRTLComments
    });
-@@ -272,6 +294,7 @@ export const unpluginFactory = (userOptions = {}, metaOptions) => {
+@@ -274,6 +296,7 @@ export const unpluginFactory = (userOptions = {}, metaOptions) => {
    }
    function resetState() {
      stylexRulesById.clear();
@@ -385,7 +385,7 @@ index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0
      if (devPersistToDisk) {
        try {
          fs.rmSync(DISK_RULES_PATH, {
-@@ -280,7 +303,12 @@ export const unpluginFactory = (userOptions = {}, metaOptions) => {
+@@ -282,7 +305,12 @@ export const unpluginFactory = (userOptions = {}, metaOptions) => {
        } catch {}
      }
    }
@@ -399,7 +399,7 @@ index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0
      const merged = new Map();
      if (devPersistToDisk) {
        try {
-@@ -296,11 +324,17 @@ export const unpluginFactory = (userOptions = {}, metaOptions) => {
+@@ -298,11 +326,17 @@ export const unpluginFactory = (userOptions = {}, metaOptions) => {
      } catch {}
      for (const [k, v] of stylexRulesById.entries()) merged.set(k, v);
      const allRules = Array.from(merged.values()).flat();
@@ -420,7 +420,7 @@ index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0
    async function persistRulesToDisk(id, rules) {
      if (!devPersistToDisk) return;
 diff --git a/lib/es/vite.mjs b/lib/es/vite.mjs
-index 12cea8cda04db57ce92759979e2c072e6c261a9b..f7ea1146e0658d67554110bafbe283e38129c286 100644
+index 94135b9a39bbc1529951ae608159866dccc16c3f..b2d66e0f8a89f657e268497e13081ea0ca340114 100644
 --- a/lib/es/vite.mjs
 +++ b/lib/es/vite.mjs
 @@ -3,7 +3,7 @@ import fs from 'node:fs';
@@ -466,12 +466,7 @@ index 12cea8cda04db57ce92759979e2c072e6c261a9b..f7ea1146e0658d67554110bafbe283e3
            res.end(css || '');
            return;
          }
-@@ -68,15 +86,20 @@ function attachViteHooks(plugin) {
-             } catch {}
-           }
-         }, 150);
-+        interval.unref?.();
-         server.httpServer?.once('close', () => clearInterval(interval));
+@@ -76,11 +94,15 @@ function attachViteHooks(plugin) {
        }
      },
      resolveId(id) {
@@ -488,7 +483,7 @@ index 12cea8cda04db57ce92759979e2c072e6c261a9b..f7ea1146e0658d67554110bafbe283e3
          return VIRTUAL_STYLEX_RUNTIME_SCRIPT;
        }
 diff --git a/lib/vite.js b/lib/vite.js
-index 1c81eb81c9cc4648d3b623454b912adf5592af9c..9f3e4c3aee1aa164c62eabd7e69b2224de27c76f 100644
+index 309f48544ae7a7f1b6cca1bd6d9e1167cd47383e..473975e00811feca6446f7d68039f5f9473b69d3 100644
 --- a/lib/vite.js
 +++ b/lib/vite.js
 @@ -39,6 +39,20 @@ function attachViteHooks(plugin) {
@@ -525,12 +520,7 @@ index 1c81eb81c9cc4648d3b623454b912adf5592af9c..9f3e4c3aee1aa164c62eabd7e69b2224
            res.end(css || '');
            return;
          }
-@@ -75,15 +93,20 @@ function attachViteHooks(plugin) {
-             } catch {}
-           }
-         }, 150);
-+        interval.unref?.();
-         server.httpServer?.once('close', () => clearInterval(interval));
+@@ -83,11 +101,15 @@ function attachViteHooks(plugin) {
        }
      },
      resolveId(id) {

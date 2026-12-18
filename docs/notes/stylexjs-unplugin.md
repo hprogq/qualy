@@ -1,7 +1,7 @@
 # @stylexjs/unplugin 实查记录
 
-版本:0.19.1(catalog)。UI 平台迁移(docs/archive/designs/primereact-ui-migration.md)M0 接入时实查;
-0.19.1 升级时按下面「0.19.1 复核」重新核对了两组 patch。
+版本:0.19.2(catalog)。UI 平台迁移(docs/archive/designs/primereact-ui-migration.md)M0 接入时实查;
+0.19.1、0.19.2 升级时分别按下面「0.19.1 复核」「0.19.2 复核」重新核对了 patch。
 
 ## 行为确认(以安装产物为准)
 
@@ -25,8 +25,9 @@
 timer 压住事件循环:每次 `pnpm test:browser` 结束都挂 10 秒后被 vitest 强制关闭并打
 "close timed out / something prevents the main process from exiting" 告警(已实测:去掉插件即干净退出)。
 
-patch(`patches/@stylexjs__unplugin@0.19.1.patch`,pnpm 的版本化命名)在 setInterval 后补一行
-`interval.unref?.()`,两个构建产物(esm/cjs)各一处。移除条件:上游修复该 timer 泄漏并升级到含修复的版本。
+patch(当时为 `patches/@stylexjs__unplugin@0.19.1.patch`,pnpm 的版本化命名)在 setInterval 后补一行
+`interval.unref?.()`,两个构建产物(esm/cjs)各一处。0.19.2 上游已修(PR #1846),这一组已从 patch 移除,
+见「0.19.2 复核」。
 
 同一份 patch 的第二组 hunk(2026-09-13,断点常量接入时实查):`defineConsts` 的消费方编译成
 `var(--<constKey>){…}` 占位规则,由 `processStylexRules` 在**聚合**时用常量模块自己的规则
@@ -137,3 +138,25 @@ CSS middleware 每次请求都重新合并全部规则、processStylexRules、Li
 验证：`tools/tests/stylex-unplugin-patch.test.ts` 覆盖等待、旧版本表不放行、失败/超时/dispose 放行、无版本头视为最新、client 与 server 环境的转换差异和端点版本头；`apps/web/tests/stylex-probe.browser.test.tsx` 在真实 Chromium 与 Vite 开发服务器上，先装好运行时，再动态导入一个只在此处使用的带样式模块，导入完成的同一时刻读取计算样式。旧补丁下该用例两次运行中一次得到 `rgb(0, 0, 0)`（规则未到），新补丁下两次都通过。旧补丁那次通过，说明该探针对旧行为不是每次都能抓到。
 
 代价：开发环境下所有带规则的浏览器模块都变成含顶层 await 的异步模块，首次进入新页面会多等一次取表（trace 中单次 11–197 ms），换来不再先画无样式的一帧。移除条件：上游提供等效的"模块求值前样式就绪"机制，或开发态改为随模块注入样式。
+
+## 0.19.2 复核(2026-12-19 升级时,以发布产物为准)
+
+`npm pack` 取 0.19.1 与 0.19.2 的 unplugin、stylex、babel-plugin 发布内容逐文件 diff,并对照 0.19.2 release notes。
+unplugin 本身只有四处变化:定时器 `unref`(#1846)、`@stylexjs/stylex` 之外的 `importSources` 不再挤掉内置来源
+(#1849)、模块去掉 StyleX 引用后清掉其已收集规则(#2016)、运行时接管样式时改为禁用 `link.sheet` 而不改
+`<link>` 属性(#1892)。据此逐项核对:
+
+- **timer 组移除**。上游与本仓库补的是同一行,patch 已不含 `unref`。
+- **常量组仍需保留**。`processCollectedRulesToCSS` 与 0.19.1 相同,开发态收集顺序仍未在依赖层处理;
+  babel-plugin 的 #1872(常量值按原文插入)与 #1989(常量 at-rule 的排序)不改变「消费方先于常量模块」的问题。
+- **开发 CSS 缓存与请求合并仍需保留**。上游运行时仍是每条更新消息立即取表,无并发限制。
+- **模块求值前等待样式就绪仍需保留**。上游没有等效机制。
+- **`cssInjectionTarget` 与 ESM/CJS 类型写法仍需保留**。`INDEX_CSS_RE` / `STYLE_CSS_RE` 与 `exports` 均未变。
+
+新 patch(`patches/@stylexjs__unplugin@0.19.2.patch`)由旧 patch 在 0.19.2 上重放得到:除 `unref` 所在块外全部直接套上,
+该块里的 `virtual:stylex:ready` 解析与加载两处手工补回。`tools/tests/stylex-unplugin-patch.test.ts` 9 项、
+`apps/web/tests/stylex-probe.browser.test.tsx` 2 项通过。
+
+产物对照:升级前后各做一次 `build:rsc`,6 个 CSS 产物(1 个 shell、5 个 lazy)逐字节相同,文件名哈希一致。
+release notes 中可能改变层叠的两项(#1752 自定义属性规则进入 `@layer`、#1989 常量 at-rule 排序)在本仓库样式上
+没有产生差异。

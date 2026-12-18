@@ -216,11 +216,11 @@ catalogs:
       specifier: 4.5.0
       version: 4.5.0
     '@stylexjs/stylex':
-      specifier: 0.19.1
-      version: 0.19.1
+      specifier: 0.19.2
+      version: 0.19.2
     '@stylexjs/unplugin':
-      specifier: 0.19.1
-      version: 0.19.1
+      specifier: 0.19.2
+      version: 0.19.2
     '@tanstack/query-core':
       specifier: 5.105.0
       version: 5.105.0
@@ -387,7 +387,7 @@ overrides:
   monaco-editor>dompurify: 3.4.17
 
 patchedDependencies:
-  '@stylexjs/unplugin@0.19.1': 53aa875f70db3604f286d00f5c220ae6ca9afd17491585de17665758a0d6e461
+  '@stylexjs/unplugin@0.19.2': 71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1
   monaco-editor@0.57.0: f52560b6ebcd4e72116b32b6237d58ab6c2decc54b71e98fc2db2d0fec96445f
 
 importers:
@@ -547,7 +547,7 @@ importers:
         version: link:packages/build/web
       '@stylexjs/unplugin':
         specifier: 'catalog:'
-        version: 0.19.1(patch_hash=53aa875f70db3604f286d00f5c220ae6ca9afd17491585de17665758a0d6e461)(supports-color@7.2.0)(unplugin@2.3.11)
+        version: 0.19.2(patch_hash=71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1)(supports-color@7.2.0)(unplugin@2.3.11)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -834,10 +834,10 @@ importers:
         version: link:../../packages/build/web
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@stylexjs/unplugin':
         specifier: 'catalog:'
-        version: 0.19.1(patch_hash=53aa875f70db3604f286d00f5c220ae6ca9afd17491585de17665758a0d6e461)(supports-color@7.2.0)(unplugin@2.3.11)
+        version: 0.19.2(patch_hash=71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1)(supports-color@7.2.0)(unplugin@2.3.11)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -1274,7 +1274,7 @@ importers:
         version: link:../../../web/value-form
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -1437,7 +1437,7 @@ importers:
         version: 4.5.0
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -1543,7 +1543,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -1652,7 +1652,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -1838,7 +1838,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@zxcvbn-ts/core':
         specifier: 4.2.0
         version: 4.2.0
@@ -1987,7 +1987,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -2054,7 +2054,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       effect:
         specifier: 'catalog:'
         version: 4.0.6
@@ -2130,7 +2130,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -2230,7 +2230,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -2312,7 +2312,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -2379,7 +2379,7 @@ importers:
         version: link:../../../web/runtime
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -2428,7 +2428,7 @@ importers:
         version: link:../../../web/i18n
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       effect:
         specifier: 'catalog:'
         version: 4.0.6
@@ -2950,7 +2950,7 @@ importers:
     dependencies:
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3059,7 +3059,7 @@ importers:
         version: link:../i18n
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -3108,7 +3108,7 @@ importers:
         version: link:../i18n
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
@@ -3157,7 +3157,7 @@ importers:
         version: link:../../core/value-schema
       '@stylexjs/stylex':
         specifier: 'catalog:'
-        version: 0.19.1
+        version: 0.19.2
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -4312,17 +4312,17 @@ packages:
   '@sinclair/typebox@0.31.30':
     resolution: {integrity: sha512-MGsM7bVmHg3sUKCphlu3SGQ+T+5JTbygZWYArfKQCW5anJeACHeqLhcnf+R7XlCWZ+QR3C8JTBx3kCKJTN69ow==}
 
-  '@stylexjs/babel-plugin@0.19.1':
-    resolution: {integrity: sha512-Ig3crX6MuGWDEAx+f89aLxTQUWVeEc2Aco2moIdcObyvo7hZJgU26rxJN3k7geFjhi+5dfna6TNR8iTRK0PQGA==}
+  '@stylexjs/babel-plugin@0.19.2':
+    resolution: {integrity: sha512-R6cB7Ym+IAvySNfmtRJ6CZ+83rjZ82Uw4wmG3YtwYY8vrnliUrYy9fOLvZ1nX407zeHNkCnE5AodEnjXXfOSYg==}
 
-  '@stylexjs/shared@0.19.1':
-    resolution: {integrity: sha512-oFBtW0NPNLJOT1gLweWRNKrIJHjJMwOmSV7fgd6ewok4fwb/Nh95PEaYGKu+ZONk0nNghjLFfOwiIsxJdvh3TQ==}
+  '@stylexjs/shared@0.19.2':
+    resolution: {integrity: sha512-xjTZ/6T/1FV103F2bspmXoDRDy1gM/ZKYEHpQlUC0h4R5q7PqUV6k+DJbrayRAMwALIdzTf7zSTqteRde0ZXWQ==}
 
-  '@stylexjs/stylex@0.19.1':
-    resolution: {integrity: sha512-JwNFm0MOYPqi+M4Ax5Un4ZxfZp4HEAX2sAWetZ88KALFcv1eEiHNJs75oO3V3U7RVWnzfkiM8i9eBowC3hqgUw==}
+  '@stylexjs/stylex@0.19.2':
+    resolution: {integrity: sha512-l0fRhOBZ4rFiZ0GntYSlp4lYO5dPT11F3mLb7O4ShK6eE1WOjHtv9GHGQZuzHJbQkjcEaRjPSpBn6itI7yXc3Q==}
 
-  '@stylexjs/unplugin@0.19.1':
-    resolution: {integrity: sha512-MJz/IPrFe3hSHbZtjbxaYd3kLgS718/NFBEY/Mf+njteJKLdY7bHHfVka3051LCYy9fKfyZapGCmUpibraHqmQ==}
+  '@stylexjs/unplugin@0.19.2':
+    resolution: {integrity: sha512-kyHrLCVyKNmycPl+WnjVGJmPgKGAYbtVPasuCe3UgQllennwj2himUKQncG98zt+66nDuGpy7Sx2xCYM03nr3Q==}
     peerDependencies:
       unplugin: ^2.3.11
 
@@ -4893,9 +4893,6 @@ packages:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
     engines: {node: '>= 8'}
 
-  css-mediaquery@0.1.2:
-    resolution: {integrity: sha512-COtn4EROW5dBGlE/4PiKnh6rZpAPxDeFLaEEwt4i10jpDMFt2EhQGS79QmmrO+iKCHv0PU/HrOWEhijFd1x99Q==}
-
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
 
@@ -5196,9 +5193,6 @@ packages:
     resolution: {integrity: sha512-7PnF4oN3CvZF23ADhA5wRaYEQpJ8qygSkbtTXWBeXWXmEVRXK+1ITciHWwHhsjv1TmW0MgacIv6hEi5pX5NQdA==}
     engines: {node: '>=10'}
 
-  invariant@2.2.4:
-    resolution: {integrity: sha512-phJfQVBuaJM5raOpJjSfkiD6BpbCE4Ns//LaXl6wGYtUBY83nWS6Rf9tXm2e8VaK60JEjYldbPif/A2B1C2gNA==}
-
   is-stream@2.0.1:
     resolution: {integrity: sha512-hFoiJiTl63nn+kstHGBtewWSKnQLpyb155KHheA1l39uvtO9nWIop1p3udqPcUd/xbF1VLMO4n7OI6p7RbngDg==}
     engines: {node: '>=8'}
@@ -5400,10 +5394,6 @@ packages:
 
   lodash.uniq@4.5.0:
     resolution: {integrity: sha512-xfBaXQd9ryd9dlSDvnvI0lvxfLJlYAZzXomUYzLKtUeOQvOP5piqAWuGtrhWeqaXK9hhoM/iyJc5AV+XfsX3HQ==}
-
-  loose-envify@1.4.0:
-    resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
-    hasBin: true
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
@@ -7185,34 +7175,32 @@ snapshots:
 
   '@sinclair/typebox@0.31.30': {}
 
-  '@stylexjs/babel-plugin@0.19.1(supports-color@7.2.0)':
+  '@stylexjs/babel-plugin@0.19.2(supports-color@7.2.0)':
     dependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
       '@babel/helper-module-imports': 7.29.7(supports-color@7.2.0)
       '@babel/traverse': 7.29.8(supports-color@7.2.0)
       '@babel/types': 7.29.8
       '@dual-bundle/import-meta-resolve': 4.2.1
-      '@stylexjs/shared': 0.19.1
-      '@stylexjs/stylex': 0.19.1
+      '@stylexjs/shared': 0.19.2
+      '@stylexjs/stylex': 0.19.2
       postcss-value-parser: 4.2.0
     transitivePeerDependencies:
       - supports-color
 
-  '@stylexjs/shared@0.19.1': {}
+  '@stylexjs/shared@0.19.2': {}
 
-  '@stylexjs/stylex@0.19.1':
+  '@stylexjs/stylex@0.19.2':
     dependencies:
-      css-mediaquery: 0.1.2
-      invariant: 2.2.4
       styleq: 0.2.1
 
-  '@stylexjs/unplugin@0.19.1(patch_hash=53aa875f70db3604f286d00f5c220ae6ca9afd17491585de17665758a0d6e461)(supports-color@7.2.0)(unplugin@2.3.11)':
+  '@stylexjs/unplugin@0.19.2(patch_hash=71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1)(supports-color@7.2.0)(unplugin@2.3.11)':
     dependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
       '@babel/plugin-syntax-flow': 7.29.7(@babel/core@7.29.7(supports-color@7.2.0))
       '@babel/plugin-syntax-jsx': 7.29.7(@babel/core@7.29.7(supports-color@7.2.0))
       '@babel/plugin-syntax-typescript': 7.29.7(@babel/core@7.29.7(supports-color@7.2.0))
-      '@stylexjs/babel-plugin': 0.19.1(supports-color@7.2.0)
+      '@stylexjs/babel-plugin': 0.19.2(supports-color@7.2.0)
       browserslist: 4.28.8
       lightningcss: 1.33.0
       unplugin: 2.3.11
@@ -7737,8 +7725,6 @@ snapshots:
       shebang-command: 2.0.0
       which: 2.0.2
 
-  css-mediaquery@0.1.2: {}
-
   csstype@3.2.3: {}
 
   dashdash@1.14.1:
@@ -8065,10 +8051,6 @@ snapshots:
 
   ini@2.0.0: {}
 
-  invariant@2.2.4:
-    dependencies:
-      loose-envify: 1.4.0
-
   is-stream@2.0.1: {}
 
   is-typedarray@1.0.0: {}
@@ -8211,10 +8193,6 @@ snapshots:
   lodash.union@4.6.0: {}
 
   lodash.uniq@4.5.0: {}
-
-  loose-envify@1.4.0:
-    dependencies:
-      js-tokens: 4.0.0
 
   lru-cache@5.1.1:
     dependencies:
