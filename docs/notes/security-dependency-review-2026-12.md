@@ -39,3 +39,20 @@ exceljs 自 4.4.0（2023-10）后没有新版本，下面两项无法通过升�
 ## Dependabot PR
 
 npm 的常规版本更新仍保持关闭（`open-pull-requests-limit: 0`，理由见 `.github/dependabot.yml`），安全更新继续开启。本轮 npm 安全 PR（vite、cross-spawn、fast-xml-parser、react-router、follow-redirects、re2js）均由上述本地升级覆盖或早已满足，不逐个合并：它们各自改写 lock，相互冲突，且只覆盖告警的一部分。GitHub Actions 的版本更新 PR 照常审阅合并。
+
+fast-xml-parser 4.x 的两条告警（#50、#54）在 override 之后仍挂在 lock 里的旧解析上，核对后以「vulnerable code is not used」处置：`cos-js-sdk-v5` 的 `main` 入口是 webpack 打包产物，内联了它自己的一份解析器，安装的 4.5.7 不会被加载。服务端从不加载该 SDK。
+
+## 代码扫描
+
+同日分诊代码扫描的 36 条打开告警，全部来自 `fe93e7b5` 的扫描。
+
+**CodeQL `js/bad-code-sanitization`（4 条）**
+
+- `packages/build/web/src/collect.ts:160` 把描述器声明的导出名原样拼进生成的 loader（`module.${export}`）。导出名来自仓库内描述器，不是外部输入，但这是唯一一处未经字面量化的拼接，改为 `module[${JSON.stringify(export)}]`，生成语义不变。
+- 同文件第 159 行与 `apps/web/src/rsc/html-document.tsx:31` 的两条以 false positive 处置：前者是构建期把仓库描述器经 `JSON.stringify` 写进 `.ts` 模块（与早先的 #16 相同）；后者是编译期常量，由源码函数的 `toString()` 和应用自有的 cookie、频道、存储键名拼成，不含 `<`，请求与用户数据都到不了这里。
+
+**Trivy**
+
+- 以 won't fix 处置：authoring 沙箱里 TypeScript 7.0.2 原生 tsc 编进去的 Go 标准库 6 条与 `golang.org/x/text` 1 条，理由同 [2026-09-30 的分诊](tooling.md)：tsc 只在无网络沙箱里当编译器运行，相关标准库包不经手外部输入。TypeScript 7.0.x 目前没有新于 7.0.2 的构建。
+- 以 won't fix 处置：server 镜像里的 unzipper 0.10.14，理由同上文 Dependabot 那条。
+- **暂时接受，随基础镜像更新清除**：server 镜像 Debian bookworm 的 libpam、libc、login/passwd、util-linux 系列、zlib1g、libzstd1，以及两个沙箱镜像 alpine 的 busybox（r9，修复在 r12）。Debian 与 Alpine 都已发布修复版本，但 `node:26.15.1-bookworm-slim` 与 `-alpine` 的官方镜像尚未重建，摘要与当前固定的一致。Node 进程不经由这些系统库处理请求，沙箱无网络。不在 Dockerfile 里额外 `apt-get upgrade` / `apk upgrade`：那会让同一摘要构建出不同的镜像。官方镜像重建后更新三个 Dockerfile 的摘要，由 Trivy 复扫确认。
