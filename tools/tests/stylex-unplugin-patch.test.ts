@@ -24,6 +24,12 @@ interface PatchedPlugin {
   readonly __stylexCollectCss: (mode?: { unresolvedConstants?: 'skip' | 'throw' }) => string
   readonly __stylexGetSharedStore: () => { rulesById: Map<string, unknown[]>; version: number }
   readonly load: (id: string) => string
+  readonly configureServer: (server: unknown) => void
+  readonly transform: (
+    this: unknown,
+    code: string,
+    id: string,
+  ) => Promise<{ code: string } | null | undefined>
 }
 
 const plugin = (): PatchedPlugin => {
@@ -164,6 +170,170 @@ describe('development stylesheet updates', () => {
       expect(style.textContent).toBe('latest')
     } finally {
       vi.useRealTimers()
+    }
+  })
+})
+
+// A browser module drawn before the sheet holds its rules paints unstyled for
+// a frame or more and then jumps once the next update lands; a dev trace of
+// first visits to settings pages showed 75-290 ms of such frames. The patch
+// makes a browser module end by waiting for a sheet at least as new as its
+// own rules, once the live runtime runs.
+type Waiting = { ready: (version: number) => Promise<void> | undefined }
+
+const runtime = () => {
+  const style = { textContent: '', parentNode: { removeChild: vi.fn() } }
+  const responses: ((response: unknown) => void)[] = []
+  const fetch = vi.fn(() => new Promise((resolve) => responses.push(resolve)))
+  let dispose = () => {}
+  const context: Record<string, unknown> = {
+    document: { getElementById: () => style, querySelectorAll: () => [] },
+    fetch,
+    setTimeout,
+    clearTimeout,
+    hot: { on: () => {}, dispose: (callback: () => void) => (dispose = callback) },
+  }
+  context['globalThis'] = context
+  runInNewContext(
+    plugin()
+      .load('virtual:stylex:runtime')
+      .replaceAll('import.meta.hot', 'hot')
+      .replace('export {};', ''),
+    context,
+  )
+  const sheet = context['__stylexDevSheet'] as Waiting
+  const answer = (css: string, version: number | null) =>
+    responses.shift()!({
+      headers: { get: (name: string) => (name === 'x-stylex-version' ? version : null) },
+      text: async () => css,
+    })
+  return { style, fetch, sheet, answer, responses, context, dispose: () => dispose() }
+}
+
+describe('a browser module and the sheet it needs', () => {
+  it('waits for a sheet at least as new as its rules, fetching at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const live = runtime()
+      await vi.advanceTimersByTimeAsync(0)
+      live.answer('v10', 10)
+      await vi.advanceTimersByTimeAsync(0)
+      // a module whose rules the sheet already holds does not wait
+      expect(live.sheet.ready(10)).toBeUndefined()
+
+      let done = false
+      void live.sheet.ready(12)!.then(() => (done = true))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(live.fetch).toHaveBeenCalledTimes(2)
+      // a sheet collected before the module arrived does not release it
+      live.answer('v11', 11)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(done).toBe(false)
+      expect(live.fetch).toHaveBeenCalledTimes(3)
+      live.answer('v12', 12)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(done).toBe(true)
+      expect(live.style.textContent).toBe('v12')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never holds the page back on a failed or silent sheet', async () => {
+    vi.useFakeTimers()
+    try {
+      const live = runtime()
+      const offline = () => live.responses.shift()!(Promise.reject(new Error('offline')))
+      await vi.advanceTimersByTimeAsync(0)
+      offline()
+      await vi.advanceTimersByTimeAsync(0)
+      let failed = false
+      void live.sheet.ready(5)!.then(() => (failed = true))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(live.fetch).toHaveBeenCalledTimes(2)
+      offline()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(failed).toBe(true)
+
+      let timedOut = false
+      void live.sheet.ready(6)!.then(() => (timedOut = true))
+      await vi.advanceTimersByTimeAsync(1499)
+      expect(timedOut).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(timedOut).toBe(true)
+
+      let disposed = false
+      void live.sheet.ready(7)!.then(() => (disposed = true))
+      live.dispose()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(disposed).toBe(true)
+      expect(live.context['__stylexDevSheet']).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('treats a sheet without a version as current', async () => {
+    vi.useFakeTimers()
+    try {
+      const live = runtime()
+      await vi.advanceTimersByTimeAsync(0)
+      live.answer('unversioned', null)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(live.sheet.ready(1_000_000)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('makes a browser module with rules wait, and leaves server modules alone', async () => {
+    const subject = plugin()
+    const middlewares: ((req: unknown, res: unknown, next: () => void) => void)[] = []
+    subject.configureServer({
+      middlewares: { use: (handler: (typeof middlewares)[number]) => middlewares.push(handler) },
+      ws: { send: () => {} },
+      httpServer: null,
+      config: {},
+    })
+    const store = subject.__stylexGetSharedStore()
+    const id = `${repoRoot}tools/tests/stylex-ready-probe-${Math.random().toString(36).slice(2)}.tsx`
+    const code = `import * as stylex from '@stylexjs/stylex'\nexport const styles = stylex.create({ probe: { color: 'red' } })\n`
+    try {
+      const browser = await subject.transform.call(
+        { environment: { name: 'client', config: { consumer: 'client' } } },
+        code,
+        id,
+      )
+      expect(browser?.code).toMatch(
+        new RegExp(`await __stylexReady\\(${String(store.version)}\\);\\s*$`),
+      )
+      expect(browser?.code).toContain('from "virtual:stylex:ready"')
+      const server = await subject.transform.call(
+        { environment: { name: 'ssr', config: { consumer: 'server' } } },
+        code,
+        id,
+      )
+      expect(server?.code).not.toContain('__stylexReady')
+      const plain = await subject.transform.call(
+        { environment: { name: 'client', config: { consumer: 'client' } } },
+        `import * as stylex from '@stylexjs/stylex'\nexport const join = stylex.props\n`,
+        `${id}.plain.tsx`,
+      )
+      expect(plain?.code ?? '').not.toContain('__stylexReady')
+
+      // the stylesheet names the version it was collected at
+      const headers = new Map<string, string>()
+      for (const handler of middlewares)
+        handler(
+          { url: '/virtual:stylex.css?t=1' },
+          { setHeader: (name: string, value: string) => headers.set(name, value), end: () => {} },
+          () => {},
+        )
+      expect(headers.get('X-Stylex-Version')).toBe(String(store.version))
+      expect(subject.load('virtual:stylex:ready')).toContain('__stylexDevSheet')
+    } finally {
+      store.rulesById.delete(id)
+      store.version++
     }
   })
 })

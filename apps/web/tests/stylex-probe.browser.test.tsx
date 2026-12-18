@@ -29,3 +29,29 @@ describe('the StyleX pipeline actually styles', () => {
     expect(getComputedStyle(probe.element()).borderRadius).toBe('7px')
   })
 })
+
+// A module the page asks for after it has loaded - a route's code on a first
+// visit - brings rules the live sheet does not hold yet. In dev it waits for
+// a sheet that does before its importer gets it, so whatever it draws is
+// styled from its first frame instead of repainting when the next update
+// lands.
+describe('a module that arrives after the page', () => {
+  it('is styled the moment its import resolves', async () => {
+    await import('virtual:stylex:runtime')
+    // the live sheet has taken over from the page's link
+    await expect
+      .poll(() => document.getElementById('__stylex_virtual__')?.textContent ?? '')
+      .not.toBe('')
+    const { lateClassName } = await import('./support/late-styles.ts')
+    const probe = document.createElement('div')
+    probe.className = lateClassName
+    document.body.append(probe)
+    try {
+      // read at once: no frame has passed since the import resolved
+      expect(getComputedStyle(probe).color).toBe('rgb(12, 23, 35)')
+      expect(getComputedStyle(probe).outlineOffset).toBe('13px')
+    } finally {
+      probe.remove()
+    }
+  })
+})

@@ -1,44 +1,106 @@
 diff --git a/lib/consts.js b/lib/consts.js
-index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..7f123b97f08c3573a6c2ca7c9d4335b8dc64923b 100644
+index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..3332848ba9eff5561665a2dde5f21d439236a74b 100644
 --- a/lib/consts.js
 +++ b/lib/consts.js
-@@ -12,6 +12,18 @@ const STYLE_ID = '__stylex_virtual__';
+@@ -3,7 +3,7 @@
+ Object.defineProperty(exports, "__esModule", {
+   value: true
+ });
+-exports.VIRTUAL_STYLEX_RUNTIME_SCRIPT = exports.VIRTUAL_STYLEX_CSS_ONLY_SCRIPT = exports.DEV_RUNTIME_SCRIPT = exports.DEV_RUNTIME_PATH = exports.DEV_CSS_PATH = exports.DEV_AFTER_UPDATE_DELAY = void 0;
++exports.VIRTUAL_STYLEX_RUNTIME_SCRIPT = exports.VIRTUAL_STYLEX_READY_SCRIPT = exports.VIRTUAL_STYLEX_CSS_ONLY_SCRIPT = exports.DEV_RUNTIME_SCRIPT = exports.DEV_RUNTIME_PATH = exports.DEV_CSS_PATH = exports.DEV_AFTER_UPDATE_DELAY = void 0;
+ const DEV_CSS_PATH = exports.DEV_CSS_PATH = '/virtual:stylex.css';
+ const DEV_RUNTIME_PATH = exports.DEV_RUNTIME_PATH = '/virtual:stylex.js';
+ const DEV_AFTER_UPDATE_DELAY = exports.DEV_AFTER_UPDATE_DELAY = 180;
+@@ -11,7 +11,53 @@ const VIRTUAL_STYLEX_RUNTIME_SCRIPT = exports.VIRTUAL_STYLEX_RUNTIME_SCRIPT = `
+ const STYLE_ID = '__stylex_virtual__';
  const DEV_CSS_PATH = '${DEV_CSS_PATH}';
  const AFTER_UPDATE_DELAY = ${DEV_AFTER_UPDATE_DELAY};
++const READY_TIMEOUT = 1500;
  let lastCSS = '';
++let applied = -1;
 +let pending = false;
 +let inFlight = false;
 +let disposed = false;
 +let timer;
++let waiters = [];
 +
 +function requestUpdate(delay = 60) {
 +  if (disposed) return;
 +  pending = true;
 +  if (inFlight) return;
 +  clearTimeout(timer);
-+  timer = setTimeout(update, delay);
++  timer = setTimeout(update, waiters.length > 0 ? 0 : delay);
 +}
++
++function settle(all) {
++  const left = [];
++  for (const waiter of waiters) {
++    if (all || waiter.version <= applied) {
++      clearTimeout(waiter.timer);
++      waiter.resolve();
++    } else left.push(waiter);
++  }
++  waiters = left;
++}
++
++// A module that reaches the browser was compiled before it was sent, so the
++// sheet served from now on already holds its rules. Its evaluation waits for
++// that sheet: what it draws is styled from its first frame, not repainted
++// when the next update lands.
++function ready(version) {
++  if (disposed || version <= applied) return undefined;
++  return new Promise((resolve) => {
++    const waiter = { version, resolve, timer: undefined };
++    // a sheet that never arrives must not hold the page back
++    waiter.timer = setTimeout(() => {
++      waiters = waiters.filter((other) => other !== waiter);
++      resolve();
++    }, READY_TIMEOUT);
++    waiters.push(waiter);
++    requestUpdate(0);
++  });
++}
++
++globalThis.__stylexDevSheet = { ready };
  
  function ensure(){
    let el=document.getElementById(STYLE_ID);
-@@ -40,22 +52,31 @@ async function fetchCSS() {
+@@ -36,26 +82,47 @@ function disableLink() {
+ async function fetchCSS() {
+   const t = Date.now();
+   const r = await fetch(DEV_CSS_PATH + '?t=' + t, {cache: 'no-store'});
+-  return r.text();
++  const header = r.headers && r.headers.get ? r.headers.get('x-stylex-version') : null;
++  const version = header === null || Number.isNaN(Number(header)) ? Infinity : Number(header);
++  return { css: await r.text(), version };
  }
  
  async function update(){
 +  if (disposed || inFlight) return;
 +  pending = false;
 +  inFlight = true;
++  let failed = false;
    try {
-     const css = await fetchCSS();
+-    const css = await fetchCSS();
 -    if (css!==lastCSS) {
-+    if (!disposed && css!==lastCSS) {
-       ensure().textContent = css;
-       disableLink();
-       lastCSS = css;
+-      ensure().textContent = css;
+-      disableLink();
+-      lastCSS = css;
++    const { css, version } = await fetchCSS();
++    if (!disposed) {
++      if (css!==lastCSS) {
++        ensure().textContent = css;
++        disableLink();
++        lastCSS = css;
++      }
++      applied = version;
      }
-   } catch {}
+-  } catch {}
++  } catch { failed = true; }
 +  finally {
 +    inFlight = false;
++    settle(failed || disposed);
++    if (waiters.length > 0) pending = true;
 +    if (pending && !disposed) requestUpdate();
 +  }
  }
@@ -54,9 +116,26 @@ index 11afa047f9b2f281f79f27da9c8fd40c812f02aa..7f123b97f08c3573a6c2ca7c9d4335b8
    import.meta.hot.dispose(() => {
 +    disposed = true;
 +    clearTimeout(timer);
++    settle(true);
++    if (globalThis.__stylexDevSheet && globalThis.__stylexDevSheet.ready === ready) {
++      delete globalThis.__stylexDevSheet;
++    }
      const el = document.getElementById(STYLE_ID);
      if (el && el.parentNode) el.parentNode.removeChild(el);
    });
+@@ -63,6 +130,12 @@ if(import.meta.hot){
+ 
+ export {};
+ `;
++const VIRTUAL_STYLEX_READY_SCRIPT = exports.VIRTUAL_STYLEX_READY_SCRIPT = `
++export function __stylexReady(version) {
++  const sheet = globalThis.__stylexDevSheet;
++  return sheet ? sheet.ready(version) : undefined;
++}
++`;
+ const VIRTUAL_STYLEX_CSS_ONLY_SCRIPT = exports.VIRTUAL_STYLEX_CSS_ONLY_SCRIPT = `
+ const DEV_CSS_PATH='${DEV_CSS_PATH}';
+ 
 diff --git a/lib/core.js b/lib/core.js
 index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93acf0da7b 100644
 --- a/lib/core.js
@@ -135,46 +214,99 @@ index 23e8c47ad8f19139b70ad89df42bf9d899fa21cd..9b263efbb3a33bdff180d974ba3b4e93
    async function persistRulesToDisk(id, rules) {
      if (!devPersistToDisk) return;
 diff --git a/lib/es/consts.mjs b/lib/es/consts.mjs
-index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..78f9c02386723972c5968f418ba8487f06e86a0b 100644
+index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..230deb69b166229b4ef3b050614f2c4e57c388d3 100644
 --- a/lib/es/consts.mjs
 +++ b/lib/es/consts.mjs
-@@ -6,6 +6,18 @@ const STYLE_ID = '__stylex_virtual__';
+@@ -5,7 +5,53 @@ export const VIRTUAL_STYLEX_RUNTIME_SCRIPT = `
+ const STYLE_ID = '__stylex_virtual__';
  const DEV_CSS_PATH = '${DEV_CSS_PATH}';
  const AFTER_UPDATE_DELAY = ${DEV_AFTER_UPDATE_DELAY};
++const READY_TIMEOUT = 1500;
  let lastCSS = '';
++let applied = -1;
 +let pending = false;
 +let inFlight = false;
 +let disposed = false;
 +let timer;
++let waiters = [];
 +
 +function requestUpdate(delay = 60) {
 +  if (disposed) return;
 +  pending = true;
 +  if (inFlight) return;
 +  clearTimeout(timer);
-+  timer = setTimeout(update, delay);
++  timer = setTimeout(update, waiters.length > 0 ? 0 : delay);
 +}
++
++function settle(all) {
++  const left = [];
++  for (const waiter of waiters) {
++    if (all || waiter.version <= applied) {
++      clearTimeout(waiter.timer);
++      waiter.resolve();
++    } else left.push(waiter);
++  }
++  waiters = left;
++}
++
++// A module that reaches the browser was compiled before it was sent, so the
++// sheet served from now on already holds its rules. Its evaluation waits for
++// that sheet: what it draws is styled from its first frame, not repainted
++// when the next update lands.
++function ready(version) {
++  if (disposed || version <= applied) return undefined;
++  return new Promise((resolve) => {
++    const waiter = { version, resolve, timer: undefined };
++    // a sheet that never arrives must not hold the page back
++    waiter.timer = setTimeout(() => {
++      waiters = waiters.filter((other) => other !== waiter);
++      resolve();
++    }, READY_TIMEOUT);
++    waiters.push(waiter);
++    requestUpdate(0);
++  });
++}
++
++globalThis.__stylexDevSheet = { ready };
  
  function ensure(){
    let el=document.getElementById(STYLE_ID);
-@@ -34,22 +46,31 @@ async function fetchCSS() {
+@@ -30,26 +76,47 @@ function disableLink() {
+ async function fetchCSS() {
+   const t = Date.now();
+   const r = await fetch(DEV_CSS_PATH + '?t=' + t, {cache: 'no-store'});
+-  return r.text();
++  const header = r.headers && r.headers.get ? r.headers.get('x-stylex-version') : null;
++  const version = header === null || Number.isNaN(Number(header)) ? Infinity : Number(header);
++  return { css: await r.text(), version };
  }
  
  async function update(){
 +  if (disposed || inFlight) return;
 +  pending = false;
 +  inFlight = true;
++  let failed = false;
    try {
-     const css = await fetchCSS();
+-    const css = await fetchCSS();
 -    if (css!==lastCSS) {
-+    if (!disposed && css!==lastCSS) {
-       ensure().textContent = css;
-       disableLink();
-       lastCSS = css;
+-      ensure().textContent = css;
+-      disableLink();
+-      lastCSS = css;
++    const { css, version } = await fetchCSS();
++    if (!disposed) {
++      if (css!==lastCSS) {
++        ensure().textContent = css;
++        disableLink();
++        lastCSS = css;
++      }
++      applied = version;
      }
-   } catch {}
+-  } catch {}
++  } catch { failed = true; }
 +  finally {
 +    inFlight = false;
++    settle(failed || disposed);
++    if (waiters.length > 0) pending = true;
 +    if (pending && !disposed) requestUpdate();
 +  }
  }
@@ -190,9 +322,26 @@ index 4e98c8b120fcb5f79c2964d3db11b4b5bd2f009c..78f9c02386723972c5968f418ba8487f
    import.meta.hot.dispose(() => {
 +    disposed = true;
 +    clearTimeout(timer);
++    settle(true);
++    if (globalThis.__stylexDevSheet && globalThis.__stylexDevSheet.ready === ready) {
++      delete globalThis.__stylexDevSheet;
++    }
      const el = document.getElementById(STYLE_ID);
      if (el && el.parentNode) el.parentNode.removeChild(el);
    });
+@@ -57,6 +124,12 @@ if(import.meta.hot){
+ 
+ export {};
+ `;
++export const VIRTUAL_STYLEX_READY_SCRIPT = `
++export function __stylexReady(version) {
++  const sheet = globalThis.__stylexDevSheet;
++  return sheet ? sheet.ready(version) : undefined;
++}
++`;
+ export const VIRTUAL_STYLEX_CSS_ONLY_SCRIPT = `
+ const DEV_CSS_PATH='${DEV_CSS_PATH}';
+ 
 diff --git a/lib/es/core.mjs b/lib/es/core.mjs
 index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0a0ae387e 100644
 --- a/lib/es/core.mjs
@@ -271,21 +420,53 @@ index 583431190aab3aad75c831ff982d84a3bcc48341..b5364f53628e7b94c3ff2549b87897d0
    async function persistRulesToDisk(id, rules) {
      if (!devPersistToDisk) return;
 diff --git a/lib/es/vite.mjs b/lib/es/vite.mjs
-index 12cea8cda04db57ce92759979e2c072e6c261a9b..a3c4f8c96455e44c37dc78f2928642f41e4974b4 100644
+index 12cea8cda04db57ce92759979e2c072e6c261a9b..f7ea1146e0658d67554110bafbe283e38129c286 100644
 --- a/lib/es/vite.mjs
 +++ b/lib/es/vite.mjs
-@@ -48,7 +48,9 @@ function attachViteHooks(plugin) {
+@@ -3,7 +3,7 @@ import fs from 'node:fs';
+ import fsp from 'node:fs/promises';
+ import { createVitePlugin } from 'unplugin';
+ import { devInjectMiddleware } from "./dev-inject-middleware.mjs";
+-import { DEV_CSS_PATH, VIRTUAL_STYLEX_RUNTIME_SCRIPT, VIRTUAL_STYLEX_CSS_ONLY_SCRIPT } from "./consts.mjs";
++import { DEV_CSS_PATH, VIRTUAL_STYLEX_RUNTIME_SCRIPT, VIRTUAL_STYLEX_READY_SCRIPT, VIRTUAL_STYLEX_CSS_ONLY_SCRIPT } from "./consts.mjs";
+ import { INDEX_CSS_RE, STYLE_CSS_RE, pickCssAssetFromRollupBundle, replaceCssAssetWithHashedCopy, unpluginFactory } from "./core.mjs";
+ function attachViteHooks(plugin) {
+   const cssInjectionTarget = plugin.__stylexCssInjectionTarget;
+@@ -32,6 +32,20 @@ function attachViteHooks(plugin) {
+         }
+       };
+     },
++    // A browser module that brings rules ends by waiting for a sheet that
++    // holds them, once the live runtime is running; before that the page's
++    // own stylesheet link already carries them.
++    async transform(code, id, ...rest) {
++      const result = await plugin.transform.call(this, code, id, ...rest);
++      if (!result || devMode !== 'full' || !viteServer || !shared) return result;
++      const environment = this && this.environment;
++      const browser = environment ? (environment.config && environment.config.consumer ? environment.config.consumer === 'client' : environment.name === 'client') : !(rest[0] && rest[0].ssr);
++      if (!browser || !shared.rulesById.has(id)) return result;
++      return {
++        ...result,
++        code: result.code + '\nimport { __stylexReady } from "virtual:stylex:ready";\nawait __stylexReady(' + shared.version + ');\n'
++      };
++    },
+     configResolved(config) {
+       try {
+         viteOutDir = config.build?.outDir || viteOutDir;
+@@ -48,7 +62,11 @@ function attachViteHooks(plugin) {
            res.statusCode = 200;
            res.setHeader('Content-Type', 'text/css');
            res.setHeader('Cache-Control', 'no-store');
 -          const css = plugin.__stylexCollectCss?.();
++          const version = shared ? shared.version : undefined;
 +          const css = plugin.__stylexCollectCss?.({
 +            unresolvedConstants: 'skip'
 +          });
++          if (version !== undefined) res.setHeader('X-Stylex-Version', String(version));
            res.end(css || '');
            return;
          }
-@@ -68,6 +70,7 @@ function attachViteHooks(plugin) {
+@@ -68,15 +86,20 @@ function attachViteHooks(plugin) {
              } catch {}
            }
          }, 150);
@@ -293,22 +474,58 @@ index 12cea8cda04db57ce92759979e2c072e6c261a9b..a3c4f8c96455e44c37dc78f2928642f4
          server.httpServer?.once('close', () => clearInterval(interval));
        }
      },
+     resolveId(id) {
++      if (devMode === 'full' && id.includes('virtual:stylex:ready')) return id;
+       if (devMode === 'full' && id.includes('virtual:stylex:runtime')) return id;
+       if (devMode === 'css-only' && id.includes('virtual:stylex:css-only')) return id;
+       return null;
+     },
+     load(id) {
++      if (devMode === 'full' && id.includes('virtual:stylex:ready')) {
++        return VIRTUAL_STYLEX_READY_SCRIPT;
++      }
+       if (devMode === 'full' && id.includes('virtual:stylex:runtime')) {
+         return VIRTUAL_STYLEX_RUNTIME_SCRIPT;
+       }
 diff --git a/lib/vite.js b/lib/vite.js
-index 1c81eb81c9cc4648d3b623454b912adf5592af9c..f9a0cfdb84a9543a021b7b834f1a8f49aa38ea90 100644
+index 1c81eb81c9cc4648d3b623454b912adf5592af9c..9f3e4c3aee1aa164c62eabd7e69b2224de27c76f 100644
 --- a/lib/vite.js
 +++ b/lib/vite.js
-@@ -55,7 +55,9 @@ function attachViteHooks(plugin) {
+@@ -39,6 +39,20 @@ function attachViteHooks(plugin) {
+         }
+       };
+     },
++    // A browser module that brings rules ends by waiting for a sheet that
++    // holds them, once the live runtime is running; before that the page's
++    // own stylesheet link already carries them.
++    async transform(code, id, ...rest) {
++      const result = await plugin.transform.call(this, code, id, ...rest);
++      if (!result || devMode !== 'full' || !viteServer || !shared) return result;
++      const environment = this && this.environment;
++      const browser = environment ? (environment.config && environment.config.consumer ? environment.config.consumer === 'client' : environment.name === 'client') : !(rest[0] && rest[0].ssr);
++      if (!browser || !shared.rulesById.has(id)) return result;
++      return {
++        ...result,
++        code: result.code + '\nimport { __stylexReady } from "virtual:stylex:ready";\nawait __stylexReady(' + shared.version + ');\n'
++      };
++    },
+     configResolved(config) {
+       try {
+         viteOutDir = config.build?.outDir || viteOutDir;
+@@ -55,7 +69,11 @@ function attachViteHooks(plugin) {
            res.statusCode = 200;
            res.setHeader('Content-Type', 'text/css');
            res.setHeader('Cache-Control', 'no-store');
 -          const css = plugin.__stylexCollectCss?.();
++          const version = shared ? shared.version : undefined;
 +          const css = plugin.__stylexCollectCss?.({
 +            unresolvedConstants: 'skip'
 +          });
++          if (version !== undefined) res.setHeader('X-Stylex-Version', String(version));
            res.end(css || '');
            return;
          }
-@@ -75,6 +77,7 @@ function attachViteHooks(plugin) {
+@@ -75,15 +93,20 @@ function attachViteHooks(plugin) {
              } catch {}
            }
          }, 150);
@@ -316,3 +533,16 @@ index 1c81eb81c9cc4648d3b623454b912adf5592af9c..f9a0cfdb84a9543a021b7b834f1a8f49
          server.httpServer?.once('close', () => clearInterval(interval));
        }
      },
+     resolveId(id) {
++      if (devMode === 'full' && id.includes('virtual:stylex:ready')) return id;
+       if (devMode === 'full' && id.includes('virtual:stylex:runtime')) return id;
+       if (devMode === 'css-only' && id.includes('virtual:stylex:css-only')) return id;
+       return null;
+     },
+     load(id) {
++      if (devMode === 'full' && id.includes('virtual:stylex:ready')) {
++        return _consts.VIRTUAL_STYLEX_READY_SCRIPT;
++      }
+       if (devMode === 'full' && id.includes('virtual:stylex:runtime')) {
+         return _consts.VIRTUAL_STYLEX_RUNTIME_SCRIPT;
+       }
