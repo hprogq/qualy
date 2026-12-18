@@ -172,8 +172,17 @@ const renderServer = async (
       // Only the authorized manifest may name telemetry, never the request URL.
       if (page !== undefined)
         onRoute?.(page.path, new URL(request.url).pathname.endsWith('.rsc') ? 'rsc' : 'document')
+      // A failure in the render reaches the page as an error carrying this
+      // request's id as its digest, so the page names the same problem
+      // number before it hydrates as after, and as the server's log does.
+      // The router's own markers (redirects, responses) keep theirs.
+      const requestId = correlation?.requestId
       const stream = withRenderRequest({ ...renderRequest(), routeTitle: page?.title }, () =>
-        renderToReadableStream(withRoutePolicies(match.payload), options),
+        renderToReadableStream(withRoutePolicies(match.payload), {
+          ...options,
+          onError: (error: unknown) =>
+            options.onError(error) ?? (request.signal.aborted ? undefined : requestId),
+        }),
       )
       return new Response(stream, {
         status: match.statusCode,

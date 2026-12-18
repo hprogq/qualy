@@ -12,7 +12,12 @@ import {
   type HttpApiGroup,
   type HttpApiSchema,
 } from 'effect/http-api'
-import { QUALY_ACTIVITY_HEADER, QUALY_IDENTITY_HEADER, QUALY_LOCALE_HEADER } from '@qualy/api-kit'
+import {
+  QUALY_ACTIVITY_HEADER,
+  QUALY_IDENTITY_HEADER,
+  QUALY_LOCALE_HEADER,
+  QUALY_REQUEST_ID_HEADER,
+} from '@qualy/api-kit'
 import { apiRouteTemplates } from '@qualy/api-kit/local'
 import { registerApiRoutes } from '@qualy/browser-observability/api-routes'
 import {
@@ -24,6 +29,7 @@ import {
 } from '@qualy/release-contract'
 import { inBackground } from '../activity.ts'
 import { documentIdentity, ExpectedIdentity } from '../session/document-identity.ts'
+import { ResponseReference } from '../feedback/problem-reference.ts'
 
 // A client is derived from an api DEFINITION, and every plugin holds its own:
 // the global aggregate this module used to wrap was the last generated
@@ -139,11 +145,26 @@ const withIdentity = (options: TransportOptions) => {
         )
   return <E, R>(client: HttpClient.HttpClient.With<E, R>): HttpClient.HttpClient.With<E, R> => {
     const network = withoutTracePropagation(throughCurrentFetch(client))
-    return judged(
-      named(markedIdentity(markedLocale(options.background ? network : markedActivity(network)))),
+    return referenced(
+      judged(
+        named(markedIdentity(markedLocale(options.background ? network : markedActivity(network)))),
+      ),
     )
   }
 }
+
+/**
+ * The request id of a response that refused, left where the call that made
+ * it can file it against its failure (feedback/problem-reference.ts).
+ */
+const referenced = HttpClient.tap((response) =>
+  Effect.gen(function* () {
+    const box = yield* ResponseReference
+    if (box === undefined || response.status < 400) return
+    const id = response.headers[QUALY_REQUEST_ID_HEADER]
+    if (id !== undefined && id !== '') box.id = id
+  }),
+)
 
 /**
  * Whose the page is, on every request (docs/adr/0013-document-identity.md):

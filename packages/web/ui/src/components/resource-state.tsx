@@ -65,6 +65,11 @@ export interface ResourceFailure {
   readonly title: string
   readonly description: string
   readonly retryable: boolean
+  /**
+   * What the reader can quote about it: the problem number of a failure on
+   * the server's side, drawn where the state puts such a thing.
+   */
+  readonly detail?: ReactNode
 }
 
 const marks: Record<ResourceStateKind, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -161,6 +166,15 @@ const styles = stylex.create({
   },
   descriptionPage: { fontSize: 14, lineHeight: 1.6 },
   descriptionSection: { fontSize: 13, lineHeight: 1.5 },
+  // A page's problem number stands at the foot of the room, apart from the
+  // message and the ways out: it is for quoting to whoever looks after the
+  // system, not part of what the reader is asked to do.
+  pageDetail: {
+    display: 'flex',
+    justifyContent: 'center',
+    maxWidth: '100%',
+    marginTop: 24,
+  },
   actions: {
     display: 'flex',
     width: { default: 'auto', [breakpoints.phone]: '100%' },
@@ -317,9 +331,12 @@ export function ResourceState({
             ))}
           </div>
         )}
-        {detail}
+        {!page && detail}
       </div>
       {page && <span aria-hidden {...stylex.props(styles.below)} />}
+      {page && detail !== undefined && detail !== null && (
+        <div {...stylex.props(styles.pageDetail)}>{detail}</div>
+      )}
       {speaks &&
         (['polite', 'assertive'] as const).map((region) => (
           <span

@@ -3,6 +3,7 @@ import { queryKeyOf } from './query-key.ts'
 import { Effect } from 'effect'
 import { isBackendUnavailable, isTransportError } from '@qualy/web-i18n'
 import { asTheDocument } from '../session/document-identity.ts'
+import { recordingReference } from '../feedback/problem-reference.ts'
 import { recovering } from '../session/session-recovery.ts'
 
 // `Effect<A, E>` has an error type; `Promise<A>` does not, so the moment a
@@ -28,7 +29,7 @@ export interface ApiRuntime {
 // again after a recovery, it still goes out as the page it was made for.
 export const browserRuntime: ApiRuntime = {
   runPromise: (effect, options) => {
-    const asStarted = asTheDocument(effect)
+    const asStarted = recordingReference(asTheDocument(effect))
     return recovering(
       () => Effect.runPromise(asStarted, { signal: options?.signal }),
       options?.signal,
@@ -44,7 +45,7 @@ export const browserRuntime: ApiRuntime = {
  */
 export const unrecoveredRuntime: ApiRuntime = {
   runPromise: (effect, options) =>
-    Effect.runPromise(asTheDocument(effect), { signal: options?.signal }),
+    Effect.runPromise(recordingReference(asTheDocument(effect)), { signal: options?.signal }),
 }
 
 // How long a failed read waits before it says so.

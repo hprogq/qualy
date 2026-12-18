@@ -10,22 +10,15 @@ import {
   useRouteError,
 } from 'react-router'
 import { captureException } from '@qualy/browser-observability'
-import { Failure, useLoadFailure } from '@qualy/web-runtime'
+import { Failure, ProblemReference, useLoadFailure } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
-import {
-  CopyIcon,
-  LoaderCircleIcon,
-  RotateCwIcon,
-  TriangleAlertIcon,
-  WifiOffIcon,
-} from 'lucide-react'
+import { LoaderCircleIcon, RotateCwIcon, TriangleAlertIcon, WifiOffIcon } from 'lucide-react'
 import { RenderResponseError } from '@qualy/web-runtime/render-network-error'
 import * as messages from '@qualy/web-i18n/messages'
 import { emergencyCss } from './emergency-document.ts'
 
 const styles = stylex.create({
   container: { display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, width: '100%' },
-  reference: { fontSize: 12, overflowWrap: 'anywhere' },
 })
 
 const browserProblemId = () =>
@@ -33,33 +26,6 @@ const browserProblemId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('')
-
-function ProblemReference({ id }: { id: string }) {
-  const code = useRef<HTMLElement>(null)
-  const [copied, setCopied] = useState<string>()
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(id)
-      setCopied(id)
-    } catch {
-      if (code.current === null) return
-      const range = document.createRange()
-      range.selectNodeContents(code.current)
-      const selection = window.getSelection()
-      selection?.removeAllRanges()
-      selection?.addRange(range)
-    }
-  }
-  return (
-    <div data-problem-reference="" {...stylex.props(styles.reference)}>
-      {messages.load_problemId()} <code ref={code}>{id}</code>
-      <button type="button" aria-label={messages.load_copyProblemId()} onClick={() => void copy()}>
-        <CopyIcon aria-hidden width={14} height={14} />
-      </button>
-      <span role="status">{copied === id ? messages.load_problemIdCopied() : ''}</span>
-    </div>
-  )
-}
 
 /** Router failures include loader, transport and server-render errors. */
 function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
@@ -89,7 +55,16 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
   const [attempts, setAttempts] = useState(0)
   const [browserId, setBrowserId] = useState<string>()
   const recorded = useRef<{ readonly error: unknown; readonly id: string } | undefined>(undefined)
-  const requestId = error instanceof RenderResponseError ? error.requestId : undefined
+  // the server's own request id, where the server knows of the failure: the
+  // response's header for a navigation, the render's digest for a document,
+  // which the html carries, so the number stands before hydration as after
+  const digest = (error as { digest?: unknown } | null)?.digest
+  const requestId =
+    error instanceof RenderResponseError
+      ? error.requestId
+      : typeof digest === 'string' && /^[0-9a-f-]{8,64}$/i.test(digest)
+        ? digest
+        : undefined
   useEffect(() => {
     if (!shown.retryable) return
     const id =
@@ -169,6 +144,7 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
             </Link>
           </div>
         </div>
+        {/* at the foot of the screen, where the product's own state puts it */}
         {reference !== undefined && <ProblemReference id={reference} />}
       </main>
     )

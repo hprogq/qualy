@@ -13,6 +13,9 @@ import {
 import { usePageHref } from '../runtime-context.tsx'
 import type { PageHrefOptions } from '../routing/pages.ts'
 import { loadFailureKind, retryHelps, subjectFailureKind } from './failure-kind.ts'
+import { problemReferenceOf } from './problem-reference.ts'
+import { ProblemReference } from './ProblemReference.tsx'
+import { RenderResponseError } from '../routing/render-network-error.ts'
 import { useClaimDocumentTitle } from '../document/document-title.tsx'
 import * as commonMessages from '@qualy/web-i18n/messages'
 
@@ -61,30 +64,43 @@ export interface LoadFailureWords {
  */
 export function useLoadFailure(): LoadFailureWords {
   const worded = useCallback(
-    (kind: ResourceStateKind, options?: LoadFailureOptions): ResourceFailure => {
+    (kind: ResourceStateKind, options?: LoadFailureOptions, error?: unknown): ResourceFailure => {
       const [title, description] = words[kind]
       const own = options?.copy?.[kind]
+      const reference = SERVER_SIDE.has(kind) ? referenceOf(error) : undefined
       return {
         kind,
         title: own?.title ?? title(),
         description: own?.description ?? description(),
         retryable: retryHelps(kind),
+        ...(reference === undefined ? {} : { detail: <ProblemReference id={reference} /> }),
       }
     },
     [],
   )
   return useMemo(
     () => ({
-      of: (error, options) => worded(loadFailureKind(error, options?.missing), options),
+      of: (error, options) => worded(loadFailureKind(error, options?.missing), options, error),
       missing: (options) => worded('missing', options),
       subject: (query, options) => {
         const kind = subjectFailureKind(query, options?.missing)
-        return kind === null ? null : worded(kind, options)
+        return kind === null ? null : worded(kind, options, query.error)
       },
     }),
     [worded],
   )
 }
+
+/**
+ * The failures that happened on the server's side, which the server's log
+ * files under a request id worth quoting. Not there, not the reader's, or no
+ * connection at all are answers the reader can act on themselves.
+ */
+const SERVER_SIDE: ReadonlySet<ResourceStateKind> = new Set(['failed', 'unavailable'])
+
+/** the server's request id for a failure, wherever the failure kept it */
+const referenceOf = (error: unknown): string | undefined =>
+  error instanceof RenderResponseError ? error.requestId : problemReferenceOf(error)
 
 /** what no manifest names, for the hook that must be asked whether or not there is a way back */
 const NO_PAGE = 'none/none' as NamespacedId
@@ -168,6 +184,7 @@ export function LoadFailure({
       size={size}
       {...(size === 'section' && headingLevel !== undefined ? { headingLevel } : {})}
       actions={actions}
+      detail={failure.detail}
     />
   )
 }

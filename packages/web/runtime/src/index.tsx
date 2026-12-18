@@ -1,4 +1,5 @@
 export { Failure } from './feedback/failure.tsx'
+export { ProblemReference } from './feedback/ProblemReference.tsx'
 export {
   LoadFailure,
   useLoadFailure,

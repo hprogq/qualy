@@ -7,42 +7,52 @@ import { renderRequestId } from '@qualy/web-runtime/render-network-error'
 
 export const emergencyCss = `
 [data-qualy-emergency] {
-  --error-foreground: #191817;
-  --error-background: #faf9f8;
-  --error-muted: #686765;
-  --error-mark: #969593;
-  --error-border: #deddda;
+  /* the product's own tokens (@qualy/ui styles/tokens.css), restated: this
+     page must look exactly like the product's error state, without its sheet */
+  --error-foreground: oklch(0.21 0.006 80);
+  --error-background: oklch(0.99 0.001 80);
+  --error-muted: oklch(0.52 0.003 80);
+  --error-border: oklch(0 0 0 / 0.1);
+  --error-input: oklch(1 0 0);
+  --error-primary: oklch(0.21 0.006 80);
+  --error-primary-foreground: oklch(0.985 0.003 80);
   box-sizing: border-box;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto minmax(min-content, 2fr);
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
   padding: 40px 24px;
   color: var(--error-foreground);
   background: var(--error-background);
-  font: 14px/1.5 system-ui, sans-serif;
+  font: 14px/1.5 'Inter', sans-serif;
   text-align: center;
 }
+/* the room above and below, one part to two, as the product's own state */
+[data-qualy-emergency]::before { content: ''; flex: 1 1 0; }
+[data-qualy-emergency]::after { content: ''; flex: 2 1 0; }
 html[data-mode="dark"] [data-qualy-emergency] {
-  --error-foreground: #e9e8e6;
-  --error-background: #10100e;
-  --error-muted: #949391;
-  --error-mark: #858482;
-  --error-border: #383735;
+  --error-foreground: oklch(0.93 0.004 80);
+  --error-background: oklch(0.17 0.006 80);
+  --error-muted: oklch(0.65 0.005 80);
+  --error-border: oklch(1 0 0 / 0.1);
+  --error-input: oklch(1 0 0 / 15%);
+  --error-primary: oklch(0.93 0.004 80);
+  --error-primary-foreground: oklch(0.17 0.006 80);
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-mode="light"]) [data-qualy-emergency] {
-    --error-foreground: #e9e8e6;
-    --error-background: #10100e;
-    --error-muted: #949391;
-    --error-mark: #858482;
-    --error-border: #383735;
+    --error-foreground: oklch(0.93 0.004 80);
+    --error-background: oklch(0.17 0.006 80);
+    --error-muted: oklch(0.65 0.005 80);
+    --error-border: oklch(1 0 0 / 0.1);
+    --error-input: oklch(1 0 0 / 15%);
+    --error-primary: oklch(0.93 0.004 80);
+    --error-primary-foreground: oklch(0.17 0.006 80);
   }
 }
 [data-qualy-emergency] [data-slot="resource-state"] {
-  grid-row: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -52,10 +62,11 @@ html[data-mode="dark"] [data-qualy-emergency] {
 }
 [data-qualy-emergency] [data-emergency-mark] {
   display: block;
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
   margin-bottom: 8px;
-  color: var(--error-mark);
+  color: color-mix(in oklab, var(--error-muted) 75%, transparent);
 }
 [data-qualy-emergency] h1 {
   margin: 0;
@@ -63,13 +74,16 @@ html[data-mode="dark"] [data-qualy-emergency] {
   font-weight: 600;
   line-height: 1.4;
   outline: none;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 [data-qualy-emergency] p {
   margin: 0;
   max-width: 26rem;
   color: var(--error-muted);
+  font-size: 14px;
   line-height: 1.6;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 [data-qualy-emergency] [data-emergency-actions] {
@@ -79,29 +93,38 @@ html[data-mode="dark"] [data-qualy-emergency] {
   gap: 8px;
   margin-top: 12px;
 }
+/* the product's buttons: 36px tall, 12px in, 8px corners, the medium weight */
 [data-qualy-emergency] [data-emergency-actions] > * {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  height: 36px;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 0 12px;
   border: 1px solid var(--error-border);
   border-radius: 8px;
-  color: inherit;
-  background: transparent;
+  color: var(--error-foreground);
+  background: color-mix(in oklab, var(--error-input) 30%, transparent);
   font: inherit;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }
-[data-qualy-emergency] [data-emergency-primary] {
-  border-color: var(--error-foreground);
-  background: var(--error-foreground);
-  color: var(--error-background);
+[data-qualy-emergency] [data-emergency-actions] > :hover {
+  background: color-mix(in oklab, var(--error-input) 50%, transparent);
 }
-[data-qualy-emergency] [data-emergency-actions] > :hover { filter: brightness(.93); }
+[data-qualy-emergency] [data-emergency-primary] {
+  border-color: transparent;
+  background: var(--error-primary);
+  color: var(--error-primary-foreground);
+}
+[data-qualy-emergency] [data-emergency-actions] > [data-emergency-primary]:hover {
+  background: color-mix(in oklab, var(--error-primary) 80%, transparent);
+}
 [data-qualy-emergency] [data-emergency-actions] > :focus-visible { outline-offset: 3px; }
 [data-qualy-emergency] [data-emergency-actions] > [aria-busy="true"] {
   opacity: .65;
@@ -116,16 +139,17 @@ html[data-mode="dark"] [data-qualy-emergency] {
 @media (prefers-reduced-motion: reduce) {
   [data-qualy-emergency] [data-retry-shake], [data-qualy-emergency] [aria-busy="true"] svg { animation: none; }
 }
+/* the problem number at the foot of the screen, where the product's state
+   puts it: after the room below the message, a little apart from it */
 [data-qualy-emergency] > [data-problem-reference] {
-  grid-row: 3;
-  align-self: end;
-  margin: 24px 0 0;
+  order: 1;
   max-width: 100%;
+  margin-top: 24px;
   color: var(--error-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-[data-problem-reference] code { user-select: all; }
+[data-problem-reference] code { user-select: all; cursor: text; }
 [data-qualy-emergency] [data-problem-reference] button {
   border: 0;
   border-radius: 4px;
@@ -136,12 +160,9 @@ html[data-mode="dark"] [data-qualy-emergency] {
   margin-inline-start: 4px;
   vertical-align: middle;
 }
-@media (max-width: 479px) {
+@media (max-width: 767.98px) {
   [data-qualy-emergency] { padding-inline: 16px; }
-  [data-qualy-emergency] [data-emergency-actions] { width: 100%; flex-direction: column; }
-}
-@media (max-height: 420px) {
-  [data-qualy-emergency] { padding-block: 24px; }
+  [data-qualy-emergency] [data-emergency-actions] { width: 100%; flex-direction: column; align-items: stretch; }
 }
 `
 
@@ -163,7 +184,7 @@ export function unavailableDocument(
   const reference =
     id === undefined
       ? ''
-      : `<p data-problem-reference>${escapeHtml(m.load_problemId({}, at))} <code>${id}</code></p>`
+      : `<div data-problem-reference>${escapeHtml(m.load_problemId({}, at))} <code>${id}</code></div>`
   return new Response(
     method === 'HEAD'
       ? null

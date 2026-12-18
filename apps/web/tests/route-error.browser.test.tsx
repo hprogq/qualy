@@ -1,3 +1,4 @@
+import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -33,6 +34,9 @@ describe('the RSC route error screen', () => {
     try {
       await mount(router)
       await expect.element(page.getByText(requestId, { exact: true })).toBeVisible()
+      // one press on the number selects the whole of it, ready to copy
+      await page.getByText(requestId, { exact: true }).click()
+      expect(window.getSelection()?.toString()).toBe(requestId)
       const button = page.getByRole('button', { name: '重试' })
       const element = button.element() as HTMLButtonElement
       element.click()
@@ -40,6 +44,32 @@ describe('the RSC route error screen', () => {
       await expect.element(button).toHaveAttribute('aria-busy', 'true')
       await expect.element(button).toHaveAttribute('data-retry-shake', '1')
       expect(attempts).toBe(2)
+    } finally {
+      router.dispose()
+    }
+  })
+  // A failure in the server's render reaches the page carrying the request's
+  // id as its digest. That id is the problem number from the first frame:
+  // the html shows it before the page hydrates, and nothing replaces it with
+  // a number made up in the browser afterwards.
+  it('names the server render failure by its request id from the first frame', async () => {
+    const requestId = '7f0c2a51-3b9e-4c8d-9a61-2f4e8b0d1c37'
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        ErrorBoundary: DocumentError,
+        loader: () => {
+          throw Object.assign(new Error('render failed'), { digest: requestId })
+        },
+      },
+    ])
+    try {
+      await mount(router)
+      const reference = page.getByText(requestId, { exact: true })
+      await expect.element(reference).toBeVisible()
+      // and it stays the server's: no browser-made number takes its place
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(document.body.textContent).not.toMatch(/W-[a-f0-9]{24}/)
     } finally {
       router.dispose()
     }
@@ -103,18 +133,29 @@ describe('the RSC route error screen', () => {
         sheets.forEach((sheet) => (sheet.disabled = true))
         const button = page.getByRole('button', { name: '重试' }).element()
         const home = page.getByRole('link', { name: '返回首页' }).element()
-        expect(getComputedStyle(button).borderTopWidth).toBe('1px')
+        // the product's own button, restated: 36px, 8px corners, the primary
+        // ground and the outline's hairline from the same tokens
+        expect(getComputedStyle(button).height).toBe('36px')
         expect(getComputedStyle(button).borderRadius).toBe('8px')
-        expect(getComputedStyle(button).backgroundColor).toBe('rgb(25, 24, 23)')
-        expect(getComputedStyle(home).borderTopColor).toBe('rgb(222, 221, 218)')
+        expect(getComputedStyle(button).backgroundColor).toBe('oklch(0.21 0.006 80)')
+        expect(getComputedStyle(home).borderTopWidth).toBe('1px')
+        expect(getComputedStyle(home).borderTopColor).toBe('oklch(0 0 0 / 0.1)')
         const mark = main.querySelector('[data-emergency-mark]')!.getBoundingClientRect()
         const body = main.querySelector('[data-slot="resource-state"]')!.getBoundingClientRect()
+        const actions = main.querySelector('[data-emergency-actions]')!.getBoundingClientRect()
         const reference = main.querySelector('[data-problem-reference]')!.getBoundingClientRect()
         const frame = main.getBoundingClientRect()
         expect(Math.abs(mark.x + mark.width / 2 - (body.x + body.width / 2))).toBeLessThan(1)
         expect(Math.abs(body.x + body.width / 2 - (frame.x + frame.width / 2))).toBeLessThan(1)
-        expect(reference.top - body.bottom).toBeGreaterThanOrEqual(24)
-        expect(frame.bottom - reference.bottom).toBeGreaterThanOrEqual(24)
+        // the problem number at the foot of the screen, apart from the
+        // message and the ways out, as the product's own state puts it
+        const padding = parseFloat(getComputedStyle(main).paddingBottom)
+        expect(reference.top).toBeGreaterThanOrEqual(actions.bottom + 24 - 1)
+        expect(Math.abs(frame.bottom - padding - reference.bottom)).toBeLessThan(1)
+        // the words a third of the way down the room left above the number
+        const above = body.top - frame.top - padding
+        const below = reference.top - 24 - body.bottom
+        expect(Math.abs(below / above - 2)).toBeLessThan(0.2)
       } finally {
         sheets.forEach((sheet) => (sheet.disabled = false))
       }
@@ -128,6 +169,89 @@ describe('the RSC route error screen', () => {
     } finally {
       finish()
       router.dispose()
+    }
+  })
+
+  // The page that stands when nothing of the product's could load - drawn
+  // with a small sheet of its own - is the product's own error state, not a
+  // cousin of it. Measured side by side, property by property: a change to
+  // either that the other does not follow fails here.
+  it('draws the fallback exactly as the product draws its own error state', async () => {
+    const failing = (Boundary: () => React.ReactNode) =>
+      createMemoryRouter([
+        {
+          path: '/',
+          ErrorBoundary: Boundary,
+          loader: () => {
+            throw new RenderResponseError(503, '2493330c-c85b-488c-a533-a95008204f42')
+          },
+        },
+      ])
+    const look = (root: Element) => {
+      const of = (selector: string) => getComputedStyle(root.querySelector(selector)!)
+      const heading = of('h1')
+      const said = of('[data-slot="resource-state"] p')
+      const retry = getComputedStyle(page.getByRole('button', { name: '重试' }).element())
+      const home = getComputedStyle(page.getByRole('link', { name: '返回首页' }).element())
+      const mark = root.querySelector('[data-slot="resource-state"] svg')!.getBoundingClientRect()
+      const actions = page.getByRole('link', { name: '返回首页' }).element().getBoundingClientRect()
+      const number = root.querySelector('[data-problem-reference]')!
+      const reference = number.getBoundingClientRect()
+      const numbered = getComputedStyle(number)
+      const frame = root.getBoundingClientRect()
+      return {
+        heading: [heading.fontSize, heading.fontWeight, heading.lineHeight, heading.color],
+        said: [said.fontSize, said.lineHeight, said.color],
+        retry: [
+          retry.height,
+          retry.borderRadius,
+          retry.backgroundColor,
+          retry.color,
+          retry.fontSize,
+          retry.fontWeight,
+        ],
+        home: [
+          home.height,
+          home.borderRadius,
+          home.borderTopWidth,
+          home.borderTopColor,
+          home.color,
+        ],
+        font: heading.fontFamily.replaceAll('"', '').replaceAll("'", ''),
+        mark: [Math.round(mark.width), Math.round(mark.height)],
+        // the problem number at the foot, well clear of the ways out, in both
+        reference: [numbered.fontSize, numbered.color],
+        referenceClear: reference.top >= actions.bottom + 24 - 1,
+        referenceAtFoot: Math.round(frame.bottom - reference.bottom),
+      }
+    }
+    const product = failing(PageError)
+    let theirs: ReturnType<typeof look>
+    try {
+      const drawn = await mount(product)
+      await expect.element(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect.element(page.getByText('2493330c-c85b-488c-a533-a95008204f42')).toBeVisible()
+      theirs = look(document.querySelector('[data-testid="route-error"]')!)
+      await drawn.unmount()
+    } finally {
+      product.dispose()
+    }
+    const fallback = failing(DocumentError)
+    try {
+      await mount(fallback)
+      const main = page.getByTestId('route-error').element()
+      await expect.element(page.getByRole('heading', { level: 1 })).toBeVisible()
+      // with nothing of the product's sheet: only what the page brings
+      const own = main.querySelector('style')?.sheet
+      const sheets = [...document.styleSheets].filter((sheet) => sheet !== own && !sheet.disabled)
+      try {
+        sheets.forEach((sheet) => (sheet.disabled = true))
+        expect(look(main)).toEqual(theirs)
+      } finally {
+        sheets.forEach((sheet) => (sheet.disabled = false))
+      }
+    } finally {
+      fallback.dispose()
     }
   })
 

@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { useState } from 'react'
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
+import { FetchHttpClient } from 'effect/http'
+import { HttpApi, HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
+import { QUALY_REQUEST_ID_HEADER } from '@qualy/api-kit'
 import { useQuery } from '@qualy/web-runtime/query'
+import { clientFor } from '@qualy/web-runtime/api'
 import { AsyncSection } from '@qualy/ui/admin'
-import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
+import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
 
 // A reading that failed, told by what the reader can do about it: not
@@ -129,6 +133,63 @@ describe('a section whose reading failed', () => {
     // a pane in the card or dialog around it, ranked under that one's title
     await expect.element(page.getByRole('heading', { level: 3 })).toBeVisible()
     expect(page.getByRole('button', { name: 'retry' }).elements()).toHaveLength(0)
+  })
+
+  // A pane whose read the server failed names the problem the way a whole
+  // page does: by the id the server filed it under, read off the response
+  // the read came back on, through the same client and runtime every plugin
+  // reads with.
+  it('names a server failure by the request id its response carried', async () => {
+    const requestId = '5c2e9a14-6b7d-4f31-8e0a-3d9b1c7f2a68'
+    class ProbeFailed extends Schema.TaggedError<ProbeFailed>()(
+      'PROBE_FAILED',
+      {},
+      { httpApiStatus: 500, identifier: 'ProbeFailed' },
+    ) {}
+    const probe = HttpApi.make('section-reference').add(
+      HttpApiGroup.make('probe').add(
+        HttpApiEndpoint.get('read', '/probe/read', {
+          success: Schema.Struct({ msg: Schema.String }),
+          error: ProbeFailed,
+        }),
+      ),
+    )
+    const failing: typeof globalThis.fetch = async () =>
+      new Response(JSON.stringify({ _tag: 'PROBE_FAILED' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json', [QUALY_REQUEST_ID_HEADER]: requestId },
+      })
+    const read = () =>
+      Effect.gen(function* () {
+        const client = yield* clientFor(probe, 'http://qualy.test')
+        return yield* client.probe.read()
+      }).pipe(Effect.provideService(FetchHttpClient.Fetch, failing))
+    function Remote() {
+      const describe = useLoadFailure()
+      const query = useQuery({ ...useApiQuery(probe).probe.read.queryOptions(), retry: false })
+      return (
+        <AsyncSection
+          pending={query.isPending}
+          error={query.isError ? describe.of(query.error) : null}
+          loadingLabel="loading"
+          retryLabel="retry"
+          onRetry={() => void query.refetch()}
+        >
+          <p>content</p>
+        </AsyncSection>
+      )
+    }
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(manifest()) },
+        probe: { read },
+      }),
+      children: <Remote />,
+    })
+    await expect.element(page.getByText(requestId, { exact: true })).toBeVisible()
+    expect(document.querySelector('[data-slot="resource-state"]')?.getAttribute('data-state')).toBe(
+      'failed',
+    )
   })
 })
 

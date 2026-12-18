@@ -167,6 +167,7 @@ export function AsyncSection({
             : []),
           ...(errorAction === undefined ? [] : [errorAction]),
         ]}
+        detail={failure.detail}
         {...(xstyle === undefined ? {} : { xstyle })}
         {...(className === undefined ? {} : { className })}
       />
