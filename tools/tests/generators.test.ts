@@ -54,9 +54,9 @@ describe('the browser aggregate', () => {
         aggregate.split('\n').find((candidate) => candidate.includes(`"${contract}"`))
       // the four application shells: one module, four exports, read as lazy reads them
       expect(line('app-shell/v1')).toMatch(
-        /import\("[^"]*\/client\/shells\.ts"\)\.then\(\(module\) => \(\{ default: module\.AppShell \}\)\)/,
+        /import\("[^"]*\/client\/shells\.ts"\)\.then\(\(module\) => \(\{ default: module\["AppShell"\] \}\)\)/,
       )
-      expect(line('account-shell/v1')).toContain('default: module.AccountShell')
+      expect(line('account-shell/v1')).toContain('default: module["AccountShell"]')
       // and a default export is imported as it always was
       expect(line('blank-shell/v1')).toMatch(/: \(\) => import\("[^"]*BlankShell\.tsx"\),$/)
       // beside the loaders, the slots each shell renders, for the runtime to fetch with it

@@ -145,7 +145,8 @@ const specifier = (file: string, fromDir: string | undefined): string => {
  *
  * The registry hands a loader to `React.lazy`, which reads `default`. A
  * surface served by another export of its module gets that export under the
- * name lazy reads; several surfaces naming one module share its import, so
+ * name lazy reads, looked up as a string literal so no declared name is ever
+ * spliced into the generated code as source; several surfaces naming one module share its import, so
  * the bundler sees one dynamic entry where it saw one per surface.
  */
 const loader = (
@@ -157,7 +158,7 @@ const loader = (
   const load = `import(${JSON.stringify(target)})`
   return binding.export === 'default'
     ? `${indent}${JSON.stringify(key)}: () => ${load},`
-    : `${indent}${JSON.stringify(key)}: () => ${load}.then((module) => ({ default: module.${binding.export} })),`
+    : `${indent}${JSON.stringify(key)}: () => ${load}.then((module) => ({ default: module[${JSON.stringify(binding.export)}] })),`
 }
 
 /**
