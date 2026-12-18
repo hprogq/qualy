@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./browser-contract": "./src/browser-contract.ts",
+    "./build-inputs": "./src/build-inputs.ts",
     "./collect": "./src/collect.ts",
     "./package.json": "./package.json",
     "./release-store": "./src/release-store.ts",

@@ -240,11 +240,20 @@ const own = (child: Child) => {
 // ---------------------------------------------------------------------------
 // staging
 
-/** whether the assembly's development topology has moved under us (§19) */
+/**
+ * Whether the assembly's development topology has moved under us (§19).
+ *
+ * Moved means a service would now be a different process, or one built from
+ * different declarations: what it says it builds from is part of the key, so
+ * a descriptor edit that changes what the web dev server generated is a
+ * session, and one that does not is the backend alone.
+ */
 const sameTopology = (next: readonly DevServiceSpec[]) => {
   const key = (specs: readonly DevServiceSpec[]) =>
     specs
-      .map((spec) => `${spec.key}@${spec.moduleUrl}:${spec.runtime ?? 'node'}`)
+      .map(
+        (spec) => `${spec.key}@${spec.moduleUrl}:${spec.runtime ?? 'node'}#${spec.builtFrom ?? ''}`,
+      )
       .sort((a, b) => a.localeCompare(b))
       .join('|')
   return key(next) === key(active.topology)

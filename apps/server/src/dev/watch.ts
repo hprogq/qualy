@@ -127,10 +127,14 @@ export const classify = (file: string, plan: WatchPlan): Action | 'restart-host'
     const service = plan.services.find((one) => one.pluginId === owner.id)
     return service === undefined ? 'session' : { service: service.key }
   }
-  if (within.startsWith('src/server/')) return 'backend'
-  // the descriptor itself, and anything shared between the halves: either can
-  // move what services exist or what the browser is built from
-  return 'session'
+  // The server's own code, and everything else under src/: the descriptor
+  // and what both halves share. Either kind can move what services exist or
+  // what the web dev server generated from the declarations, but the
+  // candidate answers that itself - it reports its topology, with what each
+  // service says it builds from, and a backend reload whose answer moved is
+  // promoted to a session before anything is stopped. What the browser
+  // imports from a shared module is the dev server's own module graph.
+  return 'backend'
 }
 
 /**

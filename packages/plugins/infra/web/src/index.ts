@@ -1,6 +1,7 @@
 import { Plugin } from '@qualy/plugin-kit'
 import { Dev } from '@qualy/plugin-kit/dev'
 import { Api } from '@qualy/api-kit/plugin'
+import { browserBuildInputsOf } from '@qualy/web-build/build-inputs'
 import { config, layer, routes } from './server/index.ts'
 
 // The web shell, as a description: one raw-routes contribution - the browser
@@ -20,7 +21,10 @@ const plugin = Plugin.define(
   // the other plugins registered
   Plugin.layer(layer),
   Plugin.capability('web-release', () => import('./assembly/index.ts')),
-  Dev.service({ id: 'web', module: './dev', runtime: 'bun' }),
+  // the dev server writes its surface tables when it starts, from exactly
+  // what the browser build reads out of the descriptors; a reload that moves
+  // that restarts it, and any other replaces the backend under it
+  Dev.service({ id: 'web', module: './dev', runtime: 'bun', builtFrom: browserBuildInputsOf }),
 )
 
 export default plugin

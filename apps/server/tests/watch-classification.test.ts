@@ -57,10 +57,15 @@ describe('what a saved file asks for', () => {
     expect(asked('/repo/apps/web/vite.rsc.config.ts')).toEqual({ service: web.key })
   })
 
-  it('treats anything shared between the halves as structural', () => {
-    // the descriptor decides what exists at all
-    expect(asked('/repo/packages/plugins/base/auth/src/index.ts')).toBe('session')
-    // and so does what a package declares
+  it('replaces the backend for a descriptor or shared module, and lets the candidate say if it is more', () => {
+    // what the descriptor declares is checked by the candidate: its topology,
+    // with what each service builds from, promotes the reload when it moved
+    expect(asked('/repo/packages/plugins/base/auth/src/index.ts')).toBe('backend')
+    expect(asked('/repo/packages/plugins/base/auth/src/api.ts')).toBe('backend')
+  })
+
+  it('treats what no candidate can vouch for as structural', () => {
+    // what a package declares
     expect(asked('/repo/packages/plugins/base/auth/package.json')).toBe('session')
     // a contract both sides read, and the kernel underneath them
     expect(asked('/repo/packages/contracts/auth/src/index.ts')).toBe('session')

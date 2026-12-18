@@ -27,6 +27,17 @@ export interface DevServiceContribution {
   readonly module: `./${string}`
   /** The development runner only; the backend keeps its own runtime. */
   readonly runtime?: 'node' | 'bun'
+  /**
+   * What this service builds from the assembly's descriptors, as plain data.
+   *
+   * A service that generates something from the declarations - the web dev
+   * server writes its surface tables once, when it starts - is out of date
+   * when this value moves, and only then. The supervisor compares it across a
+   * reload and restarts the service when it differs, so an edit that leaves
+   * it alone replaces the backend and keeps the service running. Without it,
+   * a service is restarted only when the set of services changes.
+   */
+  readonly builtFrom?: (descriptors: readonly PluginDescriptor[]) => unknown
 }
 
 /** every plugin's development services; interpreted by the supervisor alone */
@@ -61,6 +72,8 @@ export interface DevServiceSpec {
   readonly manifestDir: string
   /** the real package directory, which is what a watcher would watch */
   readonly pluginRoot: string
+  /** what the service declared it builds from, serialised; absent when it declared nothing */
+  readonly builtFrom?: string
 }
 
 /** what the host knows about one plugin that the descriptor does not */
@@ -89,6 +102,7 @@ export function collectDevServices(
 ): readonly DevServiceSpec[] {
   const specs: DevServiceSpec[] = []
   const keys = new Set<string>()
+  const descriptors = sources.map((source) => source.descriptor)
   for (const { descriptor, packageRoot, config } of sources) {
     const ids = new Set<string>()
     for (const service of Plugin.contributionsOf(descriptor, DevServices)) {
@@ -125,6 +139,11 @@ export function collectDevServices(
         config,
         manifestDir: context.manifestDir,
         pluginRoot: packageRoot,
+        // serialised here, where the descriptors are: the spec crosses a
+        // process boundary and the supervisor only ever compares it
+        ...(service.builtFrom === undefined
+          ? {}
+          : { builtFrom: JSON.stringify(service.builtFrom(descriptors)) }),
       })
     }
   }

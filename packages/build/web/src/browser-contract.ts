@@ -1,8 +1,7 @@
 import { isPluginDescriptor, type PluginDescriptor } from '@qualy/plugin-kit'
 import { surfaceLabel } from '@qualy/ui-contract'
 import { browserContractHashOf } from '@qualy/ui-contract/browser-contract'
-import { uiSurfacesOf } from '@qualy/plugin-ui-registry/plugin'
-import { loginSurfacesOf } from '@qualy/auth-contract/plugin'
+import { declaredSurfaces } from './build-inputs.ts'
 import type { Resolution } from '@qualy/assembly'
 
 // What an assembly's browser half is allowed to address, as one value.
@@ -22,9 +21,7 @@ import type { Resolution } from '@qualy/assembly'
 
 /** every browser surface one descriptor declares, from each owner's own walk */
 export const browserSurfacesOf = (descriptor: PluginDescriptor): string[] =>
-  [...uiSurfacesOf(descriptor), ...loginSurfacesOf(descriptor)].map((entry) =>
-    surfaceLabel(entry.surface),
-  )
+  declaredSurfaces(descriptor).map((entry) => surfaceLabel(entry.surface))
 
 /**
  * The contract of the ACTIVE selection, which is what a build carries.

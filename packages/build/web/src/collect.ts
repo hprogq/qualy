@@ -1,10 +1,8 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isPluginDescriptor, Plugin, type PluginDescriptor } from '@qualy/plugin-kit'
-import { BrowserModules } from '@qualy/plugin-kit/browser'
-import { uiSurfacesOf } from '@qualy/plugin-ui-registry/plugin'
-import { loginSurfacesOf } from '@qualy/auth-contract/plugin'
-import { surfaceLabel, type BrowserSurface, type ClientComponentRef } from '@qualy/ui-contract'
+import { isPluginDescriptor } from '@qualy/plugin-kit'
+import { declaredBrowserModules, declaredSurfaces } from './build-inputs.ts'
+import { surfaceLabel, type BrowserSurface } from '@qualy/ui-contract'
 import { currentResolution, readEntries, resolvePluginExport } from '@qualy/assembly/host'
 import { manifestPath } from './manifest.ts'
 
@@ -57,20 +55,6 @@ export interface WebPluginEntry {
   browserModules: string[]
 }
 
-// every surface one descriptor declares, with the reference that implements
-// it - each kind from the capability that owns it, so the host computing the
-// same contract at boot reads the same two walks rather than a second copy
-const declaredSurfaces = (
-  descriptor: PluginDescriptor,
-): { surface: BrowserSurface; ref: ClientComponentRef; slots?: readonly string[] }[] => [
-  ...uiSurfacesOf(descriptor).map((entry) => ({
-    surface: entry.surface,
-    ref: entry.component,
-    ...(entry.slots === undefined ? {} : { slots: entry.slots }),
-  })),
-  ...loginSurfacesOf(descriptor).map((entry) => ({ surface: entry.surface, ref: entry.component })),
-]
-
 export async function collectWebPlugins(
   options: { all?: boolean; ymlPath?: string } = {},
 ): Promise<WebPluginEntry[]> {
@@ -114,10 +98,7 @@ export async function collectWebPlugins(
       })
     }
 
-    const browserModules: string[] = []
-    for (const declared of Plugin.contributionsOf(descriptor, BrowserModules)) {
-      browserModules.push(moduleOf(declared.module))
-    }
+    const browserModules = declaredBrowserModules(descriptor).map(moduleOf)
 
     if (surfaces.length > 0 || browserModules.length > 0) {
       found.push({
