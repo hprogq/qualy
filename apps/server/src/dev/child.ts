@@ -218,7 +218,12 @@ export const listening = async (
     } catch {
       // not yet; the process is still building what it owns
     }
-    await new Promise((resolve) => setTimeout(resolve, 150))
+    // A backend reaches its port a couple of hundred milliseconds after it is
+    // let in, and every reload waits on this answer with the api handed over.
+    // At 150ms between asks the handover measured 310ms on every reload,
+    // whatever the backend took; a refused connection on loopback costs
+    // nothing, so it asks often.
+    await new Promise((resolve) => setTimeout(resolve, 20))
   }
   return false
 }
