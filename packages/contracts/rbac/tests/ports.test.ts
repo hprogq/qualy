@@ -31,7 +31,7 @@ const rbacStub = (allowed: boolean) =>
     listPermissions: () => Effect.succeed([]),
     // undefined is the value here, not the absence of one: this port answers
     // "no such permission", and Effect.void does not typecheck against it
-    // @effect-diagnostics-next-line effectSucceedWithVoid:off
+    // @effect-diagnostics-next-line effectSucceedWithUndefined:off
     getPermission: () => Effect.succeed(undefined),
     hasPermission: () => Effect.succeed(allowed),
     require: () => Effect.void,

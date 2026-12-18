@@ -184,12 +184,13 @@ export async function makeApplication(
           : Layer.unwrap(
               Effect.gen(function* () {
                 // Like HttpRouter.serve, fork the host's memo map so the
-                // barrier's live services are reused, then build one router.
+                // barrier's live services are reused, then build one router
+                // of its own, never one built above it.
                 const scope = yield* Scope.Scope
                 const parent = yield* Effect.context<never>()
                 const context = yield* Layer.buildWithMemoMap(
                   Layer.provideMerge(graph, HttpRouter.layer),
-                  Layer.CurrentMemoMap.forkOrCreate(parent),
+                  Layer.CurrentMemoMap.forkOrCreate(parent, { fresh: [HttpRouter.layer] }),
                   scope,
                 )
                 const app = Context.get(context, HttpRouter.HttpRouter).asHttpEffect()

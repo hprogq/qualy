@@ -25,6 +25,24 @@ schema 体)不做对象结构解析,不受影响——恰好实现「envelope �
 它会把整块静默放行,正是该 helper 要防的失败。database 插件的 `server/config.ts` 因此在 decode 之后
 自己检查 `Object.keys(block)` 非空即拒绝并指路。其他想声明「零配置」的插件照此办理,不要依赖空 Struct。
 
+## 4.0.6 → 4.2.1(2026-12-19)
+
+4.0.7、4.1.0 至 4.1.7、4.2.0、4.2.1 一次升级,`@effect/tsgo` 从 0.59.0 同步到 0.78.0。依据是 `repos/effect`
+(tag `effect@4.2.1`)与 `packages/effect/CHANGELOG.md` 这一段:
+
+- **`HttpRouter.serve` 总是自建路由器**(#10149):它在 fork 出的 memo map 里以 `fresh: [layer]` 重建
+  `HttpRouter.layer`,不再复用外层已建好的。`apps/server/src/runtime.ts` 的 in-process 渲染路径是照着 `serve`
+  手写的,同样加上 `fresh: [HttpRouter.layer]`,与 loopback 路径保持同一语义。
+- **`@effect/tsgo` 的指令改名**:`effectSucceedWithVoid` 改为 `effectSucceedWithUndefined`,旧名的
+  `@effect-diagnostics` 指令会报「directive has no effect」(`packages/contracts/rbac/tests/ports.test.ts`)。
+  Effect suggestion 由 629 条变为 632 条,规则分布不变,不影响退出码。
+- 其余破坏面本仓库不涉及:`effect/Crypto` 拆成 `effect/crypto/*` 且不再随运行时 `*Services` 提供、`Yaml.parse`
+  改为 YAML 1.2 并返回 `Result`、`RpcServer.layerProtocolStdio` 改为函数、`OtlpMetrics` 无单位指标不再带
+  `_ratio` 后缀(`git grep` 均无使用)。
+- 上面 `fromWeb` 对同名 `Set-Cookie` 只留最后一条的行为在 4.2.1 未变(`HttpServerResponse.ts` 的 `fromWeb`)。
+- typecheck、lint、lint:types、全量 Node(3734)、Chromium(2023)与 WebKit(46)通过。首轮 Node 有 16 个
+  30 s 超时、Chromium 有 1 个过渡动画轮询超时,都出现在机器满载时;单独重跑与整套重跑均通过。
+
 ## rc.118 → 4.0.4(2026-10-15)
 
 4.0.0 正式版发布后连同 4.0.1 至 4.0.4 一次升级,`@effect/tsgo` 同步到 0.52.0。依据是 `repos/effect`

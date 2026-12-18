@@ -71,10 +71,10 @@ catalog:
   # on its own. rc.118 moved them from effect/unstable/*
   # to effect/* and removed the old paths; @effect/tsgo 0.47.0 is the first
   # language service built against that layout.
-  effect: 4.0.6
-  '@effect/vitest': 4.0.6
-  '@effect/platform-node': 4.0.6
-  '@effect/tsgo': 0.59.0
+  effect: 4.2.1
+  '@effect/vitest': 4.2.1
+  '@effect/platform-node': 4.2.1
+  '@effect/tsgo': 0.78.0
   # the SAME version @mikro-orm/postgresql depends on. It is the driver that
   # builds the pool this plugin measures, and at 8.22.0 the tree carried two
   # copies: the type came from ours and the Pool instance from the ORM's

@@ -187,14 +187,14 @@ catalogs:
       specifier: 1.5.0
       version: 1.5.0
     '@effect/platform-node':
-      specifier: 4.0.6
-      version: 4.0.6
+      specifier: 4.2.1
+      version: 4.2.1
     '@effect/tsgo':
-      specifier: 0.59.0
-      version: 0.59.0
+      specifier: 0.78.0
+      version: 0.78.0
     '@effect/vitest':
-      specifier: 4.0.6
-      version: 4.0.6
+      specifier: 4.2.1
+      version: 4.2.1
     '@inlang/paraglide-js':
       specifier: 2.29.2
       version: 2.29.2
@@ -307,8 +307,8 @@ catalogs:
       specifier: 1.11.23
       version: 1.11.23
     effect:
-      specifier: 4.0.6
-      version: 4.0.6
+      specifier: 4.2.1
+      version: 4.2.1
     esbuild:
       specifier: 0.28.2
       version: 0.28.2
@@ -511,13 +511,13 @@ importers:
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@effect/tsgo':
         specifier: 'catalog:'
-        version: 0.59.0
+        version: 0.78.0
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(vitest@5.1.2)
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:packages/core/api-kit
@@ -589,7 +589,7 @@ importers:
         version: 4.14.1
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       exceljs:
         specifier: 'catalog:'
         version: 4.4.0
@@ -652,13 +652,13 @@ importers:
         version: link:../../packages/core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   apps/sandbox-authoring:
     dependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@qualy/formula':
         specifier: workspace:*
         version: link:../../packages/core/formula
@@ -670,7 +670,7 @@ importers:
         version: link:../../packages/core/sandbox-rpc
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       prettier:
         specifier: 'catalog:'
         version: 3.10.3
@@ -679,7 +679,7 @@ importers:
     dependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@qualy/sandbox-engine':
         specifier: workspace:*
         version: link:../../packages/core/sandbox-engine
@@ -688,13 +688,13 @@ importers:
         version: link:../../packages/core/sandbox-rpc
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   apps/server:
     dependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../packages/core/api-kit
@@ -724,7 +724,7 @@ importers:
         version: 6.0.1
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/message-build':
         specifier: workspace:*
@@ -946,7 +946,7 @@ importers:
         version: link:../../core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/contracts/assembly: {}
 
@@ -963,7 +963,7 @@ importers:
         version: link:../../core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/contracts/auth:
     dependencies:
@@ -990,7 +990,7 @@ importers:
         version: link:../ui
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/contracts/i18n: {}
 
@@ -1010,7 +1010,7 @@ importers:
         version: link:../../core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/contracts/rbac:
     dependencies:
@@ -1028,7 +1028,7 @@ importers:
         version: link:../../core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -1041,7 +1041,7 @@ importers:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/contracts/settings:
     dependencies:
@@ -1056,7 +1056,7 @@ importers:
         version: link:../../core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/contracts/ui:
     dependencies:
@@ -1068,13 +1068,13 @@ importers:
         version: link:../../core/text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/core/api-kit:
     dependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../contracts/i18n
@@ -1089,7 +1089,7 @@ importers:
         version: link:../text
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/core/assembly:
     dependencies:
@@ -1101,7 +1101,7 @@ importers:
         version: link:../plugin-kit
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
@@ -1149,7 +1149,7 @@ importers:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/core/sandbox-engine:
     dependencies:
@@ -1171,13 +1171,13 @@ importers:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/core/spreadsheet:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       exceljs:
         specifier: 'catalog:'
         version: 4.4.0
@@ -1186,7 +1186,7 @@ importers:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/core/text:
     dependencies:
@@ -1195,7 +1195,7 @@ importers:
         version: link:../../contracts/i18n
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/core/value-schema:
     dependencies:
@@ -1301,7 +1301,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       exceljs:
         specifier: 'catalog:'
         version: 4.4.0
@@ -1368,13 +1368,13 @@ importers:
         version: link:../../../core/value-schema
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
 
   packages/plugins/assessment/formula:
     dependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@mikro-orm/core':
         specifier: 'catalog:'
         version: 7.2.15
@@ -1464,7 +1464,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -1570,7 +1570,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -1679,7 +1679,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       fast-xml-parser:
         specifier: 'catalog:'
         version: 5.12.1
@@ -1707,7 +1707,7 @@ importers:
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@qualy/plugin-audit':
         specifier: workspace:*
         version: link:../audit
@@ -1779,7 +1779,7 @@ importers:
         version: link:../../../contracts/ui
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       fast-xml-parser:
         specifier: 'catalog:'
         version: 5.12.1
@@ -1816,7 +1816,7 @@ importers:
         version: link:../../../contracts/ui
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/tsconfig':
         specifier: workspace:*
@@ -1871,7 +1871,7 @@ importers:
         version: 0.45.3
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -1929,7 +1929,7 @@ importers:
         version: link:../../../contracts/ui
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       openid-client:
         specifier: 'catalog:'
         version: 6.9.1
@@ -2014,7 +2014,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2078,7 +2078,7 @@ importers:
         version: 0.19.2
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -2157,7 +2157,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2257,7 +2257,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2339,7 +2339,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2406,7 +2406,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2452,7 +2452,7 @@ importers:
         version: 0.19.2
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       motion:
         specifier: 'catalog:'
         version: 14.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2498,7 +2498,7 @@ importers:
         version: 2.10.0
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2523,7 +2523,7 @@ importers:
         version: link:../../../core/plugin-kit
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/plugin-captcha-altcha':
         specifier: workspace:*
@@ -2569,7 +2569,7 @@ importers:
         version: link:../../../core/telemetry
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2594,7 +2594,7 @@ importers:
         version: link:../../../core/telemetry
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/tsconfig':
         specifier: workspace:*
@@ -2610,7 +2610,7 @@ importers:
         version: link:../mail
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/tsconfig':
         specifier: workspace:*
@@ -2626,7 +2626,7 @@ importers:
         version: link:../mail
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       nodemailer:
         specifier: 'catalog:'
         version: 10.6.7
@@ -2648,7 +2648,7 @@ importers:
         version: link:../../../core/plugin-kit
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/testkit':
         specifier: workspace:*
@@ -2700,7 +2700,7 @@ importers:
         version: 3.0.0
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       tencentcloud-sdk-nodejs-rum:
         specifier: 'catalog:'
         version: 4.1.366
@@ -2716,7 +2716,7 @@ importers:
     dependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@qualy/plugin-kit':
         specifier: workspace:*
         version: link:../../../core/plugin-kit
@@ -2728,7 +2728,7 @@ importers:
         version: link:../../../core/telemetry
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@qualy/sandbox-engine':
         specifier: workspace:*
@@ -2750,7 +2750,7 @@ importers:
         version: link:../../../core/plugin-kit
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2780,7 +2780,7 @@ importers:
         version: link:../../../core/telemetry
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2810,7 +2810,7 @@ importers:
         version: 3.0.0
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       jose:
         specifier: 'catalog:'
         version: 6.3.1
@@ -2850,7 +2850,7 @@ importers:
         version: link:../ui-registry
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -2890,11 +2890,11 @@ importers:
         version: link:../../../contracts/ui
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
 
   packages/plugins/infra/web:
     dependencies:
@@ -2915,14 +2915,14 @@ importers:
         version: link:../../../build/web
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       sirv:
         specifier: 'catalog:'
         version: 3.0.2
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.0.6(effect@4.0.6)(redis@6.2.1)
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       vite:
         specifier: 'catalog:'
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
@@ -2946,7 +2946,7 @@ importers:
         version: link:../../web/runtime
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3037,7 +3037,7 @@ importers:
         version: 5.105.0
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3086,7 +3086,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.2.1
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -3380,62 +3380,62 @@ packages:
   '@dual-bundle/import-meta-resolve@4.2.1':
     resolution: {integrity: sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg==}
 
-  '@effect/platform-node-shared@4.0.6':
-    resolution: {integrity: sha512-0PhyC4uG30xGtsajnxjkcBWfTjNRzUh4ZKl1Kvo/MNyCTb+W2O+fBzf7wCRCoqt+nLudiq4V7vX40Q8XIBuMaQ==}
-    engines: {node: '>=18.0.0'}
+  '@effect/platform-node-shared@4.2.1':
+    resolution: {integrity: sha512-c2dtjIuXQZ9O5NfizsFnV5ecIDGx/AekcS8dMXT1WVAf+hreBypVyYnpWYjkKqCxaJUqBfFkByJWsm8yruzsMQ==}
+    engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.0.6
+      effect: ^4.2.1
 
-  '@effect/platform-node@4.0.6':
-    resolution: {integrity: sha512-gXvGHAy0/8PZbWvMMguloDUyeSP+rzYEo3FSEqUuGduxo9ORcGioDxPI+GOLCIFfam7VuNkmSUxBOiRMIrMrBw==}
-    engines: {node: '>=18.0.0'}
+  '@effect/platform-node@4.2.1':
+    resolution: {integrity: sha512-CnhbuIoM8oxEzgsRznv7cCyaQtN8XBMoDuUtd7z/V759GlJOBZccu6L84Su5LQb+i1ywoZQ+K2laF8ZX9v7rHQ==}
+    engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.0.6
-      redis: '>=5.0.0 <7.0.0'
+      effect: ^4.2.1
+      redis: '>=5.1.0 <7.0.0'
 
-  '@effect/tsgo-darwin-arm64@0.59.0':
-    resolution: {integrity: sha512-YSZ2XvbJDD47/XKTlX2AKjjsuoStSUGvBj63+/s2cqnklcg1E3Oj6cEZ0isz/FCgtdm+FN4blKUExXk0SpjSxg==}
+  '@effect/tsgo-darwin-arm64@0.78.0':
+    resolution: {integrity: sha512-hsyULCq2S5DM6FGiEKFkqFBzHlLctmejfoI+BgSKIlUwkcWTx56E1J0wzxmD1SA9JfVYVeJh+LpM6UnBGUiU/A==}
     cpu: [arm64]
     os: [darwin]
 
-  '@effect/tsgo-darwin-x64@0.59.0':
-    resolution: {integrity: sha512-OLCCjL8/HWwR6FwTyI1dubGHFLknggsFT/agOyUuqmIKmdyL22vwOOqjRUq4sZzfw2RuoSb7m3DtHjI6egD4Nw==}
+  '@effect/tsgo-darwin-x64@0.78.0':
+    resolution: {integrity: sha512-GN+iL/DV5Y9kWaVcV16SxgF+rR2ghxBbXN1vBetm8sulIx/9ES+rFaK/0Ot58IkYM1FRw7ySdlfACIL2/bGyQA==}
     cpu: [x64]
     os: [darwin]
 
-  '@effect/tsgo-linux-arm64@0.59.0':
-    resolution: {integrity: sha512-xZvgnF2r20bX1ddeyDpDc0cpzlhhttKMSUHMp1XnoNzLW0ijHtz8x6hAcOn1Dawzeix5Rs6oVFcHZFH2HnL1+g==}
+  '@effect/tsgo-linux-arm64@0.78.0':
+    resolution: {integrity: sha512-+li742yJIryPvsPoo9my/RGmbB4eDmIzJVqbZVFTHdkuu4HFwxZEa43j/QpjG0m2PvwVQDkOB3VgZxJUDr+n1w==}
     cpu: [arm64]
     os: [linux]
 
-  '@effect/tsgo-linux-arm@0.59.0':
-    resolution: {integrity: sha512-R1xipuJZuwXX1Q0la5EIWiPXXmu9kYHcMHCdAU/66+4dBthXG2jKaa+BjBQ3kTyGRxJeO6bWuXFj59zwtps52g==}
+  '@effect/tsgo-linux-arm@0.78.0':
+    resolution: {integrity: sha512-9QfBQJFfCb7EFDV+hk3ifW4MzTJA1chiu1eB2/fXTAx9fbpKo5SLW6pqRQyGBdelspqdlnU2B+olASBqVSaCHQ==}
     cpu: [arm]
     os: [linux]
 
-  '@effect/tsgo-linux-x64@0.59.0':
-    resolution: {integrity: sha512-Tny6/a6CPteKIlrCutgRDqUagwtXjv+ebZudPV6N3t6Nz7MTfy5Y2RrPerPdrTAHrL5jg1EjdcZvryYriFYM4Q==}
+  '@effect/tsgo-linux-x64@0.78.0':
+    resolution: {integrity: sha512-KUZuy8wkP7+dWmZDt352kS+OkBDXSvFFkA8LkzvyXZ+Gr1FW5CgmC4try+qlQqLE7gL+ALBIS/FLYMZO079x3g==}
     cpu: [x64]
     os: [linux]
 
-  '@effect/tsgo-win32-arm64@0.59.0':
-    resolution: {integrity: sha512-EMl5ma7WVQZ3vM3ew+raNauKjNV5Hqg4XVg3bjWJ6IPxrHvT/5YDK6B/mLTwrb6WZ2lCpY2GhZymI2OB9HefQA==}
+  '@effect/tsgo-win32-arm64@0.78.0':
+    resolution: {integrity: sha512-Tx72eHZeZyUbb7VAWXBCAfjEWlWs/ElliUmAeCXFCzsh6GmbfNQyKmshAAD73lcy9JSLx4enf3RqIUWDP5LyFA==}
     cpu: [arm64]
     os: [win32]
 
-  '@effect/tsgo-win32-x64@0.59.0':
-    resolution: {integrity: sha512-q4Sg/uaUQHllzH/GFh5KooosPbjCJWX2KshnoFRcz0cYK3nd2Q2IyPmtMlGMRCk19uPBs1MDkbGFyRTKSC5mAw==}
+  '@effect/tsgo-win32-x64@0.78.0':
+    resolution: {integrity: sha512-DHK6Howbhu+x6y8S6NA6mPah7bKCoNwfSoYVazQfLH/qwE8XGB6P4Xyupax8gR3MYjitM1+lkrGwtCW7cqJEzw==}
     cpu: [x64]
     os: [win32]
 
-  '@effect/tsgo@0.59.0':
-    resolution: {integrity: sha512-w7jKzhc4h+3gO/arsVU281xN2btAoh8BiXy6pSuoe4nS38pREw3d1IbPQzbxnC85AHIE5xfJxV0v7iUgNJS79A==}
+  '@effect/tsgo@0.78.0':
+    resolution: {integrity: sha512-GuUyBmwZoyxvcdW7QRQWM0d1PJ4+UXQfwA3+E69J1TTP1MWS4/cfCD20B+i39l9J6wiDRX8JLOQJMQ2NmN1fug==}
     hasBin: true
 
-  '@effect/vitest@4.0.6':
-    resolution: {integrity: sha512-oKNbtyUHK5+0o730CXwojULEu7f3+c235pYFD4U5T//o+hHrJbYbZU4bRkcv936tPr5IOnmujeyQiC/LuJJjHw==}
+  '@effect/vitest@4.2.1':
+    resolution: {integrity: sha512-7F/u/v1xbegPssiyTjGUzpFe2U0V/+jJ4I0KgPPjdc4HNHb35fDPJBWd57Ok8GdT2EDF9n8DIa6EHMcFCCFQfg==}
     peerDependencies:
-      effect: ^4.0.6
+      effect: ^4.2.1
       vitest: '>=5.0.0 <6.0.0'
 
   '@emnapi/core@1.11.1':
@@ -4982,8 +4982,8 @@ packages:
   ecc-jsbn@0.1.2:
     resolution: {integrity: sha512-eh9O+hwRHNbG4BLTjEl3nw044CkGm5X6LoaCf7LPp7UU8Qrt47JYNi6nPX8xjW97TKGKm1ouctg0QSpZe9qrnw==}
 
-  effect@4.0.6:
-    resolution: {integrity: sha512-Tc3mkzuLR6t6P9dhLt0D2GrxYtmU5td4XEJEiXCmILz53IRIfJyHsKZWjTA3xEjiwpNTtXBgI4iqYPxMztBDrw==}
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   electron-to-chromium@1.5.405:
     resolution: {integrity: sha512-bNglH7lPH5l+yHOes7Zr4VqxhOy4BQ9ZBUX4VdoFgxMpzJk7W1ZoO3Vgd9Pxa9PyjQ76sfm2aKH/nzEcCNRlew==}
@@ -6564,59 +6564,59 @@ snapshots:
 
   '@dual-bundle/import-meta-resolve@4.2.1': {}
 
-  '@effect/platform-node-shared@4.0.6(effect@4.0.6)':
+  '@effect/platform-node-shared@4.2.1(effect@4.2.1)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.0.6
+      effect: 4.2.1
       ws: 8.23.3
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.0.6(effect@4.0.6)(redis@6.2.1)':
+  '@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.2.1)':
     dependencies:
-      '@effect/platform-node-shared': 4.0.6(effect@4.0.6)
-      effect: 4.0.6
+      '@effect/platform-node-shared': 4.2.1(effect@4.2.1)
+      effect: 4.2.1
       redis: 6.2.1
       undici: 8.14.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/tsgo-darwin-arm64@0.59.0':
+  '@effect/tsgo-darwin-arm64@0.78.0':
     optional: true
 
-  '@effect/tsgo-darwin-x64@0.59.0':
+  '@effect/tsgo-darwin-x64@0.78.0':
     optional: true
 
-  '@effect/tsgo-linux-arm64@0.59.0':
+  '@effect/tsgo-linux-arm64@0.78.0':
     optional: true
 
-  '@effect/tsgo-linux-arm@0.59.0':
+  '@effect/tsgo-linux-arm@0.78.0':
     optional: true
 
-  '@effect/tsgo-linux-x64@0.59.0':
+  '@effect/tsgo-linux-x64@0.78.0':
     optional: true
 
-  '@effect/tsgo-win32-arm64@0.59.0':
+  '@effect/tsgo-win32-arm64@0.78.0':
     optional: true
 
-  '@effect/tsgo-win32-x64@0.59.0':
+  '@effect/tsgo-win32-x64@0.78.0':
     optional: true
 
-  '@effect/tsgo@0.59.0':
+  '@effect/tsgo@0.78.0':
     optionalDependencies:
-      '@effect/tsgo-darwin-arm64': 0.59.0
-      '@effect/tsgo-darwin-x64': 0.59.0
-      '@effect/tsgo-linux-arm': 0.59.0
-      '@effect/tsgo-linux-arm64': 0.59.0
-      '@effect/tsgo-linux-x64': 0.59.0
-      '@effect/tsgo-win32-arm64': 0.59.0
-      '@effect/tsgo-win32-x64': 0.59.0
+      '@effect/tsgo-darwin-arm64': 0.78.0
+      '@effect/tsgo-darwin-x64': 0.78.0
+      '@effect/tsgo-linux-arm': 0.78.0
+      '@effect/tsgo-linux-arm64': 0.78.0
+      '@effect/tsgo-linux-x64': 0.78.0
+      '@effect/tsgo-win32-arm64': 0.78.0
+      '@effect/tsgo-win32-x64': 0.78.0
 
-  '@effect/vitest@4.0.6(effect@4.0.6)(vitest@5.1.2)':
+  '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2)':
     dependencies:
-      effect: 4.0.6
+      effect: 4.2.1
       vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   '@emnapi/core@1.11.1':
@@ -7814,7 +7814,7 @@ snapshots:
       jsbn: 0.1.1
       safer-buffer: 2.1.2
 
-  effect@4.0.6: {}
+  effect@4.2.1: {}
 
   electron-to-chromium@1.5.405: {}
 
