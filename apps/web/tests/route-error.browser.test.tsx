@@ -1,6 +1,6 @@
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { UiProvider } from '@qualy/ui/provider'
@@ -133,6 +133,9 @@ describe('the RSC route error screen', () => {
         sheets.forEach((sheet) => (sheet.disabled = true))
         const button = page.getByRole('button', { name: '重试' }).element()
         const home = page.getByRole('link', { name: '返回首页' }).element()
+        // an earlier test's press can leave the pointer where this retry
+        // button now draws, and the resting colours are what is asserted
+        await userEvent.unhover(button)
         // the product's own button, restated: 36px, 8px corners, the primary
         // ground and the outline's hairline from the same tokens
         expect(getComputedStyle(button).height).toBe('36px')
