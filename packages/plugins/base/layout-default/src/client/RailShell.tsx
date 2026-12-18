@@ -112,6 +112,8 @@ function RailEntry({
       <NavLink
         end={exact}
         to={to}
+        // the name on hover, for the rail that has folded to its icons
+        title={label}
         aria-busy={navigation.pending || undefined}
         data-pending={navigation.pending ? '' : undefined}
         className={({ isActive }) =>
@@ -127,6 +129,7 @@ function RailEntry({
             <span
               {...stylex.props(
                 styles.entryLabel,
+                styles.words,
                 navigationInk.label,
                 navigation.selected(isActive) && navigationInk.selected,
               )}
@@ -135,7 +138,11 @@ function RailEntry({
             </span>
             {/* a live number the manifest cannot carry: whoever owns the page
                 answers for it, and an entry nobody answers for shows nothing */}
-            {badge !== undefined && <UiSlot token={badge} context={{ navigationId: id }} />}
+            {badge !== undefined && (
+              <span {...stylex.props(styles.badgeSeat)}>
+                <UiSlot token={badge} context={{ navigationId: id }} />
+              </span>
+            )}
           </>
         )}
       </NavLink>
@@ -438,14 +445,9 @@ function CapableRailShell({
   // entries only fade, which changes no layout.
   const rail = (
     <nav {...stylex.props(styles.railNav)}>
-      <div {...stylex.props(styles.toggleSeat)}>{toggle(m.shell_toggleSidebar())}</div>
-      <div
-        // out of reach as well as out of sight: a link nobody can see is
-        // still a link the keyboard walks into and the screen reader reads
-        inert={railFolded}
-        aria-hidden={railFolded || undefined}
-        {...stylex.props(styles.fadeGroup)}
-      >
+      {/* Folded, the entries stay - as their icons, named on hover and to a
+          screen reader by the words the clip has taken off the screen. */}
+      <div {...stylex.props(styles.fadeGroup)}>
         {loose.length > 0 && (
           <ul {...stylex.props(styles.entryList)}>
             {loose.map((item) => (
@@ -496,6 +498,7 @@ function CapableRailShell({
           </section>
         ))}
       </div>
+      <div {...stylex.props(styles.toggleSeat)}>{toggle(m.shell_toggleSidebar())}</div>
     </nav>
   )
 
@@ -661,9 +664,10 @@ function CapableRailShell({
         </main>
       ) : (
         <div {...stylex.props(styles.body)}>
-          {/* Collapsed to a strip rather than to nothing, so the control that
-            brings it back stays where it was taken from; on a narrow screen
-            collapsed all the way, because the drawer has taken over. */}
+          {/* Folded to its icons rather than to nothing, so every section
+            stays one press away and the control that brings the words back
+            stays where it was; between the drawer's width and a full desk
+            it stands as icons of itself. Narrower, the drawer takes over. */}
           {!absent && (
             <aside data-testid="workspace-rail" {...stylex.props(styles.aside)}>
               {rail}

@@ -655,10 +655,10 @@ describe('the workspace shell', () => {
     expect(toggle.elements()).toHaveLength(1)
     await toggle.click()
 
-    // the entries are out of reach - not merely faded, or the keyboard would
-    // still walk into them - but the control is not: a rail that closed over
-    // its own handle would send somebody back up to the bar to find it
-    expect(page.getByRole('link', { name: '阶段安排' }).elements()).toHaveLength(0)
+    // folded to its icons, the entries stay within reach, and so does the
+    // control: a rail that closed over its own handle would send somebody
+    // back up to the bar to find it
+    expect(page.getByRole('link', { name: '阶段安排' }).elements()).toHaveLength(1)
     expect(page.getByRole('button', { name: '收起或展开侧边栏' }).elements()).toHaveLength(1)
     await page.getByRole('button', { name: '收起或展开侧边栏' }).click()
     await expect.element(page.getByRole('link', { name: '阶段安排' })).toBeVisible()
@@ -1324,11 +1324,57 @@ describe('a folded workspace rail', () => {
     await mount({ 'workspace-rail-folded': true })
     const toggle = page.getByRole('button', { name: '收起或展开侧边栏' })
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'false')
+    // every entry keeps its height on the page as the rail unfolds: the
+    // group names keep their room, folded or not
+    const entries = page.getByTestId('workspace-rail').getByRole('link').elements()
+    expect(entries.length).toBeGreaterThan(1)
+    const tops = () => entries.map((one) => Math.round(one.getBoundingClientRect().top))
+    const folded = tops()
     await toggle.click()
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(tops()).toEqual(folded)
     expect(
       JSON.parse(localStorage.getItem('qualy.ui') ?? '{}').values['workspace-rail-folded'],
     ).toBe(false)
+  })
+
+  // Folding takes the words, not the way in: every section stays a press
+  // away as its icon, named on hover and to a screen reader.
+  it('keeps every section as an icon while folded', async () => {
+    await page.viewport(1280, 800)
+    await mount({ 'workspace-rail-folded': true })
+    const rail = page.getByTestId('workspace-rail')
+    const entry = rail.getByRole('link', { name: '阶段安排' })
+    await expect.element(entry).toBeInTheDocument()
+    expect(entry.element().closest('[inert]')).toBeNull()
+    expect(entry.element().closest('[aria-hidden="true"]')).toBeNull()
+    expect(entry.element().getAttribute('title')).toBe('阶段安排')
+    await expect.poll(() => rail.element().getBoundingClientRect().width).toBe(64)
+    // the open section's ground is a square around its icon, inside the rail
+    const box = entry.element().getBoundingClientRect()
+    expect(box.width).toBe(40)
+    expect(box.right).toBeLessThan(rail.element().getBoundingClientRect().right - 8)
+    // the toggle stands at the rail's foot, below every entry
+    const toggle = page.getByRole('button', { name: '收起或展开侧边栏' }).element()
+    expect(toggle.getBoundingClientRect().top).toBeGreaterThan(box.bottom)
+  })
+
+  // Between the drawer's width and a full desk the rail stands as its icons
+  // of itself, whatever the reader last chose, and there is nothing to fold.
+  it('stands as icons on a window too narrow for its words', async () => {
+    await page.viewport(1180, 800)
+    try {
+      await mount()
+      const rail = page.getByTestId('workspace-rail')
+      await expect.element(rail.getByRole('link', { name: '阶段安排' })).toBeInTheDocument()
+      await expect.poll(() => rail.element().getBoundingClientRect().width).toBe(64)
+      // nothing to fold: the control is not drawn at this width
+      await expect
+        .poll(() => page.getByRole('button', { name: '收起或展开侧边栏' }).elements().length)
+        .toBe(0)
+    } finally {
+      await page.viewport(1280, 800)
+    }
   })
 })
 

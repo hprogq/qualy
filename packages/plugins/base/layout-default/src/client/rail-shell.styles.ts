@@ -6,6 +6,14 @@ import { shell, shellRoot } from './shell.stylex.ts'
 
 const FOOT_ROOM = `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`
 
+// The rail as icons alone: when the reader folds it (the folded ancestor,
+// spelled out in each rule because the compiler reads it only there), and of
+// itself on a screen too narrow to give a working column 224px for words.
+// Either way it keeps every entry a press away; folding only takes the words.
+const COMPACT = '@media (min-width: 1024px) and (max-width: 1279.98px)'
+/** the folded width: the icons' own column, centred on the 16px glyph */
+const ICON_RAIL = 64
+
 export const styles = stylex.create({
   root: {
     display: 'flex',
@@ -161,7 +169,9 @@ export const styles = stylex.create({
     overflow: 'hidden',
     width: {
       default: 224,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 52,
+      [COMPACT]: ICON_RAIL,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        ICON_RAIL,
     },
     borderRightWidth: 1,
     borderRightStyle: 'solid',
@@ -179,9 +189,17 @@ export const styles = stylex.create({
     gap: 20,
     overflowY: 'auto',
     padding: 12,
+    // the first entries stand under no group name, so the rail's own top
+    // gives them the room a name would
+    paddingTop: 20,
   },
+  // At the foot of the rail, set in so the glyph stands in the icons'
+  // column: the entries start at the top, level with the page's own head,
+  // and the control that changes the rail is not mistaken for one of them.
   toggleSeat: {
-    display: 'flex',
+    display: { default: 'flex', [COMPACT]: 'none' },
+    marginTop: 'auto',
+    paddingInline: 6,
   },
   toggleButton: {
     borderRadius: tokens.radiusMd,
@@ -211,33 +229,95 @@ export const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: 20,
+  },
+  // what folding takes away: the words, never the entries. They fade rather
+  // than reflow, and the rail's own clip does the rest.
+  words: {
     opacity: {
       default: 1,
+      [COMPACT]: 0,
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 0,
     },
-    visibility: {
-      default: 'visible',
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
-        'hidden',
-    },
-    transitionProperty: 'opacity, visibility',
+    transitionProperty: 'opacity',
     transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
     transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  },
+  // A count beside an entry rides the icon's corner while the words are
+  // away: a number waiting on somebody is the one thing an icon rail must
+  // not drop.
+  badgeSeat: {
+    // nothing to count is nothing drawn, and no gap held for it either
+    display: { default: 'inline-flex', ':empty': 'none' },
+    position: {
+      default: 'static',
+      [COMPACT]: 'absolute',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'absolute',
+    },
+    top: {
+      default: null,
+      [COMPACT]: 1,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 1,
+    },
+    left: {
+      default: null,
+      [COMPACT]: 30,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 30,
+    },
+    transform: {
+      default: null,
+      [COMPACT]: 'scale(0.85)',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'scale(0.85)',
+    },
+    transformOrigin: 'left top',
   },
   entryList: {
     display: 'flex',
     flexDirection: 'column',
     gap: 2,
   },
+  // Folded, a group's name becomes the line between it and the group above:
+  // the words go, and the groups must still read as groups rather than as
+  // one long column with gaps in it. The name keeps its height either way,
+  // so not one icon below it moves up or down as the rail folds; the line is
+  // drawn along its top edge, as wide as the icons' squares, in the room the
+  // words leave.
   sectionLabel: {
     paddingInline: 12,
     paddingBottom: 4,
     fontSize: '0.75rem',
     lineHeight: '1rem',
     fontWeight: 500,
-    color: tokens.mutedForeground,
+    color: {
+      default: tokens.mutedForeground,
+      [COMPACT]: 'transparent',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'transparent',
+    },
+    backgroundImage: {
+      default: 'none',
+      [COMPACT]: `linear-gradient(${tokens.border}, ${tokens.border})`,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        `linear-gradient(${tokens.border}, ${tokens.border})`,
+    },
+    backgroundRepeat: 'no-repeat',
+    backgroundSize: '40px 1px',
+    backgroundPosition: '0 0',
+    transitionProperty: 'color',
+    transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
   },
   entry: {
+    position: 'relative',
+    // folded, a square around the icon, so the selected ground marks the
+    // icon rather than running on into the rail's edge
+    // narrowing with the rail rather than snapping to the icon's square
+    width: {
+      default: '100%',
+      [COMPACT]: 40,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 40,
+    },
+    boxSizing: 'border-box',
     fontWeight: 400,
     display: 'flex',
     alignItems: 'center',
@@ -247,9 +327,9 @@ export const styles = stylex.create({
     paddingBlock: 8,
     fontSize: '0.875rem',
     lineHeight: '1.25rem',
-    transitionProperty: 'color',
-    transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    transitionProperty: 'color, width',
+    transitionDuration: { default: '200ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
+    transitionTimingFunction: 'linear',
   },
   entryActive: {
     backgroundColor: tokens.surfaceMuted,
