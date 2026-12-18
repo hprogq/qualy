@@ -57,13 +57,23 @@ export function AccountFieldDialog({
   const shape = useSettledCheck(value, (next) =>
     field === 'email' && !emailShaped(next) ? m.person_emailInvalid() : null,
   )
-  const writable = typed !== '' && typed !== current && (field !== 'email' || emailShaped(typed))
+  // Emptied means taken away, where there is something to take: a person
+  // may stand without a number or an address, and the only way to say so
+  // used to be a form that quietly kept the old one.
+  const clearing = typed === '' && current !== null
+  const writable =
+    clearing || (typed !== '' && typed !== current && (field !== 'email' || emailShaped(typed)))
 
   const save = useApiMutation({
     mutationFn: () =>
       api.identity.updateUser({
         params: { userId },
-        payload: { version, ...(field === 'email' ? { email: typed } : { businessNo: typed }) },
+        payload: {
+          version,
+          ...(field === 'email'
+            ? { email: clearing ? null : typed }
+            : { businessNo: clearing ? null : typed }),
+        },
       }),
     onMutate: () => {
       setFeedback(null)
@@ -166,7 +176,8 @@ export function AccountFieldDialog({
           <Feedback message={feedback} />
           <Field
             label={field === 'email' ? m.users_email() : businessNoWord}
-            required
+            // asked for where there is none yet; emptied, an existing one goes
+            required={setting}
             error={taken ?? shape.error}
             {...(hint === undefined ? {} : { hint })}
           >

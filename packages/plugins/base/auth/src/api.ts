@@ -834,7 +834,8 @@ export const identityApiGroup = HttpApiGroup.make('identity')
           version: expectedVersion,
           displayName: Schema.optional(trimmedName(100)),
           userTypeId: Schema.optional(uuidInput),
-          businessNo: Schema.optional(trimmedName(64)),
+          // null takes the number away, as it does the address
+          businessNo: Schema.optional(Schema.NullOr(trimmedName(64))),
           // null takes the address away
           email: Schema.optional(Schema.NullOr(emailInput)),
         },

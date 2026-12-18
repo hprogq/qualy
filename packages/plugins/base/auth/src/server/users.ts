@@ -661,7 +661,7 @@ const updateUser = (
   fields: {
     displayName?: string
     userTypeId?: string
-    businessNo?: string
+    businessNo?: string | null
     email?: string | null
   },
 ) =>
@@ -1700,7 +1700,8 @@ export const make = Effect.fn('Iam.users.make')(function* () {
       input: {
         displayName?: string
         userTypeId?: string
-        businessNo?: string
+        /** null takes the number away */
+        businessNo?: string | null
         email?: string | null
       },
       expectedVersion: number,

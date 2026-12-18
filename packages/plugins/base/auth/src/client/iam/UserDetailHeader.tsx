@@ -242,7 +242,7 @@ export default function UserDetailHeader() {
           ...(system || !accountManageable
             ? {}
             : {
-                businessNo: businessNo.trim() === '' ? undefined : businessNo.trim(),
+                businessNo: businessNo.trim() === '' ? null : businessNo.trim(),
                 email: email.trim() === '' ? null : email.trim(),
               }),
         },

@@ -139,6 +139,26 @@ describe("a person's profile", () => {
     })
   })
 
+  // A person may stand without a number. Emptied, the one on file is taken
+  // away - an empty field used to leave the save shut, and the profile form
+  // sent nothing at all and kept the old number.
+  it('takes a number away when its field is emptied', async () => {
+    const update = vi.fn(() => Effect.succeed({ ok: true as const }))
+    await open(person(), { updateUser: update })
+    const line = page.getByTestId('profile-business-no')
+    await line.getByRole('button', { name: '更改' }).click()
+    const field = page.getByRole('dialog').getByRole('textbox')
+    await field.fill('')
+    const save = page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })
+    await expect.element(save).toBeEnabled()
+    await save.click()
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update).toHaveBeenCalledWith({
+      params: { userId: USER_ID },
+      payload: { version: 4, businessNo: null },
+    })
+  })
+
   it('offers nothing on an account beyond the reader', async () => {
     await open(person({ businessNo: null }, { accountManageable: false }))
     await expect.element(emailLine()).toHaveAttribute('data-email-state', 'none')

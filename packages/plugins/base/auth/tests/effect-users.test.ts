@@ -1244,12 +1244,27 @@ describe.runIf(postgresAvailable).concurrent('the way in written for a person', 
           const restated = yield* doors()
           yield* iam.users.update(f.tenant, f.onLeft, { businessNo: '2023001' }, 2, f.as)
           const corrected = yield* doors()
-          return { restated, corrected }
+          // and taken away altogether: null clears it, where an empty value
+          // used to be read as "unchanged" and the old number stayed
+          yield* session(campus, 'campus-again')
+          yield* iam.users.update(f.tenant, f.onLeft, { businessNo: null }, 3, f.as)
+          const cleared = yield* runSql<{ business_no: string | null }>(
+            sql`select business_no from users where id = ${f.onLeft}`,
+          )
+          return {
+            restated,
+            corrected,
+            cleared: cleared.rows[0]?.business_no,
+            after: yield* doors(),
+          }
         }),
       )
       const answer = ok(exit)
       expect(answer.restated).toEqual(['campus', 'local'])
       expect(answer.corrected).toEqual(['local'])
+      expect(answer.cleared).toBeNull()
+      // a number taken away is a door changed like any other
+      expect(answer.after).toEqual(['local'])
     } finally {
       await db.dispose()
     }
