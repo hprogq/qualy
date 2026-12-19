@@ -74,6 +74,9 @@ catalog:
   effect: 4.2.1
   '@effect/vitest': 4.2.1
   '@effect/platform-node': 4.2.1
+  # the OpenAI-compatible chat completions client the model gateway
+  # (@qualy/plugin-llm) reaches every provider through
+  '@effect/ai-openai-compat': 4.2.1
   '@effect/tsgo': 0.78.0
   # the SAME version @mikro-orm/postgresql depends on. It is the driver that
   # builds the pool this plugin measures, and at 8.22.0 the tree carried two

@@ -1,0 +1,28 @@
+{
+  "name": "@qualy/plugin-llm",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server/index.ts",
+    "./errors": "./src/errors.ts",
+    "./profiles": "./src/profiles.ts",
+    "./db": "./src/db/entities.ts",
+    "./testkit": "./src/testkit/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@effect/ai-openai-compat": "catalog:",
+    "@mikro-orm/core": "catalog:",
+    "@qualy/plugin-database": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "effect": "catalog:",
+    "kysely": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/tsconfig": "workspace:*"
+  }
+}

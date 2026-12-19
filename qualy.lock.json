@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:5981ac1966d5b429f0b6290b636f57344bd8daad4ddefb73292fc6ea6d48d213",
-  "resolutionHash": "sha256:cb1c66d300031c2c1a9f1240b4da8d4f45044840db8a9e98d7951e0a58615970",
+  "manifestHash": "sha256:3192d6848b9a788ca927e5070e363f5cf2504452830c57ba050d4629cb8a3df1",
+  "resolutionHash": "sha256:ad615cb42985e601492c87432278dc8e5089ae7759a5536a58e94b5be1c998bc",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -223,6 +223,19 @@
       "version": "0.0.0",
       "state": "active"
     },
+    "@qualy/plugin-llm": {
+      "version": "0.0.0",
+      "state": "active",
+      "contributions": {
+        "database": {
+          "entities": [
+            "LlmCall",
+            "LlmTenantSwitch"
+          ],
+          "dependsOn": []
+        }
+      }
+    },
     "@qualy/plugin-mail": {
       "version": "0.0.0",
       "state": "active"
@@ -396,6 +409,7 @@
           "@qualy/plugin-audit",
           "@qualy/plugin-captcha-altcha",
           "@qualy/plugin-directory-import",
+          "@qualy/plugin-llm",
           "@qualy/plugin-ping",
           "@qualy/plugin-secrets",
           "@qualy/plugin-settings"
@@ -437,6 +451,7 @@
       "@qualy/plugin-database",
       "@qualy/plugin-directory-import",
       "@qualy/plugin-layout-default",
+      "@qualy/plugin-llm",
       "@qualy/plugin-mail",
       "@qualy/plugin-mail-resend",
       "@qualy/plugin-mail-smtp",

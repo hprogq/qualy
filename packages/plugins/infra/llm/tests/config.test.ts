@@ -1,0 +1,103 @@
+import { Cause, ConfigProvider, Effect, Exit, Layer, Redacted } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { PROFILES, permits, productionReady } from '../src/profiles.ts'
+import { config, LlmConfig, yuanToMicros } from '../src/server/config.ts'
+
+// What a deployment has to say for the gateway, and what it is told back.
+//
+// The line these suites hold: a model name nobody knows stops the server,
+// because guessing would send data to a recipient the operator did not
+// name; a missing key does not, because a product without models is still
+// a product.
+
+const configured = (manifest: unknown, env: Record<string, string>) =>
+  Effect.runPromiseExit(
+    Effect.flatMap(LlmConfig, Effect.succeed).pipe(
+      Effect.provide(
+        config(manifest, { manifestDir: '/somewhere' }).pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+        ),
+      ),
+    ),
+  )
+
+describe('gateway configuration', () => {
+  it('reads keys and endpoints from the environment, and leaves a provider without one unconfigured', async () => {
+    const exit = await configured(
+      { profile: 'bailian/qwen4-max' },
+      {
+        QUALY_LLM_BAILIAN_API_KEY: ' sk-bailian ',
+        QUALY_LLM_BAILIAN_BASE_URL: 'https://ws-x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/',
+      },
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(Cause.pretty(exit.cause))
+    const settings = exit.value
+    const bailian = settings.providers.get('bailian')!
+    expect('apiUrl' in bailian && bailian.apiUrl).toBe(
+      'https://ws-x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+    )
+    expect('apiKey' in bailian && Redacted.value(bailian.apiKey)).toBe('sk-bailian')
+    expect(settings.providers.get('tokenhub')).toEqual({
+      refusal: 'QUALY_LLM_TOKENHUB_API_KEY is not set',
+    })
+    expect(settings.defaultProfile.code).toBe('bailian/qwen4-max')
+    expect(settings.budgets).toEqual({
+      callMicros: 2_000_000n,
+      tenantMicros: 100_000_000n,
+      tenantWindowDays: 30,
+    })
+  })
+
+  it('lets the environment name another profile, and refuses one nobody knows', async () => {
+    const overridden = await configured({}, { QUALY_LLM_PROFILE: 'tokenhub/hy4' })
+    expect(Exit.isSuccess(overridden) && overridden.value.defaultProfile.code).toBe('tokenhub/hy4')
+
+    const typo = await configured({}, { QUALY_LLM_PROFILE: 'bailian/qwen-max-typo' })
+    expect(Exit.isFailure(typo) && Cause.pretty(typo.cause)).toContain('QUALY_LLM_PROFILE')
+
+    const purpose = await configured({ purposes: { 'x.y': 'nobody/model' } }, {})
+    expect(Exit.isFailure(purpose) && Cause.pretty(purpose.cause)).toContain('purpose x.y')
+  })
+
+  it('never reaches the development-only provider from a production server', async () => {
+    const exit = await configured(
+      {},
+      { NODE_ENV: 'production', QUALY_LLM_OPENAI_API_KEY: 'sk-openai' },
+    )
+    expect(Exit.isSuccess(exit) && exit.value.providers.get('openai')).toEqual({
+      refusal: 'not used in production',
+    })
+  })
+
+  it('refuses an amount that is not yuan', async () => {
+    const exit = await configured({ budgets: { call: '2 yuan' } }, {})
+    expect(Exit.isFailure(exit)).toBe(true)
+    expect(yuanToMicros('0.5')).toBe(500_000n)
+    expect(yuanToMicros('100')).toBe(100_000_000n)
+    expect(yuanToMicros('0.000001')).toBe(1n)
+    expect(() => yuanToMicros('1e3')).toThrow()
+  })
+})
+
+describe('model profiles', () => {
+  it('sends personal data to no model, anywhere', () => {
+    for (const profile of PROFILES) {
+      expect(permits(profile, 'development', 'personal')).toBe(false)
+      expect(permits(profile, 'production', 'personal')).toBe(false)
+    }
+  })
+
+  it('clears no model for production until its data-processing terms are recorded', () => {
+    for (const profile of PROFILES) {
+      expect(productionReady(profile)).toBe(profile.terms !== null && !profile.developmentOnly)
+      if (profile.developmentOnly) expect(permits(profile, 'production', 'synthetic')).toBe(false)
+    }
+  })
+
+  it('names each profile by provider and model, once', () => {
+    const codes = PROFILES.map((profile) => profile.code)
+    expect(new Set(codes).size).toBe(codes.length)
+    for (const profile of PROFILES)
+      expect(profile.code).toBe(`${profile.provider}/${profile.model}`)
+  })
+})
