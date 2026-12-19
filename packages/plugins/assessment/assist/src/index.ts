@@ -1,0 +1,80 @@
+import { Layer } from 'effect'
+import { Plugin } from '@qualy/plugin-kit'
+import { Api } from '@qualy/api-kit/plugin'
+import { Db } from '@qualy/plugin-database/plugin'
+import { Ui } from '@qualy/plugin-ui-registry/plugin'
+import { Audit } from '@qualy/audit-contract/plugin'
+import { LlmPurposes } from '@qualy/plugin-llm/plugin'
+import { WORKSPACE_SHELL, permissionOf, workspaceNavigation } from '@qualy/ui-contract'
+import { text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
+import { assistActions } from './actions.ts'
+import { assistApiGroup } from './api.ts'
+import { entities } from './db/entities.ts'
+import { purposes } from './purposes.ts'
+import { assistApiHandlers } from './server/handlers.ts'
+import { loopsLayer, serviceLayer } from './server/service.ts'
+
+// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
+const m = messageRefs<typeof M>(import.meta.url)
+
+// AI assist for assessment, as one description: what it calls a model for,
+// the runs and drafts it keeps, the batch page an administrator proposes
+// questions from, and the worker that does the asking.
+//
+// Everything a draft becomes, it becomes through the assessment plugin's
+// own gate; nothing here writes a question by any other road.
+
+const plugin = Plugin.define(
+  '@qualy/plugin-assessment-assist',
+  {
+    dependsOn: [
+      '@qualy/plugin-assessment',
+      '@qualy/plugin-audit',
+      '@qualy/plugin-database',
+      '@qualy/plugin-llm',
+      '@qualy/plugin-rbac',
+      '@qualy/plugin-ui-registry',
+    ],
+  },
+  Db.entities([...entities]),
+  LlmPurposes.declare('assessment-assist', purposes),
+  Audit.actions('assist', assistActions),
+  Ui.page({
+    id: 'assessment-assist/item-proposals',
+    path: '/assessment/batches/:batchId/item-proposals',
+    component: Ui.react('./client/ItemProposalsPage'),
+    layout: WORKSPACE_SHELL,
+    title: text(m.navigation_itemProposals),
+    visibility: permissionOf('assessment.batch.manage'),
+  }),
+  Ui.surfaces({
+    collections: [
+      {
+        // beside the questions it proposes, for whoever runs the round
+        collection: workspaceNavigation,
+        id: 'assessment-assist/item-proposals/rail',
+        value: {
+          id: 'assessment-assist/item-proposals/rail',
+          label: text(m.navigation_itemProposals),
+          target: { kind: 'page', pageId: 'assessment-assist/item-proposals' },
+          icon: 'sparkles',
+          capability: 'assessment/manage',
+          order: 16,
+          group: 'assessment/batch-admin',
+        },
+        visibility: permissionOf('assessment.batch.manage'),
+      },
+    ],
+  }),
+  Api.group(assistApiGroup, assistApiHandlers),
+  // one build: the request side wakes the worker it shares a queue with
+  Plugin.layer(Layer.merge(serviceLayer, loopsLayer)),
+)
+
+export default plugin
+
+// the handler layer stays a named export beside the descriptor: tests build
+// single groups from it, and a value export costs nothing
+export { assistApiHandlers as apiHandlers } from './server/handlers.ts'

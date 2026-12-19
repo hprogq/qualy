@@ -112,3 +112,4 @@ plugins:
         call: '2'
         tenant: '100'
         tenantWindowDays: 30
+  '@qualy/plugin-assessment-assist': {}

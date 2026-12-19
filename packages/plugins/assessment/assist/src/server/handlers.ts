@@ -1,0 +1,58 @@
+import { Effect } from 'effect'
+import { HttpApiBuilder } from 'effect/http-api'
+import { Api } from '@qualy/api-kit/plugin'
+import { CurrentUser } from '@qualy/auth-contract/session'
+import { assistApiGroup } from '../api.ts'
+import { ItemProposalService } from './service.ts'
+
+const local = Api.local(assistApiGroup)
+
+export const assistApiHandlers = HttpApiBuilder.group(local, 'assist', (handlers) =>
+  handlers
+    .handle(
+      'listItemProposals',
+      Effect.fn('assist.listItemProposals.handler')(function* ({ params, query }) {
+        return yield* (yield* ItemProposalService).overview(
+          yield* CurrentUser,
+          params.batchId,
+          query,
+        )
+      }),
+    )
+    .handle(
+      'startItemProposal',
+      Effect.fn('assist.startItemProposal.handler')(function* ({ params, payload }) {
+        return yield* (yield* ItemProposalService).start(
+          yield* CurrentUser,
+          params.batchId,
+          payload,
+        )
+      }),
+    )
+    .handle(
+      'getItemProposal',
+      Effect.fn('assist.getItemProposal.handler')(function* ({ params }) {
+        return yield* (yield* ItemProposalService).run(yield* CurrentUser, params.runId)
+      }),
+    )
+    .handle(
+      'reviseItemCandidate',
+      Effect.fn('assist.reviseItemCandidate.handler')(function* ({ params, payload }) {
+        return yield* (yield* ItemProposalService).revise(
+          yield* CurrentUser,
+          params.candidateId,
+          payload,
+        )
+      }),
+    )
+    .handle(
+      'adoptItemCandidate',
+      Effect.fn('assist.adoptItemCandidate.handler')(function* ({ params, payload }) {
+        return yield* (yield* ItemProposalService).adopt(
+          yield* CurrentUser,
+          params.candidateId,
+          payload,
+        )
+      }),
+    ),
+)

@@ -1,0 +1,779 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { Clock, Context, Duration, Effect, Layer, Queue, Schedule, Schema } from 'effect'
+import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
+import { Llm, type GenerateObjectResult } from '@qualy/plugin-llm/server'
+import {
+  AssessmentConfigurationAccess,
+  AssessmentItemCandidates,
+  type ScoringAuthoringPolicyCatalog,
+  type ScoringRuntimeCatalog,
+} from '@qualy/plugin-assessment/plugin'
+import type {
+  BatchNotFound,
+  BatchReadOnly,
+  ItemConfigInvalid,
+} from '@qualy/plugin-assessment/errors'
+import type { Principal } from '@qualy/rbac-contract'
+import type { AccessDenied } from '@qualy/rbac-contract/effect'
+import { Audit } from '@qualy/audit-contract/effect'
+import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
+import { cursorUnusable, pageSize, type BadRequest } from '@qualy/api-kit/schema'
+import { CandidateAdopted } from '../actions.ts'
+import {
+  AssistCandidateChanged,
+  AssistCandidateNotAdoptable,
+  AssistCandidateNotFound,
+  AssistInputInvalid,
+  AssistRunNotFound,
+  AssistUnavailable,
+} from '../errors.ts'
+import {
+  ItemProposal,
+  ItemProposals,
+  PROMPT_VERSION,
+  groupFor,
+  mapProposal,
+  policySourceFor,
+  promptFor,
+  type Blocker,
+  type Frame,
+} from '../proposal.ts'
+import { ITEM_PROPOSAL } from '../purposes.ts'
+import {
+  abandonExhausted,
+  addStep,
+  adoptionByKey,
+  candidatesOf,
+  claimRun,
+  finishRun,
+  inputOf,
+  insertAdoption,
+  insertCandidate,
+  insertInput,
+  insertRevision,
+  insertRun,
+  liveGenerations,
+  purgeExpired,
+  runOf,
+  runsOf,
+  shortenGeneration,
+  stepsOf,
+  type CandidateRow,
+  type RunRow,
+} from './db.ts'
+
+// Questions proposed from a piece of the rules, from request to adoption.
+//
+// A request writes a run and the copy of what was sent, and returns at once.
+// A worker takes the run under a lease, asks the model outside any
+// transaction, and writes what came back only if it still holds the lease
+// and the run was not given up meanwhile. What the model proposed is a
+// candidate; a person may revise it, and adopts a revision through the item
+// editor's own gate, in one transaction with the record of which revision
+// became which question, so asking twice finds the first answer.
+//
+// Nothing here survives the institution turning models off: everything a
+// run produced under one switch generation is hidden the moment that
+// generation ends, deleted thirty days later at the latest, and never shown
+// again under the next one.
+
+/** how long a run stays out of everybody else's hands */
+export const LEASE_MS = 5 * 60_000
+/** how many times a run may be taken before it is given up */
+export const MAX_ATTEMPTS = 3
+/** what a draft nobody adopted is kept for after its run ends */
+export const RETENTION_DAYS = 30
+/** the most one run may spend, in millionths of a yuan */
+export const RUN_BUDGET_MICROS = 2_000_000n
+const DAY = 86_400_000
+
+export const TEXT_MOST = 20_000
+/** an image travels base64 in a request body capped at 2 MiB */
+export const IMAGE_BYTES_MOST = 1024 * 1024
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg'])
+
+export type Availability =
+  | { readonly state: 'ready'; readonly images: boolean }
+  | { readonly state: 'tenant-disabled' | 'needs-confirmation' | 'unconfigured' }
+
+export type Level =
+  /** decoded, and something keeps it from becoming a question */
+  | 'blocked'
+  /** the editor's gate refused it */
+  | 'check-failed'
+  /** adoptable, with something a person should read first */
+  | 'needs-review'
+  | 'adoptable'
+  | 'adopted'
+
+export interface CandidateView {
+  readonly id: string
+  readonly revision: number
+  readonly author: 'model' | 'person'
+  readonly proposal: ItemProposal
+  readonly scoreGroupId: string | null
+  readonly policyItemId: string | null
+  readonly level: Level
+  readonly blockers: readonly Blocker[]
+  readonly issues: readonly { readonly path: string; readonly reason: string }[]
+  readonly adoption: {
+    readonly itemId: string
+    readonly revision: number
+    readonly adoptedAt: string
+  } | null
+}
+
+export interface RunView {
+  readonly id: string
+  readonly status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+  readonly createdAt: string
+  readonly finishedAt: string | null
+  readonly errorCode: string | null
+  readonly steps: readonly { readonly code: string; readonly at: string }[]
+}
+
+/** what a candidate may be placed on: the batch's groups, and the questions whose review route it may take */
+export interface Options {
+  readonly groups: readonly { readonly id: string; readonly name: string }[]
+  readonly policySources: readonly { readonly id: string; readonly title: string }[]
+}
+
+const optionsOf = (frame: Frame | null): Options => ({
+  groups: frame?.groups ?? [],
+  policySources: (frame?.items ?? [])
+    .filter((item) => item.status !== 'voided' && item.currentRevision !== null)
+    .map((item) => ({ id: item.id, title: item.title })),
+})
+
+export interface Overview {
+  readonly availability: Availability
+  readonly items: readonly RunView[]
+  readonly nextCursor: string | null
+}
+
+export type ProposalInput =
+  | { readonly text: string }
+  | { readonly image: { readonly mediaType: string; readonly data: string } }
+
+type Catalogs = ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+
+export class ItemProposalService extends Context.Service<
+  ItemProposalService,
+  {
+    readonly overview: (
+      as: Principal,
+      batchId: string,
+      page: { readonly cursor?: string | undefined; readonly limit?: string | undefined },
+    ) => Effect.Effect<Overview, BatchNotFound | AccessDenied | BadRequest>
+    readonly start: (
+      as: Principal,
+      batchId: string,
+      input: ProposalInput,
+    ) => Effect.Effect<
+      RunView,
+      BatchNotFound | AccessDenied | AssistUnavailable | AssistInputInvalid
+    >
+    readonly run: (
+      as: Principal,
+      runId: string,
+    ) => Effect.Effect<
+      {
+        readonly run: RunView
+        readonly candidates: readonly CandidateView[]
+        readonly options: Options
+      },
+      AssistRunNotFound | BatchNotFound | AccessDenied,
+      Catalogs
+    >
+    readonly revise: (
+      as: Principal,
+      candidateId: string,
+      input: {
+        readonly expectedRevision: number
+        readonly proposal: ItemProposal
+        readonly scoreGroupId: string | null
+        readonly policyItemId: string | null
+      },
+    ) => Effect.Effect<
+      CandidateView,
+      AssistCandidateNotFound | AssistCandidateChanged | BatchNotFound | AccessDenied,
+      Catalogs
+    >
+    readonly adopt: (
+      as: Principal,
+      candidateId: string,
+      input: { readonly revision: number; readonly idempotencyKey: string },
+    ) => Effect.Effect<
+      { readonly itemId: string },
+      | AssistCandidateNotFound
+      | AssistCandidateChanged
+      | AssistCandidateNotAdoptable
+      | AssistUnavailable
+      | BatchNotFound
+      | BatchReadOnly
+      | ItemConfigInvalid
+      | AccessDenied,
+      Catalogs
+    >
+  }
+>()('@qualy/plugin-assessment-assist/ItemProposalService') {}
+
+const iso = (at: Date) => at.toISOString()
+
+const runView = (row: RunRow, steps: readonly { code: string; at: unknown }[]): RunView => ({
+  id: row.id,
+  status: row.status as RunView['status'],
+  createdAt: iso(row.createdAt),
+  finishedAt: row.finishedAt === null ? null : iso(row.finishedAt),
+  errorCode: row.errorCode,
+  steps: steps.map((step) => ({ code: step.code, at: iso(new Date(step.at as Date)) })),
+})
+
+const decodeProposal = Schema.decodeUnknownSync(ItemProposal)
+
+const PAGE_QUERY = 'assist-item-proposal-runs'
+
+/** the run reference the gateway's run budget is kept under */
+export const runRefOf = (runId: string) => `assist-run:${runId}`
+
+/** a principal for work done on somebody's behalf after their request returned */
+const onBehalfOf = (run: RunRow): Principal => ({
+  tenantId: run.tenantId,
+  userId: run.createdByUserId,
+  sessionId: 'assist-worker',
+})
+
+export const make = Effect.gen(function* () {
+  const withDb = yield* withDatabase
+  const llm = yield* Llm
+  const access = yield* AssessmentConfigurationAccess
+  const items = yield* AssessmentItemCandidates
+  const audit = yield* Audit
+  const wake = yield* Queue.unbounded<void>()
+
+  // a database that cannot answer is not a refusal anybody decided
+  const usable = <A, E, R>(effect: Effect.Effect<A, E | QueryFailed, R | Orm>) =>
+    Effect.catchIf(
+      withDb(effect),
+      (error): error is QueryFailed => error instanceof QueryFailed,
+      Effect.die,
+    )
+
+  const availabilityOf = (tenantId: string) =>
+    withDb(llm.availability({ tenantId, purpose: ITEM_PROPOSAL, dataClass: 'tenant_content' }))
+
+  /** whether what a run produced may be shown now: models on, under the run's own generation */
+  const visible = (tenantId: string, run: RunRow) =>
+    Effect.map(
+      availabilityOf(tenantId),
+      (now) => now.state === 'ready' && now.generation === run.llmGeneration,
+    )
+
+  const frameOf = (tenantId: string, batchId: string, as: Principal) =>
+    Effect.map(items.frame(tenantId, batchId, as), (frame): Frame => ({
+      groups: frame.groups.map((group) => ({ id: group.id, name: group.name })),
+      items: frame.items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        status: item.status,
+        currentRevision:
+          item.currentRevision === null
+            ? null
+            : {
+                entryChannels: item.currentRevision.entryChannels,
+                reviewPolicy: item.currentRevision.reviewPolicy,
+              },
+      })),
+    }))
+
+  /** what one candidate is, judged now by the editor's gate on behalf of `as` */
+  const judge = (as: Principal, frame: Frame, row: CandidateRow) =>
+    Effect.gen(function* () {
+      const proposal = decodeProposal(row.proposal)
+      const base = {
+        id: row.id,
+        revision: row.revision,
+        author: row.author as CandidateView['author'],
+        proposal,
+        scoreGroupId: row.scoreGroupId,
+        policyItemId: row.policyItemId,
+        adoption:
+          row.adoptedItemId === null
+            ? null
+            : {
+                itemId: row.adoptedItemId,
+                revision: row.adoptedRevision!,
+                adoptedAt: iso(row.adoptedAt!),
+              },
+      }
+      if (row.adoptedItemId !== null) {
+        return { ...base, level: 'adopted' as const, blockers: [], issues: [] }
+      }
+      const mapped = mapProposal(proposal, frame, row)
+      if (!mapped.ok) {
+        return { ...base, level: 'blocked' as const, blockers: mapped.blockers, issues: [] }
+      }
+      const checked = yield* items.check(
+        as.tenantId,
+        row.batchId,
+        {
+          itemType: mapped.input.itemType,
+          scoreGroupId: mapped.input.scoreGroupId,
+          config: mapped.input.config,
+        },
+        as,
+      )
+      const issues = checked.issues.map(({ path, reason }) => ({ path, reason }))
+      return {
+        ...base,
+        level:
+          issues.length > 0
+            ? ('check-failed' as const)
+            : proposal.unresolved.length > 0
+              ? ('needs-review' as const)
+              : ('adoptable' as const),
+        blockers: [],
+        issues,
+      }
+    })
+
+  // --- requests ---
+
+  const overview: ItemProposalService['Service']['overview'] = (as, batchId, page) =>
+    Effect.gen(function* () {
+      yield* access.requireManage(as.tenantId, batchId, as)
+      const now = yield* availabilityOf(as.tenantId)
+      if (now.state !== 'ready') {
+        return { availability: { state: now.state }, items: [], nextCursor: null }
+      }
+      const size = pageSize(page.limit, 20)
+      const after = readQueryCursor(page.cursor, PAGE_QUERY, ['timestamp', 'uuid'])
+      if (after === null) return yield* cursorUnusable()
+      const rows = yield* usable(
+        runsOf({
+          tenantId: as.tenantId,
+          batchId,
+          generation: now.generation,
+          after: after as readonly [string, string] | undefined,
+          limit: size,
+        }),
+      )
+      const kept = rows.slice(0, size)
+      const steps = yield* usable(stepsOf(kept.map((row) => row.id)))
+      const views = kept.map((row) =>
+        runView(
+          row,
+          steps.filter((step) => step.runId === row.id),
+        ),
+      )
+      const last = views.at(-1)
+      return {
+        availability: { state: 'ready', images: now.images },
+        items: views,
+        nextCursor:
+          rows.length > size && last !== undefined
+            ? encodeQueryCursor(PAGE_QUERY, [last.createdAt, last.id])
+            : null,
+      }
+    })
+
+  const start: ItemProposalService['Service']['start'] = (as, batchId, input) =>
+    Effect.gen(function* () {
+      yield* access.requireManage(as.tenantId, batchId, as)
+      const now = yield* availabilityOf(as.tenantId)
+      if (now.state !== 'ready') return yield* new AssistUnavailable({ state: now.state })
+      let copy: {
+        kind: 'text' | 'image'
+        text: string | null
+        mediaType: string | null
+        bytes: Uint8Array | null
+      }
+      if ('text' in input) {
+        const text = input.text.trim()
+        if (text === '') return yield* new AssistInputInvalid({ reason: 'empty' })
+        if (text.length > TEXT_MOST) return yield* new AssistInputInvalid({ reason: 'too-long' })
+        copy = { kind: 'text', text, mediaType: null, bytes: null }
+      } else {
+        if (!now.images) return yield* new AssistInputInvalid({ reason: 'images-unsupported' })
+        if (!IMAGE_TYPES.has(input.image.mediaType)) {
+          return yield* new AssistInputInvalid({ reason: 'image-type' })
+        }
+        const bytes = Uint8Array.from(Buffer.from(input.image.data, 'base64'))
+        if (bytes.byteLength === 0 || bytes.byteLength > IMAGE_BYTES_MOST) {
+          return yield* new AssistInputInvalid({ reason: 'image-size' })
+        }
+        copy = { kind: 'image', text: null, mediaType: input.image.mediaType, bytes }
+      }
+      const at = new Date(yield* Clock.currentTimeMillis)
+      const run = yield* usable(
+        transaction(
+          Effect.gen(function* () {
+            const row = yield* insertRun({
+              tenantId: as.tenantId,
+              batchId,
+              purpose: ITEM_PROPOSAL,
+              promptVersion: PROMPT_VERSION,
+              llmGeneration: now.generation,
+              createdByUserId: as.userId,
+              at,
+            })
+            const sent = copy.text ?? copy.bytes!
+            yield* insertInput({
+              runId: row.id,
+              tenantId: as.tenantId,
+              ...copy,
+              digest: createHash('sha256').update(sent).digest('hex'),
+              size: typeof sent === 'string' ? sent.length : sent.byteLength,
+            })
+            yield* addStep({ tenantId: as.tenantId, runId: row.id, code: 'queued', at })
+            return row
+          }),
+        ),
+      )
+      yield* Queue.offer(wake, undefined)
+      return runView(run, [{ code: 'queued', at }])
+    })
+
+  const runDetail: ItemProposalService['Service']['run'] = (as, runId) =>
+    Effect.gen(function* () {
+      const row = yield* usable(runOf(as.tenantId, runId))
+      if (row === undefined) return yield* new AssistRunNotFound()
+      yield* access.requireManage(as.tenantId, row.batchId, as)
+      // hidden is gone, as far as anybody reading is concerned
+      if (!(yield* visible(as.tenantId, row))) return yield* new AssistRunNotFound()
+      const steps = yield* usable(stepsOf([row.id]))
+      const rows = yield* usable(candidatesOf(as.tenantId, { runId }))
+      const frame = rows.length === 0 ? null : yield* frameOf(as.tenantId, row.batchId, as)
+      const candidates =
+        frame === null ? [] : yield* Effect.forEach(rows, (one) => judge(as, frame, one))
+      return { run: runView(row, steps), candidates, options: optionsOf(frame) }
+    })
+
+  /** the candidate, visible to `as` and in a batch they manage */
+  const candidateFor = (as: Principal, candidateId: string, lock = false) =>
+    Effect.gen(function* () {
+      const [row] = yield* candidatesOf(as.tenantId, { candidateId }, { lock })
+      if (row === undefined) return yield* new AssistCandidateNotFound()
+      const run = yield* runOf(as.tenantId, row.runId)
+      if (run === undefined || !(yield* visible(as.tenantId, run))) {
+        return yield* new AssistCandidateNotFound()
+      }
+      yield* access.requireManage(as.tenantId, row.batchId, as)
+      return { row, run }
+    })
+
+  const revise: ItemProposalService['Service']['revise'] = (as, candidateId, input) =>
+    Effect.gen(function* () {
+      const at = new Date(yield* Clock.currentTimeMillis)
+      const row = yield* usable(
+        transaction(
+          Effect.gen(function* () {
+            const { row } = yield* candidateFor(as, candidateId, true)
+            if (row.adoptedItemId !== null || row.revision !== input.expectedRevision) {
+              return yield* new AssistCandidateChanged({ revision: row.revision })
+            }
+            yield* insertRevision({
+              tenantId: as.tenantId,
+              candidateId,
+              revision: row.revision + 1,
+              proposal: Schema.encodeSync(ItemProposal)(input.proposal),
+              scoreGroupId: input.scoreGroupId,
+              policyItemId: input.policyItemId,
+              author: 'person',
+              createdByUserId: as.userId,
+              at,
+            })
+            const [next] = yield* candidatesOf(as.tenantId, { candidateId })
+            return next!
+          }),
+        ),
+      )
+      const frame = yield* frameOf(as.tenantId, row.batchId, as)
+      return yield* judge(as, frame, row)
+    })
+
+  const adopt: ItemProposalService['Service']['adopt'] = (as, candidateId, input) =>
+    Effect.gen(function* () {
+      const at = new Date(yield* Clock.currentTimeMillis)
+      return yield* usable(
+        transaction(
+          Effect.gen(function* () {
+            // asked before: the same answer, whatever else changed since
+            const earlier = yield* adoptionByKey(as.tenantId, input.idempotencyKey)
+            if (earlier !== undefined && String(earlier.candidateId) === candidateId) {
+              return { itemId: String(earlier.itemId) }
+            }
+            const now = yield* availabilityOf(as.tenantId)
+            if (now.state !== 'ready') return yield* new AssistUnavailable({ state: now.state })
+            const { row } = yield* candidateFor(as, candidateId, true)
+            // adopted by an earlier request under another key: that question it is
+            if (row.adoptedItemId !== null) return { itemId: row.adoptedItemId }
+            if (row.revision !== input.revision) {
+              return yield* new AssistCandidateChanged({ revision: row.revision })
+            }
+            const frame = yield* frameOf(as.tenantId, row.batchId, as)
+            const mapped = mapProposal(decodeProposal(row.proposal), frame, row)
+            if (!mapped.ok) {
+              return yield* new AssistCandidateNotAdoptable({ blockers: [...mapped.blockers] })
+            }
+            const created = yield* items.create(as.tenantId, row.batchId, mapped.input, as)
+            yield* insertAdoption({
+              tenantId: as.tenantId,
+              candidateId,
+              revision: row.revision,
+              idempotencyKey: input.idempotencyKey,
+              itemId: created.itemId,
+              adoptedByUserId: as.userId,
+              at,
+            })
+            yield* audit.record(CandidateAdopted, {
+              tenantId: as.tenantId,
+              actor: { kind: 'user', userId: as.userId },
+              target: { id: candidateId },
+              details: { itemId: created.itemId, revision: row.revision, runId: row.runId },
+            })
+            return { itemId: created.itemId }
+          }),
+        ),
+      )
+    })
+
+  // --- the worker ---
+
+  const owner = `assist-${randomUUID()}`
+
+  /** one claimed run, from its input to its candidates or the reason it has none */
+  const process = (run: RunRow) =>
+    Effect.gen(function* () {
+      const step = (code: string) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          usable(addStep({ tenantId: run.tenantId, runId: run.id, code, at: new Date(now) })),
+        )
+      const finish = (status: 'succeeded' | 'failed' | 'cancelled', errorCode: string | null) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          usable(
+            finishRun({
+              runId: run.id,
+              leaseGeneration: run.leaseGeneration,
+              now: new Date(now),
+              status,
+              errorCode,
+              expiresAt: new Date(now + RETENTION_DAYS * DAY),
+            }),
+          ),
+        )
+      yield* step('reading')
+      const input = yield* usable(inputOf(run.id))
+      // the requester's authority, asked again before anything is sent
+      const as = onBehalfOf(run)
+      const frame = yield* frameOf(run.tenantId, run.batchId, as).pipe(Effect.result)
+      if (input === undefined || frame._tag === 'Failure') {
+        yield* finish('cancelled', input === undefined ? 'input-missing' : 'access-lost')
+        return
+      }
+      const prompt = (repair?: string) =>
+        promptFor(
+          {
+            text: input.text ?? null,
+            image:
+              input.bytes == null
+                ? null
+                : { mediaType: input.mediaType!, data: new Uint8Array(input.bytes as Buffer) },
+            groupNames: frame.success.groups.map((group) => group.name),
+          },
+          repair,
+        )
+      const ask = (repair?: string) =>
+        llm.generateObject({
+          tenantId: run.tenantId,
+          purpose: ITEM_PROPOSAL,
+          dataClass: 'tenant_content',
+          generation: run.llmGeneration,
+          schema: ItemProposals,
+          objectName: 'item_proposals',
+          prompt: prompt(repair),
+          maxOutputTokens: 8000,
+          run: { ref: runRefOf(run.id), budgetMicros: RUN_BUDGET_MICROS },
+        })
+      yield* step('generating')
+      // one repair, with what the decoder said, and no more
+      const answered = yield* withDb(
+        ask().pipe(
+          Effect.catchTag('LLM_OUTPUT_INVALID', (invalid) =>
+            Effect.andThen(step('repairing'), ask(invalid.issue)),
+          ),
+        ),
+      ).pipe(Effect.result)
+      if (answered._tag === 'Failure') {
+        const failure = answered.failure
+        const cancelled =
+          failure._tag === 'LLM_RESULT_DISCARDED' ||
+          (failure._tag === 'LLM_REFUSED' &&
+            ['tenant-disabled', 'superseded', 'needs-confirmation'].includes(failure.reason))
+        const code =
+          failure._tag === 'LLM_REFUSED'
+            ? failure.reason
+            : failure._tag === 'LLM_PROVIDER_FAILED'
+              ? failure.kind
+              : failure._tag === 'LLM_OUTPUT_INVALID'
+                ? 'output-invalid'
+                : 'discarded'
+        yield* step(cancelled ? 'cancelled' : 'failed')
+        yield* finish(cancelled ? 'cancelled' : 'failed', code)
+        return
+      }
+      const result: GenerateObjectResult<ItemProposals> = answered.success
+      const now = new Date(yield* Clock.currentTimeMillis)
+      // written only while the lease is still ours; a late answer is
+      // charged by the gateway and left out of the business data
+      yield* usable(
+        transaction(
+          Effect.gen(function* () {
+            const held = yield* finishRun({
+              runId: run.id,
+              leaseGeneration: run.leaseGeneration,
+              now,
+              status: 'succeeded',
+              errorCode: null,
+              expiresAt: new Date(now.getTime() + RETENTION_DAYS * DAY),
+            })
+            if (!held) return
+            for (const [position, proposal] of result.value.items.entries()) {
+              const candidateId = yield* insertCandidate({
+                tenantId: run.tenantId,
+                batchId: run.batchId,
+                runId: run.id,
+                position,
+                at: now,
+              })
+              yield* insertRevision({
+                tenantId: run.tenantId,
+                candidateId,
+                revision: 1,
+                proposal: Schema.encodeSync(ItemProposal)(proposal),
+                scoreGroupId: groupFor(proposal, frame.success),
+                policyItemId: policySourceFor(proposal, frame.success),
+                author: 'model',
+                createdByUserId: null,
+                at: now,
+              })
+            }
+            yield* addStep({ tenantId: run.tenantId, runId: run.id, code: 'done', at: now })
+          }),
+        ),
+      )
+    })
+
+  /** takes and works through runs until none is waiting */
+  const drain = Effect.gen(function* () {
+    for (;;) {
+      const now = new Date(yield* Clock.currentTimeMillis)
+      yield* usable(abandonExhausted({ now, maxAttempts: MAX_ATTEMPTS }))
+      const run = yield* usable(
+        claimRun({ owner, now, leaseMs: LEASE_MS, maxAttempts: MAX_ATTEMPTS }),
+      )
+      if (run === undefined) return
+      yield* process(run).pipe(
+        Effect.catchCause((cause) => Effect.logWarning(`assist run ${run.id} failed`, cause)),
+      )
+    }
+  })
+
+  /** what an ended generation produced goes sooner, and what expired goes now */
+  const sweep = Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis)
+    for (const live of yield* usable(liveGenerations())) {
+      const ended = yield* withDb(
+        llm.generationEndedAt({
+          tenantId: String(live.tenantId),
+          generation: Number(live.llmGeneration),
+        }),
+      )
+      if (ended === null) continue
+      yield* usable(
+        shortenGeneration({
+          tenantId: String(live.tenantId),
+          generation: Number(live.llmGeneration),
+          deadline: new Date(ended.getTime() + RETENTION_DAYS * DAY),
+          now,
+        }),
+      )
+    }
+    let purged = 0
+    for (let round = 0; round < 50; round++) {
+      const count = yield* usable(transaction(purgeExpired({ now, limit: 100 })))
+      purged += count
+      if (count < 100) break
+    }
+    return purged
+  })
+
+  return {
+    service: ItemProposalService.of({ overview, start, run: runDetail, revise, adopt }),
+    drain,
+    sweep,
+    wake,
+  }
+})
+
+export class ItemProposalWorker extends Context.Service<
+  ItemProposalWorker,
+  {
+    /** works through every waiting run, then returns */
+    readonly drain: Effect.Effect<void>
+    /** shortens and purges what retention says must go; how many runs it visited */
+    readonly sweep: Effect.Effect<number>
+  }
+>()('@qualy/plugin-assessment-assist/ItemProposalWorker') {}
+
+type Built = Effect.Success<typeof make>
+
+/** what one build of the service makes: the service, and the worker's work */
+export class ItemProposalBuilt extends Context.Service<ItemProposalBuilt, Built>()(
+  '@qualy/plugin-assessment-assist/ItemProposalBuilt',
+) {}
+
+const built = Layer.effect(ItemProposalBuilt, make)
+
+/** the service, and the worker's two loops as a service tests can drive by hand */
+export const serviceLayer = Layer.merge(
+  Layer.effect(
+    ItemProposalService,
+    Effect.gen(function* () {
+      return (yield* ItemProposalBuilt).service
+    }),
+  ),
+  Layer.effect(
+    ItemProposalWorker,
+    Effect.gen(function* () {
+      const one = yield* ItemProposalBuilt
+      return ItemProposalWorker.of({ drain: one.drain, sweep: one.sweep })
+    }),
+  ),
+).pipe(Layer.provide(built))
+
+/**
+ * The loops while the server runs: runs as soon as one is queued (and every
+ * few seconds besides, for runs another process queued or a lease that ran
+ * out), retention every ten minutes.
+ */
+export const loopsLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const one = yield* ItemProposalBuilt
+    yield* Queue.take(one.wake).pipe(
+      Effect.timeoutOption(Duration.seconds(5)),
+      Effect.andThen(one.drain),
+      Effect.catchCause((cause) => Effect.logWarning('assist worker failed', cause)),
+      Effect.forever,
+      Effect.forkScoped,
+    )
+    yield* one.sweep.pipe(
+      Effect.tap((count) =>
+        count > 0 ? Effect.logInfo(`assist retention visited ${count} runs`) : Effect.void,
+      ),
+      Effect.catchCause((cause) => Effect.logWarning('assist retention failed', cause)),
+      Effect.repeat(Schedule.spaced(Duration.minutes(10))),
+      Effect.forkScoped,
+    )
+  }),
+).pipe(Layer.provide(built))

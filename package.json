@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@qualy/plugin-assessment": "workspace:*",
+    "@qualy/plugin-assessment-assist": "workspace:*",
     "@qualy/plugin-assessment-evidence": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
     "@qualy/plugin-audit": "workspace:*",
@@ -42,6 +43,7 @@
     "@qualy/plugin-web": "workspace:*"
   },
   "devDependencies": {
+    "@effect/ai-openai-compat": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
@@ -132,6 +134,7 @@
     "sandbox:down": "docker compose --profile sandbox down sandbox-runtime sandbox-authoring",
     "sandbox:smoke": "node tools/quality/sandbox-smoke.ts",
     "smoke:formula-production": "node tools/quality/formula-production-smoke.ts",
-    "i18n": "node packages/build/messages/src/cli.ts"
+    "i18n": "node packages/build/messages/src/cli.ts",
+    "ai:eval": "node --env-file-if-exists=.env tools/ai/eval-items.ts"
   }
 }

@@ -1,0 +1,573 @@
+import { Effect } from 'effect'
+import { sql } from 'kysely'
+import { Db } from '@qualy/plugin-database/plugin'
+import { entities } from '../db/entities.ts'
+
+// Assist's view of its own tables. Instants come in as parameters, as in the
+// gateway: leases, retention and their tests run on a clock the caller owns.
+
+export const db = Db.scope([...entities] as const)
+
+const jsonb = (value: unknown) => sql<Record<string, unknown>>`${JSON.stringify(value)}::jsonb`
+
+export interface RunRow {
+  readonly id: string
+  readonly tenantId: string
+  readonly batchId: string
+  readonly status: string
+  readonly llmGeneration: number
+  readonly createdByUserId: string
+  readonly createdAt: Date
+  readonly leaseGeneration: number
+  readonly attempts: number
+  readonly finishedAt: Date | null
+  readonly errorCode: string | null
+}
+
+const runColumns = [
+  'id',
+  'tenantId',
+  'batchId',
+  'status',
+  'llmGeneration',
+  'createdByUserId',
+  'createdAt',
+  'leaseGeneration',
+  'attempts',
+  'finishedAt',
+  'errorCode',
+] as const
+
+const asRun = (row: Record<string, unknown>): RunRow => ({
+  id: String(row['id']),
+  tenantId: String(row['tenantId']),
+  batchId: String(row['batchId']),
+  status: String(row['status']),
+  llmGeneration: Number(row['llmGeneration']),
+  createdByUserId: String(row['createdByUserId']),
+  createdAt: new Date(row['createdAt'] as Date),
+  leaseGeneration: Number(row['leaseGeneration']),
+  attempts: Number(row['attempts']),
+  finishedAt: row['finishedAt'] == null ? null : new Date(row['finishedAt'] as Date),
+  errorCode: (row['errorCode'] as string | null) ?? null,
+})
+
+export const insertRun = (input: {
+  tenantId: string
+  batchId: string
+  purpose: string
+  promptVersion: string
+  llmGeneration: number
+  createdByUserId: string
+  at: Date
+}) =>
+  db
+    .query((k) =>
+      k
+        .insertInto('AssistRun')
+        .values({
+          tenantId: input.tenantId,
+          batchId: input.batchId,
+          purpose: input.purpose,
+          promptVersion: input.promptVersion,
+          llmGeneration: input.llmGeneration,
+          createdByUserId: input.createdByUserId,
+          createdAt: input.at,
+        })
+        .returning(runColumns)
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map(asRun))
+
+export const insertInput = (input: {
+  runId: string
+  tenantId: string
+  kind: 'text' | 'image'
+  text: string | null
+  mediaType: string | null
+  bytes: Uint8Array | null
+  digest: string
+  size: number
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistInput')
+      .values({
+        runId: input.runId,
+        tenantId: input.tenantId,
+        kind: input.kind,
+        text: input.text,
+        mediaType: input.mediaType,
+        bytes: input.bytes === null ? null : Buffer.from(input.bytes),
+        digest: input.digest,
+        size: input.size,
+      })
+      .execute(),
+  )
+
+export const inputOf = (runId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistInput')
+      .select(['kind', 'text', 'mediaType', 'bytes'])
+      .where('runId', '=', runId)
+      .executeTakeFirst(),
+  )
+
+/** the next step of a run, numbered after the last */
+export const addStep = (input: { tenantId: string; runId: string; code: string; at: Date }) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistRunStep')
+      .values((eb) => ({
+        tenantId: input.tenantId,
+        runId: input.runId,
+        code: input.code,
+        at: input.at,
+        seq: eb
+          .selectFrom('AssistRunStep')
+          .select(sql<number>`coalesce(max(seq), 0) + 1`.as('next'))
+          .where('runId', '=', input.runId),
+      }))
+      .execute(),
+  )
+
+export const stepsOf = (runIds: readonly string[]) =>
+  runIds.length === 0
+    ? Effect.succeed([])
+    : db.query((k) =>
+        k
+          .selectFrom('AssistRunStep')
+          .select(['runId', 'code', 'at'])
+          .where('runId', 'in', runIds)
+          .orderBy('runId')
+          .orderBy('seq')
+          .execute(),
+      )
+
+export const runOf = (tenantId: string, runId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssistRun')
+        .select(runColumns)
+        .where('tenantId', '=', tenantId)
+        .where('id', '=', runId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (row === undefined ? undefined : asRun(row))))
+
+/** a batch's runs started under one generation, newest first, after a cursor */
+export const runsOf = (input: {
+  tenantId: string
+  batchId: string
+  generation: number
+  after: readonly [string, string] | undefined
+  limit: number
+}) =>
+  db
+    .query((k) => {
+      let query = k
+        .selectFrom('AssistRun')
+        .select(runColumns)
+        .where('tenantId', '=', input.tenantId)
+        .where('batchId', '=', input.batchId)
+        .where('llmGeneration', '=', input.generation)
+      if (input.after !== undefined) {
+        const [at, id] = input.after
+        query = query.where(
+          sql<boolean>`(created_at, id) < (${new Date(at)}::timestamptz, ${id}::uuid)`,
+        )
+      }
+      return query
+        .orderBy('createdAt', 'desc')
+        .orderBy('id', 'desc')
+        .limit(input.limit + 1)
+        .execute()
+    })
+    .pipe(Effect.map((rows) => rows.map(asRun)))
+
+/**
+ * Takes the oldest run nobody holds: queued, or running under a lease that
+ * ran out. The lease moves to a new generation, so whoever held it before
+ * can tell, when it comes back, that the run is no longer theirs.
+ */
+export const claimRun = (input: {
+  owner: string
+  now: Date
+  leaseMs: number
+  maxAttempts: number
+}) =>
+  db
+    .query((k) =>
+      k
+        .updateTable('AssistRun')
+        .set((eb) => ({
+          status: 'running',
+          leaseOwner: input.owner,
+          leaseGeneration: eb('leaseGeneration', '+', 1),
+          leaseExpiresAt: new Date(input.now.getTime() + input.leaseMs),
+          attempts: eb('attempts', '+', 1),
+          startedAt: sql`coalesce(started_at, ${input.now}::timestamptz)`,
+        }))
+        .where('id', '=', (eb) =>
+          eb
+            .selectFrom('AssistRun')
+            .select('id')
+            .where((inner) =>
+              inner.or([
+                inner('status', '=', 'queued'),
+                inner.and([
+                  inner('status', '=', 'running'),
+                  inner('leaseExpiresAt', '<', input.now),
+                ]),
+              ]),
+            )
+            .where('attempts', '<', input.maxAttempts)
+            .orderBy('createdAt')
+            .limit(1)
+            .forUpdate()
+            .skipLocked(),
+        )
+        .returning(runColumns)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (row === undefined ? undefined : asRun(row))))
+
+/** runs whose lease ran out once too often: given up, not retried forever */
+export const abandonExhausted = (input: { now: Date; maxAttempts: number }) =>
+  db.query((k) =>
+    k
+      .updateTable('AssistRun')
+      .set({
+        status: 'failed',
+        errorCode: 'abandoned',
+        finishedAt: input.now,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+      })
+      .where('status', 'in', ['queued', 'running'])
+      .where('attempts', '>=', input.maxAttempts)
+      .where((eb) =>
+        eb.or([eb('leaseExpiresAt', 'is', null), eb('leaseExpiresAt', '<', input.now)]),
+      )
+      .returning(['id'])
+      .execute(),
+  )
+
+/**
+ * Ends a run, if the caller still holds it: the same lease generation, and
+ * a lease that has not run out. Answers whether it did; a late worker's
+ * outcome is not written over anybody else's.
+ */
+export const finishRun = (input: {
+  runId: string
+  leaseGeneration: number
+  now: Date
+  status: 'succeeded' | 'failed' | 'cancelled'
+  errorCode: string | null
+  expiresAt: Date
+}) =>
+  db
+    .query((k) =>
+      k
+        .updateTable('AssistRun')
+        .set({
+          status: input.status,
+          errorCode: input.errorCode,
+          finishedAt: input.now,
+          expiresAt: input.expiresAt,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+        })
+        .where('id', '=', input.runId)
+        .where('status', '=', 'running')
+        .where('leaseGeneration', '=', input.leaseGeneration)
+        .where('leaseExpiresAt', '>', input.now)
+        .returning(['id'])
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+export const insertCandidate = (input: {
+  tenantId: string
+  batchId: string
+  runId: string
+  position: number
+  at: Date
+}) =>
+  db
+    .query((k) =>
+      k
+        .insertInto('AssistCandidate')
+        .values({
+          tenantId: input.tenantId,
+          batchId: input.batchId,
+          runId: input.runId,
+          position: input.position,
+          createdAt: input.at,
+        })
+        .returning(['id'])
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map((row) => String(row.id)))
+
+export const insertRevision = (input: {
+  tenantId: string
+  candidateId: string
+  revision: number
+  proposal: unknown
+  scoreGroupId: string | null
+  policyItemId: string | null
+  author: 'model' | 'person'
+  createdByUserId: string | null
+  at: Date
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistCandidateRevision')
+      .values({
+        tenantId: input.tenantId,
+        candidateId: input.candidateId,
+        revision: input.revision,
+        proposal: jsonb(input.proposal) as never,
+        scoreGroupId: input.scoreGroupId,
+        policyItemId: input.policyItemId,
+        author: input.author,
+        createdByUserId: input.createdByUserId,
+        createdAt: input.at,
+      })
+      .execute(),
+  )
+
+export interface CandidateRow {
+  readonly id: string
+  readonly runId: string
+  readonly batchId: string
+  readonly position: number
+  readonly revision: number
+  readonly proposal: unknown
+  readonly scoreGroupId: string | null
+  readonly policyItemId: string | null
+  readonly author: string
+  readonly adoptedItemId: string | null
+  readonly adoptedRevision: number | null
+  readonly adoptedAt: Date | null
+}
+
+/** candidates with their latest revision and adoption, by run or by id */
+export const candidatesOf = (
+  tenantId: string,
+  by: { readonly runId: string } | { readonly candidateId: string },
+  options: { readonly lock?: boolean } = {},
+) =>
+  db
+    .query((k) => {
+      let query = k
+        .selectFrom('AssistCandidate as c')
+        .innerJoin('AssistCandidateRevision as r', (join) =>
+          join
+            .onRef('r.candidateId', '=', 'c.id')
+            // the latest revision only
+            .on(
+              sql<boolean>`r.revision = (select max(latest.revision) from assist_candidate_revisions latest where latest.candidate_id = c.id)`,
+            ),
+        )
+        .leftJoin('AssistAdoption as a', 'a.candidateId', 'c.id')
+        .select([
+          'c.id',
+          'c.runId',
+          'c.batchId',
+          'c.position',
+          'r.revision',
+          'r.proposal',
+          'r.scoreGroupId',
+          'r.policyItemId',
+          'r.author',
+          'a.itemId as adoptedItemId',
+          'a.revision as adoptedRevision',
+          'a.adoptedAt',
+        ])
+        .where('c.tenantId', '=', tenantId)
+      query =
+        'runId' in by
+          ? query.where('c.runId', '=', by.runId)
+          : query.where('c.id', '=', by.candidateId)
+      query = query.orderBy('c.position')
+      return (options.lock === true ? query.forUpdate(['c']) : query).execute()
+    })
+    .pipe(
+      Effect.map((rows) =>
+        rows.map((row): CandidateRow => ({
+          id: String(row.id),
+          runId: String(row.runId),
+          batchId: String(row.batchId),
+          position: Number(row.position),
+          revision: Number(row.revision),
+          proposal: row.proposal,
+          scoreGroupId: row.scoreGroupId ?? null,
+          policyItemId: row.policyItemId ?? null,
+          author: row.author,
+          adoptedItemId: row.adoptedItemId ?? null,
+          adoptedRevision: row.adoptedRevision == null ? null : Number(row.adoptedRevision),
+          adoptedAt: row.adoptedAt == null ? null : new Date(row.adoptedAt),
+        })),
+      ),
+    )
+
+export const adoptionByKey = (tenantId: string, key: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistAdoption')
+      .select(['candidateId', 'itemId'])
+      .where('tenantId', '=', tenantId)
+      .where('idempotencyKey', '=', key)
+      .executeTakeFirst(),
+  )
+
+export const insertAdoption = (input: {
+  tenantId: string
+  candidateId: string
+  revision: number
+  idempotencyKey: string
+  itemId: string
+  adoptedByUserId: string
+  at: Date
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistAdoption')
+      .values({
+        tenantId: input.tenantId,
+        candidateId: input.candidateId,
+        revision: input.revision,
+        idempotencyKey: input.idempotencyKey,
+        itemId: input.itemId,
+        adoptedByUserId: input.adoptedByUserId,
+        adoptedAt: input.at,
+      })
+      .execute(),
+  )
+
+/** the generations unfinished or unexpired runs were started under, per tenant */
+export const liveGenerations = () =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistRun')
+      .select(['tenantId', 'llmGeneration'])
+      .distinct()
+      .where((eb) =>
+        eb.or([eb('expiresAt', 'is not', null), eb('status', 'in', ['queued', 'running'])]),
+      )
+      .execute(),
+  )
+
+/**
+ * Brings forward the retention of a generation that ended: what it produced
+ * goes no later than thirty days after models were turned off, and what was
+ * still queued or running under it stops.
+ */
+export const shortenGeneration = (input: {
+  tenantId: string
+  generation: number
+  deadline: Date
+  now: Date
+}) =>
+  Effect.gen(function* () {
+    yield* db.query((k) =>
+      k
+        .updateTable('AssistRun')
+        .set({
+          status: 'cancelled',
+          errorCode: 'tenant-disabled',
+          finishedAt: input.now,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+        })
+        .where('tenantId', '=', input.tenantId)
+        .where('llmGeneration', '=', input.generation)
+        .where('status', 'in', ['queued', 'running'])
+        .execute(),
+    )
+    yield* db.query((k) =>
+      k
+        .updateTable('AssistRun')
+        .set({
+          expiresAt: input.deadline,
+        })
+        .where('tenantId', '=', input.tenantId)
+        .where('llmGeneration', '=', input.generation)
+        .where('status', 'not in', ['queued', 'running'])
+        .where('expiresAt', '>', input.deadline)
+        .execute(),
+    )
+  })
+
+/**
+ * Deletes one batch of what has expired: the input copy and the steps of
+ * every expired run, the candidates nobody adopted, and the run itself
+ * unless something of it became a question. A run kept for its adoptions
+ * keeps the adopted candidates and loses its expiry, so it is not visited
+ * again.
+ */
+export const purgeExpired = (input: { now: Date; limit: number }) =>
+  Effect.gen(function* () {
+    const expired = yield* db.query((k) =>
+      k
+        .selectFrom('AssistRun')
+        .select(['id'])
+        .where('expiresAt', '<', input.now)
+        .orderBy('expiresAt')
+        .limit(input.limit)
+        .execute(),
+    )
+    const ids = expired.map((row) => String(row.id))
+    if (ids.length === 0) return 0
+    yield* db.query((k) => k.deleteFrom('AssistInput').where('runId', 'in', ids).execute())
+    yield* db.query((k) => k.deleteFrom('AssistRunStep').where('runId', 'in', ids).execute())
+    // the candidates of these runs nobody adopted, revisions first
+    const unadopted = yield* db.query((k) =>
+      k
+        .selectFrom('AssistCandidate as c')
+        .select('c.id')
+        .where('c.runId', 'in', ids)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('AssistAdoption as a')
+                .select(sql<number>`1`.as('one'))
+                .whereRef('a.candidateId', '=', 'c.id'),
+            ),
+          ),
+        )
+        .execute(),
+    )
+    const doomed = unadopted.map((row) => String(row.id))
+    if (doomed.length > 0) {
+      yield* db.query((k) =>
+        k.deleteFrom('AssistCandidateRevision').where('candidateId', 'in', doomed).execute(),
+      )
+      yield* db.query((k) => k.deleteFrom('AssistCandidate').where('id', 'in', doomed).execute())
+    }
+    yield* db.query((k) =>
+      k
+        .deleteFrom('AssistRun')
+        .where('id', 'in', ids)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('AssistCandidate as c')
+                .select(sql<number>`1`.as('one'))
+                .whereRef('c.runId', '=', 'AssistRun.id'),
+            ),
+          ),
+        )
+        .execute(),
+    )
+    yield* db.query((k) =>
+      k.updateTable('AssistRun').set({ expiresAt: null }).where('id', 'in', ids).execute(),
+    )
+    return ids.length
+  })

@@ -61,6 +61,12 @@ export const FROZEN_ROUTES = [
   'GET /llm/tenant/confirmations',
   'GET /llm/tenant/confirmations/{id}',
 
+  'GET /assist/batches/{batchId}/item-proposals',
+  'POST /assist/batches/{batchId}/item-proposals',
+  'GET /assist/item-proposals/{runId}',
+  'PUT /assist/item-candidates/{candidateId}',
+  'POST /assist/item-candidates/{candidateId}/adopt',
+
   'GET /iam/self',
   'GET /iam/self/entrances',
   'DELETE /iam/self/auth-bindings/{providerId}',

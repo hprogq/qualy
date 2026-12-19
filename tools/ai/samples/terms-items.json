@@ -1,0 +1,53 @@
+{
+  "name": "terms-items",
+  "dataClass": "public",
+  "cases": [
+    {
+      "id": "article-4-blood",
+      "text": "（2）考评学期参加学校组织的献血活动履行公民献血义务的，凭献血证期末加 1 分。",
+      "groups": ["品德行为表现", "学业表现", "文体表现"],
+      "expect": {
+        "adoptable": true,
+        "scoring": "fixed",
+        "value": "1",
+        "aggregator": "sum",
+        "blocking": false,
+        "group": "品德行为表现"
+      }
+    },
+    {
+      "id": "article-4-courage",
+      "text": "（1）在见义勇为、拾金不昧、舍己救人、助残助困等方面产生一定社会影响者，视影响程度加 1-6 分。",
+      "groups": ["品德行为表现", "学业表现", "文体表现"],
+      "expect": {
+        "adoptable": false,
+        "scoring": "formula",
+        "blocking": true,
+        "group": "品德行为表现"
+      }
+    },
+    {
+      "id": "article-4-dorm",
+      "text": "（5）学生寝室卫生检查成绩学期平均分在 90 分及以上的寝室成员期末加 0.8 分，寝室长加 1 分。",
+      "groups": ["品德行为表现", "学业表现", "文体表现"],
+      "expect": {
+        "adoptable": false,
+        "scoring": "formula",
+        "blocking": false,
+        "group": "品德行为表现"
+      }
+    },
+    {
+      "id": "article-6-cadre",
+      "text": "（二）学生在学期担任以下学生干部工作满一学期，尽职尽责且测评合格的，由辅导员在期末综合素质测评总成绩中给予加分奖励。\n\n| 担任学生干部名称 | 期末奖励最高分 |\n| --- | ---: |\n| 校级、学院学生组织主席团成员，分团委副书记 | 3.0 |\n| 校级、学院学生组织部长、年级长、班级团支书、班长 | 2.0 |\n| 校级、学院学生组织副部长、班级学习委员 | 1.5 |\n| 校级、学院学生组织部员，班级其他班委会成员 | 1.0 |\n\n（五）学生干部身兼多职者，按最高职务计分，不累计计分。学生干部对待工作极不负责、同学反映意见比较强烈的，虽担任学生干部也可不给予学生干部奖励加分。",
+      "groups": ["品德行为表现", "学业表现", "文体表现"],
+      "expect": {
+        "adoptable": false,
+        "scoring": "formula",
+        "aggregator": "max",
+        "blocking": true,
+        "group": "文体表现"
+      }
+    }
+  ]
+}
