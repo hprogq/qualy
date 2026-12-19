@@ -160,3 +160,21 @@ unplugin 本身只有四处变化:定时器 `unref`(#1846)、`@stylexjs/stylex` 
 产物对照:升级前后各做一次 `build:rsc`,6 个 CSS 产物(1 个 shell、5 个 lazy)逐字节相同,文件名哈希一致。
 release notes 中可能改变层叠的两项(#1752 自定义属性规则进入 `@layer`、#1989 常量 at-rule 排序)在本仓库样式上
 没有产生差异。
+
+## 生产构建里的 StyleX 耗时(2026-12-19)
+
+`pnpm build` 的五个阶段(plugin-rsc:扫描 rsc、扫描 ssr、构建 rsc、构建 client、构建 ssr)都过 StyleX 的 transform。
+CI 上 `[2/5]` 扫描阶段 12.8 s,其中 StyleX 8.7 s;本机(M2 Max)同一阶段 6.2 s,StyleX 4.5 s。
+
+- **扫描阶段不编译**:plugin-rsc 在两个扫描构建里用 `rsc:scan-strip`(enforce post)把每个模块削成只剩 import,
+  StyleX 的输出整份丢弃,规则也会在之后真正写出的构建里重新收集。`apps/web/vite.rsc.config.ts` 的包装层按
+  `getPluginApi(config)?.manager.isScanBuild`(plugin-rsc 导出的 experimental API,`isScanBuild` 是 manager 的公开字段)
+  在扫描期直接返回。
+- **构建期原生过滤**:transform 对每个 JS 模块都从 Rust 侧调进 JS(客户端构建 10654 次)。构建时给 hook 加
+  `filter.code`(`['"](?:@stylexjs/)?stylex['"]`,是插件自身 import 判定的超集),由 bundler 先筛,只剩 356 次。
+  dev 不加:刚删掉 StyleX import 的模块仍要进插件,规则才会撤下(上游 #2016)。
+- 实测(本机,各两次取均值):`pnpm build` 26.4 s → 跳过扫描 21.9 s → 再加过滤 20.3 s;`[2/5]` 6.2 → 1.7 s。
+  客户端阶段 StyleX 4.4 → 4.1 s:剩下的是那 356 个文件自身的 Babel(每个约 12 ms),过滤省下的只是跨界调用。
+- 产物对照:改动前后各构建一次,`dist-rsc` 840 个文件把代码块哈希与 release id(每次构建随机生成)归一后逐字节相同。
+- 没做的:client 与 ssr 两个写出构建对同一批客户端组件各跑一遍 Babel,按 (id, code) 缓存能再省约 3 s,但命中时
+  跳过插件 handler 就绕过了它的规则收集,正确性要靠插件内部的全局规则表在构建间不清空,不值得为这几秒依赖它。

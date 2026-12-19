@@ -6,7 +6,7 @@
 // plugins' browser halves.
 import * as stylexUnpluginModule from '@stylexjs/unplugin/vite'
 import react from '@vitejs/plugin-react'
-import rsc from '@vitejs/plugin-rsc'
+import rsc, { getPluginApi } from '@vitejs/plugin-rsc'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, minifySync, parseSync, type Plugin, type PluginOption } from 'vite'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
@@ -37,8 +37,21 @@ const stylexUnplugin =
  * compiled here and nowhere else, so its rules join the stylesheet every
  * document links. Only the browser build writes that shared CSS. If a
  * server build writes it too, StyleX falls back to the font stylesheet.
+ *
+ * The two builds that only find the client and server references compile
+ * nothing either: the rsc plugin cuts every module down to its imports after
+ * the transforms, so StyleX's output there was thrown away, and its rules
+ * are collected again by the builds that write. In CI that was 8.7s of the
+ * 12.8s second scan.
  */
-const serverModulesInServerComponents = (plugin: PluginOption): Plugin[] =>
+// A build hands the plugin only the modules that import StyleX, by a filter
+// the bundler applies itself: of ten thousand modules in the browser build,
+// a few hundred. The development server hands it every module, since one
+// that has just dropped its StyleX import must still reach the plugin for its
+// rules to be withdrawn.
+const STYLEX_IMPORT = /['"](?:@stylexjs\/)?stylex['"]/
+
+const serverModulesInServerComponents = (plugin: PluginOption, build: boolean): Plugin[] =>
   [plugin]
     .flat(Infinity as 1)
     .filter((one): one is Plugin => one !== null && typeof one === 'object' && 'name' in one)
@@ -47,11 +60,13 @@ const serverModulesInServerComponents = (plugin: PluginOption): Plugin[] =>
       if (hook === undefined) return one
       const handler = typeof hook === 'function' ? hook : hook.handler
       const transform = function (
-        this: { environment?: { name: string } },
+        this: { environment?: { name: string; config: Parameters<typeof getPluginApi>[0] } },
         code: string,
         ...rest: unknown[]
       ) {
-        if (this.environment?.name === 'rsc' && opensWithClientDirective(code)) return null
+        const environment = this.environment
+        if (environment && getPluginApi(environment.config)?.manager.isScanBuild) return null
+        if (environment?.name === 'rsc' && opensWithClientDirective(code)) return null
         return (handler as (...args: unknown[]) => unknown).call(this, code, ...rest)
       }
       const clientOutput = (hook: Plugin['generateBundle'] | Plugin['writeBundle']) => {
@@ -65,7 +80,16 @@ const serverModulesInServerComponents = (plugin: PluginOption): Plugin[] =>
       }
       return {
         ...one,
-        transform: typeof hook === 'function' ? transform : { ...hook, handler: transform },
+        transform: {
+          ...(typeof hook === 'function' ? {} : hook),
+          ...(build && {
+            filter: {
+              ...(typeof hook === 'function' ? {} : hook.filter),
+              code: STYLEX_IMPORT,
+            },
+          }),
+          handler: transform,
+        },
         generateBundle: clientOutput(one.generateBundle),
         writeBundle: clientOutput(one.writeBundle),
       } as Plugin
@@ -179,6 +203,7 @@ export default defineConfig(({ command, mode }) => ({
         cssInjectionTarget: (file) => /(^|[\\/])s-[^\\/]*\.css$/.test(file),
         lightningcssOptions: { minify: mode === 'production' },
       }),
+      command === 'build',
     ),
     react(),
     compactDocumentBootstrap(),
