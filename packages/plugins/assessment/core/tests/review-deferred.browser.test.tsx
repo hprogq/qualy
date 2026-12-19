@@ -4,6 +4,7 @@ import { page } from 'vitest/browser'
 import { adoptDocumentIdentity, ExpectedIdentity } from '@qualy/web-runtime/document-identity'
 import { CURRENT_CLIENT_PROTOCOL } from '@qualy/release-contract'
 import { emptyManifest, fakeClient, renderScreen } from '@qualy/testkit/browser'
+import { assessmentUrls } from '../src/client/api.ts'
 import {
   useDeferredDecision,
   type StagedDecision,
@@ -23,12 +24,29 @@ const client = fakeClient({
 afterEach(() => {
   vi.restoreAllMocks()
 })
+
+// Only the leave requests are these tests' to answer and count. The same
+// window's fetch is how the StyleX dev runtime takes a fresh stylesheet
+// whenever another file's modules add rules, and in a full run one of those
+// arrived between a stage and its leave and was counted as a second leave.
+const leaving = new Set([
+  assessmentUrls.assessment.decideReview({ params: { instanceId: decision.instanceId } }),
+  assessmentUrls.assessment.requestSupplement({ params: { instanceId: decision.instanceId } }),
+])
+const answerLeaving = (answer: (init: RequestInit | undefined) => Response | Promise<Response>) => {
+  const sent: { url: string; init: RequestInit | undefined }[] = []
+  const fetch = window.fetch
+  vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+    if (typeof input !== 'string' || !leaving.has(input)) return fetch(input, init)
+    sent.push({ url: input, init })
+    return answer(init)
+  })
+  return sent
+}
 it('leaving declares the identity that staged the decision even after the cookie changes', async () => {
   const rejected = vi.fn()
   const committed = vi.fn()
-  const requests: RequestInit[] = []
-  vi.spyOn(window, 'fetch').mockImplementation(async (_url, init) => {
-    requests.push(init ?? {})
+  const requests = answerLeaving((init) => {
     const header = new Headers(init?.headers).get('x-qualy-identity')
     return new Response(null, { status: header === 'actor-b' ? 204 : 409 })
   })
@@ -52,18 +70,18 @@ it('leaving declares the identity that staged the decision even after the cookie
   await expect.poll(() => rejected.mock.calls.length).toBe(1)
   expect(committed).not.toHaveBeenCalled()
   expect(requests).toHaveLength(1)
-  expect(requests[0]?.keepalive).toBe(true)
-  expect(new Headers(requests[0]?.headers).get('x-qualy-identity')).toBe('actor-a')
-  expect(new Headers(requests[0]?.headers).get('x-qualy-client-protocol')).toBe(
+  expect(requests[0]?.init?.keepalive).toBe(true)
+  expect(new Headers(requests[0]?.init?.headers).get('x-qualy-identity')).toBe('actor-a')
+  expect(new Headers(requests[0]?.init?.headers).get('x-qualy-client-protocol')).toBe(
     String(CURRENT_CLIENT_PROTOCOL),
   )
-  expect(JSON.parse(String(requests[0]?.body))).toEqual(decision.payload)
+  expect(JSON.parse(String(requests[0]?.init?.body))).toEqual(decision.payload)
 })
 
 it('acknowledges a leave request that succeeds while the page remains alive', async () => {
   const committed = vi.fn()
   const rejected = vi.fn()
-  vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+  answerLeaving(() => new Response(null, { status: 204 }))
   function Screen() {
     const deferred = useDeferredDecision({
       onCommitted: committed,
@@ -83,14 +101,15 @@ it('acknowledges a leave request that succeeds while the page remains alive', as
 it('returns an unconfirmed leave decision when the server refuses its old stage', async () => {
   const committed = vi.fn()
   const rejected = vi.fn()
-  const sent = vi.spyOn(window, 'fetch').mockResolvedValue(
-    new Response(
-      JSON.stringify({ _tag: 'ASSESSMENT_ENTRY_ACTION_REFUSED', reason: 'review-stage-changed' }),
-      {
-        status: 403,
-        headers: { 'content-type': 'application/json' },
-      },
-    ),
+  const sent = answerLeaving(
+    () =>
+      new Response(
+        JSON.stringify({ _tag: 'ASSESSMENT_ENTRY_ACTION_REFUSED', reason: 'review-stage-changed' }),
+        {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
   )
   function Screen() {
     const deferred = useDeferredDecision({
@@ -107,17 +126,13 @@ it('returns an unconfirmed leave decision when the server refuses its old stage'
   await expect.poll(() => rejected.mock.calls.length).toBe(1)
   expect(rejected).toHaveBeenCalledWith(decision)
   expect(committed).not.toHaveBeenCalled()
-  const request = sent.mock.calls[0]![1]!
+  const request = sent[0]!.init!
   expect(new Headers(request.headers).get('x-qualy-identity')).toBe('actor-a')
   expect(JSON.parse(String(request.body))).toEqual(decision.payload)
 })
 
 it('carries the original identity and supplement payload on leaving', async () => {
-  const requests: { url: string; init: RequestInit | undefined }[] = []
-  vi.spyOn(window, 'fetch').mockImplementation(async (url, init) => {
-    requests.push({ url: String(url), init })
-    return new Response(null, { status: 204 })
-  })
+  const requests = answerLeaving(() => new Response(null, { status: 204 }))
   const supplement: StagedDecision = {
     kind: 'supplement',
     instanceId: decision.instanceId,

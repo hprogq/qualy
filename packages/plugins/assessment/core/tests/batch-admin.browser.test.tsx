@@ -1053,16 +1053,18 @@ describe('the batch list', () => {
       try {
         await expect.element(page.getByTestId('batch-hero-skeleton')).toBeVisible()
         const region = page.getByTestId('batch-hero-region').element() as HTMLElement
+        // The region eases from a height its observer has written, a frame
+        // after the skeleton is laid out; from `auto` nothing eases. Full
+        // local runs had the card land before that frame: an empty inline
+        // height, with the transition rule already in place.
+        await expect.poll(() => region.style.height).not.toBe('')
         const from = region.getBoundingClientRect().height
         const transitions: string[] = []
         region.addEventListener('transitionrun', (event) => {
           if (event.target === region && event instanceof TransitionEvent)
             transitions.push(event.propertyName)
         })
-        // In full local runs this has failed now and then and never alone or
-        // in CI. Either would leave no transition: a region still at `auto`
-        // (its observer not yet run) or one without its transition rule (the
-        // stylesheet not yet arrived). The failure says which.
+        // what the region held when the card came, should it still not ease
         const before = `inline height '${region.style.height}', transition '${getComputedStyle(region).transitionProperty}', from ${String(from)}`
         finish()
         await expect
