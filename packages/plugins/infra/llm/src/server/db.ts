@@ -279,3 +279,32 @@ export const tenantSwitch = (tenantId: string, options: { readonly share?: boole
           },
       ),
     )
+
+/**
+ * When a generation's last confirmation ended. Every change that moves the
+ * generation ends the confirmation in force, so this is when the switch
+ * left it.
+ */
+export const generationEnd = (input: { tenantId: string; generation: number }) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmTenantConfirmation')
+        .select(sql<Date | null>`max(ended_at)`.as('ended'))
+        .where('tenantId', '=', input.tenantId)
+        .where('generation', '=', input.generation)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (row?.ended == null ? null : new Date(row.ended))))
+
+/** when the switch last changed, for a generation no confirmation recorded */
+export const switchChangedAt = (tenantId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmTenantSwitch')
+        .select(['changedAt'])
+        .where('tenantId', '=', tenantId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (row === undefined ? null : new Date(row.changedAt))))

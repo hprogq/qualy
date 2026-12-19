@@ -155,10 +155,21 @@ export type FakeAnswer =
   | { readonly invalid: string }
   | { readonly failed: LlmFailureKind }
 
+export interface FakeLlmState {
+  readonly generation?: number
+  readonly images?: boolean
+  /** what availability says instead of ready */
+  readonly state?: 'ready' | 'tenant-disabled' | 'needs-confirmation' | 'unconfigured'
+  /** when a generation ended, by generation; null while it is in force */
+  readonly endedAt?: (generation: number) => Date | null
+}
+
 export interface FakeLlm {
   readonly layer: Layer.Layer<Llm>
   /** every request the gateway was asked, in order */
   readonly requests: GenerateObjectRequest<unknown, Record<string, unknown>, unknown>[]
+  /** moves the fake switch: turned off, on again under a new generation */
+  readonly set: (next: FakeLlmState) => void
 }
 
 /**
@@ -173,9 +184,10 @@ export const fakeLlm = (
     request: GenerateObjectRequest<unknown, Record<string, unknown>, unknown>,
     index: number,
   ) => FakeAnswer,
-  options: { readonly generation?: number; readonly images?: boolean } = {},
+  initial: FakeLlmState = {},
 ): FakeLlm => {
   const requests: FakeLlm['requests'] = []
+  let options = initial
   const service: LlmService = {
     generateObject: (request) =>
       Effect.gen(function* () {
@@ -183,6 +195,17 @@ export const fakeLlm = (
         requests.push(request)
         const callId = `fake-call-${index + 1}`
         const scripted = answer(request, index)
+        // a switch that moved since the caller's work began, as the gateway refuses it
+        if (options.state !== undefined && options.state !== 'ready') {
+          return yield* Effect.fail(
+            new LlmRefused({
+              reason: options.state === 'unconfigured' ? 'unconfigured' : 'tenant-disabled',
+            }),
+          )
+        }
+        if (request.generation !== (options.generation ?? 1)) {
+          return yield* Effect.fail(new LlmRefused({ reason: 'superseded' }))
+        }
         if ('refused' in scripted)
           return yield* Effect.fail(new LlmRefused({ reason: scripted.refused }))
         if ('failed' in scripted)
@@ -202,12 +225,23 @@ export const fakeLlm = (
         }
       }),
     availability: () =>
-      Effect.succeed({
-        state: 'ready' as const,
-        profile: 'fake/model',
-        generation: options.generation ?? 1,
-        images: options.images ?? true,
-      }),
+      Effect.succeed(
+        options.state === undefined || options.state === 'ready'
+          ? {
+              state: 'ready' as const,
+              profile: 'fake/model',
+              generation: options.generation ?? 1,
+              images: options.images ?? true,
+            }
+          : { state: options.state },
+      ),
+    generationEndedAt: (input) => Effect.succeed(options.endedAt?.(input.generation) ?? null),
   }
-  return { layer: Layer.succeed(Llm, service), requests }
+  return {
+    layer: Layer.succeed(Llm, service),
+    requests,
+    set: (next) => {
+      options = { ...options, ...next }
+    },
+  }
 }

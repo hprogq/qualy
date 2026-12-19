@@ -37,6 +37,8 @@ import {
 } from './cost.ts'
 import {
   chargedFor,
+  generationEnd,
+  switchChangedAt,
   insertReservation,
   lockTenantSpending,
   purgeExpiredCalls,
@@ -132,6 +134,16 @@ export interface LlmService {
     readonly purpose: string
     readonly dataClass: DataClass
   }) => Effect.Effect<Availability, never, Orm>
+  /**
+   * When the tenant's switch left a generation: turned off, or confirmed
+   * anew. Null while that generation is still the one in force. For the
+   * plugins whose generated content must go within a set time of models
+   * being turned off.
+   */
+  readonly generationEndedAt: (input: {
+    readonly tenantId: string
+    readonly generation: number
+  }) => Effect.Effect<Date | null, never, Orm>
 }
 
 export class Llm extends Context.Service<Llm, LlmService>()('@qualy/plugin-llm/Llm') {}
@@ -528,7 +540,15 @@ export const make = Effect.fn('Llm.make')(function* () {
       )
     })
 
-  return Llm.of({ generateObject, availability })
+  const generationEndedAt: LlmService['generationEndedAt'] = (input) =>
+    Effect.gen(function* () {
+      const row = yield* tenantSwitch(input.tenantId)
+      if (row === undefined) return null
+      if (row.generation === input.generation && row.enabled) return null
+      return (yield* generationEnd(input)) ?? (yield* switchChangedAt(input.tenantId))
+    }).pipe(Effect.orDie)
+
+  return Llm.of({ generateObject, availability, generationEndedAt })
 })
 
 /**
