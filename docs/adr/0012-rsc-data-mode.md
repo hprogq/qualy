@@ -1,6 +1,6 @@
 # ADR 0012：页面装配移到服务端，采用 React Router RSC Data Mode
 
-- 状态：**已接受，迁移进行中**（2026-11-08，阶段 2 已验收；分支已切换默认构建与宿主并清理 SPA 启动、装配和路由适配；本地双版本与性能对照已完成，发布环境仍待验收；证据见下文）
+- 状态：**已接受，迁移完成**（2026-12-19；`v0.1.0-rc.42` 起生产以 RSC 交付，发布环境的缓存头验收见文末；以下各节保留迁移过程中的证据）
 - 相关：[浏览器公开面](../architecture/browser-surface.md)、[Web Release 协议](../architecture/web-release.md)、[ADR 0010](0010-ui-widget-platform.md)、[ADR 0011](0011-i18n-paraglide.md)、[Web 性能记录](../notes/web-performance.md)
 
 ## 背景
@@ -223,3 +223,13 @@ StyleX 开发态使用上游自带的完整更新 runtime，在水合后接管�
 紧凑枚举不依赖宿主的 `Intl.ListFormat` 语言数据：同一 `zh-CN` conjunction/narrow 调用在当前 Node 与开发用 Bun 分别生成顿号和“和”。`useList` 保持原有接口，使用编译消息声明的中文顿号、英文逗号分隔，空、单项、双项与多项在两端确定一致，不增加运行时识别分支或 Intl polyfill。
 
 人员详情侧栏的参评批次和申报数量按已有 slot `prefetch` 接口准备，复用徽标的查询 key 和分页读取；首屏成功结果先进入文档的共享 Query 缓存。桌面与紧凑侧栏会渲染同一徽标的多份实例，不能让先水合的一份取回数量后，尚未水合的一份以新数量覆盖原本为空的 HTML。生产暖缓存组件栈已将这一失败定位到 `SectionBadge`；没有用隐藏首帧或忽略水合错误处理它。验收中的会话导航改用可见链接的真实点击，保留水合事件重放；仅观察到 router 全局对象就直接调用 `navigate`，不能证明 React 的恢复层已经挂载。流式轮廓验收读取到标题和行骨架两个标记后再断言，不假设两个标记一定在同一个网络 chunk。
+
+## 发布环境验收（2026-12-19）
+
+生产自 `v0.1.0-rc.42`（2026-11-10）起以 RSC 交付，此后 rc.43、rc.44 均经蓝绿切换上线。经 EdgeOne 与 Caddy 的实际链路核对缓存：
+
+- 匿名的文档（`/login`、`/` 的跳转）与 Flight（`/login.rsc`）均返回 `cache-control: private, no-store`，EdgeOne 应答 `eo-cache-status: MISS`；
+- 已登录的文档由用户在浏览器开发者工具中核对，同样为 `private, no-store`；
+- 渲染器的所有文档、Flight 与拒绝应答统一使用同一 `PRIVATE` 头（`apps/web/src/rsc/entry.rsc.tsx`、`entry.ssr.tsx`）。
+
+SPA 与 RSC 之间的双向切换只在 2026-11-10 的本地演练中验证（见上文）；生产上 RSC 版本之间的切换没有单独记录旧标签页的行为，跨版本兼容由 [Web Release 协议](../architecture/web-release.md) 的协议拒绝与重新探测负责。
