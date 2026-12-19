@@ -349,7 +349,9 @@ wait_ready() {
   deadline=$(($(date +%s) + ${2:-180}))
   while [ "$(date +%s)" -lt "$deadline" ]; do
     if curl -fsS --max-time 5 "$1/health/ready" > /dev/null 2>&1; then return 0; fi
-    sleep 2
+    # a color is ready a few seconds after it starts; a local probe a second
+    # costs nothing beside an upgrade that waits on it
+    sleep 1
   done
   return 1
 }
