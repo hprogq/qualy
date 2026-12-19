@@ -7,22 +7,56 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server/index.ts",
-    "./errors": "./src/errors.ts",
-    "./profiles": "./src/profiles.ts",
+    "./actions": "./src/actions.ts",
+    "./api": "./src/api.ts",
+    "./client/AiAssistPage": "./src/client/AiAssistPage.tsx",
+    "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
-    "./testkit": "./src/testkit/index.ts",
-    "./package.json": "./package.json"
+    "./errors": "./src/errors.ts",
+    "./package.json": "./package.json",
+    "./permissions": "./src/permissions.ts",
+    "./plugin": "./src/plugin.ts",
+    "./profiles": "./src/profiles.ts",
+    "./server": "./src/server/index.ts",
+    "./testkit": "./src/testkit/index.ts"
   },
   "dependencies": {
     "@effect/ai-openai-compat": "catalog:",
     "@mikro-orm/core": "catalog:",
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/audit-contract": "workspace:*",
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/i18n-contract": "workspace:*",
+    "@qualy/plugin-auth": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/rbac-contract": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/ui-contract": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-query": "catalog:",
     "effect": "catalog:",
     "kysely": "catalog:"
   },
   "devDependencies": {
-    "@qualy/tsconfig": "workspace:*"
+    "@qualy/plugin-audit": "workspace:*",
+    "@qualy/plugin-rbac": "workspace:*",
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*",
+    "@types/react": "catalog:"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

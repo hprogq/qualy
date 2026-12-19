@@ -1,24 +1,80 @@
 import { Layer } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { Plugin } from '@qualy/plugin-kit'
+import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
+import { Ui } from '@qualy/plugin-ui-registry/plugin'
+import { Access } from '@qualy/rbac-contract/plugin'
+import { Audit } from '@qualy/audit-contract/plugin'
+import { APP_SHELL, permissionOf } from '@qualy/ui-contract'
+import { text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
+import { llmActions } from './actions.ts'
+import { llmApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
+import { MANAGE, permissions } from './permissions.ts'
+import { LlmPurposes } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
+import { llmApiHandlers, tenantLayer } from './server/tenant.ts'
 
-// The model gateway as a description: the ledger and the tenant switch it
-// keeps, and the one service business plugins reach a model through.
+// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
+const m = messageRefs<typeof M>(import.meta.url)
+
+// The model gateway as a description: the ledger, the tenant switch and the
+// confirmations it keeps, the one service business plugins reach a model
+// through, the purposes they declare, and the page a tenant turns models on
+// from.
 //
 // Which business work uses a model is not here. The gateway knows a purpose
-// only as the word a caller passed, and a kind of data only as the class the
-// caller declared; what a rule document or a submission is belongs to the
-// plugin that asked.
+// only as a code and a kind of data some plugin declared; what a rule
+// document or a submission is belongs to the plugin that asked.
 
 const plugin = Plugin.define(
   '@qualy/plugin-llm',
-  { dependsOn: ['@qualy/plugin-database'], config },
+  {
+    dependsOn: [
+      '@qualy/plugin-audit',
+      '@qualy/plugin-auth',
+      '@qualy/plugin-database',
+      '@qualy/plugin-org',
+      '@qualy/plugin-rbac',
+      '@qualy/plugin-ui-registry',
+    ],
+    config,
+  },
   Db.entities([...entities]),
-  Plugin.layer(Layer.merge(serviceLayer.pipe(Layer.provide(FetchHttpClient.layer)), sweepLayer)),
+  LlmPurposes.provider,
+  Access.permissions('llm', permissions),
+  Audit.actions('llm', llmActions),
+  // beside the sign-in doors: both say how this institution's people use
+  // the system, and both are a tenant administrator's to decide
+  Ui.page({
+    id: 'llm/tenant',
+    path: '/organization/ai',
+    component: Ui.react('./client/AiAssistPage'),
+    layout: APP_SHELL,
+    visibility: permissionOf(MANAGE),
+    navigation: {
+      label: text(m.navigation_aiAssist),
+      icon: 'sparkles',
+      order: 60,
+      group: 'org/organization',
+    },
+  }),
+  Api.group(llmApiGroup, llmApiHandlers),
+  Plugin.layer(
+    Layer.mergeAll(
+      serviceLayer.pipe(Layer.provide(FetchHttpClient.layer)),
+      sweepLayer,
+      tenantLayer,
+    ),
+  ),
 )
 
 export default plugin
+
+// the handler layer stays a named export beside the descriptor: tests build
+// single groups from it, and a value export costs nothing
+export { llmApiHandlers as apiHandlers } from './server/tenant.ts'

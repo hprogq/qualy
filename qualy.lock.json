@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:3192d6848b9a788ca927e5070e363f5cf2504452830c57ba050d4629cb8a3df1",
-  "resolutionHash": "sha256:ad615cb42985e601492c87432278dc8e5089ae7759a5536a58e94b5be1c998bc",
+  "resolutionHash": "sha256:3cd6e03a8b0d3935b0d57a97ea68bc116dde9d2bed28331c47e5909013c61344",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -230,9 +230,16 @@
         "database": {
           "entities": [
             "LlmCall",
+            "LlmTenantConfirmation",
             "LlmTenantSwitch"
           ],
           "dependsOn": []
+        },
+        "permissions": {
+          "owner": "llm",
+          "codes": [
+            "llm.tenant.manage"
+          ]
         }
       }
     },
@@ -424,6 +431,7 @@
           "@qualy/plugin-assessment-formula",
           "@qualy/plugin-audit",
           "@qualy/plugin-auth",
+          "@qualy/plugin-llm",
           "@qualy/plugin-org",
           "@qualy/plugin-rbac",
           "@qualy/plugin-settings"

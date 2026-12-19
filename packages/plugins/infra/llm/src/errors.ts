@@ -15,6 +15,8 @@ export type LlmRefusedReason =
    * turned off and on again, or the terms were confirmed anew
    */
   | 'superseded'
+  /** the switch is on under a notice that no longer describes what this deployment would send */
+  | 'needs-confirmation'
   /** no model this deployment may use is configured for the purpose */
   | 'unconfigured'
   /** the model chosen for the purpose may not receive this kind of data here */

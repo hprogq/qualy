@@ -246,6 +246,8 @@ export interface TenantSwitchRow {
   readonly enabled: boolean
   readonly generation: number
   readonly termsVersion: string | null
+  readonly scopeDigest: string | null
+  readonly confirmationId: string | null
 }
 
 /**
@@ -261,7 +263,7 @@ export const tenantSwitch = (tenantId: string, options: { readonly share?: boole
     .query((k) => {
       const query = k
         .selectFrom('LlmTenantSwitch')
-        .select(['enabled', 'generation', 'termsVersion'])
+        .select(['enabled', 'generation', 'termsVersion', 'scopeDigest', 'confirmationId'])
         .where('tenantId', '=', tenantId)
       return (options.share === true ? query.forShare() : query).executeTakeFirst()
     })
@@ -272,6 +274,8 @@ export const tenantSwitch = (tenantId: string, options: { readonly share?: boole
             enabled: Boolean(row.enabled),
             generation: Number(row.generation),
             termsVersion: row.termsVersion ?? null,
+            scopeDigest: row.scopeDigest ?? null,
+            confirmationId: row.confirmationId ?? null,
           },
       ),
     )

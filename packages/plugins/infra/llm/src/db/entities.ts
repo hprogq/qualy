@@ -1,11 +1,12 @@
 import { defineEntity } from '@mikro-orm/core'
 
-// The two tables the model gateway owns: one row per call it let through, and
-// one row per tenant that has said whether it uses models at all.
+// The tables the model gateway owns: one row per call it let through, one row
+// per tenant that has said whether it uses models at all, and every notice a
+// tenant confirmed on the way.
 //
-// No foreign keys to tenants. The gateway is infrastructure under the business
-// plugins; it carries a tenant id it was handed and knows nothing else about
-// what a tenant is, the way storage does.
+// No foreign keys to tenants. The ledger and the confirmations outlive the
+// rows they would point at by design - both have retention minimums of
+// their own - so deleting a tenant must not cascade into them.
 
 const p = defineEntity.properties
 
@@ -105,6 +106,14 @@ export const LlmTenantSwitch = defineEntity({
     generation: p.integer().default(0),
     /** which version of the service terms the tenant accepted when it last enabled */
     termsVersion: p.string().length(31).nullable(),
+    /**
+     * The material conditions the tenant confirmed - recipients, purposes,
+     * data classes, regions, operator, environment - as a digest. The gateway
+     * sends only while it equals what this deployment would disclose now.
+     */
+    scopeDigest: p.string().length(64).nullable(),
+    /** the confirmation in effect while enabled */
+    confirmationId: p.uuid().nullable(),
     changedAt: p.datetime().defaultRaw('now()'),
     changedByUserId: p.uuid().nullable(),
   },
@@ -117,4 +126,63 @@ export const LlmTenantSwitch = defineEntity({
   ],
 })
 
-export const entities = [LlmCall, LlmTenantSwitch] as const
+/**
+ * One notice a tenant confirmed, exactly as it was shown.
+ *
+ * Append-only: the body, its digest and the disclosure facts behind it are
+ * never rewritten, whatever happens later to the tenant's details, the
+ * deployment, the provider records or the notice text. The only change a row
+ * sees is its end - turned off, or superseded by a later confirmation - set
+ * once.
+ */
+export const LlmTenantConfirmation = defineEntity({
+  name: 'LlmTenantConfirmation',
+  tableName: 'llm_tenant_confirmations',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: p.uuid(),
+    /** enable, reconfirm or update */
+    kind: p.string().length(15),
+    /** the switch generation this confirmation is in effect under */
+    generation: p.integer(),
+    termsVersion: p.string().length(31),
+    locale: p.string().length(15),
+    /** the notice as shown, every section rendered */
+    body: p.text(),
+    /** sha256 of the body, hex */
+    bodyDigest: p.string().length(64),
+    scopeDigest: p.string().length(64),
+    /** the facts the body was rendered from: institution, contact, operator, recipients, features, retention */
+    disclosure: p.json<Record<string, unknown>>(),
+    confirmedByUserId: p.uuid(),
+    confirmedAt: p.datetime(),
+    endedAt: p.datetime().nullable(),
+    /** disabled or superseded */
+    endReason: p.string().length(15).nullable(),
+  },
+  checks: [
+    {
+      name: 'chk_llm_tenant_confirmations_kind',
+      expression: `kind IN ('enable', 'reconfirm', 'update')`,
+    },
+    {
+      name: 'chk_llm_tenant_confirmations_end',
+      expression: `(ended_at IS NULL) = (end_reason IS NULL) AND (end_reason IS NULL OR end_reason IN ('disabled', 'superseded'))`,
+    },
+  ],
+  indexes: [
+    {
+      name: 'idx_llm_tenant_confirmations_tenant_confirmed',
+      expression:
+        'create index idx_llm_tenant_confirmations_tenant_confirmed on llm_tenant_confirmations (tenant_id, confirmed_at desc, id desc)',
+    },
+    {
+      // at most one confirmation in effect per tenant
+      name: 'uq_llm_tenant_confirmations_open',
+      expression:
+        'create unique index uq_llm_tenant_confirmations_open on llm_tenant_confirmations (tenant_id) where ended_at is null',
+    },
+  ],
+})
+
+export const entities = [LlmCall, LlmTenantSwitch, LlmTenantConfirmation] as const

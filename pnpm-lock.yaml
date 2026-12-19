@@ -2595,22 +2595,82 @@ importers:
       '@mikro-orm/core':
         specifier: 'catalog:'
         version: 7.2.15
+      '@qualy/api-kit':
+        specifier: workspace:*
+        version: link:../../../core/api-kit
+      '@qualy/audit-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/audit
+      '@qualy/auth-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/auth
+      '@qualy/i18n-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/i18n
+      '@qualy/plugin-auth':
+        specifier: workspace:*
+        version: link:../../base/auth
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../database
       '@qualy/plugin-kit':
         specifier: workspace:*
         version: link:../../../core/plugin-kit
+      '@qualy/plugin-org':
+        specifier: workspace:*
+        version: link:../../base/org
+      '@qualy/plugin-ui-registry':
+        specifier: workspace:*
+        version: link:../ui-registry
+      '@qualy/rbac-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/rbac
+      '@qualy/text':
+        specifier: workspace:*
+        version: link:../../../core/text
+      '@qualy/ui':
+        specifier: workspace:*
+        version: link:../../../web/ui
+      '@qualy/ui-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/ui
+      '@qualy/web-i18n':
+        specifier: workspace:*
+        version: link:../../../web/i18n
+      '@qualy/web-runtime':
+        specifier: workspace:*
+        version: link:../../../web/runtime
+      '@stylexjs/stylex':
+        specifier: 'catalog:'
+        version: 0.19.2
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
     devDependencies:
+      '@qualy/plugin-audit':
+        specifier: workspace:*
+        version: link:../../base/audit
+      '@qualy/plugin-rbac':
+        specifier: workspace:*
+        version: link:../../base/rbac
+      '@qualy/testkit':
+        specifier: workspace:*
+        version: link:../../../testkit/browser
       '@qualy/tsconfig':
         specifier: workspace:*
         version: link:../../../build/tsconfig
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
 
   packages/plugins/infra/mail:
     dependencies:

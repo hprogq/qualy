@@ -249,6 +249,7 @@ const shell = (url: string) => {
           LlmConfig,
           LlmConfig.of({
             environment: 'development',
+            operator: undefined,
             defaultProfile: profileByCode('bailian/qwen4-max')!,
             purposeProfiles: new Map(),
             providers: new Map([

@@ -23,13 +23,9 @@ import {
   LlmResultDiscarded,
   type LlmFailureKind,
 } from '../errors.ts'
-import {
-  PROFILES,
-  permits,
-  productionReady,
-  type DataClass,
-  type ModelProfile,
-} from '../profiles.ts'
+import { PROFILES, type DataClass, type ModelProfile } from '../profiles.ts'
+import { LlmPurposeCatalog } from '../plugin.ts'
+import { discloseFor, routeOf } from './disclosure.ts'
 import { LlmConfig, type LlmSettings } from './config.ts'
 import {
   costMicros,
@@ -119,6 +115,8 @@ export type Availability =
       readonly images: boolean
     }
   | { readonly state: 'tenant-disabled' }
+  /** on, but under a notice that no longer describes what this deployment would send */
+  | { readonly state: 'needs-confirmation' }
   | { readonly state: 'unconfigured' }
 
 export interface LlmService {
@@ -221,30 +219,36 @@ export const make = Effect.fn('Llm.make')(function* () {
   const models = yield* buildModels(settings)
   const lanes = yield* Semaphore.make(settings.concurrency)
 
-  /** the model a purpose is answered by here, if any may be used */
-  const route = (
-    purpose: string,
-    dataClass: DataClass,
-  ): ModelProfile | 'unconfigured' | 'not-permitted' => {
-    const profile = settings.purposeProfiles.get(purpose) ?? settings.defaultProfile
-    if (!models.has(profile.code)) return 'unconfigured'
-    if (settings.environment === 'production' && !productionReady(profile)) return 'unconfigured'
-    if (!permits(profile, settings.environment, dataClass)) return 'not-permitted'
-    return profile
-  }
+  const catalog = yield* LlmPurposeCatalog
+  const purposes = new Map(catalog.map((purpose) => [purpose.code, purpose]))
+  // what this deployment discloses is fixed for the life of the process:
+  // configuration and the assembly do not change under a running server
+  const { scopeDigest } = discloseFor(settings, catalog)
+  const route = (purpose: string, dataClass: DataClass) => routeOf(settings, purpose, dataClass)
 
+  /** the generation calls may be made under now: enabled, under what this deployment discloses */
   const enabledGeneration = (tenantId: string) =>
     Effect.map(tenantSwitch(tenantId), (row) =>
-      row?.enabled === true ? row.generation : undefined,
+      row?.enabled === true && row.scopeDigest === scopeDigest ? row.generation : undefined,
     )
 
   const availability: LlmService['availability'] = (input) =>
     Effect.gen(function* () {
-      const generation = yield* enabledGeneration(input.tenantId)
-      if (generation === undefined) return { state: 'tenant-disabled' as const }
+      const row = yield* tenantSwitch(input.tenantId)
+      if (row?.enabled !== true) return { state: 'tenant-disabled' as const }
+      if (row.scopeDigest !== scopeDigest) return { state: 'needs-confirmation' as const }
+      const declared = purposes.get(input.purpose)
+      if (declared === undefined || declared.dataClass !== input.dataClass) {
+        return { state: 'unconfigured' as const }
+      }
       const routed = route(input.purpose, input.dataClass)
       if (typeof routed === 'string') return { state: 'unconfigured' as const }
-      return { state: 'ready' as const, profile: routed.code, generation, images: routed.images }
+      return {
+        state: 'ready' as const,
+        profile: routed.code,
+        generation: row.generation,
+        images: routed.images,
+      }
     }).pipe(Effect.orDie)
 
   /**
@@ -270,6 +274,11 @@ export const make = Effect.fn('Llm.make')(function* () {
         }
         if (current.generation !== input.generation) {
           return yield* Effect.fail(new LlmRefused({ reason: 'superseded' }))
+        }
+        // what the tenant confirmed is no longer what this deployment would
+        // send under: a provider, a purpose or the operator changed
+        if (current.scopeDigest !== scopeDigest) {
+          return yield* Effect.fail(new LlmRefused({ reason: 'needs-confirmation' }))
         }
         const now = yield* Clock.currentTimeMillis
         const since = new Date(now - settings.budgets.tenantWindowDays * 86_400_000)
@@ -361,6 +370,15 @@ export const make = Effect.fn('Llm.make')(function* () {
       }
       if (request.run !== undefined && !RUN_REF.test(request.run.ref)) {
         return yield* misuse('run ref is not kind:uuid')
+      }
+      const declared = purposes.get(request.purpose)
+      if (declared === undefined) {
+        return yield* misuse(`purpose ${request.purpose} is not declared by any plugin`)
+      }
+      if (declared.dataClass !== request.dataClass) {
+        return yield* misuse(
+          `purpose ${request.purpose} is declared for ${declared.dataClass} data, not ${request.dataClass}`,
+        )
       }
       const routed = route(request.purpose, request.dataClass)
       if (typeof routed === 'string') return yield* Effect.fail(new LlmRefused({ reason: routed }))
@@ -563,8 +581,11 @@ export const purgeExpired = Effect.fn('Llm.purgeExpired')(function* (
   return total
 })
 
-export const serviceLayer: Layer.Layer<Llm, never, LlmConfig | HttpClient.HttpClient> =
-  Layer.effect(Llm, make())
+export const serviceLayer: Layer.Layer<
+  Llm,
+  never,
+  LlmConfig | LlmPurposeCatalog | HttpClient.HttpClient
+> = Layer.effect(Llm, make())
 
 /** the sweep and the retention purge, every ten minutes while the server runs */
 export const sweepLayer: Layer.Layer<never, never, LlmConfig | Orm> = Layer.effectDiscard(

@@ -14,6 +14,7 @@ export {
   LlmOutputInvalid,
   LlmProviderFailed,
   LlmRefused,
+  LlmResultDiscarded,
   type LlmError,
   type LlmFailureKind,
   type LlmRefusedReason,

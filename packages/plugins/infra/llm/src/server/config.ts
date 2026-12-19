@@ -59,8 +59,23 @@ export type ProviderAccess =
   | { readonly apiUrl: string; readonly apiKey: Redacted.Redacted<string> }
   | { readonly refusal: string }
 
+/**
+ * Who runs this deployment, as a tenant is told before it turns models on.
+ *
+ * Deployment-level and public: the entity's full name, a contact that takes
+ * enquiries, and whether it runs the system for the institutions using it
+ * or is the institution itself (a school hosting its own copy).
+ */
+export interface Operator {
+  readonly name: string
+  readonly contact: string
+  readonly role: 'entrusted' | 'same'
+}
+
 export interface LlmSettings {
   readonly environment: Environment
+  /** undefined where the deployment did not say */
+  readonly operator: Operator | undefined
   readonly defaultProfile: ModelProfile
   readonly purposeProfiles: ReadonlyMap<string, ModelProfile>
   readonly providers: ReadonlyMap<ProviderCode, ProviderAccess>
@@ -90,6 +105,42 @@ export const yuanToMicros = (value: string): bigint => {
   const [whole, fraction = ''] = value.split('.')
   return BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))
 }
+
+const OperatorSettings = Schema.Struct({
+  QUALY_OPERATOR_NAME: Schema.String.check(Schema.isMaxLength(120)),
+  QUALY_OPERATOR_CONTACT: Schema.String.check(Schema.isMaxLength(120)),
+  QUALY_OPERATOR_ROLE: Schema.Literals(['', 'entrusted', 'same']),
+}).check(
+  Schema.makeFilter(
+    (settings) =>
+      (settings.QUALY_OPERATOR_NAME === '') === (settings.QUALY_OPERATOR_CONTACT === ''),
+    { expected: 'QUALY_OPERATOR_NAME and QUALY_OPERATOR_CONTACT together, or neither' },
+  ),
+  Schema.makeFilter(
+    (settings) =>
+      !/[[\]【】]/u.test(settings.QUALY_OPERATOR_NAME + settings.QUALY_OPERATOR_CONTACT),
+    { expected: 'operator details without placeholder brackets' },
+  ),
+)
+
+const readOperator = Effect.gen(function* () {
+  const read = (name: string) =>
+    Config.String(name).pipe(
+      Config.withDefault(''),
+      Effect.map((value) => value.trim()),
+    )
+  const settings = yield* Schema.decodeEffect(OperatorSettings)({
+    QUALY_OPERATOR_NAME: yield* read('QUALY_OPERATOR_NAME'),
+    QUALY_OPERATOR_CONTACT: yield* read('QUALY_OPERATOR_CONTACT'),
+    QUALY_OPERATOR_ROLE: (yield* read('QUALY_OPERATOR_ROLE')) as never,
+  })
+  if (settings.QUALY_OPERATOR_NAME === '') return undefined
+  return {
+    name: settings.QUALY_OPERATOR_NAME,
+    contact: settings.QUALY_OPERATOR_CONTACT,
+    role: settings.QUALY_OPERATOR_ROLE === 'same' ? 'same' : 'entrusted',
+  } satisfies Operator
+})
 
 const unknownProfile = (code: string, where: string) =>
   new Error(
@@ -209,6 +260,7 @@ export const config = (
       const budgets = declared.budgets ?? {}
       return LlmConfig.of({
         environment,
+        operator: yield* readOperator,
         defaultProfile,
         purposeProfiles,
         providers,

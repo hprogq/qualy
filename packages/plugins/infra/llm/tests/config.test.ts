@@ -1,6 +1,14 @@
 import { Cause, ConfigProvider, Effect, Exit, Layer, Redacted } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { PROFILES, coveredEndpoint, permits, productionReady } from '../src/profiles.ts'
+import {
+  PROFILES,
+  PROVIDER_RECORDS,
+  coveredEndpoint,
+  permits,
+  productionReady,
+  recordSettled,
+  profileByCode,
+} from '../src/profiles.ts'
 import { config, LlmConfig, yuanToMicros } from '../src/server/config.ts'
 
 // What a deployment has to say for the gateway, and what it is told back.
@@ -137,12 +145,23 @@ describe('model profiles', () => {
   it('clears no model for production until its terms are recorded and it is approved, separately', () => {
     for (const profile of PROFILES) {
       expect(productionReady(profile)).toBe(
-        profile.terms !== null && profile.production !== null && !profile.developmentOnly,
+        recordSettled(profile.provider) &&
+          profile.inference !== null &&
+          profile.production !== null &&
+          !profile.developmentOnly,
       )
       if (profile.developmentOnly) expect(permits(profile, 'production', 'synthetic')).toBe(false)
       // nothing is approved for production yet
       expect(profile.production).toBeNull()
     }
+  })
+
+  it('keeps a provider record that leaves something open from describing a deployment', () => {
+    // the Bailian reading leaves the scheduling region and the contract open
+    const bailian = PROVIDER_RECORDS.bailian!
+    expect(bailian.open.length).toBeGreaterThan(0)
+    expect(recordSettled('bailian')).toBe(false)
+    expect(profileByCode('bailian/qwen4-max')!.inference).toBeNull()
   })
 
   it('sends the development provider made-up data and published rules only', () => {

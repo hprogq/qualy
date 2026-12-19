@@ -1,3 +1,10 @@
+import { text, type Text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
+
+// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
+const m = messageRefs<typeof M>(import.meta.url)
+
 // The models this gateway knows how to call, and what has actually been seen
 // of each.
 //
@@ -68,8 +75,13 @@ export interface ModelProfile {
   readonly price: ModelPrice
   /** where inference runs, as the provider documents it */
   readonly region: string
-  /** the data-processing terms, once somebody has read and recorded them; null until then */
-  readonly terms: { readonly reviewedAt: string; readonly summary: string } | null
+  /**
+   * Where this model's inference runs for this deployment's account, once
+   * somebody has confirmed it; null until then. The provider's own record
+   * may say one thing for a region and another for a model, so this is the
+   * model's, not the region's.
+   */
+  readonly inference: Text | null
   /**
    * The decision that this model may serve a production deployment, taken
    * after the terms were recorded and separately from recording them; null
@@ -105,7 +117,7 @@ export const PROFILES: readonly ModelProfile[] = [
       checkedAt: PROBED,
     },
     region: 'cn-beijing',
-    terms: null,
+    inference: null,
     production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
@@ -126,7 +138,7 @@ export const PROFILES: readonly ModelProfile[] = [
       checkedAt: PROBED,
     },
     region: 'cn-beijing',
-    terms: null,
+    inference: null,
     production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
@@ -149,7 +161,7 @@ export const PROFILES: readonly ModelProfile[] = [
       checkedAt: PROBED,
     },
     region: 'cn-beijing',
-    terms: null,
+    inference: null,
     production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
@@ -172,7 +184,7 @@ export const PROFILES: readonly ModelProfile[] = [
       checkedAt: PROBED,
     },
     region: 'ap-guangzhou',
-    terms: null,
+    inference: null,
     production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
@@ -195,7 +207,7 @@ export const PROFILES: readonly ModelProfile[] = [
       checkedAt: PROBED,
     },
     region: 'ap-guangzhou',
-    terms: null,
+    inference: null,
     production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
@@ -219,7 +231,7 @@ export const PROFILES: readonly ModelProfile[] = [
       checkedAt: PROBED,
     },
     region: 'outside mainland China',
-    terms: null,
+    inference: null,
     production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public'],
@@ -251,7 +263,94 @@ export const permits = (
 
 /** whether a production server may use this model at all, before its endpoint is checked */
 export const productionReady = (profile: ModelProfile): boolean =>
-  !profile.developmentOnly && profile.terms !== null && profile.production !== null
+  !profile.developmentOnly &&
+  recordSettled(profile.provider) &&
+  profile.inference !== null &&
+  profile.production !== null
+
+/**
+ * What a provider's data-processing terms say, as somebody read them.
+ *
+ * The facts a tenant is told before it turns models on, each as product
+ * prose in both languages. A record is the reading of documents, not the
+ * approval of a deployment: a profile still needs its own confirmed
+ * inference scope and a separate production approval.
+ */
+export interface ProviderRecord {
+  /** who the deployment contracts with for this service, as the terms name it */
+  readonly recipient: Text
+  readonly service: Text
+  readonly accessRegion: Text
+  readonly storageRegion: Text
+  readonly training: Text
+  readonly retention: Text
+  readonly cache: Text
+  readonly deletion: Text
+  readonly sources: readonly {
+    readonly title: string
+    readonly url: string
+    readonly effective: string | null
+  }[]
+  readonly reviewedAt: string
+  /**
+   * Moves whenever any fact above changes, so a tenant that confirmed one
+   * reading is asked again about the next.
+   */
+  readonly version: string
+  /** what the reading could not settle; while anything remains, the record describes no deployment */
+  readonly open: readonly Text[]
+}
+
+export const PROVIDER_RECORDS: Readonly<Record<ProviderCode, ProviderRecord | null>> = {
+  bailian: {
+    recipient: text(m.provider_bailian_recipient),
+    service: text(m.provider_bailian_service),
+    accessRegion: text(m.provider_bailian_region),
+    storageRegion: text(m.provider_bailian_region),
+    training: text(m.provider_bailian_training),
+    retention: text(m.provider_bailian_retention),
+    cache: text(m.provider_bailian_cache),
+    deletion: text(m.provider_bailian_deletion),
+    sources: [
+      {
+        title: '阿里云百炼服务协议',
+        url: 'https://terms.alicdn.com/legal-agreement/terms/common_platform_service/20230728213935489/20230728213935489.html',
+        effective: '2026-09-02',
+      },
+      {
+        title: '合规资质与隐私说明',
+        url: 'https://help.aliyun.com/zh/model-studio/privacy-notice',
+        effective: null,
+      },
+      {
+        title: '上下文缓存',
+        url: 'https://help.aliyun.com/zh/model-studio/context-cache',
+        effective: null,
+      },
+      {
+        title: '地域及接入域名（华北2（北京））',
+        url: 'https://help.aliyun.com/zh/model-studio/beijing-access-information',
+        effective: null,
+      },
+      {
+        title: '新发布的模型',
+        url: 'https://help.aliyun.com/zh/model-studio/newly-released-models',
+        effective: null,
+      },
+    ],
+    reviewedAt: '2026-12-19',
+    version: 'bailian-2026-12-19',
+    open: [text(m.provider_bailian_openScheduling), text(m.provider_bailian_openContract)],
+  },
+  tokenhub: null,
+  openai: null,
+}
+
+/** whether a provider's record exists and leaves nothing open */
+export const recordSettled = (provider: ProviderCode): boolean => {
+  const record = PROVIDER_RECORDS[provider]
+  return record !== null && record.open.length === 0
+}
 
 /**
  * The endpoints each provider's record covers, with the region a request

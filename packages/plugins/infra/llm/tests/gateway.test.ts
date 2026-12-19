@@ -23,6 +23,9 @@ import {
   sweepAbandoned,
   type GenerateObjectRequest,
 } from '../src/server/service.ts'
+import { LlmPurposeCatalog, type RegisteredPurpose } from '../src/plugin.ts'
+import { discloseFor } from '../src/server/disclosure.ts'
+import { literal } from '@qualy/text'
 import { scriptedProvider, type ProviderReply, type ScriptOptions } from '../src/testkit/index.ts'
 
 // The gateway against a provider that answers from a script.
@@ -53,8 +56,25 @@ const access: ProviderAccess = {
   apiKey: Redacted.make('sk-test'),
 }
 
+const purpose = (code: string, dataClass: RegisteredPurpose['dataClass']): RegisteredPurpose => ({
+  code,
+  dataClass,
+  owner: 'test',
+  label: literal(code),
+  description: literal(code),
+})
+
+// declared directly rather than compiled, so one may name personal data and
+// show that the gateway refuses it on its own
+const catalog: readonly RegisteredPurpose[] = [
+  purpose('test.item', 'synthetic'),
+  purpose('test.text-only', 'synthetic'),
+  purpose('test.personal', 'personal'),
+]
+
 const settings = (overrides: Partial<LlmSettings> = {}): LlmSettings => ({
   environment: 'development',
+  operator: undefined,
   defaultProfile: profileByCode('bailian/qwen4-max')!,
   purposeProfiles: new Map(),
   providers: new Map<ProviderCode, ProviderAccess>([
@@ -77,13 +97,17 @@ const reservationOf = (maxOutputTokens = 2000) => {
   return reservationMicros({ profile, inputTokens: inspected.inputTokens, maxOutputTokens })
 }
 
+/** turns models on for a tenant under what this deployment discloses, as a confirmation would */
 const enable = (tenantId: string, generation = 1) =>
-  db.query((k) =>
-    k
-      .insertInto('LlmTenantSwitch')
-      .values({ tenantId, enabled: true, generation, termsVersion: 'test-1' })
-      .execute(),
-  )
+  Effect.gen(function* () {
+    const { scopeDigest } = discloseFor(yield* LlmConfig, yield* LlmPurposeCatalog)
+    yield* db.query((k) =>
+      k
+        .insertInto('LlmTenantSwitch')
+        .values({ tenantId, enabled: true, generation, termsVersion: 'test-1', scopeDigest })
+        .execute(),
+    )
+  })
 
 /** turns the switch, moving its generation the way a real change does */
 const turn = (tenantId: string, enabled: boolean) =>
@@ -148,7 +172,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
 
   const run = <A, E>(
     replies: readonly ProviderReply[],
-    effect: Effect.Effect<A, E, Llm | LlmConfig | Orm>,
+    effect: Effect.Effect<A, E, Llm | LlmConfig | LlmPurposeCatalog | Orm>,
     overrides: Partial<LlmSettings> = {},
     script: ScriptOptions = {},
   ) => {
@@ -156,6 +180,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     const layer = serviceLayer.pipe(
       Layer.provide(provider.layer),
       Layer.provideMerge(Layer.succeed(LlmConfig, settings(overrides))),
+      Layer.provideMerge(Layer.succeed(LlmPurposeCatalog, catalog)),
       Layer.provideMerge(databaseFor(context.url, { entities: [...entities] })),
     )
     return Effect.runPromiseExit(Effect.provide(effect, layer)).then((exit) => ({ exit, provider }))
@@ -166,7 +191,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     replies: readonly ProviderReply[],
     effect: (
       provider: ReturnType<typeof scriptedProvider>,
-    ) => Effect.Effect<A, E, Llm | LlmConfig | Orm>,
+    ) => Effect.Effect<A, E, Llm | LlmConfig | LlmPurposeCatalog | Orm>,
     overrides: Partial<LlmSettings> = {},
     script: ScriptOptions = {},
   ) => {
@@ -174,6 +199,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     const layer = serviceLayer.pipe(
       Layer.provide(provider.layer),
       Layer.provideMerge(Layer.succeed(LlmConfig, settings(overrides))),
+      Layer.provideMerge(Layer.succeed(LlmPurposeCatalog, catalog)),
       Layer.provideMerge(databaseFor(context.url, { entities: [...entities] })),
     )
     return Effect.runPromiseExit(Effect.provide(effect(provider), layer)).then((exit) => ({
@@ -397,6 +423,41 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       expect(provider.requests).toHaveLength(1)
     })
 
+    it('sends nothing while the switch is on under a notice that no longer describes the deployment', async () => {
+      const tenantId = randomUUID()
+      const { exit, provider } = await run(
+        [],
+        Effect.gen(function* () {
+          yield* db.query((k) =>
+            k
+              .insertInto('LlmTenantSwitch')
+              .values({
+                tenantId,
+                enabled: true,
+                generation: 1,
+                termsVersion: 'test-1',
+                scopeDigest: '0'.repeat(64),
+              })
+              .execute(),
+          )
+          const llm = yield* Llm
+          return {
+            refused: yield* Effect.flip(ask(tenantId)),
+            availability: yield* llm.availability({
+              tenantId,
+              purpose: 'test.item',
+              dataClass: 'synthetic',
+            }),
+          }
+        }),
+      )
+      expect(ok(exit)).toEqual({
+        refused: expect.objectContaining({ reason: 'needs-confirmation' }),
+        availability: { state: 'needs-confirmation' },
+      })
+      expect(provider.requests).toEqual([])
+    })
+
     it('refuses a call made under an older generation than the switch has', async () => {
       const tenantId = randomUUID()
       const { exit, provider } = await run(
@@ -614,7 +675,9 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         [],
         Effect.gen(function* () {
           yield* enable(tenantId)
-          const personal = yield* Effect.flip(ask(tenantId, { dataClass: 'personal' }))
+          const personal = yield* Effect.flip(
+            ask(tenantId, { purpose: 'test.personal', dataClass: 'personal' }),
+          )
           const image = yield* Effect.flip(
             ask(tenantId, {
               purpose: 'test.text-only',
@@ -681,6 +744,8 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         { maxOutputTokens: 1.5 },
         { maxOutputTokens: 16385 },
         { purpose: '张三的申报' },
+        { purpose: 'test.undeclared' },
+        { dataClass: 'public' as const },
         { run: { ref: '20240001 张三', budgetMicros: 1n } },
       ]) {
         const { exit, provider } = await run(

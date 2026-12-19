@@ -53,6 +53,14 @@ export const FROZEN_ROUTES = [
   'GET /tenant/terminology',
   'PUT /tenant/terminology/{namespace}/{name}',
 
+  'GET /llm/tenant',
+  'POST /llm/tenant/notice',
+  'POST /llm/tenant/enable',
+  'PUT /llm/tenant/details',
+  'POST /llm/tenant/disable',
+  'GET /llm/tenant/confirmations',
+  'GET /llm/tenant/confirmations/{id}',
+
   'GET /iam/self',
   'GET /iam/self/entrances',
   'DELETE /iam/self/auth-bindings/{providerId}',
