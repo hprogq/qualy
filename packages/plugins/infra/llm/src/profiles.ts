@@ -8,11 +8,15 @@
 // what a probe observed against the real service, with the date it was seen,
 // and the gateway uses nothing the table does not say.
 //
-// Production is a separate question from "it works". An entry is usable in a
-// production deployment only when its data-processing terms - where inference
-// runs, whether inputs train anything, how long they are kept - have been
-// read and recorded here, and until then a production server treats the
-// purpose as unconfigured rather than sending anything. See
+// Production is a separate question from "it works", and it is two questions.
+// Whether the data-processing terms - where inference runs, whether inputs
+// train anything, how long they are kept - have been read and recorded is
+// one; whether somebody has approved the model for production use is the
+// other, and recording the first never answers the second. A production
+// server also needs the endpoint it was given to be one the record covers:
+// a profile name and a non-empty base URL say nothing about where the
+// request actually goes. Until all three hold, a production server treats
+// the purpose as unconfigured rather than sending anything. See
 // docs/notes/effect-ai.md for the probes.
 
 /** what a caller may declare it is sending */
@@ -60,14 +64,18 @@ export interface ModelProfile {
   readonly requestExtras: Readonly<Record<string, unknown>>
   /** whether an image may be sent with a structured request */
   readonly images: boolean
-  /** a conservative token count for one image, for reserving a budget before the call */
-  readonly imageTokenEstimate: number
   readonly maxOutputTokens: number
   readonly price: ModelPrice
   /** where inference runs, as the provider documents it */
   readonly region: string
-  /** the data-processing terms, once somebody has read them; null until then */
+  /** the data-processing terms, once somebody has read and recorded them; null until then */
   readonly terms: { readonly reviewedAt: string; readonly summary: string } | null
+  /**
+   * The decision that this model may serve a production deployment, taken
+   * after the terms were recorded and separately from recording them; null
+   * until somebody takes it.
+   */
+  readonly production: { readonly approvedAt: string } | null
   /** when a probe last confirmed the behaviour recorded above */
   readonly probedAt: string
   /** data classes a development server may send; a production server additionally needs reviewed terms */
@@ -88,7 +96,6 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'qwen4-max',
     requestExtras: { enable_thinking: false },
     images: true,
-    imageTokenEstimate: 2500,
     maxOutputTokens: 16384,
     price: {
       input: 10,
@@ -99,6 +106,7 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     terms: null,
+    production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
     developmentOnly: false,
@@ -109,7 +117,6 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'qwen3.8-flash',
     requestExtras: { enable_thinking: false },
     images: true,
-    imageTokenEstimate: 2500,
     maxOutputTokens: 16384,
     price: {
       input: 0.8,
@@ -120,6 +127,7 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     terms: null,
+    production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
     developmentOnly: false,
@@ -132,7 +140,6 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'qwen3.7-plus',
     requestExtras: { enable_thinking: false },
     images: false,
-    imageTokenEstimate: 2500,
     maxOutputTokens: 16384,
     price: {
       input: 2,
@@ -143,6 +150,7 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'cn-beijing',
     terms: null,
+    production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
     developmentOnly: false,
@@ -155,7 +163,6 @@ export const PROFILES: readonly ModelProfile[] = [
     // one short extraction took 149 seconds and 5,400 reasoning tokens.
     requestExtras: { thinking: { type: 'disabled' } },
     images: true,
-    imageTokenEstimate: 2500,
     maxOutputTokens: 16384,
     price: {
       input: 6,
@@ -166,6 +173,7 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'ap-guangzhou',
     terms: null,
+    production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
     developmentOnly: false,
@@ -178,7 +186,6 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'hy4-flash',
     requestExtras: { thinking: { type: 'disabled' } },
     images: false,
-    imageTokenEstimate: 2500,
     maxOutputTokens: 16384,
     price: {
       input: 0.5,
@@ -189,19 +196,20 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'ap-guangzhou',
     terms: null,
+    production: null,
     probedAt: PROBED,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
     developmentOnly: false,
   },
   {
-    // for development against demo and synthetic data; never a production
-    // recipient, whatever its terms say
+    // for development against made-up data and published rules only: never a
+    // tenant's own material, and never a production recipient, whatever its
+    // terms say
     code: 'openai/gpt-6.3-astra',
     provider: 'openai',
     model: 'gpt-6.3-astra',
     requestExtras: {},
     images: true,
-    imageTokenEstimate: 2500,
     maxOutputTokens: 16384,
     price: {
       input: 8 * OPENAI_CNY_PER_USD,
@@ -212,8 +220,9 @@ export const PROFILES: readonly ModelProfile[] = [
     },
     region: 'outside mainland China',
     terms: null,
+    production: null,
     probedAt: PROBED,
-    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    dataClasses: ['synthetic', 'public'],
     developmentOnly: true,
   },
 ]
@@ -237,9 +246,33 @@ export const permits = (
 ): boolean => {
   if (!profile.dataClasses.includes(dataClass)) return false
   if (environment === 'development') return true
-  return !profile.developmentOnly && profile.terms !== null
+  return productionReady(profile)
 }
 
-/** whether a production server may use this model at all */
+/** whether a production server may use this model at all, before its endpoint is checked */
 export const productionReady = (profile: ModelProfile): boolean =>
-  !profile.developmentOnly && profile.terms !== null
+  !profile.developmentOnly && profile.terms !== null && profile.production !== null
+
+/**
+ * The endpoints each provider's record covers, with the region a request
+ * sent there is received in. A production server reaches a provider only at
+ * one of these; anything else is a deployment nobody has looked at.
+ */
+export const PROVIDER_ENDPOINTS: Readonly<
+  Record<ProviderCode, readonly { readonly pattern: RegExp; readonly region: string }[]>
+> = {
+  bailian: [
+    {
+      // the Beijing region's shared endpoint, or a workspace's own domain there
+      pattern:
+        /^https:\/\/(?:dashscope\.aliyuncs\.com|[a-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com)\/compatible-mode\/v1$/,
+      region: 'cn-beijing',
+    },
+  ],
+  tokenhub: [{ pattern: /^https:\/\/tokenhub\.tencentmaas\.com\/v1$/, region: 'ap-guangzhou' }],
+  openai: [],
+}
+
+/** the region a provider's endpoint is covered for, or undefined when it is not covered */
+export const coveredEndpoint = (provider: ProviderCode, apiUrl: string): string | undefined =>
+  PROVIDER_ENDPOINTS[provider].find((endpoint) => endpoint.pattern.test(apiUrl))?.region

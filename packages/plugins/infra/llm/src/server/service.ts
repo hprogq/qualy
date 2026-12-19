@@ -15,21 +15,35 @@ import { AiError, LanguageModel, Prompt, Response, Telemetry } from 'effect/ai'
 import { HttpClient } from 'effect/http'
 import * as OpenAiClient from '@effect/ai-openai-compat/OpenAiClient'
 import * as OpenAiLanguageModel from '@effect/ai-openai-compat/OpenAiLanguageModel'
-import { transaction, type Orm } from '@qualy/plugin-database/server'
-import { LlmOutputInvalid, LlmProviderFailed, LlmRefused, type LlmFailureKind } from '../errors.ts'
-import { PROFILES, permits, type DataClass, type ModelProfile } from '../profiles.ts'
+import { inTransaction, transaction, type Orm } from '@qualy/plugin-database/server'
+import {
+  LlmOutputInvalid,
+  LlmProviderFailed,
+  LlmRefused,
+  LlmResultDiscarded,
+  type LlmFailureKind,
+} from '../errors.ts'
+import {
+  PROFILES,
+  permits,
+  productionReady,
+  type DataClass,
+  type ModelProfile,
+} from '../profiles.ts'
 import { LlmConfig, type LlmSettings } from './config.ts'
 import {
-  carriesFiles,
   costMicros,
-  estimateInputTokens,
+  inspectPrompt,
   reservationMicros,
+  schemaBytes,
   usageOf,
   type TokenUsage,
 } from './cost.ts'
 import {
+  chargedFor,
   insertReservation,
   lockTenantSpending,
+  purgeExpiredCalls,
   runSpent,
   settleCall,
   tenantSpentSince,
@@ -40,11 +54,20 @@ import {
 
 // The one way a business plugin reaches a model.
 //
-// Every call goes through the same four gates before anything leaves the
-// process - is the tenant using models, is there a model this deployment may
-// use for the purpose, may that model receive this kind of data here, and is
-// there budget - and every call is written down before it is made, so one
-// that never comes back is still accounted for.
+// Every call goes through the same gates before anything leaves the process -
+// is the tenant using models under the setting the caller's work started
+// with, is there a model this deployment may use for the purpose, may that
+// model receive this kind of data here, and is there budget - and every call
+// is written down before it is made, so one that never comes back is still
+// accounted for.
+//
+// The order is the point. A call first waits for a place among the calls
+// this process lets run at once, and only then reads the switch and reserves
+// its budget, in one short transaction, and sends at once. So a call that
+// queued while the tenant turned models off finds out before it sends, and a
+// reservation is never older than the request it pays for. Nothing is held
+// open while the model works: the reservation commits before the request
+// leaves, and the settlement is its own statement afterwards.
 //
 // It generates objects and nothing else. A caller asks for a value of a
 // schema and gets a decoded value or a reason; free text, tool loops and
@@ -53,16 +76,26 @@ import {
 
 export interface GenerateObjectRequest<A, I extends Record<string, unknown>, R> {
   readonly tenantId: string
-  /** what the call is for, as the caller names it: `assessment-assist.item-proposal` */
+  /** what the call is for, as a dotted code the caller owns: `assessment-assist.item-proposal` */
   readonly purpose: string
   /** what kind of data the prompt carries, declared by the caller who knows */
   readonly dataClass: DataClass
+  /**
+   * The tenant switch generation the caller's work was started under, as
+   * `availability` reported it. A call made under any other is refused, so
+   * work queued before the tenant turned models off and on again does not
+   * carry on as if nothing happened.
+   */
+  readonly generation: number
   readonly schema: Schema.Codec<A, I, R>
   readonly objectName: string
   readonly prompt: Prompt.RawInput
-  /** the longest answer this call needs; also what its budget is reserved against */
+  /** the longest answer this call needs, within the model's own limit; also what its budget is reserved against */
   readonly maxOutputTokens: number
-  /** the caller's unit of work, when several calls share one allowance */
+  /**
+   * The caller's unit of work, when several calls share one allowance. The
+   * ref is an internal reference, `kind:uuid`, never anything a person wrote.
+   */
   readonly run?: { readonly ref: string; readonly budgetMicros: bigint } | undefined
 }
 
@@ -73,6 +106,7 @@ export interface GenerateObjectResult<A> {
   /** the tenant switch generation the call was allowed under */
   readonly generation: number
   readonly usage: TokenUsage | undefined
+  /** what the ledger charges the call */
   readonly costMicros: bigint
 }
 
@@ -92,7 +126,7 @@ export interface LlmService {
     request: GenerateObjectRequest<A, I, R>,
   ) => Effect.Effect<
     GenerateObjectResult<A>,
-    LlmRefused | LlmOutputInvalid | LlmProviderFailed,
+    LlmRefused | LlmOutputInvalid | LlmProviderFailed | LlmResultDiscarded,
     Orm | R
   >
   readonly availability: (input: {
@@ -104,11 +138,21 @@ export interface LlmService {
 
 export class Llm extends Context.Service<Llm, LlmService>()('@qualy/plugin-llm/Llm') {}
 
+/** a purpose as the ledger may hold it: a dotted code, never words somebody typed */
+export const PURPOSE = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/
+/** a run reference: a kind and an id the caller minted */
+export const RUN_REF =
+  /^[a-z][a-z0-9-]{0,30}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
 /** how a failed call is filed: what it is charged, and what the caller is told */
 interface Classified {
   readonly kind: LlmFailureKind
-  /** true when the provider may have generated, and billed, before it failed */
-  readonly maybeBilled: boolean
+  /**
+   * Whether the provider provably produced nothing. Only then is a call
+   * without usage free; anything that cannot show it generated nothing is
+   * filed as unknown and charged at its reservation.
+   */
+  readonly nothingGenerated: boolean
   readonly code: string
 }
 
@@ -116,23 +160,26 @@ const classify = (error: AiError.AiError): Classified => {
   const reason = error.reason
   switch (reason._tag) {
     case 'RateLimitError':
-      return { kind: 'rate-limited', maybeBilled: false, code: 'rate_limited' }
-    case 'InternalProviderError':
-      return { kind: 'provider-error', maybeBilled: false, code: 'provider_error' }
+      return { kind: 'rate-limited', nothingGenerated: true, code: 'rate_limited' }
     case 'AuthenticationError':
     case 'QuotaExhaustedError':
-    case 'ContentPolicyError':
     case 'InvalidRequestError':
     case 'UnsupportedSchemaError':
-      return { kind: 'rejected', maybeBilled: false, code: reason._tag }
+      return { kind: 'rejected', nothingGenerated: true, code: reason._tag }
     case 'NetworkError':
+      // a request that could not be encoded or addressed never left
       return reason.reason === 'TransportError'
-        ? { kind: 'unreachable', maybeBilled: true, code: 'transport' }
-        : { kind: 'rejected', maybeBilled: false, code: reason.reason }
+        ? { kind: 'unreachable', nothingGenerated: false, code: 'transport' }
+        : { kind: 'rejected', nothingGenerated: true, code: reason.reason }
+    case 'InternalProviderError':
+      // a 5xx says the provider failed, not when: a gateway timeout in front
+      // of a model that finished is a 504 too
+      return { kind: 'provider-error', nothingGenerated: false, code: 'provider_error' }
     default:
-      // an answer that came back and could not be read, or something the
-      // module could not name: the provider may have done the work
-      return { kind: 'unreachable', maybeBilled: true, code: reason._tag }
+      // a policy refusal that may have come after generating, an answer that
+      // came back and could not be read, or something the module could not
+      // name: the provider may have done the work
+      return { kind: 'unreachable', nothingGenerated: false, code: reason._tag }
   }
 }
 
@@ -166,6 +213,9 @@ const buildModels = (settings: LlmSettings) =>
     return models
   })
 
+/** a caller's mistake, not a refusal: it says so loudly instead of being handled */
+const misuse = (message: string) => Effect.die(new Error(`Llm.generateObject: ${message}`))
+
 export const make = Effect.fn('Llm.make')(function* () {
   const settings = yield* LlmConfig
   const models = yield* buildModels(settings)
@@ -178,12 +228,7 @@ export const make = Effect.fn('Llm.make')(function* () {
   ): ModelProfile | 'unconfigured' | 'not-permitted' => {
     const profile = settings.purposeProfiles.get(purpose) ?? settings.defaultProfile
     if (!models.has(profile.code)) return 'unconfigured'
-    if (
-      settings.environment === 'production' &&
-      (profile.developmentOnly || profile.terms === null)
-    ) {
-      return 'unconfigured'
-    }
+    if (settings.environment === 'production' && !productionReady(profile)) return 'unconfigured'
     if (!permits(profile, settings.environment, dataClass)) return 'not-permitted'
     return profile
   }
@@ -202,8 +247,13 @@ export const make = Effect.fn('Llm.make')(function* () {
       return { state: 'ready' as const, profile: routed.code, generation, images: routed.images }
     }).pipe(Effect.orDie)
 
+  /**
+   * Checks the switch and the budgets and puts the call on record, in one
+   * short transaction under the tenant's spending lock.
+   */
   const reserve = (input: {
     tenantId: string
+    generation: number
     purpose: string
     dataClass: DataClass
     profile: ModelProfile
@@ -214,6 +264,13 @@ export const make = Effect.fn('Llm.make')(function* () {
     transaction(
       Effect.gen(function* () {
         yield* lockTenantSpending(input.tenantId)
+        const current = yield* tenantSwitch(input.tenantId, { share: true })
+        if (current?.enabled !== true) {
+          return yield* Effect.fail(new LlmRefused({ reason: 'tenant-disabled' }))
+        }
+        if (current.generation !== input.generation) {
+          return yield* Effect.fail(new LlmRefused({ reason: 'superseded' }))
+        }
         const now = yield* Clock.currentTimeMillis
         const since = new Date(now - settings.budgets.tenantWindowDays * 86_400_000)
         const spent = yield* tenantSpentSince({ tenantId: input.tenantId, since })
@@ -245,22 +302,21 @@ export const make = Effect.fn('Llm.make')(function* () {
       profile: ModelProfile
       usage: TokenUsage | undefined
       reserved: bigint
+      /** what a call without the provider's count is charged: nothing, or the reservation */
+      withoutUsage: 'nothing' | 'reservation'
       errorCode: string | null
       startedAt: number
     },
   ) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      // without the provider's count, whatever it may have generated is
-      // charged at the reservation; only a call that provably produced
-      // nothing is free
       const cost =
         fields.usage !== undefined
           ? costMicros(fields.profile, fields.usage)
-          : status === 'failed'
+          : fields.withoutUsage === 'nothing'
             ? 0n
             : fields.reserved
-      yield* settleCall(callId, {
+      const recorded = yield* settleCall(callId, {
         status,
         costMicros: cost,
         usage: fields.usage,
@@ -268,118 +324,190 @@ export const make = Effect.fn('Llm.make')(function* () {
         latencyMs: Math.max(0, now - fields.startedAt),
         settledAt: new Date(now),
       })
-      return cost
+      if (recorded === undefined) {
+        // settled by somebody else already: what the ledger says stands,
+        // and is what the caller is told it cost
+        const row = yield* chargedFor(callId)
+        yield* Effect.logWarning('model call was already settled', {
+          callId,
+          status: row?.status,
+        })
+        if (row === undefined) return yield* Effect.die(new Error(`model call ${callId} vanished`))
+        return row.costMicros
+      }
+      if (recorded > fields.reserved) {
+        // the admission figure was an estimate for part of this request;
+        // the call is charged what it cost and somebody gets to see it
+        yield* Effect.logWarning('model call cost more than it reserved', {
+          callId,
+          profile: fields.profile.code,
+          reservedMicros: String(fields.reserved),
+          costMicros: String(recorded),
+        })
+      }
+      return recorded
     })
 
   const generateObject: LlmService['generateObject'] = (request) =>
     Effect.gen(function* () {
-      const generation = yield* enabledGeneration(request.tenantId).pipe(Effect.orDie)
-      if (generation === undefined)
-        return yield* Effect.fail(new LlmRefused({ reason: 'tenant-disabled' }))
+      // A call made inside a business transaction would put its ledger row
+      // on that transaction's connection, and a later failure there would
+      // roll back the record of a request that was really sent.
+      if (yield* inTransaction) {
+        return yield* misuse('called inside a database transaction; call the model outside it')
+      }
+      if (!PURPOSE.test(request.purpose) || request.purpose.length > 63) {
+        return yield* misuse(`purpose ${JSON.stringify(request.purpose)} is not a dotted code`)
+      }
+      if (request.run !== undefined && !RUN_REF.test(request.run.ref)) {
+        return yield* misuse('run ref is not kind:uuid')
+      }
       const routed = route(request.purpose, request.dataClass)
       if (typeof routed === 'string') return yield* Effect.fail(new LlmRefused({ reason: routed }))
       const profile = routed
-      const prompt = Prompt.make(request.prompt)
-      if (carriesFiles(prompt) && !profile.images) {
-        return yield* Effect.fail(new LlmRefused({ reason: 'not-permitted' }))
+      if (
+        !Number.isInteger(request.maxOutputTokens) ||
+        request.maxOutputTokens < 1 ||
+        request.maxOutputTokens > profile.maxOutputTokens
+      ) {
+        return yield* misuse(
+          `maxOutputTokens ${request.maxOutputTokens} is outside 1..${profile.maxOutputTokens} for ${profile.code}`,
+        )
       }
-      const maxOutputTokens = Math.min(request.maxOutputTokens, profile.maxOutputTokens)
+      const prompt = Prompt.make(request.prompt)
+      const inspected = inspectPrompt(prompt, profile, schemaBytes(request.schema))
+      if (!inspected.ok) {
+        return yield* Effect.fail(
+          new LlmRefused({
+            reason:
+              inspected.reason === 'images-not-supported' ? 'not-permitted' : 'input-rejected',
+          }),
+        )
+      }
+      const maxOutputTokens = request.maxOutputTokens
       const reserved = reservationMicros({
         profile,
-        inputTokens: estimateInputTokens(prompt, profile, 4000),
+        inputTokens: inspected.inputTokens,
         maxOutputTokens,
       })
       if (reserved > settings.budgets.callMicros) {
         return yield* Effect.fail(new LlmRefused({ reason: 'call-budget' }))
       }
-      const callId = yield* reserve({
-        tenantId: request.tenantId,
-        purpose: request.purpose,
-        dataClass: request.dataClass,
-        profile,
-        runRef: request.run?.ref ?? null,
-        runBudget: request.run?.budgetMicros,
-        reservedCostMicros: reserved,
-      }).pipe(Effect.catchTag('QueryFailed', Effect.die))
 
-      // The provider's usage, caught on its way past the decoder: the span
-      // transformer sees every response part before the object is decoded, so
-      // an answer that fails the schema still tells us what it cost.
-      let finish: Response.Usage | undefined
-      const capture: Telemetry.SpanTransformer = ({ response }) => {
-        for (const part of response) if (part.type === 'finish') finish = part.usage
-      }
-      const model = models.get(profile.code)!
-      const startedAt = yield* Clock.currentTimeMillis
+      return yield* Effect.scoped(
+        Effect.gen(function* () {
+          const admitted = yield* Semaphore.takeScoped(lanes, 1).pipe(
+            Effect.timeoutOption(Duration.millis(settings.queueTimeoutMs)),
+          )
+          if (Option.isNone(admitted)) return yield* Effect.fail(new LlmRefused({ reason: 'busy' }))
 
-      const outcome = yield* LanguageModel.generateObject({
-        prompt,
-        schema: request.schema as never,
-        objectName: request.objectName,
-      }).pipe(
-        OpenAiLanguageModel.withConfigOverride({ max_output_tokens: maxOutputTokens }),
-        Effect.provideService(LanguageModel.LanguageModel, model),
-        Effect.provideService(Telemetry.CurrentSpanTransformer, capture),
-        Effect.timeoutOrElse({
-          duration: Duration.millis(settings.timeoutMs),
-          orElse: () => Effect.succeed('timed-out' as const),
-        }),
-        lanes.withPermits(1),
-        Effect.exit,
-        // A caller that gives up aborts the request, and the call is written
-        // off as unknown: the provider may have finished and billed before
-        // the abort reached it.
-        Effect.onInterrupt(() =>
-          settle(callId, 'unknown', {
+          const callId = yield* reserve({
+            tenantId: request.tenantId,
+            generation: request.generation,
+            purpose: request.purpose,
+            dataClass: request.dataClass,
             profile,
-            usage: undefined,
-            reserved,
-            startedAt,
-            errorCode: 'interrupted',
-          }).pipe(Effect.ignore),
-        ),
-      )
+            runRef: request.run?.ref ?? null,
+            runBudget: request.run?.budgetMicros,
+            reservedCostMicros: reserved,
+          }).pipe(Effect.catchTag('QueryFailed', Effect.die))
 
-      const usage = usageOf(finish)
-      const fields = { profile, usage, reserved, startedAt }
-      if (Exit.isSuccess(outcome)) {
-        if (outcome.value === 'timed-out') {
-          yield* settle(callId, 'unknown', {
+          // The provider's usage, caught on its way past the decoder: the span
+          // transformer sees every response part before the object is decoded, so
+          // an answer that fails the schema still tells us what it cost.
+          let finish: Response.Usage | undefined
+          const capture: Telemetry.SpanTransformer = ({ response }) => {
+            for (const part of response) if (part.type === 'finish') finish = part.usage
+          }
+          const model = models.get(profile.code)!
+          const startedAt = yield* Clock.currentTimeMillis
+
+          const outcome = yield* LanguageModel.generateObject({
+            prompt,
+            schema: request.schema as never,
+            objectName: request.objectName,
+          }).pipe(
+            OpenAiLanguageModel.withConfigOverride({ max_output_tokens: maxOutputTokens }),
+            Effect.provideService(LanguageModel.LanguageModel, model),
+            Effect.provideService(Telemetry.CurrentSpanTransformer, capture),
+            Effect.timeoutOrElse({
+              duration: Duration.millis(settings.timeoutMs),
+              orElse: () => Effect.succeed('timed-out' as const),
+            }),
+            Effect.exit,
+            // A caller that gives up aborts the request, and the call is written
+            // off as unknown: the provider may have finished and billed before
+            // the abort reached it.
+            Effect.onInterrupt(() =>
+              settle(callId, 'unknown', {
+                profile,
+                usage: usageOf(finish),
+                reserved,
+                withoutUsage: 'reservation',
+                startedAt,
+                errorCode: 'interrupted',
+              }).pipe(Effect.ignore),
+            ),
+          )
+
+          const usage = usageOf(finish)
+          const fields = { profile, usage, reserved, startedAt }
+          if (Exit.isSuccess(outcome)) {
+            if (outcome.value === 'timed-out') {
+              yield* settle(callId, 'unknown', {
+                ...fields,
+                usage: undefined,
+                withoutUsage: 'reservation',
+                errorCode: 'timeout',
+              }).pipe(Effect.orDie)
+              return yield* Effect.fail(new LlmProviderFailed({ callId, kind: 'unreachable' }))
+            }
+            const cost = yield* settle(callId, 'succeeded', {
+              ...fields,
+              withoutUsage: 'reservation',
+              errorCode: null,
+            }).pipe(Effect.orDie)
+            // an answer that arrives after the switch moved belongs to a
+            // setting no longer in force: on record, and not handed over
+            const now = yield* enabledGeneration(request.tenantId).pipe(Effect.orDie)
+            if (now !== request.generation) {
+              return yield* Effect.fail(new LlmResultDiscarded({ callId }))
+            }
+            return {
+              value: (outcome.value as { value: unknown }).value as never,
+              callId,
+              profile: profile.code,
+              generation: request.generation,
+              usage,
+              costMicros: cost,
+            }
+          }
+          const failure = Option.getOrUndefined(Exit.findErrorOption(outcome))
+          if (failure === undefined || !AiError.isAiError(failure)) {
+            yield* settle(callId, 'unknown', {
+              ...fields,
+              withoutUsage: 'reservation',
+              errorCode: 'defect',
+            }).pipe(Effect.orDie)
+            return yield* Effect.die(Cause.squash(outcome.cause))
+          }
+          if (outputInvalid(failure)) {
+            yield* settle(callId, 'invalid_output', {
+              ...fields,
+              withoutUsage: 'reservation',
+              errorCode: failure.reason._tag,
+            }).pipe(Effect.orDie)
+            return yield* Effect.fail(new LlmOutputInvalid({ callId, issue: issueOf(failure) }))
+          }
+          const classified = classify(failure)
+          yield* settle(callId, classified.nothingGenerated ? 'failed' : 'unknown', {
             ...fields,
-            usage: undefined,
-            errorCode: 'timeout',
+            withoutUsage: classified.nothingGenerated ? 'nothing' : 'reservation',
+            errorCode: classified.code,
           }).pipe(Effect.orDie)
-          return yield* Effect.fail(new LlmProviderFailed({ callId, kind: 'unreachable' }))
-        }
-        const cost = yield* settle(callId, 'succeeded', { ...fields, errorCode: null }).pipe(
-          Effect.orDie,
-        )
-        return {
-          value: (outcome.value as { value: unknown }).value as never,
-          callId,
-          profile: profile.code,
-          generation,
-          usage,
-          costMicros: cost,
-        }
-      }
-      const failure = Option.getOrUndefined(Exit.findErrorOption(outcome))
-      if (failure === undefined || !AiError.isAiError(failure)) {
-        yield* settle(callId, 'unknown', { ...fields, errorCode: 'defect' }).pipe(Effect.orDie)
-        return yield* Effect.die(Cause.squash(outcome.cause))
-      }
-      if (outputInvalid(failure)) {
-        yield* settle(callId, 'invalid_output', { ...fields, errorCode: failure.reason._tag }).pipe(
-          Effect.orDie,
-        )
-        return yield* Effect.fail(new LlmOutputInvalid({ callId, issue: issueOf(failure) }))
-      }
-      const classified = classify(failure)
-      yield* settle(callId, classified.maybeBilled ? 'unknown' : 'failed', {
-        ...fields,
-        errorCode: classified.code,
-      }).pipe(Effect.orDie)
-      return yield* Effect.fail(new LlmProviderFailed({ callId, kind: classified.kind }))
+          return yield* Effect.fail(new LlmProviderFailed({ callId, kind: classified.kind }))
+        }),
+      )
     })
 
   return Llm.of({ generateObject, availability })
@@ -388,27 +516,64 @@ export const make = Effect.fn('Llm.make')(function* () {
 /**
  * Writes off calls left reserved by a process that stopped mid-call.
  *
- * Long after any call could still be in flight - twice the timeout - so a
- * slow answer is never written off while it is still on its way.
+ * A reservation is made only once a call holds its place and is about to
+ * send, so its age is the age of the request. Twice the timeout and a minute
+ * is long after any call could still be in flight, so a slow answer is never
+ * written off while it is on its way; one that somehow is still gets to
+ * replace the write-off with what it really cost.
  */
 export const sweepAbandoned = Effect.fn('Llm.sweepAbandoned')(function* () {
   const settings = yield* LlmConfig
   const now = yield* Clock.currentTimeMillis
   return yield* writeOffAbandoned({
-    reservedBefore: new Date(now - 2 * settings.timeoutMs),
+    reservedBefore: new Date(now - 2 * settings.timeoutMs - 60_000),
     now: new Date(now),
   })
+})
+
+/** how long a settled call stays on record: three years from its settlement */
+export const LEDGER_RETENTION_YEARS = 3
+
+/** the settlement instant before which a call's record has expired, as of `now` */
+export const ledgerCutoff = (now: number): Date => {
+  const cutoff = new Date(now)
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - LEDGER_RETENTION_YEARS)
+  return cutoff
+}
+
+/**
+ * Deletes the calls whose record has expired, a batch at a time until none
+ * is left. Safe to run again or to stop halfway: each batch is its own
+ * statement and the next run picks up where this one stopped. Needs no key,
+ * no model and no tenant switch, because none of them decide how long the
+ * record of a call is kept.
+ */
+export const purgeExpired = Effect.fn('Llm.purgeExpired')(function* (
+  options: { readonly batch?: number; readonly maxBatches?: number } = {},
+) {
+  const now = yield* Clock.currentTimeMillis
+  const settledBefore = ledgerCutoff(now)
+  const limit = options.batch ?? 1000
+  let total = 0
+  for (let batch = 0; batch < (options.maxBatches ?? 100); batch++) {
+    const deleted = yield* purgeExpiredCalls({ settledBefore, limit })
+    total += deleted
+    if (deleted < limit) break
+  }
+  return total
 })
 
 export const serviceLayer: Layer.Layer<Llm, never, LlmConfig | HttpClient.HttpClient> =
   Layer.effect(Llm, make())
 
-/** the sweep, every ten minutes while the server runs */
+/** the sweep and the retention purge, every ten minutes while the server runs */
 export const sweepLayer: Layer.Layer<never, never, LlmConfig | Orm> = Layer.effectDiscard(
-  sweepAbandoned().pipe(
-    Effect.tap((count) =>
-      count > 0 ? Effect.logInfo(`wrote off ${count} abandoned model calls`) : Effect.void,
-    ),
+  Effect.gen(function* () {
+    const written = yield* sweepAbandoned()
+    if (written > 0) yield* Effect.logInfo(`wrote off ${written} abandoned model calls`)
+    const purged = yield* purgeExpired()
+    if (purged > 0) yield* Effect.logInfo(`deleted ${purged} expired model call records`)
+  }).pipe(
     Effect.catchCause((cause) => Effect.logWarning('model call sweep failed', cause)),
     Effect.repeat(Schedule.spaced(Duration.minutes(10))),
     Effect.forkScoped,

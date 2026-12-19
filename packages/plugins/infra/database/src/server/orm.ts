@@ -109,6 +109,18 @@ export const entityManager = <const T extends readonly unknown[]>(): Effect.Effe
   })
 
 /**
+ * Whether the running effect is inside an open transaction.
+ *
+ * For a service whose work must not join one: a call that reaches outside
+ * the process and has to stay on record whatever the caller does next cannot
+ * be written on a connection the caller may still roll back.
+ */
+export const inTransaction: Effect.Effect<boolean> = Effect.map(
+  Effect.serviceOption(TransactionManager),
+  Option.isSome,
+)
+
+/**
  * Runs a body inside one database transaction.
  *
  * Committed when the body succeeds, rolled back when it fails or is

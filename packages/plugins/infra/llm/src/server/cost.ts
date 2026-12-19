@@ -1,4 +1,5 @@
-import type { Prompt, Response } from 'effect/ai'
+import { Schema } from 'effect'
+import { OpenAiStructuredOutput, type Prompt, type Response } from 'effect/ai'
 import type { ModelProfile } from '../profiles.ts'
 
 // What a call may cost before it is made, and what it cost once it was.
@@ -6,49 +7,153 @@ import type { ModelProfile } from '../profiles.ts'
 // Prices are yuan per million tokens, which is exactly millionths of a yuan
 // per token, so a token count times a price is already in the ledger's unit.
 // Both figures are estimates against list prices: the provider's invoice is
-// the bill, and this is what stops a runaway loop well before it arrives.
+// the bill. The reservation is what a call is admitted against; it is a
+// ceiling for the parts a request can be measured on (text, the schema, the
+// framing allowance) and an estimate for the part it cannot (how a provider
+// counts an image), so a settled cost above it is recorded and reported
+// rather than assumed impossible.
 
 /**
- * An upper bound on the prompt, in tokens, without a tokenizer.
- *
- * One token per character of text overestimates every model probed - Chinese
- * runs near one per character, English far below - and an overestimate only
- * reserves a little more than needed. The structured-output schema travels
- * with the request and is counted by the provider as input, so a fixed
- * allowance covers it.
+ * What the provider adds around a request that the request does not show:
+ * its chat template and the instructions it wraps a structured-output schema
+ * in. The largest difference probed between two models for one prompt was
+ * about 200 tokens.
  */
-export const estimateInputTokens = (
+export const REQUEST_FRAMING_TOKENS = 512
+/** role markers and separators, per message */
+export const MESSAGE_FRAMING_TOKENS = 16
+
+/** the image formats a structured request may carry; anything else is refused before a call */
+export const IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg'])
+export const MAX_IMAGES = 4
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_IMAGE_SIDE = 4096
+
+/**
+ * Tokens one image may be counted as, from its size in pixels.
+ *
+ * One token per 28-pixel square, which is the finest patch among the probed
+ * families and so counts more tokens than any of them, capped where those
+ * providers cap an image. Not a figure any provider promises; the probed
+ * screenshot (938 tokens) is below what this gives for it.
+ */
+export const IMAGE_PATCH = 28
+export const IMAGE_TOKEN_CAP = 16_384
+export const IMAGE_FRAMING_TOKENS = 8
+
+const utf8 = new TextEncoder()
+const bytesOf = (text: string): number => utf8.encode(text).length
+
+/** width and height from a PNG or baseline/progressive JPEG header, or undefined */
+export const imageSize = (
+  mediaType: string,
+  data: Uint8Array,
+): { readonly width: number; readonly height: number } | undefined => {
+  if (mediaType === 'image/png') {
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    if (data.length < 24 || signature.some((byte, index) => data[index] !== byte)) return undefined
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+    return { width: view.getUint32(16), height: view.getUint32(20) }
+  }
+  if (mediaType === 'image/jpeg') {
+    if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) return undefined
+    let offset = 2
+    while (offset + 9 < data.length) {
+      if (data[offset] !== 0xff) return undefined
+      const marker = data[offset + 1]!
+      const length = (data[offset + 2]! << 8) | data[offset + 3]!
+      // start-of-frame markers, excluding DHT (C4), JPG (C8) and DAC (CC)
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      ) {
+        return {
+          height: (data[offset + 5]! << 8) | data[offset + 6]!,
+          width: (data[offset + 7]! << 8) | data[offset + 8]!,
+        }
+      }
+      offset += 2 + length
+    }
+    return undefined
+  }
+  return undefined
+}
+
+export const imageTokens = (size: { readonly width: number; readonly height: number }): number =>
+  Math.min(
+    Math.ceil(size.width / IMAGE_PATCH) * Math.ceil(size.height / IMAGE_PATCH),
+    IMAGE_TOKEN_CAP,
+  ) + IMAGE_FRAMING_TOKENS
+
+/** the json schema the compat client sends for this schema, as bytes */
+export const schemaBytes = (schema: Schema.Top): number =>
+  bytesOf(JSON.stringify(OpenAiStructuredOutput.toCodecOpenAI(schema).jsonSchema))
+
+export type PromptInspection =
+  | { readonly ok: true; readonly inputTokens: number; readonly images: number }
+  | { readonly ok: false; readonly reason: 'images-not-supported' | 'input-rejected' }
+
+/**
+ * The prompt's upper bound in tokens, or why it may not be sent.
+ *
+ * Text is counted by its UTF-8 bytes: the probed models all tokenize bytes,
+ * and a byte-level tokenizer never makes more tokens than there are bytes.
+ * Files are images only - PNG or JPEG, given as bytes so their size can be
+ * read - within a count, a byte size and a side length; anything else is
+ * refused here rather than sent and counted by somebody else's rules.
+ */
+export const inspectPrompt = (
   prompt: Prompt.Prompt,
   profile: ModelProfile,
-  schemaChars: number,
-): number => {
-  let tokens = schemaChars
+  schemaSize: number,
+): PromptInspection => {
+  let tokens = REQUEST_FRAMING_TOKENS + schemaSize
+  let images = 0
   for (const message of prompt.content) {
+    tokens += MESSAGE_FRAMING_TOKENS
     if (typeof message.content === 'string') {
-      tokens += message.content.length
+      tokens += bytesOf(message.content)
       continue
     }
     for (const part of message.content) {
-      if (part.type === 'text') tokens += part.text.length
-      else if (part.type === 'file') tokens += profile.imageTokenEstimate
-      else tokens += JSON.stringify(part).length
+      if (part.type === 'text') {
+        tokens += bytesOf(part.text)
+        continue
+      }
+      if (part.type !== 'file') {
+        tokens += bytesOf(JSON.stringify(part))
+        continue
+      }
+      if (!profile.images) return { ok: false, reason: 'images-not-supported' }
+      if (!IMAGE_TYPES.has(part.mediaType) || !(part.data instanceof Uint8Array)) {
+        return { ok: false, reason: 'input-rejected' }
+      }
+      if (++images > MAX_IMAGES || part.data.byteLength > MAX_IMAGE_BYTES) {
+        return { ok: false, reason: 'input-rejected' }
+      }
+      const size = imageSize(part.mediaType, part.data)
+      if (
+        size === undefined ||
+        size.width < 1 ||
+        size.height < 1 ||
+        size.width > MAX_IMAGE_SIDE ||
+        size.height > MAX_IMAGE_SIDE
+      ) {
+        return { ok: false, reason: 'input-rejected' }
+      }
+      tokens += imageTokens(size)
     }
   }
-  // role markers and the provider's own framing
-  return tokens + 64 * prompt.content.length
+  return { ok: true, inputTokens: tokens, images }
 }
-
-/** whether a prompt carries anything other than text */
-export const carriesFiles = (prompt: Prompt.Prompt): boolean =>
-  prompt.content.some(
-    (message) =>
-      typeof message.content !== 'string' && message.content.some((part) => part.type === 'file'),
-  )
 
 const micros = (tokens: number, yuanPerMillion: number): bigint =>
   BigInt(Math.ceil(tokens * yuanPerMillion))
 
-/** the most this call may cost: every input token uncached, every output token spent */
+/** the most this call is admitted at: every input token uncached, every output token spent */
 export const reservationMicros = (input: {
   profile: ModelProfile
   inputTokens: number

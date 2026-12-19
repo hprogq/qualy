@@ -2,6 +2,7 @@ import { Config, Context, Effect, Layer, Redacted, Schema } from 'effect'
 import { decodePluginConfig } from '@qualy/plugin-kit/config'
 import {
   PROFILES,
+  coveredEndpoint,
   productionReady,
   profileByCode,
   type Environment,
@@ -45,8 +46,12 @@ export const LlmManifestConfig = Schema.Struct({
   ),
   /** calls this process lets run at once */
   concurrency: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 }))),
-  /** how long one call may take before it is abandoned */
+  /** how long one call may take, once it is sent, before it is abandoned */
   timeoutSeconds: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 900 }))),
+  /** how long a call may wait for one of those places before it is turned away unsent */
+  queueTimeoutSeconds: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 900 })),
+  ),
 })
 
 /** where one provider is reached, or why it cannot be */
@@ -66,6 +71,7 @@ export interface LlmSettings {
   }
   readonly concurrency: number
   readonly timeoutMs: number
+  readonly queueTimeoutMs: number
 }
 
 export class LlmConfig extends Context.Service<LlmConfig, LlmSettings>()(
@@ -174,6 +180,21 @@ export const config = (
         ],
       ])
 
+      // A production server sends only where the providers' records cover:
+      // an endpoint somebody configured is not, by being configured, one
+      // whose region and terms anybody has read.
+      if (environment === 'production') {
+        for (const [provider, reach] of providers) {
+          if ('refusal' in reach || coveredEndpoint(provider, reach.apiUrl) !== undefined) continue
+          providers.set(provider, {
+            refusal: `the ${provider} endpoint is not one its record covers`,
+          })
+          yield* Effect.logWarning(
+            `the configured ${provider} endpoint is not one its record covers; it is unconfigured`,
+          )
+        }
+      }
+
       const routed = [defaultProfile, ...purposeProfiles.values()]
       if (environment === 'production') {
         for (const profile of routed) {
@@ -198,6 +219,7 @@ export const config = (
         },
         concurrency: declared.concurrency ?? 4,
         timeoutMs: (declared.timeoutSeconds ?? 180) * 1000,
+        queueTimeoutMs: (declared.queueTimeoutSeconds ?? 60) * 1000,
       })
     }),
   )

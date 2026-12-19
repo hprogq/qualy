@@ -107,10 +107,14 @@ export interface Settlement {
 }
 
 /**
- * Records what one call came to.
+ * Records what one call came to, and returns what the ledger now charges it.
  *
  * Only a call still out can be settled, and only once: a sweep that already
- * wrote it off and a late answer arriving afterwards must not both count.
+ * wrote it off and a late answer arriving afterwards must not both count. The
+ * one exception is the sweep's own guess - a call it wrote off as abandoned
+ * at its reservation - which the call's real outcome replaces, so the row
+ * ends up saying what actually happened. Undefined when neither holds, which
+ * the caller reads back rather than reporting a cost the ledger does not have.
  */
 export const settleCall = (callId: string, settlement: Settlement) =>
   db
@@ -130,11 +134,39 @@ export const settleCall = (callId: string, settlement: Settlement) =>
           settledAt: settlement.settledAt,
         })
         .where('id', '=', callId)
-        .where('status', '=', 'reserved')
-        .returning(['id'])
+        .where((eb) =>
+          eb.or([
+            eb('status', '=', 'reserved'),
+            eb.and([eb('status', '=', 'unknown'), eb('errorCode', '=', ABANDONED)]),
+          ]),
+        )
+        .returning(['costMicros'])
         .executeTakeFirst(),
     )
-    .pipe(Effect.map((row) => row !== undefined))
+    .pipe(Effect.map((row) => (row === undefined ? undefined : microsOf(row.costMicros))))
+
+/** what the ledger charges one call, and how it is filed */
+export const chargedFor = (callId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmCall')
+        .select(['status', 'costMicros', 'reservedCostMicros'])
+        .where('id', '=', callId)
+        .executeTakeFirst(),
+    )
+    .pipe(
+      Effect.map((row) =>
+        row === undefined
+          ? undefined
+          : {
+              status: row.status,
+              costMicros: microsOf(row.costMicros ?? row.reservedCostMicros),
+            },
+      ),
+    )
+
+export const ABANDONED = 'abandoned'
 
 /**
  * Writes off calls nobody came back for: the process that made them stopped
@@ -152,11 +184,59 @@ export const writeOffAbandoned = (input: { reservedBefore: Date; now: Date }) =>
           status: 'unknown',
           costMicros: eb.ref('reservedCostMicros'),
           usageKnown: false,
-          errorCode: 'abandoned',
+          errorCode: ABANDONED,
           settledAt: input.now,
         }))
         .where('status', '=', 'reserved')
         .where('createdAt', '<', input.reservedBefore)
+        .returning(['id'])
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => rows.length))
+
+/**
+ * Deletes one batch of calls whose record has outlived its retention.
+ *
+ * A call is kept until its settlement is older than the cutoff. A call still
+ * reserved is never deleted - it has not been settled, so its retention has
+ * not begun. A call that belongs to a run is kept while any call of that run
+ * is still reserved or settled inside the retention, so a run's spending is
+ * never half forgotten while the run can still be charged against.
+ */
+export const purgeExpiredCalls = (input: { settledBefore: Date; limit: number }) =>
+  db
+    .query((k) =>
+      k
+        .deleteFrom('LlmCall')
+        .where('id', 'in', (eb) =>
+          eb
+            .selectFrom('LlmCall as expired')
+            .select('expired.id')
+            .where('expired.status', '<>', 'reserved')
+            .where('expired.settledAt', '<', input.settledBefore)
+            .where((inner) =>
+              inner.or([
+                inner('expired.runRef', 'is', null),
+                inner.not(
+                  inner.exists(
+                    inner
+                      .selectFrom('LlmCall as live')
+                      .select(sql<number>`1`.as('one'))
+                      .whereRef('live.tenantId', '=', 'expired.tenantId')
+                      .whereRef('live.runRef', '=', 'expired.runRef')
+                      .where((live) =>
+                        live.or([
+                          live('live.status', '=', 'reserved'),
+                          live('live.settledAt', '>=', input.settledBefore),
+                        ]),
+                      ),
+                  ),
+                ),
+              ]),
+            )
+            .orderBy('expired.settledAt')
+            .limit(input.limit),
+        )
         .returning(['id'])
         .execute(),
     )
@@ -168,15 +248,23 @@ export interface TenantSwitchRow {
   readonly termsVersion: string | null
 }
 
-export const tenantSwitch = (tenantId: string) =>
+/**
+ * One tenant's switch as it stands.
+ *
+ * `share` holds the row against a change until the transaction ends: a
+ * reservation reads it that way, so a switch turned off either commits
+ * before the reservation reads it, and is seen, or waits until the
+ * reservation is in, and then finds the call already on record.
+ */
+export const tenantSwitch = (tenantId: string, options: { readonly share?: boolean } = {}) =>
   db
-    .query((k) =>
-      k
+    .query((k) => {
+      const query = k
         .selectFrom('LlmTenantSwitch')
         .select(['enabled', 'generation', 'termsVersion'])
         .where('tenantId', '=', tenantId)
-        .executeTakeFirst(),
-    )
+      return (options.share === true ? query.forShare() : query).executeTakeFirst()
+    })
     .pipe(
       Effect.map(
         (row): TenantSwitchRow | undefined =>

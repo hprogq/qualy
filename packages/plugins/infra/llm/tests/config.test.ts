@@ -1,6 +1,6 @@
 import { Cause, ConfigProvider, Effect, Exit, Layer, Redacted } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { PROFILES, permits, productionReady } from '../src/profiles.ts'
+import { PROFILES, coveredEndpoint, permits, productionReady } from '../src/profiles.ts'
 import { config, LlmConfig, yuanToMicros } from '../src/server/config.ts'
 
 // What a deployment has to say for the gateway, and what it is told back.
@@ -69,6 +69,53 @@ describe('gateway configuration', () => {
     })
   })
 
+  it('reaches a provider from a production server only at an endpoint its record covers', async () => {
+    const covered = await configured(
+      {},
+      {
+        NODE_ENV: 'production',
+        QUALY_LLM_BAILIAN_API_KEY: 'sk-bailian',
+        QUALY_LLM_BAILIAN_BASE_URL: 'https://ws-x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+      },
+    )
+    expect(Exit.isSuccess(covered) && 'apiUrl' in covered.value.providers.get('bailian')!).toBe(
+      true,
+    )
+
+    for (const url of [
+      'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+      'https://ws-x.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
+      'http://dashscope.aliyuncs.com/compatible-mode/v1',
+      'https://proxy.example.test/compatible-mode/v1',
+    ]) {
+      const exit = await configured(
+        {},
+        {
+          NODE_ENV: 'production',
+          QUALY_LLM_BAILIAN_API_KEY: 'sk-bailian',
+          QUALY_LLM_BAILIAN_BASE_URL: url,
+        },
+      )
+      expect(Exit.isSuccess(exit) && exit.value.providers.get('bailian')).toEqual({
+        refusal: 'the bailian endpoint is not one its record covers',
+      })
+    }
+    // a development server may point anywhere: it sends only what development may
+    const development = await configured(
+      {},
+      {
+        QUALY_LLM_BAILIAN_API_KEY: 'sk-bailian',
+        QUALY_LLM_BAILIAN_BASE_URL: 'https://proxy.example.test/compatible-mode/v1',
+      },
+    )
+    expect(
+      Exit.isSuccess(development) && 'apiUrl' in development.value.providers.get('bailian')!,
+    ).toBe(true)
+    expect(coveredEndpoint('bailian', 'https://dashscope.aliyuncs.com/compatible-mode/v1')).toBe(
+      'cn-beijing',
+    )
+  })
+
   it('refuses an amount that is not yuan', async () => {
     const exit = await configured({ budgets: { call: '2 yuan' } }, {})
     expect(Exit.isFailure(exit)).toBe(true)
@@ -87,10 +134,21 @@ describe('model profiles', () => {
     }
   })
 
-  it('clears no model for production until its data-processing terms are recorded', () => {
+  it('clears no model for production until its terms are recorded and it is approved, separately', () => {
     for (const profile of PROFILES) {
-      expect(productionReady(profile)).toBe(profile.terms !== null && !profile.developmentOnly)
+      expect(productionReady(profile)).toBe(
+        profile.terms !== null && profile.production !== null && !profile.developmentOnly,
+      )
       if (profile.developmentOnly) expect(permits(profile, 'production', 'synthetic')).toBe(false)
+      // nothing is approved for production yet
+      expect(profile.production).toBeNull()
+    }
+  })
+
+  it('sends the development provider made-up data and published rules only', () => {
+    for (const profile of PROFILES.filter((one) => one.developmentOnly)) {
+      expect(profile.dataClasses).toEqual(['synthetic', 'public'])
+      expect(permits(profile, 'development', 'tenant_content')).toBe(false)
     }
   })
 

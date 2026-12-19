@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from 'effect'
+import { Deferred, Effect, Layer, Schema } from 'effect'
 import { HttpClient, HttpClientError, HttpClientResponse } from 'effect/http'
 import { Llm, type GenerateObjectRequest, type LlmService } from '../server/service.ts'
 import {
@@ -43,19 +43,38 @@ export interface RecordedRequest {
   readonly body: Record<string, unknown>
 }
 
+export interface ScriptOptions {
+  /**
+   * Holds the request with this index (from 0) after it is recorded and
+   * before it is answered, until the effect returned completes: a test's way
+   * to keep calls out at once, or to change the world while one is out.
+   */
+  readonly hold?: (index: number) => Effect.Effect<void> | undefined
+}
+
 /**
  * An HttpClient that answers chat completions from a script, in order, and
  * keeps every request body it was sent. Runs out loudly rather than looping.
  */
-export const scriptedProvider = (replies: readonly ProviderReply[]) => {
+export const scriptedProvider = (
+  replies: readonly ProviderReply[],
+  options: ScriptOptions = {},
+) => {
   const requests: RecordedRequest[] = []
+  const waiters: { readonly count: number; readonly arrived: Deferred.Deferred<void> }[] = []
   let next = 0
   const client = HttpClient.make(
     Effect.fnUntraced(function* (request) {
       const text =
         request.body._tag === 'Uint8Array' ? new TextDecoder().decode(request.body.body) : '{}'
       requests.push({ url: request.url, body: JSON.parse(text) as Record<string, unknown> })
+      const index = next
       const reply = replies[next++]
+      for (const waiter of waiters) {
+        if (waiter.count <= requests.length) yield* Deferred.succeed(waiter.arrived, undefined)
+      }
+      const hold = options.hold?.(index)
+      if (hold !== undefined) yield* hold
       if (reply === undefined)
         return yield* Effect.die(new Error(`script ran out at request ${next}`))
       if ('transportFailure' in reply) {
@@ -118,6 +137,14 @@ export const scriptedProvider = (replies: readonly ProviderReply[]) => {
     get used() {
       return next
     },
+    /** completes once this many requests have reached the provider */
+    whenReceived: (count: number) =>
+      Effect.gen(function* () {
+        if (requests.length >= count) return
+        const arrived = yield* Deferred.make<void>()
+        waiters.push({ count, arrived })
+        yield* Deferred.await(arrived)
+      }),
   }
 }
 

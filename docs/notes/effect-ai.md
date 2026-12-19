@@ -5,9 +5,9 @@
 本节只核对与 catalog 同版本（Effect 4.2.1）的上游行为，用替换的 `HttpClient` 完成，没有访问真实服务。真实提供方的结果见下一节。
 
 - 核心模块：已安装的 `effect` 包导出 `effect/ai`（源码 `repos/effect/packages/effect/src/ai/`），包括 `LanguageModel`、`Prompt`、`Tool` / `Toolkit`、`Telemetry`、`AgUiServer`。
-- 提供方：`@effect/ai-openai-compat` 与 `@effect/ai-openai` 都在 `repos/effect/packages/ai/` 中，同为 4.2.1，尚未安装进本仓库。
+- 提供方：`@effect/ai-openai-compat` 与 `@effect/ai-openai` 都在 `repos/effect/packages/ai/` 中，同为 4.2.1。`@effect/ai-openai-compat` 已经由 catalog 安装，供 `@qualy/plugin-llm` 使用；`@effect/ai-openai` 没有安装。
 
-探测方法：把 `repos/effect/packages/ai/openai-compat/src` 复制到临时目录，配合已安装的 `effect` 4.2.1 运行。用替换的 `HttpClient` 记录请求，并返回固定应答。没有访问任何真实模型服务。
+探测方法（安装依赖之前做的）：把 `repos/effect/packages/ai/openai-compat/src` 复制到临时目录，配合已安装的 `effect` 4.2.1 运行。用替换的 `HttpClient` 记录请求，并返回固定应答。没有访问任何真实模型服务。
 
 ### 已确认
 
@@ -28,7 +28,7 @@
 
 ### 更正
 
-- 原先写的「不支持严格模式的服务可以改用 `strictJsonSchema: false`」是错的。`strictJsonSchema: false` 仍发送 `response_format.type = 'json_schema'`，只是把 `strict` 置为 `false`。服务若根本不支持 `json_schema`，这个开关不能降级，需要单独发 `json_object` 并在本地解码。下面四个被测模型都支持 `json_schema`，网关目前没有 `json_object` 路径。
+- 原先写的「不支持严格模式的服务可以改用 `strictJsonSchema: false`」是错的。`strictJsonSchema: false` 仍发送 `response_format.type = 'json_schema'`，只是把 `strict` 置为 `false`。服务若根本不支持 `json_schema`，这个开关不能降级，需要单独发 `json_object` 并在本地解码。下一节的六个被测模型都支持 `json_schema`，网关目前没有 `json_object` 路径。
 - 原先写的「用量可以直接用于逐次记账」只对成功调用成立。`generateObject` 解码失败时，错误里只有 `StructuredOutputError`，拿不到 `usage`，而这次调用已经计费。另外，`StructuredOutputError.responseText` 带着模型原文，不能整体写入日志或持久化。
 
 ## 真实提供方探测（2026-12-19）
@@ -53,3 +53,45 @@
 ## 网关如何取得解码失败时的用量
 
 `LanguageModel.generateObject` 在解码前调用当前的 `Telemetry.CurrentSpanTransformer`，参数里含全部应答片段，其中 `finish` 片段带 `usage`（`repos/effect/packages/effect/src/ai/LanguageModel.ts` 的 `generateObject`，先 `applySpanTransformer`，后 `resolveStructuredOutput`）。网关为每次调用提供一个只记录 `finish.usage` 的转换器，因此 Schema 不通过的应答也能按真实用量结算，不需要包装传输层。这依赖上游调用顺序；升级 Effect 时由 `packages/plugins/infra/llm/tests/gateway.test.ts` 的「解码失败也计费」用例把关。
+
+## 网关的调用顺序、失败计费与预算语义（2026-12-19 修正）
+
+本节记录复核 `571acde4` 后的修正，裁决见 assessment-design §32.103。上游依据：
+
+- `repos/effect/packages/effect/src/Semaphore.ts`：`takeScoped` 在一个不可中断步骤里取得许可并登记释放，等待本身可被中断，因此可以用 `Effect.timeoutOption` 给排队计时而不泄漏许可。
+- `repos/effect/packages/ai/openai-compat/src/internal/errors.ts`：`mapStatusCodeToReason` 把 400/404/409/422 映射为 `InvalidRequestError`，401/403 为 `AuthenticationError`，429 为 `RateLimitError` 或 `QuotaExhaustedError`，所有 ≥500 为 `InternalProviderError`，其余为 `UnknownError`；`OpenAiClient` 没有内置重试。
+- `repos/effect/packages/effect/src/ai/OpenAiStructuredOutput.ts`：`toCodecOpenAI(schema).jsonSchema` 就是 compat 客户端放进 `response_format` 的 Schema，网关按它的 UTF-8 字节数预占。
+- `repos/effect/packages/ai/openai-compat/src/OpenAiLanguageModel.ts`：图片 `data` 为字符串时可能是 http(s) 地址或 base64，网关只接受字节，以便读出尺寸。
+
+### 调用顺序
+
+1. 不在业务事务内：`@qualy/plugin-database/server` 的 `inTransaction` 为真时直接以缺陷失败。数据库事务是 JOIN-EXISTING，台账若写在调用方的连接上，调用方之后的失败会把一次真实发出的请求从账上抹掉。
+2. 校验用途码、`runRef`、`maxOutputTokens`（整数，1 到档案上限），检查文件，估算并对照单次预算。
+3. 在进程内排队取得一个并发许可，等待上限是 `queueTimeoutSeconds`（默认 60 秒）；超时以 `busy` 拒绝，不写台账、不发送。
+4. 取得许可后，在一个短事务里：租户咨询锁、`FOR SHARE` 读取开关、核对启用与调用方传入的代次、核对运行与租户预算、写入预占。开关变更与预占因此串行。
+5. 事务提交后立即发送，调用超时 `timeoutSeconds` 只从这里开始计。
+6. 结算是独立语句。结算后再读一次开关，代次已变的成功应答以 `LLM_RESULT_DISCARDED` 返回：照常记账，不交给业务。
+
+代次由调用方传入（来自 `availability`），因此排队中跨越「关闭再开启」的旧任务会以 `superseded` 拒绝。
+
+### 失败计费
+
+只有能证明提供方没有生成内容的失败才计零：限流、配额耗尽、鉴权失败、请求本身被拒（400/404/409/422）、Schema 不受支持、请求未能编码或寻址。5xx、连接中断、超时、调用方取消、内容策略拒绝、应答无法解析和未知错误都按「结果未知」处理：有用量按用量，否则按预占额核销。
+
+清扫只核销预占超过「两倍调用超时加一分钟」仍未结算的调用。预占在取得许可之后才写，台账时间就是请求发出的时间。迟到的真实结算可以覆盖清扫的 `abandoned` 核销；其他已结算的调用不再改写，网关读回台账金额作为返回值并记录警告。
+
+### 预算语义
+
+预占是准入上限，不是账单硬上限：
+
+- 文本按 UTF-8 字节数计。被测模型都是字节级分词，token 数不会超过字节数。
+- Schema 按实际发送的 JSON Schema 字节数计。
+- 每条消息加 16、每个请求加 512 作为提供方模板和结构化输出说明的余量。实测同一提示在不同模型间最多相差约 200 token。
+- 图片只接受 PNG / JPEG 字节，每次最多 4 张，每张不超过 5 MB、边长不超过 4096 像素，按 28 像素块计数、每张封顶 16384 再加 8。这一项是估算，不是提供方承诺的上界。
+- 输出按 `maxOutputTokens` 全额计。关闭思考的档案里推理 token 计入输出。
+
+实际费用超过预占时照常按实际记账，并记录 `model call cost more than it reserved` 警告；后续调用的预算按台账实际额计算。
+
+### 台账留存
+
+`llm_calls` 自 `settled_at` 起保存三年，由网关的定时任务分批删除：未结算的预占不删；属于某个运行的调用，在该运行仍有预占或三年内结算的调用时整体保留；任务可重复执行、可中断续跑，不依赖 key、模型配置或机构开关。租户预算窗口最长 366 天，远在三年之内，删除不影响任何预算统计。

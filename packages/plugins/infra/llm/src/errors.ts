@@ -10,6 +10,11 @@
 export type LlmRefusedReason =
   /** the tenant has not turned models on, or has turned them off */
   | 'tenant-disabled'
+  /**
+   * the tenant's switch has moved since the caller's work started: it was
+   * turned off and on again, or the terms were confirmed anew
+   */
+  | 'superseded'
   /** no model this deployment may use is configured for the purpose */
   | 'unconfigured'
   /** the model chosen for the purpose may not receive this kind of data here */
@@ -20,6 +25,10 @@ export type LlmRefusedReason =
   | 'run-budget'
   /** the tenant has spent what it may in the current window */
   | 'tenant-budget'
+  /** every place for a call in this process stayed taken for as long as a call may wait */
+  | 'busy'
+  /** the prompt carries a file this gateway does not send: its kind, its size or its count */
+  | 'input-rejected'
 
 /** the call was not made; nothing was sent and nothing was charged */
 export class LlmRefused extends Error {
@@ -52,12 +61,26 @@ export class LlmOutputInvalid extends Error {
 export type LlmFailureKind =
   /** the provider asked us to slow down; nothing was generated */
   | 'rate-limited'
-  /** the provider failed on its side; nothing was generated */
+  /** the provider failed on its side; whether it generated, and billed, first is unknown */
   | 'provider-error'
   /** the provider refused the request itself: credentials, quota, policy or shape */
   | 'rejected'
   /** the connection broke or the call ran out of time; whether it was billed is unknown */
   | 'unreachable'
+
+/**
+ * The model answered, and the answer was thrown away: the tenant's switch
+ * moved while the call was out, so the answer belongs to a setting no longer
+ * in force. The call is charged and on record like any other.
+ */
+export class LlmResultDiscarded extends Error {
+  readonly _tag = 'LLM_RESULT_DISCARDED'
+  readonly callId: string
+  constructor(input: { callId: string }) {
+    super('model answer discarded: the tenant switch moved while the call was out')
+    this.callId = input.callId
+  }
+}
 
 /** no answer came back */
 export class LlmProviderFailed extends Error {
@@ -71,4 +94,4 @@ export class LlmProviderFailed extends Error {
   }
 }
 
-export type LlmError = LlmRefused | LlmOutputInvalid | LlmProviderFailed
+export type LlmError = LlmRefused | LlmOutputInvalid | LlmProviderFailed | LlmResultDiscarded

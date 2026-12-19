@@ -77,6 +77,11 @@ export const LlmCall = defineEntity({
         'create index idx_llm_calls_run on llm_calls (tenant_id, run_ref) where run_ref is not null',
     },
     {
+      // the retention purge walks settled calls oldest first
+      name: 'idx_llm_calls_settled',
+      expression: `create index idx_llm_calls_settled on llm_calls (settled_at) where status <> 'reserved'`,
+    },
+    {
       name: 'idx_llm_calls_reserved',
       expression: `create index idx_llm_calls_reserved on llm_calls (created_at) where status = 'reserved'`,
     },

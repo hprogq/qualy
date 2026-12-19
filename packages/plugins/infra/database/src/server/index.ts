@@ -38,6 +38,7 @@ export {
   Entities,
   QualyNamingStrategy,
   entityManager,
+  inTransaction,
   transaction,
   query,
   QueryFailed,
