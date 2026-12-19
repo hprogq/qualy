@@ -4,6 +4,14 @@ import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { BatchNotFound, ItemNotFound } from './errors.ts'
 import type {
+  CreateItemError,
+  CreateItemInput,
+  ItemCheckInput,
+  ItemCheckView,
+  ItemView,
+  ScoreGroupView,
+} from './item/service.ts'
+import type {
   AtomicSchema,
   NormalizedAtomicSchema,
   NormalizedInputSchema,
@@ -598,6 +606,66 @@ export class AssessmentScoringAuthoringAccess extends Context.Service<
     >
   }
 >()('@qualy/plugin-assessment/ScoringAuthoringAccess') {}
+
+/**
+ * Questions proposed by somebody other than the editor, put through the
+ * same gate the editor's own saves go through.
+ *
+ * Three acts and nothing more. `frame` says what a candidate may be placed
+ * on: the batch's score groups, its questions (whose review routes are the
+ * only ones a candidate may take - a route names the tenant's own roles and
+ * units, which nobody outside the editor gets to make up) and the question
+ * kinds installed. `check` is
+ * the save gauntlet without the write - the same checks, in the same order,
+ * under the same batch lock - and answers every reason at once. `create` is
+ * the save itself, refused for every reason a save from the editor would be.
+ * Whoever proposes the question decides nothing about it: authority is
+ * asked of the principal passed in, on every call, exactly as the editor's
+ * screen would be asked.
+ *
+ * `create` joins a transaction its caller opened, as every write here does,
+ * so a caller that records its own side of the act - which candidate became
+ * which question - can commit both or neither.
+ */
+export class AssessmentItemCandidates extends Context.Service<
+  AssessmentItemCandidates,
+  {
+    readonly frame: (
+      tenantId: string,
+      batchId: string,
+      as: Principal,
+    ) => Effect.Effect<
+      {
+        readonly groups: readonly ScoreGroupView[]
+        /** the batch's questions as they stand, whose review routes a candidate may borrow */
+        readonly items: readonly ItemView[]
+        readonly itemTypes: readonly string[]
+        readonly manageable: boolean
+      },
+      BatchNotFound | AccessDenied
+    >
+    readonly check: (
+      tenantId: string,
+      batchId: string,
+      input: ItemCheckInput,
+      as: Principal,
+    ) => Effect.Effect<
+      ItemCheckView,
+      BatchNotFound | AccessDenied,
+      ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+    >
+    readonly create: (
+      tenantId: string,
+      batchId: string,
+      input: CreateItemInput,
+      as: Principal,
+    ) => Effect.Effect<
+      { readonly itemId: string; readonly revisionId: string | null },
+      CreateItemError,
+      ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+    >
+  }
+>()('@qualy/plugin-assessment/ItemCandidates') {}
 
 export class ScoringDefinitionCatalog extends Context.Service<
   ScoringDefinitionCatalog,

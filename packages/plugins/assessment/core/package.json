@@ -83,6 +83,7 @@
     "./permissions": "./src/permissions.ts",
     "./plugin": "./src/plugin.ts",
     "./server/configuration-access": "./src/server/configuration-access.ts",
+    "./server/item-candidates": "./src/server/item-candidates.ts",
     "./server/scoring-authoring-access": "./src/server/scoring-authoring-access.ts",
     "./surfaces": "./src/surfaces.ts",
     "./testkit": "./src/testkit.ts"

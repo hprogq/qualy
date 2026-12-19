@@ -42,6 +42,7 @@ import { assessmentApiGroup } from './api.ts'
 import { AssessmentLive } from './live/service.ts'
 import { configurationAccessLayer } from './server/configuration-access.ts'
 import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.ts'
+import { itemCandidatesLayer } from './server/item-candidates.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
 import { assessmentApiHandlers, serviceLayer } from './server/index.ts'
 import { text } from '@qualy/text'
@@ -635,6 +636,9 @@ const plugin = Plugin.define(
   // consumes rbac and the database - and how it will consume this.
   Plugin.layer(configurationAccessLayer),
   Plugin.layer(scoringAuthoringAccessLayer),
+  // questions another plugin proposes, through the editor's own gauntlet;
+  // it consumes the service above by declaration order
+  Plugin.layer(itemCandidatesLayer),
   // the live bus: one LISTEN session fanned out to the open connections;
   // handlers reach it through the service graph like any other service
   Plugin.layer(AssessmentLive.layer),
