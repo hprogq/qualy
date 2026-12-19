@@ -1052,15 +1052,24 @@ describe('the batch list', () => {
       const { finish, view } = await heldHero(duties, longName)
       try {
         await expect.element(page.getByTestId('batch-hero-skeleton')).toBeVisible()
-        const region = page.getByTestId('batch-hero-region').element()
+        const region = page.getByTestId('batch-hero-region').element() as HTMLElement
         const from = region.getBoundingClientRect().height
         const transitions: string[] = []
         region.addEventListener('transitionrun', (event) => {
           if (event.target === region && event instanceof TransitionEvent)
             transitions.push(event.propertyName)
         })
+        // In full local runs this has failed now and then and never alone or
+        // in CI. Either would leave no transition: a region still at `auto`
+        // (its observer not yet run) or one without its transition rule (the
+        // stylesheet not yet arrived). The failure says which.
+        const before = `inline height '${region.style.height}', transition '${getComputedStyle(region).transitionProperty}', from ${String(from)}`
         finish()
-        await expect.poll(() => transitions.includes('height')).toBe(true)
+        await expect
+          .poll(() => transitions.includes('height'), {
+            message: `no height transition ran; before the card: ${before}`,
+          })
+          .toBe(true)
         const contentHeight = () => region.firstElementChild!.getBoundingClientRect().height
         expect(Math.abs(contentHeight() - from)).toBeGreaterThan(4)
         await expect
