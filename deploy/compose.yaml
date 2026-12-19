@@ -163,12 +163,20 @@ services:
       options:
         max-size: '10m'
         max-file: '5'
+    # Over TCP: the image's first-run initialisation runs a temporary server
+    # on the socket alone and then restarts it, and a probe on the socket
+    # would call that one healthy. A starting cluster is asked every second,
+    # so `up --wait` returns when it accepts connections rather than at the
+    # next ten-second tick; a serving one every ten. Changing any of this
+    # recreates the database container at the next `up`, which an upgrade
+    # runs while the old color serves: seconds, and the colors reconnect.
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 60s
+      start_interval: 1s
 
   # The one-off deploy job: the release's server image, running the deploy CLI
   # once. `docker compose run --rm migrate` starts it on demand (its profile

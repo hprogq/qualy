@@ -293,6 +293,19 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
   之间随 runner 浮动(同一份串行构建在两台 runner 上分别是 132 s 与 184 s)。测试分片仍是最常见的最长一条,于是各加到 4 片,
   按测试部分摊薄估算 Node 约 250 s、浏览器约 210 s;再往上加,关键路径就落到镜像两条和 `dev-web` 上,只多烧准备时间。
   任务数 15,加上 CodeQL 也在账户的并发上限之内。`release-smoke` 不再重复 `--check`(`image` 已检查同一份镜像)。
+- **Postgres 健康检查**:原先 `interval: 10s`,冒烟里数据库每起一次(首次启动、seed 前后的两次重建、restore)`up --wait` 都要
+  等到 10 s 那一拍,四次合计约 30 s。生产服务器 Docker Engine 29.10.1(2026-12-19 查),支持 `start_interval`,于是
+  `deploy/compose.yaml`、开发 compose 三个集群、CI 与 release 的 service 统一为启动期每秒探测、`start_period: 60s`、
+  之后每 10 s。探测改走 TCP(`-h 127.0.0.1`):镜像首次初始化时先起一个只监听 socket 的临时服务器再重启,走 socket 的探测会
+  把临时服务器报成健康;本机用全新集群实测,第一次成功探测落在正式服务器起来之后,`up --wait` 1.7 s 返回。
+  代价:compose 把健康检查算进容器配置,改动后下一次 `up` 会重建数据库容器(实测出现 Recreate)。上线后第一次 upgrade.sh
+  会在旧颜色服务时重启一次数据库,几秒,与 `query-stats.sh enable` 那次重启同类;之后不再发生。颜色就绪轮询同时由 2 s 改 1 s。
+- **镜像层缓存不做**(同日评估):三个 Dockerfile 都先 `COPY . .` 再装依赖,每个提交都会让安装层失效,跨 runner 的缓存
+  只能命中基础镜像和 corepack(约 5 s)。要命中安装层得先改成 `pnpm fetch` 只依赖 lockfile,能省主镜像关键路径约 15–20 s;
+  但 GHA 缓存要求 docker-container 驱动,三个镜像(约 1.7 GB)得再 `--load` 回本机 docker,`mode=max` 还要导出 2 GB 的
+  开发安装层,省下的时间基本被导出与加载抵消,还会挤占 10 GB 的仓库缓存配额。主镜像真正的耗时在 web 构建(CI 上 76.6 s:
+  消息编译 7.7 s、vite 五个阶段约 50 s、stage 与检查约 9 s,其中 StyleX transform 在 SSR 分析阶段占 8.7 s),要提速应从
+  web 构建本身入手,与 `build` 任务的 `pnpm build` 同一件事。
 - 本机不受影响:不带 `--shard` 时分片器不参与。
 
 **测试内的成本**(同日):单个 Node 用例常见 0.3–1 s,不是磁盘 IO。recognition.test.ts 单独跑 11.8 s:测试进程 CPU 约 3.5 s

@@ -59,8 +59,10 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U qualy"
+          --health-cmd "pg_isready -h 127.0.0.1 -U qualy"
           --health-interval 5s
+          --health-start-period 60s
+          --health-start-interval 1s
           --health-timeout 5s
           --health-retries 10
     steps:
