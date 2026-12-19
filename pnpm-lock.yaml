@@ -744,6 +744,9 @@ importers:
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../../packages/plugins/infra/database
+      '@qualy/plugin-llm':
+        specifier: workspace:*
+        version: link:../../packages/plugins/infra/llm
       '@qualy/plugin-mail':
         specifier: workspace:*
         version: link:../../packages/plugins/infra/mail

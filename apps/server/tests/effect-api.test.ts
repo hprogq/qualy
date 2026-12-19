@@ -24,6 +24,8 @@ import { ResendConfig } from '@qualy/plugin-mail-resend/config'
 import { COS_CREDENTIALS_MISSING, CosStorageConfig } from '@qualy/plugin-storage-cos/config'
 import { RumReporting } from '@qualy/plugin-rum/server'
 import { TENCENT_RUM_ID_MISSING, TencentRumConfig } from '@qualy/plugin-rum-tencent/config'
+import { LlmConfig } from '@qualy/plugin-llm/server'
+import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Plugin } from '@qualy/plugin-kit'
@@ -242,6 +244,24 @@ const shell = (url: string) => {
         Layer.succeed(CosStorageConfig, CosStorageConfig.of({ refusal: COS_CREDENTIALS_MISSING })),
         Layer.succeed(RumReporting, RumReporting.of({ on: false })),
         Layer.succeed(TencentRumConfig, TencentRumConfig.of({ refusal: TENCENT_RUM_ID_MISSING })),
+        // the model gateway without a key for any provider, as CI runs it
+        Layer.succeed(
+          LlmConfig,
+          LlmConfig.of({
+            environment: 'development',
+            defaultProfile: profileByCode('bailian/qwen4-max')!,
+            purposeProfiles: new Map(),
+            providers: new Map([
+              ['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }],
+              ['tokenhub', { refusal: 'QUALY_LLM_TOKENHUB_API_KEY is not set' }],
+              ['openai', { refusal: 'QUALY_LLM_OPENAI_API_KEY is not set' }],
+            ]),
+            budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
+            concurrency: 4,
+            timeoutMs: 180_000,
+            queueTimeoutMs: 60_000,
+          }),
+        ),
         // mail is assembled too and nothing here sends any: a relay nobody
         // listens on and a key nobody checks, for whichever backend the
         // manifest enables
