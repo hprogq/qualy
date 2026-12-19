@@ -41,7 +41,8 @@ describe('a region that eases to its content', () => {
     await commands.emulateMedia({ reducedMotion: 'no-preference' })
     await render(<Growing />)
     const region = page.getByTestId('region').element() as HTMLElement
-    await expect.poll(() => region.getBoundingClientRect().height).toBe(100)
+    // measured by its observer, not merely laid out: from `auto` nothing eases
+    await expect.poll(() => region.style.height).toBe('100px')
     await page.getByRole('button', { name: 'change' }).click()
     expect(region.style.overflow).toBe('clip')
     const growing = await frames(500, () => region.getBoundingClientRect().height)
@@ -63,7 +64,7 @@ describe('a region that eases to its content', () => {
   it('takes the new height at once for a reader who asked for less motion', async () => {
     await render(<Growing />)
     const region = page.getByTestId('region').element() as HTMLElement
-    await expect.poll(() => region.getBoundingClientRect().height).toBe(100)
+    await expect.poll(() => region.style.height).toBe('100px')
     await page.getByRole('button', { name: 'change' }).click()
     await new Promise((resolve) => requestAnimationFrame(resolve))
     expect(region.getBoundingClientRect().height).toBe(200)
