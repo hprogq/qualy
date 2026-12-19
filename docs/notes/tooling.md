@@ -307,6 +307,16 @@ ui-registry(统一 API runtime 拉 manifest 契约;页面组件用 useApi)。这
   消息编译 7.7 s、vite 五个阶段约 50 s、stage 与检查约 9 s,其中 StyleX transform 在 SSR 分析阶段占 8.7 s),要提速应从
   web 构建本身入手,与 `build` 任务的 `pnpm build` 同一件事。
 - 本机不受影响:不带 `--shard` 时分片器不参与。
+- **本机全量**(同日,M2 Max 8 性能核 + 4 能效核,逐项顺序跑):format 与 lint 0.5 s、typecheck 6.7 s、lint:types 5.6 s、
+  Node 128 s、Chromium 90 s、WebKit 8.6 s、build 28 s,合计约 4 分半。Node 与 Chromium 两套同时跑(各自默认并行度)
+  两次墙钟 180 / 177 s,比顺序的 218 s 快约 18%,但第二次有两条按墙钟设上限的 Node 用例超限
+  (`deploy-launcher` 的 30 s 超时、`sandbox-share` 的「只耗一个截止时间」4 s 上限),顺序跑时从未出现。CPU 已是瓶颈,
+  同时跑只是把空闲填满并挤慢计时敏感的用例,`test:all` 保持顺序。
+- **两个只在本机全量里出现的浏览器偶发失败**(同日查清):批次列表高度过渡用例在 `EasedHeight` 的 ResizeObserver
+  写下起始高度之前就换上了卡片(失败时读到 inline height 为空、transition 规则已在),从 `auto` 出发不产生过渡,
+  测试改为先等测得的高度;`review-deferred` 拦截了窗口上的全部 `fetch`,而 StyleX 开发运行时在别的文件编译出新规则时
+  用同一个 `fetch` 拉样式表(`{ cache: 'no-store' }`),被算成第二个离开请求,改为只应答离开请求、其余放行。
+  修改前本机 Chromium 全量 4 次有 2 次失败,修改后 4 次全过且无重试。
 
 **测试内的成本**(同日):单个 Node 用例常见 0.3–1 s,不是磁盘 IO。recognition.test.ts 单独跑 11.8 s:测试进程 CPU 约 3.5 s
 (其余时间空闲等数据库),Postgres 容器 CPU 3.4 s,31 个用例共发 12177 条语句(每例约 390 条),服务端解析/绑定/执行合计约
