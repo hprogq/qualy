@@ -65,7 +65,8 @@ reviewed checkout, never by a release or by the workflow.
 
 The deploy workflow (`.github/workflows/deploy.yml`) runs
 `deploy <release> <three digests>` or `fetch <release> <three digests>` from
-the release's `release.json`, or `rollback`. By hand, as root:
+the release's `release.json`, or `rollback`, and after a deploy or a rollback
+`doctor`, printing only each fact's verdict and name to the public log. By hand, as root:
 
 ```sh
 qualy-deploy check

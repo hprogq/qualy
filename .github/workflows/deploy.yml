@@ -114,6 +114,7 @@ jobs:
           echo "COMMAND=$command" >> "$GITHUB_ENV"
           { echo "### $ACTION $RELEASE"; echo; echo '```json'; jq . release.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: run it on the server
+        id: server
         env:
           KEY: ${{ secrets.QUALY_DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ vars.QUALY_DEPLOY_KNOWN_HOSTS }}
@@ -123,10 +124,41 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/deploy
           # the one host key checked in the console; nothing the runner ships
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -p "$PORT" \
-            -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o GlobalKnownHostsFile=/dev/null \
-            -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 \
-            "qualy-deploy@$HOST" "$COMMAND"
+          # one entry, so the doctor below reaches the host the same way
+          cat > ~/.ssh/config <<EOF
+          Host production
+            HostName $HOST
+            Port $PORT
+            User qualy-deploy
+            IdentityFile $HOME/.ssh/deploy
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile $HOME/.ssh/known_hosts
+            GlobalKnownHostsFile /dev/null
+            ConnectTimeout 20
+            ServerAliveInterval 30
+            ServerAliveCountMax 4
+          EOF
+          ssh production "$COMMAND"
+      # The serving release's own deploy/doctor.sh, read-only, once the switch
+      # and the drain are over - or after a deploy that failed, to say what
+      # serves now. The repository is public and so is this log: only each
+      # fact's verdict and name are printed, never the detail beside them
+      # (addresses, paths, sizes, times). `qualy-deploy doctor` on the host
+      # has the detail.
+      - name: doctor
+        if: always() && (steps.server.outcome == 'success' || steps.server.outcome == 'failure') && env.ACTION != 'fetch'
+        run: |
+          status=0
+          report=$(ssh production doctor) || status=$?
+          verdicts=$(printf '%s\n' "$report" | awk '$1 ~ /^(PASS|WARN|FAIL)$/ && NF >= 2 { print $1, $2 }')
+          printf '%s\n' "$verdicts"
+          { echo '### doctor'; echo; echo '```'; printf '%s\n' "$verdicts"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            failing=$(printf '%s\n' "$verdicts" | awk '$1 == "FAIL" { print $2 }' | paste -sd, -)
+            echo "::error::doctor exited $status${failing:+, failing: $failing}"
+            exit 1
+          fi
       - if: always()
-        run: rm -f ~/.ssh/deploy
+        run: rm -f ~/.ssh/deploy ~/.ssh/config
