@@ -11,6 +11,19 @@ import type {
 } from './server/index.ts'
 
 export { MAX_EVALUATION_CASES } from './evaluation-limits.ts'
+// the refusals `evaluate` declares, for a caller that tells them apart or
+// stands one in for a test
+export {
+  FormulaAuthoringBusy,
+  FormulaBundleFailed,
+  FormulaCompileUnavailable,
+  FormulaContractInvalid,
+  FormulaExecutionLimitExceeded,
+  FormulaSourceRefused,
+  FormulaSourceTooLarge,
+  FormulaTestsTooLarge,
+  FormulaTypecheckFailed,
+} from './server/errors.ts'
 export type { DraftPreview, DraftRefusal, EvaluatedCase, EvaluationCaseInput }
 
 // What this plugin lets another one do with a formula that is in nobody's
