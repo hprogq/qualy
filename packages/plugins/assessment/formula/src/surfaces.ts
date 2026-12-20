@@ -8,8 +8,10 @@
  * a proposal up for review. Reviewing is the workbench's own: it shows the
  * proposed source against the author's, tries it on the examples as the
  * author settles them, says what moved in the parameters, and puts into the
- * editor what the author took, as an edit they save or undo like any other.
- * The panel reads the review back; it applies nothing and saves nothing.
+ * editor what the author took, as an edit they save or undo like any other
+ * - onto what the proposal was made from only, never over what the author
+ * wrote since. The panel reads the review back; it applies nothing and
+ * saves nothing.
  *
  * Browser-safe on purpose: carries nothing but the tokens and the shape of
  * what passes through them.
@@ -95,7 +97,7 @@ export interface FormulaEditorProposal {
   /** what the workbench calls it while it is under review; the neighbour's words */
   readonly title: string
   readonly source: string
-  /** what the editor held when it was made: it goes in only onto that */
+  /** what the editor held when it was made: it goes in onto that, and onto nothing else */
   readonly base: { readonly source: string; readonly tests: readonly FormulaEditorTest[] }
   readonly examples: readonly FormulaEditorExampleProposal[]
   /** what the author is told, and agrees to, before it goes in; the neighbour's words */
@@ -112,8 +114,9 @@ export interface FormulaEditorReviewedExample extends FormulaEditorTest {
   /** which of the base's examples it is, or null for one the proposal adds */
   readonly index: number | null
   /**
-   * The author's word: left as it was, taken from the proposal, or written
-   * by them. False while what the proposal says of it still waits for them.
+   * The author's word: kept as it was, accepted from the proposal, or
+   * written by them. False while what the proposal says of it still waits
+   * for them.
    */
   readonly settled: boolean
   /** the proposal would have changed it, and the author kept it as it was */
@@ -156,6 +159,11 @@ export interface FormulaEditorPanelContext {
   readonly reviewing: {
     readonly ref: string
     readonly examples: readonly FormulaEditorReviewedExample[]
+    /**
+     * The editor no longer holds what the proposal was made from, so it
+     * cannot go in - and neither can anything made from it in turn.
+     */
+    readonly moved: boolean
   } | null
   /** the proposal last put into the editor and not saved or undone since */
   readonly applied: { readonly ref: string } | null
@@ -166,24 +174,6 @@ export interface FormulaEditorPanelContext {
   readonly offer: (available: boolean) => void
   /** where the panel showing may put controls of its own, in the head of its column */
   readonly head: FormulaEditorPlace | null
-  // The ways in from before reviewing was the workbench's own, kept while a
-  // panel still calls them.
-  /** @deprecated put a proposal up for review instead */
-  readonly preview: (source: string | null) => void
-  /** @deprecated read `reviewing` instead */
-  readonly previewing: string | null
-  /** @deprecated the author applies a proposal from its review */
-  readonly apply: (change: FormulaEditorChange) => 'applied' | 'moved'
-  /** @deprecated the author undoes an applied proposal on the workbench */
-  readonly undo: () => void
-}
-
-/** @deprecated a proposal under review says what it would change */
-export interface FormulaEditorChange {
-  readonly ref: string
-  readonly source: string
-  readonly tests: readonly FormulaEditorTest[]
-  readonly base: { readonly source: string; readonly tests: readonly FormulaEditorTest[] }
 }
 
 /** the panel's content; every contributor renders for its own panel and nothing for the others */

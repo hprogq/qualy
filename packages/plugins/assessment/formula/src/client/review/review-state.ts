@@ -60,13 +60,13 @@ export const changesOf = (review: CandidateReview, locale: string): ContractChan
 export interface ReviewStanding {
   readonly state:
     | 'busy'
+    | 'moved'
     | 'trying'
     | 'unavailable'
     | 'refused'
     | 'archived'
     | 'pending'
     | 'too-many'
-    | 'moved'
     | 'failing'
     | 'ready'
   readonly tone: Tone
@@ -82,6 +82,11 @@ export const standingOf = (
   const trial = review.trial
   if (review.proposal.busy !== undefined) {
     return { state: 'busy', tone: 'working', words: review.proposal.busy, appliable: false }
+  }
+  // Made from what the editor no longer holds: it would replace what the
+  // author wrote since, unseen, so it does not go in whatever else is true.
+  if (editor.moved) {
+    return { state: 'moved', tone: 'warn', words: m.review_moved(), appliable: false }
   }
   if (trial.state === 'running') {
     return { state: 'trying', tone: 'working', words: m.review_trying(), appliable: false }
@@ -116,9 +121,6 @@ export const standingOf = (
       words: m.review_tooMany({ count: total, most: MOST_EXAMPLES }),
       appliable: false,
     }
-  }
-  if (editor.moved) {
-    return { state: 'moved', tone: 'warn', words: m.review_moved(), appliable: true }
   }
   const tally = tallyOf(review)
   if (tally.failed + tally.unfit > 0) {

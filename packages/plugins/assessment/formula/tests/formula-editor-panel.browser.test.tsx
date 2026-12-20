@@ -570,23 +570,23 @@ describe('a proposal under review', () => {
     expect(rowState('a0').choice).toBe('accepted')
   })
 
-  it('asks before it replaces what the author wrote after the proposal was asked for', async () => {
+  it('does not go in over what the author wrote after it was asked for', async () => {
     const model = await ready()
+    // the proposal is made from the saved draft, and the author has typed since
     type(model, '// mine\n')
     await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// mine\n${SAVED}`))
     await propose()
-    await tried('pending')
-    await page.getByTestId('formula-review-take-all').click()
     await tried('moved')
-    await page.getByTestId('formula-review-apply').click()
-    // asked first, and nothing has gone in
-    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    expect(stand.context?.reviewing?.moved).toBe(true)
+    // whatever is decided about its examples, it cannot be applied
+    await page.getByTestId('formula-review-take-all').click()
+    await vi.waitFor(() => expect(rowState('a0').choice).toBe('accepted'))
+    expect(barState()).toBe('moved')
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    // put down, the editor holds what the author wrote
+    await page.getByTestId('formula-review-discard').click()
+    await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
     expect(model.getValue()).toBe(`// mine\n${SAVED}`)
-    await page.getByTestId('confirm-accept').click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
-    // and what it replaced comes back with the undo
-    await page.getByTestId('formula-applied-undo').click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(`// mine\n${SAVED}`))
   })
 
   it('asks the author to agree to what the neighbour cautions about', async () => {

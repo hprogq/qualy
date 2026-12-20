@@ -30,7 +30,6 @@ import {
 import {
   formulaEditorPanelSlot,
   formulaEditorPanels,
-  type FormulaEditorChange,
   type FormulaEditorPanelContext,
   type FormulaEditorProposal,
   type FormulaEditorTest,
@@ -1524,21 +1523,14 @@ function FormulaEditor() {
   const holds = (base: FormulaEditorProposal['base']) =>
     source === base.source && canonicalTests(tests) === canonicalTests(rowsOf(base.tests))
 
-  /** @deprecated a neighbour's change into the editor, onto what it was made from only */
-  const applyChange = (change: FormulaEditorChange): 'applied' | 'moved' => {
-    if (fn?.status === 'archived' || view.kind !== 'draft' || !holds(change.base)) return 'moved'
-    putIn({ ...change, title: '' })
-    openReview(null)
-    return 'applied'
-  }
-
   // The proposal under review, put into the editor as the author settled
-  // it. What it was made from may have been edited since, and it may come
-  // with something the author is to agree to first: both are asked about,
-  // and the edits it replaces come back with an undo.
+  // it - onto what it was made from only. Where the editor has moved since,
+  // it would replace what the author wrote meanwhile without their having
+  // seen that go, so it does not go in at all. What its neighbour cautions
+  // about is agreed to first.
   const reviewMoved = review !== null && !holds(review.proposal.base)
   const applyReview = () => {
-    if (review === null || fn === undefined || view.kind !== 'draft') return
+    if (review === null || reviewMoved || fn === undefined || view.kind !== 'draft') return
     const act = () => {
       putIn({
         ref: review.proposal.ref,
@@ -1549,18 +1541,15 @@ function FormulaEditor() {
       openReview(null)
       toast.success(m.editor_appliedToast())
     }
-    const cautions = [
-      ...(reviewMoved ? [m.review_movedBody()] : []),
-      ...(review.proposal.cautions ?? []),
-    ]
+    const cautions = review.proposal.cautions ?? []
     if (cautions.length === 0) {
       act()
       return
     }
     ask({
-      title: (reviewMoved ? m.review_movedTitle : m.review_cautionTitle)(),
+      title: m.review_cautionTitle(),
       description: cautions.join(' '),
-      confirmLabel: (reviewMoved ? m.review_movedConfirm : m.review_cautionConfirm)(),
+      confirmLabel: m.review_cautionConfirm(),
       act,
     })
   }
@@ -2889,26 +2878,12 @@ function FormulaEditor() {
         : {
             ref: review.proposal.ref,
             examples: reviewedExamples(review.rows, review.choices),
+            moved: reviewMoved,
           },
     applied: applied === null ? null : { ref: applied.ref },
     offer: (available) =>
       setPanelOffers((now) => (now[panel] === available ? now : { ...now, [panel]: available })),
     head: sideValue === panel ? sideHead : null,
-    preview: (next) =>
-      openReview(
-        next === null
-          ? null
-          : {
-              ref: 'preview',
-              title: '',
-              source: next,
-              base: { source, tests: readableTests().tests },
-              examples: [],
-            },
-      ),
-    previewing: review?.proposal.ref === 'preview' ? review.proposal.source : null,
-    apply: applyChange,
-    undo: undoChange,
   })
   const panelSlot = (panel: string) => (
     <UiSlot token={formulaEditorPanelSlot} context={panelContext(panel)} />
