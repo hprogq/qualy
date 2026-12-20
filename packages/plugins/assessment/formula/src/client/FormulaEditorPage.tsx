@@ -891,8 +891,12 @@ function FormulaEditor() {
     readonly tests: string
     readonly before: { readonly source: string; readonly tests: DraftTest[] } | null
   } | null>(null)
-  // a save of such a change, waiting for the new source's contract
-  const [groupSave, setGroupSave] = useState(false)
+  // A save of such a change that is waiting for the new source's contract,
+  // and what the editor held when it was asked for: it saves that or nothing.
+  const [waitingSave, setWaitingSave] = useState<{
+    readonly source: string
+    readonly tests: string
+  } | null>(null)
   // a source a neighbour shows against the buffer, in place of the editor
   const [proposed, setProposed] = useState<string | null>(null)
   const [ignoreSpacing, setIgnoreSpacing] = useState(true)
@@ -1478,14 +1482,31 @@ function FormulaEditor() {
     return 'applied'
   }
 
-  /** the change last put in, taken back out: its source and its cases together */
+  /**
+   * The change last put in, taken back out: its source and its cases
+   * together. What the author wrote on top of it would go too, so that is
+   * asked about first.
+   */
   const undoChange = () => {
     const before = applied?.before
-    if (before === undefined || before === null) return
-    setSource(before.source)
-    setTests(before.tests)
-    setEditorSeed((seed) => seed + 1)
-    setApplied(null)
+    if (applied === null || before === undefined || before === null) return
+    const restore = () => {
+      setSource(before.source)
+      setTests(before.tests)
+      setEditorSeed((seed) => seed + 1)
+      setApplied(null)
+      setWaitingSave(null)
+    }
+    if (source === applied.source && canonicalTests(tests) === applied.tests) {
+      restore()
+      return
+    }
+    ask({
+      title: m.editor_undoAppliedTitle(),
+      description: m.editor_undoAppliedBody(),
+      confirmLabel: m.editor_undoAppliedConfirm(),
+      act: restore,
+    })
   }
 
   /** every row satisfies a given contract, expectation included */
@@ -1502,6 +1523,10 @@ function FormulaEditor() {
   interface SavePatch {
     readonly source: string | null
     readonly tests: { name: string; input: unknown; expected: string }[] | null
+    /** the neighbour's change this save carries, as the editor held it when asked */
+    readonly applied: typeof applied
+    /** how many examples the saved source no longer takes, where that was checked */
+    readonly unfit: number
   }
 
   /** what a save answers with: the draft as the server now holds it */
@@ -1513,19 +1538,20 @@ function FormulaEditor() {
 
   // a real PATCH: only what changed travels, so a clean save is a business
   // no-op instead of a new revision and a new audit row
-  const saveEffect = (patch: SavePatch) =>
+  const saveEffect = (patch: Pick<SavePatch, 'source' | 'tests' | 'applied'>) =>
     api.assessmentFormula.updateFormulaDraft({
       params: { functionId },
       payload: {
         expectedDraftRevision: baseRevision ?? fn!.draftRevision,
         ...(patch.source === null ? {} : { draftSourceTs: patch.source }),
         ...(patch.tests === null ? {} : { draftTests: patch.tests }),
-        ...(applied === null
+        ...(patch.applied === null
           ? {}
           : {
               candidate: {
-                ref: applied.ref,
-                edited: source !== applied.source || canonicalTests(tests) !== applied.tests,
+                ref: patch.applied.ref,
+                edited:
+                  source !== patch.applied.source || canonicalTests(tests) !== patch.applied.tests,
               },
             }),
       },
@@ -1534,14 +1560,16 @@ function FormulaEditor() {
   const save = useApiMutation({
     mutationFn: (patch: SavePatch) => saveEffect(patch),
     onMutate: () => setFailure(null),
-    onSuccess: async (result: { function: SavedDraft }) => {
+    onSuccess: async (result: { function: SavedDraft }, patch) => {
       // this page's own save: the revision it made is already the editor's,
       // so the refetch below adopts nothing over what was typed meanwhile
       baseFingerprint.current = serverFingerprint(result.function)
       setBaseRevision(result.function.draftRevision)
-      // the change it carried is the draft's history now
-      setApplied(null)
-      toast.success(m.editor_saved())
+      // The change it carried is the draft's history now. One put in while
+      // this save was on its way is another change, and stays to be saved.
+      setApplied((now) => (now === patch.applied ? null : now))
+      if (patch.unfit > 0) toast.warning(m.editor_savedExamplesUnfit({ count: patch.unfit }))
+      else toast.success(m.editor_saved())
       await refresh()
     },
     onError: (error) => {
@@ -1588,18 +1616,26 @@ function FormulaEditor() {
     }
     const wantTests = testsDirty()
     const canTests = wantTests && testsSaveable()
-    // a neighbour's change moved the source and the cases together: they
-    // are saved together, once the new source's contract can check them
-    if (applied !== null && wantTests && !canTests) {
+    // A neighbour's change moved the source and the cases together, so what
+    // is saved of it is checked together, once the new source's contract is
+    // known: the cases it changed go with the source or the save waits to be
+    // put right, and the cases it left alone are said if they no longer fit.
+    let unfit = 0
+    if (applied !== null) {
       const known = preview.current
-      const settled =
-        (known.status === 'ready' || known.status === 'refused') && known.source === source
-      if (settled) setFailure(m.editor_appliedTestsHeld())
-      else {
-        setGroupSave(true)
+      if ((known.status !== 'ready' && known.status !== 'refused') || known.source !== source) {
+        setWaitingSave({ source, tests: canonicalTests(tests) })
         toast.info(m.editor_appliedSaveWaiting())
+        return
       }
-      return
+      if (wantTests && !canTests) {
+        setFailure(m.editor_appliedTestsHeld())
+        return
+      }
+      if (known.status === 'ready') {
+        const against = known.contract
+        unfit = tests.filter((row) => !rowLegalAgainst(row, against)).length
+      }
     }
     const patchSource = sourceChanged() ? source : null
     if (wantTests && !canTests) toast.info(m.editor_testsHeldBack())
@@ -1613,26 +1649,34 @@ function FormulaEditor() {
       }
       collected = parsed.tests
     }
-    save.mutate({ source: patchSource, tests: collected })
+    save.mutate({ source: patchSource, tests: collected, applied, unfit })
   }
-  // a change's save waited for its source's contract: it goes once that is
-  // in. Nothing unsaved left of a change means it was discarded or undone by
-  // hand, and it is let go.
+  // A change's save waited for its source's contract: it goes once that is
+  // in, unless the editor was edited meanwhile - the press asked for what
+  // was there then, and saves that or nothing. Nothing unsaved left of a
+  // change means it was discarded or undone by hand, and it is let go.
   const settleApplied = useRef<() => void>(() => {})
   settleApplied.current = () => {
-    if (applied !== null && fn !== undefined && !dirty()) {
+    if (applied !== null && fn !== undefined && !dirty() && !save.isPending) {
       setApplied(null)
-      setGroupSave(false)
+      setWaitingSave(null)
       return
     }
-    if (!groupSave) return
+    if (waitingSave === null) return
+    if (source !== waitingSave.source || canonicalTests(tests) !== waitingSave.tests) {
+      setWaitingSave(null)
+      toast.info(m.editor_waitingSaveDropped())
+      return
+    }
     const known = preview.current
     if ((known.status !== 'ready' && known.status !== 'refused') || known.source !== source) return
-    setGroupSave(false)
-    if (known.status === 'ready' && allRowsLegalAgainst(known.contract)) saveDraft()
-    else setFailure(m.editor_appliedTestsHeld())
+    setWaitingSave(null)
+    saveDraft()
   }
-  useEffect(() => settleApplied.current(), [applied, groupSave, preview.current, source, tests, fn])
+  useEffect(
+    () => settleApplied.current(),
+    [applied, waitingSave, preview.current, source, tests, fn, save.isPending],
+  )
   // Unsaved edits are kept in this browser a moment after they stop, and let
   // go once nothing is unsaved. While an earlier visit's edits are still on
   // offer, they are not overwritten by this one's.
@@ -1739,16 +1783,18 @@ function FormulaEditor() {
         const parsed = parsedTests()
         if ('invalidLabel' in parsed)
           throw new LocalFinding(m.editor_testInputInvalid({ label: parsed.invalidLabel }))
+        const carried = applied
         const savedNow = await run(
           saveEffect({
             source: sourceChanged() ? source : null,
             tests: testsDirty() ? parsed.tests : null,
+            applied: carried,
           }),
         )
         revision = savedNow.function.draftRevision
         baseFingerprint.current = serverFingerprint(savedNow.function)
         setBaseRevision(revision)
-        setApplied(null)
+        setApplied((now) => (now === carried ? null : now))
       }
       return run(
         api.assessmentFormula.publishFormulaVersion({

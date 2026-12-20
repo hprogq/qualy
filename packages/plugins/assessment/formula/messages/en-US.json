@@ -476,5 +476,10 @@
   "editor_appliedTestsHeld": "Some applied examples do not fit the parameters; fix them, then save",
   "editor_proposedLabel": "Proposed change",
   "editor_proposedIgnoreSpacing": "Ignore spacing",
-  "editor_proposedClose": "Close comparison"
+  "editor_proposedClose": "Close comparison",
+  "editor_undoAppliedTitle": "Undo this change?",
+  "editor_undoAppliedBody": "You edited the formula after applying it. Undoing discards those edits too.",
+  "editor_undoAppliedConfirm": "Undo and discard",
+  "editor_waitingSaveDropped": "The formula changed again; that save was cancelled",
+  "editor_savedExamplesUnfit": "Saved. {count} examples no longer fit the parameters and need fixing before publishing"
 }

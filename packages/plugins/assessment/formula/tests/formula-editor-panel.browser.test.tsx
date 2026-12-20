@@ -87,6 +87,21 @@ function TestPanel({ context }: { context: FormulaEditorPanelContext }) {
       >
         apply
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          setAnswer(
+            context.apply({
+              ref: REF,
+              source: PROPOSED,
+              tests: context.current.tests,
+              base: { source: context.current.source, tests: context.current.tests },
+            }),
+          )
+        }
+      >
+        apply source onto current
+      </button>
       <button type="button" onClick={() => context.undo()}>
         undo
       </button>
@@ -95,7 +110,26 @@ function TestPanel({ context }: { context: FormulaEditorPanelContext }) {
   )
 }
 
-const open = (wrote: { saves: unknown[] }, preview?: () => Promise<void>) => {
+/** the proposed source's contract when it takes fewer values than the seeded example holds */
+const stricter = {
+  ...contract,
+  inputSchema: normalizeInputSchema({
+    type: 'object',
+    properties: {
+      base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
+      bonus: { type: 'integer', minimum: 1, maximum: 5 },
+    },
+    required: ['base', 'bonus'],
+    additionalProperties: false,
+    'x-qualy-order': ['base', 'bonus'],
+  }),
+}
+
+const open = (
+  wrote: { saves: unknown[] },
+  preview?: () => Promise<void>,
+  more: { readonly proposed?: typeof contract; readonly save?: () => Promise<void> } = {},
+) => {
   let served = draft
   return renderScreen({
     client: fakeClient({
@@ -121,11 +155,16 @@ const open = (wrote: { saves: unknown[] }, preview?: () => Promise<void>) => {
             draftSourceTs: request.payload.draftSourceTs ?? served.draftSourceTs,
             draftTests: request.payload.draftTests ?? served.draftTests,
           }
-          return Effect.succeed({ function: served })
+          const answered = { function: served }
+          return more.save === undefined
+            ? Effect.succeed(answered)
+            : Effect.promise(() => more.save!().then(() => answered))
         },
         previewFormulaDraft: (request: { payload: { sourceTs: string } }) =>
-          request.payload.sourceTs === PROPOSED && preview !== undefined
-            ? Effect.promise(() => preview().then(() => contract))
+          request.payload.sourceTs.endsWith(PROPOSED)
+            ? Effect.promise(() =>
+                (preview?.() ?? Promise.resolve()).then(() => more.proposed ?? contract),
+              )
             : Effect.succeed(contract),
         evaluateFormulaDraft: () => Effect.succeed({ ...contract, cases: [] }),
         getFormulaVersion: () =>
@@ -192,7 +231,7 @@ describe("a neighbour's panel beside the editor", () => {
     await open(wrote)
     const model = await draftModel()
     await openPanel()
-    await page.getByRole('button', { name: 'apply' }).click()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
     await expect.element(page.getByTestId('test-answer')).toHaveTextContent('applied')
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     await page.getByTestId('formula-save').click()
@@ -210,7 +249,7 @@ describe("a neighbour's panel beside the editor", () => {
     await open(wrote)
     const model = await draftModel()
     await openPanel()
-    await page.getByRole('button', { name: 'apply' }).click()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     model.pushEditOperations(
       [],
@@ -227,7 +266,7 @@ describe("a neighbour's panel beside the editor", () => {
     await open(wrote)
     const model = await draftModel()
     await openPanel()
-    await page.getByRole('button', { name: 'apply' }).click()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     await page.getByRole('button', { name: 'undo' }).click()
     await vi.waitFor(() => expect(model.getValue()).toBe(SAVED))
@@ -246,7 +285,7 @@ describe("a neighbour's panel beside the editor", () => {
       () => null,
     )
     await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// mine\n${SAVED}`))
-    await page.getByRole('button', { name: 'apply' }).click()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
     await expect.element(page.getByTestId('test-answer')).toHaveTextContent('moved')
     expect(model.getValue()).toBe(`// mine\n${SAVED}`)
   })
@@ -260,7 +299,7 @@ describe("a neighbour's panel beside the editor", () => {
     await open(wrote, () => gate)
     const model = await draftModel()
     await openPanel()
-    await page.getByRole('button', { name: 'apply' }).click()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     await page.getByTestId('formula-save').click()
     // nothing goes while the contract the cases are checked against is unknown
@@ -269,5 +308,110 @@ describe("a neighbour's panel beside the editor", () => {
     release()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
     expect(wrote.saves[0]).toMatchObject({ draftSourceTs: PROPOSED, draftTests: NEW_TESTS })
+  })
+
+  it('drops a save that was waiting when the editor is edited meanwhile', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const wrote = { saves: [] as unknown[] }
+    await open(wrote, () => gate)
+    const model = await draftModel()
+    await openPanel()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await page.getByTestId('formula-save').click()
+    // typed after the save was asked for: it was not what the press meant to save
+    model.pushEditOperations(
+      [],
+      [{ range: new monaco.Range(1, 1, 1, 1), text: '// later\n' }],
+      () => null,
+    )
+    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// later\n${PROPOSED}`))
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    expect(wrote.saves).toHaveLength(0)
+    // asked again, it saves what is there now
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({
+      draftSourceTs: `// later\n${PROPOSED}`,
+      candidate: { ref: REF, edited: true },
+    })
+  })
+
+  it('asks before taking a change back out over edits made since', async () => {
+    await open({ saves: [] })
+    const model = await draftModel()
+    await openPanel()
+    await page.getByRole('button', { name: 'apply', exact: true }).click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    model.pushEditOperations(
+      [],
+      [{ range: new monaco.Range(1, 1, 1, 1), text: '// mine\n' }],
+      () => null,
+    )
+    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// mine\n${PROPOSED}`))
+    await page.getByRole('button', { name: 'undo' }).click()
+    await expect.element(page.getByRole('button', { name: '撤销并丢弃' })).toBeVisible()
+    expect(model.getValue()).toBe(`// mine\n${PROPOSED}`)
+    await page.getByRole('button', { name: '撤销并丢弃' }).click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(SAVED))
+  })
+
+  it('keeps which change the editor holds through an earlier save that lands late', async () => {
+    let release = () => {}
+    const slow = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const wrote = { saves: [] as unknown[] }
+    await open(wrote, undefined, { save: () => slow })
+    const model = await draftModel()
+    await openPanel()
+    model.pushEditOperations(
+      [],
+      [{ range: new monaco.Range(1, 1, 1, 1), text: '// mine\n' }],
+      () => null,
+    )
+    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// mine\n${SAVED}`))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    // a change goes in while that save is still on its way
+    await page.getByRole('button', { name: 'apply source onto current' }).click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    release()
+    await vi.waitFor(() => expect(page.getByTestId('formula-save').element()).not.toBeDisabled())
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(2))
+    expect(wrote.saves[1]).toMatchObject({
+      draftSourceTs: PROPOSED,
+      candidate: { ref: REF, edited: false },
+    })
+  })
+
+  it("checks a change's source against the examples it left alone, and says which no longer fit", async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const wrote = { saves: [] as unknown[] }
+    await open(wrote, () => gate, { proposed: stricter })
+    const model = await draftModel()
+    await openPanel()
+    await page.getByRole('button', { name: 'apply source onto current' }).click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await page.getByTestId('formula-save').click()
+    // the examples did not change, and whether they still fit is not known yet
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(wrote.saves).toHaveLength(0)
+    release()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toEqual({
+      expectedDraftRevision: 3,
+      draftSourceTs: PROPOSED,
+      candidate: { ref: REF, edited: false },
+    })
+    await expect.element(page.getByText('1 条示例与当前参数不符', { exact: false })).toBeVisible()
   })
 })

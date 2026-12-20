@@ -476,5 +476,10 @@
   "editor_appliedTestsHeld": "应用的修改中有示例与参数不符，修正后再保存",
   "editor_proposedLabel": "候选修改",
   "editor_proposedIgnoreSpacing": "忽略空白",
-  "editor_proposedClose": "关闭对比"
+  "editor_proposedClose": "关闭对比",
+  "editor_undoAppliedTitle": "撤销这次应用？",
+  "editor_undoAppliedBody": "应用之后你又修改过内容，撤销会一并丢弃这些修改。",
+  "editor_undoAppliedConfirm": "撤销并丢弃",
+  "editor_waitingSaveDropped": "内容又有改动，刚才的保存已取消",
+  "editor_savedExamplesUnfit": "已保存。{count} 条示例与当前参数不符，发布前需要修正"
 }
