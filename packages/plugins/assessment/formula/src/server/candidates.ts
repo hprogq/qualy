@@ -44,20 +44,6 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
                 },
         }
       }),
-    saveDraft: (functionId, save, as) =>
-      Effect.map(
-        library.updateDraft(
-          as.tenantId,
-          functionId,
-          {
-            expectedDraftRevision: save.expectedDraftRevision,
-            draftSourceTs: save.sourceTs,
-            ...(save.tests === undefined ? {} : { draftTests: save.tests }),
-          },
-          as,
-        ),
-        (saved) => ({ draftRevision: saved.draftRevision }),
-      ),
   })
 })
 

@@ -4,11 +4,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type {
   FormulaAuthoringBusy,
-  FormulaDetailsConflict,
-  FormulaDraftConflict,
-  FormulaFunctionArchived,
   FormulaFunctionNotFound,
-  FormulaSourceTooLarge,
   FormulaTestsTooLarge,
 } from './server/errors.ts'
 import type {
@@ -26,9 +22,6 @@ export {
   FormulaBundleFailed,
   FormulaCompileUnavailable,
   FormulaContractInvalid,
-  FormulaDetailsConflict,
-  FormulaDraftConflict,
-  FormulaFunctionArchived,
   FormulaFunctionNotFound,
   FormulaExecutionLimitExceeded,
   FormulaSourceRefused,
@@ -85,11 +78,10 @@ export interface SavedDraft {
  * `passed` is true was checked. More than `MAX_EVALUATION_CASES` cases is a
  * defect in the caller rather than a refusal: bound what is sent by it.
  *
- * `readDraft` and `saveDraft` are the editor's own read and save of an
- * author's formula, asked of the principal passed in: somebody else's
- * formula reads as absent, and a save names the draft revision it was made
- * from, so it never writes over one saved since. What is saved stays a
- * draft; publishing is the author's, in the editor.
+ * `readDraft` is the editor's own read of an author's formula, asked of
+ * the principal passed in: somebody else's formula reads as absent. A
+ * neighbour never saves a draft: what it proposes goes into the editor,
+ * and the author saves it there.
  */
 export class FormulaCandidates extends Context.Service<
   FormulaCandidates,
@@ -106,25 +98,5 @@ export class FormulaCandidates extends Context.Service<
       functionId: string,
       as: Principal,
     ) => Effect.Effect<SavedDraft, AccessDenied | FormulaFunctionNotFound>
-    readonly saveDraft: (
-      functionId: string,
-      save: {
-        readonly expectedDraftRevision: number
-        readonly sourceTs: string
-        /** the draft's tests, when they are to be replaced too */
-        readonly tests?: readonly DraftTest[] | undefined
-      },
-      as: Principal,
-    ) => Effect.Effect<
-      { readonly draftRevision: number },
-      | AccessDenied
-      | FormulaFunctionNotFound
-      | FormulaFunctionArchived
-      | FormulaDraftConflict
-      | FormulaDetailsConflict
-      | FormulaSourceTooLarge
-      | FormulaTestsTooLarge
-      | FormulaAuthoringBusy
-    >
   }
 >()('@qualy/plugin-assessment-formula/Candidates') {}
