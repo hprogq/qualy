@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect'
-import { FormulaCandidates, type DraftPreview, type DraftTest } from '../plugin.ts'
+import { FormulaCandidates, type DraftPreview } from '../plugin.ts'
 import { FormulaLibrary } from './index.ts'
 
 // The narrow face for a formula somebody else proposes. Its one act is the
@@ -31,7 +31,7 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
           archived: draft.status === 'archived',
           draftRevision: draft.draftRevision,
           draftSourceTs: draft.draftSourceTs,
-          draftTests: draft.draftTests as readonly DraftTest[],
+          draftTests: draft.draftTests,
           latestVersion:
             latest === null
               ? null
