@@ -116,6 +116,26 @@ describe('one evaluation from confirmed cases and suggestions', () => {
     expect(merged.ok && merged.cases).toHaveLength(1)
   })
 
+  it('leaves out a suggestion that repeats an input, as the caller reads inputs', () => {
+    const decimalAware = (input: Readonly<Record<string, unknown>>) =>
+      JSON.stringify({ ...input, scoreUnit: String(Number(input['scoreUnit'])) })
+    const merged = mergeCases(
+      confirmed(1),
+      [
+        suggestion('同一输入', { level: 'national', ordinal: '1', scoreUnit: '0.10' }),
+        suggestion('新输入', { level: 'provincial', ordinal: '1', scoreUnit: '0.1' }, '4'),
+        suggestion('又是新输入', { level: 'provincial', ordinal: '1', scoreUnit: '0.1' }, '4'),
+      ],
+      parameters,
+      decimalAware,
+    )
+    expect(merged.ok && merged.omitted).toEqual([
+      { name: '同一输入', reason: 'duplicate' },
+      { name: '又是新输入', reason: 'duplicate' },
+    ])
+    expect(merged.ok && merged.cases).toHaveLength(2)
+  })
+
   it('never cuts the confirmed cases short, and says which suggestions found no room', () => {
     expect(mergeCases(confirmed(MAX_EVALUATION_CASES + 1), [], parameters)).toEqual({
       ok: false,
@@ -124,7 +144,7 @@ describe('one evaluation from confirmed cases and suggestions', () => {
     })
     const full = mergeCases(
       confirmed(MAX_EVALUATION_CASES),
-      [suggestion('放不下', { level: 'national', ordinal: '1', scoreUnit: '0.1' })],
+      [suggestion('放不下', { level: 'provincial', ordinal: '1', scoreUnit: '0.1' })],
       parameters,
     )
     expect(full.ok && full.cases).toHaveLength(MAX_EVALUATION_CASES)
@@ -137,7 +157,11 @@ describe('reading an evaluation', () => {
     const result = mergeCases(
       confirmed(count),
       Array.from({ length: suggested }, (_, index) =>
-        suggestion(`建议 ${index}`, { level: 'national', ordinal: '1', scoreUnit: '0.1' }),
+        suggestion(`建议 ${index}`, {
+          level: 'national',
+          ordinal: String(index + 2),
+          scoreUnit: '0.1',
+        }),
       ),
       parameters,
     )
@@ -243,7 +267,7 @@ describe('what a repair is told', () => {
       task,
       confirmed(1),
       'SOURCE-ONE',
-      refusedRound(refusal, 1).feedback!,
+      refusedRound(refusal, 1).feedback,
     )
     const last = messages.at(-1)!.content
     expect(last).toContain('SOURCE-ONE')
@@ -251,6 +275,12 @@ describe('what a repair is told', () => {
     // the request it repairs is the first one, confirmed cases and all
     expect(messages.slice(0, 2)).toEqual(firstPrompt(task, confirmed(1)))
     expect(messages[1]!.content).toContain('确认 0')
+  })
+
+  it('asks for a review when there is nothing wrong to report', () => {
+    const messages = repairPrompt(task, confirmed(1), 'SOURCE', undefined)
+    expect(messages.at(-1)!.content).toContain('SOURCE')
+    expect(messages.at(-1)!.content).toContain('复核')
   })
 
   it('names each confirmed case that came out wrong, with what came out', () => {

@@ -78,7 +78,7 @@ export const FormulaAnswer = Schema.Struct({
 export type FormulaAnswer = typeof FormulaAnswer.Type
 
 /** the instructions' version: new wording is a new version, recorded with every run */
-export const FORMULA_PROMPT_VERSION = 'formula-candidate-1'
+export const FORMULA_PROMPT_VERSION = 'formula-candidate-2'
 
 /** one parameter of the contract, as the case conversion and the prompt read it */
 export interface ContractParameter {
@@ -131,7 +131,7 @@ export default defineFormula({
 2. 契约（input 和 output 两项）必须逐字照抄用户给出的内容，不得增删参数、改名、改选项或改输出。
 3. 公式只负责「计算范围」里说的那部分。规则中由审核或委员会认定的事实、多条申报之间如何取舍或合并、对材料的要求，都不写进公式，而是写入 excluded，说明由谁负责、为什么。
 4. 表格数值逐格核对，不要漏行、错行或错列。
-5. suggestedCases 给出几条你认为有代表性的用例，values 列出契约的每个参数，值一律写成字符串，expected 写成十进制字符串，例如 "3.5"。
+5. suggestedCases 只写确认用例没有覆盖、又容易算错的情况，例如边界值、分支切换、零分、上下限；不要重复确认用例，没有就返回空数组。values 列出契约的每个参数，值一律写成字符串，expected 写成十进制字符串，例如 "3.5"。
 6. source 是完整的模块源码，不要用 Markdown 代码块包裹。`
 
 const listed = (parameters: readonly ContractParameter[]) =>
@@ -231,21 +231,24 @@ const failureLine = ({ case: one, result }: { case: ExpectedCase; result: Evalua
 
 /**
  * The messages that ask for a repair: the first request, the last source,
- * and what went wrong with it. Only confirmed cases can appear here; the
+ * and what went wrong with it - or, with nothing to say, that the source be
+ * reviewed against the rule. Only confirmed cases can appear here; the
  * caller never has a held-back case to pass.
  */
 export const repairPrompt = (
   task: FormulaTask,
   confirmed: readonly ExpectedCase[],
   previous: string,
-  feedback: RepairFeedback,
+  feedback: RepairFeedback | undefined,
 ) => {
   const problem =
-    feedback.kind === 'refused'
-      ? refusalLines(feedback.refusal)
-      : feedback.kind === 'contract-changed'
-        ? ['契约与给定的不一致，请逐字照抄给定的 input 和 output。']
-        : ['以下确认用例没有算对：', ...feedback.failures.map(failureLine)]
+    feedback === undefined
+      ? ['请对照规则逐项复核这份源码：确有错误就修正，没有错误就原样给出。']
+      : feedback.kind === 'refused'
+        ? refusalLines(feedback.refusal)
+        : feedback.kind === 'contract-changed'
+          ? ['契约与给定的不一致，请逐字照抄给定的 input 和 output。']
+          : ['以下确认用例没有算对：', ...feedback.failures.map(failureLine)]
   return [
     ...firstPrompt(task, confirmed),
     {
@@ -258,7 +261,7 @@ export const repairPrompt = (
         '',
         ...problem,
         '',
-        '请修正后给出完整的回答。契约和确认用例都不能改。',
+        '请给出完整的回答。契约和确认用例都不能改。',
       ].join('\n'),
     },
   ]
@@ -401,18 +404,31 @@ export type MergedCases =
     }
   | { readonly ok: false; readonly reason: 'confirmed-too-many'; readonly count: number }
 
+/** JSON with object keys in one order: two inputs that say the same thing in the same words */
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, held: unknown) =>
+    held !== null && typeof held === 'object' && !Array.isArray(held)
+      ? Object.fromEntries(
+          Object.entries(held as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : held,
+  )
+
 /**
  * The confirmed cases and the model's suggestions, as one evaluation.
  *
  * Every confirmed case is run or none is: more of them than one evaluation
  * takes is refused, never cut short. A suggestion that names the contract's
- * parameters wrongly, or that does not fit beside the confirmed cases, is
- * left out and said to be.
+ * parameters wrongly, repeats an input already there, or does not fit beside
+ * the confirmed cases, is left out and said to be. `keyOf` says when two
+ * inputs are the same; a caller that knows the contract passes one that
+ * reads `'0.1'` and `'0.10'` as one value.
  */
 export const mergeCases = (
   confirmed: readonly ExpectedCase[],
   suggestions: readonly SuggestedCase[],
   parameters: readonly ContractParameter[],
+  keyOf: (input: Readonly<Record<string, unknown>>) => string = canonicalJson,
 ): MergedCases => {
   if (confirmed.length > MAX_EVALUATION_CASES)
     return { ok: false, reason: 'confirmed-too-many', count: confirmed.length }
@@ -421,12 +437,21 @@ export const mergeCases = (
     expected,
   }))
   const omitted: { name: string; reason: string }[] = []
+  const seen = new Set(confirmed.map(({ input }) => keyOf(input)))
   for (const suggestion of suggestions) {
     const converted = convert(suggestion, parameters)
-    if (!converted.ok) omitted.push({ name: converted.name, reason: converted.reason })
+    if (!converted.ok) {
+      omitted.push({ name: converted.name, reason: converted.reason })
+      continue
+    }
+    const key = keyOf(converted.case.input as Readonly<Record<string, unknown>>)
+    if (seen.has(key)) omitted.push({ name: suggestion.name, reason: 'duplicate' })
     else if (cases.length >= MAX_EVALUATION_CASES)
       omitted.push({ name: suggestion.name, reason: 'no-room' })
-    else cases.push({ input: converted.case.input, expected: converted.case.expected })
+    else {
+      seen.add(key)
+      cases.push({ input: converted.case.input, expected: converted.case.expected })
+    }
   }
   return { ok: true, cases, confirmedCount: confirmed.length, omitted }
 }
