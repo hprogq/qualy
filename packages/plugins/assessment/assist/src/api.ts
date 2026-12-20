@@ -133,6 +133,7 @@ const formulaRoundView = Schema.Struct({
   excluded: Schema.Array(ExcludedRule),
   pending: Schema.Array(PendingItem),
   suggestedCases: Schema.Array(SuggestedCase),
+  omittedSuggestions: Schema.Array(Schema.Struct({ name: Schema.String, reason: Schema.String })),
   adoptable: Schema.Boolean,
   adoption: Schema.NullOr(
     Schema.Struct({ draftRevision: Schema.Number, adoptedAt: Schema.String }),

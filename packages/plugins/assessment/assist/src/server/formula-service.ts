@@ -144,6 +144,8 @@ export interface FormulaRoundView {
   readonly excluded: FormulaAnswer['excluded']
   readonly pending: readonly PendingItem[]
   readonly suggestedCases: FormulaAnswer['suggestedCases']
+  /** suggestions not run, and why; the others' results follow the confirmed cases', in order */
+  readonly omittedSuggestions: readonly { readonly name: string; readonly reason: string }[]
   readonly adoptable: boolean
   readonly adoption: { readonly draftRevision: number; readonly adoptedAt: string } | null
 }
@@ -330,6 +332,9 @@ const roundView = (row: FormulaRoundRow): FormulaRoundView => {
     excluded: answer.excluded,
     pending: answer.pending,
     suggestedCases: answer.suggestedCases,
+    omittedSuggestions:
+      (row.verdict?.['omittedSuggestions'] as FormulaRoundView['omittedSuggestions'] | undefined) ??
+      [],
     adoptable: adoptable(verdict),
     adoption:
       row.adoption === null
@@ -759,7 +764,12 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
               generation: rounds,
               source,
               answer: Schema.encodeSync(FormulaAnswer)(answer),
-              verdict: round.verdict,
+              // the suggestions left out ride with the verdict, so a reader can
+              // tell which suggestion each result belongs to
+              verdict:
+                round.verdict === null
+                  ? null
+                  : { ...round.verdict, omittedSuggestions: round.omittedSuggestions },
               evaluationError: round.evaluationError,
               at,
             }),
