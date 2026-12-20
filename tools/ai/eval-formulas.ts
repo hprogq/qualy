@@ -63,17 +63,25 @@ import {
   HANDLED_BY,
   failureOwner,
   firstPrompt,
+  fixedContractOf,
   holdoutPassed,
-  judgeEvaluation,
-  mergeCases,
-  refusalView,
-  refusedRound,
   repairPrompt,
+  sourceOf,
   type CandidateFailure,
   type ExpectedCase,
-  type RepairFeedback,
+  type FixedContract,
   type RoundVerdict,
 } from '@qualy/plugin-assessment-assist/formula-candidate'
+import { assembleSource, contractSource } from '@qualy/plugin-assessment-assist/formula-contract'
+import {
+  INFRASTRUCTURE_RETRIES_MS,
+  STOP,
+  STRATEGIES,
+  nextRequest,
+  tryRound,
+  type EndReason,
+  type Strategy,
+} from '@qualy/plugin-assessment-assist/server/formula-flow'
 // the formula suites' own assembly and fixture: a tenant, and authors who
 // may write formulas and nothing else
 import {
@@ -127,9 +135,6 @@ const Dataset = Schema.Struct({
 })
 type Dataset = typeof Dataset.Type
 
-const STRATEGIES = ['once', 'diagnostics', 'cases'] as const
-type Strategy = (typeof STRATEGIES)[number]
-
 const { values } = parseArgs({
   options: {
     dataset: { type: 'string' },
@@ -160,9 +165,6 @@ if (!profile.dataClasses.includes(dataset.dataClass)) {
 }
 const repeats = Math.max(1, Number.parseInt(values.repeats, 10) || 1)
 const maxGenerations = Math.min(5, Math.max(1, Number.parseInt(values.generations, 10) || 3))
-
-/** how often, and after how long, a busy compiler or sandbox is asked again */
-const INFRASTRUCTURE_RETRIES = [1_000, 2_000, 4_000]
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
@@ -317,6 +319,8 @@ interface Generation {
   readonly costMicros: number | null
   /** the decoded answer; kept because the dataset is made up or published */
   readonly answer: FormulaAnswer | null
+  /** the whole formula the answer makes, around the task's contract */
+  readonly source: string | null
   /** why there is no answer: the provider's or the decoder's tag */
   readonly modelError: string | null
   /** what the failure said, in full, for whoever reads the run */
@@ -343,22 +347,6 @@ type CaseRun =
       /** the cases that did not pass, with what came out, for the report only */
       readonly failures: readonly { readonly name: string; readonly result: EvaluatedCase }[]
     }
-
-/**
- * Why a strategy stopped. `passed`: every confirmed case passed. `budget`:
- * the generations ran out. `nothing-to-say`: there was nothing this
- * strategy may tell a repair. `no-answer`: the model gave none.
- * `no-progress`: the model gave back the source it was asked to repair, so
- * the next request would be the same one again. `infrastructure`: the last
- * answer, or the starting source, could not be tried.
- */
-type EndReason =
-  | 'passed'
-  | 'budget'
-  | 'nothing-to-say'
-  | 'no-answer'
-  | 'no-progress'
-  | 'infrastructure'
 
 /** one strategy's end */
 interface Outcome {
@@ -458,7 +446,7 @@ try {
       if (Exit.isFailure(exit)) throw new Error(`evaluation died: ${Cause.pretty(exit.cause)}`)
       if (exit.value._tag === 'Success') return { ok: true, value: exit.value.success, retries }
       const error = exit.value.failure
-      const wait = INFRASTRUCTURE_RETRIES[retries]
+      const wait = INFRASTRUCTURE_RETRIES_MS[retries]
       if (failureOwner(error._tag) !== 'infrastructure' || wait === undefined) {
         return { ok: false, failure: error, retries }
       }
@@ -533,27 +521,19 @@ try {
   /** how one task's inputs are told apart: by their canonical values under the fixed contract */
   const keyOfs = new Map<string, (input: Readonly<Record<string, unknown>>) => string>()
 
-  /** an answer tried on the confirmed cases and the suggestions, as one round */
-  const judge = async (
-    task: Task,
-    source: string,
-    suggestions: FormulaAnswer['suggestedCases'],
-  ) => {
-    const confirmed: readonly ExpectedCase[] = task.confirmed
-    const merged = mergeCases(confirmed, suggestions, task.parameters, keyOfs.get(task.id))
-    if (!merged.ok) throw new Error(`${task.id}: ${merged.count} confirmed cases do not fit`)
-    const tried = await tryCandidate(source, merged.cases)
-    let verdict: RoundVerdict | null = null
-    let evaluationError: string | null = null
-    if (tried.ok) {
-      verdict = judgeEvaluation(tried.value, merged, confirmed, fixedContracts.get(task.id)!)
-    } else {
-      const refusal = refusalView(tried.failure)
-      if (refusal === undefined) evaluationError = tried.failure._tag
-      else verdict = refusedRound(refusal, confirmed.length)
-    }
-    return { verdict, evaluationError, retries: tried.retries, omitted: merged.omitted }
-  }
+  /** a source tried on the confirmed cases and the suggestions, as one round: the product's own step */
+  const judge = (task: Task, source: string, suggestions: FormulaAnswer['suggestedCases']) =>
+    runtime.runPromise(
+      tryRound({
+        source,
+        confirmed: task.confirmed,
+        suggestions,
+        parameters: task.parameters,
+        fixed: fixedContracts.get(task.id)!,
+        keyOf: keyOfs.get(task.id)!,
+        as: author,
+      }),
+    )
 
   /** asks for (or takes, or shares) the answer under one key, tries it, records the round */
   const generate = async (
@@ -609,10 +589,11 @@ try {
       answered.set(promptSha256, { answer, key, answeredBy })
     }
     // every answer is tried afresh: a failure of the infrastructure is not the answer's
+    const source = answer === null ? null : sourceOf(task, answer)
     const judged =
-      answer === null
-        ? { verdict: null, evaluationError: null, retries: 0, omitted: [] }
-        : await judge(task, answer.source, answer.suggestedCases)
+      answer === null || source === null
+        ? { verdict: null, evaluationError: null, retries: 0, omittedSuggestions: [] }
+        : await judge(task, source, answer.suggestedCases)
     const row: Generation = {
       kind: 'generation',
       key,
@@ -631,12 +612,13 @@ try {
           : microsOf(inputTokens, profile.price.input) +
             microsOf(outputTokens, profile.price.output),
       answer,
+      source,
       modelError,
       modelErrorDetail,
       verdict: judged.verdict,
       evaluationError: judged.evaluationError,
       infrastructureRetries: judged.retries,
-      omittedSuggestions: judged.omitted,
+      omittedSuggestions: judged.omittedSuggestions,
     }
     fs.appendFileSync(progressFile, `${JSON.stringify(row)}\n`)
     console.log(
@@ -660,36 +642,9 @@ try {
     readonly evaluationError: string | null
   }
 
-  const STOP = Symbol('stop')
-
-  /**
-   * What the next repair request tells the model, or STOP. A strategy tells
-   * only what it may: `once` nothing, `diagnostics` the compiler's and the
-   * contract check's findings, `cases` the failed confirmed cases too. A
-   * repair task's first request is always made - with nothing to tell it is
-   * a review of the given source.
-   */
-  const nextRequest = (
-    kind: Kind,
-    strategy: Strategy,
-    shown: Round,
-    asked: number,
-  ): RepairFeedback | undefined | typeof STOP => {
-    if (shown.evaluationError !== null || shown.verdict === null) return STOP
-    const said = shown.verdict.regressionPassed ? undefined : shown.verdict.feedback
-    const allowed =
-      strategy === 'cases'
-        ? said
-        : strategy === 'diagnostics' && said?.kind !== 'cases-failed'
-          ? said
-          : undefined
-    if (allowed !== undefined) return allowed
-    return kind === 'repair' && asked === 0 ? undefined : STOP
-  }
-
   // --- the reference: every case must pass on it before a candidate is judged ---
 
-  const fixedContracts = new Map<string, string>()
+  const fixedContracts = new Map<string, FixedContract>()
   for (const task of dataset.tasks) {
     const confirmed = await tryCandidate(task.reference, task.confirmed)
     const held = await tryCandidate(task.reference, task.holdout)
@@ -705,7 +660,28 @@ try {
     if (both.length !== cases.length || both.some((one) => one.passed !== true)) {
       throw new Error(`${task.id}: the reference fails its own cases: ${JSON.stringify(both)}`)
     }
-    fixedContracts.set(task.id, confirmed.value.contractSha256)
+    const fixed = fixedContractOf(confirmed.value)
+    fixedContracts.set(task.id, fixed)
+    // the program writes a candidate's contract: from the dataset's words, and
+    // as the product will, from the compiled contract itself - both must come
+    // back as the reference's, words and all
+    const rendered = contractSource(confirmed.value.inputSchema, confirmed.value.outputSchema)
+    if (!rendered.ok)
+      throw new Error(`${task.id}: the contract cannot be written: ${rendered.reason}`)
+    const probe = "(_input, q) => q.fail('contract probe')"
+    for (const [what, written] of [
+      ['the dataset contract', task.contractSource],
+      ['the rendered contract', rendered.source],
+    ] as const) {
+      const tried = await tryCandidate(assembleSource(written, '', probe), [])
+      if (!tried.ok) {
+        throw new Error(`${task.id}: ${what} does not compile: ${JSON.stringify(tried.failure)}`)
+      }
+      const again = fixedContractOf(tried.value)
+      if (again.contractSha256 !== fixed.contractSha256 || again.schemas !== fixed.schemas) {
+        throw new Error(`${task.id}: ${what} is not the reference's contract`)
+      }
+    }
     // inputs told apart as the contract reads them: '0.1' and '0.10' are one value
     const properties = confirmed.value.inputSchema.properties
     const keyOf = (input: Readonly<Record<string, unknown>>) =>
@@ -763,7 +739,7 @@ try {
   const retriesOf = (run: CaseRun | undefined) =>
     run !== undefined && run.status !== 'not-run' ? run.retries : 0
   const roundOf = (row: Generation): Round => ({
-    source: row.answer!.source,
+    source: row.source!,
     verdict: row.verdict,
     evaluationError: row.evaluationError,
   })
@@ -826,7 +802,8 @@ try {
             endReason = 'budget'
             break
           }
-          const request = nextRequest(kind, strategy, shown, count - used)
+          // a repair task's first request is always made: with nothing to tell, a review
+          const request = nextRequest(strategy, shown, kind === 'repair' && count === used)
           if (request === STOP) {
             endReason = 'nothing-to-say'
             break
@@ -844,7 +821,7 @@ try {
             break
           }
           // the same source answers the same: asking again would be the same request
-          const unchanged = next.answer.source === shown.source
+          const unchanged = next.source === shown.source
           shown = roundOf(next)
           if (unchanged) {
             endReason = 'no-progress'
