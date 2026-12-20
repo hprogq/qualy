@@ -108,7 +108,12 @@ export class FormulaCandidates extends Context.Service<
     ) => Effect.Effect<SavedDraft, AccessDenied | FormulaFunctionNotFound>
     readonly saveDraft: (
       functionId: string,
-      save: { readonly expectedDraftRevision: number; readonly sourceTs: string },
+      save: {
+        readonly expectedDraftRevision: number
+        readonly sourceTs: string
+        /** the draft's tests, when they are to be replaced too */
+        readonly tests?: readonly DraftTest[] | undefined
+      },
       as: Principal,
     ) => Effect.Effect<
       { readonly draftRevision: number },

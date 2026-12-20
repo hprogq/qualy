@@ -49,7 +49,11 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
         library.updateDraft(
           as.tenantId,
           functionId,
-          { expectedDraftRevision: save.expectedDraftRevision, draftSourceTs: save.sourceTs },
+          {
+            expectedDraftRevision: save.expectedDraftRevision,
+            draftSourceTs: save.sourceTs,
+            ...(save.tests === undefined ? {} : { draftTests: save.tests }),
+          },
           as,
         ),
         (saved) => ({ draftRevision: saved.draftRevision }),

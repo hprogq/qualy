@@ -291,7 +291,11 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
           const published = yield* candidates.readDraft(created.id, as)
           const saved = yield* candidates.saveDraft(
             created.id,
-            { expectedDraftRevision: 2, sourceTs: `${IDENTITY}// 复核\n` },
+            {
+              expectedDraftRevision: 2,
+              sourceTs: `${IDENTITY}// 复核\n`,
+              tests: [{ name: '五分', input: { value: '5.00' }, expected: '5' }],
+            },
             as,
           )
           // a save made from a draft that has moved on since is refused
@@ -330,6 +334,9 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
     expect(outcome.strangerRead._tag).toBe('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND')
     expect(outcome.strangerSave._tag).toBe('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND')
     expect(outcome.after.draftSourceTs).toBe(`${IDENTITY}// 复核\n`)
+    expect(outcome.after.draftTests).toEqual([
+      { name: '五分', input: { value: '5.00' }, expected: '5' },
+    ])
   }, 180_000)
 
   it("draws on the allowance a person's own runs draw on, and no one else's", async () => {
