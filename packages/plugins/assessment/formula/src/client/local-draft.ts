@@ -33,7 +33,13 @@ export interface LocalDraft {
    * A neighbour's change the edits carry, not saved yet: its reference, and
    * the source and cases it brought, to tell whether they were edited since
    */
-  readonly candidate?: { readonly ref: string; readonly source: string; readonly tests: string }
+  readonly candidate?: {
+    readonly ref: string
+    /** what its neighbour called it; absent on rows kept before it was */
+    readonly title?: string
+    readonly source: string
+    readonly tests: string
+  }
   /** the page that kept it; a row kept before pages were told apart has none */
   readonly keptBy?: string
   /** when the edits were last kept, epoch milliseconds */

@@ -69,7 +69,12 @@ export const constraintRules = (
       const text = schema as TextSchema
       const length =
         text.minLength !== undefined && text.maxLength !== undefined
-          ? [m.constraint_length({ min: text.minLength, max: text.maxLength })]
+          ? [
+              // one length is said as one, not as a range from it to itself
+              text.minLength === text.maxLength
+                ? m.constraint_lengthExact({ count: text.maxLength })
+                : m.constraint_length({ min: text.minLength, max: text.maxLength }),
+            ]
           : text.maxLength !== undefined
             ? [m.constraint_maxLength({ max: text.maxLength })]
             : []

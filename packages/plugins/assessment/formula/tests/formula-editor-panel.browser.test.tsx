@@ -2,46 +2,60 @@ import FormulaEditorPage from '../src/client/FormulaEditorPage.tsx'
 import { forgetLocalDraft } from '../src/client/local-draft.ts'
 import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
 import { Effect } from 'effect'
-import { lazy, useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { lazy, useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
 import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import type { FormulaEditorChange, FormulaEditorPanelContext } from '../src/surfaces.ts'
-import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import type {
+  FormulaEditorPanelContext,
+  FormulaEditorProposal,
+  FormulaEditorTest,
+} from '../src/surfaces.ts'
+import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
-// A neighbour's panel beside the editor: it reads what the editor holds,
-// shows a proposed source against it, and puts a change in - source and
-// cases together, onto what it was made from only. The author saves it as
-// any edit, and the save says which change it carried and whether it was
-// edited first; or takes the change back out, whole.
+// A neighbour's panel beside the editor, and a proposal of its under review.
+//
+// The panel reads what the editor holds and puts a proposal up. Reviewing
+// is the workbench's: the proposed source against the author's in the
+// editor's place, the examples as the author settles them tried again for
+// whatever they chose, and one line with the two things to do with it. What
+// goes into the editor is what was on screen, saved or undone as any edit.
 
 const FN_ID = '01a04f4b-83a1-763f-9fbc-bfa53bc98e77'
 const AUTHOR = '01920000-0000-7000-8000-0000000000a1'
 const SAVED = 'const saved_by_hand = 1\n'
 const PROPOSED = 'const proposed_by_a_neighbour = 2\n'
+const OTHER = 'const another_proposal = 3\n'
+const BROKEN = 'const broken = \n'
 const REF = 'test-round:01930000-0000-7000-8000-0000000000bb'
 const SEED = [{ name: 'seed', input: { base: '1', bonus: 0 }, expected: '1' }]
-const NEW_TESTS = [{ name: 'proposed', input: { base: '2', bonus: 1 }, expected: '3' }]
+const MOVED = { name: 'seed', input: { base: '2', bonus: 1 }, expected: '3' }
+const ADDED = { name: 'added', input: { base: '1', bonus: 2 }, expected: '3' }
 
-const contract = {
-  sourceSha256: 'a'.repeat(64),
-  contractSha256: 'b'.repeat(64),
-  inputSchema: normalizeInputSchema({
+const schemaWith = (least: number) =>
+  normalizeInputSchema({
     type: 'object',
     properties: {
       base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
-      bonus: { type: 'integer', minimum: 0, maximum: 5 },
+      bonus: { type: 'integer', minimum: least, maximum: 5, title: '加分' },
     },
     required: ['base', 'bonus'],
     additionalProperties: false,
     'x-qualy-order': ['base', 'bonus'],
-  }),
+  })
+
+const contract = {
+  sourceSha256: 'a'.repeat(64),
+  contractSha256: 'b'.repeat(64),
+  inputSchema: schemaWith(0),
   outputSchema: normalizeAtomicSchema({
     type: 'string',
     format: 'qualy-decimal',
     'x-qualy-maxScale': 2,
   }),
 }
+/** the same formula once it takes no bonus below one */
+const stricter = { ...contract, contractSha256: 'c'.repeat(64), inputSchema: schemaWith(1) }
 
 const draft = {
   id: FN_ID,
@@ -54,83 +68,81 @@ const draft = {
   latestReleaseName: null,
   updatedAt: new Date().toISOString(),
   draftSourceTs: SAVED,
-  draftTests: SEED,
+  draftTests: SEED as readonly FormulaEditorTest[],
 }
 
-/** what the panel last said, for the test to read */
-const seen: { context: FormulaEditorPanelContext | null; answer: string | null } = {
-  context: null,
-  answer: null,
-}
-
-const change = (base: { source: string; tests: typeof SEED }): FormulaEditorChange => ({
+/** a proposal that moves the one example and adds another */
+const proposal = (over: Partial<FormulaEditorProposal> = {}): FormulaEditorProposal => ({
   ref: REF,
+  title: '建议',
   source: PROPOSED,
-  tests: NEW_TESTS,
-  base,
+  base: { source: SAVED, tests: SEED },
+  examples: [
+    {
+      kind: 'change',
+      index: 0,
+      input: MOVED.input,
+      expected: MOVED.expected,
+      reason: '输入已调整',
+    },
+    { kind: 'add', ...ADDED, reason: '边界' },
+  ],
+  ...over,
 })
 
-/** a stand-in neighbour: buttons for each way in */
+/** what the stand-in neighbour does when it is pressed, and what it last read */
+const stand: {
+  context: FormulaEditorPanelContext | null
+  offers: boolean
+  next: (context: FormulaEditorPanelContext) => FormulaEditorProposal | null
+} = { context: null, offers: true, next: () => proposal() }
+
 function TestPanel({ context }: { context: FormulaEditorPanelContext }) {
-  const [answer, setAnswer] = useState<string | null>(null)
-  seen.context = context
-  seen.answer = answer
+  stand.context = context
+  const { offer } = context
+  useEffect(() => {
+    offer(stand.offers)
+    // said once: the editor keeps what a panel last said
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   if (context.panel !== 'test/panel') return null
   return (
-    <div data-testid="test-panel">
-      <button type="button" onClick={() => context.preview(PROPOSED)}>
-        show
-      </button>
+    <div data-testid="test-panel" data-reviewing={context.reviewing?.ref ?? ''}>
       <button
         type="button"
-        onClick={() => setAnswer(context.apply(change({ source: SAVED, tests: SEED })))}
+        data-testid="test-propose"
+        onClick={() => context.review(stand.next(context))}
       >
-        apply
+        propose
       </button>
-      <button
-        type="button"
-        onClick={() =>
-          setAnswer(
-            context.apply({
-              ref: REF,
-              source: PROPOSED,
-              tests: context.current.tests,
-              base: { source: context.current.source, tests: context.current.tests },
-            }),
-          )
-        }
-      >
-        apply source onto current
-      </button>
-      <button type="button" onClick={() => context.undo()}>
-        undo
-      </button>
-      <span data-testid="test-answer">{answer ?? ''}</span>
     </div>
   )
 }
 
-/** the proposed source's contract when it takes fewer values than the seeded example holds */
-const stricter = {
-  ...contract,
-  inputSchema: normalizeInputSchema({
-    type: 'object',
-    properties: {
-      base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
-      bonus: { type: 'integer', minimum: 1, maximum: 5 },
-    },
-    required: ['base', 'bonus'],
-    additionalProperties: false,
-    'x-qualy-order': ['base', 'bonus'],
-  }),
+/** the fake formula: an example comes to its base plus its bonus */
+const sum = (input: { base?: string; bonus?: number }) =>
+  String(Number(input.base ?? 0) + (input.bonus ?? 0))
+
+interface Wrote {
+  saves: unknown[]
+  /** every evaluation asked for: the source, and each case's input */
+  tried: { source: string; inputs: unknown[] }[]
 }
 
 const open = (
-  wrote: { saves: unknown[] },
-  preview?: () => Promise<void>,
-  more: { readonly proposed?: typeof contract; readonly save?: () => Promise<void> } = {},
+  wrote: Wrote,
+  more: {
+    readonly served?: typeof draft
+    /** holds the contract of the proposed source back until it resolves */
+    readonly preview?: () => Promise<void>
+    /** the contract the proposed source compiles to */
+    readonly proposed?: typeof contract
+    readonly save?: () => Promise<void>
+  } = {},
 ) => {
-  let served = draft
+  let served = more.served ?? draft
+  const contractOf = (source: string) =>
+    source.endsWith(PROPOSED) || source === OTHER ? (more.proposed ?? contract) : contract
   return renderScreen({
     client: fakeClient({
       app: {
@@ -146,7 +158,7 @@ const open = (
         getFormulaFunction: () =>
           Effect.succeed({ function: served, versionCount: 0, copiedFrom: null }),
         updateFormulaDraft: (request: {
-          payload: { draftSourceTs?: string; draftTests?: typeof SEED }
+          payload: { draftSourceTs?: string; draftTests?: typeof draft.draftTests }
         }) => {
           wrote.saves.push(request.payload)
           served = {
@@ -161,12 +173,55 @@ const open = (
             : Effect.promise(() => more.save!().then(() => answered))
         },
         previewFormulaDraft: (request: { payload: { sourceTs: string } }) =>
-          request.payload.sourceTs.endsWith(PROPOSED)
-            ? Effect.promise(() =>
-                (preview?.() ?? Promise.resolve()).then(() => more.proposed ?? contract),
-              )
-            : Effect.succeed(contract),
-        evaluateFormulaDraft: () => Effect.succeed({ ...contract, cases: [] }),
+          request.payload.sourceTs === BROKEN
+            ? Effect.fail(apiError('ASSESSMENT_FORMULA_TYPECHECK_FAILED', { diagnostics: [] }))
+            : request.payload.sourceTs.endsWith(PROPOSED)
+              ? Effect.promise(() =>
+                  (more.preview?.() ?? Promise.resolve()).then(() =>
+                    contractOf(request.payload.sourceTs),
+                  ),
+                )
+              : Effect.succeed(contractOf(request.payload.sourceTs)),
+        evaluateFormulaDraft: (request: {
+          payload: {
+            sourceTs: string
+            cases: {
+              clientId: string
+              input: { base?: string; bonus?: number }
+              expected?: string
+            }[]
+          }
+        }) => {
+          const { sourceTs, cases } = request.payload
+          wrote.tried.push({ source: sourceTs, inputs: cases.map((one) => one.input) })
+          if (sourceTs === BROKEN) {
+            return Effect.fail(
+              apiError('ASSESSMENT_FORMULA_TYPECHECK_FAILED', {
+                diagnostics: [
+                  { line: 1, column: 16, code: 'TS1109', message: 'Expression expected.' },
+                ],
+              }),
+            )
+          }
+          const least = contractOf(sourceTs) === stricter ? 1 : 0
+          return Effect.succeed({
+            ...contractOf(sourceTs),
+            cases: cases.map((one) =>
+              (one.input.bonus ?? 0) < least
+                ? {
+                    clientId: one.clientId,
+                    problems: [{ at: 'input', parameter: 'bonus', reason: 'minimum' }],
+                  }
+                : {
+                    clientId: one.clientId,
+                    actual: sum(one.input),
+                    ...(one.expected === undefined
+                      ? {}
+                      : { expected: one.expected, passed: sum(one.input) === one.expected }),
+                  },
+            ),
+          })
+        },
         getFormulaVersion: () =>
           Effect.succeed({ version: { versionNo: 1, releaseName: null, sourceTs: '', tests: [] } }),
         listFormulaShareOptions: { nodes: [], truncated: false },
@@ -187,6 +242,8 @@ const open = (
   })
 }
 
+const wroteNothing = (): Wrote => ({ saves: [], tried: [] })
+
 const draftModel = async (): Promise<monaco.editor.ITextModel> => {
   let found: monaco.editor.ITextModel | null = null
   await vi.waitFor(
@@ -203,111 +260,446 @@ const draftModel = async (): Promise<monaco.editor.ITextModel> => {
   return found!
 }
 
-const openPanel = async () => {
-  await page.getByTestId('formula-panel-test/panel').click()
-  await expect.element(page.getByTestId('test-panel')).toBeVisible()
+const type = (model: monaco.editor.ITextModel, text: string) =>
+  model.pushEditOperations([], [{ range: new monaco.Range(1, 1, 1, 1), text }], () => null)
+
+/** one line of the examples under review, by the key it wears */
+const row = (key: string) =>
+  page.elementLocator(
+    document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)!,
+  )
+const rowState = (key: string) => {
+  const element = document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)
+  return {
+    choice: element?.getAttribute('data-choice') ?? null,
+    verdict:
+      element
+        ?.querySelector('[data-testid="formula-review-result"]')
+        ?.getAttribute('data-verdict') ?? null,
+    actual: element?.querySelector('[data-testid="formula-review-actual"]')?.textContent ?? null,
+  }
 }
+const bar = () => page.getByTestId('formula-review-bar')
+const barState = () =>
+  document.querySelector('[data-testid="formula-review-bar"]')?.getAttribute('data-state') ?? null
+
+/** puts the stand-in's proposal up, from its panel */
+const propose = async () => {
+  await page.getByTestId('test-propose').click()
+  await expect.element(bar()).toBeVisible()
+}
+/** the review, once its trial has answered */
+const tried = (state: string) =>
+  vi.waitFor(() => expect(barState()).toBe(state), { timeout: 5_000 })
 
 beforeEach(async () => {
   await forgetLocalDraft(FN_ID)
-  seen.context = null
-  seen.answer = null
+  stand.context = null
+  stand.offers = true
+  stand.next = () => proposal()
+})
+
+afterEach(async () => {
+  await page.viewport(1280, 800)
 })
 
 describe("a neighbour's panel beside the editor", () => {
-  it('reads what the editor holds, and shows a proposal against it in the editor’s place', async () => {
-    await open({ saves: [] })
+  it('has a way in only once it says it has something to offer', async () => {
+    stand.offers = false
+    await open(wroteNothing())
     await draftModel()
-    await openPanel()
-    expect(seen.context?.current).toEqual({ source: SAVED, tests: SEED, unreadable: 0 })
-    await page.getByRole('button', { name: 'show' }).click()
-    await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
-    await page.getByRole('button', { name: '关闭对比' }).click()
-    await expect.element(page.getByTestId('formula-diff-viewer')).not.toBeInTheDocument()
+    // asked out of sight: it read the editor, and nothing leads to it
+    await vi.waitFor(() => expect(stand.context).not.toBeNull())
+    expect(page.getByTestId('formula-panel-test/panel').elements()).toHaveLength(0)
+    // the column beside the source is the try-run's alone, under its own head
+    expect(page.getByTestId('formula-side-head').elements()).toHaveLength(0)
   })
 
-  it('puts a change in as one edit, saves its source and cases together, and says which it was', async () => {
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote)
+  it('shares one head with the try-run, and reads what the editor holds', async () => {
+    await open(wroteNothing())
     const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
-    await expect.element(page.getByTestId('test-answer')).toHaveTextContent('applied')
+    await expect.element(page.getByTestId('formula-panel-test/panel')).toBeVisible()
+    // one head for the column: the names in it are its tabs
+    const head = page.getByTestId('formula-side-head')
+    await expect.element(head).toBeVisible()
+    expect(head.getByRole('tab').elements()).toHaveLength(2)
+    await page.getByTestId('formula-panel-test/panel').click()
+    await expect.element(page.getByTestId('test-panel')).toBeVisible()
+    type(model, '// mine\n')
+    await vi.waitFor(() =>
+      expect(stand.context?.current).toEqual({
+        source: `// mine\n${SAVED}`,
+        tests: SEED,
+        unreadable: 0,
+      }),
+    )
+  })
+})
+
+describe('a proposal under review', () => {
+  const ready = async (wrote: Wrote = wroteNothing(), more: Parameters<typeof open>[1] = {}) => {
+    await open(wrote, more)
+    const model = await draftModel()
+    await page.getByTestId('formula-panel-test/panel').click()
+    await expect.element(page.getByTestId('test-panel')).toBeVisible()
+    return model
+  }
+
+  it('stands in the draft’s place, and the workbench says so everywhere', async () => {
+    await ready()
+    await propose()
+    // the proposed source against what it was made from, where the editor was
+    await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
+    expect(page.getByTestId('formula-code-editor').elements()).toHaveLength(0)
+    // the bar is the proposal's: its name where the draft's standing was, and
+    // nothing that acts on the draft under it
+    await expect.element(page.getByTestId('formula-reviewing')).toBeVisible()
+    expect(document.querySelector('header[data-reviewing]')).not.toBeNull()
+    for (const gone of ['formula-save', 'formula-publish-open', 'formula-versions-open']) {
+      expect(page.getByTestId(gone).elements()).toHaveLength(0)
+    }
+    // the try-run runs the draft, which is not what is on screen
+    expect(page.getByTestId('formula-side-head').getByRole('tab').first().element()).toBeDisabled()
+    // the neighbour reads the same review back
+    await vi.waitFor(() => expect(stand.context?.reviewing?.ref).toBe(REF))
+    // put down, the draft is back as it was
+    await page.getByTestId('formula-review-discard').click()
+    await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
+    expect(stand.context?.reviewing).toBeNull()
+    await expect.element(page.getByTestId('formula-save')).toBeVisible()
+  })
+
+  it('takes nothing for the author: every change waits, and nothing goes in while one does', async () => {
+    await ready()
+    await propose()
+    await tried('pending')
+    expect(rowState('e0')).toMatchObject({ choice: 'pending', verdict: 'passed', actual: '3' })
+    expect(rowState('a0')).toMatchObject({ choice: 'pending', verdict: 'passed', actual: '3' })
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    expect(stand.context?.reviewing?.examples).toEqual([
+      { ...MOVED, index: 0, settled: false },
+      { ...ADDED, index: null, settled: false },
+    ])
+  })
+
+  it('tries again what the author chose, and puts exactly that into the editor', async () => {
+    const wrote = wroteNothing()
+    const model = await ready(wrote)
+    await propose()
+    await tried('pending')
+    // the author keeps the example as it was, and takes the added one
+    await row('e0').getByTestId('formula-review-leave').click()
+    await row('a0').getByTestId('formula-review-take').click()
+    await tried('ready')
+    // what stands on the line is what the kept example comes to, not what the proposal's came to
+    expect(rowState('e0')).toMatchObject({ choice: 'rejected', verdict: 'passed', actual: '1' })
+    expect(wrote.tried.at(-1)).toEqual({ source: PROPOSED, inputs: [SEED[0]!.input, ADDED.input] })
+    expect(stand.context?.reviewing?.examples).toEqual([
+      { ...SEED[0], index: 0, settled: true, declined: true },
+      { ...ADDED, index: null, settled: true },
+    ])
+
+    await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
+    expect(stand.context?.applied).toEqual({ ref: REF })
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
     expect(wrote.saves[0]).toEqual({
       expectedDraftRevision: 3,
       draftSourceTs: PROPOSED,
-      draftTests: NEW_TESTS,
+      draftTests: [SEED[0], ADDED],
       candidate: { ref: REF, edited: false },
     })
   })
 
-  it('says the author edited the change when they did', async () => {
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote)
-    const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
+  it('says a kept example no longer fits where the proposed parameters do not take it', async () => {
+    await ready(wroteNothing(), { proposed: stricter })
+    await propose()
+    await tried('pending')
+    await row('e0').getByTestId('formula-review-leave').click()
+    await row('a0').getByTestId('formula-review-take').click()
+    // nothing green is left on a line whose example was not the one tried
+    await tried('failing')
+    expect(rowState('e0')).toMatchObject({ choice: 'rejected', verdict: 'fix' })
+    expect(rowState('e0').actual).not.toBe('3')
+    // what moved in the parameters is read off the two contracts
+    await page.getByRole('tab', { name: /参数变化|Parameter changes/ }).click()
+    const changed = page.getByTestId('formula-review-parameters').getByRole('row').nth(1)
+    await expect.element(changed).toHaveAttribute('data-parameter', 'bonus')
+    await expect.element(changed).toHaveAttribute('data-change', 'changed')
+  })
+
+  it('takes every waiting change at one press', async () => {
+    const wrote = wroteNothing()
+    const model = await ready(wrote)
+    await propose()
+    await tried('pending')
+    await page.getByTestId('formula-review-take-all').click()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
-    model.pushEditOperations(
-      [],
-      [{ range: new monaco.Range(1, 1, 1, 1), text: '// mine\n' }],
-      () => null,
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({ draftTests: [MOVED, ADDED] })
+  })
+
+  it('lets the author rewrite an example, or take it out, in place of either side', async () => {
+    const wrote = wroteNothing()
+    const model = await ready(wrote)
+    await propose()
+    await tried('pending')
+    // rewritten: the bonus the proposal gave it becomes the author's
+    await row('e0').getByTestId('formula-review-menu').click()
+    await page.getByTestId('formula-review-edit').click()
+    const fields = () => [
+      ...document.querySelectorAll<HTMLInputElement>('[data-testid="formula-example-new"] input'),
+    ]
+    await vi.waitFor(() => expect(fields()).toHaveLength(4))
+    // its name stays as it is, and it opens on what the line showed
+    expect(fields()[0]!.readOnly).toBe(true)
+    expect(fields().map((one) => one.value)).toEqual(['seed', '2', '1', '3'])
+    await userEvent.fill(fields()[2]!, '3')
+    await userEvent.fill(fields()[3]!, '5')
+    await page.getByTestId('formula-example-add-confirm').click()
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('edited'))
+    // taken out: the added example is not the author's to keep
+    await row('a0').getByTestId('formula-review-leave').click()
+    await tried('ready')
+    expect(rowState('e0')).toMatchObject({ verdict: 'passed', actual: '5' })
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({
+      draftTests: [{ name: 'seed', input: { base: '2', bonus: 3 }, expected: '5' }],
+    })
+  })
+
+  it('takes an example out of the set when the author removes it', async () => {
+    const wrote = wroteNothing()
+    const model = await ready(wrote)
+    await propose()
+    await tried('pending')
+    await row('e0').getByTestId('formula-review-menu').click()
+    await page.getByTestId('formula-review-drop').click()
+    await vi.waitFor(() =>
+      expect(rowState('e0')).toMatchObject({ choice: 'dropped', verdict: null }),
     )
+    await row('a0').getByTestId('formula-review-take').click()
+    await tried('ready')
+    expect(wrote.tried.at(-1)!.inputs).toEqual([ADDED.input])
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({ draftTests: [ADDED] })
+  })
+
+  it('shows, tries and applies one proposal: the one put up last', async () => {
+    const model = await ready()
+    await propose()
+    await tried('pending')
+    stand.next = () => proposal({ ref: `${REF}-b`, source: OTHER, examples: [] })
+    await propose()
+    await vi.waitFor(() => expect(stand.context?.reviewing?.ref).toBe(`${REF}-b`))
+    await tried('ready')
+    // the source on screen is the second proposal's, and so is what goes in
+    await vi.waitFor(() =>
+      expect(
+        monaco.editor
+          .getModels()
+          .filter((one) => one.uri.toString().endsWith('/modified.ts'))
+          .map((one) => one.getValue()),
+      ).toEqual([OTHER]),
+    )
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(OTHER))
+    expect(stand.context?.applied).toEqual({ ref: `${REF}-b` })
+  })
+
+  it('shows a formula written from nothing where the empty editor offered how to begin', async () => {
+    const wrote = wroteNothing()
+    await open(wrote, { served: { ...draft, draftSourceTs: '', draftTests: [] } })
+    await expect.element(page.getByTestId('formula-empty-source')).toBeVisible()
+    stand.next = () =>
+      proposal({
+        base: { source: '', tests: [] },
+        examples: [{ kind: 'add', ...ADDED, reason: null }],
+      })
+    await page.getByTestId('formula-panel-test/panel').click()
+    await propose()
+    await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
+    expect(page.getByTestId('formula-empty-source').elements()).toHaveLength(0)
+    await tried('pending')
+    await page.getByTestId('formula-review-take-all').click()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    const model = await draftModel()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({ draftSourceTs: PROPOSED, draftTests: [ADDED] })
+  })
+
+  it('does not offer to apply a proposal that does not compile, and leads to why', async () => {
+    await ready()
+    stand.next = () => proposal({ source: BROKEN, examples: [] })
+    await propose()
+    await tried('refused')
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    await bar().getByRole('button').first().click()
+    await expect.element(page.getByTestId('formula-review-refused')).toBeVisible()
+  })
+
+  it('takes no choice while the neighbour makes the proposal again, and keeps what was chosen', async () => {
+    await ready()
+    await propose()
+    await tried('pending')
+    await row('a0').getByTestId('formula-review-take').click()
+    await vi.waitFor(() => expect(rowState('a0').choice).toBe('accepted'))
+    stand.next = () => proposal({ busy: '正在更新' })
+    await page.getByTestId('test-propose').click()
+    await tried('busy')
+    expect(row('e0').getByTestId('formula-review-take').element()).toBeDisabled()
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    // the same proposal put up again: what the author chose is still chosen
+    stand.next = () => proposal()
+    await page.getByTestId('test-propose').click()
+    await tried('pending')
+    expect(rowState('a0').choice).toBe('accepted')
+  })
+
+  it('asks before it replaces what the author wrote after the proposal was asked for', async () => {
+    const model = await ready()
+    type(model, '// mine\n')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// mine\n${SAVED}`))
+    await propose()
+    await tried('pending')
+    await page.getByTestId('formula-review-take-all').click()
+    await tried('moved')
+    await page.getByTestId('formula-review-apply').click()
+    // asked first, and nothing has gone in
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    expect(model.getValue()).toBe(`// mine\n${SAVED}`)
+    await page.getByTestId('confirm-accept').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    // and what it replaced comes back with the undo
+    await page.getByTestId('formula-applied-undo').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(`// mine\n${SAVED}`))
+  })
+
+  it('asks the author to agree to what the neighbour cautions about', async () => {
+    const model = await ready()
+    stand.next = () => proposal({ examples: [], cautions: ['参数有变化'] })
+    await propose()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    expect(model.getValue()).toBe(SAVED)
+    await page.getByTestId('confirm-dismiss').click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(model.getValue()).toBe(SAVED)
+    await expect.element(bar()).toBeVisible()
+  })
+
+  it('holds a save while a proposal is up in the draft’s place', async () => {
+    const wrote = wroteNothing()
+    const model = await ready(wrote)
+    type(model, '// mine\n')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// mine\n${SAVED}`))
+    await propose()
+    await userEvent.keyboard('{Control>}s{/Control}')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(wrote.saves).toHaveLength(0)
+    // put down, the same press saves the author's own edit
+    await page.getByTestId('formula-review-discard').click()
+    await userEvent.keyboard('{Control>}s{/Control}')
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toEqual({ expectedDraftRevision: 3, draftSourceTs: `// mine\n${SAVED}` })
+  })
+
+  it('stands on a phone as tabs, with the two decisions under them', async () => {
+    await page.viewport(390, 800)
+    await open(wroteNothing())
+    await page.getByTestId('formula-panel-test/panel').click()
+    await propose()
+    await tried('pending')
+    await expect.element(page.getByTestId('formula-review-apply')).toBeVisible()
+    // the try-run steps aside; the source tab is the proposal against the draft
+    expect(
+      page
+        .getByRole('tab')
+        .elements()
+        .map((tab) => tab.getAttribute('aria-selected')),
+    ).toHaveLength(5)
+    await bar().getByTestId('formula-review-see').click()
+    await expect.element(row('e0')).toBeVisible()
+  })
+})
+
+describe('a proposal put into the editor', () => {
+  /** applies the stand-in's proposal as it is proposed */
+  const applied = async (wrote: Wrote, more: Parameters<typeof open>[1] = {}) => {
+    await open(wrote, more)
+    const model = await draftModel()
+    await page.getByTestId('formula-panel-test/panel').click()
+    await propose()
+    await vi.waitFor(() => expect(['pending', 'ready', 'failing']).toContain(barState()), {
+      timeout: 5_000,
+    })
+    if (barState() === 'pending') await page.getByTestId('formula-review-take-all').click()
+    await vi.waitFor(() => expect(['ready', 'failing']).toContain(barState()))
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    return model
+  }
+
+  it('says the author edited it when they did', async () => {
+    const wrote = wroteNothing()
+    const model = await applied(wrote)
+    type(model, '// mine\n')
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
     expect(wrote.saves[0]).toMatchObject({ candidate: { ref: REF, edited: true } })
   })
 
-  it('takes the change back out whole, and saves nothing of it', async () => {
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote)
-    const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
-    await page.getByRole('button', { name: 'undo' }).click()
+  it('is taken back out whole, and saves nothing of it', async () => {
+    const wrote = wroteNothing()
+    const model = await applied(wrote)
+    await expect.element(page.getByTestId('formula-applied')).toHaveAttribute('data-ref', REF)
+    await page.getByTestId('formula-applied-undo').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(SAVED))
-    await vi.waitFor(() => expect(seen.context?.current.tests).toEqual(SEED))
-    expect(seen.context?.applied).toBeNull()
+    await vi.waitFor(() => expect(stand.context?.current.tests).toEqual(SEED))
+    expect(stand.context?.applied).toBeNull()
     await expect.element(page.getByTestId('formula-save')).toBeDisabled()
   })
 
-  it('puts nothing in over edits made since the change was asked for', async () => {
-    await open({ saves: [] })
-    const model = await draftModel()
-    await openPanel()
-    model.pushEditOperations(
-      [],
-      [{ range: new monaco.Range(1, 1, 1, 1), text: '// mine\n' }],
-      () => null,
-    )
-    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// mine\n${SAVED}`))
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
-    await expect.element(page.getByTestId('test-answer')).toHaveTextContent('moved')
-    expect(model.getValue()).toBe(`// mine\n${SAVED}`)
+  it('asks before it is taken back out over edits made since', async () => {
+    const model = await applied(wroteNothing())
+    type(model, '// mine\n')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// mine\n${PROPOSED}`))
+    await page.getByTestId('formula-applied-undo').click()
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    expect(model.getValue()).toBe(`// mine\n${PROPOSED}`)
+    await page.getByTestId('confirm-accept').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(SAVED))
   })
 
-  it("waits for the new source's contract, then saves its cases with it rather than without", async () => {
+  it("waits for its source's contract, then saves its examples with it rather than without", async () => {
     let release = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote, () => gate)
-    const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    const wrote = wroteNothing()
+    await applied(wrote, { preview: () => gate })
     await page.getByTestId('formula-save').click()
-    // nothing goes while the contract the cases are checked against is unknown
+    // nothing goes while the contract the examples are checked against is unknown
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(wrote.saves).toHaveLength(0)
     release()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
-    expect(wrote.saves[0]).toMatchObject({ draftSourceTs: PROPOSED, draftTests: NEW_TESTS })
+    expect(wrote.saves[0]).toMatchObject({ draftSourceTs: PROPOSED, draftTests: [MOVED, ADDED] })
   })
 
   it('drops a save that was waiting when the editor is edited meanwhile', async () => {
@@ -315,20 +707,12 @@ describe("a neighbour's panel beside the editor", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote, () => gate)
-    const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    const wrote = wroteNothing()
+    const model = await applied(wrote, { preview: () => gate })
     await page.getByTestId('formula-save').click()
     // typed after the save was asked for: it was not what the press meant to save
-    model.pushEditOperations(
-      [],
-      [{ range: new monaco.Range(1, 1, 1, 1), text: '// later\n' }],
-      () => null,
-    )
-    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// later\n${PROPOSED}`))
+    type(model, '// later\n')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// later\n${PROPOSED}`))
     release()
     await new Promise((resolve) => setTimeout(resolve, 2_000))
     expect(wrote.saves).toHaveLength(0)
@@ -341,44 +725,28 @@ describe("a neighbour's panel beside the editor", () => {
     })
   })
 
-  it('asks before taking a change back out over edits made since', async () => {
-    await open({ saves: [] })
-    const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply', exact: true }).click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
-    model.pushEditOperations(
-      [],
-      [{ range: new monaco.Range(1, 1, 1, 1), text: '// mine\n' }],
-      () => null,
-    )
-    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// mine\n${PROPOSED}`))
-    await page.getByRole('button', { name: 'undo' }).click()
-    await expect.element(page.getByRole('button', { name: '撤销并丢弃' })).toBeVisible()
-    expect(model.getValue()).toBe(`// mine\n${PROPOSED}`)
-    await page.getByRole('button', { name: '撤销并丢弃' }).click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(SAVED))
-  })
-
-  it('keeps which change the editor holds through an earlier save that lands late', async () => {
+  it('stays the editor’s through an earlier save that lands late', async () => {
     let release = () => {}
     const slow = new Promise<void>((resolve) => {
       release = resolve
     })
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote, undefined, { save: () => slow })
+    const wrote = wroteNothing()
+    await open(wrote, { save: () => slow })
     const model = await draftModel()
-    await openPanel()
-    model.pushEditOperations(
-      [],
-      [{ range: new monaco.Range(1, 1, 1, 1), text: '// mine\n' }],
-      () => null,
-    )
-    await vi.waitFor(() => expect(seen.context?.current.source).toBe(`// mine\n${SAVED}`))
+    await page.getByTestId('formula-panel-test/panel').click()
+    type(model, '// mine\n')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// mine\n${SAVED}`))
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
-    // a change goes in while that save is still on its way
-    await page.getByRole('button', { name: 'apply source onto current' }).click()
+    // a proposal made from what the editor holds goes in while that save is on its way
+    stand.next = (context) =>
+      proposal({
+        base: { source: context.current.source, tests: context.current.tests },
+        examples: [],
+      })
+    await propose()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     release()
     await vi.waitFor(() => expect(page.getByTestId('formula-save').element()).not.toBeDisabled())
@@ -390,28 +758,23 @@ describe("a neighbour's panel beside the editor", () => {
     })
   })
 
-  it("checks a change's source against the examples it left alone, and says which no longer fit", async () => {
-    let release = () => {}
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const wrote = { saves: [] as unknown[] }
-    await open(wrote, () => gate, { proposed: stricter })
-    const model = await draftModel()
-    await openPanel()
-    await page.getByRole('button', { name: 'apply source onto current' }).click()
-    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+  it('is saved with a word on the examples it left alone that no longer fit', async () => {
+    const wrote = wroteNothing()
+    stand.next = () => proposal({ examples: [] })
+    await applied(wrote, { proposed: stricter })
     await page.getByTestId('formula-save').click()
-    // the examples did not change, and whether they still fit is not known yet
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(wrote.saves).toHaveLength(0)
-    release()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    // the examples did not change, so only the source travels
     expect(wrote.saves[0]).toEqual({
       expectedDraftRevision: 3,
       draftSourceTs: PROPOSED,
       candidate: { ref: REF, edited: false },
     })
-    await expect.element(page.getByText('1 条示例与当前参数不符', { exact: false })).toBeVisible()
+    // and the one that no longer fits is said on its own line, as any example is
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="formula-test-case"]')?.getAttribute('data-legal'),
+      ).toBe('false'),
+    )
   })
 })

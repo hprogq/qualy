@@ -242,9 +242,26 @@ const styles = stylex.create({
   },
 })
 
+/** how the form's structure stands, as the words a head carries */
+export function TryStatusNote({ status }: { readonly status: TryStatus }) {
+  if (status.words === '' && status.action === undefined) return null
+  return (
+    <span
+      data-testid={status.testId}
+      data-state={status.state}
+      {...stylex.props(styles.status, status.tone === 'warn' && styles.statusWarn)}
+    >
+      {status.tone === 'working' ? <Spinner aria-hidden xstyle={styles.statusSpinner} /> : null}
+      <span {...stylex.props(styles.statusWords)}>{status.words}</span>
+      {status.action}
+    </span>
+  )
+}
+
 export function TryRunPanel({
   title,
   narrow = false,
+  headless = false,
   status,
   schema,
   pending,
@@ -263,6 +280,8 @@ export function TryRunPanel({
   readonly title: string
   /** a phone has no column of its own, so the head becomes a strip */
   readonly narrow?: boolean
+  /** the column's head is somebody else's: it carries this panel's name and status there */
+  readonly headless?: boolean
   readonly status: TryStatus
   /** the form's contract; null while there is none to draw */
   readonly schema: NormalizedInputSchema | null
@@ -309,18 +328,7 @@ export function TryRunPanel({
     [],
   )
 
-  const statusWords =
-    status.words === '' && status.action === undefined ? null : (
-      <span
-        data-testid={status.testId}
-        data-state={status.state}
-        {...stylex.props(styles.status, status.tone === 'warn' && styles.statusWarn)}
-      >
-        {status.tone === 'working' ? <Spinner aria-hidden xstyle={styles.statusSpinner} /> : null}
-        <span {...stylex.props(styles.statusWords)}>{status.words}</span>
-        {status.action}
-      </span>
-    )
+  const statusWords = headless ? null : <TryStatusNote status={status} />
 
   const recordsButton = (
     <button
@@ -343,8 +351,8 @@ export function TryRunPanel({
       <span {...stylex.props(w.spring)} />
       {recordsButton}
     </div>
-  ) : (
-    <ColumnHead title={title} {...(statusWords === null ? {} : { note: statusWords })} />
+  ) : headless ? null : (
+    <ColumnHead title={title} note={statusWords} />
   )
 
   const outcomeWords = (outcome: TryOutcome): string | null =>

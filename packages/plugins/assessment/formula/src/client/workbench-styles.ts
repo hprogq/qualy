@@ -27,6 +27,11 @@ export const workbenchStyles = stylex.create({
     color: tokens.successForeground,
   },
   standingQuiet: { backgroundColor: tokens.surfaceMuted, color: tokens.mutedForeground },
+  // something that waits for the author, in the standing colour of waiting
+  standingWaiting: {
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 20%, transparent)`,
+    color: tokens.warningForeground,
+  },
   standingOutline: {
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     color: tokens.mutedForeground,

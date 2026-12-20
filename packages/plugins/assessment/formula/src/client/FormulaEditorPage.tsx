@@ -31,12 +31,14 @@ import {
   formulaEditorPanelSlot,
   formulaEditorPanels,
   type FormulaEditorChange,
+  type FormulaEditorPanelContext,
+  type FormulaEditorProposal,
   type FormulaEditorTest,
 } from '../surfaces.ts'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -80,6 +82,8 @@ import {
   PlusIcon,
   SaveIcon,
   SigmaIcon,
+  SparklesIcon,
+  Undo2Icon,
   UploadIcon,
 } from 'lucide-react'
 import { type AtomicSchema } from '@qualy/value-schema'
@@ -87,6 +91,9 @@ import { validateValue } from '@qualy/value-schema/validate'
 import { formulaApi } from './api.ts'
 
 import { isBlankSource, useDraftPreview, type DraftContract } from './use-draft-preview.ts'
+import { appliedTests, reviewedExamples } from './review/candidate-review.ts'
+import { useCandidateReview, type ReviewEvaluator } from './review/use-candidate-review.ts'
+import { useReviewView } from './review/use-review-view.tsx'
 import { ContractTable } from './ContractTable.tsx'
 import { contractWordsIssues } from '../contract-words.ts'
 import { CASE_NOT_RUN } from '../report-codes.ts'
@@ -114,12 +121,13 @@ import {
   WorkbenchSkeleton,
   type Tone,
   type WorkbenchGate,
+  type WorkbenchTab,
 } from './WorkbenchLayout.tsx'
-import { TryRunPanel } from './TryRunPanel.tsx'
+import { TryRunPanel, TryStatusNote, type TryStatus } from './TryRunPanel.tsx'
 import { TryRecordsDrawer } from './TryRecordsDrawer.tsx'
 import { sourceMark, useTryRecords, type TryRecord } from './try-records.ts'
 import { NewExampleDialog } from './NewExampleDialog.tsx'
-import { LazyFormulaCodeEditor, LazyFormulaDiffViewer } from './lazy-editors.ts'
+import { LazyFormulaCodeEditor } from './lazy-editors.ts'
 import { holdEditorLease } from './editor-lease.ts'
 import {
   draftFingerprint,
@@ -181,6 +189,14 @@ const styles = stylex.create({
     color: tokens.foreground,
   },
   statusDirty: { color: tokens.warningForeground },
+  // the way to take a proposal back out, at the status line's own size
+  statusUndo: {
+    marginLeft: 4,
+    fontSize: 'inherit',
+    fontWeight: 400,
+    textDecorationLine: 'underline',
+    textUnderlineOffset: 3,
+  },
   nameEdit: {
     display: 'inline-flex',
     width: 24,
@@ -887,6 +903,8 @@ function FormulaEditor() {
   // the source and the cases together, so they are saved together.
   const [applied, setApplied] = useState<{
     readonly ref: string
+    /** what its neighbour called it, for the line that says it is in the editor */
+    readonly title: string
     readonly source: string
     readonly tests: string
     readonly before: { readonly source: string; readonly tests: DraftTest[] } | null
@@ -897,15 +915,16 @@ function FormulaEditor() {
     readonly source: string
     readonly tests: string
   } | null>(null)
-  // a source a neighbour shows against the buffer, in place of the editor
-  const [proposed, setProposed] = useState<string | null>(null)
-  const [ignoreSpacing, setIgnoreSpacing] = useState(true)
-  const [proposedVersion, setProposedVersion] = useState(0)
-  // the column beside the source: the try-run, or a neighbour's panel
-  const panels = useUiCollection(formulaEditorPanels).toSorted(
+  // The column beside the source: the try-run, or a neighbour's panel. A
+  // panel is shown once it says it has something to offer on this formula.
+  const everyPanel = useUiCollection(formulaEditorPanels).toSorted(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
   )
+  const [panelOffers, setPanelOffers] = useState<Readonly<Record<string, boolean>>>({})
+  const panels = everyPanel.filter((panel) => panelOffers[panel.id] === true)
   const [side, setSide] = useState('try')
+  // where the panel showing puts controls of its own, in the head of the column
+  const [sideHead, setSideHead] = useState<HTMLElement | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [findings, setFindings] = useState<PublishFindings>({})
 
@@ -947,6 +966,22 @@ function FormulaEditor() {
     fetchPreview,
     formatError,
   )
+  // A proposal under review is tried through the same evaluator, on the
+  // examples as the author settles them; nothing of it touches the draft.
+  const reviewEvaluator = useMemo(
+    (): ReviewEvaluator => ({
+      evaluate: (sourceTs, cases) =>
+        run(
+          api.assessmentFormula.evaluateFormulaDraft({
+            params: { functionId },
+            payload: { sourceTs, cases },
+          }),
+        ) as ReturnType<ReviewEvaluator['evaluate']>,
+      preview: fetchPreview,
+    }),
+    [api, run, functionId, fetchPreview],
+  )
+  const { review, open: openReview } = useCandidateReview(reviewEvaluator)
   // nothing written yet - once the server's draft is in the editor, so the
   // empty buffer before it arrives is not mistaken for an empty formula
   const blank = fn !== undefined && baseRevision !== null && isBlankSource(source)
@@ -1386,7 +1421,9 @@ function FormulaEditor() {
     setTests(localDraft.tests.map((test) => ({ key: newTestKey(), ...test })))
     // a change kept with the edits is still theirs to save, though no longer to undo
     setApplied(
-      localDraft.candidate === undefined ? null : { ...localDraft.candidate, before: null },
+      localDraft.candidate === undefined
+        ? null
+        : { ...localDraft.candidate, title: localDraft.candidate.title ?? '', before: null },
     )
     baseFingerprint.current = localDraft.baseFingerprint ?? null
     setBaseRevision(localDraft.baseRevision)
@@ -1460,17 +1497,17 @@ function FormulaEditor() {
     return { tests: list, unreadable }
   }
 
-  /** a neighbour's change into the editor, as one edit, onto what it was made from only */
-  const applyChange = (change: FormulaEditorChange): 'applied' | 'moved' => {
-    if (archived || view.kind !== 'draft') return 'moved'
-    if (
-      source !== change.base.source ||
-      canonicalTests(tests) !== canonicalTests(rowsOf(change.base.tests))
-    )
-      return 'moved'
+  /** a change put into the editor as one edit: its source and its examples together */
+  const putIn = (change: {
+    readonly ref: string
+    readonly title: string
+    readonly source: string
+    readonly tests: readonly FormulaEditorTest[]
+  }) => {
     const rows = rowsOf(change.tests)
     setApplied({
       ref: change.ref,
+      title: change.title,
       source: change.source,
       tests: canonicalTests(rows),
       before: { source, tests },
@@ -1478,8 +1515,54 @@ function FormulaEditor() {
     setSource(change.source)
     setTests(rows)
     setEditorSeed((seed) => seed + 1)
-    setProposed(null)
+    // a formula written from nothing has been begun
+    setStarted(true)
+    setWaitingSave(null)
+  }
+
+  /** whether the editor still holds what a change was made from */
+  const holds = (base: FormulaEditorProposal['base']) =>
+    source === base.source && canonicalTests(tests) === canonicalTests(rowsOf(base.tests))
+
+  /** @deprecated a neighbour's change into the editor, onto what it was made from only */
+  const applyChange = (change: FormulaEditorChange): 'applied' | 'moved' => {
+    if (fn?.status === 'archived' || view.kind !== 'draft' || !holds(change.base)) return 'moved'
+    putIn({ ...change, title: '' })
+    openReview(null)
     return 'applied'
+  }
+
+  // The proposal under review, put into the editor as the author settled
+  // it. What it was made from may have been edited since, and it may come
+  // with something the author is to agree to first: both are asked about,
+  // and the edits it replaces come back with an undo.
+  const reviewMoved = review !== null && !holds(review.proposal.base)
+  const applyReview = () => {
+    if (review === null || fn === undefined || view.kind !== 'draft') return
+    const act = () => {
+      putIn({
+        ref: review.proposal.ref,
+        title: review.proposal.title,
+        source: review.proposal.source,
+        tests: appliedTests(review.rows, review.choices),
+      })
+      openReview(null)
+      toast.success(m.editor_appliedToast())
+    }
+    const cautions = [
+      ...(reviewMoved ? [m.review_movedBody()] : []),
+      ...(review.proposal.cautions ?? []),
+    ]
+    if (cautions.length === 0) {
+      act()
+      return
+    }
+    ask({
+      title: (reviewMoved ? m.review_movedTitle : m.review_cautionTitle)(),
+      description: cautions.join(' '),
+      confirmLabel: (reviewMoved ? m.review_movedConfirm : m.review_cautionConfirm)(),
+      act,
+    })
   }
 
   /**
@@ -1608,6 +1691,12 @@ function FormulaEditor() {
   const saveDraft = () => {
     // nothing to save into: the edits stay on screen to be taken away
     if (view.kind !== 'draft' || vanished) return
+    // a proposal is up in the editor's place: what a save would keep is not
+    // what is on screen, so it waits until the proposal is applied or put down
+    if (review !== null) {
+      toast.info(m.review_saveHeld())
+      return
+    }
     // the draft moved under these edits: saving waits for the choice the
     // notice above offers, rather than writing over it unasked
     if (remoteMoved) {
@@ -1693,7 +1782,14 @@ function FormulaEditor() {
         ...(baseFingerprint.current === null ? {} : { baseFingerprint: baseFingerprint.current }),
         ...(applied === null
           ? {}
-          : { candidate: { ref: applied.ref, source: applied.source, tests: applied.tests } }),
+          : {
+              candidate: {
+                ref: applied.ref,
+                title: applied.title,
+                source: applied.source,
+                tests: applied.tests,
+              },
+            }),
         keptBy: keeper,
         keptAt: Date.now(),
       })
@@ -2151,6 +2247,17 @@ function FormulaEditor() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
+
+  // what the workbench shows in the draft's place while a proposal is under review
+  const reviewView = useReviewView({
+    review: view.kind === 'draft' ? review : null,
+    narrow,
+    moved: reviewMoved,
+    archived: fn?.status === 'archived',
+    onApply: applyReview,
+    onDiscard: () => openReview(null),
+    onPhoneTab: setPhoneTab,
+  })
 
   // A read that fails after the formula arrived keeps the page; one that
   // finds it gone, or a first read that fails, replaces it - unless the
@@ -2742,58 +2849,94 @@ function FormulaEditor() {
     </Hinted>
   )
 
-  // what other plugins offer to do with this formula, each drawing its own entry
   // a neighbour's panel, opened beside the source from the bar
+  const sideValue = panels.some((panel) => panel.id === side) ? side : 'try'
   const panelButtons = panels.map((panel) => (
     <Button
       key={panel.id}
-      variant={side === panel.id ? 'secondary' : 'ghost'}
+      variant={sideValue === panel.id ? 'secondary' : 'ghost'}
       size="sm"
       data-testid={`formula-panel-${panel.id}`}
-      aria-pressed={side === panel.id}
+      aria-pressed={sideValue === panel.id}
+      {...(narrow ? { 'aria-label': panel.label } : {})}
       onClick={() => {
-        const next = side === panel.id ? 'try' : panel.id
+        const next = sideValue === panel.id ? 'try' : panel.id
         setSide(next)
         if (narrow) setPhoneTab(next === 'try' ? 'source' : next)
       }}
     >
-      <PanelRightIcon aria-hidden />
+      {panel.icon === 'sparkles' ? <SparklesIcon aria-hidden /> : <PanelRightIcon aria-hidden />}
       {narrow ? null : panel.label}
     </Button>
   ))
 
   /** what a neighbour's panel is given: the editor's content, and its few ways in */
-  const panelContext = (panel: string) => ({
+  const panelContext = (panel: string): FormulaEditorPanelContext => ({
     panel,
     functionId,
     draftRevision: baseRevision ?? fn.draftRevision,
     archived,
     narrow,
     current: { source, ...readableTests() },
-    preview: (next: string | null) => {
-      setProposed(next)
-      setProposedVersion((version) => version + 1)
+    review: (proposal) => {
+      openReview(proposal)
+      // the proposal's own panel stands beside it while it is up
+      if (proposal !== null) setSide(panel)
     },
-    previewing: proposed,
-    apply: applyChange,
+    reviewing:
+      review === null
+        ? null
+        : {
+            ref: review.proposal.ref,
+            examples: reviewedExamples(review.rows, review.choices),
+          },
     applied: applied === null ? null : { ref: applied.ref },
+    offer: (available) =>
+      setPanelOffers((now) => (now[panel] === available ? now : { ...now, [panel]: available })),
+    head: sideValue === panel ? sideHead : null,
+    preview: (next) =>
+      openReview(
+        next === null
+          ? null
+          : {
+              ref: 'preview',
+              title: '',
+              source: next,
+              base: { source, tests: readableTests().tests },
+              examples: [],
+            },
+      ),
+    previewing: review?.proposal.ref === 'preview' ? review.proposal.source : null,
+    apply: applyChange,
     undo: undoChange,
   })
+  const panelSlot = (panel: string) => (
+    <UiSlot token={formulaEditorPanelSlot} context={panelContext(panel)} />
+  )
   const panelTabs = panels.map((panel) => ({
     value: panel.id,
     label: panel.label,
-    content: <UiSlot token={formulaEditorPanelSlot} context={panelContext(panel.id)} />,
+    content: panelSlot(panel.id),
   }))
+  // a panel that has not said it has something to offer is asked out of sight
+  const panelsAsked = everyPanel
+    .filter((panel) => panelOffers[panel.id] !== true)
+    .map((panel) => (
+      <div key={panel.id} hidden>
+        {panelSlot(panel.id)}
+      </div>
+    ))
 
   const bar = (
     <WorkbenchBar
       narrow={narrow}
+      reviewing={reviewView !== null}
       backLabel={m.list_title()}
       titleRef={titleRef}
       title={
         <span {...stylex.props(styles.nameLine)}>
           <span {...stylex.props(styles.name)}>{fn.name}</span>
-          {archived ? null : (
+          {archived || reviewView !== null ? null : (
             <button
               type="button"
               data-testid="formula-details-open"
@@ -2808,107 +2951,156 @@ function FormulaEditor() {
         </span>
       }
       badge={
-        <span
-          data-testid="formula-standing"
-          {...stylex.props(
-            w.standing,
-            archived
-              ? w.standingOutline
+        review !== null && reviewView !== null ? (
+          // what is on screen is the proposal, said where the draft's standing is said
+          <span data-testid="formula-reviewing" {...stylex.props(w.standing, w.standingWaiting)}>
+            {review.proposal.title}
+          </span>
+        ) : (
+          <span
+            data-testid="formula-standing"
+            {...stylex.props(
+              w.standing,
+              archived
+                ? w.standingOutline
+                : fn.latestVersionNo === null
+                  ? w.standingQuiet
+                  : w.standingGood,
+            )}
+          >
+            {archived
+              ? m.status_archived()
               : fn.latestVersionNo === null
-                ? w.standingQuiet
-                : w.standingGood,
-          )}
-        >
-          {archived
-            ? m.status_archived()
-            : fn.latestVersionNo === null
-              ? m.list_versionNone()
-              : m.editor_headerPublished()}
-        </span>
+                ? m.list_versionNone()
+                : m.editor_headerPublished()}
+          </span>
+        )
       }
       status={
-        <>
-          <span
-            data-testid="formula-save-state"
-            data-state={saveState}
-            data-release={releaseRelation}
-            {...stylex.props(styles.statusGroup, saveState === 'dirty' && styles.statusDirty)}
-          >
-            {saveState === 'clean' ? <CheckIcon size={12} aria-hidden /> : null}
-            {{
-              publishing: m.editor_draftPublishing,
-              saving: m.editor_draftSaving,
-              dirty: m.editor_draftDirty,
-              clean: m.editor_draftClean,
-            }[saveState]()}
-          </span>
-          {/* what the saved draft is to the latest publication, said apart
-              from whether it is saved at all */}
-          {releaseRelation === 'none' ? null : (
-            <>
-              <span aria-hidden {...stylex.props(styles.statusRule)} />
-              <span
-                data-testid="formula-release-relation"
-                data-release={releaseRelation}
-                {...stylex.props(
-                  styles.statusGroup,
-                  releaseRelation === 'ahead' && styles.statusAhead,
-                )}
-              >
-                {(releaseRelation === 'same'
-                  ? m.editor_draftMatchesRelease
-                  : m.editor_draftUnpublished)()}
-              </span>
-            </>
-          )}
-          {fn.latestVersionNo === null ? null : (
-            <>
-              <span aria-hidden {...stylex.props(styles.statusRule)} />
-              <button
-                type="button"
-                data-testid="formula-latest-release"
-                title={m.editor_openRelease()}
-                onClick={() => showView({ kind: 'release', versionNo: fn.latestVersionNo! })}
-                {...stylex.props(styles.statusGroup, styles.statusLink)}
-              >
-                <span {...stylex.props(styles.statusClip)}>
-                  {m.editor_latestReleaseIs({
-                    name: releaseWords({
-                      versionNo: fn.latestVersionNo,
-                      releaseName: fn.latestReleaseName,
-                    }),
-                  })}
+        reviewView !== null ? (
+          <span {...stylex.props(styles.statusGroup)}>{m.review_statusUnapplied()}</span>
+        ) : (
+          <>
+            <span
+              data-testid="formula-save-state"
+              data-state={saveState}
+              data-release={releaseRelation}
+              {...stylex.props(styles.statusGroup, saveState === 'dirty' && styles.statusDirty)}
+            >
+              {saveState === 'clean' ? <CheckIcon size={12} aria-hidden /> : null}
+              {{
+                publishing: m.editor_draftPublishing,
+                saving: m.editor_draftSaving,
+                dirty: m.editor_draftDirty,
+                clean: m.editor_draftClean,
+              }[saveState]()}
+            </span>
+            {/* a proposal put into the editor and not saved yet: said beside
+              the unsaved state it is part of, with the way to take it back */}
+            {applied === null ? null : (
+              <>
+                <span aria-hidden {...stylex.props(styles.statusRule)} />
+                <span
+                  data-testid="formula-applied"
+                  data-ref={applied.ref}
+                  {...stylex.props(styles.statusGroup)}
+                >
+                  {applied.title === ''
+                    ? m.editor_appliedStateBare()
+                    : m.editor_appliedState({ title: applied.title })}
+                  {applied.before === null ? null : (
+                    <button
+                      type="button"
+                      data-testid="formula-applied-undo"
+                      onClick={undoChange}
+                      {...stylex.props(styles.quietAction, styles.statusUndo)}
+                    >
+                      <Undo2Icon size={12} aria-hidden />
+                      {m.editor_appliedUndo()}
+                    </button>
+                  )}
                 </span>
-              </button>
-            </>
-          )}
-          {copiedFrom === null ? null : (
-            <>
-              <span aria-hidden {...stylex.props(styles.statusRule)} />
-              <span {...stylex.props(styles.statusGroup)}>
-                <span {...stylex.props(styles.statusLabel)}>{m.templates_copiedFrom()}</span>
-                <span {...stylex.props(styles.chip, styles.chipStill)}>
-                  <span {...stylex.props(styles.chipWords)}>{copiedFrom.functionName}</span>
-                  <span {...stylex.props(styles.chipWords, styles.chipQuiet)}>
-                    {releaseWords(copiedFrom)}
+              </>
+            )}
+            {/* what the saved draft is to the latest publication, said apart
+              from whether it is saved at all */}
+            {releaseRelation === 'none' ? null : (
+              <>
+                <span aria-hidden {...stylex.props(styles.statusRule)} />
+                <span
+                  data-testid="formula-release-relation"
+                  data-release={releaseRelation}
+                  {...stylex.props(
+                    styles.statusGroup,
+                    releaseRelation === 'ahead' && styles.statusAhead,
+                  )}
+                >
+                  {(releaseRelation === 'same'
+                    ? m.editor_draftMatchesRelease
+                    : m.editor_draftUnpublished)()}
+                </span>
+              </>
+            )}
+            {fn.latestVersionNo === null ? null : (
+              <>
+                <span aria-hidden {...stylex.props(styles.statusRule)} />
+                <button
+                  type="button"
+                  data-testid="formula-latest-release"
+                  title={m.editor_openRelease()}
+                  onClick={() => showView({ kind: 'release', versionNo: fn.latestVersionNo! })}
+                  {...stylex.props(styles.statusGroup, styles.statusLink)}
+                >
+                  <span {...stylex.props(styles.statusClip)}>
+                    {m.editor_latestReleaseIs({
+                      name: releaseWords({
+                        versionNo: fn.latestVersionNo,
+                        releaseName: fn.latestReleaseName,
+                      }),
+                    })}
+                  </span>
+                </button>
+              </>
+            )}
+            {copiedFrom === null ? null : (
+              <>
+                <span aria-hidden {...stylex.props(styles.statusRule)} />
+                <span {...stylex.props(styles.statusGroup)}>
+                  <span {...stylex.props(styles.statusLabel)}>{m.templates_copiedFrom()}</span>
+                  <span {...stylex.props(styles.chip, styles.chipStill)}>
+                    <span {...stylex.props(styles.chipWords)}>{copiedFrom.functionName}</span>
+                    <span {...stylex.props(styles.chipWords, styles.chipQuiet)}>
+                      {releaseWords(copiedFrom)}
+                    </span>
                   </span>
                 </span>
-              </span>
-            </>
-          )}
-        </>
+              </>
+            )}
+          </>
+        )
       }
-      actions={
-        <>
-          {panelButtons}
-          {versionsButton}
-          {saveButton}
-          {publishButton}
-          {menu}
-        </>
-      }
-      phoneActions={versionsButton}
-      phoneMenu={menu}
+      // a proposal is up: what the bar offers otherwise acts on the draft
+      // under it, so it waits until the proposal is applied or put down
+      {...(reviewView !== null
+        ? {}
+        : {
+            actions: (
+              <>
+                {panelButtons}
+                {versionsButton}
+                {saveButton}
+                {publishButton}
+                {menu}
+              </>
+            ),
+            phoneActions: (
+              <>
+                {panelButtons}
+                {versionsButton}
+              </>
+            ),
+            phoneMenu: menu,
+          })}
     />
   )
 
@@ -3008,47 +3200,19 @@ function FormulaEditor() {
       <span>{m.editor_loading()}</span>
     </div>
   )
-  // a proposed source is read against the buffer in the editor's place; the
-  // buffer and its undo history wait under it
-  const editor =
-    proposed !== null ? (
-      <Suspense fallback={editorLoading}>
-        <LazyFormulaDiffViewer
-          key={proposedVersion}
-          original={source}
-          modified={proposed}
-          label={m.editor_proposedLabel()}
-          ignoreWhitespace={ignoreSpacing}
-          actions={
-            <>
-              <Button
-                variant="ghost"
-                size="xs"
-                aria-pressed={ignoreSpacing}
-                onClick={() => setIgnoreSpacing((now) => !now)}
-              >
-                {m.editor_proposedIgnoreSpacing()}
-              </Button>
-              <Button variant="ghost" size="xs" onClick={() => setProposed(null)}>
-                {m.editor_proposedClose()}
-              </Button>
-            </>
-          }
-        />
-      </Suspense>
-    ) : (
-      <Suspense fallback={editorLoading}>
-        <LazyFormulaCodeEditor
-          functionId={functionId}
-          lease={editorLease}
-          value={source}
-          onChange={setSource}
-          seed={editorSeed}
-          readOnly={archived}
-          ariaLabel={m.editor_source()}
-        />
-      </Suspense>
-    )
+  const editor = (
+    <Suspense fallback={editorLoading}>
+      <LazyFormulaCodeEditor
+        functionId={functionId}
+        lease={editorLease}
+        value={source}
+        onChange={setSource}
+        seed={editorSeed}
+        readOnly={archived}
+        ariaLabel={m.editor_source()}
+      />
+    </Suspense>
+  )
 
   /** leaving the page for somebody else's formula, with unsaved work here */
   const browseTemplates = () => {
@@ -3259,24 +3423,28 @@ function FormulaEditor() {
       </button>
     ) : undefined
 
+  const tryStatus: TryStatus = {
+    testId: 'formula-structure',
+    state: structure,
+    tone:
+      structure === 'synced'
+        ? 'quiet'
+        : structure === 'refused'
+          ? 'warn'
+          : structure === 'blank'
+            ? 'quiet'
+            : 'working',
+    words: structureWords,
+    ...(structureAction === undefined ? {} : { action: structureAction }),
+  }
+  // where the column holds a neighbour's panel too, its head is the
+  // workbench's, and carries the try-run's name and status for it
   const trySection = (phone: boolean) => (
     <TryRunPanel
       title={m.editor_tryTitle()}
       narrow={phone}
-      status={{
-        testId: 'formula-structure',
-        state: structure,
-        tone:
-          structure === 'synced'
-            ? 'quiet'
-            : structure === 'refused'
-              ? 'warn'
-              : structure === 'blank'
-                ? 'quiet'
-                : 'working',
-        words: structureWords,
-        ...(structureAction === undefined ? {} : { action: structureAction }),
-      }}
+      headless={!phone && panels.length > 0}
+      status={tryStatus}
       schema={contract?.inputSchema ?? null}
       pending={{
         state: structure,
@@ -3626,6 +3794,77 @@ function FormulaEditor() {
                   : {}),
           }
 
+  const draftSource = beginning ? (
+    emptySource
+  ) : (
+    <>
+      {editor}
+      {keptDraft}
+    </>
+  )
+  // A phone spreads the same parts over one row of tabs. Under a review the
+  // source is the proposal against what it was made from, the try-run -
+  // which runs the draft - steps aside, and the checks are the proposal's.
+  const phoneTabs: readonly WorkbenchTab[] =
+    reviewView !== null
+      ? [
+          {
+            value: 'source',
+            label: m.review_codeChanges(),
+            content: (
+              <div {...stylex.props(styles.phoneSource)}>
+                <div {...stylex.props(styles.phoneEditor)}>{reviewView.source}</div>
+              </div>
+            ),
+          },
+          ...panelTabs,
+          ...reviewView.phoneTabs,
+        ]
+      : [
+          {
+            value: 'source',
+            label: m.editor_phoneSourceTab(),
+            content: (
+              <div {...stylex.props(styles.phoneSource)}>
+                {beginning ? null : compileState === 'failed' ? compileStrip : null}
+                <div {...stylex.props(styles.phoneEditor)}>{draftSource}</div>
+              </div>
+            ),
+          },
+          { value: 'try', label: m.editor_tryTitle(), content: trySection(true) },
+          ...panelTabs,
+          {
+            value: 'examples',
+            label: m.editor_tests(),
+            tone: examplesTone,
+            count: tests.length,
+            content: (
+              <div {...stylex.props(styles.phoneExamples)}>
+                <div {...stylex.props(styles.phoneStrip)}>
+                  <span>{m.examples_count({ count: cases.length })}</span>
+                  <span {...stylex.props(w.spring)} />
+                  {examplesActions}
+                </div>
+                <div {...stylex.props(w.panelScroll)}>{exampleRows(true)}</div>
+              </div>
+            ),
+          },
+          {
+            value: 'compile',
+            label: m.report_diagnostics(),
+            tone: compileTone,
+            ...(diagnostics.length === 0 ? {} : { count: diagnostics.length }),
+            content: compileBody,
+          },
+          {
+            value: 'contract',
+            label: m.report_contract(),
+            tone: contractTone,
+            ...(issues.length === 0 ? {} : { count: issues.length }),
+            content: <div {...stylex.props(w.panelScroll)}>{contractBody}</div>,
+          },
+        ]
+
   return (
     <WorkbenchLayout
       narrow={narrow}
@@ -3634,113 +3873,76 @@ function FormulaEditor() {
       {...(motion === 'back' ? { motion: 'back' as const } : {})}
       bar={bar}
       notices={notices}
-      source={
-        beginning ? (
-          emptySource
-        ) : (
-          <>
-            {editor}
-            {keptDraft}
-          </>
-        )
-      }
+      source={reviewView !== null ? reviewView.source : draftSource}
       tryRun={trySection(false)}
       tryLabel={m.editor_tryTitle()}
-      sideTabs={panelTabs}
-      side={side}
-      onSide={setSide}
-      panelTabs={[
-        {
-          value: 'examples',
-          label: m.editor_tests(),
-          tone: examplesTone,
-          count: tests.length,
-          content: examplesBody,
-        },
-        {
-          value: 'compile',
-          label: m.report_diagnostics(),
-          tone: compileTone,
-          ...(diagnostics.length === 0 ? {} : { count: diagnostics.length }),
-          content: compileBody,
-        },
-        {
-          value: 'contract',
-          label: m.report_contract(),
-          tone: contractTone,
-          ...(issues.length === 0 ? {} : { count: issues.length }),
-          content: <div {...stylex.props(w.panelScroll)}>{contractBody}</div>,
-        },
-      ]}
-      panelTab={tab}
-      onPanelTab={(next) => setTab(next as PanelTab)}
+      {...(panels.length === 0
+        ? {}
+        : {
+            side: {
+              tabs: panelTabs,
+              value: sideValue,
+              onChange: setSide,
+              tryNote: <TryStatusNote status={tryStatus} />,
+              onHead: setSideHead,
+              // the try-run runs the draft, which is not what is on screen
+              ...(reviewView !== null ? { tryHeld: true as const } : {}),
+            },
+          })}
+      panelTabs={
+        reviewView?.panelTabs ?? [
+          {
+            value: 'examples',
+            label: m.editor_tests(),
+            tone: examplesTone,
+            count: tests.length,
+            content: examplesBody,
+          },
+          {
+            value: 'compile',
+            label: m.report_diagnostics(),
+            tone: compileTone,
+            ...(diagnostics.length === 0 ? {} : { count: diagnostics.length }),
+            content: compileBody,
+          },
+          {
+            value: 'contract',
+            label: m.report_contract(),
+            tone: contractTone,
+            ...(issues.length === 0 ? {} : { count: issues.length }),
+            content: <div {...stylex.props(w.panelScroll)}>{contractBody}</div>,
+          },
+        ]
+      }
+      panelTab={reviewView?.panelTab ?? tab}
+      onPanelTab={reviewView?.onPanelTab ?? ((next) => setTab(next as PanelTab))}
       panelActions={
-        tab === 'compile' ? compileActions : tab === 'examples' ? examplesActions : null
+        reviewView !== null
+          ? reviewView.panelActions
+          : tab === 'compile'
+            ? compileActions
+            : tab === 'examples'
+              ? examplesActions
+              : null
       }
       panelLabel={m.editor_checks()}
-      phoneTabs={[
-        {
-          value: 'source',
-          label: m.editor_phoneSourceTab(),
-          content: (
-            <div {...stylex.props(styles.phoneSource)}>
-              {beginning ? null : compileState === 'failed' ? compileStrip : null}
-              <div {...stylex.props(styles.phoneEditor)}>
-                {beginning ? (
-                  emptySource
-                ) : (
-                  <>
-                    {editor}
-                    {keptDraft}
-                  </>
-                )}
-              </div>
-            </div>
-          ),
-        },
-        { value: 'try', label: m.editor_tryTitle(), content: trySection(true) },
-        ...panelTabs,
-        {
-          value: 'examples',
-          label: m.editor_tests(),
-          tone: examplesTone,
-          count: tests.length,
-          content: (
-            <div {...stylex.props(styles.phoneExamples)}>
-              <div {...stylex.props(styles.phoneStrip)}>
-                <span>{m.examples_count({ count: cases.length })}</span>
-                <span {...stylex.props(w.spring)} />
-                {examplesActions}
-              </div>
-              <div {...stylex.props(w.panelScroll)}>{exampleRows(true)}</div>
-            </div>
-          ),
-        },
-        {
-          value: 'compile',
-          label: m.report_diagnostics(),
-          tone: compileTone,
-          ...(diagnostics.length === 0 ? {} : { count: diagnostics.length }),
-          content: compileBody,
-        },
-        {
-          value: 'contract',
-          label: m.report_contract(),
-          tone: contractTone,
-          ...(issues.length === 0 ? {} : { count: issues.length }),
-          content: <div {...stylex.props(w.panelScroll)}>{contractBody}</div>,
-        },
-      ]}
-      phoneTab={phoneTab}
+      phoneTabs={phoneTabs}
+      phoneTab={phoneTabs.some((one) => one.value === phoneTab) ? phoneTab : 'source'}
       onPhoneTab={setPhoneTab}
-      gate={gate}
-      foot={
-        <>
-          {saveButton}
-          {publishButton}
-        </>
-      }
+      {...(reviewView !== null
+        ? { reviewBar: reviewView.bar }
+        : {
+            gate,
+            foot: (
+              <>
+                {saveButton}
+                {publishButton}
+              </>
+            ),
+          })}
     >
+      {reviewView?.dialogs}
+      {panelsAsked}
       <Sheet
         open={sheetOpen && editingCase !== undefined}
         onOpenChange={(open) => {

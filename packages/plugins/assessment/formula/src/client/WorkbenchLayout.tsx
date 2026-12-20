@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PageLink } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -31,6 +31,10 @@ const SOURCE_MIN_WIDTH = 320
 const TRY_MIN_WIDTH = 280
 const UPPER_MIN_HEIGHT = 200
 const PANEL_MIN_HEIGHT = 120
+/** the room the panel is given while a proposal is under review, where the window has it */
+const REVIEW_PANEL_HEIGHT = 380
+/** what stands under the panel then: the line the proposal stands on */
+const REVIEW_FOOT_HEIGHT = 60
 /** how far one arrow key moves an edge */
 const KEY_STEP = 16
 
@@ -49,6 +53,20 @@ export interface WorkbenchTab {
   readonly tone?: Tone
   readonly count?: number
   readonly content: ReactNode
+}
+
+/** what the column beside the source holds besides the try-run, each a tab of its head */
+export interface WorkbenchSide {
+  readonly tabs: readonly WorkbenchTab[]
+  /** the tab showing: `try` or one of the tabs' values */
+  readonly value: string
+  readonly onChange: (value: string) => void
+  /** what the try-run says at the right of the head while it is the tab showing */
+  readonly tryNote?: ReactNode
+  /** told the element at the right of the head where the tab showing puts its own controls */
+  readonly onHead?: (node: HTMLElement | null) => void
+  /** the try-run cannot be turned to now */
+  readonly tryHeld?: true
 }
 
 /** the one line between this state and a publication, at the foot of every width */
@@ -113,6 +131,14 @@ const styles = stylex.create({
   // a tint across the whole bar, with the same rule under it as any other
   barFrozen: {
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 7%, ${tokens.background})`,
+  },
+  // A proposal is up in the draft's place. The bar wears the standing colour
+  // of something waiting, and a rule of it under the bar and over the line
+  // at the foot brackets everything between as the proposal's, not the draft's.
+  barReview: {
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.background})`,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.warning,
   },
   barPhone: {
     display: 'flex',
@@ -220,6 +246,33 @@ const styles = stylex.create({
   },
   panelBody: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
   side: { display: 'flex', minHeight: 0, height: '100%', flexDirection: 'column' },
+  // The column's head when it holds more than the try-run: the same bar a
+  // lone column hangs from, with the names in it as tabs - so the column
+  // still has one head, on the same rule as the source pane's beside it.
+  sideHead: {
+    display: 'flex',
+    height: 38,
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 12,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
+    backgroundColor: tokens.surface,
+  },
+  sideTab: {
+    height: 38,
+    gap: 6,
+    paddingInline: 10,
+    borderRadius: 0,
+    fontSize: 13,
+    fontWeight: 600,
+  },
+  // what the tab showing says or offers, at the head's right edge
+  sideNote: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 4 },
+  away: { display: 'none' },
 
   // The workbench before it arrives, drawn from the same styles the real one
   // uses: the same bar, the same split, the same panel at the same heights.
@@ -414,6 +467,7 @@ export function ColumnHead({
 export function WorkbenchBar({
   narrow,
   frozen = false,
+  reviewing = false,
   backLabel,
   onBack,
   title,
@@ -427,6 +481,8 @@ export function WorkbenchBar({
   readonly narrow: boolean
   /** this bar stands over a state that cannot be edited */
   readonly frozen?: boolean
+  /** this bar stands over a proposal shown in the draft's place */
+  readonly reviewing?: boolean
   readonly backLabel: string
   /** where the way back goes, when it is not the list of formulas */
   readonly onBack?: () => void
@@ -459,7 +515,14 @@ export function WorkbenchBar({
     )
   if (narrow) {
     return (
-      <header {...stylex.props(styles.barPhone, frozen && styles.barFrozen)}>
+      <header
+        data-reviewing={reviewing ? true : undefined}
+        {...stylex.props(
+          styles.barPhone,
+          frozen && styles.barFrozen,
+          reviewing && styles.barReview,
+        )}
+      >
         <div {...stylex.props(styles.barRow)}>
           {back}
           <span {...stylex.props(w.spring)} />
@@ -477,7 +540,10 @@ export function WorkbenchBar({
     )
   }
   return (
-    <header {...stylex.props(styles.bar, frozen && styles.barFrozen)}>
+    <header
+      data-reviewing={reviewing ? true : undefined}
+      {...stylex.props(styles.bar, frozen && styles.barFrozen, reviewing && styles.barReview)}
+    >
       {back}
       <span aria-hidden {...stylex.props(styles.rule)} />
       <div ref={titleRef} {...stylex.props(styles.heading)}>
@@ -621,9 +687,7 @@ export function WorkbenchLayout({
   source,
   tryRun,
   tryLabel,
-  sideTabs = [],
-  side = 'try',
-  onSide,
+  side,
   panelTabs,
   panelTab,
   onPanelTab,
@@ -634,6 +698,7 @@ export function WorkbenchLayout({
   onPhoneTab,
   gate,
   foot,
+  reviewBar,
   children,
 }: {
   readonly narrow: boolean
@@ -644,14 +709,11 @@ export function WorkbenchLayout({
   readonly bar: ReactNode
   readonly notices?: ReactNode
   readonly source: ReactNode
-  /** the try-run column, its head included */
+  /** the try-run column; its head included, unless the column holds more than it */
   readonly tryRun: ReactNode
   readonly tryLabel: string
-  /** panels other plugins put beside the try-run, each a tab of the column */
-  readonly sideTabs?: readonly WorkbenchTab[]
-  /** the column's tab showing: `try` or a panel's value */
-  readonly side?: string
-  readonly onSide?: (value: string) => void
+  /** what else the column beside the source holds, when it holds more than the try-run */
+  readonly side?: WorkbenchSide
   readonly panelTabs: readonly WorkbenchTab[]
   readonly panelTab: string
   readonly onPanelTab: (value: string) => void
@@ -664,14 +726,41 @@ export function WorkbenchLayout({
   readonly gate?: WorkbenchGate
   /** a phone's standing decisions, under the line */
   readonly foot?: ReactNode
+  /** the line a proposal under review stands on, in place of the gate and the foot */
+  readonly reviewBar?: ReactNode
   /** drawers and dialogs that belong to the view */
   readonly children?: ReactNode
 }) {
   const { sizes, resize } = useWorkbenchSizes()
   const workbenchRef = useRef<HTMLDivElement | null>(null)
   const upperRef = useRef<HTMLDivElement | null>(null)
-  const size = (key: keyof WorkbenchSizes) => (value: number, settle: boolean) =>
+  // A proposal's examples are read and decided in the panel, a line each of
+  // several: it is given room for them while the proposal is up, and goes
+  // back to the height the reader had - unless they set another meanwhile.
+  const reviewing = reviewBar !== undefined
+  const lent = useRef<number | null>(null)
+  const panelHeight = useRef(sizes.panelHeight)
+  panelHeight.current = sizes.panelHeight
+  useEffect(() => {
+    if (!reviewing || narrow) return
+    const whole = workbenchRef.current?.getBoundingClientRect()
+    const upper = upperRef.current?.getBoundingClientRect()
+    if (whole === undefined || upper === undefined) return
+    const room = whole.bottom - upper.top - UPPER_MIN_HEIGHT - REVIEW_FOOT_HEIGHT
+    const wanted = Math.min(REVIEW_PANEL_HEIGHT, room)
+    if (panelHeight.current >= wanted) return
+    lent.current = panelHeight.current
+    resize('panelHeight', wanted, false)
+    return () => {
+      if (lent.current !== null) resize('panelHeight', lent.current, false)
+      lent.current = null
+    }
+  }, [reviewing, narrow, resize])
+  const size = (key: keyof WorkbenchSizes) => (value: number, settle: boolean) => {
+    // a height the reader set is theirs to keep
+    if (key === 'panelHeight') lent.current = null
     resize(key, value, settle)
+  }
   if (narrow) {
     return (
       <div
@@ -704,8 +793,12 @@ export function WorkbenchLayout({
               </TabsContent>
             ))}
           </Tabs>
-          {gate === undefined ? null : <GateLine gate={gate} />}
-          {foot === undefined ? null : <div {...stylex.props(styles.foot)}>{foot}</div>}
+          {reviewBar ?? (
+            <>
+              {gate === undefined ? null : <GateLine gate={gate} />}
+              {foot === undefined ? null : <div {...stylex.props(styles.foot)}>{foot}</div>}
+            </>
+          )}
         </div>
         {children}
       </div>
@@ -754,26 +847,39 @@ export function WorkbenchLayout({
             {...stylex.props(styles.tryPane)}
             style={{ width: sizes.tryWidth }}
           >
-            {sideTabs.length === 0 ? (
+            {side === undefined ? (
               tryRun
             ) : (
-              <Tabs value={side} onValueChange={(value) => onSide?.(value)} xstyle={styles.side}>
-                <div {...stylex.props(styles.panelBar)}>
+              <Tabs value={side.value} onValueChange={side.onChange} xstyle={styles.side}>
+                <div {...stylex.props(styles.sideHead)} data-testid="formula-side-head">
                   <TabsList aria-label={tryLabel} xstyle={styles.tabList}>
-                    <TabsTrigger value="try" xstyle={styles.tab}>
+                    <TabsTrigger
+                      value="try"
+                      xstyle={styles.sideTab}
+                      {...(side.tryHeld === undefined ? {} : { disabled: true })}
+                    >
                       {tryLabel}
                     </TabsTrigger>
-                    {sideTabs.map((tab) => (
-                      <TabsTrigger key={tab.value} value={tab.value} xstyle={styles.tab}>
+                    {side.tabs.map((tab) => (
+                      <TabsTrigger key={tab.value} value={tab.value} xstyle={styles.sideTab}>
                         <TabWords tab={tab} />
                       </TabsTrigger>
                     ))}
                   </TabsList>
+                  <span {...stylex.props(w.spring)} />
+                  {side.value === 'try' ? (
+                    <span {...stylex.props(styles.sideNote)}>{side.tryNote}</span>
+                  ) : null}
+                  {/* the panel showing puts its own controls here */}
+                  <span
+                    ref={side.onHead}
+                    {...stylex.props(styles.sideNote, side.value === 'try' && styles.away)}
+                  />
                 </div>
                 <TabsContent value="try" xstyle={styles.panelBody}>
                   {tryRun}
                 </TabsContent>
-                {sideTabs.map((tab) => (
+                {side.tabs.map((tab) => (
                   <TabsContent key={tab.value} value={tab.value} xstyle={styles.panelBody}>
                     {tab.content}
                   </TabsContent>
@@ -814,7 +920,7 @@ export function WorkbenchLayout({
             </TabsContent>
           ))}
         </Tabs>
-        {gate === undefined ? null : <GateLine gate={gate} />}
+        {reviewBar ?? (gate === undefined ? null : <GateLine gate={gate} />)}
       </div>
       {children}
     </div>

@@ -28,7 +28,13 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
-import { CheckIcon, CodeXmlIcon, WandSparklesIcon } from 'lucide-react'
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CodeXmlIcon,
+  WandSparklesIcon,
+} from 'lucide-react'
 import { monaco } from './monaco-setup.ts'
 import { holdEditorLease } from './editor-lease.ts'
 import { editorSession, type EditorSession, type SessionState } from './editor-session.ts'
@@ -98,6 +104,21 @@ const styles = stylex.create({
   },
   dotReady: { backgroundColor: tokens.success },
   dotDown: { backgroundColor: tokens.warning },
+  // how much a proposal changes, in the pane's head
+  diffCount: {
+    display: 'inline-flex',
+    flexShrink: 0,
+    gap: 6,
+    fontFamily: 'ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace',
+    fontSize: 11.5,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  diffAdded: { color: tokens.successForeground },
+  diffRemoved: { color: tokens.danger },
+  diffNote: { flexShrink: 0, fontSize: 11.5, color: tokens.mutedForeground },
+  headRule: { width: 1, height: 14, flexShrink: 0, backgroundColor: tokens.border },
+  // one of the two views of a proposal, while the other is showing
+  away: { display: 'none' },
 })
 
 const EDITOR_OPTIONS = {
@@ -413,30 +434,48 @@ export function FormulaSourceViewer(props: FormulaSourceViewerProps) {
 }
 
 export interface FormulaDiffViewerProps {
-  /** what the editor holds */
+  /** what the proposal was made from */
   readonly original: string
   /** what is proposed in its place */
   readonly modified: string
   readonly label: string
-  /** whether changes of spacing alone are shown */
-  readonly ignoreWhitespace: boolean
-  /** a toolbar of the viewer's owner, beside the label */
-  readonly actions?: ReactNode
+  /** whose proposal it is, beside the label */
+  readonly badge?: ReactNode
+  /** a place in the proposed source to bring into view, and a stamp that moves each time it is asked for */
+  readonly reveal?: {
+    readonly place: { readonly line: number; readonly column: number } | { readonly word: string }
+    readonly at: number
+  }
 }
 
 let diffViews = 0
+/** the least width, in px, at which two sources stand side by side by default */
+const SPLIT_FROM = 1100
 
 /**
- * A proposed source against the editor's buffer, read-only: the lines that
- * change and a little around them, the unchanged stretches folded away.
- * Its models are its own and go with it; the buffer is never touched.
+ * A proposed source against what it was made from, read-only: the lines
+ * that change and a little around them, the unchanged stretches folded
+ * away, side by side where there is room. The reader steps from one change
+ * to the next, hides changes of spacing, or looks at the original alone.
+ * Its models are its own and go with it; the editor's buffer is never
+ * touched.
  */
 export function FormulaDiffViewer(props: FormulaDiffViewerProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const diffRef = useRef<HTMLDivElement | null>(null)
+  const plainRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
   const [id] = useState(() => ++diffViews)
+  // a formula written from nothing has no original to stand beside
+  const fresh = props.original.trim() === ''
+  // side by side where each side has room for a line of a formula; the
+  // reader's own choice after that
+  const [split, setSplit] = useState(false)
+  const [spacing, setSpacing] = useState(false)
+  const [alone, setAlone] = useState(false)
+  const [counts, setCounts] = useState<{ added: number; removed: number } | null>(null)
+
   useEffect(() => {
-    const container = containerRef.current
+    const container = diffRef.current
     if (container === null) return
     const original = monaco.editor.createModel(
       props.original,
@@ -453,14 +492,50 @@ export function FormulaDiffViewer(props: FormulaDiffViewerProps) {
       readOnly: true,
       originalEditable: false,
       domReadOnly: true,
-      renderSideBySide: false,
-      ignoreTrimWhitespace: props.ignoreWhitespace,
-      hideUnchangedRegions: { enabled: true, contextLineCount: 3, minimumLineCount: 5 },
+      renderSideBySide: !fresh && container.clientWidth >= SPLIT_FROM,
+      // which of the two it is is the reader's to say, not the width's
+      useInlineViewWhenSpaceIsLimited: false,
+      renderMarginRevertIcon: false,
+      ignoreTrimWhitespace: true,
+      hideUnchangedRegions: { enabled: !fresh, contextLineCount: 3, minimumLineCount: 5 },
       ariaLabel: props.label,
     })
     editor.setModel({ original, modified })
     editorRef.current = editor
+    setSplit(!fresh && container.clientWidth >= SPLIT_FROM)
+    let first = true
+    const counted = editor.onDidUpdateDiff(() => {
+      const changes = editor.getLineChanges() ?? []
+      const lines = (from: number, to: number) => (to === 0 || to < from ? 0 : to - from + 1)
+      setCounts({
+        added: changes.reduce(
+          (sum, one) => sum + lines(one.modifiedStartLineNumber, one.modifiedEndLineNumber),
+          0,
+        ),
+        removed: changes.reduce(
+          (sum, one) => sum + lines(one.originalStartLineNumber, one.originalEndLineNumber),
+          0,
+        ),
+      })
+      if (first) {
+        first = false
+        editor.revealFirstDiff()
+      }
+    })
+    // the original alone, for a reader who wants their own code back for a moment
+    const plain =
+      plainRef.current === null
+        ? null
+        : monaco.editor.create(plainRef.current, {
+            ...EDITOR_OPTIONS,
+            model: original,
+            readOnly: true,
+            domReadOnly: true,
+            ariaLabel: m.review_showOriginal(),
+          })
     return () => {
+      counted.dispose()
+      plain?.dispose()
       editor.dispose()
       original.dispose()
       modified.dispose()
@@ -469,20 +544,115 @@ export function FormulaDiffViewer(props: FormulaDiffViewerProps) {
     // the models are made once per proposal; the owner keys this view by it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
   useEffect(() => {
-    editorRef.current?.updateOptions({ ignoreTrimWhitespace: props.ignoreWhitespace })
-  }, [props.ignoreWhitespace])
+    editorRef.current?.updateOptions({
+      renderSideBySide: split && !fresh,
+      ignoreTrimWhitespace: !spacing,
+    })
+  }, [split, spacing, fresh])
+
+  const asked = props.reveal?.at
+  useEffect(() => {
+    const editor = editorRef.current
+    const place = props.reveal?.place
+    if (editor === null || place === undefined) return
+    const pane = editor.getModifiedEditor()
+    const range =
+      'word' in place
+        ? pane
+            .getModel()
+            ?.findNextMatch(place.word, { lineNumber: 1, column: 1 }, false, true, null, false)
+            ?.range
+        : new monaco.Range(place.line, place.column, place.line, place.column)
+    if (range === undefined) return
+    setAlone(false)
+    pane.setSelection(range)
+    pane.revealRangeInCenter(range)
+    // only a new asking moves the view
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked])
+
+  const unchanged = counts !== null && counts.added === 0 && counts.removed === 0
+  const step = (target: 'next' | 'previous') => {
+    setAlone(false)
+    editorRef.current?.goToDiff(target)
+  }
   return (
-    <div {...stylex.props(styles.frame)}>
+    <div {...stylex.props(styles.frame)} data-testid="formula-diff">
       <div {...stylex.props(styles.head)}>
         <span {...stylex.props(styles.labelIcon)}>
           <CodeXmlIcon size={14} aria-hidden />
         </span>
         <span {...stylex.props(styles.label)}>{props.label}</span>
+        {props.badge}
+        {counts === null ? null : unchanged ? (
+          <span {...stylex.props(styles.diffNote)}>{m.review_noCodeChange()}</span>
+        ) : (
+          <span {...stylex.props(styles.diffCount)} data-testid="formula-diff-count">
+            <span {...stylex.props(styles.diffAdded)}>+{counts.added}</span>
+            <span {...stylex.props(styles.diffRemoved)}>−{counts.removed}</span>
+          </span>
+        )}
         <span {...stylex.props(styles.spring)} />
-        {props.actions}
+        {fresh || unchanged ? null : (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={m.review_previousChange()}
+              title={m.review_previousChange()}
+              onClick={() => step('previous')}
+            >
+              <ChevronUpIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={m.review_nextChange()}
+              title={m.review_nextChange()}
+              onClick={() => step('next')}
+            >
+              <ChevronDownIcon />
+            </Button>
+            <span aria-hidden {...stylex.props(styles.headRule)} />
+            <Button
+              variant={split && !alone ? 'secondary' : 'ghost'}
+              size="xs"
+              aria-pressed={split && !alone}
+              onClick={() => {
+                setSplit(alone ? true : !split)
+                setAlone(false)
+              }}
+            >
+              {m.review_layoutSplit()}
+            </Button>
+            <Button
+              variant={spacing ? 'secondary' : 'ghost'}
+              size="xs"
+              aria-pressed={spacing}
+              onClick={() => setSpacing((now) => !now)}
+            >
+              {m.review_showSpacing()}
+            </Button>
+            <Button
+              variant={alone ? 'secondary' : 'ghost'}
+              size="xs"
+              aria-pressed={alone}
+              data-testid="formula-diff-original"
+              onClick={() => setAlone((now) => !now)}
+            >
+              {m.review_showOriginal()}
+            </Button>
+          </>
+        )}
       </div>
-      <div ref={containerRef} {...stylex.props(styles.editor)} data-testid="formula-diff-viewer" />
+      <div
+        ref={diffRef}
+        {...stylex.props(styles.editor, alone && styles.away)}
+        data-testid="formula-diff-viewer"
+      />
+      <div ref={plainRef} {...stylex.props(styles.editor, !alone && styles.away)} />
     </div>
   )
 }

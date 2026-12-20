@@ -17,9 +17,10 @@ import { materializeInput, type FieldDraft } from '@qualy/web-value-form/model'
 import { inputIssueWords, fieldIssueWords } from './report-words.ts'
 import * as m from '#messages'
 
-// A new example, written out before it joins the list: its name, what goes
-// in, and what should come out. Nothing is added until it is confirmed, so a
-// dialog opened by mistake leaves no empty row behind.
+// An example written out before it joins the list: its name, what goes in,
+// and what should come out. Nothing is added until it is confirmed, so a
+// dialog opened by mistake leaves no empty row behind. The same dialog
+// rewrites an example that already has a name, which then stays as it is.
 
 export interface NewExample {
   readonly name: string
@@ -37,15 +38,22 @@ export function NewExampleDialog({
   contract,
   initial,
   expectedProblem,
+  words: said,
+  nameFixed = false,
   onClose,
   onAdd,
 }: {
   readonly open: boolean
-  /** what the dialog opens with, when it opens from a try that already ran */
+  /** what the dialog opens with, when it opens from a try that already ran or an example that exists */
   readonly initial?: {
+    readonly name?: string
     readonly drafts?: Readonly<Record<string, FieldDraft>>
     readonly expected?: string
   }
+  /** what the dialog and its confirming press are called, when it is not adding a new example */
+  readonly words?: { readonly title: string; readonly confirm: string }
+  /** the example keeps the name it has */
+  readonly nameFixed?: boolean
   /** the structure a form is drawn from; without one the input is typed as JSON */
   readonly contract: {
     readonly inputSchema: NormalizedInputSchema
@@ -75,7 +83,7 @@ export function NewExampleDialog({
   // every opening is a new example, seeded by whatever opened it
   useEffect(() => {
     if (!open) return
-    setName('')
+    setName(initial?.name ?? '')
     setDrafts(initial?.drafts ?? {})
     setInputText('')
     setExpected(initial?.expected ?? '')
@@ -114,7 +122,7 @@ export function NewExampleDialog({
   return (
     <FormDialog
       open={open}
-      title={m.examples_newTitle()}
+      title={said?.title ?? m.examples_newTitle()}
       onClose={onClose}
       footer={
         <>
@@ -122,7 +130,7 @@ export function NewExampleDialog({
             {m.common_cancel()}
           </Button>
           <Button data-testid="formula-example-add-confirm" onClick={add}>
-            {m.examples_addConfirm()}
+            {said?.confirm ?? m.examples_addConfirm()}
           </Button>
         </>
       }
@@ -133,6 +141,7 @@ export function NewExampleDialog({
             <Input
               id={id}
               value={name}
+              readOnly={nameFixed}
               maxLength={100}
               placeholder={m.examples_namePlaceholder()}
               onChange={(event) => setName(event.target.value)}

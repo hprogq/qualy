@@ -1,0 +1,293 @@
+import { useLocale } from '@qualy/web-i18n'
+import * as stylex from '@stylexjs/stylex'
+import { Suspense, useState, type ReactNode } from 'react'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { Button } from '@qualy/ui/button'
+import { Spinner } from '@qualy/ui/spinner'
+import { validateValue } from '@qualy/value-schema/validate'
+import { draftsFromStored, materializeField } from '@qualy/web-value-form/model'
+
+import type { FormulaEditorTest } from '../../surfaces.ts'
+import { LazyFormulaDiffViewer } from '../lazy-editors.ts'
+import { NewExampleDialog } from '../NewExampleDialog.tsx'
+import { fieldIssueWords } from '../report-words.ts'
+import type { Tone, WorkbenchTab } from '../WorkbenchLayout.tsx'
+import { workbenchStyles as w } from '../workbench-styles.ts'
+import type { ReviewRow } from './candidate-review.ts'
+import { ReviewBar, standingOf, type ReviewStanding } from './ReviewBar.tsx'
+import { ReviewCompile, findingsOf } from './ReviewCompile.tsx'
+import { ReviewExamples, tallyOf } from './ReviewExamples.tsx'
+import { ReviewParameters, changesOf } from './ReviewParameters.tsx'
+import type { CandidateReview } from './use-candidate-review.ts'
+import * as m from '#messages'
+
+// What the workbench shows while a proposal is under review, in the places
+// it shows the draft otherwise: the proposed source against what it was
+// made from where the editor is, the proposal's examples, parameters and
+// compile result where the draft's checks are, and the line with the two
+// decisions at the foot. All of it reads the one review.
+
+const styles = stylex.create({
+  loading: {
+    display: 'flex',
+    minHeight: 240,
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    fontSize: 13,
+    color: tokens.mutedForeground,
+  },
+  // whose proposal the source pane is showing, beside its name
+  badge: {
+    display: 'inline-flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    height: 20,
+    paddingInline: 7,
+    borderRadius: 5,
+    fontSize: 11,
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 18%, transparent)`,
+    color: tokens.warningForeground,
+  },
+  phoneExamples: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  phoneStrip: {
+    display: 'flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 40,
+    paddingInline: 16,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
+  },
+})
+
+export type ReviewTab = 'examples' | 'parameters' | 'compile'
+
+/** a place in the proposed source to bring into view */
+export type Place = { readonly line: number; readonly column: number } | { readonly word: string }
+
+export interface ReviewView {
+  readonly standing: ReviewStanding
+  /** the proposed source against what it was made from, in the editor's place */
+  readonly source: ReactNode
+  readonly panelTabs: readonly WorkbenchTab[]
+  readonly panelTab: ReviewTab
+  readonly onPanelTab: (tab: string) => void
+  readonly panelActions: ReactNode
+  /** the same parts as a phone's tabs, after the source and whatever stands beside it */
+  readonly phoneTabs: readonly WorkbenchTab[]
+  readonly bar: ReactNode
+  readonly dialogs: ReactNode
+}
+
+export const useReviewView = (input: {
+  readonly review: CandidateReview | null
+  readonly narrow: boolean
+  /** the editor no longer holds what the proposal was made from */
+  readonly moved: boolean
+  readonly archived: boolean
+  readonly onApply: () => void
+  readonly onDiscard: () => void
+  /** a phone shows one part at a time: turns to the one named */
+  readonly onPhoneTab: (tab: string) => void
+}): ReviewView | null => {
+  const { review, narrow } = input
+  const locale = useLocale()
+  const [tab, setTab] = useState<ReviewTab>('examples')
+  const [reveal, setReveal] = useState<{ readonly place: Place; readonly at: number }>()
+  const [editing, setEditing] = useState<{
+    readonly row: ReviewRow
+    readonly shown: FormulaEditorTest
+  } | null>(null)
+  if (review === null) return null
+
+  const standing = standingOf(review, input)
+  const tally = tallyOf(review)
+  const changes = changesOf(review, locale)
+  const findings = findingsOf(review)
+  const contract = review.trial.state === 'done' ? review.trial.contract : null
+
+  const see = (where: ReviewTab) => {
+    setTab(where)
+    input.onPhoneTab(where)
+  }
+  const show = (place: Place) => {
+    setReveal({ place, at: Date.now() })
+    input.onPhoneTab('source')
+  }
+
+  const source = (
+    <Suspense
+      fallback={
+        <div role="status" {...stylex.props(styles.loading)}>
+          <Spinner aria-hidden />
+          <span>{m.editor_loading()}</span>
+        </div>
+      }
+    >
+      <LazyFormulaDiffViewer
+        key={review.proposal.ref}
+        original={review.proposal.base.source}
+        modified={review.proposal.source}
+        label={m.review_codeChanges()}
+        badge={<span {...stylex.props(styles.badge)}>{review.proposal.title}</span>}
+        {...(reveal === undefined ? {} : { reveal })}
+      />
+    </Suspense>
+  )
+
+  const examplesTone: Tone =
+    review.trial.state === 'running'
+      ? 'working'
+      : review.pending > 0
+        ? 'warn'
+        : tally.failed > 0
+          ? 'bad'
+          : tally.unfit > 0
+            ? 'warn'
+            : review.trial.state === 'done' && tally.tried > 0
+              ? 'good'
+              : 'quiet'
+  const compileTone: Tone =
+    review.trial.state === 'running'
+      ? 'working'
+      : review.trial.state === 'done'
+        ? 'good'
+        : review.trial.state === 'refused'
+          ? 'bad'
+          : 'warn'
+
+  const examplesActions = (
+    <>
+      {review.pending === 0 ? null : (
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={review.locked}
+          data-testid="formula-review-take-all"
+          onClick={() => review.decideAll('accepted')}
+        >
+          {m.review_takeAll({ count: review.pending })}
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={review.trial.state === 'running'}
+        onClick={review.retry}
+      >
+        {m.review_tryAgain()}
+      </Button>
+    </>
+  )
+
+  const examples = (phone: boolean) => (
+    <ReviewExamples
+      review={review}
+      narrow={phone}
+      onEdit={(row, shown) => setEditing({ row, shown })}
+    />
+  )
+  const parameters = <ReviewParameters review={review} onReveal={(word) => show({ word })} />
+  const compile = <ReviewCompile review={review} onReveal={show} />
+
+  const tabs = (phone: boolean): WorkbenchTab[] => [
+    {
+      value: 'examples',
+      label: m.review_examplesTab(),
+      tone: examplesTone,
+      ...(tally.touched === 0 ? {} : { count: tally.touched }),
+      content: phone ? (
+        <div {...stylex.props(styles.phoneExamples)}>
+          <div {...stylex.props(styles.phoneStrip)}>
+            <span {...stylex.props(w.spring)} />
+            {examplesActions}
+          </div>
+          {examples(true)}
+        </div>
+      ) : (
+        examples(false)
+      ),
+    },
+    {
+      value: 'parameters',
+      label: m.review_parametersTab(),
+      tone: 'quiet',
+      ...(changes === null || changes.parameters.length === 0
+        ? {}
+        : { count: changes.parameters.length }),
+      content: parameters,
+    },
+    {
+      value: 'compile',
+      label: m.report_diagnostics(),
+      tone: compileTone,
+      ...(findings === 0 ? {} : { count: findings }),
+      content: compile,
+    },
+  ]
+
+  /** what is wrong with an expectation under the proposed output, in words, or null */
+  const expectedProblem = (expected: string): string | null => {
+    if (contract === null || expected === '') return null
+    const outcome = materializeField(contract.outputSchema, expected)
+    if (outcome.kind === 'invalid') return fieldIssueWords(contract.outputSchema, outcome.reason)
+    if (outcome.kind === 'empty') return null
+    const wrong = validateValue(contract.outputSchema, outcome.value)
+    return wrong.length === 0 ? null : fieldIssueWords(contract.outputSchema, wrong[0]!.reason)
+  }
+
+  return {
+    standing,
+    source,
+    panelTabs: tabs(false),
+    panelTab: tab,
+    onPanelTab: (next) => setTab(next as ReviewTab),
+    panelActions: tab === 'examples' ? examplesActions : null,
+    phoneTabs: tabs(true),
+    bar: (
+      <ReviewBar
+        review={review}
+        standing={standing}
+        narrow={narrow}
+        onApply={input.onApply}
+        onDiscard={input.onDiscard}
+        onSee={see}
+      />
+    ),
+    dialogs: (
+      <NewExampleDialog
+        open={editing !== null && contract !== null}
+        contract={contract}
+        {...(editing === null || contract === null
+          ? {}
+          : {
+              initial: {
+                name: editing.shown.name,
+                drafts: draftsFromStored(contract.inputSchema, editing.shown.input),
+                expected: editing.shown.expected,
+              },
+            })}
+        words={{ title: m.review_editExample(), confirm: m.review_editConfirm() }}
+        nameFixed
+        expectedProblem={expectedProblem}
+        onClose={() => setEditing(null)}
+        onAdd={(example) => {
+          if (editing !== null) {
+            review.edit(editing.row.key, {
+              name: editing.shown.name,
+              input: JSON.parse(example.inputText) as Record<string, unknown>,
+              expected: example.expected,
+            })
+          }
+          setEditing(null)
+        }}
+      />
+    ),
+  }
+}
