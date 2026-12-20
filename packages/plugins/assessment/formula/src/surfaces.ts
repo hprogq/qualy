@@ -120,6 +120,15 @@ export interface FormulaEditorReviewedExample extends FormulaEditorTest {
   readonly declined?: boolean
 }
 
+/**
+ * A place of the workbench's a panel may draw into: in the browser, an
+ * element. Named by the one thing every element has, because this module
+ * is also read where there is no browser and none of its types.
+ */
+export interface FormulaEditorPlace {
+  readonly nodeType: number
+}
+
 export interface FormulaEditorPanelContext {
   /** the panel showing: a contributor draws only its own */
   readonly panel: string
@@ -156,7 +165,7 @@ export interface FormulaEditorPanelContext {
    */
   readonly offer: (available: boolean) => void
   /** where the panel showing may put controls of its own, in the head of its column */
-  readonly head: HTMLElement | null
+  readonly head: FormulaEditorPlace | null
   // The ways in from before reviewing was the workbench's own, kept while a
   // panel still calls them.
   /** @deprecated put a proposal up for review instead */

@@ -6,7 +6,7 @@ import { ArrowRightIcon } from 'lucide-react'
 
 import { ContractTable } from '../ContractTable.tsx'
 import { workbenchStyles as w } from '../workbench-styles.ts'
-import { contractChanges, type ContractChanges } from './contract-diff.ts'
+import { contractChanges } from './contract-diff.ts'
 import type { CandidateReview } from './use-candidate-review.ts'
 import * as m from '#messages'
 
@@ -55,12 +55,6 @@ const styles = stylex.create({
   now: { fontWeight: 500, overflowWrap: 'anywhere' },
   arrow: { flexShrink: 0, alignSelf: 'center', color: tokens.mutedForeground },
 })
-
-/** what a review's proposal changes in the contract, once both sides are known */
-export const changesOf = (review: CandidateReview, locale: string): ContractChanges | null =>
-  review.trial.state !== 'done' || review.base === undefined
-    ? null
-    : contractChanges(review.base, review.trial.contract, locale)
 
 const KIND = {
   added: m.review_parameterAdded,

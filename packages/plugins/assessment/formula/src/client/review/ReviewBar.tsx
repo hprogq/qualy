@@ -5,9 +5,8 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Button } from '@qualy/ui/button'
 import { Spinner } from '@qualy/ui/spinner'
 
-import { ToneDot, type Tone } from '../WorkbenchLayout.tsx'
-import { MOST_EXAMPLES, appliedTests } from './candidate-review.ts'
-import { tallyOf } from './ReviewExamples.tsx'
+import { ToneDot } from '../WorkbenchLayout.tsx'
+import type { ReviewStanding } from './review-state.ts'
 import type { CandidateReview } from './use-candidate-review.ts'
 import * as m from '#messages'
 
@@ -56,87 +55,6 @@ const styles = stylex.create({
   actions: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8 },
   actionsPhone: { justifyContent: 'flex-end' },
 })
-
-/** where a review stands: the first thing between the proposal and the editor */
-export interface ReviewStanding {
-  readonly state:
-    | 'busy'
-    | 'trying'
-    | 'unavailable'
-    | 'refused'
-    | 'archived'
-    | 'pending'
-    | 'too-many'
-    | 'moved'
-    | 'failing'
-    | 'ready'
-  readonly tone: Tone
-  readonly words: string
-  /** whether the proposal can go into the editor as it stands */
-  readonly appliable: boolean
-}
-
-export const standingOf = (
-  review: CandidateReview,
-  editor: { readonly moved: boolean; readonly archived: boolean },
-): ReviewStanding => {
-  const trial = review.trial
-  if (review.proposal.busy !== undefined) {
-    return { state: 'busy', tone: 'working', words: review.proposal.busy, appliable: false }
-  }
-  if (trial.state === 'running') {
-    return { state: 'trying', tone: 'working', words: m.review_trying(), appliable: false }
-  }
-  if (trial.state === 'unavailable') {
-    return {
-      state: 'unavailable',
-      tone: 'warn',
-      words: m.error_compileUnavailable(),
-      appliable: false,
-    }
-  }
-  if (trial.state === 'refused') {
-    return { state: 'refused', tone: 'bad', words: m.review_refusedHeld(), appliable: false }
-  }
-  if (editor.archived) {
-    return { state: 'archived', tone: 'quiet', words: m.error_functionArchived(), appliable: false }
-  }
-  if (review.pending > 0) {
-    return {
-      state: 'pending',
-      tone: 'warn',
-      words: m.review_pending({ count: review.pending }),
-      appliable: false,
-    }
-  }
-  const total = appliedTests(review.rows, review.choices).length
-  if (total > MOST_EXAMPLES) {
-    return {
-      state: 'too-many',
-      tone: 'bad',
-      words: m.review_tooMany({ count: total, most: MOST_EXAMPLES }),
-      appliable: false,
-    }
-  }
-  if (editor.moved) {
-    return { state: 'moved', tone: 'warn', words: m.review_moved(), appliable: true }
-  }
-  const tally = tallyOf(review)
-  if (tally.failed + tally.unfit > 0) {
-    return {
-      state: 'failing',
-      tone: 'warn',
-      words: m.review_failing({ count: tally.failed + tally.unfit }),
-      appliable: true,
-    }
-  }
-  return {
-    state: 'ready',
-    tone: 'good',
-    words: tally.tried === 0 ? m.review_readyBare() : m.review_ready({ count: tally.tried }),
-    appliable: true,
-  }
-}
 
 export function ReviewBar({
   review,

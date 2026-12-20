@@ -65,13 +65,6 @@ const refusalWords = (tag: string | undefined): string => {
 const parameterOf = (path: string): string | null =>
   /(?:^|\.)properties\.([^.]+)/.exec(path)?.[1] ?? null
 
-/** how many findings a refused proposal carries, for the tab that leads to them */
-export const findingsOf = (review: CandidateReview): number => {
-  if (review.trial.state !== 'refused') return 0
-  const refusal = (review.trial.cause ?? {}) as Refusal
-  return (refusal.diagnostics?.length ?? 0) + (refusal.issues?.length ?? 0)
-}
-
 export function ReviewCompile({
   review,
   onReveal,

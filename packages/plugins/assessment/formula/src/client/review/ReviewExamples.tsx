@@ -18,6 +18,7 @@ import type { FormulaEditorTest } from '../../surfaces.ts'
 import { inputFactsOf, reasonWords, type ReportProblem } from '../report-words.ts'
 import { workbenchStyles as w } from '../workbench-styles.ts'
 import { decisionOf, inputChanges, shownOf, waits, type ReviewRow } from './candidate-review.ts'
+import { verdictOf } from './review-state.ts'
 import type { CandidateReview, CaseResult } from './use-candidate-review.ts'
 import * as m from '#messages'
 
@@ -198,37 +199,6 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
 })
-
-type Verdict = 'passed' | 'failed' | 'fix' | 'unexpected' | 'working' | 'untried'
-
-const verdictOf = (review: CandidateReview, row: ReviewRow): Verdict => {
-  if (review.trial.state === 'running') return 'working'
-  if (review.trial.state !== 'done') return 'untried'
-  const result = review.trial.results[row.key]
-  if (result === undefined) return 'untried'
-  if (result.problems !== undefined) return 'fix'
-  if (result.passed === true) return 'passed'
-  if (result.passed === false || result.refusal !== undefined || result.defect !== undefined)
-    return 'failed'
-  return 'unexpected'
-}
-
-/** how the examples of a review stand, counted once for the tab, the bar and the table */
-export const tallyOf = (review: CandidateReview) => {
-  let failed = 0
-  let unfit = 0
-  let tried = 0
-  let touched = 0
-  for (const row of review.rows) {
-    if (row.kind !== 'keep' || review.choices.edits[row.key] !== undefined) touched++
-    if (shownOf(row, review.choices) === null) continue
-    const verdict = verdictOf(review, row)
-    if (verdict === 'failed') failed++
-    else if (verdict === 'fix') unfit++
-    if (verdict !== 'working' && verdict !== 'untried') tried++
-  }
-  return { failed, unfit, tried, touched }
-}
 
 /** an example the proposal leaves alone and that still does what it should */
 const quiet = (review: CandidateReview, row: ReviewRow) => {
