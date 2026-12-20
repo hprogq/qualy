@@ -439,17 +439,21 @@ export const candidateCases = (
 
 type Json = Readonly<Record<string, unknown>>
 
+/** a parameter's name in each language its translations give, by locale */
+export type Titles = Readonly<Record<string, string>>
+
 export type ContractChange =
-  | { readonly kind: 'parameter-added'; readonly parameter: string; readonly title: string | null }
   | {
-      readonly kind: 'parameter-removed'
+      readonly kind: 'parameter-added' | 'parameter-removed'
       readonly parameter: string
       readonly title: string | null
+      readonly titles: Titles
     }
   | {
       readonly kind: 'parameter-changed'
       readonly parameter: string
       readonly title: string | null
+      readonly titles: Titles
       /** the profile keys that differ, each with its value before and after */
       readonly fields: readonly {
         readonly field: string
@@ -467,7 +471,21 @@ export type ContractChange =
       }[]
     }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** a value with its keys in one order, so two spellings of one value compare equal */
+const canonical = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : value !== null && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+        )
+      : value
+
+// a contract read back from storage may hold its keys in another order
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
 
 const fieldsOf = (before: Json, after: Json) =>
   [...new Set([...Object.keys(before), ...Object.keys(after)])]
@@ -477,6 +495,13 @@ const fieldsOf = (before: Json, after: Json) =>
 
 const titleOf = (schema: Json | undefined) =>
   typeof schema?.['title'] === 'string' ? schema['title'] : null
+
+const titlesOf = (schema: Json | undefined): Titles =>
+  Object.fromEntries(
+    Object.entries((schema?.['x-qualy-i18n'] ?? {}) as Readonly<Record<string, Json>>).flatMap(
+      ([locale, words]) => (typeof words['title'] === 'string' ? [[locale, words['title']]] : []),
+    ),
+  )
 
 /**
  * What changed between two compiled contracts, field by field: the program's
@@ -493,17 +518,33 @@ export const contractChanges = (
   for (const [name, schema] of Object.entries(now)) {
     const old = was[name]
     if (old === undefined) {
-      changes.push({ kind: 'parameter-added', parameter: name, title: titleOf(schema) })
+      changes.push({
+        kind: 'parameter-added',
+        parameter: name,
+        title: titleOf(schema),
+        titles: titlesOf(schema),
+      })
       continue
     }
     const fields = fieldsOf(old, schema)
     if (fields.length > 0) {
-      changes.push({ kind: 'parameter-changed', parameter: name, title: titleOf(schema), fields })
+      changes.push({
+        kind: 'parameter-changed',
+        parameter: name,
+        title: titleOf(schema),
+        titles: titlesOf(schema),
+        fields,
+      })
     }
   }
   for (const [name, schema] of Object.entries(was)) {
     if (now[name] === undefined) {
-      changes.push({ kind: 'parameter-removed', parameter: name, title: titleOf(schema) })
+      changes.push({
+        kind: 'parameter-removed',
+        parameter: name,
+        title: titleOf(schema),
+        titles: titlesOf(schema),
+      })
     }
   }
   const order = (input: object) =>

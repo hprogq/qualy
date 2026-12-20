@@ -196,6 +196,7 @@ function RoundView({
   const [replies, setReplies] = useState<Readonly<Record<string, string>>>({})
   const [more, setMore] = useState('')
   const [moved, setMoved] = useState(false)
+  const locale = useLocale()
   const verdict = round.verdict
   const base = detail.request.editorBase
   const original = detail.request.cases
@@ -273,7 +274,7 @@ function RoundView({
             <p {...stylex.props(styles.quiet)}>{m.formula_noContractChange()}</p>
           ) : (
             round.contractChanges.map((change, index) => {
-              const words = changeWords(change)
+              const words = changeWords(change, locale)
               return (
                 <div key={index} {...stylex.props(styles.item)}>
                   <span {...stylex.props(styles.name)}>{words.heading}</span>

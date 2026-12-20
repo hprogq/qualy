@@ -169,5 +169,6 @@
   "formula_parameterAdded": "新增参数：{name}",
   "formula_parameterRemoved": "移除参数：{name}",
   "formula_orderChanged": "参数顺序调整",
-  "formula_outputChanged": "输出"
+  "formula_outputChanged": "输出",
+  "formula_otherWords": "其他语言的文案有调整"
 }

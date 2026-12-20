@@ -131,11 +131,13 @@ const contractChange = Schema.Union([
     kind: Schema.Literals(['parameter-added', 'parameter-removed']),
     parameter: Schema.String,
     title: Schema.NullOr(Schema.String),
+    titles: Schema.Record(Schema.String, Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal('parameter-changed'),
     parameter: Schema.String,
     title: Schema.NullOr(Schema.String),
+    titles: Schema.Record(Schema.String, Schema.String),
     fields: changedFields,
   }),
   Schema.Struct({ kind: Schema.Literal('order-changed') }),

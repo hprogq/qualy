@@ -64,20 +64,29 @@ const detail = {
         {
           kind: 'parameter-changed' as const,
           parameter: 'category',
-          title: '成果类别',
+          title: 'Achievement category',
+          titles: { 'zh-CN': '成果类别' },
           fields: [
             { field: 'enum', before: ['a'], after: ['a', 'practice'] },
             {
               field: 'x-qualy-enumLabels',
-              before: { a: '学科竞赛' },
-              after: { a: '学科竞赛', practice: '社会实践' },
+              before: { a: 'Academic competition' },
+              after: { a: 'Academic competition', practice: 'Social practice' },
+            },
+            {
+              field: 'x-qualy-i18n',
+              before: { 'zh-CN': { title: '成果类别', enumLabels: { a: '学科竞赛' } } },
+              after: {
+                'zh-CN': { title: '成果类别', enumLabels: { a: '学科竞赛', practice: '社会实践' } },
+              },
             },
           ],
         },
         {
           kind: 'parameter-changed' as const,
           parameter: 'code',
-          title: '认定编号',
+          title: 'Reference code',
+          titles: { 'zh-CN': '认定编号' },
           fields: [{ field: 'pattern', before: '^[A-Z]{2}$', after: '^COM-[0-9]{6}$' }],
         },
       ],
@@ -192,7 +201,10 @@ describe('the formula assistant beside the editor', () => {
     const contract = page.getByTestId('assistant-contract')
     await expect.element(contract).toBeVisible()
     const words = contract.element().textContent ?? ''
+    expect(words).toContain('成果类别')
+    expect(words).not.toContain('Achievement category')
     expect(words).toContain('新增选项：社会实践')
+    expect(words).toContain('认定编号')
     expect(words).toContain('格式：^[A-Z]{2}$ → ^COM-[0-9]{6}$')
   })
 

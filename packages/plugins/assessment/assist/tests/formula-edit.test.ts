@@ -163,21 +163,59 @@ describe('what changed in the contract', () => {
         kind: 'parameter-changed',
         parameter: 'category',
         title: '成果类别',
+        titles: {},
         fields: [{ field: 'enum', before: ['a', 'b'], after: ['a', 'b', 'practice'] }],
       },
       {
         kind: 'parameter-changed',
         parameter: 'code',
         title: '认定编号',
+        titles: {},
         fields: [
           { field: 'maxLength', before: 24, after: 10 },
           { field: 'minLength', before: 8, after: 10 },
           { field: 'pattern', before: '^[A-Z]{2}$', after: '^COM-[0-9]{6}$' },
         ],
       },
-      { kind: 'parameter-added', parameter: 'added', title: '新参数' },
-      { kind: 'parameter-removed', parameter: 'gone', title: null },
+      { kind: 'parameter-added', parameter: 'added', title: '新参数', titles: {} },
+      { kind: 'parameter-removed', parameter: 'gone', title: null, titles: {} },
     ])
+  })
+})
+
+describe('what changed in a contract read back from storage', () => {
+  it('sees no change in the same contract with its keys in another order', () => {
+    const schema = {
+      input: {
+        type: 'object',
+        properties: {
+          level: {
+            type: 'string',
+            enum: ['a', 'b'],
+            'x-qualy-i18n': { 'zh-CN': { title: '级别', enumLabels: { a: '甲', b: '乙' } } },
+          },
+        },
+        'x-qualy-order': ['level'],
+      },
+      output: { type: 'string', 'x-qualy-maxScale': 2 },
+    }
+    const stored = JSON.parse(
+      JSON.stringify({
+        output: { 'x-qualy-maxScale': 2, type: 'string' },
+        input: {
+          'x-qualy-order': ['level'],
+          properties: {
+            level: {
+              'x-qualy-i18n': { 'zh-CN': { enumLabels: { b: '乙', a: '甲' }, title: '级别' } },
+              enum: ['a', 'b'],
+              type: 'string',
+            },
+          },
+          type: 'object',
+        },
+      }),
+    )
+    expect(contractChanges(stored, schema)).toEqual([])
   })
 })
 

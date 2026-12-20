@@ -169,5 +169,6 @@
   "formula_parameterAdded": "Parameter added: {name}",
   "formula_parameterRemoved": "Parameter removed: {name}",
   "formula_orderChanged": "Parameters reordered",
-  "formula_outputChanged": "Output"
+  "formula_outputChanged": "Output",
+  "formula_otherWords": "Wording in another language changed"
 }
