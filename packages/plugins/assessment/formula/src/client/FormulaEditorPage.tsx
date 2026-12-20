@@ -25,8 +25,14 @@ import {
   usePageTitle,
   useRunApi,
   UiSlot,
+  useUiCollection,
 } from '@qualy/web-runtime'
-import { formulaEditorActionsSlot } from '../surfaces.ts'
+import {
+  formulaEditorPanelSlot,
+  formulaEditorPanels,
+  type FormulaEditorChange,
+  type FormulaEditorTest,
+} from '../surfaces.ts'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 
@@ -68,6 +74,7 @@ import {
   HistoryIcon,
   ListChecksIcon,
   MoreHorizontalIcon,
+  PanelRightIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
@@ -112,7 +119,7 @@ import { TryRunPanel } from './TryRunPanel.tsx'
 import { TryRecordsDrawer } from './TryRecordsDrawer.tsx'
 import { sourceMark, useTryRecords, type TryRecord } from './try-records.ts'
 import { NewExampleDialog } from './NewExampleDialog.tsx'
-import { LazyFormulaCodeEditor } from './lazy-editors.ts'
+import { LazyFormulaCodeEditor, LazyFormulaDiffViewer } from './lazy-editors.ts'
 import { holdEditorLease } from './editor-lease.ts'
 import {
   draftFingerprint,
@@ -599,6 +606,18 @@ const bareTests = (tests: readonly DraftTest[]) => tests.map(({ key: _key, ...re
  * different order read as an edit - so the workbench said unsaved forever,
  * and the only way out was to save again, which changed nothing.
  */
+/** the rows as one string, for telling whether two sets of cases are the same */
+const canonicalTests = (tests: readonly DraftTest[]) => JSON.stringify(comparableTests(tests))
+
+/** cases as another plugin speaks of them, as the editor's rows */
+const rowsOf = (list: readonly FormulaEditorTest[]): DraftTest[] =>
+  list.map((test) => ({
+    key: newTestKey(),
+    name: test.name,
+    inputText: JSON.stringify(test.input),
+    expected: test.expected,
+  }))
+
 const comparableTests = (tests: readonly DraftTest[]) =>
   bareTests(tests).map((row) => {
     try {
@@ -862,6 +881,27 @@ function FormulaEditor() {
 
   const [source, setSource] = useState('')
   const [tests, setTests] = useState<DraftTest[]>([])
+  // A neighbour's change put into the editor, not saved or undone since:
+  // what it brought, to tell whether the author changed it before saving,
+  // and what the editor held before, to take it back out whole. It moves
+  // the source and the cases together, so they are saved together.
+  const [applied, setApplied] = useState<{
+    readonly ref: string
+    readonly source: string
+    readonly tests: string
+    readonly before: { readonly source: string; readonly tests: DraftTest[] } | null
+  } | null>(null)
+  // a save of such a change, waiting for the new source's contract
+  const [groupSave, setGroupSave] = useState(false)
+  // a source a neighbour shows against the buffer, in place of the editor
+  const [proposed, setProposed] = useState<string | null>(null)
+  const [ignoreSpacing, setIgnoreSpacing] = useState(true)
+  const [proposedVersion, setProposedVersion] = useState(0)
+  // the column beside the source: the try-run, or a neighbour's panel
+  const panels = useUiCollection(formulaEditorPanels).toSorted(
+    (a, b) => (a.order ?? 0) - (b.order ?? 0),
+  )
+  const [side, setSide] = useState('try')
   const [failure, setFailure] = useState<string | null>(null)
   const [findings, setFindings] = useState<PublishFindings>({})
 
@@ -1340,6 +1380,10 @@ function FormulaEditor() {
         localDraft.baseFingerprint === serverFingerprint(fn))
     setSource(localDraft.source)
     setTests(localDraft.tests.map((test) => ({ key: newTestKey(), ...test })))
+    // a change kept with the edits is still theirs to save, though no longer to undo
+    setApplied(
+      localDraft.candidate === undefined ? null : { ...localDraft.candidate, before: null },
+    )
     baseFingerprint.current = localDraft.baseFingerprint ?? null
     setBaseRevision(localDraft.baseRevision)
     setRemoteMoved(!sameBase)
@@ -1391,6 +1435,59 @@ function FormulaEditor() {
       : JSON.stringify(comparableTests(tests)) !== JSON.stringify(comparableTests(seededTests(fn)))
   const dirty = (): boolean => sourceDirty() || testsDirty()
 
+  /** the cases as a neighbour reads them: those whose input is readable json */
+  const readableTests = () => {
+    const list: FormulaEditorTest[] = []
+    let unreadable = 0
+    for (const test of tests) {
+      try {
+        const input: unknown = JSON.parse(test.inputText === '' ? '{}' : test.inputText)
+        if (input !== null && typeof input === 'object' && !Array.isArray(input)) {
+          list.push({
+            name: test.name,
+            input: input as Record<string, unknown>,
+            expected: test.expected,
+          })
+        } else unreadable++
+      } catch {
+        unreadable++
+      }
+    }
+    return { tests: list, unreadable }
+  }
+
+  /** a neighbour's change into the editor, as one edit, onto what it was made from only */
+  const applyChange = (change: FormulaEditorChange): 'applied' | 'moved' => {
+    if (archived || view.kind !== 'draft') return 'moved'
+    if (
+      source !== change.base.source ||
+      canonicalTests(tests) !== canonicalTests(rowsOf(change.base.tests))
+    )
+      return 'moved'
+    const rows = rowsOf(change.tests)
+    setApplied({
+      ref: change.ref,
+      source: change.source,
+      tests: canonicalTests(rows),
+      before: { source, tests },
+    })
+    setSource(change.source)
+    setTests(rows)
+    setEditorSeed((seed) => seed + 1)
+    setProposed(null)
+    return 'applied'
+  }
+
+  /** the change last put in, taken back out: its source and its cases together */
+  const undoChange = () => {
+    const before = applied?.before
+    if (before === undefined || before === null) return
+    setSource(before.source)
+    setTests(before.tests)
+    setEditorSeed((seed) => seed + 1)
+    setApplied(null)
+  }
+
   /** every row satisfies a given contract, expectation included */
   const allRowsLegalAgainst = (against: DraftContract): boolean =>
     tests.every((row) => rowLegalAgainst(row, against))
@@ -1423,6 +1520,14 @@ function FormulaEditor() {
         expectedDraftRevision: baseRevision ?? fn!.draftRevision,
         ...(patch.source === null ? {} : { draftSourceTs: patch.source }),
         ...(patch.tests === null ? {} : { draftTests: patch.tests }),
+        ...(applied === null
+          ? {}
+          : {
+              candidate: {
+                ref: applied.ref,
+                edited: source !== applied.source || canonicalTests(tests) !== applied.tests,
+              },
+            }),
       },
     })
 
@@ -1434,6 +1539,8 @@ function FormulaEditor() {
       // so the refetch below adopts nothing over what was typed meanwhile
       baseFingerprint.current = serverFingerprint(result.function)
       setBaseRevision(result.function.draftRevision)
+      // the change it carried is the draft's history now
+      setApplied(null)
       toast.success(m.editor_saved())
       await refresh()
     },
@@ -1481,6 +1588,19 @@ function FormulaEditor() {
     }
     const wantTests = testsDirty()
     const canTests = wantTests && testsSaveable()
+    // a neighbour's change moved the source and the cases together: they
+    // are saved together, once the new source's contract can check them
+    if (applied !== null && wantTests && !canTests) {
+      const known = preview.current
+      const settled =
+        (known.status === 'ready' || known.status === 'refused') && known.source === source
+      if (settled) setFailure(m.editor_appliedTestsHeld())
+      else {
+        setGroupSave(true)
+        toast.info(m.editor_appliedSaveWaiting())
+      }
+      return
+    }
     const patchSource = sourceChanged() ? source : null
     if (wantTests && !canTests) toast.info(m.editor_testsHeldBack())
     if (patchSource === null && !canTests) return
@@ -1495,6 +1615,24 @@ function FormulaEditor() {
     }
     save.mutate({ source: patchSource, tests: collected })
   }
+  // a change's save waited for its source's contract: it goes once that is
+  // in. Nothing unsaved left of a change means it was discarded or undone by
+  // hand, and it is let go.
+  const settleApplied = useRef<() => void>(() => {})
+  settleApplied.current = () => {
+    if (applied !== null && fn !== undefined && !dirty()) {
+      setApplied(null)
+      setGroupSave(false)
+      return
+    }
+    if (!groupSave) return
+    const known = preview.current
+    if ((known.status !== 'ready' && known.status !== 'refused') || known.source !== source) return
+    setGroupSave(false)
+    if (known.status === 'ready' && allRowsLegalAgainst(known.contract)) saveDraft()
+    else setFailure(m.editor_appliedTestsHeld())
+  }
+  useEffect(() => settleApplied.current(), [applied, groupSave, preview.current, source, tests, fn])
   // Unsaved edits are kept in this browser a moment after they stop, and let
   // go once nothing is unsaved. While an earlier visit's edits are still on
   // offer, they are not overwritten by this one's.
@@ -1509,6 +1647,9 @@ function FormulaEditor() {
         tests: bareTests(tests),
         baseRevision,
         ...(baseFingerprint.current === null ? {} : { baseFingerprint: baseFingerprint.current }),
+        ...(applied === null
+          ? {}
+          : { candidate: { ref: applied.ref, source: applied.source, tests: applied.tests } }),
         keptBy: keeper,
         keptAt: Date.now(),
       })
@@ -1607,6 +1748,7 @@ function FormulaEditor() {
         revision = savedNow.function.draftRevision
         baseFingerprint.current = serverFingerprint(savedNow.function)
         setBaseRevision(revision)
+        setApplied(null)
       }
       return run(
         api.assessmentFormula.publishFormulaVersion({
@@ -2555,18 +2697,47 @@ function FormulaEditor() {
   )
 
   // what other plugins offer to do with this formula, each drawing its own entry
-  const neighbours = (
-    <UiSlot
-      token={formulaEditorActionsSlot}
-      context={{
-        functionId,
-        draftRevision: fn.draftRevision,
-        dirty: dirty(),
-        archived,
-        narrow,
+  // a neighbour's panel, opened beside the source from the bar
+  const panelButtons = panels.map((panel) => (
+    <Button
+      key={panel.id}
+      variant={side === panel.id ? 'secondary' : 'ghost'}
+      size="sm"
+      data-testid={`formula-panel-${panel.id}`}
+      aria-pressed={side === panel.id}
+      onClick={() => {
+        const next = side === panel.id ? 'try' : panel.id
+        setSide(next)
+        if (narrow) setPhoneTab(next === 'try' ? 'source' : next)
       }}
-    />
-  )
+    >
+      <PanelRightIcon aria-hidden />
+      {narrow ? null : panel.label}
+    </Button>
+  ))
+
+  /** what a neighbour's panel is given: the editor's content, and its few ways in */
+  const panelContext = (panel: string) => ({
+    panel,
+    functionId,
+    draftRevision: baseRevision ?? fn.draftRevision,
+    archived,
+    narrow,
+    current: { source, ...readableTests() },
+    preview: (next: string | null) => {
+      setProposed(next)
+      setProposedVersion((version) => version + 1)
+    },
+    previewing: proposed,
+    apply: applyChange,
+    applied: applied === null ? null : { ref: applied.ref },
+    undo: undoChange,
+  })
+  const panelTabs = panels.map((panel) => ({
+    value: panel.id,
+    label: panel.label,
+    content: <UiSlot token={formulaEditorPanelSlot} context={panelContext(panel.id)} />,
+  }))
 
   const bar = (
     <WorkbenchBar
@@ -2683,7 +2854,7 @@ function FormulaEditor() {
       }
       actions={
         <>
-          {neighbours}
+          {panelButtons}
           {versionsButton}
           {saveButton}
           {publishButton}
@@ -2785,26 +2956,53 @@ function FormulaEditor() {
 
   // ---- the source -----------------------------------------------------------
 
-  const editor = (
-    <Suspense
-      fallback={
-        <div {...stylex.props(styles.editorLoading)} role="status">
-          <Spinner aria-label={m.editor_loading()} />
-          <span>{m.editor_loading()}</span>
-        </div>
-      }
-    >
-      <LazyFormulaCodeEditor
-        functionId={functionId}
-        lease={editorLease}
-        value={source}
-        onChange={setSource}
-        seed={editorSeed}
-        readOnly={archived}
-        ariaLabel={m.editor_source()}
-      />
-    </Suspense>
+  const editorLoading = (
+    <div {...stylex.props(styles.editorLoading)} role="status">
+      <Spinner aria-label={m.editor_loading()} />
+      <span>{m.editor_loading()}</span>
+    </div>
   )
+  // a proposed source is read against the buffer in the editor's place; the
+  // buffer and its undo history wait under it
+  const editor =
+    proposed !== null ? (
+      <Suspense fallback={editorLoading}>
+        <LazyFormulaDiffViewer
+          key={proposedVersion}
+          original={source}
+          modified={proposed}
+          label={m.editor_proposedLabel()}
+          ignoreWhitespace={ignoreSpacing}
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-pressed={ignoreSpacing}
+                onClick={() => setIgnoreSpacing((now) => !now)}
+              >
+                {m.editor_proposedIgnoreSpacing()}
+              </Button>
+              <Button variant="ghost" size="xs" onClick={() => setProposed(null)}>
+                {m.editor_proposedClose()}
+              </Button>
+            </>
+          }
+        />
+      </Suspense>
+    ) : (
+      <Suspense fallback={editorLoading}>
+        <LazyFormulaCodeEditor
+          functionId={functionId}
+          lease={editorLease}
+          value={source}
+          onChange={setSource}
+          seed={editorSeed}
+          readOnly={archived}
+          ariaLabel={m.editor_source()}
+        />
+      </Suspense>
+    )
 
   /** leaving the page for somebody else's formula, with unsaved work here */
   const browseTemplates = () => {
@@ -3402,6 +3600,9 @@ function FormulaEditor() {
       }
       tryRun={trySection(false)}
       tryLabel={m.editor_tryTitle()}
+      sideTabs={panelTabs}
+      side={side}
+      onSide={setSide}
       panelTabs={[
         {
           value: 'examples',
@@ -3452,6 +3653,7 @@ function FormulaEditor() {
           ),
         },
         { value: 'try', label: m.editor_tryTitle(), content: trySection(true) },
+        ...panelTabs,
         {
           value: 'examples',
           label: m.editor_tests(),

@@ -16,7 +16,14 @@
  * that instead - closing another window is what fixes it.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
@@ -401,6 +408,81 @@ export function FormulaSourceViewer(props: FormulaSourceViewerProps) {
         {...stylex.props(styles.editor)}
         data-testid={props['data-testid'] ?? 'formula-source-viewer'}
       />
+    </div>
+  )
+}
+
+export interface FormulaDiffViewerProps {
+  /** what the editor holds */
+  readonly original: string
+  /** what is proposed in its place */
+  readonly modified: string
+  readonly label: string
+  /** whether changes of spacing alone are shown */
+  readonly ignoreWhitespace: boolean
+  /** a toolbar of the viewer's owner, beside the label */
+  readonly actions?: ReactNode
+}
+
+let diffViews = 0
+
+/**
+ * A proposed source against the editor's buffer, read-only: the lines that
+ * change and a little around them, the unchanged stretches folded away.
+ * Its models are its own and go with it; the buffer is never touched.
+ */
+export function FormulaDiffViewer(props: FormulaDiffViewerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
+  const [id] = useState(() => ++diffViews)
+  useEffect(() => {
+    const container = containerRef.current
+    if (container === null) return
+    const original = monaco.editor.createModel(
+      props.original,
+      'typescript',
+      monaco.Uri.parse(`qualy-formula-diff:///${id}/original.ts`),
+    )
+    const modified = monaco.editor.createModel(
+      props.modified,
+      'typescript',
+      monaco.Uri.parse(`qualy-formula-diff:///${id}/modified.ts`),
+    )
+    const editor = monaco.editor.createDiffEditor(container, {
+      ...EDITOR_OPTIONS,
+      readOnly: true,
+      originalEditable: false,
+      domReadOnly: true,
+      renderSideBySide: false,
+      ignoreTrimWhitespace: props.ignoreWhitespace,
+      hideUnchangedRegions: { enabled: true, contextLineCount: 3, minimumLineCount: 5 },
+      ariaLabel: props.label,
+    })
+    editor.setModel({ original, modified })
+    editorRef.current = editor
+    return () => {
+      editor.dispose()
+      original.dispose()
+      modified.dispose()
+      editorRef.current = null
+    }
+    // the models are made once per proposal; the owner keys this view by it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    editorRef.current?.updateOptions({ ignoreTrimWhitespace: props.ignoreWhitespace })
+  }, [props.ignoreWhitespace])
+  return (
+    <div {...stylex.props(styles.frame)}>
+      <div {...stylex.props(styles.head)}>
+        <span {...stylex.props(styles.labelIcon)}>
+          <CodeXmlIcon size={14} aria-hidden />
+        </span>
+        <span {...stylex.props(styles.label)}>{props.label}</span>
+        <span {...stylex.props(styles.spring)} />
+        {props.actions}
+      </div>
+      <div ref={containerRef} {...stylex.props(styles.editor)} data-testid="formula-diff-viewer" />
     </div>
   )
 }

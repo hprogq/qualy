@@ -471,5 +471,10 @@
   "pagination_summary": "共 {total} 条",
   "pagination_search": "搜索公式名称",
   "history_revisionAssisted": "应用候选修改",
-  "history_revisionAssistedEdited": "应用候选修改后又作调整"
+  "history_revisionAssistedEdited": "应用候选修改后又作调整",
+  "editor_appliedSaveWaiting": "正在检查修改后的参数，完成后连同示例一起保存",
+  "editor_appliedTestsHeld": "应用的修改中有示例与参数不符，修正后再保存",
+  "editor_proposedLabel": "候选修改",
+  "editor_proposedIgnoreSpacing": "忽略空白",
+  "editor_proposedClose": "关闭对比"
 }

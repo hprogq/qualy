@@ -8,3 +8,7 @@ export const LazyFormulaCodeEditor = lazy(() => import('./FormulaCodeEditor.tsx'
 export const LazyFormulaSourceViewer = lazy(() =>
   import('./FormulaCodeEditor.tsx').then((module) => ({ default: module.FormulaSourceViewer })),
 )
+
+export const LazyFormulaDiffViewer = lazy(() =>
+  import('./FormulaCodeEditor.tsx').then((module) => ({ default: module.FormulaDiffViewer })),
+)

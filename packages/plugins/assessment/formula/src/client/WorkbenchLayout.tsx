@@ -219,6 +219,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   panelBody: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  side: { display: 'flex', minHeight: 0, height: '100%', flexDirection: 'column' },
 
   // The workbench before it arrives, drawn from the same styles the real one
   // uses: the same bar, the same split, the same panel at the same heights.
@@ -620,6 +621,9 @@ export function WorkbenchLayout({
   source,
   tryRun,
   tryLabel,
+  sideTabs = [],
+  side = 'try',
+  onSide,
   panelTabs,
   panelTab,
   onPanelTab,
@@ -643,6 +647,11 @@ export function WorkbenchLayout({
   /** the try-run column, its head included */
   readonly tryRun: ReactNode
   readonly tryLabel: string
+  /** panels other plugins put beside the try-run, each a tab of the column */
+  readonly sideTabs?: readonly WorkbenchTab[]
+  /** the column's tab showing: `try` or a panel's value */
+  readonly side?: string
+  readonly onSide?: (value: string) => void
   readonly panelTabs: readonly WorkbenchTab[]
   readonly panelTab: string
   readonly onPanelTab: (value: string) => void
@@ -745,7 +754,32 @@ export function WorkbenchLayout({
             {...stylex.props(styles.tryPane)}
             style={{ width: sizes.tryWidth }}
           >
-            {tryRun}
+            {sideTabs.length === 0 ? (
+              tryRun
+            ) : (
+              <Tabs value={side} onValueChange={(value) => onSide?.(value)} xstyle={styles.side}>
+                <div {...stylex.props(styles.panelBar)}>
+                  <TabsList aria-label={tryLabel} xstyle={styles.tabList}>
+                    <TabsTrigger value="try" xstyle={styles.tab}>
+                      {tryLabel}
+                    </TabsTrigger>
+                    {sideTabs.map((tab) => (
+                      <TabsTrigger key={tab.value} value={tab.value} xstyle={styles.tab}>
+                        <TabWords tab={tab} />
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </div>
+                <TabsContent value="try" xstyle={styles.panelBody}>
+                  {tryRun}
+                </TabsContent>
+                {sideTabs.map((tab) => (
+                  <TabsContent key={tab.value} value={tab.value} xstyle={styles.panelBody}>
+                    {tab.content}
+                  </TabsContent>
+                ))}
+              </Tabs>
+            )}
           </section>
         </div>
         <Edge

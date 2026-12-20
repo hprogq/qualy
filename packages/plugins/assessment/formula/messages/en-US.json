@@ -471,5 +471,10 @@
   "pagination_summary": "{total, plural, one {# item} other {# items}}",
   "pagination_search": "Search formula names",
   "history_revisionAssisted": "Applied a proposed change",
-  "history_revisionAssistedEdited": "Applied a proposed change, then edited"
+  "history_revisionAssistedEdited": "Applied a proposed change, then edited",
+  "editor_appliedSaveWaiting": "Checking the changed parameters; the examples are saved with the source once done",
+  "editor_appliedTestsHeld": "Some applied examples do not fit the parameters; fix them, then save",
+  "editor_proposedLabel": "Proposed change",
+  "editor_proposedIgnoreSpacing": "Ignore spacing",
+  "editor_proposedClose": "Close comparison"
 }
