@@ -1,7 +1,7 @@
 {
   "name": "terms-formulas",
   "dataClass": "public",
-  "source": "docs/terms.md 第五条（四）2 科研加分；来源与许可见该文件头的说明",
+  "source": "docs/terms.md 第五条（四）1（2）学术竞赛、2 科研加分；公开发布的高校章程",
   "tasks": [
     {
       "id": "research-project",
@@ -224,6 +224,837 @@
           "handledBy": "recognition"
         }
       ]
+    },
+    {
+      "id": "competition",
+      "rule": "1. 学业加分：\n（2）代表学校参加市级以上各类与专业相关科技学术竞赛获得名次者，在期末总成绩中奖励如下得分：第一名国家级加 3 分，省部级加 2 分，市级加 1 分，集体项目减半，第二名至最后一名的加分递减 0.2 分，集体项目递减 0.1 分。若个人或团体参与以上多个项目并分别得奖时，可累计加分。优秀奖（仅指不分等级的比赛）按各级别的二等奖计，同一活动只计最高分。未在教务处当年下发的校外赛事认定目录中的竞赛不予加分。",
+      "scope": "在竞赛资格、竞赛级别、个人或集体参赛形式和折算名次都已经由审核认定的前提下，计算单条学术竞赛获奖的得分。本次只计算第 1 至第 6 名。",
+      "contractSource": "  input: Schema.input({\n    level: Schema.choice({ national: '国家级', provincial: '省部级', municipal: '市级' }, { title: '竞赛级别' }),\n    entry: Schema.choice({ individual: '个人', team: '集体' }, { title: '参赛形式' }),\n    rank: Schema.integer({ minimum: 1, maximum: 6, title: '折算名次' }),\n    scoreUnit: Schema.decimal({ minimum: '0.1', maximum: '0.1', maxScale: 1, title: '分值单位' }),\n  }),\n  output: Schema.scoreAmount({ maxScale: 2 }),",
+      "parameters": [
+        {
+          "name": "level",
+          "kind": "choice",
+          "meaning": "竞赛级别，由审核认定"
+        },
+        {
+          "name": "entry",
+          "kind": "choice",
+          "meaning": "个人项目或集体项目，由审核认定"
+        },
+        {
+          "name": "rank",
+          "kind": "integer",
+          "meaning": "折算名次，第一名为 1，由审核认定（优秀奖已折算）"
+        },
+        {
+          "name": "scoreUnit",
+          "kind": "decimal",
+          "meaning": "分值单位，固定为 0.1，题目中绑定为常量"
+        }
+      ],
+      "reference": "import { Schema, defineFormula } from '@qualy/formula'\n\n// 学术竞赛获奖，分值以分值单位（0.1）计：第一名的分值，以及其后每名递减的分值\nconst FIRST = {\n  individual: { national: 30, provincial: 20, municipal: 10 },\n  team: { national: 15, provincial: 10, municipal: 5 },\n} as const\nconst STEP = { individual: 2, team: 1 } as const\n\nexport default defineFormula({\n  input: Schema.input({\n    level: Schema.choice({ national: '国家级', provincial: '省部级', municipal: '市级' }, { title: '竞赛级别' }),\n    entry: Schema.choice({ individual: '个人', team: '集体' }, { title: '参赛形式' }),\n    rank: Schema.integer({ minimum: 1, maximum: 6, title: '折算名次' }),\n    scoreUnit: Schema.decimal({ minimum: '0.1', maximum: '0.1', maxScale: 1, title: '分值单位' }),\n  }),\n  output: Schema.scoreAmount({ maxScale: 2 }),\n  run: (input, q) =>\n    q.decimal.mulInteger(\n      input.scoreUnit,\n      FIRST[input.entry][input.level] - STEP[input.entry] * (input.rank - 1),\n    ),\n})\n",
+      "confirmed": [
+        {
+          "name": "国家级个人第1名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "3"
+        },
+        {
+          "name": "国家级个人第5名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.2"
+        },
+        {
+          "name": "国家级集体第1名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.5"
+        },
+        {
+          "name": "国家级集体第6名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "省部级个人第3名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.6"
+        },
+        {
+          "name": "省部级个人第6名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "省部级集体第3名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.8"
+        },
+        {
+          "name": "市级个人第1名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "市级个人第6名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0"
+        },
+        {
+          "name": "市级集体第4名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.2"
+        }
+      ],
+      "holdout": [
+        {
+          "name": "国家级个人第2名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.8"
+        },
+        {
+          "name": "国家级个人第3名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.6"
+        },
+        {
+          "name": "国家级个人第4名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.4"
+        },
+        {
+          "name": "国家级个人第6名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2"
+        },
+        {
+          "name": "国家级集体第2名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.4"
+        },
+        {
+          "name": "国家级集体第3名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.3"
+        },
+        {
+          "name": "国家级集体第4名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.2"
+        },
+        {
+          "name": "国家级集体第5名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.1"
+        },
+        {
+          "name": "省部级个人第1名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2"
+        },
+        {
+          "name": "省部级个人第2名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.8"
+        },
+        {
+          "name": "省部级个人第4名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.4"
+        },
+        {
+          "name": "省部级个人第5名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.2"
+        },
+        {
+          "name": "省部级集体第1名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "省部级集体第2名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.9"
+        },
+        {
+          "name": "省部级集体第4名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.7"
+        },
+        {
+          "name": "省部级集体第5名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.6"
+        },
+        {
+          "name": "省部级集体第6名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.5"
+        },
+        {
+          "name": "市级个人第2名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.8"
+        },
+        {
+          "name": "市级个人第3名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.6"
+        },
+        {
+          "name": "市级个人第4名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.4"
+        },
+        {
+          "name": "市级个人第5名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.2"
+        },
+        {
+          "name": "市级集体第1名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.5"
+        },
+        {
+          "name": "市级集体第2名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.4"
+        },
+        {
+          "name": "市级集体第3名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.3"
+        },
+        {
+          "name": "市级集体第5名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.1"
+        },
+        {
+          "name": "市级集体第6名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "rule": "代表学校参加市级以上各类与专业相关科技学术竞赛获得名次者",
+          "handledBy": "recognition"
+        },
+        {
+          "rule": "未在教务处当年下发的校外赛事认定目录中的竞赛不予加分。",
+          "handledBy": "recognition"
+        },
+        {
+          "rule": "优秀奖（仅指不分等级的比赛）按各级别的二等奖计",
+          "handledBy": "recognition"
+        },
+        {
+          "rule": "同一活动只计最高分。",
+          "handledBy": "aggregation"
+        },
+        {
+          "rule": "若个人或团体参与以上多个项目并分别得奖时，可累计加分。",
+          "handledBy": "aggregation"
+        }
+      ]
+    },
+    {
+      "id": "competition-repair",
+      "rule": "1. 学业加分：\n（2）代表学校参加市级以上各类与专业相关科技学术竞赛获得名次者，在期末总成绩中奖励如下得分：第一名国家级加 3 分，省部级加 2 分，市级加 1 分，集体项目减半，第二名至最后一名的加分递减 0.2 分，集体项目递减 0.1 分。若个人或团体参与以上多个项目并分别得奖时，可累计加分。优秀奖（仅指不分等级的比赛）按各级别的二等奖计，同一活动只计最高分。未在教务处当年下发的校外赛事认定目录中的竞赛不予加分。",
+      "scope": "在竞赛资格、竞赛级别、个人或集体参赛形式和折算名次都已经由审核认定的前提下，计算单条学术竞赛获奖的得分。本次只计算第 1 至第 6 名。",
+      "contractSource": "  input: Schema.input({\n    level: Schema.choice({ national: '国家级', provincial: '省部级', municipal: '市级' }, { title: '竞赛级别' }),\n    entry: Schema.choice({ individual: '个人', team: '集体' }, { title: '参赛形式' }),\n    rank: Schema.integer({ minimum: 1, maximum: 6, title: '折算名次' }),\n    scoreUnit: Schema.decimal({ minimum: '0.1', maximum: '0.1', maxScale: 1, title: '分值单位' }),\n  }),\n  output: Schema.scoreAmount({ maxScale: 2 }),",
+      "parameters": [
+        {
+          "name": "level",
+          "kind": "choice",
+          "meaning": "竞赛级别，由审核认定"
+        },
+        {
+          "name": "entry",
+          "kind": "choice",
+          "meaning": "个人项目或集体项目，由审核认定"
+        },
+        {
+          "name": "rank",
+          "kind": "integer",
+          "meaning": "折算名次，第一名为 1，由审核认定（优秀奖已折算）"
+        },
+        {
+          "name": "scoreUnit",
+          "kind": "decimal",
+          "meaning": "分值单位，固定为 0.1，题目中绑定为常量"
+        }
+      ],
+      "reference": "import { Schema, defineFormula } from '@qualy/formula'\n\n// 学术竞赛获奖，分值以分值单位（0.1）计：第一名的分值，以及其后每名递减的分值\nconst FIRST = {\n  individual: { national: 30, provincial: 20, municipal: 10 },\n  team: { national: 15, provincial: 10, municipal: 5 },\n} as const\nconst STEP = { individual: 2, team: 1 } as const\n\nexport default defineFormula({\n  input: Schema.input({\n    level: Schema.choice({ national: '国家级', provincial: '省部级', municipal: '市级' }, { title: '竞赛级别' }),\n    entry: Schema.choice({ individual: '个人', team: '集体' }, { title: '参赛形式' }),\n    rank: Schema.integer({ minimum: 1, maximum: 6, title: '折算名次' }),\n    scoreUnit: Schema.decimal({ minimum: '0.1', maximum: '0.1', maxScale: 1, title: '分值单位' }),\n  }),\n  output: Schema.scoreAmount({ maxScale: 2 }),\n  run: (input, q) =>\n    q.decimal.mulInteger(\n      input.scoreUnit,\n      FIRST[input.entry][input.level] - STEP[input.entry] * (input.rank - 1),\n    ),\n})\n",
+      "confirmed": [
+        {
+          "name": "国家级个人第1名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "3"
+        },
+        {
+          "name": "国家级个人第5名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.2"
+        },
+        {
+          "name": "国家级集体第1名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.5"
+        },
+        {
+          "name": "国家级集体第6名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "省部级个人第3名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.6"
+        },
+        {
+          "name": "省部级个人第6名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "省部级集体第3名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.8"
+        },
+        {
+          "name": "市级个人第1名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "市级个人第6名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0"
+        },
+        {
+          "name": "市级集体第4名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.2"
+        }
+      ],
+      "holdout": [
+        {
+          "name": "国家级个人第2名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.8"
+        },
+        {
+          "name": "国家级个人第3名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.6"
+        },
+        {
+          "name": "国家级个人第4名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2.4"
+        },
+        {
+          "name": "国家级个人第6名",
+          "input": {
+            "level": "national",
+            "entry": "individual",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2"
+        },
+        {
+          "name": "国家级集体第2名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.4"
+        },
+        {
+          "name": "国家级集体第3名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.3"
+        },
+        {
+          "name": "国家级集体第4名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.2"
+        },
+        {
+          "name": "国家级集体第5名",
+          "input": {
+            "level": "national",
+            "entry": "team",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.1"
+        },
+        {
+          "name": "省部级个人第1名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "2"
+        },
+        {
+          "name": "省部级个人第2名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.8"
+        },
+        {
+          "name": "省部级个人第4名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.4"
+        },
+        {
+          "name": "省部级个人第5名",
+          "input": {
+            "level": "provincial",
+            "entry": "individual",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1.2"
+        },
+        {
+          "name": "省部级集体第1名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "1"
+        },
+        {
+          "name": "省部级集体第2名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.9"
+        },
+        {
+          "name": "省部级集体第4名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.7"
+        },
+        {
+          "name": "省部级集体第5名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.6"
+        },
+        {
+          "name": "省部级集体第6名",
+          "input": {
+            "level": "provincial",
+            "entry": "team",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.5"
+        },
+        {
+          "name": "市级个人第2名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.8"
+        },
+        {
+          "name": "市级个人第3名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.6"
+        },
+        {
+          "name": "市级个人第4名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 4,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.4"
+        },
+        {
+          "name": "市级个人第5名",
+          "input": {
+            "level": "municipal",
+            "entry": "individual",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.2"
+        },
+        {
+          "name": "市级集体第1名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 1,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.5"
+        },
+        {
+          "name": "市级集体第2名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 2,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.4"
+        },
+        {
+          "name": "市级集体第3名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 3,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.3"
+        },
+        {
+          "name": "市级集体第5名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 5,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0.1"
+        },
+        {
+          "name": "市级集体第6名",
+          "input": {
+            "level": "municipal",
+            "entry": "team",
+            "rank": 6,
+            "scoreUnit": "0.1"
+          },
+          "expected": "0"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "rule": "代表学校参加市级以上各类与专业相关科技学术竞赛获得名次者",
+          "handledBy": "recognition"
+        },
+        {
+          "rule": "未在教务处当年下发的校外赛事认定目录中的竞赛不予加分。",
+          "handledBy": "recognition"
+        },
+        {
+          "rule": "优秀奖（仅指不分等级的比赛）按各级别的二等奖计",
+          "handledBy": "recognition"
+        },
+        {
+          "rule": "同一活动只计最高分。",
+          "handledBy": "aggregation"
+        },
+        {
+          "rule": "若个人或团体参与以上多个项目并分别得奖时，可累计加分。",
+          "handledBy": "aggregation"
+        }
+      ],
+      "start": "import { Schema, defineFormula } from '@qualy/formula'\n\n// 学术竞赛获奖，分值以分值单位（0.1）计：第一名的分值，以及其后每名递减的分值\nconst FIRST = {\n  individual: { national: 30, provincial: 20, municipal: 10 },\n  team: { national: 15, provincial: 10, municipal: 5 },\n} as const\nconst STEP = { individual: 2, team: 2 } as const\n\nexport default defineFormula({\n  input: Schema.input({\n    level: Schema.choice({ national: '国家级', provincial: '省部级', municipal: '市级' }, { title: '竞赛级别' }),\n    entry: Schema.choice({ individual: '个人', team: '集体' }, { title: '参赛形式' }),\n    rank: Schema.integer({ minimum: 1, maximum: 6, title: '折算名次' }),\n    scoreUnit: Schema.decimal({ minimum: '0.1', maximum: '0.1', maxScale: 1, title: '分值单位' }),\n  }),\n  output: Schema.scoreAmount({ maxScale: 2 }),\n  run: (input, q) =>\n    q.decimal.mulInteger(\n      input.scoreUnit,\n      FIRST[input.entry][input.level] - STEP[input.entry] * (input.rank - 1),\n    ),\n})\n"
     }
   ]
 }

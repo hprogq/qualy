@@ -1,5 +1,5 @@
 // Evaluation B: how well a model writes a scoring formula against a fixed
-// contract, and how much a repair improves it when told what went wrong.
+// contract, and how well it repairs a formula that is wrong.
 //
 //   node --env-file-if-exists=.env tools/ai/eval-formulas.ts \
 //     --dataset tools/ai/samples/terms-formulas.json --profile bailian/qwen4-max --live
@@ -8,25 +8,33 @@
 // face, on a scratch database and the local sandbox: the compiler, the
 // contract proof and the case comparison are exactly the product's.
 //
-// One first answer per task and repeat is shared by three strategies:
-// `once` keeps it, `diagnostics` may repair it when told only what the
-// compiler or the contract check said, `cases` may also be told which
-// confirmed cases came out wrong. A request that is word for word one
-// already made in the same task and repeat is not made again: the two
-// strategies share its answer until what they ask differs, so a difference
-// between them is a difference in what they were told, not in sampling.
-// Each strategy's last source then runs once against the held-back cases,
-// and what they said goes only into the report - never into a prompt.
+// A task is one of two kinds. A generation task asks for a formula from the
+// rule; one first answer per repeat is shared by three strategies. A repair
+// task starts every strategy from the same given source, which compiles and
+// is wrong. The strategies differ only in what a repair is told: `once`
+// nothing (for a repair task it asks one review of the source; for a
+// generation task it keeps the first answer), `diagnostics` what the
+// compiler or the contract check said, `cases` also which confirmed cases
+// came out wrong. A request word for word one already answered in the same
+// task and repeat is not asked again: its answer is shared, so a difference
+// between strategies is a difference in what they were told. Every answer
+// is tried afresh; a model that gave no answer ends that strategy.
 //
-// Every run is a new directory. Answers are kept in its progress file with
-// the prompt they answered; `--answers <file>` takes answers from such a
-// file (or one written by hand) instead of asking, refusing one recorded
-// for a different prompt, so a run replays offline to the same verdicts.
-// A generation with no recorded answer asks the model only under `--live`;
-// without it the run stops there. There is no resuming: a run that stopped
-// is replayed from its record into a new one. Nothing here goes through the
-// gateway or its ledger: this is a developer's tool for made-up data and
-// published rules, and it refuses a dataset that declares anything else.
+// Each strategy's last source runs once against the held-back cases, apart
+// from everything else, and what they said goes only into the report. A
+// failure of the infrastructure - at the confirmed cases or the held-back
+// ones - takes the attempt out of the measured sample instead of counting
+// against the formula.
+//
+// Every run is a new directory. Each answer is kept with the prompt it
+// answered and the model profile that gave it. `--answers <file>` takes
+// answers from such a record (a replay, refused for a different profile or
+// prompt) or from a file written by hand (a fixture, which names no
+// profile) instead of asking. A generation with no answer to take asks the
+// model only under `--live`; without it the run stops there. Nothing here
+// goes through the gateway or its ledger: this is a developer's tool for
+// made-up data and published rules, and it refuses a dataset that declares
+// anything else.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -63,6 +71,7 @@ import {
   repairPrompt,
   type CandidateFailure,
   type ExpectedCase,
+  type RepairFeedback,
   type RoundVerdict,
 } from '@qualy/plugin-assessment-assist/formula-candidate'
 // the formula suites' own assembly and fixture: a tenant, and authors who
@@ -72,6 +81,7 @@ import {
   servicesFor,
 } from '../../packages/plugins/assessment/formula/tests/support/stack.ts'
 import { layer as formulaLayer } from '../../packages/plugins/assessment/formula/src/server/index.ts'
+import { canonicalizeValues } from '../../packages/core/value-schema/src/values.ts'
 import { scoringBudgetLayer } from '../../packages/plugins/assessment/formula/src/scoring/budget.ts'
 
 const Case = Schema.Struct({
@@ -97,6 +107,8 @@ const Task = Schema.Struct({
   ),
   /** a source known to be right, which fixes the contract and proves the cases */
   reference: Schema.String,
+  /** for a repair task: the source every strategy starts from, which compiles and is wrong */
+  start: Schema.optional(Schema.String),
   confirmed: Schema.Array(Case),
   holdout: Schema.Array(Case),
   /** parts of the rule a correct answer leaves to somebody else */
@@ -189,8 +201,13 @@ const datasetProblems = (data: Dataset): string[] => {
         problems.push(`${at}: parameter ${name} is not in the contract`)
       }
     }
-    if (!task.reference.includes(task.contractSource)) {
-      problems.push(`${at}: the reference does not carry the contract the model is given`)
+    for (const [what, source] of [
+      ['the reference', task.reference],
+      ['the starting source', task.start],
+    ] as const) {
+      if (source !== undefined && !source.includes(task.contractSource)) {
+        problems.push(`${at}: ${what} does not carry the contract the model is given`)
+      }
     }
     const seen = new Map<string, string>()
     for (const [group, cases] of [
@@ -271,6 +288,8 @@ const progressFile = path.join(runDir, 'progress.jsonl')
 fs.writeFileSync(progressFile, '', { flag: 'wx' })
 
 type Messages = ReturnType<typeof firstPrompt>
+type Kind = 'generate' | 'repair'
+const kindOf = (task: Task): Kind => (task.start === undefined ? 'generate' : 'repair')
 
 /** one generation, as recorded: what was asked, what came back, what it established */
 interface Generation {
@@ -278,18 +297,20 @@ interface Generation {
   readonly key: string
   readonly taskId: string
   readonly repeat: number
-  /** null for the first answer, which every strategy shares */
+  /** null for a generation task's first answer, which every strategy shares */
   readonly strategy: Strategy | null
   readonly generation: number
   readonly promptSha256: string
   /** what was sent, kept with the run (never with the repository) */
   readonly prompt: Messages
   /**
-   * where the answer came from: the model now, a recorded answer, or the
-   * same request made earlier in this task and repeat (`sharedFrom`)
+   * where the answer came from: the model now, an answer taken from a file,
+   * or the same request answered earlier in this task and repeat
    */
   readonly origin: 'model' | 'recorded' | 'shared'
   readonly sharedFrom: string | null
+  /** the model profile that gave the answer; null for a hand-written one */
+  readonly answeredBy: string | null
   readonly latencyMs: number | null
   readonly inputTokens: number | null
   readonly outputTokens: number | null
@@ -307,44 +328,54 @@ interface Generation {
   readonly omittedSuggestions: readonly { readonly name: string; readonly reason: string }[]
 }
 
-/**
- * The held-back cases against one strategy's last source. `not-run`: there
- * was no source that compiled under the fixed contract to run them on.
- * `unavailable`: the infrastructure could not take them, retries spent.
- * `completed`: they ran, and these are their answers.
- */
-type Holdout =
-  | { readonly status: 'not-run'; readonly count: number }
-  | {
-      readonly status: 'unavailable'
-      readonly count: number
-      readonly error: string
-      readonly retries: number
-    }
+/** one group of cases run on a source: not run, not runnable now, or what came back case by case */
+type CaseRun =
+  | { readonly status: 'not-run' }
+  | { readonly status: 'unavailable'; readonly error: string; readonly retries: number }
   | {
       readonly status: 'completed'
-      readonly count: number
       readonly passed: number
+      readonly count: number
       readonly all: boolean
       readonly retries: number
-      /** where the source came out wrong on a held-back case, for the report only */
+      /** each case's name and whether it passed, in the dataset's order */
+      readonly cases: readonly { readonly name: string; readonly passed: boolean }[]
+      /** the cases that did not pass, with what came out, for the report only */
       readonly failures: readonly { readonly name: string; readonly result: EvaluatedCase }[]
     }
+
+/**
+ * Why a strategy stopped. `passed`: every confirmed case passed. `budget`:
+ * the generations ran out. `nothing-to-say`: there was nothing this
+ * strategy may tell a repair. `no-answer`: the model gave none.
+ * `infrastructure`: the last answer could not be tried.
+ */
+type EndReason = 'passed' | 'budget' | 'nothing-to-say' | 'no-answer' | 'infrastructure'
 
 /** one strategy's end */
 interface Outcome {
   readonly kind: 'outcome'
+  readonly taskKind: Kind
   readonly taskId: string
   readonly repeat: number
   readonly strategy: Strategy
   readonly generations: number
+  readonly endReason: EndReason
   readonly regressionPassed: boolean
-  readonly holdout: Holdout
+  /** the last source on the confirmed cases and on the held-back ones, each run on its own */
+  readonly confirmed: CaseRun
+  readonly holdout: CaseRun
+  /** for a repair task: the starting source on both groups, and what passed there and fails now */
+  readonly baseline: { readonly confirmed: CaseRun; readonly holdout: CaseRun } | null
+  readonly regressions: readonly string[] | null
   readonly finalSourceSha256: string | null
 }
 
-/** answers taken from a record or written by hand, by key, with the prompt they answered */
-const recorded = new Map<string, { answer: FormulaAnswer; promptSha256: string | null }>()
+/** answers taken from files, by key, with the prompt they answered and who gave them */
+const recorded = new Map<
+  string,
+  { answer: FormulaAnswer; promptSha256: string | null; answeredBy: string | null }
+>()
 for (const file of values.answers ?? []) {
   for (const line of fs.readFileSync(path.resolve(file), 'utf8').split('\n')) {
     if (line.trim() === '') continue
@@ -353,11 +384,20 @@ for (const file of values.answers ?? []) {
       key?: unknown
       answer?: unknown
       promptSha256?: unknown
+      answeredBy?: unknown
     }
     if (row.kind !== 'generation' || typeof row.key !== 'string' || row.answer == null) continue
+    const answeredBy = typeof row.answeredBy === 'string' ? row.answeredBy : null
+    // a replay is attributed to the model that answered, so it must be that model
+    if (answeredBy !== null && answeredBy !== profile.code) {
+      throw new Error(
+        `${row.key} in ${file} was answered by ${answeredBy}; replay it with --profile ${answeredBy}`,
+      )
+    }
     recorded.set(row.key, {
       answer: Schema.decodeUnknownSync(FormulaAnswer)(row.answer),
       promptSha256: typeof row.promptSha256 === 'string' ? row.promptSha256 : null,
+      answeredBy,
     })
   }
 }
@@ -418,6 +458,30 @@ try {
     }
   }
 
+  /** a group of cases on a source that compiles under the fixed contract */
+  const runGroup = async (source: string, cases: readonly ExpectedCase[]): Promise<CaseRun> => {
+    const tried = await tryCandidate(source, cases)
+    if (!tried.ok) {
+      // a source that compiled once compiles again: anything else is the infrastructure's
+      return { status: 'unavailable', error: tried.failure._tag, retries: tried.retries }
+    }
+    const tally = holdoutPassed(cases, tried.value.results)
+    return {
+      status: 'completed',
+      passed: tally.passed,
+      count: tally.count,
+      all: tally.all,
+      retries: tried.retries,
+      cases: cases.map((one, index) => ({
+        name: one.name,
+        passed: tried.value.results[index]?.passed === true,
+      })),
+      failures: tried.value.results.flatMap((result, index) =>
+        result.passed === true ? [] : [{ name: cases[index]!.name, result }],
+      ),
+    }
+  }
+
   // --- asking ---
 
   const KEYS: Record<ModelProfile['provider'], { key: string; url?: string; fixed?: string }> = {
@@ -452,132 +516,167 @@ try {
 
   const DETAIL_MAX = 8_000
 
-  /** the earlier generation of this task and repeat that made the same request, by prompt */
-  let asked = new Map<string, Generation>()
+  /** the answers given in this task and repeat, by the prompt they answered */
+  let answered = new Map<
+    string,
+    { answer: FormulaAnswer; key: string; answeredBy: string | null }
+  >()
 
-  /** asks for (or takes the recorded or shared) answer under one key, evaluates it, records the round */
+  /** how one task's inputs are told apart: by their canonical values under the fixed contract */
+  const keyOfs = new Map<string, (input: Readonly<Record<string, unknown>>) => string>()
+
+  /** an answer tried on the confirmed cases and the suggestions, as one round */
+  const judge = async (
+    task: Task,
+    source: string,
+    suggestions: FormulaAnswer['suggestedCases'],
+  ) => {
+    const confirmed: readonly ExpectedCase[] = task.confirmed
+    const merged = mergeCases(confirmed, suggestions, task.parameters, keyOfs.get(task.id))
+    if (!merged.ok) throw new Error(`${task.id}: ${merged.count} confirmed cases do not fit`)
+    const tried = await tryCandidate(source, merged.cases)
+    let verdict: RoundVerdict | null = null
+    let evaluationError: string | null = null
+    if (tried.ok) {
+      verdict = judgeEvaluation(tried.value, merged, confirmed, fixedContracts.get(task.id)!)
+    } else {
+      const refusal = refusalView(tried.failure)
+      if (refusal === undefined) evaluationError = tried.failure._tag
+      else verdict = refusedRound(refusal, confirmed.length)
+    }
+    return { verdict, evaluationError, retries: tried.retries, omitted: merged.omitted }
+  }
+
+  /** asks for (or takes, or shares) the answer under one key, tries it, records the round */
   const generate = async (
     task: Task,
     key: string,
     meta: Pick<Generation, 'taskId' | 'repeat' | 'strategy' | 'generation'>,
     messages: Messages,
-    fixedContract: string,
   ): Promise<Generation> => {
-    const confirmed: readonly ExpectedCase[] = task.confirmed
     const promptSha256 = sha256(JSON.stringify(messages))
-    const earlier = asked.get(promptSha256)
-    let row: Generation
+    let answer: FormulaAnswer | null = null
+    let origin: Generation['origin'] = 'model'
+    let sharedFrom: string | null = null
+    let answeredBy: string | null = null
+    let latencyMs: number | null = null
+    let inputTokens: number | null = null
+    let outputTokens: number | null = null
+    let modelError: string | null = null
+    let modelErrorDetail: string | null = null
+    const earlier = answered.get(promptSha256)
+    const kept = recorded.get(key)
     if (earlier !== undefined) {
-      // the same request, so the same answer and, the evaluator being
-      // deterministic, the same verdict
-      row = {
-        ...earlier,
-        key,
-        ...meta,
-        origin: 'shared',
-        sharedFrom: earlier.key,
-        latencyMs: null,
-        inputTokens: null,
-        outputTokens: null,
-        costMicros: null,
-        infrastructureRetries: 0,
-      }
-    } else {
-      const kept = recorded.get(key)
-      if (kept !== undefined && kept.promptSha256 !== null && kept.promptSha256 !== promptSha256) {
+      ;({ answer, answeredBy } = earlier)
+      origin = 'shared'
+      sharedFrom = earlier.key
+    } else if (kept !== undefined) {
+      if (kept.promptSha256 !== null && kept.promptSha256 !== promptSha256) {
         throw new Error(`the answer recorded for ${key} answered a different prompt`)
       }
-      let answer: FormulaAnswer | null = kept?.answer ?? null
-      let origin: Generation['origin'] = 'recorded'
-      let latencyMs: number | null = null
-      let inputTokens: number | null = null
-      let outputTokens: number | null = null
-      let modelError: string | null = null
-      let modelErrorDetail: string | null = null
-      if (answer === null) {
-        if (!values.live) {
-          throw new Error(`no recorded answer for ${key}; pass --live to ask ${profile.code}`)
-        }
-        origin = 'model'
-        const started = Date.now()
-        const exit = await Effect.runPromiseExit(askModel(messages))
-        latencyMs = Date.now() - started
-        if (Exit.isSuccess(exit)) {
-          answer = exit.value.value
-          inputTokens = exit.value.usage.inputTokens.total ?? null
-          outputTokens = exit.value.usage.outputTokens.total ?? null
-        } else {
-          const failure = exit.cause.reasons.find((reason) => reason._tag === 'Fail') as
-            | { error?: { reason?: { _tag?: string }; _tag?: string } }
-            | undefined
-          modelError = failure?.error?.reason?._tag ?? failure?.error?._tag ?? 'defect'
-          modelErrorDetail = Cause.pretty(exit.cause).slice(0, DETAIL_MAX)
-        }
+      ;({ answer, answeredBy } = kept)
+      origin = 'recorded'
+    } else {
+      if (!values.live) {
+        throw new Error(`no recorded answer for ${key}; pass --live to ask ${profile.code}`)
       }
-      let verdict: RoundVerdict | null = null
-      let evaluationError: string | null = null
-      let retries = 0
-      let omitted: Generation['omittedSuggestions'] = []
-      if (answer !== null) {
-        const merged = mergeCases(confirmed, answer.suggestedCases, task.parameters)
-        if (!merged.ok) throw new Error(`${task.id}: ${merged.count} confirmed cases do not fit`)
-        omitted = merged.omitted
-        const tried = await tryCandidate(answer.source, merged.cases)
-        retries = tried.retries
-        if (tried.ok) verdict = judgeEvaluation(tried.value, merged, confirmed, fixedContract)
-        else {
-          const refusal = refusalView(tried.failure)
-          if (refusal === undefined) evaluationError = tried.failure._tag
-          else verdict = refusedRound(refusal, confirmed.length)
-        }
+      answeredBy = profile.code
+      const started = Date.now()
+      const exit = await Effect.runPromiseExit(askModel(messages))
+      latencyMs = Date.now() - started
+      if (Exit.isSuccess(exit)) {
+        answer = exit.value.value
+        inputTokens = exit.value.usage.inputTokens.total ?? null
+        outputTokens = exit.value.usage.outputTokens.total ?? null
+      } else {
+        const failure = exit.cause.reasons.find((reason) => reason._tag === 'Fail') as
+          | { error?: { reason?: { _tag?: string }; _tag?: string } }
+          | undefined
+        modelError = failure?.error?.reason?._tag ?? failure?.error?._tag ?? 'defect'
+        modelErrorDetail = Cause.pretty(exit.cause).slice(0, DETAIL_MAX)
       }
-      row = {
-        kind: 'generation',
-        key,
-        ...meta,
-        promptSha256,
-        prompt: messages,
-        origin,
-        sharedFrom: null,
-        latencyMs,
-        inputTokens,
-        outputTokens,
-        costMicros:
-          inputTokens === null || outputTokens === null
-            ? null
-            : microsOf(inputTokens, profile.price.input) +
-              microsOf(outputTokens, profile.price.output),
-        answer,
-        modelError,
-        modelErrorDetail,
-        verdict,
-        evaluationError,
-        infrastructureRetries: retries,
-        omittedSuggestions: omitted,
-      }
-      // an answer the infrastructure could not judge is not one to share
-      if (evaluationError === null) asked.set(promptSha256, row)
+    }
+    // only an answer is shared; a request that got none is not answered
+    if (answer !== null && earlier === undefined) {
+      answered.set(promptSha256, { answer, key, answeredBy })
+    }
+    // every answer is tried afresh: a failure of the infrastructure is not the answer's
+    const judged =
+      answer === null
+        ? { verdict: null, evaluationError: null, retries: 0, omitted: [] }
+        : await judge(task, answer.source, answer.suggestedCases)
+    const row: Generation = {
+      kind: 'generation',
+      key,
+      ...meta,
+      promptSha256,
+      prompt: messages,
+      origin,
+      sharedFrom,
+      answeredBy,
+      latencyMs,
+      inputTokens,
+      outputTokens,
+      costMicros:
+        inputTokens === null || outputTokens === null
+          ? null
+          : microsOf(inputTokens, profile.price.input) +
+            microsOf(outputTokens, profile.price.output),
+      answer,
+      modelError,
+      modelErrorDetail,
+      verdict: judged.verdict,
+      evaluationError: judged.evaluationError,
+      infrastructureRetries: judged.retries,
+      omittedSuggestions: judged.omitted,
     }
     fs.appendFileSync(progressFile, `${JSON.stringify(row)}\n`)
-    const verdict = row.verdict
-    const said =
-      row.modelError ??
-      row.evaluationError ??
-      (verdict === null
-        ? 'nothing'
-        : !verdict.compiled
-          ? `refused (${verdict.feedback?.kind === 'refused' ? verdict.feedback.refusal.tag : '?'})`
-          : `${verdict.confirmedPassed}/${verdict.confirmedCount} confirmed${verdict.contractKept ? '' : ', contract changed'}`)
-    console.log(`${key} [${row.origin}${row.sharedFrom ? ` ${row.sharedFrom}` : ''}]: ${said}`)
+    console.log(
+      `${key} [${origin}${sharedFrom ? ` ${sharedFrom}` : ''}]: ${saidOf(row.verdict, row.modelError ?? row.evaluationError)}`,
+    )
     return row
   }
 
-  /** whether a strategy may ask for a repair of what this round said */
-  const mayRepair = (strategy: Strategy, verdict: RoundVerdict | null) => {
-    if (verdict === null || verdict.regressionPassed || verdict.feedback === undefined) return false
-    if (strategy === 'once') return false
-    if (strategy === 'diagnostics') return verdict.feedback.kind !== 'cases-failed'
-    return true
+  const saidOf = (verdict: RoundVerdict | null, error: string | null) =>
+    error ??
+    (verdict === null
+      ? 'nothing'
+      : !verdict.compiled
+        ? `refused (${verdict.feedback?.kind === 'refused' ? verdict.feedback.refusal.tag : '?'})`
+        : `${verdict.confirmedPassed}/${verdict.confirmedCount} confirmed${verdict.contractKept ? '' : ', contract changed'}`)
+
+  /** a source as a strategy holds it between generations */
+  interface Round {
+    readonly source: string
+    readonly verdict: RoundVerdict | null
+    readonly evaluationError: string | null
+  }
+
+  const STOP = Symbol('stop')
+
+  /**
+   * What the next repair request tells the model, or STOP. A strategy tells
+   * only what it may: `once` nothing, `diagnostics` the compiler's and the
+   * contract check's findings, `cases` the failed confirmed cases too. A
+   * repair task's first request is always made - with nothing to tell it is
+   * a review of the given source.
+   */
+  const nextRequest = (
+    kind: Kind,
+    strategy: Strategy,
+    shown: Round,
+    asked: number,
+  ): RepairFeedback | undefined | typeof STOP => {
+    if (shown.evaluationError !== null || shown.verdict === null) return STOP
+    const said = shown.verdict.regressionPassed ? undefined : shown.verdict.feedback
+    const allowed =
+      strategy === 'cases'
+        ? said
+        : strategy === 'diagnostics' && said?.kind !== 'cases-failed'
+          ? said
+          : undefined
+    if (allowed !== undefined) return allowed
+    return kind === 'repair' && asked === 0 ? undefined : STOP
   }
 
   // --- the reference: every case must pass on it before a candidate is judged ---
@@ -599,8 +698,28 @@ try {
       throw new Error(`${task.id}: the reference fails its own cases: ${JSON.stringify(both)}`)
     }
     fixedContracts.set(task.id, confirmed.value.contractSha256)
+    // inputs told apart as the contract reads them: '0.1' and '0.10' are one value
+    const properties = confirmed.value.inputSchema.properties
+    const keyOf = (input: Readonly<Record<string, unknown>>) =>
+      canonical(canonicalizeValues(properties, input))
+    keyOfs.set(task.id, keyOf)
+    const seen = new Map<string, string>()
+    for (const one of cases) {
+      const before = seen.get(keyOf(one.input))
+      if (before !== undefined) {
+        throw new Error(`${task.id}: case ${one.name} is the same input as case ${before}`)
+      }
+      seen.set(keyOf(one.input), one.name)
+    }
+    if (task.start !== undefined) {
+      const started = await tryCandidate(task.start, task.confirmed)
+      if (!started.ok || started.value.contractSha256 !== confirmed.value.contractSha256) {
+        throw new Error(`${task.id}: the starting source does not compile to the fixed contract`)
+      }
+    }
   }
 
+  const answerSources = new Set([...recorded.values()].map((one) => one.answeredBy))
   fs.writeFileSync(
     path.join(runDir, 'run.json'),
     JSON.stringify(
@@ -617,6 +736,8 @@ try {
         fixedContracts: Object.fromEntries(fixedContracts),
         answersFrom: values.answers ?? [],
         live: values.live,
+        // whether any taken answer was written by hand rather than recorded from a model
+        handWritten: answerSources.has(null),
         startedAt: new Date().toISOString(),
       },
       null,
@@ -629,84 +750,132 @@ try {
 
   const generations: Generation[] = []
   const outcomes: Outcome[] = []
+  const roundOf = (row: Generation): Round => ({
+    source: row.answer!.source,
+    verdict: row.verdict,
+    evaluationError: row.evaluationError,
+  })
   for (const task of dataset.tasks) {
-    const fixed = fixedContracts.get(task.id)!
+    const kind = kindOf(task)
     const confirmed: readonly ExpectedCase[] = task.confirmed
     for (let repeat = 1; repeat <= repeats; repeat++) {
-      asked = new Map()
+      answered = new Map()
       const base = `${task.id}#${repeat}`
-      const first = await generate(
-        task,
-        `${base}#g1`,
-        { taskId: task.id, repeat, strategy: null, generation: 1 },
-        firstPrompt(task, confirmed),
-        fixed,
-      )
-      generations.push(first)
+      // where every strategy starts: the shared first answer, or the given source
+      let start: Round | null
+      let baseline: Outcome['baseline'] = null
+      let used = 0
+      if (kind === 'generate') {
+        const first = await generate(
+          task,
+          `${base}#g1`,
+          { taskId: task.id, repeat, strategy: null, generation: 1 },
+          firstPrompt(task, confirmed),
+        )
+        generations.push(first)
+        start = first.answer === null ? null : roundOf(first)
+        used = 1
+      } else {
+        const judged = await judge(task, task.start!, [])
+        start = {
+          source: task.start!,
+          verdict: judged.verdict,
+          evaluationError: judged.evaluationError,
+        }
+        baseline = {
+          confirmed: await runGroup(task.start!, task.confirmed),
+          holdout: await runGroup(task.start!, task.holdout),
+        }
+        console.log(`${base} start: ${saidOf(judged.verdict, judged.evaluationError)}`)
+      }
       for (const strategy of STRATEGIES) {
-        // the last round that had a source to show, which a repair builds on
-        let shown = first
-        let count = 1
-        while (
-          count < maxGenerations &&
-          shown.answer !== null &&
-          mayRepair(strategy, shown.verdict)
-        ) {
+        let shown = start
+        let count = used
+        let endReason: EndReason = 'nothing-to-say'
+        if (shown === null) endReason = 'no-answer'
+        while (shown !== null) {
+          if (shown.evaluationError !== null) {
+            endReason = 'infrastructure'
+            break
+          }
+          if (shown.verdict?.regressionPassed === true && !(kind === 'repair' && count === 0)) {
+            endReason = 'passed'
+            break
+          }
+          if (count >= maxGenerations) {
+            endReason = 'budget'
+            break
+          }
+          const request = nextRequest(kind, strategy, shown, count - used)
+          if (request === STOP) {
+            endReason = 'nothing-to-say'
+            break
+          }
           count++
           const next = await generate(
             task,
             `${base}#${strategy}#g${count}`,
             { taskId: task.id, repeat, strategy, generation: count },
-            repairPrompt(task, confirmed, shown.answer.source, shown.verdict!.feedback!),
-            fixed,
+            repairPrompt(task, confirmed, shown.source, request),
           )
           generations.push(next)
-          // an answer the model failed to give leaves the last one to repair
-          if (next.answer !== null) shown = next
-        }
-        const final = shown.answer
-        let holdout: Holdout = { status: 'not-run', count: task.holdout.length }
-        if (final !== null && shown.verdict?.compiled === true && shown.verdict.contractKept) {
-          const held = await tryCandidate(final.source, task.holdout)
-          if (held.ok) {
-            const tally = holdoutPassed(task.holdout, held.value.results)
-            holdout = {
-              status: 'completed',
-              count: tally.count,
-              passed: tally.passed,
-              all: tally.all,
-              retries: held.retries,
-              failures: held.value.results.flatMap((result, index) =>
-                result.passed === true ? [] : [{ name: task.holdout[index]!.name, result }],
-              ),
-            }
-          } else {
-            holdout = {
-              status: 'unavailable',
-              count: task.holdout.length,
-              error: held.failure._tag,
-              retries: held.retries,
-            }
+          if (next.answer === null) {
+            endReason = 'no-answer'
+            break
           }
+          shown = roundOf(next)
         }
+        const usable =
+          shown !== null &&
+          shown.verdict?.compiled === true &&
+          shown.verdict.contractKept &&
+          shown.evaluationError === null
+        const finalConfirmed: CaseRun =
+          shown === null
+            ? { status: 'not-run' }
+            : shown.evaluationError !== null
+              ? { status: 'unavailable', error: shown.evaluationError, retries: 0 }
+              : usable
+                ? await runGroup(shown.source, task.confirmed)
+                : { status: 'not-run' }
+        const finalHoldout: CaseRun = usable
+          ? await runGroup(shown!.source, task.holdout)
+          : { status: 'not-run' }
+        const passedNames = (run: CaseRun) =>
+          run.status === 'completed'
+            ? run.cases.filter((one) => one.passed).map((one) => one.name)
+            : []
+        const regressions =
+          baseline === null
+            ? null
+            : (() => {
+                const now = new Set([...passedNames(finalConfirmed), ...passedNames(finalHoldout)])
+                return [
+                  ...passedNames(baseline.confirmed),
+                  ...passedNames(baseline.holdout),
+                ].filter((name) => !now.has(name))
+              })()
         const outcome: Outcome = {
           kind: 'outcome',
+          taskKind: kind,
           taskId: task.id,
           repeat,
           strategy,
           generations: count,
-          regressionPassed: shown.verdict?.regressionPassed === true,
-          holdout,
-          finalSourceSha256: final === null ? null : sha256(final.source),
+          endReason,
+          regressionPassed: shown?.verdict?.regressionPassed === true,
+          confirmed: finalConfirmed,
+          holdout: finalHoldout,
+          baseline,
+          regressions,
+          finalSourceSha256: shown === null ? null : sha256(shown.source),
         }
         fs.appendFileSync(progressFile, `${JSON.stringify(outcome)}\n`)
         outcomes.push(outcome)
-        const said =
-          holdout.status === 'completed'
-            ? `${holdout.passed}/${holdout.count}`
-            : `${holdout.status}${holdout.status === 'unavailable' ? ` (${holdout.error})` : ''}`
+        const tally = (run: CaseRun) =>
+          run.status === 'completed' ? `${run.passed}/${run.count}` : run.status
         console.log(
-          `${base} ${strategy}: ${count} generation(s), regression ${outcome.regressionPassed ? 'passed' : 'failed'}, holdout ${said}`,
+          `${base} ${strategy}: ${outcome.generations} generation(s), ${endReason}, confirmed ${tally(finalConfirmed)}, holdout ${tally(finalHoldout)}${regressions === null ? '' : `, regressions ${regressions.length}`}`,
         )
       }
     }
@@ -716,87 +885,132 @@ try {
 
   const share = (flags: readonly boolean[]) =>
     flags.length === 0 ? null : flags.filter(Boolean).length / flags.length
-  const firsts = generations.filter((one) => one.generation === 1)
+  const mean = (numbers: readonly number[]) =>
+    numbers.length === 0 ? null : numbers.reduce((sum, one) => sum + one, 0) / numbers.length
+  const completedAll = (run: CaseRun) => run.status === 'completed' && run.all
+  const unavailable = (one: Outcome) =>
+    one.confirmed.status === 'unavailable' ||
+    one.holdout.status === 'unavailable' ||
+    one.baseline?.confirmed.status === 'unavailable' ||
+    one.baseline?.holdout.status === 'unavailable'
+  const retriesOf = (run: CaseRun | undefined) =>
+    run !== undefined && run.status !== 'not-run' ? run.retries : 0
+
   /**
-   * Of the parts a correct answer leaves to others, how many the first answer
-   * named a part of the same kind for, counted part by part: two parts left
-   * to recognition need two answers saying recognition. The kind is all that
-   * is compared, not which part of the rule was meant.
+   * Auxiliary, and coarse: of the parts a correct answer leaves to others,
+   * how many the first answer named a part of the same kind for, counted
+   * part by part. Only the kind is compared - not which part of the rule
+   * the answer meant, nor whether its words say anything.
    */
-  const exclusionRecall = (() => {
+  const exclusionKindCoverage = (task: Task, firsts: readonly Generation[]) => {
     let expected = 0
     let matched = 0
-    for (const task of dataset.tasks) {
-      for (const one of firsts.filter((row) => row.taskId === task.id && row.answer !== null)) {
-        for (const kind of HANDLED_BY) {
-          const want = task.expectedExclusions.filter((part) => part.handledBy === kind).length
-          const said = one.answer!.excluded.filter((part) => part.handledBy === kind).length
-          expected += want
-          matched += Math.min(want, said)
-        }
+    for (const one of firsts.filter((row) => row.answer !== null)) {
+      for (const kind of HANDLED_BY) {
+        const want = task.expectedExclusions.filter((part) => part.handledBy === kind).length
+        const said = one.answer!.excluded.filter((part) => part.handledBy === kind).length
+        expected += want
+        matched += Math.min(want, said)
       }
     }
     return expected === 0 ? null : matched / expected
-  })()
+  }
+
   const asks = generations.filter((one) => one.origin === 'model')
   const costs = asks.map((one) => one.costMicros)
   const summary = {
     runId,
     profile: profile.code,
     promptVersion: FORMULA_PROMPT_VERSION,
-    attempts: firsts.length,
-    first: {
-      answeredRate: share(firsts.map((one) => one.answer !== null)),
-      compiledRate: share(firsts.map((one) => one.verdict?.compiled === true)),
-      contractKeptRate: share(firsts.map((one) => one.verdict?.contractKept === true)),
-      regressionPassedRate: share(firsts.map((one) => one.verdict?.regressionPassed === true)),
-      exclusionKindRecall: exclusionRecall,
-    },
-    // The held-back cases are cells of the same table the rule shows in full:
+    /** who gave the answers this run judged: model profiles, and `hand-written` for a fixture */
+    answeredBy: [...new Set(generations.map((one) => one.answeredBy ?? 'hand-written'))].sort(),
+    // The held-back cases are cells of the same rule the prompt shows in full:
     // they test whether what was not given as an example was written right,
     // not whether the model can reach facts it was never shown.
-    strategies: Object.fromEntries(
-      STRATEGIES.map((strategy) => {
-        const mine = outcomes.filter((one) => one.strategy === strategy)
-        const ran = mine.filter((one) => one.holdout.status === 'completed')
-        const allHeld = (one: Outcome) => one.holdout.status === 'completed' && one.holdout.all
+    tasks: Object.fromEntries(
+      dataset.tasks.map((task) => {
+        const firsts = generations.filter((one) => one.taskId === task.id && one.strategy === null)
+        const mine = outcomes.filter((one) => one.taskId === task.id)
         return [
-          strategy,
+          task.id,
           {
-            attempts: mine.length,
-            regressionPassedRate: share(mine.map((one) => one.regressionPassed)),
-            /** held-back cases that actually ran, and those the infrastructure could not take */
-            holdoutCompleted: ran.length,
-            holdoutUnavailable: mine.filter((one) => one.holdout.status === 'unavailable').length,
-            holdoutNotRun: mine.filter((one) => one.holdout.status === 'not-run').length,
-            /** of the held-back runs that completed, every case right */
-            holdoutAllRate: share(ran.map(allHeld)),
-            /**
-             * The main measure: every confirmed case and every held-back case
-             * right, within the generation budget. Attempts whose held-back
-             * cases could not run are left out of it rather than counted
-             * either way.
-             */
-            bothAllRate: share(
-              mine
-                .filter((one) => one.holdout.status !== 'unavailable')
-                .map((one) => one.regressionPassed && allHeld(one)),
+            kind: kindOf(task),
+            ...(kindOf(task) === 'generate'
+              ? {
+                  first: {
+                    attempts: firsts.length,
+                    answeredRate: share(firsts.map((one) => one.answer !== null)),
+                    compiledRate: share(firsts.map((one) => one.verdict?.compiled === true)),
+                    contractKeptRate: share(
+                      firsts.map((one) => one.verdict?.contractKept === true),
+                    ),
+                    regressionPassedRate: share(
+                      firsts.map((one) => one.verdict?.regressionPassed === true),
+                    ),
+                    exclusionKindCoverage: exclusionKindCoverage(task, firsts),
+                  },
+                }
+              : {}),
+            strategies: Object.fromEntries(
+              STRATEGIES.map((strategy) => {
+                const runs = mine.filter((one) => one.strategy === strategy)
+                const valid = runs.filter((one) => !unavailable(one))
+                const ran = valid.filter((one) => one.holdout.status === 'completed')
+                return [
+                  strategy,
+                  {
+                    attempts: runs.length,
+                    /** attempts the infrastructure could take whole: the denominator below */
+                    valid: valid.length,
+                    infrastructureFailures: runs.length - valid.length,
+                    regressionPassedRate: share(valid.map((one) => one.regressionPassed)),
+                    holdoutAllRate: share(ran.map((one) => completedAll(one.holdout))),
+                    /** the main measure: every confirmed and every held-back case right */
+                    bothAllRate: share(
+                      valid.map((one) => one.regressionPassed && completedAll(one.holdout)),
+                    ),
+                    overfittedRate: share(
+                      ran.map((one) => one.regressionPassed && !completedAll(one.holdout)),
+                    ),
+                    meanGenerations: mean(runs.map((one) => one.generations)),
+                    endReasons: Object.fromEntries(
+                      [...new Set(runs.map((one) => one.endReason))].map((reason) => [
+                        reason,
+                        runs.filter((one) => one.endReason === reason).length,
+                      ]),
+                    ),
+                    ...(kindOf(task) === 'repair'
+                      ? {
+                          /** cases that passed on the starting source and fail at the end */
+                          regressions: valid.reduce(
+                            (sum, one) => sum + (one.regressions?.length ?? 0),
+                            0,
+                          ),
+                        }
+                      : {}),
+                  },
+                ]
+              }),
             ),
-            /** of the held-back runs that completed: every confirmed case right, a held-back one wrong */
-            overfittedRate: share(ran.map((one) => one.regressionPassed && !allHeld(one))),
-            meanGenerations:
-              mine.length === 0
-                ? null
-                : mine.reduce((sum, one) => sum + one.generations, 0) / mine.length,
           },
         ]
       }),
     ),
     modelCalls: asks.length,
-    sharedRequests: generations.filter((one) => one.origin === 'shared').length,
-    modelErrors: generations.filter((one) => one.modelError !== null).length,
+    sharedAnswers: generations.filter((one) => one.origin === 'shared').length,
+    modelErrors: asks.filter((one) => one.modelError !== null).length,
     evaluationErrors: generations.filter((one) => one.evaluationError !== null).length,
-    infrastructureRetries: generations.reduce((sum, one) => sum + one.infrastructureRetries, 0),
+    infrastructureRetries:
+      generations.reduce((sum, one) => sum + one.infrastructureRetries, 0) +
+      outcomes.reduce(
+        (sum, one) =>
+          sum +
+          retriesOf(one.confirmed) +
+          retriesOf(one.holdout) +
+          retriesOf(one.baseline?.confirmed) +
+          retriesOf(one.baseline?.holdout),
+        0,
+      ),
     latencyMs: asks.reduce((sum, one) => sum + (one.latencyMs ?? 0), 0),
     tokens: {
       input: asks.reduce((sum, one) => sum + (one.inputTokens ?? 0), 0),
