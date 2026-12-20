@@ -357,10 +357,6 @@ export interface FormulaRoundRow {
   readonly verdict: Record<string, unknown> | null
   readonly evaluationError: string | null
   readonly createdAt: Date
-  readonly adoption: {
-    readonly draftRevision: number
-    readonly adoptedAt: Date
-  } | null
 }
 
 export const insertFormulaRound = (input: {
@@ -389,32 +385,31 @@ export const insertFormulaRound = (input: {
       .execute(),
   )
 
-/** a run's rounds in order, or one round by its id, with the adoption it led to */
+/** a run's rounds in order, or one round by its id */
 export const formulaRoundsOf = (
   tenantId: string,
   by: { readonly runId: string } | { readonly roundId: string },
 ) =>
   db
     .query((k) => {
-      let query = k
-        .selectFrom('AssistFormulaRound as r')
-        .leftJoin('AssistFormulaAdoption as a', 'a.roundId', 'r.id')
+      const query = k
+        .selectFrom('AssistFormulaRound')
         .select([
-          'r.id',
-          'r.runId',
-          'r.generation',
-          'r.source',
-          'r.answer',
-          'r.verdict',
-          'r.evaluationError',
-          'r.createdAt',
-          'a.draftRevision as adoptedDraftRevision',
-          'a.adoptedAt',
+          'id',
+          'runId',
+          'generation',
+          'source',
+          'answer',
+          'verdict',
+          'evaluationError',
+          'createdAt',
         ])
-        .where('r.tenantId', '=', tenantId)
-      query =
-        'runId' in by ? query.where('r.runId', '=', by.runId) : query.where('r.id', '=', by.roundId)
-      return query.orderBy('r.generation').execute()
+        .where('tenantId', '=', tenantId)
+      return (
+        'runId' in by ? query.where('runId', '=', by.runId) : query.where('id', '=', by.roundId)
+      )
+        .orderBy('generation')
+        .execute()
     })
     .pipe(
       Effect.map((rows) =>
@@ -427,82 +422,9 @@ export const formulaRoundsOf = (
           verdict: row.verdict ?? null,
           evaluationError: row.evaluationError ?? null,
           createdAt: new Date(row.createdAt),
-          adoption:
-            row.adoptedDraftRevision == null
-              ? null
-              : {
-                  draftRevision: Number(row.adoptedDraftRevision),
-                  adoptedAt: new Date(row.adoptedAt as Date),
-                },
         })),
       ),
     )
-
-export const insertFormulaProposal = (input: {
-  tenantId: string
-  runId: string
-  proposal: unknown
-  at: Date
-}) =>
-  db.query((k) =>
-    k
-      .insertInto('AssistFormulaProposal')
-      .values({
-        tenantId: input.tenantId,
-        runId: input.runId,
-        proposal: jsonb(input.proposal),
-        createdAt: input.at,
-      })
-      .execute(),
-  )
-
-export const formulaProposalOf = (tenantId: string, runId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('AssistFormulaProposal')
-        .select('proposal')
-        .where('tenantId', '=', tenantId)
-        .where('runId', '=', runId)
-        .executeTakeFirst(),
-    )
-    .pipe(Effect.map((row) => row?.proposal ?? null))
-
-export const formulaAdoptionByKey = (tenantId: string, idempotencyKey: string) =>
-  db.query((k) =>
-    k
-      .selectFrom('AssistFormulaAdoption')
-      .select(['roundId', 'draftRevision'])
-      .where('tenantId', '=', tenantId)
-      .where('idempotencyKey', '=', idempotencyKey)
-      .executeTakeFirst(),
-  )
-
-export const insertFormulaAdoption = (input: {
-  tenantId: string
-  roundId: string
-  functionId: string
-  fromDraftRevision: number
-  draftRevision: number
-  idempotencyKey: string
-  adoptedByUserId: string
-  at: Date
-}) =>
-  db.query((k) =>
-    k
-      .insertInto('AssistFormulaAdoption')
-      .values({
-        tenantId: input.tenantId,
-        roundId: input.roundId,
-        functionId: input.functionId,
-        fromDraftRevision: input.fromDraftRevision,
-        draftRevision: input.draftRevision,
-        idempotencyKey: input.idempotencyKey,
-        adoptedByUserId: input.adoptedByUserId,
-        adoptedAt: input.at,
-      })
-      .execute(),
-  )
 
 /**
  * Ends a run, if the caller still holds it: the same lease generation, and
@@ -754,10 +676,11 @@ export const shortenGeneration = (input: {
   })
 
 /**
- * Gives an expiry to runs that ended without one while their input is still
- * kept: runs given up on, or cancelled when models were turned off, before
- * either set one. Counted from when they ended. A run purged and kept for
- * what was adopted from it has no input left and is not touched.
+ * Gives an expiry to runs that ended without one, counted from when they
+ * ended: runs whose input is still kept - given up on, or cancelled when
+ * models were turned off, before either set one - and every run on a
+ * formula, which keeps nothing past its expiry. A question run purged and
+ * kept for what was adopted from it has no input left and is not touched.
  */
 export const expireUnmarked = (input: { now: Date; retentionDays: number }) =>
   db.query((k) =>
@@ -769,22 +692,26 @@ export const expireUnmarked = (input: { now: Date; retentionDays: number }) =>
       .where('status', 'not in', ['queued', 'running'])
       .where('expiresAt', 'is', null)
       .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom('AssistInput as i')
-            .select(sql<number>`1`.as('one'))
-            .whereRef('i.runId', '=', 'AssistRun.id'),
-        ),
+        eb.or([
+          eb('functionId', 'is not', null),
+          eb.exists(
+            eb
+              .selectFrom('AssistInput as i')
+              .select(sql<number>`1`.as('one'))
+              .whereRef('i.runId', '=', 'AssistRun.id'),
+          ),
+        ]),
       )
       .execute(),
   )
 
 /**
- * Deletes one batch of what has expired: the input copy and the steps of
- * every expired run, the candidates nobody adopted, and the run itself
- * unless something of it became a question. A run kept for its adoptions
- * keeps the adopted candidates and loses its expiry, so it is not visited
- * again.
+ * Deletes one batch of what has expired: the input copy, the steps and the
+ * formula rounds of every expired run, the question candidates nobody
+ * adopted, and the run itself unless something of it became a question. A
+ * run kept for its adoptions keeps the adopted candidates and loses its
+ * expiry, so it is not visited again. A formula a round became lives on in
+ * the formula's own draft history, so nothing of a formula run is kept.
  */
 export const purgeExpired = (input: { now: Date; limit: number }) =>
   Effect.gen(function* () {
@@ -801,9 +728,6 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
     if (ids.length === 0) return 0
     yield* db.query((k) => k.deleteFrom('AssistInput').where('runId', 'in', ids).execute())
     yield* db.query((k) => k.deleteFrom('AssistRunStep').where('runId', 'in', ids).execute())
-    yield* db.query((k) =>
-      k.deleteFrom('AssistFormulaProposal').where('runId', 'in', ids).execute(),
-    )
     // the candidates of these runs nobody adopted, revisions first
     const unadopted = yield* db.query((k) =>
       k
@@ -829,23 +753,7 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
       )
       yield* db.query((k) => k.deleteFrom('AssistCandidate').where('id', 'in', doomed).execute())
     }
-    // the formula rounds of these runs nobody adopted
-    yield* db.query((k) =>
-      k
-        .deleteFrom('AssistFormulaRound')
-        .where('runId', 'in', ids)
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom('AssistFormulaAdoption as a')
-                .select(sql<number>`1`.as('one'))
-                .whereRef('a.roundId', '=', 'AssistFormulaRound.id'),
-            ),
-          ),
-        )
-        .execute(),
-    )
+    yield* db.query((k) => k.deleteFrom('AssistFormulaRound').where('runId', 'in', ids).execute())
     yield* db.query((k) =>
       k
         .deleteFrom('AssistRun')
@@ -857,16 +765,6 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
                 .selectFrom('AssistCandidate as c')
                 .select(sql<number>`1`.as('one'))
                 .whereRef('c.runId', '=', 'AssistRun.id'),
-            ),
-          ),
-        )
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom('AssistFormulaRound as r')
-                .select(sql<number>`1`.as('one'))
-                .whereRef('r.runId', '=', 'AssistRun.id'),
             ),
           ),
         )

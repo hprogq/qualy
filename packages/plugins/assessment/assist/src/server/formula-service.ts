@@ -309,21 +309,24 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       const steps = yield* usable(stepsOf(kept.map((row) => row.id)))
       const views: FormulaRunView[] = []
       for (const row of kept) {
+        const request = yield* requestOf(row.id)
+        // a run with nothing left to read is not offered: opening it would find nothing
+        if (request === undefined) continue
         views.push(
           runView(
             row,
-            yield* requestOf(row.id),
+            request,
             steps.filter((step) => step.runId === row.id),
           ),
         )
       }
-      const last = views.at(-1)
+      const last = kept.at(-1)
       return {
         availability: { state: 'ready' },
         items: views,
         nextCursor:
           rows.length > size && last !== undefined
-            ? encodeQueryCursor(PAGE_QUERY, [last.createdAt, last.id])
+            ? encodeQueryCursor(PAGE_QUERY, [iso(last.createdAt), last.id])
             : null,
       }
     })

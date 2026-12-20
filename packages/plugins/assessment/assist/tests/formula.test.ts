@@ -655,6 +655,63 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('lets go of what an earlier adoption kept, and lists nothing it cannot open', async () => {
+    const t = await harness('assist-edit-legacy', () => answer(formula(1), adjustThird))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-legacy')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, started.id)).rounds[0]!
+            // as the earlier flow left a run it adopted from: purged once, its
+            // input gone, its expiry cleared, and a row saying which draft it became
+            yield* runSql(sql`
+              insert into assist_formula_adoptions
+                (tenant_id, round_id, function_id, from_draft_revision, draft_revision,
+                 idempotency_key, adopted_by_user_id, adopted_at)
+              values (${f.t}, ${round.id}, ${f.functionId}, 1, 2, ${started.id},
+                ${f.author.userId}, now() - interval '40 days')`)
+            yield* runSql(sql`
+              insert into assist_formula_proposals (run_id, tenant_id, proposal, created_at)
+              values (${started.id}, ${f.t}, '{}'::jsonb, now() - interval '40 days')`)
+            yield* runSql(sql`delete from assist_inputs where run_id = ${started.id}`)
+            yield* runSql(sql`
+              update assist_runs set finished_at = now() - interval '40 days', expires_at = null
+              where id = ${started.id}`)
+            const listed = yield* service.overview(f.author, f.functionId, {})
+            // one pass gives it an expiry, counted from when it ended; the next lets it go
+            yield* worker.sweep
+            yield* worker.sweep
+            const count = (table: string) =>
+              Effect.map(
+                runSql(sql`select count(*)::int as n from ${sql.raw(table)}`),
+                (rows_) => one<{ n: number }>(rows_).n,
+              )
+            return {
+              listed: listed.items.map((item) => item.id),
+              runs: yield* count('assist_runs'),
+              rounds: yield* count('assist_formula_rounds'),
+              // what the earlier flow wrote is neither read nor removed
+              adoptions: yield* count('assist_formula_adoptions'),
+              proposals: yield* count('assist_formula_proposals'),
+            }
+          }),
+        ),
+      )
+      expect(result).toEqual({ listed: [], runs: 0, rounds: 0, adoptions: 1, proposals: 1 })
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('keeps a lease, and writes under it, only while it is still the holder', async () => {
     const t = await harness('assist-edit-lease', () => answer(formula(1)))
     try {

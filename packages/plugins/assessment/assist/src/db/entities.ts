@@ -223,7 +223,7 @@ export const AssistAdoption = defineEntity({
 /**
  * One round of a formula run: the source a generation made, what the model
  * said beside it, and what trying it established. Kept as the run's other
- * temporary records are, except a round somebody adopted.
+ * temporary records are, and gone with them.
  */
 export const AssistFormulaRound = defineEntity({
   name: 'AssistFormulaRound',
@@ -258,9 +258,9 @@ export const AssistFormulaRound = defineEntity({
 })
 
 /**
- * The contract a model proposed for a formula not written yet: parameters,
- * scope and suggested cases, for a person to settle. One per run that asked
- * for one, kept as the run's other temporary records are.
+ * Written by an earlier flow, in which a model proposed a new formula's
+ * contract for a person to settle before any source was asked for. Nothing
+ * reads or writes it now; the table stays until it is dropped.
  */
 export const AssistFormulaProposal = defineEntity({
   name: 'AssistFormulaProposal',
@@ -275,11 +275,10 @@ export const AssistFormulaProposal = defineEntity({
 })
 
 /**
- * Which round became which draft of an author's formula.
- *
- * One per round, and one per idempotency key, as a question's adoption is.
- * It stays after the run's temporary records are gone, so a draft can be
- * traced to the round it was saved from.
+ * Written by an earlier flow, in which a round was saved as a draft on the
+ * server. A proposal now goes into the formula's editor and is saved there,
+ * and the draft's own history says which it was. Nothing reads or writes
+ * this now; the table stays until it is dropped.
  */
 export const AssistFormulaAdoption = defineEntity({
   name: 'AssistFormulaAdoption',
