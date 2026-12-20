@@ -177,6 +177,135 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
     },
   )
 
+  it('answers a save with the revision it wrote, whatever another window saves straight after', async () => {
+    const { f, id } = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('fh-save-race')
+          const library = yield* FormulaLibrary
+          const created = yield* library.createFunction(
+            f.t,
+            { name: '认定分值' },
+            f.principal(f.admin),
+          )
+          return { f, id: created.id }
+        }),
+      ),
+    )
+    /** holds what `take` locks, in a transaction of its own, until let go */
+    const holding = (take: Effect.Effect<unknown, unknown, Orm>) => {
+      let entered = () => {}
+      let release = () => {}
+      const held = new Promise<void>((resolve) => {
+        entered = resolve
+      })
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const done = run(
+        db.url,
+        transaction(
+          Effect.gen(function* () {
+            yield* take
+            entered()
+            yield* Effect.promise(() => gate)
+          }),
+        ),
+      )
+      return { held, release, done }
+    }
+    /** whether a statement that starts this way is waiting for a lock */
+    const waits = async (statement: string) =>
+      (
+        await db.query(
+          `select 1 from pg_stat_activity where datname = current_database()
+            and wait_event_type = 'Lock' and query like $1`,
+          [`${statement}%`],
+        )
+      ).rows.length > 0
+
+    // Tab A's save is stopped twice on its way: at the tenant, before it
+    // locks the formula, and then - the formula locked and written - at the
+    // publications, which pruning the revisions reads before it commits.
+    const tenant = holding(runSql(sql`select id from tenants where id = ${f.t} for update`))
+    await tenant.held
+    let versions: ReturnType<typeof holding> | undefined
+    const saving = run(
+      db.url,
+      Effect.gen(function* () {
+        const library = yield* FormulaLibrary
+        return yield* library.updateDraft(
+          f.t,
+          id,
+          { expectedDraftRevision: 1, draftSourceTs: IDENTITY, draftTests: THREE },
+          f.principal(f.admin),
+        )
+      }),
+    )
+    let other: Promise<unknown> = Promise.resolve()
+    try {
+      await expect.poll(() => waits('select "id" from "tenants"'), { timeout: 5000 }).toBe(true)
+      versions = holding(
+        runSql(sql`lock table assessment_formula_versions in access exclusive mode`),
+      )
+      await versions.held
+      tenant.release()
+      ok(await tenant.done)
+      await expect
+        .poll(() => waits('delete from "assessment_formula_draft_revisions"'), {
+          timeout: 5000,
+        })
+        .toBe(true)
+      // Tab B saves the moment A lets the formula go: it reads A's revision 2
+      // and writes 3, before A has said anything back.
+      other = db.query(
+        'update assessment_formula_functions set draft_revision = 3, draft_source_ts = $1 where id = $2',
+        [DOUBLED, id],
+      )
+      await expect
+        .poll(() => waits('update assessment_formula_functions'), { timeout: 5000 })
+        .toBe(true)
+    } finally {
+      tenant.release()
+      versions?.release()
+    }
+    ok(await tenant.done)
+    if (versions !== undefined) ok(await versions.done)
+    const saved = ok(await saving)
+    await other
+
+    // what A is told is what A wrote
+    expect({ revision: saved.draftRevision, source: saved.draftSourceTs }).toEqual({
+      revision: 2,
+      source: IDENTITY,
+    })
+    // so publishing what A saved meets B's revision and says so, and nothing is published
+    const refused = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const library = yield* FormulaLibrary
+          return yield* Effect.flip(
+            library.publish(
+              f.t,
+              id,
+              { expectedDraftRevision: saved.draftRevision, releaseName: 'A 的版本' },
+              f.principal(f.admin),
+            ),
+          )
+        }),
+      ),
+    )
+    expect(refused).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_DRAFT_CONFLICT', draftRevision: 3 })
+    expect(
+      await db.row(
+        'select count(*)::int as n from assessment_formula_versions where function_id = $1',
+        [id],
+      ),
+    ).toEqual({ n: 0 })
+  })
+
   it('starts empty, and leaves a revision only when what could be published moves', async () => {
     const outcome = ok(
       await run(

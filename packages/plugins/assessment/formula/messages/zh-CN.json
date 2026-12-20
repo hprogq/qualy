@@ -556,5 +556,6 @@
   "review_leaveAll": "全部拒绝",
   "review_custom": "自定义",
   "review_choiceOf": "如何处理示例 {name}",
-  "examples_removeThis": "移除示例"
+  "examples_removeThis": "移除示例",
+  "editor_publishSavedOther": "保存后的草稿与本页内容不一致，未发布。请检查最新草稿后再发布。"
 }

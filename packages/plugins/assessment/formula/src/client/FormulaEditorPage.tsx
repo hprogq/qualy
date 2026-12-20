@@ -1860,6 +1860,16 @@ function FormulaEditor() {
             applied: carried,
           }),
         )
+        // What is published is what this page just saved. An answer holding
+        // anything else is not this save's, and publishing on the strength
+        // of it would freeze bytes nobody on this page has seen.
+        if (
+          serverFingerprint(savedNow.function) !==
+          serverFingerprint({ draftSourceTs: source, draftTests: parsed.tests })
+        ) {
+          await refresh()
+          throw new LocalFinding(m.editor_publishSavedOther())
+        }
         revision = savedNow.function.draftRevision
         baseFingerprint.current = serverFingerprint(savedNow.function)
         setBaseRevision(revision)

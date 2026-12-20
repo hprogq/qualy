@@ -1935,7 +1935,11 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       return functionDetailDto(row)
     if (patch.draftSourceTs !== undefined || patch.draftTests !== undefined)
       yield* chargeDraftWrite(as)
-    const changed = yield* withDb(
+    // What a save answers with is read in its own transaction, under the
+    // lock it took: read afterwards, it could be another window's save
+    // that landed in between, and a publish made on the strength of that
+    // answer would freeze bytes this author never saw.
+    const saved = yield* withDb(
       transaction(
         Effect.gen(function* () {
           yield* holdAuthor(as)
@@ -1989,7 +1993,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
           // draft written before they had a ceiling may still carry more
           if (content && tests === undefined && testsTooLarge(locked.draftTests))
             return yield* new FormulaTestsTooLarge({ limit: TESTS_LIMIT })
-          if (!content && name === undefined && description === undefined) return false
+          if (!content && name === undefined && description === undefined)
+            return yield* foundRow(tenantId, functionId)
           const revisionNo = patch.expectedDraftRevision + (content ? 1 : 0)
           // The words have their own token. A rename moves no draft revision,
           // so two windows that each read revision 8 - one renaming, one
@@ -2049,13 +2054,11 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
               },
             })
           }
-          return true
+          return yield* foundRow(tenantId, functionId)
         }),
       ),
     )
-    if (!changed) return functionDetailDto(row)
-    const fresh = yield* foundRow(tenantId, functionId)
-    return functionDetailDto(fresh)
+    return functionDetailDto(saved)
   })
 
   const setStatus = Effect.fn('FormulaLibrary.setStatus')(function* (
@@ -2066,39 +2069,39 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
   ) {
     const row = yield* authoringRow(tenantId, functionId, as)
     const willArchive = status === 'archived'
-    if ((row.archivedAt !== null) !== willArchive) {
-      yield* withDb(
-        transaction(
-          Effect.gen(function* () {
-            yield* holdAuthor(as)
-            yield* db
-              .query((k) =>
-                k
-                  .updateTable('FormulaFunction')
-                  .set({
-                    archivedAt: willArchive ? sql`now()` : null,
-                    updatedBy: as.userId,
-                    updatedAt: sql`now()`,
-                  })
-                  .where('tenantId', '=', tenantId)
-                  .where('id', '=', functionId)
-                  .execute(),
-              )
-              .pipe(Effect.orDie)
-            yield* audit.record(
-              willArchive ? FormulaFunctionArchivedAction : FormulaFunctionRestored,
-              {
-                tenantId,
-                actor: actorOf(as),
-                target: { id: functionId, label: row.name },
-                details: {},
-              },
+    if ((row.archivedAt !== null) === willArchive) return functionDetailDto(row)
+    // read back under the lock, like a save: what it answers is what it did
+    const fresh = yield* withDb(
+      transaction(
+        Effect.gen(function* () {
+          yield* holdAuthor(as)
+          yield* db
+            .query((k) =>
+              k
+                .updateTable('FormulaFunction')
+                .set({
+                  archivedAt: willArchive ? sql`now()` : null,
+                  updatedBy: as.userId,
+                  updatedAt: sql`now()`,
+                })
+                .where('tenantId', '=', tenantId)
+                .where('id', '=', functionId)
+                .execute(),
             )
-          }),
-        ),
-      )
-    }
-    const fresh = yield* foundRow(tenantId, functionId)
+            .pipe(Effect.orDie)
+          yield* audit.record(
+            willArchive ? FormulaFunctionArchivedAction : FormulaFunctionRestored,
+            {
+              tenantId,
+              actor: actorOf(as),
+              target: { id: functionId, label: row.name },
+              details: {},
+            },
+          )
+          return yield* foundRow(tenantId, functionId)
+        }),
+      ),
+    )
     return functionDetailDto(fresh)
   })
 
@@ -2688,7 +2691,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
   ) {
     yield* authoringRow(tenantId, functionId, as)
     yield* chargeDraftWrite(as)
-    yield* withDb(
+    // read back under the lock, like a save: what it answers is what it wrote
+    const restored = yield* withDb(
       transaction(
         Effect.gen(function* () {
           yield* holdAuthor(as)
@@ -2769,7 +2773,7 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
             source.sourceTs === locked.draftSourceTs &&
             canonicalJson(source.tests) === canonicalJson(locked.draftTests)
           )
-            return
+            return yield* foundRow(tenantId, functionId)
           const revisionNo = request.expectedDraftRevision + 1
           yield* db
             .query((k) =>
@@ -2797,11 +2801,11 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
             origin: source.origin,
             ...source.provenance,
           })
+          return yield* foundRow(tenantId, functionId)
         }),
       ),
     )
-    const fresh = yield* foundRow(tenantId, functionId)
-    return functionDetailDto(fresh)
+    return functionDetailDto(restored)
   })
 
   // every method runs with the database provided once, here: the bodies

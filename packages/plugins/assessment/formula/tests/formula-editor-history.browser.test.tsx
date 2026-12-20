@@ -121,6 +121,7 @@ const open = ({
   version = () => Effect.succeed({ version: frozen }),
   revision = () => Effect.succeed({ revision: savedRevision }),
   saves,
+  afterSave,
 }: {
   source?: string
   route?: string
@@ -132,6 +133,8 @@ const open = ({
   revision?: () => Effect.Effect<unknown, unknown>
   /** how the list of saves is answered, when not with `revisions` */
   saves?: () => Effect.Effect<unknown, unknown>
+  /** what somebody else does to the draft between a save and its answer */
+  afterSave?: (draft: ReturnType<typeof draftOf>) => ReturnType<typeof draftOf>
 } = {}) => {
   const wire: Wire = {
     reads: 0,
@@ -161,6 +164,7 @@ const open = ({
             draftSourceTs: request.payload.draftSourceTs ?? draft.draftSourceTs,
             draftTests: request.payload.draftTests ?? draft.draftTests,
           }
+          if (afterSave !== undefined) draft = afterSave(draft)
           return Effect.succeed({ function: draft })
         },
         previewFormulaDraft: (request: { payload: { sourceTs: string } }) => {
@@ -295,6 +299,50 @@ describe('a formula’s draft and its history', () => {
         () => expect(document.querySelector('[data-testid="formula-publish-confirm"]')).toBeNull(),
         { timeout: 5_000 },
       )
+    } finally {
+      await view.unmount()
+    }
+  }, 60_000)
+
+  it('publishes nothing when the save before it answers with a draft this page does not hold', async () => {
+    const { wire, screen } = open({
+      // another window's save lands before this one is answered
+      afterSave: (draft) => ({
+        ...draft,
+        draftRevision: draft.draftRevision + 1,
+        draftSourceTs: '// another window\n',
+      }),
+    })
+    const view = await screen
+    try {
+      const model = await vi.waitFor(
+        () => {
+          const found = monaco.editor
+            .getEditors()
+            .map((editor) => editor.getModel())
+            .find((one) => one?.uri.toString().endsWith('/draft/formula.ts') === true)
+          if (found === undefined || found === null) throw new Error('no draft editor yet')
+          return found
+        },
+        { timeout: 20_000 },
+      )
+      model.pushEditOperations(
+        null,
+        [{ range: model.getFullModelRange(), text: `${model.getValue()}// revised\n` }],
+        () => null,
+      )
+      await vi.waitFor(() => expect(wire.previews.length).toBeGreaterThan(0), {
+        timeout: 10_000,
+      })
+      await page.getByTestId('formula-publish-open').click()
+      await page.getByRole('textbox', { name: '版本名称' }).fill('本页的版本')
+      const readsBefore = wire.reads
+      await page.getByTestId('formula-publish-confirm').click()
+      await vi.waitFor(() => expect(wire.saves).toHaveLength(1), { timeout: 10_000 })
+      // the answer is not what was saved: the page reads the draft again, and publishes nothing
+      await vi.waitFor(() => expect(wire.reads).toBeGreaterThan(readsBefore), { timeout: 10_000 })
+      await pastIdle()
+      expect(wire.publishes).toEqual([])
     } finally {
       await view.unmount()
     }

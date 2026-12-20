@@ -556,5 +556,6 @@
   "review_leaveAll": "Reject all",
   "review_custom": "Custom",
   "review_choiceOf": "What to do with example {name}",
-  "examples_removeThis": "Remove example"
+  "examples_removeThis": "Remove example",
+  "editor_publishSavedOther": "The saved draft is not what this page holds, so nothing was published. Check the latest draft, then publish."
 }
