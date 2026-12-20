@@ -10,6 +10,24 @@ export const MONO = 'ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Cons
 
 export const workbenchStyles = stylex.create({
   spring: { flexGrow: 1 },
+  // the one step a standing line offers: words, not a button competing with
+  // the two decisions beside it
+  quietAction: {
+    display: 'inline-flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 4,
+    whiteSpace: 'nowrap',
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    fontFamily: 'inherit',
+    fontSize: 12,
+    fontWeight: 500,
+    color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
+    textDecoration: { default: 'none', ':hover': 'underline' },
+    cursor: 'pointer',
+  },
   standing: {
     display: 'inline-flex',
     flexShrink: 0,
@@ -27,11 +45,8 @@ export const workbenchStyles = stylex.create({
     color: tokens.successForeground,
   },
   standingQuiet: { backgroundColor: tokens.surfaceMuted, color: tokens.mutedForeground },
-  // something that waits for the author, in the standing colour of waiting
-  standingWaiting: {
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 20%, transparent)`,
-    color: tokens.warningForeground,
-  },
+  // what is on screen is not the draft but something put up in its place
+  standingProposal: { backgroundColor: tokens.surfaceMuted, color: tokens.foreground },
   standingOutline: {
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     color: tokens.mutedForeground,
@@ -53,7 +68,13 @@ export const workbenchStyles = stylex.create({
     fontSize: 12,
     color: tokens.mutedForeground,
   },
-  panelScroll: { minHeight: 0, flexGrow: 1, overflowY: 'auto' },
+  // what scrolls in the panel ends clear of whatever floats over its foot
+  panelScroll: {
+    minHeight: 0,
+    flexGrow: 1,
+    overflowY: 'auto',
+    paddingBottom: 'var(--q-formula-afloat-room, 0px)',
+  },
   paneHead: {
     display: 'flex',
     height: 38,

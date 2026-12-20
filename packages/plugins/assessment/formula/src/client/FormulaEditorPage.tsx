@@ -433,24 +433,6 @@ const styles = stylex.create({
     },
     cursor: { default: 'pointer', ':disabled': 'default' },
   },
-  // the one step a standing line offers: words, not a button competing with
-  // the two decisions beside it
-  quietAction: {
-    display: 'inline-flex',
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 4,
-    whiteSpace: 'nowrap',
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    fontWeight: 500,
-    color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
-    textDecoration: { default: 'none', ':hover': 'underline' },
-    cursor: 'pointer',
-  },
   actionCount: {
     display: 'inline-flex',
     minWidth: 18,
@@ -2248,6 +2230,7 @@ function FormulaEditor() {
     archived: fn?.status === 'archived',
     onApply: applyReview,
     onDiscard: () => openReview(null),
+    phoneTab,
     onPhoneTab: setPhoneTab,
   })
 
@@ -2368,12 +2351,17 @@ function FormulaEditor() {
       />
     )
 
+  // While a proposal is up in the draft's place, what the bar offers stays
+  // where it is and waits: it acts on the draft, which is not what is on
+  // screen, until the proposal is applied or put down.
+  const reviewing = reviewView !== null
   /** the bar's way into the versions, which every view carries */
   const versionsButton = (
     <Button
       variant="ghost"
       size="sm"
       data-testid="formula-versions-open"
+      disabled={reviewing}
       onClick={() => setVersionsOpen(true)}
     >
       <HistoryIcon aria-hidden />
@@ -2760,6 +2748,7 @@ function FormulaEditor() {
           size="icon-sm"
           data-testid="formula-more"
           aria-label={m.editor_moreActions()}
+          disabled={reviewing}
         >
           <MoreHorizontalIcon />
         </Button>
@@ -2798,18 +2787,20 @@ function FormulaEditor() {
 
   const saveHint = archived
     ? m.editor_saveArchivedHint()
-    : busy
-      ? null
-      : dirty()
-        ? m.editor_saveShortcutHint()
-        : m.editor_saveCleanHint()
+    : reviewing
+      ? m.review_held()
+      : busy
+        ? null
+        : dirty()
+          ? m.editor_saveShortcutHint()
+          : m.editor_saveCleanHint()
   const saveButton = (
     <Hinted hint={saveHint} wide={narrow}>
       <Button
         variant="outline"
         size={narrow ? 'lg' : 'sm'}
         data-testid="formula-save"
-        disabled={archived || vanished || busy || !dirty()}
+        disabled={archived || vanished || busy || reviewing || !dirty()}
         onClick={saveDraft}
         className={narrow ? stylex.props(styles.wide).className : undefined}
       >
@@ -2821,9 +2812,11 @@ function FormulaEditor() {
 
   const publishHint = archived
     ? m.editor_saveArchivedHint()
-    : blank
-      ? m.publish_blankHint()
-      : m.publish_hint()
+    : reviewing
+      ? m.review_held()
+      : blank
+        ? m.publish_blankHint()
+        : m.publish_hint()
   // publishing is what the page is for, so it stands in the bar rather than
   // in a menu, and on a phone beside saving at the foot
   const publishButton = (
@@ -2831,7 +2824,7 @@ function FormulaEditor() {
       <Button
         size={narrow ? 'lg' : 'sm'}
         data-testid="formula-publish-open"
-        disabled={!canPublish}
+        disabled={!canPublish || reviewing}
         onClick={openPublish}
         className={narrow ? stylex.props(styles.wide).className : undefined}
       >
@@ -2850,6 +2843,8 @@ function FormulaEditor() {
       size="sm"
       data-testid={`formula-panel-${panel.id}`}
       aria-pressed={sideValue === panel.id}
+      // a proposal's own panel stands beside it for as long as it is up
+      disabled={reviewing}
       {...(narrow ? { 'aria-label': panel.label } : {})}
       onClick={() => {
         const next = sideValue === panel.id ? 'try' : panel.id
@@ -2911,7 +2906,6 @@ function FormulaEditor() {
   const bar = (
     <WorkbenchBar
       narrow={narrow}
-      reviewing={reviewView !== null}
       backLabel={m.list_title()}
       titleRef={titleRef}
       title={
@@ -2934,7 +2928,7 @@ function FormulaEditor() {
       badge={
         review !== null && reviewView !== null ? (
           // what is on screen is the proposal, said where the draft's standing is said
-          <span data-testid="formula-reviewing" {...stylex.props(w.standing, w.standingWaiting)}>
+          <span data-testid="formula-reviewing" {...stylex.props(w.standing, w.standingProposal)}>
             {review.proposal.title}
           </span>
         ) : (
@@ -2994,7 +2988,7 @@ function FormulaEditor() {
                       type="button"
                       data-testid="formula-applied-undo"
                       onClick={undoChange}
-                      {...stylex.props(styles.quietAction, styles.statusUndo)}
+                      {...stylex.props(w.quietAction, styles.statusUndo)}
                     >
                       <Undo2Icon size={12} aria-hidden />
                       {m.editor_appliedUndo()}
@@ -3060,24 +3054,18 @@ function FormulaEditor() {
           </>
         )
       }
-      // a proposal is up: what the bar offers otherwise acts on the draft
-      // under it, so it waits until the proposal is applied or put down
-      {...(reviewView !== null
-        ? {}
-        : {
-            actions: (
-              <>
-                {panelButtons}
-                {versionsButton}
-                {saveButton}
-                {publishButton}
-                {menu}
-              </>
-            ),
-            // a phone has the panel among its tabs already
-            phoneActions: versionsButton,
-            phoneMenu: menu,
-          })}
+      actions={
+        <>
+          {panelButtons}
+          {versionsButton}
+          {saveButton}
+          {publishButton}
+          {menu}
+        </>
+      }
+      // a phone has the panel among its tabs already
+      phoneActions={versionsButton}
+      phoneMenu={menu}
     />
   )
 
@@ -3360,7 +3348,7 @@ function FormulaEditor() {
         type="button"
         data-testid="formula-see-compile"
         onClick={() => setPhoneTab('compile')}
-        {...stylex.props(styles.quietAction)}
+        {...stylex.props(w.quietAction)}
       >
         {m.editor_seeCompile()}
       </button>
@@ -3394,7 +3382,7 @@ function FormulaEditor() {
           setTab('compile')
           setPhoneTab('compile')
         }}
-        {...stylex.props(styles.quietAction)}
+        {...stylex.props(w.quietAction)}
       >
         {m.editor_seeProblems()}
       </button>
@@ -3471,7 +3459,7 @@ function FormulaEditor() {
                       type="button"
                       data-testid="formula-contract-copy"
                       onClick={() => copyWords(contractDetail)}
-                      {...stylex.props(styles.quietAction, styles.headAction)}
+                      {...stylex.props(w.quietAction, styles.headAction)}
                     >
                       <CopyIcon size={13} aria-hidden />
                       {m.editor_copyTechnicalDetail()}
@@ -3490,7 +3478,7 @@ function FormulaEditor() {
                         data-testid="formula-issue-jump"
                         title={m.editor_findInSource()}
                         onClick={() => jumpToWord(sourceWordOf(row.path)!)}
-                        {...stylex.props(styles.quietAction, styles.monoAction)}
+                        {...stylex.props(w.quietAction, styles.monoAction)}
                       >
                         {sourceWordOf(row.path)}
                       </button>
@@ -3685,7 +3673,7 @@ function FormulaEditor() {
                       setTab('compile')
                       setPhoneTab('compile')
                     }}
-                    {...stylex.props(styles.quietAction)}
+                    {...stylex.props(w.quietAction)}
                   >
                     {m.editor_seeProblems()}
                   </button>
@@ -3707,7 +3695,7 @@ function FormulaEditor() {
                   setTab('contract')
                   setPhoneTab('contract')
                 }}
-                {...stylex.props(styles.quietAction)}
+                {...stylex.props(w.quietAction)}
               >
                 {m.editor_seeProblems()}
               </button>
@@ -3725,7 +3713,7 @@ function FormulaEditor() {
                       type="button"
                       data-testid="formula-gate-action"
                       onClick={() => editCase(adoptable.key, { expected: adoptable.actual })}
-                      {...stylex.props(styles.quietAction)}
+                      {...stylex.props(w.quietAction)}
                     >
                       {m.editor_adoptActual({ value: adoptable.actual })}
                     </button>
@@ -3746,7 +3734,7 @@ function FormulaEditor() {
                           setPhoneTab('examples')
                           void runRows(tests.map((one) => one.key))
                         }}
-                        {...stylex.props(styles.quietAction)}
+                        {...stylex.props(w.quietAction)}
                       >
                         {(running ? m.editor_running : m.editor_runAll)()}
                       </button>
@@ -3762,7 +3750,7 @@ function FormulaEditor() {
                             setTab('examples')
                             setPhoneTab('examples')
                           }}
-                          {...stylex.props(styles.quietAction)}
+                          {...stylex.props(w.quietAction)}
                         >
                           {m.editor_goExamples()}
                         </button>
@@ -3906,8 +3894,16 @@ function FormulaEditor() {
       phoneTabs={phoneTabs}
       phoneTab={phoneTabs.some((one) => one.value === phoneTab) ? phoneTab : 'source'}
       onPhoneTab={setPhoneTab}
+      // Under a review the line at the foot says where the proposal stands,
+      // and what to do with the whole of it floats over the foot of the page
+      // - on a phone, it stands where saving and publishing stand otherwise.
       {...(reviewView !== null
-        ? { reviewBar: reviewView.bar }
+        ? {
+            reviewing: true,
+            gate: reviewView.gate,
+            afloat: reviewView.afloat,
+            foot: reviewView.foot,
+          }
         : {
             gate,
             foot: (

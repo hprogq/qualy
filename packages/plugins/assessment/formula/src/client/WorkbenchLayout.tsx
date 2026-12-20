@@ -31,10 +31,12 @@ const SOURCE_MIN_WIDTH = 320
 const TRY_MIN_WIDTH = 280
 const UPPER_MIN_HEIGHT = 200
 const PANEL_MIN_HEIGHT = 120
+/** how far what floats over the foot of the workbench stands off the line under it */
+const AFLOAT_GAP = 14
 /** the room the panel is given while a proposal is under review, where the window has it */
 const REVIEW_PANEL_HEIGHT = 340
-/** what stands under the panel then: the line the proposal stands on */
-const REVIEW_FOOT_HEIGHT = 60
+/** what stands under the panel then: the line at the foot */
+const GATE_HEIGHT = 38
 /** how far one arrow key moves an edge */
 const KEY_STEP = 16
 
@@ -78,6 +80,8 @@ export interface WorkbenchGate {
   /** the step that settles it, when there is one */
   readonly action?: ReactNode
   readonly testId?: string
+  /** where it stands, for whoever reads the line without its words */
+  readonly state?: string
 }
 
 // A state opened from the versions arrives from the right, the way it was
@@ -97,7 +101,13 @@ const REDUCED = '@media (prefers-reduced-motion: reduce)'
 const styles = stylex.create({
   // the slide happens inside a layer the frame clips, so the page never widens
   moving: { overflowX: 'clip' },
-  movingLayer: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  movingLayer: {
+    position: 'relative',
+    display: 'flex',
+    minHeight: 0,
+    flexGrow: 1,
+    flexDirection: 'column',
+  },
   movingForward: {
     animationName: { default: slideForward, [REDUCED]: 'none' },
     animationDuration: '200ms',
@@ -131,14 +141,6 @@ const styles = stylex.create({
   // a tint across the whole bar, with the same rule under it as any other
   barFrozen: {
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 7%, ${tokens.background})`,
-  },
-  // A proposal is up in the draft's place. The bar wears the standing colour
-  // of something waiting, and a rule of it under the bar and over the line
-  // at the foot brackets everything between as the proposal's, not the draft's.
-  barReview: {
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.background})`,
-    borderBottomWidth: 2,
-    borderBottomColor: tokens.warning,
   },
   barPhone: {
     display: 'flex',
@@ -186,6 +188,27 @@ const styles = stylex.create({
   actions: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8 },
 
   upper: { display: 'flex', flexGrow: 1, minHeight: 0 },
+  // What floats over the foot of the workbench, in the middle of the page
+  // and clear of the line under it: it is about everything on the page, so
+  // it belongs to no one pane. Only what floats takes the pointer; the
+  // panel under the rest of the strip stays reachable.
+  afloat: {
+    position: 'absolute',
+    zIndex: 10,
+    bottom: GATE_HEIGHT + AFLOAT_GAP,
+    left: 0,
+    right: 0,
+    display: 'flex',
+    justifyContent: 'center',
+    paddingInline: 12,
+    pointerEvents: 'none',
+  },
+  afloatHold: { display: 'flex', minWidth: 0, pointerEvents: 'auto' },
+  // What scrolls in the panel leaves this much after its last line, so the
+  // line can be read clear of what floats over it. Said once here, as a
+  // property the panel's own scrollers read, so nothing drawn in the panel
+  // has to know whether anything floats.
+  afloatRoom: { '--q-formula-afloat-room': '72px' },
   sourcePane: {
     position: 'relative',
     display: 'flex',
@@ -314,7 +337,7 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: 'center',
     gap: 8,
-    height: 38,
+    height: GATE_HEIGHT,
     paddingInline: { default: 20, [breakpoints.phone]: layout.pageGutter },
     borderTopWidth: 1,
     borderTopStyle: 'solid',
@@ -467,7 +490,6 @@ export function ColumnHead({
 export function WorkbenchBar({
   narrow,
   frozen = false,
-  reviewing = false,
   backLabel,
   onBack,
   title,
@@ -481,8 +503,6 @@ export function WorkbenchBar({
   readonly narrow: boolean
   /** this bar stands over a state that cannot be edited */
   readonly frozen?: boolean
-  /** this bar stands over a proposal shown in the draft's place */
-  readonly reviewing?: boolean
   readonly backLabel: string
   /** where the way back goes, when it is not the list of formulas */
   readonly onBack?: () => void
@@ -515,14 +535,7 @@ export function WorkbenchBar({
     )
   if (narrow) {
     return (
-      <header
-        data-reviewing={reviewing ? true : undefined}
-        {...stylex.props(
-          styles.barPhone,
-          frozen && styles.barFrozen,
-          reviewing && styles.barReview,
-        )}
-      >
+      <header {...stylex.props(styles.barPhone, frozen && styles.barFrozen)}>
         <div {...stylex.props(styles.barRow)}>
           {back}
           <span {...stylex.props(w.spring)} />
@@ -540,10 +553,7 @@ export function WorkbenchBar({
     )
   }
   return (
-    <header
-      data-reviewing={reviewing ? true : undefined}
-      {...stylex.props(styles.bar, frozen && styles.barFrozen, reviewing && styles.barReview)}
-    >
+    <header {...stylex.props(styles.bar, frozen && styles.barFrozen)}>
       {back}
       <span aria-hidden {...stylex.props(styles.rule)} />
       <div ref={titleRef} {...stylex.props(styles.heading)}>
@@ -667,7 +677,12 @@ function TabWords({ tab }: { readonly tab: WorkbenchTab }) {
 
 function GateLine({ gate }: { readonly gate: WorkbenchGate }) {
   return (
-    <div data-testid={gate.testId} data-tone={gate.tone} {...stylex.props(styles.gate)}>
+    <div
+      data-testid={gate.testId}
+      data-tone={gate.tone}
+      data-state={gate.state}
+      {...stylex.props(styles.gate)}
+    >
       <span {...stylex.props(styles.gateLabel)}>{gate.label}</span>
       <ToneDot tone={gate.tone} />
       <span {...stylex.props(styles.gateWords)}>{gate.words}</span>
@@ -698,7 +713,8 @@ export function WorkbenchLayout({
   onPhoneTab,
   gate,
   foot,
-  reviewBar,
+  afloat,
+  reviewing = false,
   children,
 }: {
   readonly narrow: boolean
@@ -726,8 +742,10 @@ export function WorkbenchLayout({
   readonly gate?: WorkbenchGate
   /** a phone's standing decisions, under the line */
   readonly foot?: ReactNode
-  /** the line a proposal under review stands on, in place of the gate and the foot */
-  readonly reviewBar?: ReactNode
+  /** what floats over the foot of a desk's workbench: what to do with everything it shows */
+  readonly afloat?: ReactNode
+  /** a proposal is up in the draft's place: the panel is given room for its examples */
+  readonly reviewing?: boolean
   /** drawers and dialogs that belong to the view */
   readonly children?: ReactNode
 }) {
@@ -737,7 +755,6 @@ export function WorkbenchLayout({
   // A proposal's examples are read and decided in the panel, a line each of
   // several: it is given room for them while the proposal is up, and goes
   // back to the height the reader had - unless they set another meanwhile.
-  const reviewing = reviewBar !== undefined
   const lent = useRef<number | null>(null)
   const panelHeight = useRef(sizes.panelHeight)
   panelHeight.current = sizes.panelHeight
@@ -746,7 +763,7 @@ export function WorkbenchLayout({
     const whole = workbenchRef.current?.getBoundingClientRect()
     const upper = upperRef.current?.getBoundingClientRect()
     if (whole === undefined || upper === undefined) return
-    const room = whole.bottom - upper.top - UPPER_MIN_HEIGHT - REVIEW_FOOT_HEIGHT
+    const room = whole.bottom - upper.top - UPPER_MIN_HEIGHT - GATE_HEIGHT
     const wanted = Math.min(REVIEW_PANEL_HEIGHT, room)
     if (panelHeight.current >= wanted) return
     lent.current = panelHeight.current
@@ -793,12 +810,8 @@ export function WorkbenchLayout({
               </TabsContent>
             ))}
           </Tabs>
-          {reviewBar ?? (
-            <>
-              {gate === undefined ? null : <GateLine gate={gate} />}
-              {foot === undefined ? null : <div {...stylex.props(styles.foot)}>{foot}</div>}
-            </>
-          )}
+          {gate === undefined ? null : <GateLine gate={gate} />}
+          {foot === undefined ? null : <div {...stylex.props(styles.foot)}>{foot}</div>}
         </div>
         {children}
       </div>
@@ -827,6 +840,7 @@ export function WorkbenchLayout({
           styles.movingLayer,
           motion === 'forward' && styles.movingForward,
           motion === 'back' && styles.movingBack,
+          afloat !== undefined && styles.afloatRoom,
         )}
       >
         {bar}
@@ -920,7 +934,12 @@ export function WorkbenchLayout({
             </TabsContent>
           ))}
         </Tabs>
-        {reviewBar ?? (gate === undefined ? null : <GateLine gate={gate} />)}
+        {gate === undefined ? null : <GateLine gate={gate} />}
+        {afloat === undefined ? null : (
+          <div {...stylex.props(styles.afloat)}>
+            <div {...stylex.props(styles.afloatHold)}>{afloat}</div>
+          </div>
+        )}
       </div>
       {children}
     </div>

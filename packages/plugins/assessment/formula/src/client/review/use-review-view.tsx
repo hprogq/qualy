@@ -11,22 +11,31 @@ import type { FormulaEditorTest } from '../../surfaces.ts'
 import { LazyFormulaDiffViewer } from '../lazy-editors.ts'
 import { NewExampleDialog } from '../NewExampleDialog.tsx'
 import { fieldIssueWords } from '../report-words.ts'
-import type { Tone, WorkbenchTab } from '../WorkbenchLayout.tsx'
+import type { Tone, WorkbenchGate, WorkbenchTab } from '../WorkbenchLayout.tsx'
 import { workbenchStyles as w } from '../workbench-styles.ts'
 import { choiceOf, type ReviewRow } from './candidate-review.ts'
-import { ReviewBar } from './ReviewBar.tsx'
+import { ReviewFloat, ReviewFoot } from './ReviewActions.tsx'
 import { ReviewCompile } from './ReviewCompile.tsx'
 import { ReviewExamples } from './ReviewExamples.tsx'
 import { ReviewParameters } from './ReviewParameters.tsx'
-import { changesOf, findingsOf, standingOf, tallyOf, type ReviewStanding } from './review-state.ts'
+import {
+  changesOf,
+  findingsOf,
+  scopeOf,
+  standingOf,
+  tallyOf,
+  type ReviewStanding,
+} from './review-state.ts'
 import type { CandidateReview } from './use-candidate-review.ts'
 import * as m from '#messages'
 
 // What the workbench shows while a proposal is under review, in the places
 // it shows the draft otherwise: the proposed source against what it was
-// made from where the editor is, the proposal's examples, parameters and
-// compile result where the draft's checks are, and the line with the two
-// decisions at the foot. All of it reads the one review.
+// made from where the editor is; the proposal's examples, parameters and
+// compile result where the draft's checks are; where it stands on the line
+// at the foot, where the way to a publication stands otherwise; and the
+// two things to do with the whole of it afloat over the foot of the page.
+// All of it reads the one review.
 
 const styles = stylex.create({
   loading: {
@@ -38,20 +47,6 @@ const styles = stylex.create({
     gap: 8,
     fontSize: 13,
     color: tokens.mutedForeground,
-  },
-  // whose proposal the source pane is showing, beside its name
-  badge: {
-    display: 'inline-flex',
-    flexShrink: 0,
-    alignItems: 'center',
-    height: 20,
-    paddingInline: 7,
-    borderRadius: 5,
-    fontSize: 11,
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 18%, transparent)`,
-    color: tokens.warningForeground,
   },
   phoneExamples: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
   phoneStrip: {
@@ -82,7 +77,12 @@ export interface ReviewView {
   readonly panelActions: ReactNode
   /** the same parts as a phone's tabs, after the source and whatever stands beside it */
   readonly phoneTabs: readonly WorkbenchTab[]
-  readonly bar: ReactNode
+  /** where the proposal stands, on the line at the foot of either width */
+  readonly gate: WorkbenchGate
+  /** the two decisions, afloat over the foot of a desk's workbench */
+  readonly afloat: ReactNode
+  /** the same two at the foot of a phone */
+  readonly foot: ReactNode
   readonly dialogs: ReactNode
 }
 
@@ -96,7 +96,8 @@ export const useReviewView = (input: {
   readonly archived: boolean
   readonly onApply: () => void
   readonly onDiscard: () => void
-  /** a phone shows one part at a time: turns to the one named */
+  /** a phone shows one part at a time: the one showing, and the way to turn to another */
+  readonly phoneTab: string
   readonly onPhoneTab: (tab: string) => void
 }): ReviewView | null => {
   const { review, narrow } = input
@@ -111,6 +112,7 @@ export const useReviewView = (input: {
   if (review === null) return null
 
   const standing = standingOf(review, input)
+  const scope = scopeOf(review)
   const tally = tallyOf(review)
   const changes = changesOf(review, locale)
   const findings = findingsOf(review)
@@ -139,7 +141,9 @@ export const useReviewView = (input: {
         original={review.proposal.base.source}
         modified={review.proposal.source}
         label={m.review_codeChanges()}
-        badge={<span {...stylex.props(styles.badge)}>{review.proposal.title}</span>}
+        badge={
+          <span {...stylex.props(w.standing, w.standingProposal)}>{review.proposal.title}</span>
+        }
         {...(reveal === undefined ? {} : { reveal })}
       />
     </Suspense>
@@ -251,6 +255,32 @@ export const useReviewView = (input: {
     },
   ]
 
+  // the step that leads to what is in the way, where that is not already in
+  // front of the reader: the panel's tab on a desk, the one part a phone shows
+  const leadTo = (where: ReviewTab, words: string) =>
+    (narrow ? input.phoneTab : tab) !== where ? (
+      <button
+        type="button"
+        data-testid="formula-review-see"
+        onClick={() => see(where)}
+        {...stylex.props(w.quietAction)}
+      >
+        {words}
+      </button>
+    ) : null
+  const lead =
+    standing.state === 'unavailable' ? (
+      <button type="button" onClick={review.retry} {...stylex.props(w.quietAction)}>
+        {m.review_retry()}
+      </button>
+    ) : standing.state === 'refused' ? (
+      leadTo('compile', m.editor_seeProblems())
+    ) : standing.state === 'pending' ||
+      standing.state === 'too-many' ||
+      standing.state === 'failing' ? (
+      leadTo('examples', m.editor_goExamples())
+    ) : null
+
   /** what is wrong with an expectation under the proposed output, in words, or null */
   const expectedProblem = (expected: string): string | null => {
     if (contract === null || expected === '') return null
@@ -269,14 +299,30 @@ export const useReviewView = (input: {
     onPanelTab: (next) => setTab(next as ReviewTab),
     panelActions: tab === 'examples' ? examplesActions : null,
     phoneTabs: tabs(true),
-    bar: (
-      <ReviewBar
-        review={review}
+    gate: {
+      testId: 'formula-review-bar',
+      state: standing.state,
+      label: review.proposal.title,
+      tone: standing.tone,
+      words: standing.words,
+      ...(lead === null ? {} : { action: lead }),
+    },
+    afloat: (
+      <ReviewFloat
+        title={review.proposal.title}
+        mark={input.mark}
         standing={standing}
-        narrow={narrow}
+        scope={scope}
         onApply={input.onApply}
         onDiscard={input.onDiscard}
-        onSee={see}
+      />
+    ),
+    foot: (
+      <ReviewFoot
+        standing={standing}
+        scope={scope}
+        onApply={input.onApply}
+        onDiscard={input.onDiscard}
       />
     ),
     dialogs: (

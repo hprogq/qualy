@@ -1,0 +1,175 @@
+import * as stylex from '@stylexjs/stylex'
+import type { ReactNode } from 'react'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { Button } from '@qualy/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
+import { CheckIcon, SparklesIcon, XIcon } from 'lucide-react'
+
+import type { ReviewStanding } from './review-state.ts'
+import * as m from '#messages'
+
+// The two things an author does with a proposal under review: put it down,
+// or put it into the editor - its code and its examples together, which is
+// why they float over the foot of the whole page and belong to no one pane,
+// and why the way in says what of the two it would carry. On a phone they
+// stand at the foot where saving and publishing stand otherwise. Where the
+// proposal stands is said on the line at the foot of the workbench, and
+// here only as why it cannot go in yet.
+
+const rise = stylex.keyframes({
+  from: { transform: 'translateY(6px)', opacity: 0 },
+  to: { transform: 'translateY(0)', opacity: 1 },
+})
+
+const REDUCED = '@media (prefers-reduced-motion: reduce)'
+
+const styles = stylex.create({
+  float: {
+    display: 'flex',
+    minWidth: 0,
+    maxWidth: '100%',
+    alignItems: 'center',
+    gap: 6,
+    paddingBlock: 6,
+    paddingLeft: 14,
+    paddingRight: 6,
+    borderRadius: tokens.radiusLg,
+    backgroundColor: tokens.surfaceElevated,
+    boxShadow: tokens.elevation2,
+    fontSize: 13,
+    animationName: { default: rise, [REDUCED]: 'none' },
+    animationDuration: '160ms',
+    animationTimingFunction: 'ease-out',
+  },
+  name: {
+    display: 'inline-flex',
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 6,
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
+    color: tokens.foreground,
+  },
+  rule: {
+    width: 1,
+    height: 16,
+    flexShrink: 0,
+    marginInline: 6,
+    backgroundColor: tokens.border,
+  },
+  // a disabled button takes no pointer: the reason hangs on what holds it
+  held: { display: 'inline-flex' },
+  heldWide: { display: 'flex', minWidth: 0, flexGrow: 1, flexBasis: 0 },
+  wide: { flexGrow: 1, flexBasis: 0 },
+})
+
+/** what of the proposal would go into the editor */
+export interface ReviewScope {
+  readonly code: boolean
+  readonly examples: boolean
+}
+
+const applyWords = (scope: ReviewScope) =>
+  scope.code && scope.examples
+    ? m.review_applyBoth()
+    : scope.examples
+      ? m.review_applyExamples()
+      : scope.code
+        ? m.review_applyCode()
+        : m.review_apply()
+
+/** the way into the editor: what it would carry, and why it is closed while it is */
+function Apply({
+  standing,
+  scope,
+  wide,
+  onApply,
+}: {
+  readonly standing: ReviewStanding
+  readonly scope: ReviewScope
+  readonly wide: boolean
+  readonly onApply: () => void
+}) {
+  const button = (
+    <Button
+      size={wide ? 'lg' : 'sm'}
+      data-testid="formula-review-apply"
+      disabled={!standing.appliable}
+      onClick={onApply}
+      className={wide ? stylex.props(styles.wide).className : undefined}
+    >
+      {wide ? null : <CheckIcon aria-hidden />}
+      {applyWords(scope)}
+    </Button>
+  )
+  if (standing.appliable) return button
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} {...stylex.props(wide ? styles.heldWide : styles.held)}>
+          {button}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{standing.words}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+interface Decisions {
+  readonly standing: ReviewStanding
+  readonly scope: ReviewScope
+  readonly onApply: () => void
+  readonly onDiscard: () => void
+}
+
+/** the two decisions afloat over the foot of the page, named for the proposal */
+export function ReviewFloat({
+  title,
+  mark,
+  standing,
+  scope,
+  onApply,
+  onDiscard,
+}: Decisions & {
+  readonly title: string
+  /** the mark of whoever put the proposal up, from the few the workbench draws */
+  readonly mark?: 'sparkles' | undefined
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={title}
+      data-testid="formula-review-actions"
+      {...stylex.props(styles.float)}
+    >
+      <span {...stylex.props(styles.name)}>
+        {mark === 'sparkles' ? <SparklesIcon size={14} aria-hidden /> : null}
+        {title}
+      </span>
+      <span aria-hidden {...stylex.props(styles.rule)} />
+      <Button variant="ghost" size="sm" data-testid="formula-review-discard" onClick={onDiscard}>
+        <XIcon aria-hidden />
+        {m.review_discard()}
+      </Button>
+      <Apply standing={standing} scope={scope} wide={false} onApply={onApply} />
+    </div>
+  )
+}
+
+/** the two decisions at the foot of a phone, where saving and publishing stand otherwise */
+export function ReviewFoot({ standing, scope, onApply, onDiscard }: Decisions): ReactNode {
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="lg"
+        data-testid="formula-review-discard"
+        onClick={onDiscard}
+        className={stylex.props(styles.wide).className}
+      >
+        {m.review_discard()}
+      </Button>
+      <Apply standing={standing} scope={scope} wide onApply={onApply} />
+    </>
+  )
+}

@@ -331,6 +331,9 @@ const kinds = () =>
   )
 /** accepts everything the proposal says of the examples, at the one press the panel offers for it */
 const takeEvery = () => page.getByTestId('formula-review-take-all').click()
+/** what the way into the editor says it would carry */
+const applyWords = () =>
+  document.querySelector('[data-testid="formula-review-apply"]')?.textContent ?? null
 /** whether a line says its result as what would be, rather than as what is */
 const would = (key: string) =>
   document
@@ -410,22 +413,48 @@ describe('a proposal under review', () => {
     // the proposed source against what it was made from, where the editor was
     await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
     expect(page.getByTestId('formula-code-editor').elements()).toHaveLength(0)
-    // the bar is the proposal's: its name where the draft's standing was, and
-    // nothing that acts on the draft under it
+    // the bar says whose it is where the draft's standing was, and everything
+    // on it that acts on the draft stays where it is and waits
     await expect.element(page.getByTestId('formula-reviewing')).toBeVisible()
-    expect(document.querySelector('header[data-reviewing]')).not.toBeNull()
-    for (const gone of ['formula-save', 'formula-publish-open', 'formula-versions-open']) {
-      expect(page.getByTestId(gone).elements()).toHaveLength(0)
+    expect(page.getByTestId('formula-standing').elements()).toHaveLength(0)
+    for (const held of [
+      'formula-save',
+      'formula-publish-open',
+      'formula-versions-open',
+      'formula-more',
+      'formula-panel-test/panel',
+    ]) {
+      expect(page.getByTestId(held).element()).toBeDisabled()
     }
     // the try-run runs the draft, which is not what is on screen
     expect(page.getByTestId('formula-side-head').getByRole('tab').first().element()).toBeDisabled()
+    // where it stands is said on the line at the foot, where the way to a publication was
+    expect(page.getByTestId('formula-gate').elements()).toHaveLength(0)
+    await expect.element(bar()).toMatchTextContent(/^建议/)
+    // and the two things to do with it float where they are in reach of all of it, named for it
+    const decisions = page.getByRole('group', { name: '建议' })
+    await expect.element(decisions).toBeVisible()
+    // over the foot of the whole page, in the middle of it and clear of the line
+    // under it: they are about the code and the examples together
+    const afloat = decisions.element().getBoundingClientRect()
+    const line = bar().element().getBoundingClientRect()
+    expect(Math.abs((afloat.left + afloat.right) / 2 - window.innerWidth / 2)).toBeLessThan(2)
+    expect(afloat.bottom).toBeLessThanOrEqual(line.top)
+    expect(line.top - afloat.bottom).toBeLessThan(40)
+    await expect.element(decisions.getByTestId('formula-review-apply')).toBeVisible()
+    await expect.element(decisions.getByTestId('formula-review-discard')).toBeVisible()
     // the neighbour reads the same review back
     await vi.waitFor(() => expect(stand.context?.reviewing?.ref).toBe(REF))
     // put down, the draft is back as it was
     await page.getByTestId('formula-review-discard').click()
     await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
     expect(stand.context?.reviewing).toBeNull()
-    await expect.element(page.getByTestId('formula-save')).toBeVisible()
+    // and the bar and the line at the foot are the draft's again
+    await expect.element(page.getByTestId('formula-standing')).toBeVisible()
+    await expect.element(page.getByTestId('formula-gate')).toBeVisible()
+    expect(page.getByTestId('formula-review-actions').elements()).toHaveLength(0)
+    expect(page.getByTestId('formula-versions-open').element()).not.toBeDisabled()
+    expect(page.getByTestId('formula-panel-test/panel').element()).not.toBeDisabled()
   })
 
   it('takes nothing for the author: every change waits, and nothing goes in while one does', async () => {
@@ -633,6 +662,39 @@ describe('a proposal under review', () => {
         { ...third, input: { ...third.input, code: 'N-03' } },
       ],
     })
+  })
+
+  it('says on the way into the editor what it would carry, and closes it where that is nothing', async () => {
+    const model = await ready()
+    await propose()
+    await tried('pending')
+    // it comes with changes to the examples, so both are headed for the editor
+    expect(applyWords()).toBe('应用代码和示例')
+    // every one of them rejected, only the code is
+    await page.getByTestId('formula-review-leave-all').click()
+    await vi.waitFor(() => expect(applyWords()).toBe('应用代码'))
+    await choose('a0', 'accepted')
+    await vi.waitFor(() => expect(applyWords()).toBe('应用代码和示例'))
+    await page.getByTestId('formula-review-discard').click()
+
+    // a proposal that leaves the source as it is and only moves an example
+    stand.next = () =>
+      proposal({
+        ref: `${REF}-examples`,
+        source: SAVED,
+        examples: [{ kind: 'change', index: 0, expected: '2', reason: null }],
+      })
+    await propose()
+    await tried('pending')
+    expect(applyWords()).toBe('应用示例')
+    await choose('e0', 'accepted')
+    await tried('failing')
+    expect(applyWords()).toBe('应用示例')
+    // rejected, there is nothing left of it to put in
+    await choose('e0', 'rejected')
+    await tried('nothing')
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    expect(model.getValue()).toBe(SAVED)
   })
 
   it('takes an example out of the set when the author removes it in place of either side', async () => {
@@ -843,7 +905,11 @@ describe('a proposal under review', () => {
     await page.getByRole('tab', { name: '助手' }).click()
     await propose()
     await tried('pending')
+    // the two decisions stand at the foot, where saving and publishing stand otherwise
     await expect.element(page.getByTestId('formula-review-apply')).toBeVisible()
+    await expect.element(page.getByTestId('formula-review-discard')).toBeVisible()
+    expect(page.getByTestId('formula-review-actions').elements()).toHaveLength(0)
+    expect(page.getByTestId('formula-save').elements()).toHaveLength(0)
     // the try-run steps aside; the source tab is the proposal against the draft
     expect(
       page
@@ -851,8 +917,10 @@ describe('a proposal under review', () => {
         .elements()
         .map((tab) => tab.getAttribute('aria-selected')),
     ).toHaveLength(5)
+    // the line over them leads to what waits, until that is what the phone shows
     await bar().getByTestId('formula-review-see').click()
     await expect.element(row('e0')).toBeVisible()
+    expect(page.getByTestId('formula-review-see').elements()).toHaveLength(0)
   })
 })
 

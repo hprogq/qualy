@@ -47,6 +47,19 @@ export const tallyOf = (review: CandidateReview) => {
   return { failed, unfit, tried, touched }
 }
 
+/**
+ * What of the proposal is headed for the editor: its source, where that is
+ * not what it was made from, and the examples, where the set on show is
+ * another than the editor's - what still waits counted as it is shown, so
+ * the way in says the same thing from the first look to the last decision.
+ */
+export const scopeOf = (review: CandidateReview) => ({
+  code: review.proposal.source !== review.proposal.base.source,
+  examples:
+    JSON.stringify(review.rows.flatMap((row) => shownOf(row, review.choices) ?? [])) !==
+    JSON.stringify(review.proposal.base.tests),
+})
+
 /** how many findings a refused proposal carries, for the tab that leads to them */
 export const findingsOf = (review: CandidateReview): number => {
   if (review.trial.state !== 'refused') return 0
@@ -73,6 +86,7 @@ export interface ReviewStanding {
     | 'refused'
     | 'archived'
     | 'pending'
+    | 'nothing'
     | 'too-many'
     | 'failing'
     | 'ready'
@@ -119,6 +133,11 @@ export const standingOf = (
       words: m.review_pending({ count: review.pending }),
       appliable: false,
     }
+  }
+  // the author took none of it, and the source is what it was: nothing would change
+  const scope = scopeOf(review)
+  if (!scope.code && !scope.examples) {
+    return { state: 'nothing', tone: 'quiet', words: m.review_nothing(), appliable: false }
   }
   const total = appliedTests(review.rows, review.choices).length
   if (total > MOST_EXAMPLES) {

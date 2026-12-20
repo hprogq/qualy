@@ -61,20 +61,28 @@ const styles = stylex.create({
   },
   end: { textAlign: 'right' },
   row: {
+    position: 'relative',
     alignItems: 'start',
     paddingBlock: 9,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.divider,
   },
-  // a line that waits for the author: the standing colour at its edge, and a breath of it across
-  waiting: {
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 8%, transparent)`,
-    boxShadow: `inset 3px 0 0 ${tokens.warning}`,
+  // a line that waits for the author wears a dot in its margin, beside its name
+  waitingDot: {
+    position: 'absolute',
+    top: 16,
+    left: 5,
+    width: 6,
+    height: 6,
+    borderRadius: '9999px',
+    backgroundColor: tokens.warning,
   },
+  waitingDotCard: { top: 19 },
   // what a line proposed, once the author left it: still readable, set back
   left: { opacity: 0.5 },
   card: {
+    position: 'relative',
     display: 'flex',
     flexDirection: 'column',
     gap: 8,
@@ -550,9 +558,19 @@ function Line({
     'data-choice': choice ?? undefined,
     'data-key': row.key,
   }
+  const waitingDot = (card: boolean) =>
+    waiting ? (
+      <span
+        role="img"
+        aria-label={m.review_waiting()}
+        {...stylex.props(styles.waitingDot, card && styles.waitingDotCard)}
+      />
+    ) : null
+
   if (narrow)
     return (
-      <div {...marks} {...stylex.props(styles.card, waiting && styles.waiting)}>
+      <div {...marks} {...stylex.props(styles.card)}>
+        {waitingDot(true)}
         <div {...stylex.props(styles.cardLine)}>
           {named}
           {chip}
@@ -570,7 +588,8 @@ function Line({
       </div>
     )
   return (
-    <div {...marks} {...stylex.props(styles.columns, styles.row, waiting && styles.waiting)}>
+    <div {...marks} {...stylex.props(styles.columns, styles.row)}>
+      {waitingDot(false)}
       <span {...stylex.props(styles.nameCell)}>
         {named}
         {chip}
