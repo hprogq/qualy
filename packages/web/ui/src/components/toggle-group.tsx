@@ -81,13 +81,17 @@ function ToggleGroup({
   onValueChange,
   orientation = 'horizontal',
   fill = false,
+  size = 'sm',
   disabled,
   children,
   ...rest
 }: {
+  /** the option chosen; a value none of the options has leaves the thumb away, for a choice not made yet */
   value: string
   onValueChange: (value: string) => void
   orientation?: 'horizontal' | 'vertical'
+  /** `xs` for a control that sits in a line of a table */
+  size?: 'xs' | 'sm'
   /** stretch across the row instead of hugging the options */
   fill?: boolean
   disabled?: boolean
@@ -118,7 +122,7 @@ function ToggleGroup({
       orientation={orientation}
       fullWidth={fill}
       disabled={disabled}
-      size="sm"
+      size={size}
       radius="xl"
       withItemsBorders={false}
       // The selected label's server-painted thumb uses these same variables
