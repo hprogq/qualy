@@ -115,6 +115,8 @@ export type Availability =
       readonly profile: string
       readonly generation: number
       readonly images: boolean
+      /** the most a call to the routed model may ask it to write */
+      readonly maxOutputTokens: number
     }
   | { readonly state: 'tenant-disabled' }
   /** on, but under a notice that no longer describes what this deployment would send */
@@ -260,6 +262,7 @@ export const make = Effect.fn('Llm.make')(function* () {
         profile: routed.code,
         generation: row.generation,
         images: routed.images,
+        maxOutputTokens: routed.maxOutputTokens,
       }
     }).pipe(Effect.orDie)
 

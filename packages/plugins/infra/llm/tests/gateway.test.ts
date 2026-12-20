@@ -985,7 +985,13 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     )
     expect(ok(exit)).toEqual({
       before: { state: 'tenant-disabled' },
-      after: { state: 'ready', profile: 'bailian/qwen4-max', generation: 5, images: true },
+      after: {
+        state: 'ready',
+        profile: 'bailian/qwen4-max',
+        generation: 5,
+        images: true,
+        maxOutputTokens: 16_384,
+      },
     })
   })
 })

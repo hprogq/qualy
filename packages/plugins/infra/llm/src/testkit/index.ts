@@ -232,6 +232,7 @@ export const fakeLlm = (
               profile: 'fake/model',
               generation: options.generation ?? 1,
               images: options.images ?? true,
+              maxOutputTokens: 16_384,
             }
           : { state: options.state },
       ),
