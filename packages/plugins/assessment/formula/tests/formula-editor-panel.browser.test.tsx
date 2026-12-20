@@ -882,6 +882,32 @@ describe('a proposal under review', () => {
     await expect.element(bar()).toBeVisible()
   })
 
+  it('puts nothing in when what is up changed while its question was being answered', async () => {
+    const model = await ready()
+    stand.next = () => proposal({ examples: [], cautions: ['参数有变化'] })
+    await propose()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    // meanwhile the neighbour puts another proposal up in its place
+    stand.context!.review(proposal({ ref: `${REF}-other`, examples: [], source: SAVED }))
+    await page.getByTestId('confirm-accept').click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(model.getValue()).toBe(SAVED)
+  })
+
+  it('finds what was decided about a proposal when it is put up again after another', async () => {
+    await ready()
+    await propose()
+    await tried('pending')
+    await choose('e0', 'rejected')
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('rejected'))
+    stand.context!.review(proposal({ ref: `${REF}-other` }))
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('pending'))
+    stand.context!.review(proposal())
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('rejected'))
+  })
+
   it('holds a save while a proposal is up in the draft’s place', async () => {
     const wrote = wroteNothing()
     const model = await ready(wrote)

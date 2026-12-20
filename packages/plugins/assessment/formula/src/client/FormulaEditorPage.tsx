@@ -1513,9 +1513,21 @@ function FormulaEditor() {
   // seen that go, so it does not go in at all. What its neighbour cautions
   // about is agreed to first.
   const reviewMoved = review !== null && !holds(review.proposal.base)
+  // what is up as the page stands now, for a confirmation answered later
+  const reviewNow = useRef({ review, moved: reviewMoved })
+  reviewNow.current = { review, moved: reviewMoved }
   const applyReview = () => {
     if (review === null || reviewMoved || fn === undefined || view.kind !== 'draft') return
     const act = () => {
+      // Answered after the question was put: whatever is up now has to be
+      // the proposal it was put about, still able to go in.
+      const now = reviewNow.current
+      if (
+        now.review?.proposal.ref !== review.proposal.ref ||
+        now.review.proposal.busy !== undefined ||
+        now.moved
+      )
+        return
       putIn({
         ref: review.proposal.ref,
         title: review.proposal.title,

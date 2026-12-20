@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { FormulaEditorProposal, FormulaEditorTest } from '../../surfaces.ts'
 import {
@@ -89,6 +89,9 @@ export interface ReviewEvaluator {
   readonly preview: (source: string) => Promise<Contract>
 }
 
+/** how many proposals' choices are kept while others are up */
+const REMEMBERED = 20
+
 /** the refusals that say nothing about the source: asked again, they may pass */
 const UNAVAILABLE = new Set([
   'ASSESSMENT_FORMULA_AUTHORING_BUSY',
@@ -126,6 +129,10 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
     readonly contract: Contract | null
   }>()
   const [attempt, setAttempt] = useState(0)
+  // What was decided about the proposals put up before, by their reference:
+  // one put up again - picked again from the panel that made it - is found
+  // as it was left, for as long as the page stays open.
+  const remembered = useRef(new Map<string, ReviewChoices>())
 
   const open = useCallback((proposal: FormulaEditorProposal | null) => {
     setHeld((now) => {
@@ -133,9 +140,22 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
       // the same proposal put up again keeps what was decided about it
       if (now !== null && now.proposal.ref === proposal.ref) return { ...now, proposal }
       const rows = rowsOf(proposal)
-      return { proposal, rows, choices: openingChoices(rows) }
+      return {
+        proposal,
+        rows,
+        choices: remembered.current.get(proposal.ref) ?? openingChoices(rows),
+      }
     })
   }, [])
+  const choicesNow = held?.choices
+  const refNow = held?.proposal.ref
+  useEffect(() => {
+    if (refNow === undefined || choicesNow === undefined) return
+    const kept = remembered.current
+    kept.delete(refNow)
+    kept.set(refNow, choicesNow)
+    if (kept.size > REMEMBERED) kept.delete(kept.keys().next().value!)
+  }, [refNow, choicesNow])
 
   // what is tried: every row that is part of the set as it stands
   const tried = useMemo(() => {
