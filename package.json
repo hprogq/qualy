@@ -135,6 +135,7 @@
     "sandbox:smoke": "node tools/quality/sandbox-smoke.ts",
     "smoke:formula-production": "node tools/quality/formula-production-smoke.ts",
     "i18n": "node packages/build/messages/src/cli.ts",
-    "ai:eval": "node --env-file-if-exists=.env tools/ai/eval-items.ts"
+    "ai:eval": "node --env-file-if-exists=.env tools/ai/eval-items.ts",
+    "ai:eval:formulas": "node --env-file-if-exists=.env tools/ai/eval-formulas.ts"
   }
 }
