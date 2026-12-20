@@ -67,19 +67,13 @@ export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaI
     reason: Schema.Literals([
       /** a change was asked for without saying what */
       'instruction-missing',
+      /** a new formula was asked for with neither the rule nor the author's words */
+      'rule-missing',
       'too-long',
       /** the formula is archived: it takes no new draft */
       'archived',
-      /** more saved tests than one evaluation runs */
+      /** more test cases than one evaluation runs */
       'too-many-cases',
-      /** the draft does not compile and no version was ever published */
-      'no-contract',
-      /** the contract says something its constructors cannot write back */
-      'contract-unwritable',
-      /** a new formula's contract is proposed from the rule, so there must be one */
-      'rule-missing',
-      /** a confirmed case does not name the contract's parameters as they are */
-      'case-invalid',
     ]),
   },
   { httpApiStatus: 409, identifier: 'AssistFormulaInputInvalid' },
@@ -89,40 +83,4 @@ export class AssistFormulaRoundNotFound extends Schema.TaggedError<AssistFormula
   'ASSIST_FORMULA_ROUND_NOT_FOUND',
   {},
   { httpApiStatus: 404, identifier: 'AssistFormulaRoundNotFound' },
-) {}
-
-/** the round cannot become the draft: it did not compile, or not under the formula's contract */
-export class AssistFormulaRoundNotAdoptable extends Schema.TaggedError<AssistFormulaRoundNotAdoptable>()(
-  'ASSIST_FORMULA_ROUND_NOT_ADOPTABLE',
-  { reason: Schema.Literals(['not-compiled', 'contract-changed']) },
-  { httpApiStatus: 409, identifier: 'AssistFormulaRoundNotAdoptable' },
-) {}
-
-/** the draft was saved again after the run read it: the round was made from an older one */
-export class AssistFormulaDraftMoved extends Schema.TaggedError<AssistFormulaDraftMoved>()(
-  'ASSIST_FORMULA_DRAFT_MOVED',
-  { draftRevision: Schema.Number },
-  { httpApiStatus: 409, identifier: 'AssistFormulaDraftMoved' },
-) {}
-
-/** the contract a person settled cannot be written: which parameter, and why */
-export class AssistFormulaContractInvalid extends Schema.TaggedError<AssistFormulaContractInvalid>()(
-  'ASSIST_FORMULA_CONTRACT_INVALID',
-  {
-    problems: Schema.Array(
-      Schema.Struct({
-        parameter: Schema.String,
-        reason: Schema.Literals([
-          'duplicate-name',
-          'choice-options',
-          'duplicate-option',
-          'bounds',
-          'scale',
-          /** it was written, and the compiler did not take it */
-          'refused',
-        ]),
-      }),
-    ),
-  },
-  { httpApiStatus: 409, identifier: 'AssistFormulaContractInvalid' },
 ) {}

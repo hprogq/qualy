@@ -5,8 +5,7 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { LlmPurposes } from '@qualy/plugin-llm/plugin'
-import { APP_SHELL, WORKSPACE_SHELL, permissionOf, workspaceNavigation } from '@qualy/ui-contract'
-import { formulaEditorActionsSlot } from '@qualy/plugin-assessment-formula/surfaces'
+import { WORKSPACE_SHELL, permissionOf, workspaceNavigation } from '@qualy/ui-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -53,27 +52,6 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     title: text(m.navigation_itemProposals),
     visibility: permissionOf('assessment.batch.manage'),
-  }),
-  Ui.page({
-    // reached from the formula's editor rather than from the navigation
-    id: 'assessment-assist/formula-candidates',
-    path: '/library/formulas/:functionId/assist',
-    component: Ui.react('./client/FormulaCandidatesPage'),
-    layout: APP_SHELL,
-    title: text(m.formula_pageTitle),
-    visibility: permissionOf('assessment.formula.author'),
-  }),
-  Ui.surfaces({
-    slots: [
-      {
-        // in the formula editor's bar, for the formula's author
-        key: formulaEditorActionsSlot.key,
-        id: 'assessment-assist/formula-entry',
-        component: Ui.react('./client/FormulaAssistEntry'),
-        visibility: permissionOf('assessment.formula.author'),
-        order: 10,
-      },
-    ],
   }),
   Ui.surfaces({
     collections: [

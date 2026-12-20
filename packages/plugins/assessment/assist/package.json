@@ -9,8 +9,6 @@
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
-    "./client/FormulaAssistEntry": "./src/client/FormulaAssistEntry.tsx",
-    "./client/FormulaCandidatesPage": "./src/client/FormulaCandidatesPage.tsx",
     "./client/ItemProposalsPage": "./src/client/ItemProposalsPage.tsx",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",

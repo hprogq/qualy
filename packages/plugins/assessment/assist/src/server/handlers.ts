@@ -81,15 +81,5 @@ export const assistApiHandlers = HttpApiBuilder.group(local, 'assist', (handlers
       Effect.fn('assist.getFormulaCandidate.handler')(function* ({ params }) {
         return yield* (yield* FormulaAssistService).run(yield* CurrentUser, params.runId)
       }),
-    )
-    .handle(
-      'adoptFormulaRound',
-      Effect.fn('assist.adoptFormulaRound.handler')(function* ({ params, payload }) {
-        return yield* (yield* FormulaAssistService).adopt(
-          yield* CurrentUser,
-          params.roundId,
-          payload,
-        )
-      }),
     ),
 )

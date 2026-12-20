@@ -1,0 +1,371 @@
+import { Clock, Data, Duration, Effect, Schema } from 'effect'
+import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
+import { Llm } from '@qualy/plugin-llm/server'
+import { FormulaCandidates, type EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
+import type { Principal } from '@qualy/rbac-contract'
+import { fixedContractOf, type CompileRefusalView } from '../formula-candidate.ts'
+import {
+  EditAnswer,
+  candidateCases,
+  contractChanges,
+  editPrompt,
+  judgeEdit,
+  kindsOf,
+  repairProblems,
+  type CandidateCase,
+  type ContractChange,
+  type EditProblem,
+  type EditTask,
+  type EditVerdict,
+} from '../formula-edit.ts'
+import { FORMULA_CANDIDATE } from '../purposes.ts'
+import { evaluateWithRetries } from './formula-flow.ts'
+import { keepsContract, readRequest, type StoredEdit } from './formula-request.ts'
+import {
+  addStep,
+  countSteps,
+  finishRun,
+  formulaRoundsOf,
+  holdRun,
+  inputOf,
+  insertFormulaRound,
+  renewLease,
+  type RunRow,
+} from './db.ts'
+
+// A formula run, worked: ask for a candidate, try it through the formula
+// plugin's own face, keep it, and ask again while something is left that a
+// repair may fix - at most three answers per run, counted across every
+// worker that holds it, so a run taken again after its worker was lost does
+// not start its budget over. The lease is renewed while the work goes on,
+// and every write checks it is still this worker's.
+//
+// What a round is never becomes anything by itself. Only its author puts a
+// candidate into the editor, and saves it there.
+
+/** how many answers one run may ask the model for */
+export const FORMULA_MAX_GENERATIONS = 3
+/** how long a run stays out of everybody else's hands; renewed while worked */
+export const FORMULA_LEASE_MS = 5 * 60_000
+const RENEW_EVERY_MS = FORMULA_LEASE_MS / 3
+export const FORMULA_RUN_BUDGET_MICROS = 2_000_000n
+/** room for a whole formula and what comes with it, within what the route's model allows */
+const OUTPUT_TOKENS = 16_000
+const RETENTION_DAYS = 30
+const DAY = 86_400_000
+
+/** a round as it is kept: what the candidate came to, and what a repair was to be told */
+export type RoundRecord =
+  | {
+      readonly stage: 'refused'
+      readonly refusal: CompileRefusalView
+      readonly problems: readonly EditProblem[]
+      readonly asked: boolean
+    }
+  | {
+      readonly stage: 'compiled'
+      readonly contract: { readonly input: object; readonly output: object }
+      readonly contractChanges: readonly ContractChange[]
+      readonly cases: readonly (CandidateCase & { readonly result: EvaluatedCase | null })[]
+      readonly removed: readonly {
+        readonly from: number
+        readonly name: string
+        readonly reason: string
+      }[]
+      readonly verdict: EditVerdict
+      readonly problems: readonly EditProblem[]
+      /** whether this round put the model's own disagreeing sums to it */
+      readonly asked: boolean
+    }
+
+/** why a run stopped asking */
+export type EditEnd = 'ready' | 'for-author' | 'budget' | 'no-progress' | 'infrastructure'
+
+/** the lease was taken over or the run ended meanwhile: the worker lets it go */
+class LeaseLost extends Data.TaggedError('LeaseLost')<{}> {}
+
+type LlmFailure = Effect.Error<ReturnType<Llm['Service']['generateObject']>>
+
+/** a candidate tried: compiled once for its contract, then on its cases under that contract */
+export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
+  request: StoredEdit,
+  answer: EditAnswer,
+  asked: boolean,
+  as: Principal,
+) {
+  const source = answer.sourceTs
+  const first = yield* evaluateWithRetries(source, [], as)
+  if (first.outcome === 'unavailable') return { record: null, error: first.error }
+  if (first.outcome === 'refused') {
+    return {
+      record: {
+        stage: 'refused',
+        refusal: first.refusal,
+        problems: [{ kind: 'refused', refusal: first.refusal }],
+        asked: false,
+      } satisfies RoundRecord,
+      error: null,
+    }
+  }
+  const contract = { input: first.evaluation.inputSchema, output: first.evaluation.outputSchema }
+  const cases = candidateCases(request.cases, answer, kindsOf(contract.input))
+  const second = yield* evaluateWithRetries(
+    source,
+    cases.cases.map((one) => ({
+      input: one.input,
+      ...(one.expected === null ? {} : { expected: one.expected }),
+    })),
+    as,
+  )
+  if (second.outcome === 'unavailable') return { record: null, error: second.error }
+  if (second.outcome === 'refused') {
+    return {
+      record: {
+        stage: 'refused',
+        refusal: second.refusal,
+        problems: [{ kind: 'refused', refusal: second.refusal }],
+        asked: false,
+      } satisfies RoundRecord,
+      error: null,
+    }
+  }
+  const results = second.evaluation.results
+  const verdict = judgeEdit({
+    intent: request.intent,
+    contractKept: keepsContract(request.fixed, fixedContractOf(second.evaluation)),
+    changed: source !== request.source,
+    cases,
+    results,
+  })
+  const problems = repairProblems(request.intent, verdict, asked)
+  return {
+    record: {
+      stage: 'compiled',
+      contract,
+      contractChanges: contractChanges(request.contract, contract),
+      cases: cases.cases.map((one, index) => ({ ...one, result: results[index] ?? null })),
+      removed: cases.removed,
+      verdict,
+      problems,
+      asked: problems.some((one) => one.kind === 'model-cases-disagree'),
+    } satisfies RoundRecord,
+    error: null,
+  }
+})
+
+/** the task a request asks of the model */
+const taskOf = (request: StoredEdit): EditTask => ({
+  intent: request.intent,
+  instruction: request.instruction,
+  rule: request.rule,
+  replies: request.replies,
+  source: request.source,
+  cases: request.cases,
+  before: request.before,
+})
+
+export const makeFormulaWorker = Effect.gen(function* () {
+  const withDb = yield* withDatabase
+  const llm = yield* Llm
+  const candidates = yield* FormulaCandidates
+
+  // a database that cannot answer is not a refusal anybody decided
+  const usable = <A, E, R>(effect: Effect.Effect<A, E | QueryFailed, R | Orm>) =>
+    Effect.catchIf(
+      withDb(effect),
+      (error): error is QueryFailed => error instanceof QueryFailed,
+      Effect.die,
+    )
+  const tried = (...args: Parameters<typeof tryCandidate>) =>
+    tryCandidate(...args).pipe(Effect.provideService(FormulaCandidates, candidates))
+
+  /** one claimed formula run, round after round, under a lease kept alive meanwhile */
+  return (run: RunRow) =>
+    Effect.gen(function* () {
+      const functionId = run.functionId
+      if (functionId === null) return yield* Effect.die(new Error(`run ${run.id} has no formula`))
+      const nowDate = Effect.map(Clock.currentTimeMillis, (now) => new Date(now))
+      /** a write made only while the lease is still this worker's */
+      const held = <A, E, R>(write: Effect.Effect<A, E, R>) =>
+        Effect.gen(function* () {
+          const now = yield* nowDate
+          const kept = yield* usable(
+            transaction(
+              Effect.gen(function* () {
+                if (
+                  !(yield* holdRun({ runId: run.id, leaseGeneration: run.leaseGeneration, now }))
+                ) {
+                  return false
+                }
+                yield* write
+                return true
+              }),
+            ),
+          )
+          if (!kept) return yield* new LeaseLost()
+        })
+      const step = (code: string) =>
+        Effect.flatMap(nowDate, (at) =>
+          held(addStep({ tenantId: run.tenantId, runId: run.id, code, at })),
+        )
+      const finish = (status: 'succeeded' | 'failed' | 'cancelled', errorCode: string | null) =>
+        Effect.gen(function* () {
+          const now = yield* nowDate
+          yield* usable(
+            finishRun({
+              runId: run.id,
+              leaseGeneration: run.leaseGeneration,
+              now,
+              status,
+              errorCode,
+              expiresAt: new Date(now.getTime() + RETENTION_DAYS * DAY),
+            }),
+          )
+        })
+      const end = (reason: EditEnd, rounds: number, error: string | null = null) =>
+        Effect.gen(function* () {
+          yield* step(`end-${reason}`)
+          // a run ended by the infrastructure with nothing to show failed; any other ended
+          return yield* finish(
+            reason === 'infrastructure' && rounds === 0 ? 'failed' : 'succeeded',
+            error,
+          )
+        })
+      /** a model that gave no answer: the run stops, and says why */
+      const noAnswer = (failure: LlmFailure, kept: boolean) =>
+        Effect.gen(function* () {
+          const cancelled =
+            failure._tag === 'LLM_RESULT_DISCARDED' ||
+            (failure._tag === 'LLM_REFUSED' &&
+              ['tenant-disabled', 'superseded', 'needs-confirmation'].includes(failure.reason))
+          const code =
+            failure._tag === 'LLM_REFUSED'
+              ? failure.reason
+              : failure._tag === 'LLM_PROVIDER_FAILED'
+                ? failure.kind
+                : failure._tag === 'LLM_OUTPUT_INVALID'
+                  ? 'output-invalid'
+                  : 'discarded'
+          yield* step(cancelled ? 'cancelled' : 'no-answer')
+          return yield* finish(cancelled ? 'cancelled' : kept ? 'succeeded' : 'failed', code)
+        })
+
+      const work = Effect.gen(function* () {
+        const input = yield* usable(inputOf(run.id))
+        const request = input?.text == null ? undefined : readRequest(input.text)
+        if (request === undefined || request.version !== 'edit-1') {
+          return yield* finish('cancelled', 'input-missing')
+        }
+        // the requester's authority, asked again before anything is sent
+        const as: Principal = {
+          tenantId: run.tenantId,
+          userId: run.createdByUserId,
+          sessionId: 'assist-worker',
+        }
+        const still = yield* Effect.result(candidates.readDraft(functionId, as))
+        if (still._tag === 'Failure') return yield* finish('cancelled', 'access-lost')
+        const route = yield* withDb(
+          llm.availability({
+            tenantId: run.tenantId,
+            purpose: FORMULA_CANDIDATE,
+            dataClass: 'tenant_content',
+          }),
+        )
+        const maxOutputTokens = Math.min(
+          OUTPUT_TOKENS,
+          route.state === 'ready' ? route.maxOutputTokens : OUTPUT_TOKENS,
+        )
+        const task = taskOf(request)
+        // what an earlier holder kept, and how many answers it already asked for
+        const kept = yield* usable(formulaRoundsOf(run.tenantId, { runId: run.id }))
+        let generated = yield* usable(countSteps(run.id, 'generate'))
+        let rounds = kept.length
+        let last: { source: string; problems: readonly EditProblem[] } | undefined
+        let asked = kept.some((row) => (row.verdict as RoundRecord | null)?.asked === true)
+        const lastKept = kept.at(-1)
+        if (lastKept !== undefined) {
+          const record = lastKept.verdict as RoundRecord | null
+          if (record === null) return yield* end('infrastructure', rounds, lastKept.evaluationError)
+          if (record.problems.length === 0) {
+            return yield* end(
+              record.stage === 'compiled' && record.verdict.ready ? 'ready' : 'for-author',
+              rounds,
+            )
+          }
+          last = { source: lastKept.source, problems: record.problems }
+        }
+        for (;;) {
+          if (generated >= FORMULA_MAX_GENERATIONS) return yield* end('budget', rounds)
+          yield* step('generate')
+          generated++
+          const answered = yield* withDb(
+            llm.generateObject({
+              tenantId: run.tenantId,
+              purpose: FORMULA_CANDIDATE,
+              dataClass: 'tenant_content',
+              generation: run.llmGeneration,
+              schema: EditAnswer,
+              objectName: 'formula_edit',
+              prompt: editPrompt(task, last),
+              maxOutputTokens,
+              run: { ref: `assist-run:${run.id}`, budgetMicros: FORMULA_RUN_BUDGET_MICROS },
+            }),
+          ).pipe(Effect.result)
+          // a cut-off or malformed answer is no answer: half a source is never a candidate
+          if (answered._tag === 'Failure') return yield* noAnswer(answered.failure, rounds > 0)
+          const answer = answered.success.value
+          const outcome = yield* tried(request, answer, asked, as)
+          rounds++
+          const at = yield* nowDate
+          yield* held(
+            insertFormulaRound({
+              tenantId: run.tenantId,
+              runId: run.id,
+              generation: rounds,
+              source: answer.sourceTs,
+              answer: Schema.encodeSync(EditAnswer)(answer),
+              verdict: outcome.record,
+              evaluationError: outcome.error,
+              at,
+            }),
+          )
+          const record = outcome.record
+          if (record === null) return yield* end('infrastructure', rounds, outcome.error)
+          if (record.problems.length === 0) {
+            return yield* end(
+              record.stage === 'compiled' && record.verdict.ready ? 'ready' : 'for-author',
+              rounds,
+            )
+          }
+          // the same source back: the next request would be this one again
+          if (last !== undefined && answer.sourceTs === last.source) {
+            return yield* end('no-progress', rounds)
+          }
+          last = { source: answer.sourceTs, problems: record.problems }
+          asked ||= record.asked
+        }
+      })
+
+      // the lease is renewed while the work goes on; losing it stops the work
+      const heartbeat = Effect.gen(function* () {
+        for (;;) {
+          yield* Effect.sleep(Duration.millis(RENEW_EVERY_MS))
+          const now = yield* nowDate
+          const kept = yield* usable(
+            renewLease({
+              runId: run.id,
+              leaseGeneration: run.leaseGeneration,
+              now,
+              leaseMs: FORMULA_LEASE_MS,
+            }),
+          )
+          if (!kept) return yield* new LeaseLost()
+        }
+      })
+      yield* Effect.raceFirst(work, heartbeat).pipe(
+        Effect.catchTag('LeaseLost', () =>
+          Effect.logInfo(`assist run ${run.id}: lease lost, left to its new holder`),
+        ),
+      )
+    })
+})

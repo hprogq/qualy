@@ -7,27 +7,20 @@ import { BatchNotFound, BatchReadOnly, ItemConfigInvalid } from '@qualy/plugin-a
 import {
   FormulaAuthoringBusy,
   FormulaCompileUnavailable,
-  FormulaDetailsConflict,
   FormulaFunctionNotFound,
-  FormulaSourceTooLarge,
-  FormulaTestsTooLarge,
 } from '@qualy/plugin-assessment-formula/plugin'
 import {
   AssistCandidateChanged,
   AssistCandidateNotAdoptable,
   AssistCandidateNotFound,
-  AssistFormulaContractInvalid,
-  AssistFormulaDraftMoved,
   AssistFormulaInputInvalid,
-  AssistFormulaRoundNotAdoptable,
   AssistFormulaRoundNotFound,
   AssistInputInvalid,
   AssistRunNotFound,
   AssistUnavailable,
 } from './errors.ts'
 import { ItemProposal } from './proposal.ts'
-import { ExcludedRule, PendingItem, SuggestedCase } from './formula-candidate.ts'
-import { ContractProposal, ContractSpec } from './formula-proposal.ts'
+import { ExcludedRule, PendingItem } from './formula-candidate.ts'
 
 // Proposed questions and formula candidates, as definitions only. Paths are
 // frozen.
@@ -90,14 +83,18 @@ const formulaRunView = Schema.Struct({
   id: Schema.String,
   functionId: Schema.String,
   status: Schema.Literals(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
-  mode: Schema.Literals(['review', 'revise', 'propose', 'generate']),
+  intent: Schema.Literals(['check', 'change', 'create']),
+  instruction: Schema.NullOr(Schema.String),
+  from: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   finishedAt: Schema.NullOr(Schema.String),
   errorCode: Schema.NullOr(Schema.String),
-  baseDraftRevision: Schema.Number,
   steps: Schema.Array(Schema.Struct({ code: Schema.String, at: Schema.String })),
 })
 
+const Json = Schema.Record(Schema.String, Schema.Unknown)
+
+/** a case's result as the formula plugin's evaluator reports it */
 const caseResult = Schema.Struct({
   passed: Schema.optional(Schema.Boolean),
   expected: Schema.optional(Schema.String),
@@ -107,39 +104,114 @@ const caseResult = Schema.Struct({
   defect: Schema.optional(Schema.String),
 })
 
-const expectedCase = Schema.Struct({
+const workCase = Schema.Struct({
   name: Schema.String,
-  input: Schema.Record(Schema.String, Schema.Unknown),
-  expected: Schema.String,
+  input: Json,
+  expected: Schema.NullOr(Schema.String),
+  origin: Schema.Literals(['author', 'model']),
+  fits: Schema.optional(Schema.Boolean),
 })
 
-/** what a round established; the feedback is the structured record a repair was told */
-const roundVerdict = Schema.Struct({
+const candidateCase = Schema.Struct({
+  ...workCase.fields,
+  from: Schema.NullOr(Schema.Number),
+  change: Schema.Literals(['keep', 'migrate', 'adjust', 'new']),
+  reason: Schema.NullOr(Schema.String),
+  problem: Schema.NullOr(Schema.String),
+  result: Schema.NullOr(caseResult),
+})
+
+const changedFields = Schema.Array(
+  Schema.Struct({ field: Schema.String, before: Schema.Unknown, after: Schema.Unknown }),
+)
+
+/** what changed in the contract, as the program read it off the two compiled ones */
+const contractChange = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(['parameter-added', 'parameter-removed']),
+    parameter: Schema.String,
+    title: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('parameter-changed'),
+    parameter: Schema.String,
+    title: Schema.NullOr(Schema.String),
+    fields: changedFields,
+  }),
+  Schema.Struct({ kind: Schema.Literal('order-changed') }),
+  Schema.Struct({ kind: Schema.Literal('output-changed'), fields: changedFields }),
+])
+
+const refusal = Schema.Union([
+  Schema.Struct({
+    tag: Schema.Literal('ASSESSMENT_FORMULA_TYPECHECK_FAILED'),
+    diagnostics: Schema.Array(
+      Schema.Struct({
+        line: Schema.Number,
+        column: Schema.Number,
+        code: Schema.String,
+        message: Schema.String,
+      }),
+    ),
+  }),
+  Schema.Struct({
+    tag: Schema.Literal('ASSESSMENT_FORMULA_SOURCE_REFUSED'),
+    reason: Schema.String,
+    specifier: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    tag: Schema.Literal('ASSESSMENT_FORMULA_CONTRACT_INVALID'),
+    issues: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
+  }),
+  Schema.Struct({
+    tag: Schema.Literal('ASSESSMENT_FORMULA_EXECUTION_LIMIT_EXCEEDED'),
+    phase: Schema.String,
+  }),
+  Schema.Struct({
+    tag: Schema.Literals([
+      'ASSESSMENT_FORMULA_BUNDLE_FAILED',
+      'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE',
+    ]),
+  }),
+])
+
+const named = Schema.Struct({ name: Schema.String, expected: Schema.String, got: Schema.String })
+
+const editVerdict = Schema.Struct({
   compiled: Schema.Boolean,
   contractKept: Schema.Boolean,
-  regressionPassed: Schema.Boolean,
-  confirmedPassed: Schema.Number,
-  confirmedCount: Schema.Number,
-  suggestedRun: Schema.Number,
-  suggestedPassed: Schema.Number,
-  feedback: Schema.optional(Schema.Unknown),
-  results: Schema.Array(caseResult),
+  changed: Schema.Boolean,
+  authorFailures: Schema.Array(named),
+  invalidCases: Schema.Array(Schema.Struct({ name: Schema.String, problem: Schema.String })),
+  modelDisagreements: Schema.Array(named),
+  unfitCases: Schema.Array(Schema.String),
+  forAuthor: Schema.Number,
+  ready: Schema.Boolean,
 })
 
 const formulaRoundView = Schema.Struct({
   id: Schema.String,
   generation: Schema.Number,
   source: Schema.String,
-  verdict: Schema.NullOr(roundVerdict),
-  evaluationError: Schema.NullOr(Schema.String),
-  excluded: Schema.Array(ExcludedRule),
-  pending: Schema.Array(PendingItem),
-  suggestedCases: Schema.Array(SuggestedCase),
-  omittedSuggestions: Schema.Array(Schema.Struct({ name: Schema.String, reason: Schema.String })),
-  adoptable: Schema.Boolean,
-  adoption: Schema.NullOr(
-    Schema.Struct({ draftRevision: Schema.Number, adoptedAt: Schema.String }),
+  summary: Schema.NullOr(Schema.String),
+  stage: Schema.Literals(['refused', 'compiled', 'unavailable', 'legacy']),
+  refusal: Schema.NullOr(refusal),
+  contractChanges: Schema.Array(contractChange),
+  cases: Schema.Array(candidateCase),
+  removed: Schema.Array(
+    Schema.Struct({ from: Schema.Number, name: Schema.String, reason: Schema.String }),
   ),
+  verdict: Schema.NullOr(editVerdict),
+  problems: Schema.Array(Schema.Unknown),
+  pending: Schema.Array(PendingItem),
+  excluded: Schema.Array(ExcludedRule),
+  evaluationError: Schema.NullOr(Schema.String),
+})
+
+const editorTest = Schema.Struct({
+  name: Schema.String.check(Schema.isMaxLength(200)),
+  input: Json,
+  expected: Schema.String.check(Schema.isMaxLength(63)),
 })
 
 const formulaAvailability = Schema.Union([
@@ -246,27 +318,35 @@ export const assistApiGroup = HttpApiGroup.make('assist')
       '/assist/formula-functions/:functionId/candidates',
       {
         params: Schema.Struct({ functionId: uuidInput }),
-        payload: Schema.Union([
-          Schema.Struct({
-            mode: Schema.Literals(['review', 'revise', 'propose']),
-            instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
-            rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
-          }),
-          Schema.Struct({
-            mode: Schema.Literal('generate'),
-            instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
-            rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
-            contract: ContractSpec,
-            cases: Schema.Array(SuggestedCase).check(Schema.isMaxLength(50)),
-          }),
-        ]),
+        payload: Schema.Struct({
+          intent: Schema.Literals(['check', 'change', 'create']),
+          instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
+          rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
+          replies: Schema.optional(
+            Schema.Array(
+              Schema.Struct({
+                about: Schema.String.check(Schema.isMaxLength(300)),
+                answer: Schema.String.check(Schema.isMaxLength(1_000)),
+              }),
+            ).check(Schema.isMaxLength(10)),
+          ),
+          base: Schema.Union([
+            Schema.Struct({
+              kind: Schema.Literal('editor'),
+              source: Schema.String.check(Schema.isMaxLength(300_000)),
+              tests: Schema.Array(editorTest).check(Schema.isMaxLength(50)),
+              draftRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+            }),
+            Schema.Struct({ kind: Schema.Literal('round'), roundId: uuidInput }),
+          ]),
+        }),
         success: formulaRunView,
         error: [
           FormulaFunctionNotFound,
           AccessDenied,
           AssistUnavailable,
           AssistFormulaInputInvalid,
-          AssistFormulaContractInvalid,
+          AssistFormulaRoundNotFound,
           FormulaAuthoringBusy,
           FormulaCompileUnavailable,
           BadRequest,
@@ -280,32 +360,25 @@ export const assistApiGroup = HttpApiGroup.make('assist')
       success: Schema.Struct({
         run: formulaRunView,
         request: Schema.Struct({
+          intent: Schema.Literals(['check', 'change', 'create']),
           instruction: Schema.NullOr(Schema.String),
           rule: Schema.NullOr(Schema.String),
-          baseSource: Schema.String,
-          confirmed: Schema.Array(expectedCase),
+          replies: Schema.Array(Schema.Struct({ about: Schema.String, answer: Schema.String })),
+          source: Schema.String,
+          cases: Schema.Array(workCase),
+          before: Schema.Array(Schema.NullOr(caseResult)),
+          editorBase: Schema.NullOr(
+            Schema.Struct({
+              source: Schema.String,
+              tests: Schema.Array(
+                Schema.Struct({ name: Schema.String, input: Json, expected: Schema.String }),
+              ),
+              draftRevision: Schema.Number,
+            }),
+          ),
         }),
         rounds: Schema.Array(formulaRoundView),
-        proposal: Schema.NullOr(ContractProposal),
       }),
       error: [AssistRunNotFound, AccessDenied, BadRequest],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.post('adoptFormulaRound', '/assist/formula-rounds/:roundId/adopt', {
-      params: Schema.Struct({ roundId: uuidInput }),
-      payload: Schema.Struct({ idempotencyKey: uuidInput }),
-      success: Schema.Struct({ draftRevision: Schema.Number }),
-      error: [
-        AssistFormulaRoundNotFound,
-        AssistFormulaRoundNotAdoptable,
-        AssistFormulaDraftMoved,
-        AccessDenied,
-        FormulaSourceTooLarge,
-        FormulaTestsTooLarge,
-        FormulaDetailsConflict,
-        FormulaAuthoringBusy,
-        BadRequest,
-      ],
     }).middleware(Authenticated),
   )

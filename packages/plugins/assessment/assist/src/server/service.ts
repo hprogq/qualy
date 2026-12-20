@@ -39,7 +39,7 @@ import {
   type Frame,
 } from '../proposal.ts'
 import { FORMULA_CANDIDATE, ITEM_PROPOSAL } from '../purposes.ts'
-import { FormulaAssistService, makeFormulaWork } from './formula-service.ts'
+import { FormulaAssistService, makeFormulaAssist } from './formula-service.ts'
 import {
   abandonExhausted,
   expireUnmarked,
@@ -252,7 +252,7 @@ export const make = Effect.gen(function* () {
   const items = yield* AssessmentItemCandidates
   const audit = yield* Audit
   const wake = yield* Queue.unbounded<void>()
-  const formula = yield* makeFormulaWork(wake)
+  const formula = yield* makeFormulaAssist(wake)
 
   // a database that cannot answer is not a refusal anybody decided
   const usable = <A, E, R>(effect: Effect.Effect<A, E | QueryFailed, R | Orm>) =>

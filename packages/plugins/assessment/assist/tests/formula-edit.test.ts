@@ -1,0 +1,362 @@
+import { describe, expect, it } from 'vitest'
+import type { EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
+import {
+  candidateCases,
+  contractChanges,
+  editPrompt,
+  judgeEdit,
+  repairProblems,
+  type EditTask,
+  type WorkCase,
+} from '../src/formula-edit.ts'
+
+// A formula changed for its author: which cases stand on the author's word
+// and which on the model's, what changed in the contract as the compiler
+// read it, and when a repair is asked for and when the author decides.
+
+const KINDS = { level: 'choice', rank: 'integer', scoreUnit: 'decimal' } as const
+
+const author = (name: string, rank: number, expected: string): WorkCase => ({
+  name,
+  input: { level: 'city', rank, scoreUnit: '0.1' },
+  expected,
+  origin: 'author',
+})
+
+const ran = (actual: string, expected?: string): EvaluatedCase => ({
+  actual,
+  ...(expected === undefined ? {} : { expected, passed: actual === expected }),
+})
+
+const noChanges = { caseChanges: [], newCases: [] }
+
+describe('the cases a candidate comes with', () => {
+  it("keeps the author's cases on the author's word, and marks what the model touched", () => {
+    const formula = [
+      author('市级第一名', 1, '1'),
+      author('市级第三名', 3, '0.6'),
+      author('旧', 2, '0.8'),
+    ]
+    const { cases, removed } = candidateCases(
+      formula,
+      {
+        caseChanges: [
+          { case: 1, kind: 'adjust', input: [], expected: '0.8', reason: '每名递减 0.1' },
+          { case: 1, kind: 'remove', input: [], expected: null, reason: '第二次说的不算' },
+          { case: 2, kind: 'remove', input: [], expected: null, reason: '重复' },
+        ],
+        newCases: [
+          {
+            name: '市级第六名',
+            values: [
+              { parameter: 'level', value: 'city' },
+              { parameter: 'rank', value: '6' },
+              { parameter: 'scoreUnit', value: '0.1' },
+            ],
+            expected: '0.5',
+            reason: '边界',
+          },
+        ],
+      },
+      KINDS,
+    )
+    expect(cases.map((one) => [one.name, one.expected, one.origin, one.change])).toEqual([
+      ['市级第一名', '1', 'author', 'keep'],
+      ['市级第三名', '0.8', 'model', 'adjust'],
+      ['市级第六名', '0.5', 'model', 'new'],
+    ])
+    expect(cases[2]!.input).toEqual({ level: 'city', rank: 6, scoreUnit: '0.1' })
+    expect(removed).toEqual([{ from: 2, name: '旧', reason: '重复' }])
+  })
+
+  it('migrates only the fields named, and drops a parameter the contract lost', () => {
+    const { cases } = candidateCases(
+      [
+        {
+          name: 'a',
+          input: { code: 'CP-2026-A1', unit: '0.1', old: true },
+          expected: '3.25',
+          origin: 'author',
+        },
+      ],
+      {
+        caseChanges: [
+          {
+            case: 0,
+            kind: 'migrate',
+            input: [{ parameter: 'code', value: 'COM-123456' }],
+            expected: null,
+            reason: '编号格式变了',
+          },
+        ],
+        newCases: [],
+      },
+      { code: 'text', unit: 'decimal' },
+    )
+    // the expectation stays the author's: only the input moved
+    expect(cases[0]).toMatchObject({
+      input: { code: 'COM-123456', unit: '0.1' },
+      expected: '3.25',
+      origin: 'author',
+      change: 'migrate',
+    })
+  })
+
+  it('says why a value cannot be read for its parameter', () => {
+    const { cases } = candidateCases(
+      [],
+      {
+        caseChanges: [],
+        newCases: [
+          { name: 'x', values: [{ parameter: 'rank', value: 'third' }], expected: '1', reason: '' },
+        ],
+      },
+      KINDS,
+    )
+    expect(cases[0]!.problem).toBe('third is not an integer')
+  })
+})
+
+describe('what changed in the contract', () => {
+  it('reads every change off the two compiled contracts', () => {
+    const input = (properties: object, order: string[]) => ({
+      type: 'object',
+      properties,
+      'x-qualy-order': order,
+    })
+    const before = {
+      input: input(
+        {
+          category: { type: 'string', enum: ['a', 'b'], title: '成果类别' },
+          code: {
+            type: 'string',
+            minLength: 8,
+            maxLength: 24,
+            pattern: '^[A-Z]{2}$',
+            title: '认定编号',
+          },
+          gone: { type: 'boolean' },
+        },
+        ['category', 'code', 'gone'],
+      ),
+      output: { type: 'string', 'x-qualy-maxScale': 2 },
+    }
+    const after = {
+      input: input(
+        {
+          category: { type: 'string', enum: ['a', 'b', 'practice'], title: '成果类别' },
+          code: {
+            type: 'string',
+            minLength: 10,
+            maxLength: 10,
+            pattern: '^COM-[0-9]{6}$',
+            title: '认定编号',
+          },
+          added: { type: 'integer', title: '新参数' },
+        },
+        ['category', 'code', 'added'],
+      ),
+      output: { type: 'string', 'x-qualy-maxScale': 2 },
+    }
+    expect(contractChanges(before, after)).toEqual([
+      {
+        kind: 'parameter-changed',
+        parameter: 'category',
+        title: '成果类别',
+        fields: [{ field: 'enum', before: ['a', 'b'], after: ['a', 'b', 'practice'] }],
+      },
+      {
+        kind: 'parameter-changed',
+        parameter: 'code',
+        title: '认定编号',
+        fields: [
+          { field: 'maxLength', before: 24, after: 10 },
+          { field: 'minLength', before: 8, after: 10 },
+          { field: 'pattern', before: '^[A-Z]{2}$', after: '^COM-[0-9]{6}$' },
+        ],
+      },
+      { kind: 'parameter-added', parameter: 'added', title: '新参数' },
+      { kind: 'parameter-removed', parameter: 'gone', title: null },
+    ])
+  })
+})
+
+describe('when a repair is asked for, and when the author decides', () => {
+  const formula = [author('市级第一名', 1, '1'), author('市级第三名', 3, '0.6')]
+
+  it('does not call the old formula handed back unchanged a finished change', () => {
+    const cases = candidateCases(formula, noChanges, KINDS)
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: true,
+      changed: false,
+      cases,
+      results: [ran('1', '1'), ran('0.6', '0.6')],
+    })
+    expect(verdict.ready).toBe(false)
+    expect(repairProblems('change', verdict, false)).toEqual([{ kind: 'unchanged' }])
+  })
+
+  it("holds no repair to the author's old expectation once the model proposes the new one", () => {
+    // the rule now drops 0.1 a place: the model says the third place comes to 0.8
+    const cases = candidateCases(
+      formula,
+      {
+        caseChanges: [
+          { case: 1, kind: 'adjust', input: [], expected: '0.8', reason: '每名递减 0.1' },
+        ],
+        newCases: [],
+      },
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: true,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.8', '0.8')],
+    })
+    expect(verdict).toMatchObject({ ready: true, authorFailures: [], forAuthor: 1 })
+  })
+
+  it("asks a repair for an author's case the candidate broke", () => {
+    const cases = candidateCases(formula, noChanges, KINDS)
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: true,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.4', '0.6')],
+    })
+    expect(repairProblems('check', verdict, false)).toEqual([
+      {
+        kind: 'author-cases-failed',
+        failures: [{ name: '市级第三名', expected: '0.6', got: '算得 0.4' }],
+      },
+    ])
+  })
+
+  it("puts the model's own wrong sums to it once, and never holds the code to them", () => {
+    const cases = candidateCases(
+      formula,
+      {
+        caseChanges: [],
+        newCases: [
+          {
+            name: '市级集体第六名',
+            values: [
+              { parameter: 'level', value: 'city' },
+              { parameter: 'rank', value: '6' },
+              { parameter: 'scoreUnit', value: '0.1' },
+            ],
+            expected: '0',
+            reason: '',
+          },
+        ],
+      },
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: true,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.6', '0.6'), ran('0.5', '0')],
+    })
+    // the candidate is ready: the disagreement is shown, not repaired against
+    expect(verdict.ready).toBe(true)
+    expect(repairProblems('change', verdict, false)).toEqual([
+      {
+        kind: 'model-cases-disagree',
+        cases: [{ name: '市级集体第六名', expected: '0', got: '算得 0.5' }],
+      },
+    ])
+    expect(repairProblems('change', verdict, true)).toEqual([])
+  })
+
+  it('asks for a migration of a kept case the new parameters no longer take', () => {
+    const cases = candidateCases(formula, noChanges, KINDS)
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: false,
+      changed: true,
+      cases,
+      results: [
+        ran('1', '1'),
+        { problems: [{ at: 'input', parameter: 'rank', reason: 'maximum' }] },
+      ],
+    })
+    expect(verdict.invalidCases).toEqual([
+      { name: '市级第三名', problem: '参数变化后，这条用例的输入不再合规，需要迁移' },
+    ])
+    expect(verdict.ready).toBe(false)
+  })
+
+  it('lets a change move the contract', () => {
+    const cases = candidateCases(formula, noChanges, KINDS)
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: false,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.6', '0.6')],
+    })
+    expect(verdict.ready).toBe(true)
+  })
+
+  it('spends no repair on a case that did not fit before the candidate either', () => {
+    const cases = candidateCases(
+      [author('市级第一名', 1, '1'), { ...author('第十一名', 11, '0'), fits: false }],
+      noChanges,
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: true,
+      changed: true,
+      cases,
+      results: [
+        ran('1', '1'),
+        { problems: [{ at: 'input', parameter: 'rank', reason: 'maximum' }] },
+      ],
+    })
+    expect(verdict).toMatchObject({ ready: true, invalidCases: [], unfitCases: ['第十一名'] })
+    expect(repairProblems('check', verdict, false)).toEqual([])
+  })
+
+  it('keeps the contract when checking', () => {
+    const cases = candidateCases(formula, noChanges, KINDS)
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: false,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.6', '0.6')],
+    })
+    expect(verdict.ready).toBe(false)
+    expect(repairProblems('check', verdict, false)).toEqual([{ kind: 'contract-changed' }])
+  })
+})
+
+describe('what the model is told', () => {
+  const task = (intent: EditTask['intent']): EditTask => ({
+    intent,
+    instruction: intent === 'change' ? '市级改为每名递减 0.1 分' : null,
+    rule: null,
+    replies: [],
+    source: 'export default 1\n',
+    cases: [author('市级第三名', 3, '0.6')],
+    before: [ran('0.6', '0.6')],
+  })
+
+  it('never tells a change to hand the formula back as it was', () => {
+    const text = JSON.stringify(editPrompt(task('change')))
+    expect(text).toContain('市级改为每名递减 0.1 分')
+    expect(text).not.toContain('原样交回')
+    expect(text).toContain('[0] 市级第三名')
+  })
+
+  it('tells a check to keep the parameters, and to leave a sound formula as it is', () => {
+    expect(JSON.stringify(editPrompt(task('check')))).toContain('原样交回')
+  })
+})

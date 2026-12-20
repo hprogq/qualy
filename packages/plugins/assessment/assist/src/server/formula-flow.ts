@@ -1,12 +1,16 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
-import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
+import {
+  FormulaCandidates,
+  type EvaluationCaseInput,
+} from '@qualy/plugin-assessment-formula/plugin'
 import {
   failureOwner,
   judgeEvaluation,
   mergeCases,
   refusalView,
   refusedRound,
+  type CompileRefusalView,
   type ContractParameter,
   type ExpectedCase,
   type FixedContract,
@@ -51,28 +55,26 @@ export interface RoundInput {
   readonly as: Principal
 }
 
-/**
- * A source tried once - and again, while the infrastructure is busy.
- *
- * More confirmed cases than one evaluation runs is the caller's defect: a
- * request that carries them is refused where it arrives.
- */
-export const tryRound = Effect.fn('FormulaFlow.tryRound')(function* (input: RoundInput) {
+/** a source's contract and every case's result, as the formula plugin answers */
+export type Evaluation = Effect.Success<ReturnType<FormulaCandidates['Service']['evaluate']>>
+
+/** what one evaluation of a source came to, once the infrastructure had its retries */
+export type Tried =
+  | { readonly outcome: 'evaluated'; readonly evaluation: Evaluation; readonly retries: number }
+  | { readonly outcome: 'refused'; readonly refusal: CompileRefusalView; readonly retries: number }
+  | { readonly outcome: 'unavailable'; readonly error: string; readonly retries: number }
+
+/** a source evaluated once - and again, after a pause, while the infrastructure is busy */
+export const evaluateWithRetries = Effect.fn('FormulaFlow.evaluateWithRetries')(function* (
+  source: string,
+  cases: readonly EvaluationCaseInput[],
+  as: Principal,
+): Effect.fn.Return<Tried, never, FormulaCandidates> {
   const candidates = yield* FormulaCandidates
-  const merged = mergeCases(input.confirmed, input.suggestions, input.parameters, input.keyOf)
-  if (!merged.ok) {
-    return yield* Effect.die(new Error(`${merged.count} confirmed cases do not fit one evaluation`))
-  }
   for (let retries = 0; ; retries++) {
-    const tried = yield* Effect.result(candidates.evaluate(input.source, merged.cases, input.as))
+    const tried = yield* Effect.result(candidates.evaluate(source, cases, as))
     if (tried._tag === 'Success') {
-      return {
-        source: input.source,
-        verdict: judgeEvaluation(tried.success, merged, input.confirmed, input.fixed),
-        evaluationError: null,
-        retries,
-        omittedSuggestions: merged.omitted,
-      } satisfies Round
+      return { outcome: 'evaluated', evaluation: tried.success, retries } satisfies Tried
     }
     const failure = tried.failure
     const wait = INFRASTRUCTURE_RETRIES_MS[retries]
@@ -81,14 +83,38 @@ export const tryRound = Effect.fn('FormulaFlow.tryRound')(function* (input: Roun
       continue
     }
     const refusal = refusalView(failure)
-    return {
-      source: input.source,
-      verdict: refusal === undefined ? null : refusedRound(refusal, input.confirmed.length),
-      evaluationError: refusal === undefined ? failure._tag : null,
-      retries,
-      omittedSuggestions: merged.omitted,
-    } satisfies Round
+    return (
+      refusal === undefined
+        ? { outcome: 'unavailable', error: failure._tag, retries }
+        : { outcome: 'refused', refusal, retries }
+    ) satisfies Tried
   }
+})
+
+/**
+ * A source tried on confirmed cases and suggestions, and judged.
+ *
+ * More confirmed cases than one evaluation runs is the caller's defect: a
+ * request that carries them is refused where it arrives.
+ */
+export const tryRound = Effect.fn('FormulaFlow.tryRound')(function* (input: RoundInput) {
+  const merged = mergeCases(input.confirmed, input.suggestions, input.parameters, input.keyOf)
+  if (!merged.ok) {
+    return yield* Effect.die(new Error(`${merged.count} confirmed cases do not fit one evaluation`))
+  }
+  const tried = yield* evaluateWithRetries(input.source, merged.cases, input.as)
+  return {
+    source: input.source,
+    verdict:
+      tried.outcome === 'evaluated'
+        ? judgeEvaluation(tried.evaluation, merged, input.confirmed, input.fixed)
+        : tried.outcome === 'refused'
+          ? refusedRound(tried.refusal, input.confirmed.length)
+          : null,
+    evaluationError: tried.outcome === 'unavailable' ? tried.error : null,
+    retries: tried.retries,
+    omittedSuggestions: merged.omitted,
+  } satisfies Round
 })
 
 /**
