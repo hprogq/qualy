@@ -244,10 +244,10 @@ const problemLines = (problem: EditProblem): string[] => {
       ]
     case 'model-cases-disagree':
       return [
-        '以下用例的应得分值是你提出的，与你的源码算出的不一致。请核对是源码还是分值有误，二者都可以改：',
+        '以下用例由你提出或修改，与你的源码算出的不一致。请核对是源码、输入还是分值有误，都可以改：',
         ...problem.cases
           .slice(0, REPAIR_ROWS)
-          .map((one) => `- ${one.name}：你提出应得 ${one.expected}，源码算得 ${one.got}`),
+          .map((one) => `- ${one.name}：应得 ${one.expected}，源码${one.got}`),
       ]
   }
 }
@@ -363,8 +363,8 @@ const read = (
 /**
  * The cases a candidate comes with: the formula's own, as the model says
  * each becomes, then the ones it adds. Values are read for the parameters
- * of the candidate's contract. A case the model changes or adds carries its
- * expectation as the model's; a case it keeps carries the author's.
+ * of the candidate's contract. A case the model changes or adds is the
+ * model's proposal; a case it keeps is whose it was.
  */
 export const candidateCases = (
   formula: readonly WorkCase[],
@@ -388,15 +388,16 @@ export const candidateCases = (
       removed.push({ from: index, name: one.name, reason: change.reason })
       return
     }
+    // whichever it is called, a change may move the input, the expectation or both
     let problem: string | null = null
     const input: Record<string, unknown> = { ...one.input }
+    for (const field of change.input) {
+      const parsed = read(field.value, kinds[field.parameter])
+      if ('problem' in parsed) problem ??= parsed.problem
+      else input[field.parameter] = parsed.value
+    }
+    // a parameter the new contract no longer has is dropped with its value
     if (change.kind === 'migrate') {
-      for (const field of change.input) {
-        const parsed = read(field.value, kinds[field.parameter])
-        if ('problem' in parsed) problem ??= parsed.problem
-        else input[field.parameter] = parsed.value
-      }
-      // a parameter the new contract no longer has is dropped with its value
       for (const name of Object.keys(input)) if (!(name in kinds)) delete input[name]
     }
     const expected = change.expected ?? one.expected
@@ -404,8 +405,10 @@ export const candidateCases = (
       name: one.name,
       input,
       expected,
-      // an expectation the model touched is the model's until the author agrees
-      origin: change.expected === null ? one.origin : 'model',
+      // a case the model moved or re-priced is the model's proposal until the
+      // author settles it: under another input, the old expectation is not
+      // the author's word any more
+      origin: 'model',
       from: index,
       change: change.kind,
       reason: change.reason.trim() === '' ? null : change.reason,
@@ -601,9 +604,10 @@ const gotOf = (result: EvaluatedCase | undefined) =>
  * asked for them; any whose input no longer fits - the model is asked to
  * fix what it wrote; the model's own expectations its code disagrees with -
  * it may look again, once, and they are shown either way; and those the
- * author has to settle - an expectation the model changed, a case it would
- * remove. `ready` says nothing is left for a repair: what is left for the
- * author is listed apart, and only the author applies a candidate.
+ * author has to settle - a case the model moved or re-priced, a case it
+ * would remove. `ready` says every case that has an expectation came to
+ * it; what is left for the author is listed apart, and only the author
+ * applies a candidate.
  */
 export interface EditVerdict {
   readonly compiled: boolean
@@ -652,8 +656,10 @@ export const judgeEdit = (input: {
     }
     if (one.expected === null || result?.passed !== false) return
     const row = { name: one.name, expected: one.expected, got: gotOf(result) }
-    if (one.origin === 'author' && one.change === 'keep') authorFailures.push(row)
-    else if (one.origin === 'model') modelDisagreements.push(row)
+    // the author's word holds a repair to it; a proposal of the model's that
+    // its own code gets wrong is the model's to reconcile, and the author's to see
+    if (one.origin === 'author') authorFailures.push(row)
+    else modelDisagreements.push(row)
   })
   // a kept author case that fitted before and does not now needs migrating;
   // one that never fitted waits for its author
@@ -672,6 +678,7 @@ export const judgeEdit = (input: {
     (input.intent !== 'check' || input.contractKept) &&
     authorFailures.length === 0 &&
     invalidCases.length === 0 &&
+    modelDisagreements.length === 0 &&
     (input.intent === 'check' || input.changed)
   return {
     compiled: true,

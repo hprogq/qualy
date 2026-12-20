@@ -93,11 +93,12 @@ describe('the cases a candidate comes with', () => {
       },
       { code: 'text', unit: 'decimal' },
     )
-    // the expectation stays the author's: only the input moved
+    // the expectation is kept, and the case is the model's proposal all the same:
+    // under another input it is no longer what the author wrote
     expect(cases[0]).toMatchObject({
       input: { code: 'COM-123456', unit: '0.1' },
       expected: '3.25',
-      origin: 'author',
+      origin: 'model',
       change: 'migrate',
     })
   })
@@ -301,8 +302,8 @@ describe('when a repair is asked for, and when the author decides', () => {
       cases,
       results: [ran('1', '1'), ran('0.6', '0.6'), ran('0.5', '0')],
     })
-    // the candidate is ready: the disagreement is shown, not repaired against
-    expect(verdict.ready).toBe(true)
+    // nothing of the author's is broken: the disagreement is shown, not repaired against
+    expect(verdict).toMatchObject({ ready: false, authorFailures: [], invalidCases: [] })
     expect(repairProblems('change', verdict, false)).toEqual([
       {
         kind: 'model-cases-disagree',
@@ -310,6 +311,43 @@ describe('when a repair is asked for, and when the author decides', () => {
       },
     ])
     expect(repairProblems('change', verdict, true)).toEqual([])
+  })
+
+  it('does not call a case it moved and then got wrong finished', () => {
+    // the model moves the input and says the expectation stays; its code disagrees
+    const cases = candidateCases(
+      formula,
+      {
+        caseChanges: [
+          {
+            case: 1,
+            kind: 'migrate',
+            input: [{ parameter: 'rank', value: '2' }],
+            expected: null,
+            reason: '名次调整',
+          },
+        ],
+        newCases: [],
+      },
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: true,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.9', '0.6')],
+    })
+    const disagreement = { name: '市级第三名', expected: '0.6', got: '算得 0.9' }
+    expect(verdict).toMatchObject({
+      ready: false,
+      forAuthor: 1,
+      authorFailures: [],
+      modelDisagreements: [disagreement],
+    })
+    expect(repairProblems('change', verdict, false)).toEqual([
+      { kind: 'model-cases-disagree', cases: [disagreement] },
+    ])
   })
 
   it('asks for a migration of a kept case the new parameters no longer take', () => {

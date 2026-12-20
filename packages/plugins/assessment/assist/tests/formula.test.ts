@@ -308,9 +308,9 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       expect(
         last.cases.map((one) => [one.change, one.origin, one.input, one.result?.passed]),
       ).toEqual([
-        ['migrate', 'author', { level: 'national', place: 1, scoreUnit: '0.1' }, true],
-        ['migrate', 'author', { level: 'national', place: 2, scoreUnit: '0.1' }, true],
-        ['migrate', 'author', { level: 'city', place: 3, scoreUnit: '0.1' }, true],
+        ['migrate', 'model', { level: 'national', place: 1, scoreUnit: '0.1' }, true],
+        ['migrate', 'model', { level: 'national', place: 2, scoreUnit: '0.1' }, true],
+        ['migrate', 'model', { level: 'city', place: 3, scoreUnit: '0.1' }, true],
         ['new', 'model', { level: 'province', place: 8, scoreUnit: '0.1' }, true],
       ])
     } finally {
@@ -410,13 +410,59 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
         ),
       )
       expect(t.llm.requests).toHaveLength(2)
-      expect(t.prompt(1)).toContain('二者都可以改')
+      expect(t.prompt(1)).toContain('与你的源码算出的不一致')
       const last = result.rounds.at(-1)!
       expect(last.source).toBe(formula(1))
       expect(last.verdict).toMatchObject({
-        ready: true,
+        ready: false,
+        authorFailures: [],
         modelDisagreements: [{ name: '市级第六名', expected: '0.4', got: '算得 0.5' }],
       })
+      expect(result.run.steps.at(-1)!.code).toBe('end-for-author')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('does not call a candidate finished whose moved example its own code gets wrong', async () => {
+    // the third place becomes the second, the expectation is said to stay: 0.9 is not 0.6
+    const moved = {
+      caseChanges: [
+        {
+          case: 2,
+          kind: 'migrate',
+          input: [{ parameter: 'rank', value: '2' }],
+          expected: null,
+          reason: '名次调整',
+        },
+      ],
+    }
+    const t = await harness('assist-edit-moved', () => answer(formula(1), moved))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-moved')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      const last = result.rounds.at(-1)!
+      expect(last.cases[2]).toMatchObject({ result: { passed: false, actual: '0.9' } })
+      expect(last.verdict).toMatchObject({
+        ready: false,
+        modelDisagreements: [{ name: '市级第三名', expected: '0.6', got: '算得 0.9' }],
+      })
+      // put to the model once, and then left for the author to see
+      expect(t.llm.requests).toHaveLength(2)
+      expect(result.run.steps.at(-1)!.code).toBe('end-for-author')
     } finally {
       await t.db.dispose()
     }
