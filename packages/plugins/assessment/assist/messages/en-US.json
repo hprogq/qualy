@@ -185,5 +185,7 @@
   "formula_confirmCasesHint": "Tick the cases you checked; the formula must get every one right, and once adopted they become the draft's test cases",
   "formula_generate": "Generate the formula",
   "formula_generatedNoCases": "No confirmed cases: the generated formula is unchecked",
-  "formula_ruleRequired": "Rule text"
+  "formula_ruleRequired": "Rule text",
+  "purpose_formulaCandidate": "Formula review and writing",
+  "purpose_formulaCandidateDescription": "Sends the rule text the author chose, the formula source, its parameters and test cases, to review, change or write a scoring formula candidate"
 }

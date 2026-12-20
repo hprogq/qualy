@@ -185,5 +185,7 @@
   "formula_confirmCasesHint": "勾选核对无误的用例，生成的公式必须全部算对；采用后它们成为草稿的试算用例",
   "formula_generate": "按此生成公式",
   "formula_generatedNoCases": "没有确认用例，生成的公式未经验证",
-  "formula_ruleRequired": "规则原文"
+  "formula_ruleRequired": "规则原文",
+  "purpose_formulaCandidate": "公式复核与生成",
+  "purpose_formulaCandidateDescription": "发送作者选定的规则原文、公式源码、参数说明和试算用例，复核、修改或生成计分公式候选"
 }

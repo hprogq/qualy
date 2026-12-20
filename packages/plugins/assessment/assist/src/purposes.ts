@@ -13,9 +13,9 @@ const m = messageRefs<typeof M>(import.meta.url)
 export const ITEM_PROPOSAL = 'assessment-assist.item-proposal'
 
 /**
- * A scoring formula reviewed, changed or repaired for its author. Declared to
- * the gateway only once the feature is complete: a new purpose changes what
- * an institution confirmed, and asks it to confirm again.
+ * A scoring formula reviewed, changed, repaired or written for its author.
+ * Declaring it changed what an institution had confirmed, so an institution
+ * that turned models on before is asked to confirm again.
  */
 export const FORMULA_CANDIDATE = 'assessment-assist.formula-candidate'
 
@@ -26,5 +26,12 @@ export const purposes: readonly LlmPurpose[] = [
     dataClass: 'tenant_content',
     label: text(m.purpose_itemProposal),
     description: text(m.purpose_itemProposalDescription),
+  },
+  {
+    code: FORMULA_CANDIDATE,
+    // the author's own rules, source and synthetic test inputs: about nobody
+    dataClass: 'tenant_content',
+    label: text(m.purpose_formulaCandidate),
+    description: text(m.purpose_formulaCandidateDescription),
   },
 ]
