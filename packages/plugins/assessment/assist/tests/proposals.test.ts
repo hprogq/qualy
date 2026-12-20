@@ -468,6 +468,95 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
     }
   })
 
+  it('expires a run that ends without its worker, and one that ended so before', async () => {
+    const ended = new Date(Date.now() - 31 * 86_400_000)
+    const { db, llm, run } = await harness('assist-unworked-retention')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-unworked-retention')
+            const service = yield* ItemProposalService
+            const worker = yield* ItemProposalWorker
+            const expiryOf = (id: string) =>
+              Effect.map(
+                runSql(sql`select expires_at from assist_runs where id = ${id}`),
+                (found) => one<{ expires_at: string | null }>(found).expires_at,
+              )
+            // a run kept for what was adopted from it: its expiry was cleared on purpose
+            const adopted = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            yield* service.adopt(f.admin, adopted.candidates[0]!.id, {
+              revision: 1,
+              idempotencyKey: randomUUID(),
+            })
+            yield* runSql(sql`
+              update assist_runs set expires_at = now() - interval '1 minute'
+              where id = ${adopted.run.id}`)
+            yield* worker.sweep
+            const keptExpiry = yield* expiryOf(adopted.run.id)
+            // ended forty days ago without an expiry, as runs given up on used to
+            const before = yield* service.start(f.admin, f.batchId, { text: ARTICLE_4 })
+            yield* runSql(sql`
+              update assist_runs set status = 'failed', error_code = 'abandoned',
+                finished_at = now() - interval '40 days', expires_at = null
+              where id = ${before.id}`)
+            // its lease ran out once too often: the worker gives it up
+            const exhausted = yield* service.start(f.admin, f.batchId, { text: ARTICLE_4 })
+            yield* runSql(sql`
+              update assist_runs set status = 'running', attempts = 3,
+                lease_expires_at = now() - interval '1 minute'
+              where id = ${exhausted.id}`)
+            yield* worker.drain
+            const abandonedExpiry = yield* expiryOf(exhausted.id)
+            yield* worker.sweep
+            const afterBackfill = rows<{ id: string }>(
+              yield* runSql(sql`select id from assist_runs where tenant_id = ${f.t}`),
+            ).map((row) => row.id)
+            // still waiting when models were turned off, thirty-one days ago
+            const waiting = yield* service.start(f.admin, f.batchId, { text: ARTICLE_4 })
+            llm.set({ state: 'tenant-disabled', endedAt: () => ended })
+            yield* worker.sweep
+            const left = rows<{ id: string }>(
+              yield* runSql(sql`select id from assist_runs where tenant_id = ${f.t}`),
+            ).map((row) => row.id)
+            const inputs = rows(
+              yield* runSql(sql`select run_id from assist_inputs where tenant_id = ${f.t}`),
+            )
+            const candidates = rows<{ run_id: string }>(
+              yield* runSql(sql`select run_id from assist_candidates where tenant_id = ${f.t}`),
+            ).map((row) => row.run_id)
+            return {
+              adopted: adopted.run.id,
+              before: before.id,
+              exhausted: exhausted.id,
+              waiting: waiting.id,
+              keptExpiry,
+              abandonedExpiry,
+              afterBackfill,
+              left,
+              inputs,
+              candidates,
+            }
+          }),
+        ),
+      )
+      expect(result.keptExpiry).toBeNull()
+      // given up on: thirty days from now, as any other run that ended
+      expect(result.abandonedExpiry).not.toBeNull()
+      expect(new Date(result.abandonedExpiry!).getTime()).toBeGreaterThan(
+        Date.now() + 29 * 86_400_000,
+      )
+      // the run that ended forty days ago without an expiry is gone at the next sweep
+      expect(result.afterBackfill.sort()).toEqual([result.adopted, result.exhausted].sort())
+      // turned off thirty-one days ago: what was waiting, and what was given up on, are gone
+      expect(result.left).toEqual([result.adopted])
+      expect(result.inputs).toEqual([])
+      expect(result.candidates).toEqual([result.adopted])
+    } finally {
+      await db.dispose()
+    }
+  })
+
   it('refuses rules it will not send, and anybody who does not manage the batch', async () => {
     const { db, llm, run } = await harness('assist-refusals')
     try {

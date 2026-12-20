@@ -234,8 +234,11 @@ export const claimRun = (input: {
     )
     .pipe(Effect.map((row) => (row === undefined ? undefined : asRun(row))))
 
-/** runs whose lease ran out once too often: given up, not retried forever */
-export const abandonExhausted = (input: { now: Date; maxAttempts: number }) =>
+/**
+ * Runs whose lease ran out once too often: given up, not retried forever,
+ * and kept no longer than a run that ended under its worker.
+ */
+export const abandonExhausted = (input: { now: Date; maxAttempts: number; expiresAt: Date }) =>
   db.query((k) =>
     k
       .updateTable('AssistRun')
@@ -243,6 +246,7 @@ export const abandonExhausted = (input: { now: Date; maxAttempts: number }) =>
         status: 'failed',
         errorCode: 'abandoned',
         finishedAt: input.now,
+        expiresAt: input.expiresAt,
         leaseOwner: null,
         leaseExpiresAt: null,
       })
@@ -481,6 +485,7 @@ export const shortenGeneration = (input: {
           status: 'cancelled',
           errorCode: 'tenant-disabled',
           finishedAt: input.now,
+          expiresAt: input.deadline,
           leaseOwner: null,
           leaseExpiresAt: null,
         })
@@ -502,6 +507,32 @@ export const shortenGeneration = (input: {
         .execute(),
     )
   })
+
+/**
+ * Gives an expiry to runs that ended without one while their input is still
+ * kept: runs given up on, or cancelled when models were turned off, before
+ * either set one. Counted from when they ended. A run purged and kept for
+ * what was adopted from it has no input left and is not touched.
+ */
+export const expireUnmarked = (input: { now: Date; retentionDays: number }) =>
+  db.query((k) =>
+    k
+      .updateTable('AssistRun')
+      .set({
+        expiresAt: sql`coalesce(finished_at, ${input.now}::timestamptz) + make_interval(days => ${input.retentionDays})`,
+      })
+      .where('status', 'not in', ['queued', 'running'])
+      .where('expiresAt', 'is', null)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('AssistInput as i')
+            .select(sql<number>`1`.as('one'))
+            .whereRef('i.runId', '=', 'AssistRun.id'),
+        ),
+      )
+      .execute(),
+  )
 
 /**
  * Deletes one batch of what has expired: the input copy and the steps of

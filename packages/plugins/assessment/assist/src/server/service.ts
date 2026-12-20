@@ -41,6 +41,7 @@ import {
 import { ITEM_PROPOSAL } from '../purposes.ts'
 import {
   abandonExhausted,
+  expireUnmarked,
   addStep,
   adoptionByKey,
   candidatesOf,
@@ -668,7 +669,13 @@ export const make = Effect.gen(function* () {
   const drain = Effect.gen(function* () {
     for (;;) {
       const now = new Date(yield* Clock.currentTimeMillis)
-      yield* usable(abandonExhausted({ now, maxAttempts: MAX_ATTEMPTS }))
+      yield* usable(
+        abandonExhausted({
+          now,
+          maxAttempts: MAX_ATTEMPTS,
+          expiresAt: new Date(now.getTime() + RETENTION_DAYS * DAY),
+        }),
+      )
       const run = yield* usable(
         claimRun({ owner, now, leaseMs: LEASE_MS, maxAttempts: MAX_ATTEMPTS }),
       )
@@ -682,6 +689,7 @@ export const make = Effect.gen(function* () {
   /** what an ended generation produced goes sooner, and what expired goes now */
   const sweep = Effect.gen(function* () {
     const now = new Date(yield* Clock.currentTimeMillis)
+    yield* usable(expireUnmarked({ now, retentionDays: RETENTION_DAYS }))
     for (const live of yield* usable(liveGenerations())) {
       const ended = yield* withDb(
         llm.generationEndedAt({
