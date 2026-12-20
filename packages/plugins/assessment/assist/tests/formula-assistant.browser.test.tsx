@@ -34,6 +34,7 @@ const roundId = (index: number) => uuid(2, index)
 const BEFORE = "const categories = ['competition', 'research', 'innovation']\n"
 const AFTER = "const categories = ['research', 'innovation']\n"
 const LATER = "// 创新创业按实际得分\nconst categories = ['research', 'innovation']\n"
+const LAST = "// 第三次\nconst categories = ['research', 'innovation']\n"
 
 const schemaOf = (source: string) => {
   const keys = source.includes('competition')
@@ -153,6 +154,9 @@ const server = (script: (start: Start, index: number) => Scripted) => {
   const details = new Map<string, Record<string, unknown>>()
   const held = new Map<string, () => void>()
   const state = { hold: false, availability: 'ready' }
+  // a run read back only once let go, and runs that cannot be read at all
+  const slow = new Map<string, Promise<void>>()
+  const missing = new Set<string>()
   const at = (index: number) => new Date(Date.UTC(2026, 11, 21, 1, index)).toISOString()
 
   const start = (asked: Start, ended = true) => {
@@ -239,6 +243,22 @@ const server = (script: (start: Start, index: number) => Scripted) => {
       for (const end of held.values()) end()
       held.clear()
     },
+    /** reads a run back only once the answer it returns is let go */
+    slowly: (id: string) => {
+      let go = () => {}
+      slow.set(
+        id,
+        new Promise<void>((resolve) => {
+          go = resolve
+        }),
+      )
+      return () => {
+        slow.delete(id)
+        go()
+      }
+    },
+    /** a run that can no longer be read */
+    lose: (id: string) => missing.add(id),
     api: {
       listFormulaCandidates: (request: { query: { cursor?: string } }) => {
         if (state.availability !== 'ready') {
@@ -255,8 +275,15 @@ const server = (script: (start: Start, index: number) => Scripted) => {
           nextCursor: runs.length > from + 10 ? String(from + 10) : null,
         })
       },
-      getFormulaCandidate: (request: { params: { runId: string } }) =>
-        Effect.succeed(structuredClone(details.get(request.params.runId)!)),
+      getFormulaCandidate: (request: { params: { runId: string } }) => {
+        const id = request.params.runId
+        if (missing.has(id)) return Effect.fail({ _tag: 'ASSIST_RUN_NOT_FOUND' })
+        const read = Effect.sync(() => structuredClone(details.get(id)!))
+        const waiting = slow.get(id)
+        return waiting === undefined
+          ? read
+          : Effect.promise(() => waiting).pipe(Effect.andThen(read))
+      },
       startFormulaCandidate: (request: { payload: Start }) =>
         Effect.succeed(structuredClone(start(request.payload, !state.hold))),
     },
@@ -393,6 +420,15 @@ const proposedSource = () =>
     .map((one) => one.getValue())
 
 const panelButton = () => page.getByTestId(`formula-panel-${PANEL_ID}`)
+/** picks a run from the ones before, by where it was made */
+const pick = async (index: number) => {
+  await page.getByTestId('assistant-history').click()
+  await page
+    .elementLocator(
+      document.querySelector(`[data-testid="assistant-history-run"][data-run="${runId(index)}"]`)!,
+    )
+    .click()
+}
 const openPanel = async () => {
   await panelButton().click()
   await expect.element(page.getByTestId('formula-assistant')).toBeVisible()
@@ -897,16 +933,6 @@ describe('the formula assistant in the formula’s editor', () => {
     // opened again later: the newest run is on show, and nothing is up unasked
     await vi.waitFor(() => expect(attribute('assistant-standing', 'data-standing')).toBe('idle'))
     expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
-    const pick = async (index: number) => {
-      await page.getByTestId('assistant-history').click()
-      await page
-        .elementLocator(
-          document.querySelector(
-            `[data-testid="assistant-history-run"][data-run="${runId(index)}"]`,
-          )!,
-        )
-        .click()
-    }
     await pick(0)
     await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
     await pick(1)
@@ -918,6 +944,145 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('ready')
     await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(LATER))
+  })
+
+  it('takes a candidate down when the run picked has nothing to change, and does not apply it', async () => {
+    const assist = server((start) =>
+      start.intent === 'check'
+        ? { source: BEFORE, summary: '公式没有问题。', examples: [] }
+        : {
+            ...migrate,
+            pending: [
+              {
+                kind: 'assumption',
+                about: '社会实践的计分方式',
+                detail: '暂按科研成果计分。',
+                options: ['按公益服务计分'],
+              },
+            ],
+          },
+    )
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    assist.seed({ intent: 'change', instruction: '删除学科竞赛', base })
+    assist.seed({ intent: 'check', base })
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await pick(0)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
+    await takeEvery()
+    await barIs('ready')
+    // the open question is asked about before it goes in; not now
+    await page.getByTestId('formula-review-apply').click()
+    await page.getByRole('button', { name: '取消' }).click()
+    // the check beside it now: it changed nothing, so nothing is up to apply
+    await pick(1)
+    await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('检查当前公式')
+    await vi.waitFor(() =>
+      expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0),
+    )
+    expect(proposedSource()).toEqual([])
+    expect(model.getValue()).toBe(BEFORE)
+  })
+
+  it('keeps what it shows, and takes no decision, until the run picked is read; the last picked wins', async () => {
+    const assist = server((start) => ({
+      source:
+        start.instruction === '第一次' ? AFTER : start.instruction === '第二次' ? LATER : LAST,
+      examples: [{ kind: 'change', index: 0, input: MIGRATED, reason: null }],
+    }))
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    assist.seed({ intent: 'change', instruction: '第一次', base })
+    assist.seed({ intent: 'change', instruction: '第二次', base })
+    assist.seed({ intent: 'change', instruction: '第三次', base })
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await pick(0)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
+    await barIs('pending')
+    // the second is slow to be read: the first stays, words and all, and takes nothing meanwhile
+    const second = assist.slowly(runId(1))
+    await pick(1)
+    await barIs('busy')
+    await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('第一次')
+    expect(proposedSource()).toEqual([AFTER])
+    for (const one of row('e0').getByRole('radio').elements()) expect(one).toBeDisabled()
+    // the third is picked before the second answers, and answers first
+    await pick(2)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([LAST]))
+    await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('第三次')
+    // the second's late answer changes nothing
+    second()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(proposedSource()).toEqual([LAST])
+    await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('第三次')
+    await barIs('pending')
+  })
+
+  it('goes back to what it showed when the run picked cannot be read', async () => {
+    const assist = server(() => migrate)
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    assist.seed({ intent: 'change', instruction: '第一次', base })
+    assist.seed({ intent: 'change', instruction: '第二次', base })
+    assist.seed({ intent: 'change', instruction: '第三次', base })
+    // the second can no longer be read, whoever asks
+    assist.lose(runId(1))
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await pick(0)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
+    await pick(1)
+    // the first is still what is shown and up, and it can still go in
+    await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('第一次')
+    await barIs('pending')
+    await takeEvery()
+    await barIs('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
+  })
+
+  it('finds what was decided about a candidate when it is picked again', async () => {
+    const assist = server((start) => ({
+      source: start.instruction === '第一次' ? AFTER : LATER,
+      examples: [{ kind: 'change', index: 0, input: MIGRATED, reason: null }],
+    }))
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    assist.seed({ intent: 'change', instruction: '第一次', base })
+    assist.seed({ intent: 'change', instruction: '第二次', base })
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await pick(0)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
+    await choose('e0', 'rejected')
+    await vi.waitFor(() => expect(rowIs('e0').choice).toBe('rejected'))
+    await pick(1)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([LATER]))
+    expect(rowIs('e0').choice).toBe('pending')
+    await pick(0)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
+    expect(rowIs('e0').choice).toBe('rejected')
+  })
+
+  it('does not say a candidate is in the editor when only its source is', async () => {
+    const assist = server(() => ({
+      source: BEFORE,
+      examples: [{ kind: 'change', index: 0, expected: '3', reason: '应得调整为 3。' }],
+    }))
+    assist.seed({
+      intent: 'change',
+      instruction: '市级第三名改为 3 分',
+      base: { kind: 'editor', source: BEFORE, tests: [SAMPLE], draftRevision: 3 },
+    })
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    // the source is the editor's, the example is not: there is something to look at
+    await vi.waitFor(() => expect(attribute('assistant-standing', 'data-standing')).toBe('idle'))
+    await page.getByTestId('assistant-view').click()
+    await barIs('pending')
   })
 
   it('follows a run that was still out when the page was opened, and puts its candidate up when it ends', async () => {

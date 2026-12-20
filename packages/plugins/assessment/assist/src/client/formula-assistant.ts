@@ -1,4 +1,7 @@
-import type { FormulaEditorProposal } from '@qualy/plugin-assessment-formula/surfaces'
+import type {
+  FormulaEditorProposal,
+  FormulaEditorTest,
+} from '@qualy/plugin-assessment-formula/surfaces'
 import type { formulaCandidateDetail } from '../api.ts'
 import * as m from '#messages'
 
@@ -38,6 +41,52 @@ export const proposalOf = (detail: Detail, round: Round): FormulaEditorProposal 
     examples,
   }
 }
+
+/** the examples a proposal would leave the editor with, were every change in it taken */
+export const proposedTests = (proposal: FormulaEditorProposal): readonly FormulaEditorTest[] => {
+  const tests: (FormulaEditorTest | null)[] = proposal.base.tests.map((one) => one)
+  const added: FormulaEditorTest[] = []
+  for (const one of proposal.examples) {
+    if (one.kind === 'add') added.push({ name: one.name, input: one.input, expected: one.expected })
+    else if (one.kind === 'remove') tests[one.index] = null
+    else {
+      const was = tests[one.index]
+      if (was !== null && was !== undefined)
+        tests[one.index] = {
+          ...was,
+          input: one.input ?? was.input,
+          expected: one.expected ?? was.expected,
+        }
+    }
+  }
+  return [...tests.filter((one): one is FormulaEditorTest => one !== null), ...added]
+}
+
+/** a value with its keys in one order, so two spellings of one value compare equal */
+const canonical = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : value !== null && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+        )
+      : value
+
+const sameTests = (a: readonly FormulaEditorTest[], b: readonly FormulaEditorTest[]) =>
+  JSON.stringify(canonical(a.map(({ name, input, expected }) => [name, input, expected]))) ===
+  JSON.stringify(canonical(b.map(({ name, input, expected }) => [name, input, expected])))
+
+/**
+ * Whether the editor already holds all of what a proposal would make: its
+ * source, and its examples with every change taken. Then there is nothing
+ * to look at - which is not to say it was ever put there.
+ */
+export const holdsProposal = (
+  proposal: FormulaEditorProposal,
+  current: { readonly source: string; readonly tests: readonly FormulaEditorTest[] },
+) => proposal.source === current.source && sameTests(proposedTests(proposal), current.tests)
 
 /** how a run ended, as its steps say it */
 export type Ending =

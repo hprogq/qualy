@@ -1,7 +1,7 @@
 'use client'
 import { assertNever } from '@qualy/web-i18n'
 import { useEffect, useRef, useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import { useQuery } from '@qualy/web-runtime/query'
 import { cursorPages, useApi, useApiMutation, useApiQuery, useRunApi } from '@qualy/web-runtime'
@@ -24,6 +24,7 @@ import {
   PANEL_ID,
   endingOf,
   endingWords,
+  holdsProposal,
   proposalOf,
   refOf,
   repliesOf,
@@ -228,8 +229,13 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   const [chosen, setChosen] = useState<string | null>(null)
   // the run whose candidate goes up for review once there is one
   const [opening, setOpening] = useState<string | null>(null)
-  // the proposal this panel last put up, as it is without what is said about it here
-  const [put, setPut] = useState<FormulaEditorProposal | null>(null)
+  // The proposal this panel last put up, as it is without what is said
+  // about it here, and the run it came from: what the author is told
+  // before it goes in is that run's, whichever run is on show.
+  const [put, setPut] = useState<{
+    readonly proposal: FormulaEditorProposal
+    readonly from: Detail
+  } | null>(null)
   // what the author said of each question, by the candidate that asked it
   const [answered, setAnswered] = useState<Readonly<Record<string, Answers>>>({})
 
@@ -255,14 +261,40 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
     enabled: runId !== null,
     // read back while the run is still out, and not after
     refetchInterval: (state) => (running(state.state.data?.run) ? 2000 : false),
+    placeholderData: keepPreviousData,
   })
-  const data: Detail | undefined = detail.data
+  // The run read back for the run asked about, and the run on show. While
+  // another is being read the one on show stays, readable, and nothing
+  // that acts on it is taken until the other is there: the words beside
+  // the workbench, the proposal up in it and what is said before it goes
+  // in are always one run's.
+  const live: Detail | undefined =
+    detail.data !== undefined && !detail.isPlaceholderData && detail.data.run.id === runId
+      ? detail.data
+      : undefined
+  const [shown, setShown] = useState<Detail | undefined>(undefined)
+  useEffect(() => {
+    if (live !== undefined) setShown(live)
+  }, [live])
+  const data: Detail | undefined = live ?? shown
+  const switching = runId !== null && live === undefined && shown !== undefined
+  // the run picked could not be read: the one on show stays, and says so
+  const lost = detail.isError && runId !== null && live === undefined
+  useEffect(() => {
+    if (!lost || shown === undefined) return
+    setChosen(shown.run.id)
+    setOpening(null)
+    toast.error(m.formula_errorGone())
+  }, [lost, shown])
   const round = data?.rounds.at(-1)
   const ref = round === undefined ? null : refOf(round.id)
   const reviewing = ref !== null && context.reviewing?.ref === ref
+  // in the editor once it was put there, or where the editor holds all of it, examples too
+  const shownProposal = data === undefined || round === undefined ? null : proposalOf(data, round)
   const inEditor =
     round !== undefined &&
-    (context.applied?.ref === ref || (!reviewing && round.source === context.current.source))
+    (context.applied?.ref === ref ||
+      (!reviewing && shownProposal !== null && holdsProposal(shownProposal, context.current)))
   const answers = (round === undefined ? undefined : answered[round.id]) ?? {}
 
   // the panel has something to offer where the institution can use a model
@@ -325,33 +357,40 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   const following =
     put !== null &&
     (start.isPending ||
-      (data !== undefined &&
-        running(data.run) &&
-        data.run.from !== null &&
-        put.ref === refOf(data.run.from)))
-  // What the author is told before the proposal goes in: questions they
-  // have said nothing about, and a check that changed the parameters.
+      (live !== undefined &&
+        running(live.run) &&
+        live.run.from !== null &&
+        put.proposal.ref === refOf(live.run.from)))
+  // What the author is told before the proposal goes in, about the run it
+  // came from: questions they have said nothing about, and a check that
+  // changed the parameters.
+  const putRound = put?.from.rounds.at(-1)
+  const putAnswers = (putRound === undefined ? undefined : answered[putRound.id]) ?? {}
   const cautions =
-    put === null || data === undefined || round === undefined || put.ref !== ref
+    put === null || putRound === undefined
       ? []
       : [
-          ...(data.run.intent === 'check' && round.contractKept === false
+          ...(put.from.run.intent === 'check' && putRound.contractKept === false
             ? [m.formula_cautionCheck()]
             : []),
-          ...(unansweredOf(round.pending, answers) === 0
+          ...(unansweredOf(putRound.pending, putAnswers) === 0
             ? []
-            : [m.formula_cautionOpen({ count: unansweredOf(round.pending, answers) })]),
+            : [m.formula_cautionOpen({ count: unansweredOf(putRound.pending, putAnswers) })]),
         ]
   const dressed = (proposal: FormulaEditorProposal): FormulaEditorProposal => ({
     ...proposal,
     ...(cautions.length === 0 ? {} : { cautions }),
-    ...(following ? { busy: m.formula_updating() } : {}),
+    ...(switching
+      ? { busy: m.formula_switching() }
+      : following
+        ? { busy: m.formula_updating() }
+        : {}),
   })
   // what is said about a proposal here follows it while it is up
-  const said = JSON.stringify([cautions, following])
-  const up = put !== null && context.reviewing?.ref === put.ref
+  const said = JSON.stringify([cautions, following, switching])
+  const up = put !== null && context.reviewing?.ref === put.proposal.ref
   useEffect(() => {
-    if (put !== null && up) review.current(dressed(put))
+    if (put !== null && up) review.current(dressed(put.proposal))
     // `dressed` reads exactly what `said` is made of
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [said, put, up])
@@ -360,30 +399,55 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   const show = (of: Detail) => {
     const last = of.rounds.at(-1)
     const proposal = last === undefined ? null : proposalOf(of, last)
-    setPut(proposal)
+    setPut(proposal === null ? null : { proposal, from: of })
     review.current(proposal)
   }
+  /** takes down what this panel put up */
+  const takeDown = () => {
+    if (put === null) return
+    setPut(null)
+    if (context.reviewing?.ref === put.proposal.ref) review.current(null)
+  }
   // a run found still out - asked for before the page was opened - is followed like one asked for now
-  const out = data !== undefined && running(data.run) ? data.run.id : null
+  const out = live !== undefined && running(live.run) ? live.run.id : null
   useEffect(() => {
     if (out !== null) setOpening(out)
   }, [out])
+  // Another run on show than the one whose proposal is up, and not one made
+  // from it: the proposal goes down with the words that were beside it.
+  const onShow = live?.run.id
+  useEffect(() => {
+    if (live === undefined || put === null) return
+    const mine = put.from.run.id === live.run.id
+    const onward = live.run.from !== null && put.proposal.ref === refOf(live.run.from)
+    if (!mine && !onward) takeDown()
+    // only another run on show takes it down
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onShow])
   // the run asked for, or picked: its candidate goes up once it has ended
   useEffect(() => {
-    if (opening === null || data === undefined || data.run.id !== opening || running(data.run))
+    if (opening === null || live === undefined || live.run.id !== opening || running(live.run))
       return
     setOpening(null)
     // the list read it while it was out
     void queryClient.invalidateQueries({ queryKey: query.assist.listFormulaCandidates.key() })
-    const last = data.rounds.at(-1)
-    // nothing came of it: what was up before, if anything, stays
-    if (last === undefined) return
-    // nothing in it the editor does not hold already
-    if (last.source === context.current.source && (last.examples ?? []).length === 0) return
-    show(data)
+    const last = live.rounds.at(-1)
+    const proposal = last === undefined ? null : proposalOf(live, last)
+    // Nothing came of a run made from the proposal up: that proposal stays,
+    // and the run says why there is no newer one. Anything else with
+    // nothing to put up - nothing came of it, or nothing in it the editor
+    // does not hold - takes down whatever was up.
+    if (last === undefined && put !== null && live.run.from !== null) {
+      if (put.proposal.ref === refOf(live.run.from)) return
+    }
+    if (proposal === null || holdsProposal(proposal, context.current)) {
+      takeDown()
+      return
+    }
+    show(live)
     // only a run's ending opens it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opening, data])
+  }, [opening, live])
 
   const fresh = (intent: Start['intent'], asked: Asked, replies: Start['replies'] = []) =>
     start.mutate({
@@ -453,10 +517,10 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
     )
   }
 
-  const busy = start.isPending || running(data?.run)
+  const busy = start.isPending || running(data?.run) || switching
   const ending = data === undefined ? null : endingOf(data)
   const generation = data?.run.steps.filter((step) => step.code === 'generate').length ?? 0
-  const proposal = data === undefined || round === undefined ? null : proposalOf(data, round)
+  const proposal = shownProposal
   // The proposal up was made from what the editor no longer holds: it
   // cannot go in, and nothing made from it in turn could either.
   const moved = reviewing && context.reviewing?.moved === true
@@ -476,7 +540,16 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
       <div {...stylex.props(styles.scroll)}>
         {context.head === null ? <div {...stylex.props(styles.inlineHead)}>{head}</div> : null}
         {data === undefined ? (
-          runId !== null ? null : (
+          lost ? (
+            <div {...stylex.props(styles.empty)} data-testid="assistant-lost">
+              <p {...stylex.props(styles.emptyHint)}>{m.formula_errorGone()}</p>
+            </div>
+          ) : runId !== null ? (
+            // the first run read back: where it will be, until it is
+            <div {...stylex.props(styles.empty)} data-testid="assistant-loading">
+              <Spinner aria-hidden xstyle={styles.spinner} />
+            </div>
+          ) : (
             <div {...stylex.props(styles.empty)} data-testid="assistant-empty">
               <SparklesIcon size={22} aria-hidden {...stylex.props(styles.emptyGlyph)} />
               <p {...stylex.props(styles.emptyTitle)}>{m.formula_emptyTitle()}</p>
@@ -560,6 +633,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                       size="xs"
                       variant="outline"
                       data-testid="assistant-view"
+                      disabled={switching}
                       onClick={() => show(data)}
                     >
                       {m.formula_view()}
@@ -616,7 +690,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
       <FormulaAssistantComposer
         onward={reviewing}
         off={off}
-        working={busy ? m.formula_busy() : null}
+        working={switching ? m.formula_switching() : busy ? m.formula_busy() : null}
         onSend={(asked) => (reviewing ? onward(asked.instruction, []) : fresh('change', asked))}
         onCheck={(asked) => fresh('check', asked)}
         onCreate={(asked) => fresh('create', asked)}

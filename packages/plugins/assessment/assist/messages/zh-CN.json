@@ -152,5 +152,6 @@
   "formula_summaryMore": "展开",
   "formula_summaryLess": "收起",
   "formula_moved": "编辑器内容已变化，这份建议不能应用。请放弃后重新提出要求",
-  "formula_sendHintOnward": "会发送这份建议的源码、示例（按你的处理）和你填写的内容。请勿包含个人信息。"
+  "formula_sendHintOnward": "会发送这份建议的源码、示例（按你的处理）和你填写的内容。请勿包含个人信息。",
+  "formula_switching": "正在打开这条记录"
 }

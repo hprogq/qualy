@@ -152,5 +152,6 @@
   "formula_summaryMore": "More",
   "formula_summaryLess": "Less",
   "formula_moved": "The editor has changed, so this proposal cannot be applied. Discard it and ask again",
-  "formula_sendHintOnward": "Sends this proposal's source, its examples as you settled them and what you write. Do not include personal information."
+  "formula_sendHintOnward": "Sends this proposal's source, its examples as you settled them and what you write. Do not include personal information.",
+  "formula_switching": "Opening this one"
 }
