@@ -1,104 +1,143 @@
 'use client'
-import { assertNever, useLocale } from '@qualy/web-i18n'
-import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { assertNever } from '@qualy/web-i18n'
+import { useEffect, useRef, useState } from 'react'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import { useQuery } from '@qualy/web-runtime/query'
-import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
+import { cursorPages, useApi, useApiMutation, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
+import { Portal } from '@qualy/ui/portal'
 import { Spinner } from '@qualy/ui/spinner'
-import { Textarea } from '@qualy/ui/textarea'
 import { toast } from '@qualy/ui/toast'
-import { CheckIcon, XIcon } from 'lucide-react'
+import { CheckIcon, SparklesIcon } from 'lucide-react'
 import type {
-  FormulaEditorChange,
   FormulaEditorPanelContext,
-  FormulaEditorTest,
+  FormulaEditorProposal,
 } from '@qualy/plugin-assessment-formula/surfaces'
 import { assistApi } from './api.ts'
-import type { formulaCandidateDetail, formulaStartPayload } from '../api.ts'
-import { changeWords } from './formula-change-words.ts'
+import type { formulaStartPayload } from '../api.ts'
+import { FormulaAssistantComposer, type Asked } from './FormulaAssistantComposer.tsx'
+import { FormulaAssistantHistory } from './FormulaAssistantHistory.tsx'
+import { FormulaAssistantQuestions } from './FormulaAssistantQuestions.tsx'
+import {
+  PANEL_ID,
+  endingOf,
+  endingWords,
+  proposalOf,
+  refOf,
+  repliesOf,
+  running,
+  unansweredOf,
+  type Answers,
+  type Detail,
+} from './formula-assistant.ts'
 import * as m from '#messages'
 
 // The formula assistant, beside the editor. The author says what they want
-// - check this formula, change it so, write it from these rules - and gets
-// back one candidate, tried: what changed in the parameters as the compiler
-// read it, what becomes of each example, what the model assumed and what it
-// needs the author to decide. They look at the source against their own,
-// put it into the editor, and save it there; or answer and go on from it.
-// Nothing here writes the formula.
-
-export const PANEL_ID = 'assessment-assist/formula-assistant'
+// of the formula - in a sentence, or to have it checked, or written from
+// the rule - and a candidate comes back as a proposal put up in the editor
+// itself: there they read its source against their own, settle its
+// examples and apply it or not. Here they read what the model says it did
+// and answer what it left for them, and what they say next goes on from
+// the proposal they are looking at. Nothing here writes the formula.
 
 const styles = stylex.create({
-  column: {
+  column: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  scroll: {
     display: 'flex',
     minHeight: 0,
     flexGrow: 1,
     flexDirection: 'column',
-    overflowY: 'auto',
     gap: 14,
-    paddingBlock: 12,
+    overflowY: 'auto',
+    paddingBlock: 14,
     paddingInline: 14,
     fontSize: 13,
   },
-  row: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  actions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 },
-  quiet: { margin: 0, fontSize: 12, color: tokens.mutedForeground },
-  text: { margin: 0, fontSize: 13, lineHeight: 1.65 },
-  heading: { margin: 0, fontSize: 12.5, fontWeight: 600 },
-  section: { display: 'flex', flexDirection: 'column', gap: 6 },
-  list: { margin: 0, paddingInlineStart: 16, lineHeight: 1.65 },
-  quote: {
-    margin: 0,
-    paddingInlineStart: 10,
-    borderInlineStartWidth: 2,
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.border,
-    color: tokens.mutedForeground,
-    lineHeight: 1.65,
+  inlineHead: { display: 'flex', justifyContent: 'flex-end' },
+  // nothing asked yet: what this is for, in the middle of the column
+  empty: {
+    display: 'flex',
+    flexGrow: 1,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingInline: 16,
+    textAlign: 'center',
   },
-  item: {
+  emptyGlyph: { color: tokens.mutedForeground },
+  emptyTitle: { margin: 0, fontSize: 14, fontWeight: 600 },
+  emptyHint: { margin: 0, fontSize: 12.5, lineHeight: 1.6, color: tokens.mutedForeground },
+  // what the author asked, as they said it
+  asked: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 2,
-    paddingBlock: 6,
-    borderTopWidth: { default: 1, ':first-child': 0 },
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.divider,
+    gap: 4,
+    alignSelf: 'flex-end',
+    maxWidth: '92%',
+    paddingBlock: 8,
+    paddingInline: 12,
+    borderRadius: tokens.radiusMd,
+    backgroundColor: tokens.surfaceMuted,
+    lineHeight: 1.55,
+    overflowWrap: 'anywhere',
   },
-  itemHead: { display: 'flex', alignItems: 'center', gap: 6 },
-  name: { fontWeight: 500 },
-  good: { color: tokens.success },
-  bad: { color: tokens.danger },
-  warn: { color: tokens.warningForeground },
-  spring: { flexGrow: 1 },
-  status: { display: 'flex', alignItems: 'center', gap: 6, color: tokens.mutedForeground },
-  history: {
+  askedNote: { fontSize: 11.5, color: tokens.mutedForeground },
+  answer: { display: 'flex', flexDirection: 'column', gap: 10 },
+  who: {
     display: 'flex',
-    justifyContent: 'space-between',
-    gap: 8,
-    width: '100%',
-    paddingBlock: 4,
-    borderWidth: 0,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
-    color: 'inherit',
+    alignItems: 'center',
+    gap: 6,
     fontSize: 12,
-    textAlign: 'start',
+    fontWeight: 600,
+    color: tokens.surfaceMutedForeground,
+  },
+  status: { display: 'flex', alignItems: 'center', gap: 8, margin: 0, lineHeight: 1.55 },
+  quiet: { color: tokens.mutedForeground },
+  bad: { color: tokens.danger },
+  spinner: { width: 13, height: 13, flexShrink: 0 },
+  summary: { margin: 0, lineHeight: 1.65, overflowWrap: 'anywhere' },
+  // what the model says it did is for reading: a few lines of it, and the rest on request
+  summaryShort: {
+    display: '-webkit-box',
+    overflow: 'hidden',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 3,
+  },
+  more: {
+    alignSelf: 'flex-start',
+    marginTop: -6,
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: tokens.mutedForeground,
+    fontFamily: 'inherit',
+    fontSize: 12,
+    textDecorationLine: 'underline',
+    textUnderlineOffset: 3,
     cursor: 'pointer',
   },
-  chosen: { fontWeight: 600 },
+  // where the proposal stands in the editor, and the one step that is this panel's
+  standing: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    paddingBlock: 8,
+    paddingInline: 10,
+    borderRadius: tokens.radiusMd,
+    backgroundColor: tokens.surfaceInset,
+    boxShadow: `inset 0 0 0 1px ${tokens.divider}`,
+    fontSize: 12.5,
+    lineHeight: 1.5,
+  },
+  standingWords: { minWidth: 0, flexGrow: 1 },
+  good: { flexShrink: 0, color: tokens.success },
+  excluded: { fontSize: 12.5 },
+  excludedHead: { cursor: 'pointer', color: tokens.mutedForeground },
+  excludedList: { margin: 0, marginTop: 6, paddingInlineStart: 18, lineHeight: 1.65 },
 })
-
-type Intent = 'check' | 'change' | 'create'
-
-const INTENT = {
-  check: m.formula_intentCheck,
-  change: m.formula_intentChange,
-  create: m.formula_intentCreate,
-} as const
 
 const HANDLED = {
   recognition: m.formula_handledRecognition,
@@ -107,429 +146,119 @@ const HANDLED = {
   other: m.formula_handledOther,
 } as const
 
-const CHANGE = {
-  keep: m.formula_caseKeep,
-  migrate: m.formula_caseMigrate,
-  adjust: m.formula_caseAdjust,
-  new: m.formula_caseNew,
-} as const
-
 const UNAVAILABLE = {
   'tenant-disabled': m.unavailable_off,
   'needs-confirmation': m.unavailable_confirm,
   unconfigured: m.unavailable_unconfigured,
 } as const
 
-const END: Readonly<Record<string, () => string>> = {
-  'end-ready': m.formula_endReady,
-  'end-for-author': m.formula_endForAuthor,
-  'end-budget': m.formula_endBudget,
-  'end-no-progress': m.formula_endNoProgress,
-  'end-infrastructure': m.formula_endInfrastructure,
-}
+type Start = typeof formulaStartPayload.Type
 
-/** why a run stopped without a result to read, in words a reader can act on */
-const failureOf = (code: string | null): string => {
-  switch (code) {
-    case 'tenant-disabled':
-    case 'superseded':
-    case 'needs-confirmation':
-    case 'discarded':
-      return m.failure_switch()
-    case 'busy':
-    case 'rate-limited':
-      return m.failure_busy()
-    case 'call-budget':
-    case 'run-budget':
-    case 'tenant-budget':
-      return m.failure_budget()
-    case 'output-invalid':
-      return m.formula_noAnswer()
-    case 'access-lost':
-      return m.failure_access()
-    case 'input-rejected':
-      return m.failure_input()
-    default:
-      return m.failure_other()
-  }
-}
-
-type Detail = typeof formulaCandidateDetail.Type
-type Round = Detail['rounds'][number]
-
-/** how a case's inputs show: only the fields a migration changed, with what they were */
-const inputWords = (
-  input: Readonly<Record<string, unknown>>,
-  was?: Readonly<Record<string, unknown>>,
-) =>
-  Object.entries(input)
-    .filter(
-      ([key, value]) => was === undefined || JSON.stringify(was[key]) !== JSON.stringify(value),
-    )
-    .map(([key, value]) =>
-      was === undefined || !(key in was)
-        ? `${key}=${String(value)}`
-        : `${key}: ${String(was[key])} → ${String(value)}`,
-    )
-    .join('，')
-
-function RoundView({
-  context,
-  detail,
-  round,
-  onContinue,
-  pending,
-}: {
-  context: FormulaEditorPanelContext
-  detail: Detail
-  round: Round
-  onContinue: (input: {
-    readonly instruction: string
-    readonly replies: readonly { readonly about: string; readonly answer: string }[]
-  }) => void
-  pending: boolean
-}) {
-  // the changes to the examples the author takes; an expectation the model
-  // changed, a case it added or one it would remove are the author's call
-  const [declined, setDeclined] = useState<ReadonlySet<number>>(new Set())
-  const [removals, setRemovals] = useState<ReadonlySet<number>>(new Set())
-  const [replies, setReplies] = useState<Readonly<Record<string, string>>>({})
-  const [more, setMore] = useState('')
-  const [moved, setMoved] = useState(false)
-  const locale = useLocale()
-  const verdict = round.verdict
-  const base = detail.request.editorBase
-  const original = detail.request.cases
-
-  /** the examples the editor gets: what the author took of the candidate's */
-  const testsOf = (): FormulaEditorTest[] => {
-    const tests: FormulaEditorTest[] = []
-    const byFrom = new Map(
-      round.cases.flatMap((one, index) => (one.from === null ? [] : [[one.from, { one, index }]])),
-    )
-    const removed = new Map(round.removed.map((one) => [one.from, one]))
-    original.forEach((was, from) => {
-      const now = byFrom.get(from)
-      const taken = now !== undefined && !declined.has(now.index) ? now.one : was
-      if (now === undefined && removed.has(from) && removals.has(from)) return
-      tests.push({ name: taken.name, input: taken.input, expected: taken.expected ?? '' })
-    })
-    round.cases.forEach((one, index) => {
-      if (one.from === null && !declined.has(index)) {
-        tests.push({ name: one.name, input: one.input, expected: one.expected ?? '' })
-      }
-    })
-    return tests
-  }
-
-  const apply = () => {
-    if (base === null) return
-    const change: FormulaEditorChange = {
-      ref: `assist-round:${round.id}`,
-      source: round.source,
-      tests: testsOf(),
-      base: { source: base.source, tests: base.tests },
-    }
-    setMoved(context.apply(change) === 'moved')
-  }
-
-  const toggle = (set: ReadonlySet<number>, key: number) => {
-    const next = new Set(set)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    return next
-  }
-
-  const answered = round.pending
-    .map((one) => ({ about: one.about, answer: replies[one.about]?.trim() ?? '' }))
-    .filter((one) => one.answer !== '')
-  const isApplied = context.applied?.ref === `assist-round:${round.id}`
-
+/** what the model says it did: a few lines of it, and the rest when asked for */
+function Summary({ words }: { readonly words: string }) {
+  const [whole, setWhole] = useState(false)
+  // whether the few lines leave any of it out, at the width the column has now
+  const [cut, setCut] = useState(false)
+  const lines = useRef<HTMLParagraphElement | null>(null)
+  useEffect(() => {
+    const node = lines.current
+    if (node === null || whole) return
+    const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
+    measure()
+    const watching = new ResizeObserver(measure)
+    watching.observe(node)
+    return () => watching.disconnect()
+  }, [whole])
   return (
-    <div {...stylex.props(styles.section)} data-testid="assistant-round">
-      {round.summary === null ? null : (
-        <div {...stylex.props(styles.section)}>
-          <p {...stylex.props(styles.heading)}>{m.formula_summary()}</p>
-          <p {...stylex.props(styles.quote)}>{round.summary}</p>
-        </div>
-      )}
-
-      {round.stage === 'refused' && round.refusal !== null ? (
-        <div {...stylex.props(styles.section)}>
-          <p {...stylex.props(styles.heading, styles.bad)}>{m.formula_refused()}</p>
-          {round.refusal.tag === 'ASSESSMENT_FORMULA_TYPECHECK_FAILED' ? (
-            <ul {...stylex.props(styles.list)}>
-              {round.refusal.diagnostics.slice(0, 8).map((row, index) => (
-                <li key={index}>{m.formula_diagnosticLine(row)}</li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-
-      {round.stage === 'compiled' ? (
-        <div {...stylex.props(styles.section)} data-testid="assistant-contract">
-          <p {...stylex.props(styles.heading)}>{m.formula_contractChanges()}</p>
-          {round.contractChanges.length === 0 ? (
-            <p {...stylex.props(styles.quiet)}>{m.formula_noContractChange()}</p>
-          ) : (
-            round.contractChanges.map((change, index) => {
-              const words = changeWords(change, locale)
-              return (
-                <div key={index} {...stylex.props(styles.item)}>
-                  <span {...stylex.props(styles.name)}>{words.heading}</span>
-                  {words.lines.map((line, at) => (
-                    <span key={at} {...stylex.props(styles.quiet)}>
-                      {line}
-                    </span>
-                  ))}
-                </div>
-              )
-            })
-          )}
-        </div>
-      ) : null}
-
-      {round.cases.length === 0 && round.removed.length === 0 ? null : (
-        <div {...stylex.props(styles.section)} data-testid="assistant-cases">
-          <p {...stylex.props(styles.heading)}>{m.formula_cases()}</p>
-          {round.cases.map((one, index) => {
-            const was = one.from === null ? undefined : original[one.from]
-            const result = one.result
-            const optional = one.change !== 'keep'
-            return (
-              <div key={index} {...stylex.props(styles.item)} data-change={one.change}>
-                <div {...stylex.props(styles.itemHead)}>
-                  {optional ? (
-                    <input
-                      type="checkbox"
-                      aria-label={m.formula_caseAccept()}
-                      checked={!declined.has(index)}
-                      onChange={() => setDeclined((now) => toggle(now, index))}
-                    />
-                  ) : null}
-                  <span {...stylex.props(styles.name)}>{one.name}</span>
-                  <Badge variant="outline">{CHANGE[one.change]()}</Badge>
-                  <span {...stylex.props(styles.spring)} />
-                  {result?.passed === true ? (
-                    <CheckIcon
-                      size={14}
-                      aria-label={m.formula_casePass()}
-                      {...stylex.props(styles.good)}
-                    />
-                  ) : result?.passed === false ? (
-                    <XIcon
-                      size={14}
-                      aria-label={m.formula_caseFail()}
-                      {...stylex.props(styles.bad)}
-                    />
-                  ) : null}
-                </div>
-                {one.change === 'migrate' || one.change === 'new' ? (
-                  <span {...stylex.props(styles.quiet)}>{inputWords(one.input, was?.input)}</span>
-                ) : null}
-                <span {...stylex.props(styles.quiet)}>
-                  {one.change === 'adjust' && was !== undefined
-                    ? m.formula_caseExpectedChange({
-                        before: was.expected ?? m.formula_caseNoExpected(),
-                        after: one.expected ?? m.formula_caseNoExpected(),
-                      })
-                    : one.expected === null
-                      ? m.formula_caseNoExpected()
-                      : m.formula_caseExpected({ expected: one.expected })}
-                  {result?.actual === undefined
-                    ? result?.problems === undefined
-                      ? ''
-                      : ` · ${m.formula_caseProblem()}`
-                    : ` · ${m.formula_caseGot({ actual: result.actual })}`}
-                </span>
-                {one.reason === null ? null : (
-                  <span {...stylex.props(styles.quiet)}>{one.reason}</span>
-                )}
-              </div>
-            )
-          })}
-          {round.removed.length === 0 ? null : (
-            <div {...stylex.props(styles.section)}>
-              <p {...stylex.props(styles.heading)}>{m.formula_removed()}</p>
-              {round.removed.map((one) => (
-                <label key={one.from} {...stylex.props(styles.itemHead)}>
-                  <input
-                    type="checkbox"
-                    checked={removals.has(one.from)}
-                    onChange={() => setRemovals((now) => toggle(now, one.from))}
-                  />
-                  <span {...stylex.props(styles.name)}>{one.name}</span>
-                  <span {...stylex.props(styles.quiet)}>
-                    {m.formula_removeAgree()} · {one.reason}
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {verdict === null ? null : (
-        <>
-          {verdict.authorFailures.length === 0 ? null : (
-            <p {...stylex.props(styles.text, styles.bad)}>
-              {m.formula_authorFailures({
-                names: verdict.authorFailures.map((one) => one.name).join('、'),
-              })}
-            </p>
-          )}
-          {verdict.modelDisagreements.length === 0 ? null : (
-            <p {...stylex.props(styles.text, styles.warn)} data-testid="assistant-disagree">
-              {m.formula_disagree({
-                names: verdict.modelDisagreements.map((one) => one.name).join('、'),
-              })}
-            </p>
-          )}
-          {verdict.unfitCases.length === 0 ? null : (
-            <p {...stylex.props(styles.text, styles.warn)}>
-              {m.formula_unfit({ names: verdict.unfitCases.join('、') })}
-            </p>
-          )}
-        </>
-      )}
-
-      {round.pending.length === 0 ? null : (
-        <div {...stylex.props(styles.section)} data-testid="assistant-pending">
-          <p {...stylex.props(styles.heading)}>{m.formula_pending()}</p>
-          {round.pending.map((one) => (
-            <div key={one.about} {...stylex.props(styles.item)}>
-              <div {...stylex.props(styles.itemHead)}>
-                <Badge variant="outline">
-                  {one.kind === 'assumption' ? m.formula_assumption() : m.formula_ambiguity()}
-                </Badge>
-                <span {...stylex.props(styles.name)}>{one.about}</span>
-              </div>
-              <span {...stylex.props(styles.quiet)}>{one.detail}</span>
-              <Textarea
-                aria-label={`${m.formula_replyPlaceholder()}：${one.about}`}
-                placeholder={m.formula_replyPlaceholder()}
-                rows={1}
-                value={replies[one.about] ?? ''}
-                onChange={(event) => {
-                  const answer = event.currentTarget.value
-                  setReplies((now) => ({ ...now, [one.about]: answer }))
-                }}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {round.excluded.length === 0 ? null : (
-        <details>
-          <summary {...stylex.props(styles.quiet)}>{m.formula_excluded()}</summary>
-          <ul {...stylex.props(styles.list)}>
-            {round.excluded.map((one, index) => (
-              <li key={index}>
-                {HANDLED[one.handledBy]()}：{one.rule}
-                <span {...stylex.props(styles.quiet)}> · {one.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {moved ? <p {...stylex.props(styles.text, styles.warn)}>{m.formula_moved()}</p> : null}
-      {isApplied ? <p {...stylex.props(styles.text, styles.good)}>{m.formula_applied()}</p> : null}
-      <div {...stylex.props(styles.actions)}>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={round.stage === 'unavailable'}
-          onClick={() =>
-            context.previewing === round.source
-              ? context.preview(null)
-              : context.preview(round.source)
-          }
+    <>
+      <p
+        ref={lines}
+        data-testid="assistant-summary"
+        {...stylex.props(styles.summary, !whole && styles.summaryShort)}
+      >
+        {words}
+      </p>
+      {cut || whole ? (
+        <button
+          type="button"
+          onClick={() => setWhole((now) => !now)}
+          {...stylex.props(styles.more)}
         >
-          {context.previewing === round.source ? m.formula_hideChanges() : m.formula_viewChanges()}
-        </Button>
-        {isApplied ? (
-          <Button size="sm" variant="outline" onClick={context.undo}>
-            {m.formula_undo()}
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            data-testid="assistant-apply"
-            disabled={round.stage !== 'compiled' || base === null || context.archived}
-            onClick={apply}
-          >
-            {m.formula_apply()}
-          </Button>
-        )}
-      </div>
-      <Textarea
-        aria-label={m.formula_continuePlaceholder()}
-        placeholder={m.formula_continuePlaceholder()}
-        rows={2}
-        value={more}
-        onChange={(event) => setMore(event.currentTarget.value)}
-      />
-      <div {...stylex.props(styles.actions)}>
-        <Button
-          size="sm"
-          variant="outline"
-          data-testid="assistant-continue"
-          disabled={pending || (more.trim() === '' && answered.length === 0)}
-          onClick={() => onContinue({ instruction: more, replies: answered })}
-        >
-          {m.formula_continue()}
-        </Button>
-      </div>
-    </div>
+          {(whole ? m.formula_summaryLess : m.formula_summaryMore)()}
+        </button>
+      ) : null}
+    </>
   )
 }
 
 function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   const query = useApiQuery(assistApi)
   const api = useApi(assistApi)
-  const locale = useLocale()
+  const run = useRunApi()
   const queryClient = useQueryClient()
-  const [instruction, setInstruction] = useState('')
-  const [rule, setRule] = useState('')
-  const [withRule, setWithRule] = useState(false)
+  const { functionId } = context
+  // the run on show: the one just asked for or picked, else the newest
   const [chosen, setChosen] = useState<string | null>(null)
-  const functionId = context.functionId
+  // the run whose candidate goes up for review once there is one
+  const [opening, setOpening] = useState<string | null>(null)
+  // the proposal this panel last put up, as it is without what is said about it here
+  const [put, setPut] = useState<FormulaEditorProposal | null>(null)
+  // what the author said of each question, by the candidate that asked it
+  const [answered, setAnswered] = useState<Readonly<Record<string, Answers>>>({})
 
-  const list = useQuery(
-    query.assist.listFormulaCandidates.queryOptions({
-      params: { functionId },
-      query: { limit: '10' },
-    }),
-  )
-  const runs = list.data?.items ?? []
+  const list = useInfiniteQuery({
+    queryKey: [
+      ...query.assist.listFormulaCandidates.key({ params: { functionId }, query: {} }),
+      'infinite',
+    ],
+    queryFn: ({ pageParam }) =>
+      run(
+        api.assist.listFormulaCandidates({
+          params: { functionId },
+          query: { limit: '10', ...(pageParam === undefined ? {} : { cursor: pageParam }) },
+        }),
+      ),
+    ...cursorPages,
+  })
+  const availability = list.data?.pages[0]?.availability
+  const runs = list.data?.pages.flatMap((page) => page.items) ?? []
   const runId = chosen ?? runs[0]?.id ?? null
   const detail = useQuery({
     ...query.assist.getFormulaCandidate.queryOptions({ params: { runId: runId ?? '' } }),
     enabled: runId !== null,
     // read back while the run is still out, and not after
-    refetchInterval: (state) => {
-      const status = state.state.data?.run.status
-      return status === 'queued' || status === 'running' ? 2000 : false
-    },
+    refetchInterval: (state) => (running(state.state.data?.run) ? 2000 : false),
   })
-  const refresh = () => queryClient.invalidateQueries({ queryKey: query.assist.key() })
-  const time = new Intl.DateTimeFormat(locale, {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
+  const data: Detail | undefined = detail.data
+  const round = data?.rounds.at(-1)
+  const ref = round === undefined ? null : refOf(round.id)
+  const reviewing = ref !== null && context.reviewing?.ref === ref
+  const inEditor =
+    round !== undefined &&
+    (context.applied?.ref === ref || (!reviewing && round.source === context.current.source))
+  const answers = (round === undefined ? undefined : answered[round.id]) ?? {}
+
+  // the panel has something to offer where the institution can use a model
+  // for this, or could once whoever administers it confirms again
+  const offered =
+    availability === undefined
+      ? undefined
+      : availability.state === 'ready' || availability.state === 'needs-confirmation'
+  const offer = useRef(context.offer)
+  offer.current = context.offer
+  useEffect(() => {
+    if (offered !== undefined) offer.current(offered)
+  }, [offered])
+
+  const review = useRef(context.review)
+  review.current = context.review
 
   const start = useApiMutation({
-    mutationFn: (payload: typeof formulaStartPayload.Type) =>
+    mutationFn: (payload: Start) =>
       api.assist.startFormulaCandidate({ params: { functionId }, payload }),
-    onSuccess: (run) => {
-      setChosen(run.id)
-      setInstruction('')
+    onSuccess: (started) => {
+      setChosen(started.id)
+      setOpening(started.id)
     },
     onError: (error) => {
       switch (error._tag) {
@@ -542,9 +271,9 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
               'instruction-missing': m.formula_errorInstruction,
               'rule-missing': m.formula_errorRule,
               'too-long': m.formula_errorTooLong,
-              archived: m.formula_errorArchived,
+              archived: m.formula_archived,
               'too-many-cases': m.formula_errorTooManyCases,
-              'examples-invalid': m.formula_errorGone,
+              'examples-invalid': m.formula_errorExamples,
             }[error.reason](),
           )
           return
@@ -560,14 +289,81 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
           assertNever(error)
       }
     },
-    onSettled: () => void refresh(),
+    onSettled: () =>
+      void queryClient.invalidateQueries({ queryKey: query.assist.listFormulaCandidates.key() }),
   })
 
-  const ask = (chosenIntent: Intent) => {
+  // A candidate being made again from the proposal that is up: the review
+  // stays, takes no choice meanwhile, and gives way to the new one.
+  const following =
+    put !== null &&
+    (start.isPending ||
+      (data !== undefined &&
+        running(data.run) &&
+        data.run.from !== null &&
+        put.ref === refOf(data.run.from)))
+  // What the author is told before the proposal goes in: questions they
+  // have said nothing about, and a check that changed the parameters.
+  const cautions =
+    put === null || data === undefined || round === undefined || put.ref !== ref
+      ? []
+      : [
+          ...(data.run.intent === 'check' && round.contractKept === false
+            ? [m.formula_cautionCheck()]
+            : []),
+          ...(unansweredOf(round.pending, answers) === 0
+            ? []
+            : [m.formula_cautionOpen({ count: unansweredOf(round.pending, answers) })]),
+        ]
+  const dressed = (proposal: FormulaEditorProposal): FormulaEditorProposal => ({
+    ...proposal,
+    ...(cautions.length === 0 ? {} : { cautions }),
+    ...(following ? { busy: m.formula_updating() } : {}),
+  })
+  // what is said about a proposal here follows it while it is up
+  const said = JSON.stringify([cautions, following])
+  const up = put !== null && context.reviewing?.ref === put.ref
+  useEffect(() => {
+    if (put !== null && up) review.current(dressed(put))
+    // `dressed` reads exactly what `said` is made of
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [said, put, up])
+
+  /** puts a run's candidate up for review in the editor, in place of whichever was */
+  const show = (of: Detail) => {
+    const last = of.rounds.at(-1)
+    const proposal = last === undefined ? null : proposalOf(of, last)
+    setPut(proposal)
+    review.current(proposal)
+  }
+  // a run found still out - asked for before the page was opened - is followed like one asked for now
+  const out = data !== undefined && running(data.run) ? data.run.id : null
+  useEffect(() => {
+    if (out !== null) setOpening(out)
+  }, [out])
+  // the run asked for, or picked: its candidate goes up once it has ended
+  useEffect(() => {
+    if (opening === null || data === undefined || data.run.id !== opening || running(data.run))
+      return
+    setOpening(null)
+    // the list read it while it was out
+    void queryClient.invalidateQueries({ queryKey: query.assist.listFormulaCandidates.key() })
+    const last = data.rounds.at(-1)
+    // nothing came of it: what was up before, if anything, stays
+    if (last === undefined) return
+    // nothing in it the editor does not hold already
+    if (last.source === context.current.source && (last.examples ?? []).length === 0) return
+    show(data)
+    // only a run's ending opens it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opening, data])
+
+  const fresh = (intent: Start['intent'], asked: Asked, replies: Start['replies'] = []) =>
     start.mutate({
-      intent: chosenIntent,
-      ...(instruction.trim() === '' ? {} : { instruction }),
-      ...(withRule && rule.trim() !== '' ? { rule } : {}),
+      intent,
+      ...(asked.instruction.trim() === '' ? {} : { instruction: asked.instruction }),
+      ...(asked.rule.trim() === '' ? {} : { rule: asked.rule }),
+      ...(replies.length === 0 ? {} : { replies }),
       base: {
         kind: 'editor',
         source: context.current.source,
@@ -575,140 +371,208 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
         draftRevision: context.draftRevision,
       },
     })
+  /** goes on from the candidate on show, with its examples as the author settled them */
+  const onward = (instruction: string, replies: NonNullable<Start['replies']>) => {
+    if (round === undefined) return
+    start.mutate({
+      intent: 'change',
+      ...(instruction.trim() === '' ? {} : { instruction }),
+      ...(replies.length === 0 ? {} : { replies }),
+      base: {
+        kind: 'round',
+        roundId: round.id,
+        ...(reviewing && context.reviewing !== null
+          ? {
+              examples: context.reviewing.examples.map((one) => ({
+                ...one,
+                input: { ...one.input },
+              })),
+            }
+          : {}),
+      },
+    })
+  }
+  /** what the author answered: onto the proposal while it is up, onto the editor once it is in it */
+  const answer = () => {
+    if (round === undefined) return
+    const replies = repliesOf(round.pending, answers)
+    if (reviewing) onward('', replies)
+    else fresh('change', { instruction: '', rule: '' }, replies)
   }
 
-  const availability = list.data?.availability
+  const head = (
+    <FormulaAssistantHistory
+      runs={runs}
+      chosen={runId}
+      more={
+        list.hasNextPage
+          ? { loading: list.isFetchingNextPage, load: () => void list.fetchNextPage() }
+          : null
+      }
+      onPick={(id) => {
+        setChosen(id)
+        setOpening(id)
+      }}
+    />
+  )
+
   if (availability !== undefined && availability.state !== 'ready') {
     return (
       <div {...stylex.props(styles.column)}>
-        <p {...stylex.props(styles.text)}>{UNAVAILABLE[availability.state]()}</p>
+        <div {...stylex.props(styles.empty)} data-testid="assistant-unavailable">
+          <p {...stylex.props(styles.emptyHint)}>{UNAVAILABLE[availability.state]()}</p>
+        </div>
       </div>
     )
   }
 
-  const data = detail.data
-  const run = data?.run
-  const round = data?.rounds.at(-1)
-  const generating = run?.steps.filter((step) => step.code === 'generate').length ?? 0
-  const ended = run?.steps.findLast((step) => step.code in END)?.code
+  const busy = start.isPending || running(data?.run)
+  const ending = data === undefined ? null : endingOf(data)
+  const generation = data?.run.steps.filter((step) => step.code === 'generate').length ?? 0
+  const proposal = data === undefined || round === undefined ? null : proposalOf(data, round)
+  const off = context.archived ? m.formula_archived() : null
 
   return (
     <div {...stylex.props(styles.column)} data-testid="formula-assistant">
-      <div {...stylex.props(styles.section)}>
-        <Textarea
-          aria-label={m.formula_panel()}
-          placeholder={m.formula_askPlaceholder()}
-          rows={3}
-          maxLength={2_000}
-          value={instruction}
-          disabled={context.archived}
-          onChange={(event) => setInstruction(event.currentTarget.value)}
-        />
-        {withRule ? (
-          <Textarea
-            aria-label={m.formula_ruleLabel()}
-            placeholder={m.formula_rulePlaceholder()}
-            rows={4}
-            maxLength={20_000}
-            value={rule}
-            onChange={(event) => setRule(event.currentTarget.value)}
-          />
-        ) : null}
-        <div {...stylex.props(styles.row)}>
-          <Button size="xs" variant="ghost" onClick={() => setWithRule((now) => !now)}>
-            {m.formula_ruleToggle()}
-          </Button>
-          <span {...stylex.props(styles.spring)} />
-          {(['check', 'create'] as const).map((one) => (
-            <Button
-              key={one}
-              size="sm"
-              variant="outline"
-              disabled={start.isPending || context.archived}
-              onClick={() => ask(one)}
-            >
-              {INTENT[one]()}
-            </Button>
-          ))}
-          <Button
-            size="sm"
-            data-testid="assistant-send"
-            disabled={start.isPending || context.archived || instruction.trim() === ''}
-            onClick={() => ask('change')}
-          >
-            {m.formula_ask()}
-          </Button>
-        </div>
-        <p {...stylex.props(styles.quiet)}>{m.formula_askHint()}</p>
-        {context.current.unreadable === 0 ? null : (
-          <p {...stylex.props(styles.quiet, styles.warn)}>
-            {m.formula_unreadable({ count: context.current.unreadable })}
-          </p>
+      {/* the head of the column is the workbench's; the way to earlier runs is this panel's */}
+      <Portal into={context.head as HTMLElement | null}>{head}</Portal>
+      <div {...stylex.props(styles.scroll)}>
+        {context.head === null ? <div {...stylex.props(styles.inlineHead)}>{head}</div> : null}
+        {data === undefined ? (
+          runId !== null ? null : (
+            <div {...stylex.props(styles.empty)} data-testid="assistant-empty">
+              <SparklesIcon size={22} aria-hidden {...stylex.props(styles.emptyGlyph)} />
+              <p {...stylex.props(styles.emptyTitle)}>{m.formula_emptyTitle()}</p>
+              <p {...stylex.props(styles.emptyHint)}>{m.formula_emptyHint()}</p>
+            </div>
+          )
+        ) : (
+          <>
+            <div {...stylex.props(styles.asked)} data-testid="assistant-asked">
+              <span>
+                {data.request.instruction ??
+                  (data.run.intent === 'check'
+                    ? m.formula_askedCheck()
+                    : data.run.intent === 'create'
+                      ? m.formula_askedCreate()
+                      : m.formula_askedOnward())}
+              </span>
+              {data.request.replies.map((one) => (
+                <span key={one.about} {...stylex.props(styles.askedNote)}>
+                  {m.formula_askedReply(one)}
+                </span>
+              ))}
+              {data.request.rule === null ? null : (
+                <span {...stylex.props(styles.askedNote)}>{m.formula_askedRule()}</span>
+              )}
+            </div>
+
+            <div {...stylex.props(styles.answer)} data-testid="assistant-answered">
+              <span {...stylex.props(styles.who)}>
+                <SparklesIcon size={13} aria-hidden />
+                {m.formula_panel()}
+              </span>
+              {ending === null ? (
+                <p role="status" {...stylex.props(styles.status, styles.quiet)}>
+                  <Spinner aria-hidden xstyle={styles.spinner} />
+                  {data.run.status === 'queued'
+                    ? m.formula_queued()
+                    : m.formula_working({ number: Math.max(1, generation) })}
+                </p>
+              ) : (
+                <p
+                  data-testid="assistant-end"
+                  data-ending={ending}
+                  {...stylex.props(
+                    styles.status,
+                    ending === 'failed' || ending === 'infrastructure' ? styles.bad : styles.quiet,
+                  )}
+                >
+                  {endingWords(ending, data.run.errorCode)}
+                </p>
+              )}
+              {round === undefined || round.summary === null ? null : (
+                <Summary key={round.id} words={round.summary} />
+              )}
+              {/* while the candidate is up, the workbench itself says so */}
+              {round === undefined ||
+              ending === null ||
+              ending === 'unchanged' ||
+              reviewing ? null : (
+                <div
+                  data-testid="assistant-standing"
+                  data-standing={inEditor ? 'in-editor' : proposal === null ? 'none' : 'idle'}
+                  {...stylex.props(styles.standing)}
+                >
+                  {inEditor ? (
+                    <CheckIcon size={14} aria-hidden {...stylex.props(styles.good)} />
+                  ) : null}
+                  <span {...stylex.props(styles.standingWords)}>
+                    {inEditor
+                      ? context.applied?.ref === ref
+                        ? m.formula_applied()
+                        : m.formula_inEditor()
+                      : proposal === null
+                        ? m.formula_notReviewable()
+                        : round.stage === 'refused'
+                          ? m.formula_refused()
+                          : m.formula_idle()}
+                  </span>
+                  {inEditor || proposal === null ? null : (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      data-testid="assistant-view"
+                      onClick={() => show(data)}
+                    >
+                      {m.formula_view()}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {round === undefined || ending === null ? null : (
+                <FormulaAssistantQuestions
+                  questions={round.pending}
+                  answers={answers}
+                  // answered about what is in front of the author: the proposal up, or the editor holding it
+                  held={reviewing || inEditor ? null : m.formula_questionsHeld()}
+                  sending={busy}
+                  onAnswer={(about, next) =>
+                    setAnswered((now) => ({
+                      ...now,
+                      [round.id]: { ...now[round.id], [about]: next },
+                    }))
+                  }
+                  onSend={answer}
+                />
+              )}
+              {round === undefined || round.excluded.length === 0 ? null : (
+                <details {...stylex.props(styles.excluded)}>
+                  <summary {...stylex.props(styles.excludedHead)}>
+                    {m.formula_excluded({ count: round.excluded.length })}
+                  </summary>
+                  <ul {...stylex.props(styles.excludedList)}>
+                    {round.excluded.map((one, index) => (
+                      <li key={index}>
+                        {HANDLED[one.handledBy]()}：{one.rule}
+                        <span {...stylex.props(styles.quiet)}> · {one.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </>
         )}
       </div>
-
-      {run === undefined ? null : (
-        <div {...stylex.props(styles.section)}>
-          <div {...stylex.props(styles.row)}>
-            <Badge variant="outline">{INTENT[run.intent]()}</Badge>
-            {run.instruction === null ? null : (
-              <span {...stylex.props(styles.quiet)}>{run.instruction}</span>
-            )}
-          </div>
-          {run.status === 'queued' || run.status === 'running' ? (
-            <p {...stylex.props(styles.status)} role="status">
-              <Spinner />
-              {run.status === 'queued'
-                ? m.formula_queued()
-                : m.formula_working({ number: Math.max(1, generating) })}
-            </p>
-          ) : ended !== undefined ? (
-            <p {...stylex.props(styles.text)} data-testid="assistant-end">
-              {END[ended]?.()}
-            </p>
-          ) : run.errorCode !== null ? (
-            <p {...stylex.props(styles.text, styles.bad)}>{failureOf(run.errorCode)}</p>
-          ) : null}
-          {data !== undefined && round !== undefined ? (
-            <RoundView
-              key={round.id}
-              context={context}
-              detail={data}
-              round={round}
-              pending={start.isPending}
-              onContinue={({ instruction: words, replies }) =>
-                start.mutate({
-                  intent: run.intent === 'check' ? 'change' : run.intent,
-                  ...(words.trim() === '' ? {} : { instruction: words }),
-                  ...(replies.length === 0 ? {} : { replies }),
-                  ...(data.request.rule === null ? {} : { rule: data.request.rule }),
-                  base: { kind: 'round', roundId: round.id },
-                })
-              }
-            />
-          ) : null}
-        </div>
-      )}
-
-      {runs.length <= 1 ? null : (
-        <details>
-          <summary {...stylex.props(styles.quiet)}>{m.formula_history()}</summary>
-          {runs.map((one) => (
-            <button
-              key={one.id}
-              type="button"
-              {...stylex.props(styles.history, one.id === runId && styles.chosen)}
-              onClick={() => setChosen(one.id)}
-            >
-              <span>
-                {INTENT[one.intent]()}
-                {one.instruction === null ? '' : ` · ${one.instruction}`}
-              </span>
-              <span>{time.format(new Date(one.createdAt))}</span>
-            </button>
-          ))}
-        </details>
-      )}
+      <FormulaAssistantComposer
+        onward={reviewing}
+        off={off ?? (busy ? m.formula_busy() : null)}
+        unreadable={context.current.unreadable}
+        onSend={(asked) => (reviewing ? onward(asked.instruction, []) : fresh('change', asked))}
+        onCheck={(asked) => fresh('check', asked)}
+        onCreate={(asked) => fresh('create', asked)}
+      />
     </div>
   )
 }

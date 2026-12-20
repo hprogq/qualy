@@ -66,6 +66,7 @@ const plugin = Plugin.define(
         value: {
           id: 'assessment-assist/formula-assistant',
           label: text(m.formula_panel),
+          icon: 'sparkles',
           order: 10,
         },
         visibility: permissionOf('assessment.formula.author'),

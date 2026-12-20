@@ -1,288 +1,751 @@
-import FormulaAssistantPanel, { PANEL_ID } from '../src/client/FormulaAssistantPanel.tsx'
-import { describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import FormulaEditorPage from '@qualy/plugin-assessment-formula/client/FormulaEditorPage'
+import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
+import type {
+  FormulaEditorExampleProposal,
+  FormulaEditorTest,
+} from '@qualy/plugin-assessment-formula/surfaces'
+import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
 import { Effect } from 'effect'
-import type { FormulaEditorPanelContext } from '@qualy/plugin-assessment-formula/surfaces'
+import { lazy } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import FormulaAssistantPanel from '../src/client/FormulaAssistantPanel.tsx'
+import { PANEL_ID, refOf } from '../src/client/formula-assistant.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
-// The assistant beside the formula editor: it sends what the editor holds,
-// says what changed in the parameters in the reader's words, puts into the
-// editor only the changes to the examples the author takes, and goes on
-// from a candidate with what the author answered.
+// The formula assistant in the formula's own editor: the real panel beside
+// the real workbench, over a server that answers as scripted. What the
+// author is shown, what is tried, what they go on from and what is saved
+// have to be one thing across the two - neither half can show that alone.
 
-const FUNCTION_ID = '01930000-0000-7000-8000-000000000021'
-const RUN_ID = '01930000-0000-7000-8000-000000000022'
-const ROUND_ID = '01930000-0000-7000-8000-000000000023'
-const SOURCE = 'const before = 1\n'
-const CANDIDATE = 'const after = 2\n'
-const TESTS = [
-  { name: '国家级第一名', input: { level: 'national', rank: 1 }, expected: '3' },
-  { name: '市级第三名', input: { level: 'city', rank: 3 }, expected: '0.6' },
-  { name: '旧编号', input: { level: 'city', rank: 2 }, expected: '0.8' },
-]
+const AUTHOR = '01920000-0000-7000-8000-0000000000a1'
+const uuid = (kind: number, index: number) =>
+  `0193000${String(kind)}-0000-7000-8000-${String(index).padStart(12, '0')}`
+// A formula of its own for every case: the editor keeps unsaved edits in
+// this browser by formula, and one case's must not be offered to the next.
+let formulas = 0
+let FN_ID = uuid(3, 0)
+const runId = (index: number) => uuid(1, index)
+const roundId = (index: number) => uuid(2, index)
 
-const run = {
-  id: RUN_ID,
-  functionId: FUNCTION_ID,
-  status: 'succeeded' as const,
-  intent: 'change' as const,
-  instruction: '市级改为每名递减 0.1 分',
-  from: null,
-  createdAt: '2026-12-21T01:00:00.000Z',
-  finishedAt: '2026-12-21T01:00:20.000Z',
-  errorCode: null,
-  steps: [
-    { code: 'queued', at: '2026-12-21T01:00:00.000Z' },
-    { code: 'generate', at: '2026-12-21T01:00:01.000Z' },
-    { code: 'end-ready', at: '2026-12-21T01:00:20.000Z' },
-  ],
+// the formula, before and after a category goes
+const BEFORE = "const categories = ['competition', 'research', 'innovation']\n"
+const AFTER = "const categories = ['research', 'innovation']\n"
+const LATER = "// 创新创业按实际得分\nconst categories = ['research', 'innovation']\n"
+
+const schemaOf = (source: string) => {
+  const keys = source.includes('competition')
+    ? ['competition', 'research', 'innovation']
+    : ['research', 'innovation']
+  const words: Record<string, string> = {
+    competition: '学科竞赛',
+    research: '科研成果',
+    innovation: '创新创业',
+  }
+  return normalizeInputSchema({
+    type: 'object',
+    properties: {
+      category: {
+        type: 'string',
+        enum: keys,
+        title: '成果类别',
+        'x-qualy-enumLabels': Object.fromEntries(keys.map((key) => [key, words[key]!])),
+      },
+      base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
+    },
+    required: ['category', 'base'],
+    additionalProperties: false,
+    'x-qualy-order': ['category', 'base'],
+  })
+}
+const contractOf = (source: string) => ({
+  sourceSha256: (source.includes('competition') ? 'a' : 'c').repeat(64),
+  contractSha256: (source.includes('competition') ? 'b' : 'd').repeat(64),
+  inputSchema: schemaOf(source),
+  outputSchema: normalizeAtomicSchema({
+    type: 'string',
+    format: 'qualy-decimal',
+    'x-qualy-maxScale': 2,
+  }),
+})
+
+const SAMPLE: FormulaEditorTest = {
+  name: '测试样例1',
+  input: { category: 'competition', base: '3.25' },
+  expected: '3.25',
+}
+const MIGRATED = { category: 'research', base: '3.25' }
+
+const draft = {
+  id: uuid(3, 0),
+  name: '竞赛与科研',
+  description: null,
+  authorUserId: AUTHOR,
+  status: 'active',
+  draftRevision: 3,
+  latestVersionNo: null,
+  latestReleaseName: null,
+  updatedAt: new Date().toISOString(),
+  draftSourceTs: BEFORE,
+  draftTests: [SAMPLE] as readonly FormulaEditorTest[],
 }
 
-const author = (index: number) => ({ ...TESTS[index]!, origin: 'author' as const, fits: true })
+/** what the scripted model answers a request with */
+interface Scripted {
+  readonly source: string
+  readonly summary?: string
+  readonly examples?: readonly FormulaEditorExampleProposal[]
+  readonly pending?: readonly {
+    readonly kind: 'assumption' | 'ambiguity'
+    readonly about: string
+    readonly detail: string
+    readonly options: readonly string[]
+  }[]
+  readonly contractKept?: boolean
+}
 
-const detail = {
-  run,
-  request: {
-    intent: 'change' as const,
-    instruction: '市级改为每名递减 0.1 分',
-    rule: '第一名市级加 1 分，第二名至最后一名递减 0.1 分。',
-    replies: [],
-    source: SOURCE,
-    cases: [author(0), author(1), author(2)],
-    before: [null, null, null],
-    editorBase: { source: SOURCE, tests: TESTS, draftRevision: 3 },
-  },
-  rounds: [
+const migrate: Scripted = {
+  source: AFTER,
+  summary: '已移除「学科竞赛」选项。',
+  examples: [
     {
-      id: ROUND_ID,
-      generation: 1,
-      source: CANDIDATE,
-      summary: '市级每名递减改为 0.1 分，并新增社会实践类别。',
-      stage: 'compiled' as const,
-      refusal: null,
-      contractChanges: [
-        {
-          kind: 'parameter-changed' as const,
-          parameter: 'category',
-          title: 'Achievement category',
-          titles: { 'zh-CN': '成果类别' },
-          fields: [
-            { field: 'enum', before: ['a'], after: ['a', 'practice'] },
-            {
-              field: 'x-qualy-enumLabels',
-              before: { a: 'Academic competition' },
-              after: { a: 'Academic competition', practice: 'Social practice' },
-            },
-            {
-              field: 'x-qualy-i18n',
-              before: { 'zh-CN': { title: '成果类别', enumLabels: { a: '学科竞赛' } } },
-              after: {
-                'zh-CN': { title: '成果类别', enumLabels: { a: '学科竞赛', practice: '社会实践' } },
-              },
-            },
-          ],
-        },
-        {
-          kind: 'parameter-changed' as const,
-          parameter: 'code',
-          title: 'Reference code',
-          titles: { 'zh-CN': '认定编号' },
-          fields: [{ field: 'pattern', before: '^[A-Z]{2}$', after: '^COM-[0-9]{6}$' }],
-        },
-      ],
-      cases: [
-        {
-          ...author(0),
-          from: 0,
-          change: 'keep' as const,
-          reason: null,
-          problem: null,
-          result: { passed: true, expected: '3', actual: '3' },
-        },
-        {
-          ...author(1),
-          expected: '0.8',
-          origin: 'model' as const,
-          from: 1,
-          change: 'adjust' as const,
-          reason: '每名递减 0.1',
-          problem: null,
-          result: { passed: true, expected: '0.8', actual: '0.8' },
-        },
-        {
-          name: '市级第六名',
-          input: { level: 'city', rank: 6 },
-          expected: '0.5',
-          origin: 'model' as const,
-          from: null,
-          change: 'new' as const,
-          reason: '边界',
-          problem: null,
-          result: { passed: true, expected: '0.5', actual: '0.5' },
-        },
-      ],
-      removed: [{ from: 2, name: '旧编号', reason: '编号格式已改' }],
-      verdict: {
-        compiled: true,
-        contractKept: false,
-        changed: true,
-        authorFailures: [],
-        invalidCases: [],
-        modelDisagreements: [],
-        unfitCases: [],
-        forAuthor: 2,
-        ready: true,
-      },
-      problems: [],
-      pending: [
-        { kind: 'ambiguity' as const, about: '第七名以后', detail: '原文没有写递减到零以下怎么办' },
-      ],
-      excluded: [],
-      evaluationError: null,
+      kind: 'change',
+      index: 0,
+      input: MIGRATED,
+      reason: '学科竞赛已移除，暂用科研成果代替。',
     },
   ],
 }
 
-const contextWith = (over: Partial<FormulaEditorPanelContext> = {}): FormulaEditorPanelContext => ({
-  panel: PANEL_ID,
-  functionId: FUNCTION_ID,
-  draftRevision: 3,
-  archived: false,
-  narrow: false,
-  current: { source: SOURCE, tests: TESTS, unreadable: 0 },
-  review: vi.fn(),
-  reviewing: null,
-  offer: vi.fn(),
-  head: null,
-  preview: vi.fn(),
-  previewing: null,
-  apply: vi.fn(() => 'applied' as const),
-  applied: null,
-  undo: vi.fn(),
-  ...over,
-})
+interface Start {
+  readonly intent: 'check' | 'change' | 'create'
+  readonly instruction?: string
+  readonly rule?: string
+  readonly replies?: readonly { about: string; answer: string }[]
+  readonly base:
+    | { kind: 'editor'; source: string; tests: readonly FormulaEditorTest[]; draftRevision: number }
+    | { kind: 'round'; roundId: string; examples?: readonly unknown[] }
+}
 
-const screen = (context: FormulaEditorPanelContext, assist: Record<string, unknown> = {}) =>
-  renderScreen({
+/** the assist server, answering as scripted: every run ends at once unless it is held */
+const server = (script: (start: Start, index: number) => Scripted) => {
+  const starts: Start[] = []
+  const runs: Record<string, unknown>[] = []
+  const details = new Map<string, Record<string, unknown>>()
+  const held = new Map<string, () => void>()
+  const state = { hold: false, availability: 'ready' }
+  const at = (index: number) => new Date(Date.UTC(2026, 11, 21, 1, index)).toISOString()
+
+  const start = (asked: Start, ended = true) => {
+    const index = runs.length
+    starts.push(asked)
+    const answer = script(asked, index)
+    const from = asked.base.kind === 'round' ? asked.base.roundId : null
+    const before =
+      asked.base.kind === 'editor'
+        ? asked.base
+        : (
+            [...details.values()].find((one) =>
+              (one['rounds'] as { id: string }[]).some((round) => round.id === from),
+            )!['request'] as { editorBase: Start['base'] }
+          )['editorBase']
+    const run = {
+      id: runId(index),
+      functionId: FN_ID,
+      status: 'running',
+      intent: asked.intent,
+      instruction: asked.instruction ?? null,
+      from,
+      createdAt: at(index),
+      finishedAt: null as string | null,
+      errorCode: null,
+      steps: [
+        { code: 'queued', at: at(index) },
+        { code: 'generate', at: at(index) },
+      ],
+    }
+    const detail = {
+      run,
+      request: {
+        intent: asked.intent,
+        instruction: asked.instruction ?? null,
+        rule: asked.rule ?? null,
+        replies: asked.replies ?? [],
+        source: '',
+        cases: [],
+        before: [],
+        editorBase: before,
+      },
+      rounds: [] as unknown[],
+    }
+    const end = () => {
+      run.status = 'succeeded'
+      run.finishedAt = at(index)
+      run.steps.push({ code: 'end-ready', at: at(index) })
+      detail.rounds = [
+        {
+          id: roundId(index),
+          generation: 1,
+          source: answer.source,
+          summary: answer.summary ?? '按要求处理。',
+          stage: 'compiled',
+          refusal: null,
+          contractChanges: [],
+          cases: [],
+          removed: [],
+          verdict: null,
+          problems: [],
+          pending: answer.pending ?? [],
+          excluded: [],
+          evaluationError: null,
+          examples: answer.examples ?? [],
+          contractKept: answer.contractKept ?? true,
+        },
+      ]
+    }
+    if (ended) end()
+    else held.set(run.id, end)
+    runs.unshift(run)
+    details.set(run.id, detail)
+    return run
+  }
+
+  return {
+    starts,
+    state,
+    /** a run made before the page was opened; still out, if it is not said to have ended */
+    seed: (asked: Start, ended = true) => start(asked, ended),
+    /** lets the run that was held end */
+    release: () => {
+      for (const end of held.values()) end()
+      held.clear()
+    },
+    api: {
+      listFormulaCandidates: (request: { query: { cursor?: string } }) => {
+        if (state.availability !== 'ready') {
+          return Effect.succeed({
+            availability: { state: state.availability },
+            items: [],
+            nextCursor: null,
+          })
+        }
+        const from = request.query.cursor === undefined ? 0 : Number(request.query.cursor)
+        return Effect.succeed({
+          availability: { state: 'ready' },
+          items: runs.slice(from, from + 10),
+          nextCursor: runs.length > from + 10 ? String(from + 10) : null,
+        })
+      },
+      getFormulaCandidate: (request: { params: { runId: string } }) =>
+        Effect.succeed(structuredClone(details.get(request.params.runId)!)),
+      startFormulaCandidate: (request: { payload: Start }) =>
+        Effect.succeed(structuredClone(start(request.payload, !state.hold))),
+    },
+  }
+}
+
+interface Wrote {
+  saves: unknown[]
+  tried: { source: string; inputs: unknown[] }[]
+}
+
+const open = (
+  assist: ReturnType<typeof server>,
+  wrote: Wrote = { saves: [], tried: [] },
+  served: typeof draft = draft,
+) => {
+  let now = { ...served, id: FN_ID }
+  return renderScreen({
     client: fakeClient({
-      app: { getManifest: () => Effect.succeed(emptyManifest()) },
-      assist: {
-        listFormulaCandidates: () =>
-          Effect.succeed({ availability: { state: 'ready' }, items: [run], nextCursor: null }),
-        getFormulaCandidate: () => Effect.succeed(detail),
-        startFormulaCandidate: () => Effect.succeed(run),
-        ...assist,
+      app: {
+        getManifest: {
+          ...emptyManifest(),
+          collections: {
+            'assessment-formula/editor-panels': [
+              { id: PANEL_ID, label: 'AI 助手', icon: 'sparkles', order: 10 },
+            ],
+          },
+          slots: {
+            'assessment-formula/editor-panel': [
+              { id: 'assessment-assist/formula-assistant-panel', order: 10 },
+            ],
+          },
+        },
+      },
+      assist: assist.api,
+      assessmentFormula: {
+        getFormulaFunction: () =>
+          Effect.succeed({ function: now, versionCount: 0, copiedFrom: null }),
+        updateFormulaDraft: (request: {
+          payload: { draftSourceTs?: string; draftTests?: typeof draft.draftTests }
+        }) => {
+          wrote.saves.push(request.payload)
+          now = {
+            ...now,
+            draftRevision: now.draftRevision + 1,
+            draftSourceTs: request.payload.draftSourceTs ?? now.draftSourceTs,
+            draftTests: request.payload.draftTests ?? now.draftTests,
+          }
+          return Effect.succeed({ function: now })
+        },
+        previewFormulaDraft: (request: { payload: { sourceTs: string } }) =>
+          Effect.succeed(contractOf(request.payload.sourceTs)),
+        // an example comes to its base, where its category is one the source still has
+        evaluateFormulaDraft: (request: {
+          payload: {
+            sourceTs: string
+            cases: {
+              clientId: string
+              input: { category: string; base: string }
+              expected?: string
+            }[]
+          }
+        }) => {
+          const { sourceTs, cases } = request.payload
+          wrote.tried.push({ source: sourceTs, inputs: cases.map((one) => one.input) })
+          return Effect.succeed({
+            ...contractOf(sourceTs),
+            cases: cases.map((one) =>
+              sourceTs.includes(`'${one.input.category}'`)
+                ? {
+                    clientId: one.clientId,
+                    actual: one.input.base,
+                    ...(one.expected === undefined
+                      ? {}
+                      : { expected: one.expected, passed: one.input.base === one.expected }),
+                  }
+                : {
+                    clientId: one.clientId,
+                    problems: [{ at: 'input', parameter: 'category', reason: 'enum' }],
+                  },
+            ),
+          })
+        },
+        getFormulaVersion: () =>
+          Effect.succeed({ version: { versionNo: 1, releaseName: null, sourceTs: '', tests: [] } }),
+        listFormulaShareOptions: { nodes: [], truncated: false },
+        listFormulaVersions: { items: [], total: 0, page: 1, pageSize: 50 },
+        listFormulaDraftRevisions: { items: [], total: 0, page: 1, pageSize: 50 },
       },
     }),
-    children: <FormulaAssistantPanel context={context} />,
-  })
-
-describe('the formula assistant beside the editor', () => {
-  it("sends what the editor holds, unsaved or not, with the author's words", async () => {
-    const start = vi.fn(() => Effect.succeed(run))
-    await screen(
-      contextWith({ current: { source: `${SOURCE}// mine\n`, tests: TESTS, unreadable: 0 } }),
-      {
-        startFormulaCandidate: start,
+    registry: {
+      slots: {
+        'assessment-formula/editor-panel': {
+          'assessment-assist/formula-assistant-panel': lazy(() =>
+            Promise.resolve({ default: FormulaAssistantPanel }),
+          ) as never,
+        },
       },
+    },
+    route: `/assessment/formulas/${FN_ID}`,
+    path: '/assessment/formulas/:functionId',
+    children: <FormulaEditorPage />,
+  })
+}
+
+const draftModel = async (): Promise<monaco.editor.ITextModel> => {
+  let found: monaco.editor.ITextModel | null = null
+  await vi.waitFor(
+    () => {
+      found =
+        monaco.editor
+          .getEditors()
+          .map((editor) => editor.getModel())
+          .find((model) => model?.uri.toString().endsWith('/draft/formula.ts') === true) ?? null
+      if (found === null) throw new Error('no draft editor yet')
+    },
+    { timeout: 10_000 },
+  )
+  return found!
+}
+
+/** the source the workbench is showing against the author's, if a proposal is up */
+const proposedSource = () =>
+  monaco.editor
+    .getModels()
+    .filter((one) => one.uri.toString().endsWith('/modified.ts'))
+    .map((one) => one.getValue())
+
+const panelButton = () => page.getByTestId(`formula-panel-${PANEL_ID}`)
+const openPanel = async () => {
+  await panelButton().click()
+  await expect.element(page.getByTestId('formula-assistant')).toBeVisible()
+}
+const say = async (words: string) => {
+  await page.getByTestId('assistant-composer').getByRole('textbox').first().fill(words)
+  await page.getByTestId('assistant-send').click()
+}
+const attribute = (testId: string, name: string) =>
+  document.querySelector(`[data-testid="${testId}"]`)?.getAttribute(name) ?? null
+const barIs = (state: string) =>
+  vi.waitFor(() => expect(attribute('formula-review-bar', 'data-state')).toBe(state), {
+    timeout: 6_000,
+  })
+const row = (key: string) =>
+  page.elementLocator(
+    document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)!,
+  )
+/** one of the ways a question may be answered, by where it stands among them */
+const way = (question: number, index: number) =>
+  page.elementLocator(
+    document
+      .querySelectorAll('[data-testid="assistant-question"]')
+      [question]!.querySelectorAll('[data-testid="assistant-way"]')[index]!,
+  )
+const rowIs = (key: string) => {
+  const element = document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)
+  return {
+    choice: element?.getAttribute('data-choice') ?? null,
+    verdict:
+      element
+        ?.querySelector('[data-testid="formula-review-result"]')
+        ?.getAttribute('data-verdict') ?? null,
+  }
+}
+
+beforeEach(() => {
+  FN_ID = uuid(3, ++formulas)
+})
+
+afterEach(async () => {
+  await page.viewport(1280, 800)
+})
+
+describe('the formula assistant in the formula’s editor', () => {
+  it('asks from what the editor holds, and puts the candidate up for review by itself', async () => {
+    const assist = server(() => migrate)
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    // unsaved, and sent all the same
+    model.pushEditOperations(
+      [],
+      [{ range: new monaco.Range(1, 1, 1, 1), text: '// 我的\n' }],
+      () => null,
     )
-    await page.getByRole('textbox', { name: 'AI 助手' }).fill('认定编号改为 COM- 加六位数字')
-    await page.getByTestId('assistant-send').click()
-    expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { functionId: FUNCTION_ID },
-        payload: {
-          intent: 'change',
-          instruction: '认定编号改为 COM- 加六位数字',
-          base: { kind: 'editor', source: `${SOURCE}// mine\n`, tests: TESTS, draftRevision: 3 },
-        },
-      }),
-    )
-  })
-
-  it('says what changed in the parameters in words', async () => {
-    await screen(contextWith())
-    const contract = page.getByTestId('assistant-contract')
-    await expect.element(contract).toBeVisible()
-    const words = contract.element().textContent ?? ''
-    expect(words).toContain('成果类别')
-    expect(words).not.toContain('Achievement category')
-    expect(words).toContain('新增选项：社会实践')
-    expect(words).toContain('认定编号')
-    expect(words).toContain('格式：^[A-Z]{2}$ → ^COM-[0-9]{6}$')
-  })
-
-  it('puts in only the changes to the examples the author takes, and keeps what it would remove unless told', async () => {
-    const context = contextWith()
-    await screen(context)
-    await expect.element(page.getByTestId('assistant-cases')).toBeVisible()
-    // the author keeps the old expectation for the third place
-    await page
-      .getByTestId('assistant-cases')
-      .getByRole('checkbox', { name: '采用这项变化' })
-      .first()
-      .click()
-    await page.getByTestId('assistant-apply').click()
-    expect(context.apply).toHaveBeenCalledWith({
-      ref: `assist-round:${ROUND_ID}`,
-      source: CANDIDATE,
-      tests: [
-        TESTS[0],
-        TESTS[1],
-        TESTS[2],
-        { name: '市级第六名', input: { level: 'city', rank: 6 }, expected: '0.5' },
-      ],
-      base: { source: SOURCE, tests: TESTS },
-    })
-  })
-
-  it('removes an example only when the author agrees', async () => {
-    const context = contextWith()
-    await screen(context)
-    await page.getByRole('checkbox', { name: /旧编号/ }).click()
-    await page.getByTestId('assistant-apply').click()
-    expect(vi.mocked(context.apply).mock.calls[0]![0].tests.map((test) => test.name)).toEqual([
-      '国家级第一名',
-      '市级第三名',
-      '市级第六名',
+    await vi.waitFor(() => expect(attribute('formula-save-state', 'data-state')).toBe('dirty'))
+    await say('删除成果类别中的学科竞赛')
+    await barIs('pending')
+    expect(assist.starts).toEqual([
+      {
+        intent: 'change',
+        instruction: '删除成果类别中的学科竞赛',
+        base: { kind: 'editor', source: `// 我的\n${BEFORE}`, tests: [SAMPLE], draftRevision: 3 },
+      },
     ])
+    // the workbench shows the candidate where the editor was, and the panel says so
+    expect(proposedSource()).toEqual([AFTER])
+    // what is said next goes on from it
+    expect(attribute('assistant-base', 'data-base')).toBe('proposal')
   })
 
-  it('says so when the editor moved since the request', async () => {
-    await screen(contextWith({ apply: vi.fn(() => 'moved' as const) }))
-    await page.getByTestId('assistant-apply').click()
-    await expect
-      .element(page.getByText('编辑器内容在发起之后有改动', { exact: false }))
-      .toBeVisible()
-  })
+  it('tries the example the author decided on, and applies and saves exactly that', async () => {
+    const assist = server(() => migrate)
+    const wrote: Wrote = { saves: [], tried: [] }
+    await open(assist, wrote)
+    const model = await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('pending')
+    // as proposed: another category stands in, and the sum still comes out
+    expect(rowIs('e0')).toEqual({ choice: 'pending', verdict: 'passed' })
+    // the author does not take that: the example as it was is tried, and no longer fits
+    await row('e0').getByTestId('formula-review-leave').click()
+    await barIs('failing')
+    expect(rowIs('e0')).toEqual({ choice: 'rejected', verdict: 'fix' })
+    expect(wrote.tried.at(-1)).toEqual({ source: AFTER, inputs: [SAMPLE.input] })
+    // they pick the category it should have been moved to
+    await row('e0').getByTestId('formula-review-menu').click()
+    await page.getByTestId('formula-review-edit').click()
+    await page
+      .elementLocator(
+        document.querySelector('[data-testid="formula-example-new"] [data-parameter="category"]')!,
+      )
+      .getByRole('combobox')
+      .click()
+    await page.getByRole('option', { name: '创新创业' }).click()
+    await page.getByTestId('formula-example-add-confirm').click()
+    await barIs('ready')
+    expect(rowIs('e0')).toEqual({ choice: 'edited', verdict: 'passed' })
 
-  it('goes on from the candidate with what the author answered', async () => {
-    const start = vi.fn(() => Effect.succeed(run))
-    await screen(contextWith(), { startFormulaCandidate: start })
-    await page.getByRole('textbox', { name: '你的答复：第七名以后' }).fill('递减到零为止')
-    await page.getByTestId('assistant-continue').click()
-    expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: {
-          intent: 'change',
-          replies: [{ about: '第七名以后', answer: '递减到零为止' }],
-          rule: '第一名市级加 1 分，第二名至最后一名递减 0.1 分。',
-          base: { kind: 'round', roundId: ROUND_ID },
-        },
-      }),
-    )
-  })
-
-  it('offers nothing to send where models are not turned on', async () => {
-    await screen(contextWith(), {
-      listFormulaCandidates: () =>
-        Effect.succeed({
-          availability: { state: 'needs-confirmation' },
-          items: [],
-          nextCursor: null,
-        }),
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
+    expect(attribute('assistant-standing', 'data-standing')).toBe('in-editor')
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toEqual({
+      expectedDraftRevision: 3,
+      draftSourceTs: AFTER,
+      draftTests: [{ ...SAMPLE, input: { category: 'innovation', base: '3.25' } }],
+      candidate: { ref: refOf(roundId(0)), edited: false },
     })
-    await expect.element(page.getByText('启用须知需要重新确认', { exact: false })).toBeVisible()
-    expect(page.getByTestId('assistant-send').elements()).toHaveLength(0)
+  })
+
+  it('goes on from the candidate with the examples as the author settled them', async () => {
+    const assist = server((_start, index) => (index === 0 ? migrate : { source: LATER }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('pending')
+    await row('e0').getByTestId('formula-review-leave').click()
+    await barIs('failing')
+    // the next candidate is made while this one stays up, taking no choice meanwhile
+    assist.state.hold = true
+    await say('创新创业按实际得分')
+    await barIs('busy')
+    expect(assist.starts[1]).toEqual({
+      intent: 'change',
+      instruction: '创新创业按实际得分',
+      base: {
+        kind: 'round',
+        roundId: roundId(0),
+        // the example as the author left it, and that they left it
+        examples: [{ ...SAMPLE, index: 0, settled: true, declined: true }],
+      },
+    })
+    expect(row('e0').getByTestId('formula-review-take').element()).toBeDisabled()
+    expect(proposedSource()).toEqual([AFTER])
+    // it ends, and takes the place of the one it was made from
+    assist.release()
+    await vi.waitFor(() => expect(proposedSource()).toEqual([LATER]), { timeout: 8_000 })
+    await barIs('failing')
+  })
+
+  it('answers what the model left with a press, and says what is still open before applying', async () => {
+    const asking: Scripted = {
+      ...migrate,
+      examples: [],
+      pending: [
+        {
+          kind: 'assumption',
+          about: '社会实践的计分',
+          detail: '暂按通用流程处理。',
+          options: ['按公益服务计分', '不计分'],
+        },
+        { kind: 'ambiguity', about: '编号中的 X', detail: '按数字处理。', options: [] },
+      ],
+    }
+    const assist = server((_start, index) => (index === 0 ? asking : { source: LATER }))
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('failing')
+    expect(attribute('assistant-questions', 'data-open')).toBe('2')
+    // nothing said about them yet: applying asks first, and nothing goes in
+    await page.getByTestId('formula-review-apply').click()
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    await page.getByTestId('confirm-dismiss').click()
+    expect(model.getValue()).toBe(BEFORE)
+    // one may stand as it is handled; the other is answered by picking a way
+    // (the first way of each is that it stands; the ways the model offered follow)
+    await way(1, 0).click()
+    await way(0, 1).click()
+    await vi.waitFor(() => expect(attribute('assistant-questions', 'data-open')).toBe('0'))
+    await page.getByTestId('assistant-answer').click()
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
+    expect(assist.starts[1]).toEqual({
+      intent: 'change',
+      // only the answer that asks for something else goes back
+      replies: [{ about: '社会实践的计分', answer: '按公益服务计分' }],
+      base: {
+        kind: 'round',
+        roundId: roundId(0),
+        examples: [{ ...SAMPLE, index: 0, settled: true }],
+      },
+    })
+  })
+
+  it('shows, in the editor and here, the one candidate picked from the runs before', async () => {
+    const assist = server((start) => ({
+      source: start.instruction === '第一次' ? AFTER : LATER,
+      examples: [{ kind: 'change', index: 0, input: MIGRATED, reason: null }],
+    }))
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    assist.seed({ intent: 'change', instruction: '第一次', base })
+    assist.seed({ intent: 'change', instruction: '第二次', base })
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    // opened again later: the newest run is on show, and nothing is up unasked
+    await vi.waitFor(() => expect(attribute('assistant-standing', 'data-standing')).toBe('idle'))
+    expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
+    const pick = async (index: number) => {
+      await page.getByTestId('assistant-history').click()
+      await page
+        .elementLocator(
+          document.querySelector(
+            `[data-testid="assistant-history-run"][data-run="${runId(index)}"]`,
+          )!,
+        )
+        .click()
+    }
+    await pick(0)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
+    await pick(1)
+    await vi.waitFor(() => expect(proposedSource()).toEqual([LATER]))
+    // the words beside it are the second run's too
+    await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('第二次')
+    await barIs('pending')
+    await page.getByTestId('formula-review-take-all').click()
+    await barIs('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(LATER))
+  })
+
+  it('follows a run that was still out when the page was opened, and puts its candidate up when it ends', async () => {
+    const assist = server(() => migrate)
+    assist.seed(
+      {
+        intent: 'change',
+        instruction: '删除成果类别中的学科竞赛',
+        base: { kind: 'editor', source: BEFORE, tests: [SAMPLE], draftRevision: 3 },
+      },
+      false,
+    )
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    // still being made: nothing to read yet, and nothing more to ask meanwhile
+    await expect.element(page.getByTestId('assistant-asked')).toBeVisible()
+    expect(page.getByTestId('assistant-end').elements()).toHaveLength(0)
+    expect(page.getByTestId('assistant-check').element()).toBeDisabled()
+    assist.release()
+    await barIs('pending')
+    expect(proposedSource()).toEqual([AFTER])
+  })
+
+  it('writes a formula from the rule, shown whole where the empty editor was', async () => {
+    const assist = server(() => ({
+      source: AFTER,
+      examples: [
+        { kind: 'add', name: '科研成果', input: MIGRATED, expected: '3.25', reason: null },
+      ],
+    }))
+    const wrote: Wrote = { saves: [], tried: [] }
+    await open(assist, wrote, { ...draft, draftSourceTs: '', draftTests: [] })
+    await expect.element(page.getByTestId('formula-empty-source')).toBeVisible()
+    await openPanel()
+    // with nothing to write it from, the rule is asked for rather than a run started
+    await page.getByTestId('assistant-create').click()
+    expect(assist.starts).toHaveLength(0)
+    const fields = page.getByTestId('assistant-composer').getByRole('textbox')
+    await vi.waitFor(() => expect(fields.elements()).toHaveLength(2))
+    await fields.nth(1).fill('成果按类别计分。')
+    await page.getByTestId('assistant-create').click()
+    await barIs('pending')
+    expect(assist.starts[0]).toEqual({
+      intent: 'create',
+      rule: '成果按类别计分。',
+      base: { kind: 'editor', source: '', tests: [], draftRevision: 3 },
+    })
+    await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
+    expect(page.getByTestId('formula-empty-source').elements()).toHaveLength(0)
+    await page.getByTestId('formula-review-take-all').click()
+    await barIs('ready')
+    await page.getByTestId('formula-review-apply').click()
+    const model = await draftModel()
+    await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({
+      draftSourceTs: AFTER,
+      draftTests: [{ name: '科研成果', input: MIGRATED, expected: '3.25' }],
+    })
+  })
+
+  it('does not apply a check that changed the parameters without a word', async () => {
+    const assist = server(() => ({ ...migrate, examples: [], contractKept: false }))
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await page.getByTestId('assistant-check').click()
+    await barIs('failing')
+    expect(assist.starts[0]).toMatchObject({ intent: 'check' })
+    await page.getByTestId('formula-review-apply').click()
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    expect(model.getValue()).toBe(BEFORE)
+    await page.getByTestId('confirm-accept').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
+  })
+
+  it('answers onto the editor once the candidate is in it', async () => {
+    const asking: Scripted = {
+      ...migrate,
+      examples: [],
+      pending: [
+        { kind: 'ambiguity', about: '编号中的 X', detail: '按数字处理。', options: ['也允许字母'] },
+      ],
+    }
+    const assist = server((_start, index) => (index === 0 ? asking : { source: LATER }))
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('failing')
+    await page.getByTestId('formula-review-apply').click()
+    await page.getByTestId('confirm-accept').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
+    // what is said now is said about the editor, which holds the candidate
+    expect(attribute('assistant-base', 'data-base')).toBe('editor')
+    await way(0, 1).click()
+    await page.getByTestId('assistant-answer').click()
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
+    expect(assist.starts[1]).toEqual({
+      intent: 'change',
+      replies: [{ about: '编号中的 X', answer: '也允许字母' }],
+      base: { kind: 'editor', source: AFTER, tests: [SAMPLE], draftRevision: 3 },
+    })
+  })
+
+  it('reads on through the runs before, a page at a time', async () => {
+    const assist = server(() => migrate)
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    for (let index = 0; index < 12; index++) {
+      assist.seed({ intent: 'change', instruction: `第 ${String(index)} 次`, base })
+    }
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await page.getByTestId('assistant-history').click()
+    const listed = () => document.querySelectorAll('[data-testid="assistant-history-run"]').length
+    await vi.waitFor(() => expect(listed()).toBe(10))
+    await page.getByTestId('assistant-history-more').click()
+    await vi.waitFor(() => expect(listed()).toBe(12))
+    expect(page.getByTestId('assistant-history-more').elements()).toHaveLength(0)
+  })
+
+  it('has no way in where the institution has not turned models on, and says why where it must confirm again', async () => {
+    const off = server(() => migrate)
+    off.state.availability = 'tenant-disabled'
+    const first = await open(off)
+    await draftModel()
+    // asked, and answered that there is nothing to offer
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(panelButton().elements()).toHaveLength(0)
+    expect(page.getByTestId('formula-side-head').elements()).toHaveLength(0)
+    await first.unmount()
+
+    const stale = server(() => migrate)
+    stale.state.availability = 'needs-confirmation'
+    await open(stale)
+    await draftModel()
+    await panelButton().click()
+    await expect.element(page.getByTestId('assistant-unavailable')).toBeVisible()
+    expect(page.getByTestId('assistant-composer').elements()).toHaveLength(0)
+  })
+
+  it('works on a phone: asked on its own tab, decided under the tabs', async () => {
+    await page.viewport(390, 800)
+    const assist = server(() => migrate)
+    await open(assist)
+    await page.getByRole('tab', { name: 'AI 助手' }).click()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('pending')
+    await expect.element(page.getByTestId('formula-review-apply')).toBeVisible()
+    await userEvent.click(page.getByTestId('formula-review-see'))
+    await expect.element(row('e0')).toBeVisible()
   })
 })
