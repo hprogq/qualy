@@ -6,6 +6,7 @@ import { lazy, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
+import { validateValue } from '@qualy/value-schema/validate'
 import type {
   FormulaEditorPanelContext,
   FormulaEditorProposal,
@@ -56,6 +57,22 @@ const contract = {
 }
 /** the same formula once it takes no bonus below one */
 const stricter = { ...contract, contractSha256: 'c'.repeat(64), inputSchema: schemaWith(1) }
+/** the same formula taking a reference as well, written the way the pattern says */
+const coded = (pattern: string) => ({
+  ...contract,
+  contractSha256: (pattern.includes('N') ? 'e' : 'd').repeat(64),
+  inputSchema: normalizeInputSchema({
+    type: 'object',
+    properties: {
+      base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
+      bonus: { type: 'integer', minimum: 0, maximum: 5, title: '加分' },
+      code: { type: 'string', pattern, title: '编号' },
+    },
+    required: ['base', 'bonus', 'code'],
+    additionalProperties: false,
+    'x-qualy-order': ['base', 'bonus', 'code'],
+  }),
+})
 
 const draft = {
   id: FN_ID,
@@ -137,12 +154,16 @@ const open = (
     readonly preview?: () => Promise<void>
     /** the contract the proposed source compiles to */
     readonly proposed?: typeof contract
+    /** the contract the saved source compiles to, where it is not the usual one */
+    readonly saved?: typeof contract
     readonly save?: () => Promise<void>
   } = {},
 ) => {
   let served = more.served ?? draft
   const contractOf = (source: string) =>
-    source.endsWith(PROPOSED) || source === OTHER ? (more.proposed ?? contract) : contract
+    source.endsWith(PROPOSED) || source === OTHER
+      ? (more.proposed ?? contract)
+      : (more.saved ?? contract)
   return renderScreen({
     client: fakeClient({
       app: {
@@ -203,14 +224,20 @@ const open = (
               }),
             )
           }
-          const least = contractOf(sourceTs) === stricter ? 1 : 0
+          // an example is tried where the contract the source compiles to takes it
+          const taken = contractOf(sourceTs)
           return Effect.succeed({
-            ...contractOf(sourceTs),
-            cases: cases.map((one) =>
-              (one.input.bonus ?? 0) < least
+            ...taken,
+            cases: cases.map((one) => {
+              const issues = validateValue(taken.inputSchema, one.input)
+              return issues.length > 0
                 ? {
                     clientId: one.clientId,
-                    problems: [{ at: 'input', parameter: 'bonus', reason: 'minimum' }],
+                    problems: issues.map((issue) => ({
+                      at: 'input',
+                      parameter: issue.path.slice(1),
+                      reason: issue.reason,
+                    })),
                   }
                 : {
                     clientId: one.clientId,
@@ -218,8 +245,8 @@ const open = (
                     ...(one.expected === undefined
                       ? {}
                       : { expected: one.expected, passed: sum(one.input) === one.expected }),
-                  },
-            ),
+                  }
+            }),
           })
         },
         getFormulaVersion: () =>
@@ -279,6 +306,38 @@ const rowState = (key: string) => {
     actual: element?.querySelector('[data-testid="formula-review-actual"]')?.textContent ?? null,
   }
 }
+/** one of the three ways a line is settled: accepted, rejected, or written by the author */
+const choose = (key: string, choice: 'accepted' | 'rejected' | 'custom') =>
+  page
+    .elementLocator(
+      document.querySelector(
+        `[data-testid="formula-review-row"][data-key="${key}"] input[type="radio"][value="${choice}"]`,
+      )!,
+    )
+    .click()
+/** which of the three a line shows as chosen; none while it waits */
+const chosen = (key: string) =>
+  document.querySelector<HTMLInputElement>(
+    `[data-testid="formula-review-row"][data-key="${key}"] input[type="radio"]:checked`,
+  )?.value ?? null
+/** the fields of the form an example is written in: its name, its parameters, what it should come to */
+const fields = () => [
+  ...document.querySelectorAll<HTMLInputElement>('[data-testid="formula-example-new"] input'),
+]
+/** what a line is said to be: what the proposal does to it, or what the author did */
+const kinds = () =>
+  [...document.querySelectorAll('[data-testid="formula-review-kind"]')].map((chip) =>
+    chip.getAttribute('data-kind'),
+  )
+/** accepts everything the proposal says of the examples, at the one press the panel offers for it */
+const takeEvery = () => page.getByTestId('formula-review-take-all').click()
+/** whether a line says its result as what would be, rather than as what is */
+const would = (key: string) =>
+  document
+    .querySelector(
+      `[data-testid="formula-review-row"][data-key="${key}"] [data-testid="formula-review-result"]`,
+    )
+    ?.hasAttribute('data-would') ?? false
 const bar = () => page.getByTestId('formula-review-bar')
 const barState = () =>
   document.querySelector('[data-testid="formula-review-bar"]')?.getAttribute('data-state') ?? null
@@ -375,11 +434,25 @@ describe('a proposal under review', () => {
     await tried('pending')
     expect(rowState('e0')).toMatchObject({ choice: 'pending', verdict: 'passed', actual: '3' })
     expect(rowState('a0')).toMatchObject({ choice: 'pending', verdict: 'passed', actual: '3' })
+    // that they pass is what would be if the author took them, and is said so
+    expect([would('e0'), would('a0')]).toEqual([true, true])
     expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
     expect(stand.context?.reviewing?.examples).toEqual([
       { ...MOVED, index: 0, settled: false },
       { ...ADDED, index: null, settled: false },
     ])
+    // none of the three is chosen for them
+    expect([chosen('e0'), chosen('a0')]).toEqual([null, null])
+    // why the proposal says what it says is its own words, under its own name
+    await expect
+      .element(row('e0').getByTestId('formula-review-note'))
+      .toMatchTextContent(/^建议.*输入已调整$/)
+    // accepted, it is what is
+    await choose('a0', 'accepted')
+    await vi.waitFor(() => expect(rowState('a0')).toMatchObject({ choice: 'accepted' }))
+    await tried('pending')
+    expect([would('e0'), would('a0')]).toEqual([true, false])
+    expect([chosen('e0'), chosen('a0')]).toEqual([null, 'accepted'])
   })
 
   it('tries again what the author chose, and puts exactly that into the editor', async () => {
@@ -388,8 +461,8 @@ describe('a proposal under review', () => {
     await propose()
     await tried('pending')
     // the author keeps the example as it was, and takes the added one
-    await row('e0').getByTestId('formula-review-leave').click()
-    await row('a0').getByTestId('formula-review-take').click()
+    await choose('e0', 'rejected')
+    await choose('a0', 'accepted')
     await tried('ready')
     // what stands on the line is what the kept example comes to, not what the proposal's came to
     expect(rowState('e0')).toMatchObject({ choice: 'rejected', verdict: 'passed', actual: '1' })
@@ -417,8 +490,8 @@ describe('a proposal under review', () => {
     await ready(wroteNothing(), { proposed: stricter })
     await propose()
     await tried('pending')
-    await row('e0').getByTestId('formula-review-leave').click()
-    await row('a0').getByTestId('formula-review-take').click()
+    await choose('e0', 'rejected')
+    await choose('a0', 'accepted')
     // nothing green is left on a line whose example was not the one tried
     await tried('failing')
     expect(rowState('e0')).toMatchObject({ choice: 'rejected', verdict: 'fix' })
@@ -430,63 +503,156 @@ describe('a proposal under review', () => {
     await expect.element(changed).toHaveAttribute('data-change', 'changed')
   })
 
-  it('takes every waiting change at one press', async () => {
+  it('lets the author write an example themselves where neither side is theirs', async () => {
     const wrote = wroteNothing()
     const model = await ready(wrote)
+    // the proposal would move the example's bonus and say it comes to another amount
+    stand.next = () =>
+      proposal({
+        examples: [
+          { kind: 'change', index: 0, input: MOVED.input, expected: '4', reason: '加分规则调整' },
+        ],
+      })
     await propose()
     await tried('pending')
-    await page.getByTestId('formula-review-take-all').click()
+    // both are on show, apart: what goes in, and what should come out
+    const line = document.querySelector('[data-testid="formula-review-row"][data-key="e0"]')!
+    expect(kinds()).toEqual(['both'])
+    expect(line.querySelectorAll('[data-change="input"]')).toHaveLength(2)
+    expect(line.querySelectorAll('[data-change="expected"]')).toHaveLength(1)
+    // as proposed, the example does not come to what the proposal says it should
+    expect(rowState('e0')).toMatchObject({ choice: 'pending', verdict: 'failed', actual: '3' })
+
+    // their own: the form opens on what the proposal would make of it, the name as it is
+    await choose('e0', 'custom')
+    await vi.waitFor(() => expect(fields()).toHaveLength(4))
+    expect(fields()[0]!.readOnly).toBe(true)
+    expect(fields().map((one) => one.value)).toEqual(['seed', '2', '1', '4'])
+    // left without confirming, nothing is chosen
+    await page.getByRole('button', { name: '取消' }).click()
+    await vi.waitFor(() => expect(fields()).toHaveLength(0))
+    expect(rowState('e0').choice).toBe('pending')
+    // the new input kept, and what it should come to written by the author
+    await choose('e0', 'custom')
+    await vi.waitFor(() => expect(fields()).toHaveLength(4))
+    await userEvent.fill(fields()[3]!, '3')
+    await page.getByTestId('formula-example-add-confirm').click()
+    await tried('ready')
+    expect(rowState('e0')).toMatchObject({ choice: 'custom', verdict: 'passed', actual: '3' })
+    expect(chosen('e0')).toBe('custom')
+    expect(kinds()).toEqual(['edited'])
+    expect(wrote.tried.at(-1)).toEqual({ source: PROPOSED, inputs: [MOVED.input] })
+    // it is their word on the example, not something they turned down
+    expect(stand.context?.reviewing?.examples).toEqual([
+      { ...MOVED, expected: '3', index: 0, settled: true },
+    ])
+
+    // another choice does not lose what they wrote: chosen again, it is there
+    await choose('e0', 'rejected')
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('rejected'))
+    await choose('e0', 'custom')
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('custom'))
+    expect(fields()).toHaveLength(0)
+    // and it is rewritten from the line
+    await row('e0').getByTestId('formula-review-edit').click()
+    await vi.waitFor(() =>
+      expect(fields().map((one) => one.value)).toEqual(['seed', '2', '1', '3']),
+    )
+    await page.getByRole('button', { name: '取消' }).click()
+
     await tried('ready')
     await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
-    expect(wrote.saves[0]).toMatchObject({ draftTests: [MOVED, ADDED] })
+    expect(wrote.saves[0]).toMatchObject({ draftTests: [{ ...MOVED, expected: '3' }] })
   })
 
-  it('lets the author rewrite an example, or take it out, in place of either side', async () => {
+  it('names a change that only rewrites text to fit the parameters, and accepts or rejects all of them at one press', async () => {
     const wrote = wroteNothing()
-    const model = await ready(wrote)
+    const first = { name: 'first', input: { base: '1', bonus: 0, code: 'A-1' }, expected: '1' }
+    const second = { name: 'second', input: { base: '2', bonus: 0, code: 'A-2' }, expected: '2' }
+    const third = { name: 'third', input: { base: '3', bonus: 0, code: 'A-3' }, expected: '3' }
+    const tests = [first, second, third]
+    await open(wrote, {
+      served: { ...draft, draftTests: tests },
+      saved: coded('^A-[0-9]$'),
+      proposed: coded('^N-[0-9]{2}$'),
+    })
+    const model = await draftModel()
+    await page.getByTestId('formula-panel-test/panel').click()
+    stand.next = () =>
+      proposal({
+        base: { source: SAVED, tests },
+        examples: [
+          // the reference rewritten the way the pattern now says, and nothing else
+          { kind: 'change', index: 0, input: { ...first.input, code: 'N-01' }, reason: null },
+          { kind: 'change', index: 1, input: { ...second.input, code: 'N-02' }, reason: null },
+          // rewritten too, and given another bonus while at it
+          {
+            kind: 'change',
+            index: 2,
+            input: { ...third.input, code: 'N-03', bonus: 1 },
+            expected: '4',
+            reason: null,
+          },
+        ],
+      })
     await propose()
     await tried('pending')
-    // rewritten: the bonus the proposal gave it becomes the author's
-    await row('e0').getByTestId('formula-review-menu').click()
-    await page.getByTestId('formula-review-edit').click()
-    const fields = () => [
-      ...document.querySelectorAll<HTMLInputElement>('[data-testid="formula-example-new"] input'),
-    ]
-    await vi.waitFor(() => expect(fields()).toHaveLength(4))
-    // its name stays as it is, and it opens on what the line showed
-    expect(fields()[0]!.readOnly).toBe(true)
-    expect(fields().map((one) => one.value)).toEqual(['seed', '2', '1', '3'])
-    await userEvent.fill(fields()[2]!, '3')
-    await userEvent.fill(fields()[3]!, '5')
+    // a line says which it is: only the format, or something about what the example means
+    expect(kinds()).toEqual(['format', 'format', 'both'])
+    const choices = () => ['e0', 'e1', 'e2'].map((key) => rowState(key).choice)
+
+    // one press accepts everything the proposal says; another rejects it
+    await takeEvery()
+    await vi.waitFor(() => expect(choices()).toEqual(['accepted', 'accepted', 'accepted']))
+    expect(page.getByTestId('formula-review-take-all').element()).toBeDisabled()
+    await page.getByTestId('formula-review-leave-all').click()
+    await vi.waitFor(() => expect(choices()).toEqual(['rejected', 'rejected', 'rejected']))
+    expect(page.getByTestId('formula-review-leave-all').element()).toBeDisabled()
+
+    // what the author wrote themselves is theirs: neither press touches it
+    await choose('e2', 'custom')
+    await vi.waitFor(() => expect(fields()).toHaveLength(5))
+    await userEvent.fill(fields()[2]!, '0')
+    await userEvent.fill(fields()[4]!, '3')
     await page.getByTestId('formula-example-add-confirm').click()
-    await vi.waitFor(() => expect(rowState('e0').choice).toBe('edited'))
-    // taken out: the added example is not the author's to keep
-    await row('a0').getByTestId('formula-review-leave').click()
+    await vi.waitFor(() => expect(choices()).toEqual(['rejected', 'rejected', 'custom']))
+    await takeEvery()
+    await vi.waitFor(() => expect(choices()).toEqual(['accepted', 'accepted', 'custom']))
     await tried('ready')
-    expect(rowState('e0')).toMatchObject({ verdict: 'passed', actual: '5' })
     await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
     expect(wrote.saves[0]).toMatchObject({
-      draftTests: [{ name: 'seed', input: { base: '2', bonus: 3 }, expected: '5' }],
+      draftTests: [
+        { ...first, input: { ...first.input, code: 'N-01' } },
+        { ...second, input: { ...second.input, code: 'N-02' } },
+        { ...third, input: { ...third.input, code: 'N-03' } },
+      ],
     })
   })
 
-  it('takes an example out of the set when the author removes it', async () => {
+  it('takes an example out of the set when the author removes it in place of either side', async () => {
     const wrote = wroteNothing()
     const model = await ready(wrote)
     await propose()
     await tried('pending')
-    await row('e0').getByTestId('formula-review-menu').click()
-    await page.getByTestId('formula-review-drop').click()
+    // the form an example is written in also offers to take it out
+    await choose('e0', 'custom')
+    await page.getByTestId('formula-example-remove').click()
     await vi.waitFor(() =>
-      expect(rowState('e0')).toMatchObject({ choice: 'dropped', verdict: null }),
+      expect(rowState('e0')).toMatchObject({ choice: 'custom', verdict: null }),
     )
-    await row('a0').getByTestId('formula-review-take').click()
+    expect(kinds()).toEqual(['dropped', 'add'])
+    // an example the proposal would add is not theirs to take out: it is rejected, or not
+    await choose('a0', 'custom')
+    await vi.waitFor(() => expect(fields()).toHaveLength(4))
+    expect(page.getByTestId('formula-example-remove').elements()).toHaveLength(0)
+    await page.getByRole('button', { name: '取消' }).click()
+    await choose('a0', 'accepted')
     await tried('ready')
     expect(wrote.tried.at(-1)!.inputs).toEqual([ADDED.input])
     await page.getByTestId('formula-review-apply').click()
@@ -494,6 +660,56 @@ describe('a proposal under review', () => {
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
     expect(wrote.saves[0]).toMatchObject({ draftTests: [ADDED] })
+  })
+
+  it('leaves an example the proposal does not touch to its author, to rewrite or take out', async () => {
+    const wrote = wroteNothing()
+    const other = { name: 'other', input: { base: '2', bonus: 0 }, expected: '2' }
+    const tests = [...SEED, other]
+    await open(wrote, { served: { ...draft, draftTests: tests } })
+    const model = await draftModel()
+    await page.getByTestId('formula-panel-test/panel').click()
+    stand.next = () => proposal({ base: { source: SAVED, tests }, examples: [] })
+    await propose()
+    await tried('ready')
+    // untouched and passing, they stay out of the way until asked for
+    expect(document.querySelectorAll('[data-testid="formula-review-row"]')).toHaveLength(0)
+    await page.getByTestId('formula-review-untouched').getByRole('button').click()
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="formula-review-row"]')).toHaveLength(2),
+    )
+    // nothing is proposed for them, so there is nothing to accept or reject
+    expect(
+      document.querySelectorAll('[data-testid="formula-review-row"] input[type="radio"]'),
+    ).toHaveLength(0)
+    expect(page.getByTestId('formula-review-take-all').elements()).toHaveLength(0)
+
+    // rewritten as in the editor
+    await row('e0').getByTestId('formula-review-edit').click()
+    await vi.waitFor(() =>
+      expect(fields().map((one) => one.value)).toEqual(['seed', '1', '0', '1']),
+    )
+    await userEvent.fill(fields()[2]!, '2')
+    await userEvent.fill(fields()[3]!, '3')
+    await page.getByTestId('formula-example-add-confirm').click()
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('custom'))
+    // and taken out
+    await row('e1').getByTestId('formula-review-drop').click()
+    await vi.waitFor(() => expect(kinds()).toEqual(['edited', 'dropped']))
+    await tried('ready')
+    expect(wrote.tried.at(-1)!.inputs).toEqual([{ base: '1', bonus: 2 }])
+    // either is let go of, and the example is as it was
+    await row('e1').getByTestId('formula-review-revert').click()
+    await vi.waitFor(() => expect(kinds()).toEqual(['edited']))
+
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({
+      draftTests: [{ name: 'seed', input: { base: '1', bonus: 2 }, expected: '3' }, other],
+    })
   })
 
   it('shows, tries and applies one proposal: the one put up last', async () => {
@@ -532,7 +748,7 @@ describe('a proposal under review', () => {
     await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
     expect(page.getByTestId('formula-empty-source').elements()).toHaveLength(0)
     await tried('pending')
-    await page.getByTestId('formula-review-take-all').click()
+    await takeEvery()
     await tried('ready')
     await page.getByTestId('formula-review-apply').click()
     const model = await draftModel()
@@ -556,12 +772,13 @@ describe('a proposal under review', () => {
     await ready()
     await propose()
     await tried('pending')
-    await row('a0').getByTestId('formula-review-take').click()
+    await choose('a0', 'accepted')
     await vi.waitFor(() => expect(rowState('a0').choice).toBe('accepted'))
     stand.next = () => proposal({ busy: '正在更新' })
     await page.getByTestId('test-propose').click()
     await tried('busy')
-    expect(row('e0').getByTestId('formula-review-take').element()).toBeDisabled()
+    for (const way of row('e0').getByRole('radio').elements()) expect(way).toBeDisabled()
+    expect(page.getByTestId('formula-review-take-all').element()).toBeDisabled()
     expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
     // the same proposal put up again: what the author chose is still chosen
     stand.next = () => proposal()
@@ -579,7 +796,7 @@ describe('a proposal under review', () => {
     await tried('moved')
     expect(stand.context?.reviewing?.moved).toBe(true)
     // whatever is decided about its examples, it cannot be applied
-    await page.getByTestId('formula-review-take-all').click()
+    await takeEvery()
     await vi.waitFor(() => expect(rowState('a0').choice).toBe('accepted'))
     expect(barState()).toBe('moved')
     expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
@@ -649,7 +866,7 @@ describe('a proposal put into the editor', () => {
     await vi.waitFor(() => expect(['pending', 'ready', 'failing']).toContain(barState()), {
       timeout: 5_000,
     })
-    if (barState() === 'pending') await page.getByTestId('formula-review-take-all').click()
+    if (barState() === 'pending') await takeEvery()
     await vi.waitFor(() => expect(['ready', 'failing']).toContain(barState()))
     await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))

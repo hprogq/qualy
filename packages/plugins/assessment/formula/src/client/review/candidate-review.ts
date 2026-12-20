@@ -1,3 +1,6 @@
+import { kindOf, type NormalizedInputSchema } from '@qualy/value-schema'
+import { validateValue } from '@qualy/value-schema/validate'
+
 import type {
   FormulaEditorProposal,
   FormulaEditorReviewedExample,
@@ -8,15 +11,18 @@ import type {
 //
 // A proposal says what it would do with each example the editor holds -
 // leave it, change it, drop it - and which it would add. Nothing of that is
-// the author's until they say so: every row it touches waits for a
-// decision, and the author may also write a row themselves or take one out.
-// What is tried, what would go into the editor and what a neighbour is told
-// all follow from that one set of choices, so the three cannot come apart.
+// the author's until they say so. Each example it touches is one choice of
+// three: accept what the proposal says of it, reject it, or write the
+// example themselves - and an example it leaves alone is still the author's
+// to rewrite or take out. What is tried, what would go into the editor and
+// what a neighbour is told all follow from that one set of choices, so the
+// three cannot come apart.
 
 /** the most examples a formula holds, and one evaluation runs */
 export const MOST_EXAMPLES = 50
 
-export type Decision = 'pending' | 'accepted' | 'rejected'
+/** `custom`: the author wrote the example themselves, in place of either side */
+export type Decision = 'pending' | 'accepted' | 'rejected' | 'custom'
 
 export interface ReviewRow {
   readonly key: string
@@ -33,11 +39,16 @@ export interface ReviewRow {
 }
 
 export interface ReviewChoices {
+  /** by row, for the rows the proposal says something about */
   readonly decisions: Readonly<Record<string, Decision>>
-  /** what the author wrote for a row themselves, in place of either side */
-  readonly edits: Readonly<Record<string, FormulaEditorTest>>
-  /** the rows the author took out themselves */
-  readonly dropped: readonly string[]
+  /**
+   * What the author wrote for a row themselves: the example as they would
+   * have it, or null where they take it out. It stands where the row's
+   * choice is `custom` - for a row the proposal leaves alone, as soon as
+   * there is one - and is kept while another choice is made, so that going
+   * back to it finds it as it was left.
+   */
+  readonly edits: Readonly<Record<string, FormulaEditorTest | null>>
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -93,57 +104,54 @@ export const openingChoices = (rows: readonly ReviewRow[]): ReviewChoices => ({
       .map((row) => [row.key, row.settled ? ('accepted' as const) : ('pending' as const)]),
   ),
   edits: {},
-  dropped: [],
 })
 
-/** a row's decision; null for a row the proposal leaves alone */
-export const decisionOf = (row: ReviewRow, choices: ReviewChoices): Decision | null =>
-  row.kind === 'keep' ? null : (choices.decisions[row.key] ?? 'pending')
+/**
+ * How a row stands: the author's choice of what the proposal says of it,
+ * or `custom` where their own version stands. Null for a row the proposal
+ * leaves alone and the author did not touch.
+ */
+export const choiceOf = (row: ReviewRow, choices: ReviewChoices): Decision | null => {
+  const own = row.key in choices.edits
+  if (row.kind === 'keep') return own ? 'custom' : null
+  const decision = choices.decisions[row.key] ?? 'pending'
+  // a custom choice with nothing written for it has not been made
+  return decision === 'custom' && !own ? 'pending' : decision
+}
 
 /** whether a row still waits for the author */
 export const waits = (row: ReviewRow, choices: ReviewChoices): boolean =>
-  !choices.dropped.includes(row.key) &&
-  choices.edits[row.key] === undefined &&
-  decisionOf(row, choices) === 'pending'
-
-/** which side of a row counts, once its choices are read */
-type Side = 'original' | 'proposed' | 'edited' | 'absent'
+  choiceOf(row, choices) === 'pending'
 
 /**
  * What a row comes to. While it waits, a change or an addition is tried as
  * proposed, so the author sees what they are deciding about, and a removal
  * is tried as the example still there. `applying` asks what goes into the
- * editor instead: nothing the author has not taken.
+ * editor instead: nothing the author has not accepted.
  */
-const sideOf = (row: ReviewRow, choices: ReviewChoices, applying: boolean): Side => {
-  if (choices.dropped.includes(row.key)) return 'absent'
-  if (choices.edits[row.key] !== undefined) return 'edited'
-  const decision = decisionOf(row, choices)
-  const untaken = decision === 'rejected' || (applying && decision === 'pending')
+const exampleOf = (
+  row: ReviewRow,
+  choices: ReviewChoices,
+  applying: boolean,
+): FormulaEditorTest | null => {
+  const choice = choiceOf(row, choices)
+  if (choice === 'custom') return choices.edits[row.key] ?? null
+  const taken = choice === 'accepted' || (choice === 'pending' && !applying)
   switch (row.kind) {
     case 'keep':
-      return 'original'
+      return row.original
     case 'remove':
-      return decision === 'accepted' ? 'absent' : 'original'
+      return choice === 'accepted' ? null : row.original
     case 'add':
-      return untaken ? 'absent' : 'proposed'
+      return taken ? row.proposed : null
     case 'change':
-      return untaken ? 'original' : 'proposed'
+      return taken ? row.proposed : row.original
   }
 }
 
-const testOf = (row: ReviewRow, choices: ReviewChoices, side: Side): FormulaEditorTest | null =>
-  side === 'absent'
-    ? null
-    : side === 'edited'
-      ? choices.edits[row.key]!
-      : side === 'original'
-        ? row.original
-        : row.proposed
-
 /** the example a row shows and is tried as, or null where it is not part of the set */
 export const shownOf = (row: ReviewRow, choices: ReviewChoices): FormulaEditorTest | null =>
-  testOf(row, choices, sideOf(row, choices, false))
+  exampleOf(row, choices, false)
 
 /** the examples the editor would hold if the proposal went in now */
 export const appliedTests = (
@@ -151,7 +159,7 @@ export const appliedTests = (
   choices: ReviewChoices,
 ): readonly FormulaEditorTest[] =>
   rows.flatMap((row) => {
-    const test = testOf(row, choices, sideOf(row, choices, true))
+    const test = exampleOf(row, choices, true)
     return test === null ? [] : [test]
   })
 
@@ -161,16 +169,16 @@ export const reviewedExamples = (
   choices: ReviewChoices,
 ): readonly FormulaEditorReviewedExample[] =>
   rows.flatMap((row) => {
-    const side = sideOf(row, choices, false)
-    const test = testOf(row, choices, side)
+    const test = shownOf(row, choices)
     if (test === null) return []
+    const choice = choiceOf(row, choices)
     return [
       {
         ...test,
         index: row.index,
         // a removal that waits leaves the example the author's, as it was
-        settled: row.kind === 'remove' || !waits(row, choices),
-        ...(row.kind === 'change' && side === 'original' ? { declined: true } : {}),
+        settled: row.kind === 'remove' || choice !== 'pending',
+        ...(row.kind === 'change' && choice === 'rejected' ? { declined: true } : {}),
       },
     ]
   })
@@ -179,12 +187,12 @@ export const reviewedExamples = (
 export const pendingOf = (rows: readonly ReviewRow[], choices: ReviewChoices): number =>
   rows.filter((row) => waits(row, choices)).length
 
-/** one parameter of an example that the proposal would give another value */
+/** one parameter of an example that is given another value */
 export interface InputChange {
   readonly parameter: string
   /** undefined: the example did not have it */
   readonly before: unknown
-  /** undefined: the proposal takes it away */
+  /** undefined: it is taken away */
   readonly after: unknown
 }
 
@@ -196,3 +204,32 @@ export const inputChanges = (
   [...new Set([...Object.keys(after), ...Object.keys(before)])]
     .filter((parameter) => !sameJson(before[parameter], after[parameter]))
     .map((parameter) => ({ parameter, before: before[parameter], after: after[parameter] }))
+
+/**
+ * Whether a change only rewrites text the proposed parameters no longer
+ * take: every value it moves is text that stopped fitting, the example fits
+ * once moved, and what it should come to stays. Such a change says nothing
+ * new about the rule, and a line says so, so that the ones that do - another
+ * option standing in, another amount - are the ones read closely.
+ */
+export const isFormatMove = (row: ReviewRow, schema: NormalizedInputSchema | null): boolean => {
+  if (schema === null || row.kind !== 'change' || row.original === null || row.proposed === null)
+    return false
+  if (row.proposed.expected !== row.original.expected) return false
+  const moved = inputChanges(row.original.input, row.proposed.input)
+  if (moved.length === 0 || validateValue(schema, row.proposed.input).length > 0) return false
+  // the parameters whose value the example held no longer fits
+  const unfit = new Set(
+    validateValue(schema, row.original.input).map((issue) => issue.path.split('/')[1]),
+  )
+  return moved.every((one) => {
+    const parameter = schema.properties[one.parameter]
+    return (
+      parameter !== undefined &&
+      kindOf(parameter) === 'text' &&
+      typeof one.before === 'string' &&
+      typeof one.after === 'string' &&
+      unfit.has(one.parameter)
+    )
+  })
+}

@@ -3,12 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormulaEditorProposal, FormulaEditorTest } from '../../surfaces.ts'
 import {
   MOST_EXAMPLES,
-  decisionOf,
   openingChoices,
   pendingOf,
   rowsOf,
   shownOf,
-  waits,
   type Decision,
   type ReviewChoices,
   type ReviewRow,
@@ -60,14 +58,20 @@ export interface CandidateReview {
   readonly base: Contract | null | undefined
   /** no choice is taken now: the proposal is being made again */
   readonly locked: boolean
-  readonly decide: (key: string, decision: Decision) => void
-  /** settles every row that still waits */
-  readonly decideAll: (decision: Exclude<Decision, 'pending'>) => void
-  /** the author's own version of a row, in place of either side */
-  readonly edit: (key: string, test: FormulaEditorTest) => void
-  /** takes a row out of the set */
-  readonly drop: (key: string) => void
-  /** lets go of what the author wrote for a row or of its removal; what the proposal says of it waits again */
+  /**
+   * The author's choice of what the proposal says of a row. `custom` puts
+   * back what they wrote for it earlier, and is nothing where they wrote
+   * nothing.
+   */
+  readonly decide: (key: string, decision: Exclude<Decision, 'pending'>) => void
+  /**
+   * Accepts or rejects everything the proposal says at one press. What the
+   * author wrote themselves is theirs, and stays.
+   */
+  readonly decideAll: (decision: 'accepted' | 'rejected') => void
+  /** the author's own version of a row, in place of either side; null takes the example out */
+  readonly edit: (key: string, test: FormulaEditorTest | null) => void
+  /** lets go of what the author wrote for a row the proposal leaves alone */
   readonly revert: (key: string) => void
   /** asks for the trial again, after the compiler could not take it */
   readonly retry: () => void
@@ -236,46 +240,33 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
             answer !== null && answer.asked === tried.asked ? answer.trial : { state: 'running' },
           base: base?.source === held.proposal.base.source ? base.contract : undefined,
           locked: held.proposal.busy !== undefined,
-          // deciding again lets go of what the author wrote for the row
           decide: (key, decision) =>
-            change((choices) => ({
-              decisions: { ...choices.decisions, [key]: decision },
-              edits: without(choices.edits, key),
-              dropped: choices.dropped.filter((one) => one !== key),
-            })),
+            change((choices) =>
+              decision === 'custom' && !(key in choices.edits)
+                ? choices
+                : { ...choices, decisions: { ...choices.decisions, [key]: decision } },
+            ),
           decideAll: (decision) =>
-            change((choices, rows) => ({
+            change((choices) => ({
               ...choices,
               decisions: Object.fromEntries(
-                rows
-                  .filter((row) => row.kind !== 'keep')
-                  .map((row) => [
-                    row.key,
-                    waits(row, choices) ? decision : (decisionOf(row, choices) ?? 'pending'),
-                  ]),
+                Object.entries(choices.decisions).map(([key, now]) => [
+                  key,
+                  now === 'custom' && key in choices.edits ? now : decision,
+                ]),
               ),
             })),
           edit: (key, test) =>
-            change((choices) => ({
-              ...choices,
-              edits: { ...choices.edits, [key]: test },
-              dropped: choices.dropped.filter((one) => one !== key),
-            })),
-          drop: (key) =>
-            change((choices) => ({
-              ...choices,
-              edits: without(choices.edits, key),
-              dropped: [...choices.dropped.filter((one) => one !== key), key],
-            })),
-          revert: (key) =>
             change((choices, rows) => ({
+              // a row the proposal says something about is the author's own from here
               decisions:
                 rows.find((row) => row.key === key)?.kind === 'keep'
                   ? choices.decisions
-                  : { ...choices.decisions, [key]: 'pending' },
-              edits: without(choices.edits, key),
-              dropped: choices.dropped.filter((one) => one !== key),
+                  : { ...choices.decisions, [key]: 'custom' },
+              edits: { ...choices.edits, [key]: test },
             })),
+          revert: (key) =>
+            change((choices) => ({ ...choices, edits: without(choices.edits, key) })),
           retry: () => setAttempt((count) => count + 1),
         }
 

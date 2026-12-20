@@ -5,6 +5,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 import { Field, FormDialog } from '@qualy/ui/admin'
+import { Trash2Icon } from 'lucide-react'
 import {
   type AtomicSchema,
   type NormalizedAtomicSchema,
@@ -20,7 +21,8 @@ import * as m from '#messages'
 // An example written out before it joins the list: its name, what goes in,
 // and what should come out. Nothing is added until it is confirmed, so a
 // dialog opened by mistake leaves no empty row behind. The same dialog
-// rewrites an example that already has a name, which then stays as it is.
+// rewrites an example that already has a name, which then stays as it is,
+// and may offer to take that example out instead.
 
 export interface NewExample {
   readonly name: string
@@ -30,6 +32,8 @@ export interface NewExample {
 
 const styles = stylex.create({
   fields: { display: 'flex', flexDirection: 'column', gap: 14 },
+  // the other way out of rewriting an example, apart from the two that end the form
+  aside: { marginInlineEnd: 'auto' },
   problem: { margin: 0, fontSize: 12, color: tokens.danger },
 })
 
@@ -42,6 +46,7 @@ export function NewExampleDialog({
   nameFixed = false,
   onClose,
   onAdd,
+  onRemove,
 }: {
   readonly open: boolean
   /** what the dialog opens with, when it opens from a try that already ran or an example that exists */
@@ -63,6 +68,8 @@ export function NewExampleDialog({
   readonly expectedProblem: (expected: string) => string | null
   readonly onClose: () => void
   readonly onAdd: (example: NewExample) => void
+  /** takes the example being rewritten out instead; offered only where given */
+  readonly onRemove?: () => void
 }) {
   const locale = useLocale()
   const words = usePickerWords()
@@ -126,6 +133,17 @@ export function NewExampleDialog({
       onClose={onClose}
       footer={
         <>
+          {onRemove === undefined ? null : (
+            <Button
+              variant="ghost"
+              data-testid="formula-example-remove"
+              onClick={onRemove}
+              className={stylex.props(styles.aside).className}
+            >
+              <Trash2Icon aria-hidden />
+              {m.examples_removeThis()}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             {m.common_cancel()}
           </Button>

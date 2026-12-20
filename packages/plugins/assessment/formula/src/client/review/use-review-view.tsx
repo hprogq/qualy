@@ -13,7 +13,7 @@ import { NewExampleDialog } from '../NewExampleDialog.tsx'
 import { fieldIssueWords } from '../report-words.ts'
 import type { Tone, WorkbenchTab } from '../WorkbenchLayout.tsx'
 import { workbenchStyles as w } from '../workbench-styles.ts'
-import type { ReviewRow } from './candidate-review.ts'
+import { choiceOf, type ReviewRow } from './candidate-review.ts'
 import { ReviewBar } from './ReviewBar.tsx'
 import { ReviewCompile } from './ReviewCompile.tsx'
 import { ReviewExamples } from './ReviewExamples.tsx'
@@ -89,6 +89,8 @@ export interface ReviewView {
 export const useReviewView = (input: {
   readonly review: CandidateReview | null
   readonly narrow: boolean
+  /** the mark of whoever put the proposal up */
+  readonly mark?: 'sparkles' | undefined
   /** the editor no longer holds what the proposal was made from */
   readonly moved: boolean
   readonly archived: boolean
@@ -101,9 +103,10 @@ export const useReviewView = (input: {
   const locale = useLocale()
   const [tab, setTab] = useState<ReviewTab>('examples')
   const [reveal, setReveal] = useState<{ readonly place: Place; readonly at: number }>()
+  // the row its author is writing themselves, and what the form opens on
   const [editing, setEditing] = useState<{
     readonly row: ReviewRow
-    readonly shown: FormulaEditorTest
+    readonly from: FormulaEditorTest
   } | null>(null)
   if (review === null) return null
 
@@ -163,35 +166,50 @@ export const useReviewView = (input: {
           ? 'bad'
           : 'warn'
 
-  const examplesActions = (
-    <>
-      {review.pending === 0 ? null : (
+  // Everything the proposal says of the examples, accepted or rejected at
+  // one press: the author's own act, theirs to change line by line before
+  // anything goes in. What they wrote themselves is not touched by either.
+  const said = review.rows.flatMap((row) => {
+    const choice = choiceOf(row, review.choices)
+    return row.kind === 'keep' || choice === 'custom' ? [] : [choice]
+  })
+  const examplesActions =
+    said.length === 0 ? null : (
+      <>
         <Button
           variant="outline"
           size="xs"
-          disabled={review.locked}
+          disabled={review.locked || said.every((choice) => choice === 'accepted')}
           data-testid="formula-review-take-all"
           onClick={() => review.decideAll('accepted')}
         >
-          {m.review_takeAll({ count: review.pending })}
+          {m.review_takeAll()}
         </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={review.trial.state === 'running'}
-        onClick={review.retry}
-      >
-        {m.review_tryAgain()}
-      </Button>
-    </>
-  )
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={review.locked || said.every((choice) => choice === 'rejected')}
+          data-testid="formula-review-leave-all"
+          onClick={() => review.decideAll('rejected')}
+        >
+          {m.review_leaveAll()}
+        </Button>
+      </>
+    )
 
   const examples = (phone: boolean) => (
     <ReviewExamples
       review={review}
       narrow={phone}
-      onEdit={(row, shown) => setEditing({ row, shown })}
+      mark={input.mark}
+      // The form opens on what the author last wrote for the example, or
+      // else on what the proposal would make of it - the nearest thing to
+      // an example the proposed parameters take, whatever the line shows
+      // now - and on the example as it was where the proposal has none.
+      onEdit={(row) => {
+        const from = review.choices.edits[row.key] ?? row.proposed ?? row.original
+        if (from !== null) setEditing({ row, from })
+      }}
     />
   )
   const parameters = <ReviewParameters review={review} onReveal={(word) => show({ word })} />
@@ -269,9 +287,9 @@ export const useReviewView = (input: {
           ? {}
           : {
               initial: {
-                name: editing.shown.name,
-                drafts: draftsFromStored(contract.inputSchema, editing.shown.input),
-                expected: editing.shown.expected,
+                name: editing.from.name,
+                drafts: draftsFromStored(contract.inputSchema, editing.from.input),
+                expected: editing.from.expected,
               },
             })}
         words={{ title: m.review_editExample(), confirm: m.review_editConfirm() }}
@@ -281,13 +299,23 @@ export const useReviewView = (input: {
         onAdd={(example) => {
           if (editing !== null) {
             review.edit(editing.row.key, {
-              name: editing.shown.name,
+              name: editing.from.name,
               input: JSON.parse(example.inputText) as Record<string, unknown>,
               expected: example.expected,
             })
           }
           setEditing(null)
         }}
+        // an example the editor holds may also be taken out; one the proposal
+        // would add is simply not accepted
+        {...(editing === null || editing.row.original === null
+          ? {}
+          : {
+              onRemove: () => {
+                review.edit(editing.row.key, null)
+                setEditing(null)
+              },
+            })}
       />
     ),
   }

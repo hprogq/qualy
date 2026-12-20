@@ -922,6 +922,8 @@ function FormulaEditor() {
   const [panelOffers, setPanelOffers] = useState<Readonly<Record<string, boolean>>>({})
   const panels = everyPanel.filter((panel) => panelOffers[panel.id] === true)
   const [side, setSide] = useState('try')
+  // the panel that put up the proposal under review, for the mark the review wears
+  const [reviewBy, setReviewBy] = useState<string | null>(null)
   // where the panel showing puts controls of its own, in the head of the column
   const [sideHead, setSideHead] = useState<HTMLElement | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -2241,6 +2243,7 @@ function FormulaEditor() {
   const reviewView = useReviewView({
     review: view.kind === 'draft' ? review : null,
     narrow,
+    mark: everyPanel.find((panel) => panel.id === reviewBy)?.icon,
     moved: reviewMoved,
     archived: fn?.status === 'archived',
     onApply: applyReview,
@@ -2870,7 +2873,10 @@ function FormulaEditor() {
     review: (proposal) => {
       openReview(proposal)
       // the proposal's own panel stands beside it while it is up
-      if (proposal !== null) setSide(panel)
+      if (proposal !== null) {
+        setSide(panel)
+        setReviewBy(panel)
+      }
     },
     reviewing:
       review === null

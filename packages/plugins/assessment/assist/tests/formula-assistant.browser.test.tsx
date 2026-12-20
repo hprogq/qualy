@@ -392,6 +392,15 @@ const way = (question: number, index: number) =>
       .querySelectorAll('[data-testid="assistant-question"]')
       [question]!.querySelectorAll('[data-testid="assistant-way"]')[index]!,
   )
+/** one of the three ways a line is settled: accepted, rejected, or written by the author */
+const choose = (key: string, choice: 'accepted' | 'rejected' | 'custom') =>
+  page
+    .elementLocator(
+      document.querySelector(
+        `[data-testid="formula-review-row"][data-key="${key}"] input[type="radio"][value="${choice}"]`,
+      )!,
+    )
+    .click()
 const rowIs = (key: string) => {
   const element = document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)
   return {
@@ -450,14 +459,13 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('pending')
     // as proposed: another category stands in, and the sum still comes out
     expect(rowIs('e0')).toEqual({ choice: 'pending', verdict: 'passed' })
-    // the author does not take that: the example as it was is tried, and no longer fits
-    await row('e0').getByTestId('formula-review-leave').click()
+    // the author rejects that: the example as it was is tried, and no longer fits
+    await choose('e0', 'rejected')
     await barIs('failing')
     expect(rowIs('e0')).toEqual({ choice: 'rejected', verdict: 'fix' })
     expect(wrote.tried.at(-1)).toEqual({ source: AFTER, inputs: [SAMPLE.input] })
-    // they pick the category it should have been moved to
-    await row('e0').getByTestId('formula-review-menu').click()
-    await page.getByTestId('formula-review-edit').click()
+    // neither is right: they write it themselves, with the category it should have been moved to
+    await choose('e0', 'custom')
     await page
       .elementLocator(
         document.querySelector('[data-testid="formula-example-new"] [data-parameter="category"]')!,
@@ -467,7 +475,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await page.getByRole('option', { name: '创新创业' }).click()
     await page.getByTestId('formula-example-add-confirm').click()
     await barIs('ready')
-    expect(rowIs('e0')).toEqual({ choice: 'edited', verdict: 'passed' })
+    expect(rowIs('e0')).toEqual({ choice: 'custom', verdict: 'passed' })
 
     await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
@@ -489,7 +497,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await openPanel()
     await say('删除成果类别中的学科竞赛')
     await barIs('pending')
-    await row('e0').getByTestId('formula-review-leave').click()
+    await choose('e0', 'rejected')
     await barIs('failing')
     // the next candidate is made while this one stays up, taking no choice meanwhile
     assist.state.hold = true
@@ -505,7 +513,7 @@ describe('the formula assistant in the formula’s editor', () => {
         examples: [{ ...SAMPLE, index: 0, settled: true, declined: true }],
       },
     })
-    expect(row('e0').getByTestId('formula-review-take').element()).toBeDisabled()
+    for (const way of row('e0').getByRole('radio').elements()) expect(way).toBeDisabled()
     expect(proposedSource()).toEqual([AFTER])
     // it ends, and takes the place of the one it was made from
     assist.release()

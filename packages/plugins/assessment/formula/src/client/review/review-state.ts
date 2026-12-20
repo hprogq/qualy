@@ -1,5 +1,11 @@
 import type { Tone } from '../WorkbenchLayout.tsx'
-import { MOST_EXAMPLES, appliedTests, shownOf, type ReviewRow } from './candidate-review.ts'
+import {
+  MOST_EXAMPLES,
+  appliedTests,
+  choiceOf,
+  shownOf,
+  type ReviewRow,
+} from './candidate-review.ts'
 import { contractChanges, type ContractChanges } from './contract-diff.ts'
 import type { CandidateReview } from './use-candidate-review.ts'
 import * as m from '#messages'
@@ -30,7 +36,8 @@ export const tallyOf = (review: CandidateReview) => {
   let tried = 0
   let touched = 0
   for (const row of review.rows) {
-    if (row.kind !== 'keep' || review.choices.edits[row.key] !== undefined) touched++
+    // what the proposal says something about, or the author rewrote or took out
+    if (choiceOf(row, review.choices) !== null) touched++
     if (shownOf(row, review.choices) === null) continue
     const verdict = verdictOf(review, row)
     if (verdict === 'failed') failed++

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeInputSchema } from '@qualy/value-schema'
 import {
   appliedTests,
+  choiceOf,
   inputChanges,
+  isFormatMove,
   openingChoices,
   pendingOf,
   reviewedExamples,
@@ -13,7 +16,7 @@ import type { FormulaEditorProposal } from '../src/surfaces.ts'
 
 // A proposal's examples as its author settles them: what is tried, what
 // would go into the editor and what a neighbour is told all come from the
-// same decisions.
+// same choices - accepted, rejected, or written by the author themselves.
 
 const first = { name: '国家级第一名', input: { category: 'competition', rank: 1 }, expected: '3' }
 const third = { name: '市级第三名', input: { category: 'competition', rank: 3 }, expected: '0.6' }
@@ -35,14 +38,12 @@ const proposal: FormulaEditorProposal = {
 }
 
 const rows = rowsOf(proposal)
-const decide = (
+const choose = (
   decisions: ReviewChoices['decisions'],
   edits: ReviewChoices['edits'] = {},
-  dropped: readonly string[] = [],
 ): ReviewChoices => ({
   decisions: { ...openingChoices(rows).decisions, ...decisions },
   edits,
-  dropped,
 })
 
 describe("a proposal's examples under review", () => {
@@ -86,21 +87,50 @@ describe("a proposal's examples under review", () => {
     ])
   })
 
-  it('takes exactly what the author took', () => {
-    const choices = decide({ e0: 'rejected', e1: 'accepted', e2: 'accepted', a0: 'rejected' })
+  it('takes exactly what the author accepted', () => {
+    const choices = choose({ e0: 'rejected', e1: 'accepted', e2: 'accepted', a0: 'rejected' })
     expect(pendingOf(rows, choices)).toBe(0)
     const taken = [first, { ...third, expected: '0.8' }]
     expect(appliedTests(rows, choices)).toEqual(taken)
     expect(rows.flatMap((row) => shownOf(row, choices) ?? [])).toEqual(taken)
-    // a change the author left is told as such, so it is not proposed again unasked
+    // a change the author rejected is told as such, so it is not proposed again unasked
     expect(reviewedExamples(rows, choices)).toEqual([
       { ...first, index: 0, settled: true, declined: true },
       { ...third, expected: '0.8', index: 1, settled: true },
     ])
   })
 
-  it('takes out an example the author dropped, whatever the proposal said of it', () => {
-    const choices = decide({ e1: 'accepted', e2: 'rejected', a0: 'accepted' }, {}, ['e0'])
+  it("puts the author's own version of an example in place of either side", () => {
+    const mine = { ...first, input: { category: 'innovation', rank: 1 } }
+    const choices = choose({ e0: 'custom' }, { e0: mine })
+    expect(choiceOf(rows[0]!, choices)).toBe('custom')
+    expect(pendingOf(rows, choices)).toBe(3)
+    expect(shownOf(rows[0]!, choices)).toEqual(mine)
+    expect(appliedTests(rows, choices)[0]).toEqual(mine)
+    // it is their word on the example: settled, and not something they turned down
+    expect(reviewedExamples(rows, choices)[0]).toEqual({ ...mine, index: 0, settled: true })
+  })
+
+  it('keeps what the author wrote while they choose otherwise, and finds it again', () => {
+    const mine = { ...first, input: { category: 'innovation', rank: 1 } }
+    // written, then the proposal's version accepted after all
+    const accepted = choose({ e0: 'accepted' }, { e0: mine })
+    expect(choiceOf(rows[0]!, accepted)).toBe('accepted')
+    expect(shownOf(rows[0]!, accepted)).toEqual({
+      ...first,
+      input: { category: 'research', rank: 1 },
+    })
+    // chosen again, it is what they wrote
+    expect(shownOf(rows[0]!, choose({ e0: 'custom' }, { e0: mine }))).toEqual(mine)
+    // with nothing written, choosing it is no choice yet
+    expect(choiceOf(rows[0]!, choose({ e0: 'custom' }))).toBe('pending')
+  })
+
+  it('takes out an example the author removed, whatever the proposal said of it', () => {
+    const choices = choose(
+      { e0: 'custom', e1: 'accepted', e2: 'rejected', a0: 'accepted' },
+      { e0: null },
+    )
     expect(pendingOf(rows, choices)).toBe(0)
     expect(appliedTests(rows, choices).map((one) => one.name)).toEqual([
       '市级第三名',
@@ -111,15 +141,21 @@ describe("a proposal's examples under review", () => {
     expect(reviewedExamples(rows, choices).map((one) => one.index)).toEqual([1, 2, null])
   })
 
-  it("puts the author's own version of an example in place of either side", () => {
-    const mine = { ...first, input: { category: 'innovation', rank: 1 } }
-    const choices = decide({ e0: 'accepted' }, { e0: mine })
-    expect(shownOf(rows[0]!, choices)).toEqual(mine)
-    expect(appliedTests(rows, choices)[0]).toEqual(mine)
-    expect(reviewedExamples(rows, choices)[0]).toEqual({ ...mine, index: 0, settled: true })
+  it('lets the author rewrite or take out an example the proposal leaves alone', () => {
+    const untouched = rowsOf({ ...proposal, examples: [] })
+    const none = openingChoices(untouched)
+    expect(untouched.map((row) => choiceOf(row, none))).toEqual([null, null, null])
+    const mine = { ...third, expected: '0.7' }
+    const choices: ReviewChoices = { decisions: {}, edits: { e1: mine, e2: null } }
+    expect(untouched.map((row) => choiceOf(row, choices))).toEqual([null, 'custom', 'custom'])
+    expect(appliedTests(untouched, choices)).toEqual([first, mine])
+    expect(reviewedExamples(untouched, choices)).toEqual([
+      { ...first, index: 0, settled: true },
+      { ...mine, index: 1, settled: true },
+    ])
   })
 
-  it('opens with what was settled earlier already taken', () => {
+  it('opens with what was settled earlier already accepted', () => {
     const later = rowsOf({
       ...proposal,
       examples: [{ kind: 'change', index: 1, expected: '0.8', reason: null, settled: true }],
@@ -127,6 +163,60 @@ describe("a proposal's examples under review", () => {
     const opening = openingChoices(later)
     expect(pendingOf(later, opening)).toBe(0)
     expect(appliedTests(later, opening)[1]).toEqual({ ...third, expected: '0.8' })
+  })
+
+  describe('a change that only rewrites text the parameters no longer take', () => {
+    const schema = normalizeInputSchema({
+      type: 'object',
+      properties: {
+        code: { type: 'string', pattern: '^COM-[0-9]{6}$' },
+        category: { type: 'string', enum: ['research', 'service'] },
+        rank: { type: 'integer', minimum: 1, maximum: 6 },
+      },
+      required: ['code', 'category', 'rank'],
+      additionalProperties: false,
+    })
+    const held = { name: '旧编号', input: { code: 'CP-2026-A1', category: 'research', rank: 2 } }
+    const rowOf = (
+      original: Record<string, unknown>,
+      change: { input?: Record<string, unknown>; expected?: string },
+    ) =>
+      rowsOf({
+        ...proposal,
+        base: { source: 'before', tests: [{ ...held, input: original, expected: '3' }] },
+        examples: [{ kind: 'change', index: 0, reason: null, ...change }],
+      })[0]!
+
+    it('is said to be one', () => {
+      const row = rowOf(held.input, { input: { ...held.input, code: 'COM-260001' } })
+      expect(isFormatMove(row, schema)).toBe(true)
+      // nothing says so before the proposed parameters are known
+      expect(isFormatMove(row, null)).toBe(false)
+    })
+
+    it('is not one that stands another option in, comes to another amount, or moved what still fitted', () => {
+      const gone = { ...held.input, category: 'competition' }
+      expect(
+        isFormatMove(
+          rowOf(gone, { input: { ...gone, code: 'COM-260001', category: 'research' } }),
+          schema,
+        ),
+      ).toBe(false)
+      expect(
+        isFormatMove(
+          rowOf(held.input, { input: { ...held.input, code: 'COM-260001' }, expected: '2.8' }),
+          schema,
+        ),
+      ).toBe(false)
+      const fits = { ...held.input, code: 'COM-260001' }
+      expect(isFormatMove(rowOf(fits, { input: { ...fits, code: 'COM-260002' } }), schema)).toBe(
+        false,
+      )
+      // nor one that still does not fit once moved
+      expect(
+        isFormatMove(rowOf(held.input, { input: { ...held.input, code: 'COM-1' } }), schema),
+      ).toBe(false)
+    })
   })
 
   it('names the parameters an input change moves', () => {
