@@ -1,7 +1,9 @@
 import { Schema } from 'effect'
+import type { Effect } from 'effect'
 import {
   MAX_EVALUATION_CASES,
   type DraftPreview,
+  type FormulaCandidates,
   type EvaluatedCase,
   type EvaluationCaseInput,
 } from '@qualy/plugin-assessment-formula/plugin'
@@ -313,11 +315,46 @@ const INFRASTRUCTURE: ReadonlySet<string> = new Set([
 export const failureOwner = (tag: string): FailureOwner =>
   INFRASTRUCTURE.has(tag) ? 'infrastructure' : FORMULA_REFUSALS.has(tag) ? 'formula' : 'caller'
 
-/** the refusal's fields a repair may be told, or undefined when it is not the formula's */
-export const refusalView = (failure: { readonly _tag: string }): CompileRefusalView | undefined =>
-  FORMULA_REFUSALS.has(failure._tag)
-    ? ({ ...failure, tag: failure._tag } as unknown as CompileRefusalView)
-    : undefined
+/** how trying a candidate can fail, as the formula plugin declares it */
+export type CandidateFailure = Effect.Error<ReturnType<FormulaCandidates['Service']['evaluate']>>
+
+/**
+ * The fields of a refusal a screen or a repair may be told, picked one by
+ * one, or undefined when the failure is not the formula's. What a refusal
+ * carries beyond these - the guest's own words when contract extraction
+ * threw, say - stays where it was raised.
+ */
+export const refusalView = (failure: CandidateFailure): CompileRefusalView | undefined => {
+  switch (failure._tag) {
+    case 'ASSESSMENT_FORMULA_TYPECHECK_FAILED':
+      return {
+        tag: failure._tag,
+        diagnostics: failure.diagnostics.map(({ line, column, code, message }) => ({
+          line,
+          column,
+          code,
+          message,
+        })),
+      }
+    case 'ASSESSMENT_FORMULA_SOURCE_REFUSED':
+      return { tag: failure._tag, reason: failure.reason, specifier: failure.specifier }
+    case 'ASSESSMENT_FORMULA_CONTRACT_INVALID':
+      return {
+        tag: failure._tag,
+        issues: failure.issues.map(({ path, reason }) => ({ path, reason })),
+      }
+    case 'ASSESSMENT_FORMULA_EXECUTION_LIMIT_EXCEEDED':
+      return { tag: failure._tag, phase: failure.phase }
+    case 'ASSESSMENT_FORMULA_BUNDLE_FAILED':
+    case 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE':
+      return { tag: failure._tag }
+    case 'ASSESSMENT_FORMULA_TESTS_TOO_LARGE':
+    case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
+    case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
+    case 'ACCESS_DENIED':
+      return undefined
+  }
+}
 
 /** a suggestion the evaluator will run, or why it will not */
 type Converted =

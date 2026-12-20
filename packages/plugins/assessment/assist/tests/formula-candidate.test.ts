@@ -1,6 +1,12 @@
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { MAX_EVALUATION_CASES, type DraftPreview } from '@qualy/plugin-assessment-formula/plugin'
+import {
+  FormulaAuthoringBusy,
+  FormulaContractInvalid,
+  FormulaTypecheckFailed,
+  MAX_EVALUATION_CASES,
+  type DraftPreview,
+} from '@qualy/plugin-assessment-formula/plugin'
 import {
   FormulaAnswer,
   failureOwner,
@@ -208,17 +214,31 @@ describe('reading an evaluation', () => {
     expect(failureOwner('ASSESSMENT_FORMULA_SOURCE_REFUSED')).toBe('formula')
     expect(failureOwner('ASSESSMENT_FORMULA_TESTS_TOO_LARGE')).toBe('caller')
     expect(failureOwner('ACCESS_DENIED')).toBe('caller')
-    expect(refusalView({ _tag: 'ASSESSMENT_FORMULA_AUTHORING_BUSY' })).toBeUndefined()
+    expect(refusalView(new FormulaAuthoringBusy())).toBeUndefined()
+  })
+
+  it('keeps of a refusal only the fields it names', () => {
+    const view = refusalView(
+      new FormulaContractInvalid({
+        issues: [{ path: '/output', reason: 'not-a-score' }],
+        detail: 'what the guest threw',
+      }),
+    )
+    expect(view).toStrictEqual({
+      tag: 'ASSESSMENT_FORMULA_CONTRACT_INVALID',
+      issues: [{ path: '/output', reason: 'not-a-score' }],
+    })
   })
 })
 
 describe('what a repair is told', () => {
   it('shows the last source, the compiler rows and the confirmed cases, unchanged', () => {
-    const refusal = refusalView({
-      _tag: 'ASSESSMENT_FORMULA_TYPECHECK_FAILED',
-      diagnostics: [{ line: 8, column: 3, code: 'TS2322', message: 'not a Decimal' }],
-      truncated: false,
-    } as never)!
+    const refusal = refusalView(
+      new FormulaTypecheckFailed({
+        diagnostics: [{ line: 8, column: 3, code: 'TS2322', message: 'not a Decimal' }],
+        truncated: false,
+      }),
+    )!
     const messages = repairPrompt(
       task,
       confirmed(1),
