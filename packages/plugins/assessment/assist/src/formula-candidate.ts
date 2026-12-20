@@ -238,7 +238,6 @@ export const repairPrompt = (
   previous: string,
   feedback: RepairFeedback,
 ) => {
-  const [system, user] = firstPrompt(task, confirmed)
   const problem =
     feedback.kind === 'refused'
       ? refusalLines(feedback.refusal)
@@ -246,8 +245,7 @@ export const repairPrompt = (
         ? ['契约与给定的不一致，请逐字照抄给定的 input 和 output。']
         : ['以下确认用例没有算对：', ...feedback.failures.map(failureLine)]
   return [
-    system,
-    user,
+    ...firstPrompt(task, confirmed),
     {
       role: 'user' as const,
       content: [
