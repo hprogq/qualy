@@ -14,9 +14,11 @@
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
     "./formula-candidate": "./src/formula-candidate.ts",
+    "./formula-contract": "./src/formula-contract.ts",
     "./package.json": "./package.json",
     "./proposal": "./src/proposal.ts",
-    "./server": "./src/server/service.ts"
+    "./server": "./src/server/service.ts",
+    "./server/formula-flow": "./src/server/formula-flow.ts"
   },
   "imports": {
     "#messages": {

@@ -17,6 +17,7 @@ import {
   refusalView,
   refusedRound,
   repairPrompt,
+  schemasOf,
   type ContractParameter,
   type ExpectedCase,
   type FormulaTask,
@@ -52,6 +53,8 @@ const suggestion = (name: string, values: Record<string, string>, expected = '5'
   expected,
 })
 
+const fixed = { contractSha256: 'fixed', schemas: schemasOf({}, {}) }
+
 // the contract's schemas are the evaluator's business; only its identity is read here
 const preview = {
   sourceSha256: 's',
@@ -62,11 +65,13 @@ const preview = {
 
 describe('what a model may answer', () => {
   const answer = (cases: number, expected = '3.5') => ({
-    source: 'export default 1',
+    declarations: '',
+    run: '(input) => input.value',
     suggestedCases: Array.from({ length: cases }, (_, index) =>
       suggestion(`建议 ${index}`, { level: 'national' }, expected),
     ),
     excluded: [],
+    pending: [{ kind: 'assumption', about: '递减到零以下', detail: '按零分计' }],
   })
 
   it('takes a handful of suggestions, each with a canonical amount', () => {
@@ -174,7 +179,7 @@ describe('reading an evaluation', () => {
       { ...preview, results: [{ passed: true }, { passed: true }, { passed: false }] },
       merged(2, 1),
       confirmed(2),
-      'fixed',
+      fixed,
     )
     expect(passed).toMatchObject({
       compiled: true,
@@ -192,7 +197,7 @@ describe('reading an evaluation', () => {
       { ...preview, results: [{ passed: true }, { actual: '5' }] },
       merged(2),
       confirmed(2),
-      'fixed',
+      fixed,
     )
     expect(ranOnly.regressionPassed).toBe(false)
     expect(ranOnly.feedback).toMatchObject({
@@ -203,10 +208,10 @@ describe('reading an evaluation', () => {
       { ...preview, results: [{ passed: true }] },
       merged(2),
       confirmed(2),
-      'fixed',
+      fixed,
     )
     expect(short.regressionPassed).toBe(false)
-    const none = judgeEvaluation({ ...preview, results: [] }, merged(0), [], 'fixed')
+    const none = judgeEvaluation({ ...preview, results: [] }, merged(0), [], fixed)
     expect(none.regressionPassed).toBe(false)
   })
 
@@ -215,7 +220,7 @@ describe('reading an evaluation', () => {
       { ...preview, contractSha256: 'other', results: [{ passed: true }] },
       merged(1),
       confirmed(1),
-      'fixed',
+      fixed,
     )
     expect(changed).toMatchObject({
       contractKept: false,
