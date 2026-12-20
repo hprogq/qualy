@@ -26,6 +26,7 @@ export {
   FormulaBundleFailed,
   FormulaCompileUnavailable,
   FormulaContractInvalid,
+  FormulaDetailsConflict,
   FormulaDraftConflict,
   FormulaFunctionArchived,
   FormulaFunctionNotFound,

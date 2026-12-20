@@ -22,6 +22,9 @@ import {
 } from '@qualy/sandbox-rpc'
 import { FormulaAuthoring, fromWire } from './server/authoring.ts'
 import { FormulaCompileUnavailable } from './server/errors.ts'
+import { candidatesLayer } from './server/candidates.ts'
+import { layer as formulaLayer } from './server/index.ts'
+import { scoringBudgetLayer } from './scoring/budget.ts'
 
 export const formulaAuthoringLocalLayer: Layer.Layer<FormulaAuthoring> = Layer.succeed(
   FormulaAuthoring,
@@ -72,3 +75,14 @@ export const formulaAuthoringLocalLayer: Layer.Layer<FormulaAuthoring> = Layer.s
 /** the formula library's services, for tools that author and share formulas through them */
 export { FormulaLibrary } from './server/index.ts'
 export { FormulaTemplateLibrary } from './server/template-library.ts'
+
+/**
+ * The candidates face over the real library, for another plugin's suites:
+ * the same compiler, evaluator and draft saves the product runs, with the
+ * in-process compiler above. The suite brings what the library stands on -
+ * a Sandbox, rbac, audit, and a database holding this plugin's tables.
+ */
+export const candidatesTestLayer = candidatesLayer.pipe(
+  Layer.provideMerge(formulaLayer.pipe(Layer.provide(formulaAuthoringLocalLayer))),
+  Layer.provideMerge(scoringBudgetLayer),
+)
