@@ -36,6 +36,7 @@ const row = (at: number) => ({
   savedAt: '2026-10-01T00:00:00.000Z',
   sourceVersion: null,
   sourceDraftRevisionNo: null,
+  candidate: null,
 })
 
 describe('formula numbered pages', () => {

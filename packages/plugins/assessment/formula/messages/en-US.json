@@ -469,5 +469,7 @@
   "pagination_previous": "Previous page",
   "pagination_next": "Next page",
   "pagination_summary": "{total, plural, one {# item} other {# items}}",
-  "pagination_search": "Search formula names"
+  "pagination_search": "Search formula names",
+  "history_revisionAssisted": "Applied a proposed change",
+  "history_revisionAssistedEdited": "Applied a proposed change, then edited"
 }

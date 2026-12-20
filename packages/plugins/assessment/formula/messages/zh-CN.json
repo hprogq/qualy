@@ -469,5 +469,7 @@
   "pagination_previous": "上一页",
   "pagination_next": "下一页",
   "pagination_summary": "共 {total} 条",
-  "pagination_search": "搜索公式名称"
+  "pagination_search": "搜索公式名称",
+  "history_revisionAssisted": "应用候选修改",
+  "history_revisionAssistedEdited": "应用候选修改后又作调整"
 }

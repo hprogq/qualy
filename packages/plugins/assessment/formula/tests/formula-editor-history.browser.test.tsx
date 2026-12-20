@@ -98,6 +98,7 @@ const savedRevision = {
   savedAt: '2026-08-30T02:00:00.000Z',
   sourceVersion: null,
   sourceDraftRevisionNo: null,
+  candidate: null,
   sourceTs: '// earlier_save\n',
   tests: examples,
 }

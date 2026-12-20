@@ -246,6 +246,60 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
     ])
   }, 120_000)
 
+  it("keeps which neighbour's candidate a save applied, and whether its author changed it", async () => {
+    const REF = 'assist-round:01930000-0000-7000-8000-0000000000aa'
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('fh-candidate')
+          const library = yield* FormulaLibrary
+          const as = f.principal(f.admin)
+          const created = yield* library.createFunction(f.t, { name: '认定分值' }, as)
+          yield* library.updateDraft(
+            f.t,
+            created.id,
+            {
+              expectedDraftRevision: 1,
+              draftSourceTs: IDENTITY,
+              draftTests: THREE,
+              candidate: { ref: REF, edited: false },
+            },
+            as,
+          )
+          yield* library.updateDraft(
+            f.t,
+            created.id,
+            {
+              expectedDraftRevision: 2,
+              draftSourceTs: DOUBLED,
+              candidate: { ref: REF, edited: true },
+            },
+            as,
+          )
+          yield* library.updateDraft(
+            f.t,
+            created.id,
+            { expectedDraftRevision: 3, draftSourceTs: IDENTITY },
+            as,
+          )
+          const revisions = yield* library.listDraftRevisions(f.t, created.id, {}, as)
+          const second = yield* library.getDraftRevision(f.t, created.id, 2, as)
+          return { revisions, second }
+        }),
+      ),
+    )
+    expect(
+      outcome.revisions.items.map((row) => [row.revisionNo, row.origin, row.candidate]),
+    ).toEqual([
+      [4, 'saved', null],
+      [3, 'saved', { ref: REF, edited: true }],
+      [2, 'saved', { ref: REF, edited: false }],
+      [1, 'created', null],
+    ])
+    expect(outcome.second.candidate).toEqual({ ref: REF, edited: false })
+  }, 120_000)
+
   it('publishes once per set of bytes, whatever the publication is called', async () => {
     const outcome = ok(
       await run(

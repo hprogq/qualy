@@ -236,7 +236,11 @@ export function RevisionView({
       case 'created':
         return m.history_revisionCreated()
       case 'saved':
-        return m.history_revisionSaved()
+        return revision.candidate === null
+          ? m.history_revisionSaved()
+          : (revision.candidate.edited
+              ? m.history_revisionAssistedEdited
+              : m.history_revisionAssisted)()
       case 'copied-from-template':
         return m.history_revisionCopied()
       case 'migration':

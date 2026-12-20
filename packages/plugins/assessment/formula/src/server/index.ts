@@ -295,6 +295,8 @@ interface RevisionRow {
   sourceVersionNo: number | null
   sourceReleaseName: string | null
   sourceDraftRevisionNo: number | null
+  candidateRef: string | null
+  candidateEdited: boolean | null
 }
 
 /** where a restore reads the state it puts back */
@@ -443,6 +445,10 @@ const revisionViewDto = (row: RevisionRow) => ({
       : { versionNo: Number(row.sourceVersionNo), releaseName: row.sourceReleaseName ?? null },
   sourceDraftRevisionNo:
     row.sourceDraftRevisionNo === null ? null : Number(row.sourceDraftRevisionNo),
+  candidate:
+    row.candidateRef === null
+      ? null
+      : { ref: row.candidateRef, edited: row.candidateEdited === true },
 })
 
 /** a compiled draft: everything a version row needs except its number */
@@ -631,6 +637,8 @@ interface FormulaLibraryShape {
       description?: string | null
       draftSourceTs?: string
       draftTests?: readonly FormulaTestInput[]
+      /** a neighbour's candidate this save applies, and whether the author changed it first */
+      candidate?: { readonly ref: string; readonly edited: boolean }
     },
     as: Principal,
   ) => Effect.Effect<
@@ -1027,6 +1035,7 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
     readonly origin: RevisionOrigin
     readonly sourceVersionId?: string
     readonly sourceDraftRevisionNo?: number
+    readonly candidate?: { readonly ref: string; readonly edited: boolean }
   }) =>
     db
       .query((k) =>
@@ -1043,6 +1052,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
             origin: input.origin,
             sourceVersionId: input.sourceVersionId ?? null,
             sourceDraftRevisionNo: input.sourceDraftRevisionNo ?? null,
+            candidateRef: input.candidate?.ref ?? null,
+            candidateEdited: input.candidate?.edited ?? null,
           } as never)
           .execute(),
       )
@@ -1899,6 +1910,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       description?: string | null
       draftSourceTs?: string
       draftTests?: readonly FormulaTestInput[]
+      /** a neighbour's candidate this save applies, and whether the author changed it first */
+      candidate?: { readonly ref: string; readonly edited: boolean }
     },
     as: Principal,
   ) {
@@ -2020,6 +2033,7 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
               tests: tests ?? locked.draftTests,
               savedBy: as.userId,
               origin: 'saved',
+              ...(patch.candidate === undefined ? {} : { candidate: patch.candidate }),
             })
           }
           // what a formula is called leaves no trace of its own, so a rename
@@ -2602,6 +2616,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
               'v.versionNo as sourceVersionNo',
               'v.releaseName as sourceReleaseName',
               'r.sourceDraftRevisionNo as sourceDraftRevisionNo',
+              'r.candidateRef as candidateRef',
+              'r.candidateEdited as candidateEdited',
             ])
             .where('r.tenantId', '=', tenantId)
             .where('r.functionId', '=', functionId)
@@ -2645,6 +2661,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
             'v.versionNo as sourceVersionNo',
             'v.releaseName as sourceReleaseName',
             'r.sourceDraftRevisionNo as sourceDraftRevisionNo',
+            'r.candidateRef as candidateRef',
+            'r.candidateEdited as candidateEdited',
             'r.sourceTs as sourceTs',
             'r.tests as tests',
           ])
@@ -2971,6 +2989,7 @@ export const formulaApiHandlers = HttpApiBuilder.group(local, 'assessmentFormula
               ? {}
               : { draftSourceTs: payload.draftSourceTs }),
             ...(payload.draftTests === undefined ? {} : { draftTests: payload.draftTests }),
+            ...(payload.candidate === undefined ? {} : { candidate: payload.candidate }),
           },
           principal,
         )

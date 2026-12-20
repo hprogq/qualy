@@ -298,7 +298,11 @@ export function VersionsDrawer({
       case 'restored-from-draft':
         return m.history_revisionRestoredRevision({ number: item.sourceDraftRevisionNo ?? 0 })
       default:
-        return null
+        return item.candidate === null
+          ? null
+          : (item.candidate.edited
+              ? m.history_revisionAssistedEdited
+              : m.history_revisionAssisted)()
     }
   }
 

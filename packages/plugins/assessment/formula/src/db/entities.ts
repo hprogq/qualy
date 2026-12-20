@@ -206,7 +206,11 @@ export const FormulaVersion = defineEntity({
  * `origin` says how the revision came to be. `sourceVersionId` and
  * `sourceDraftRevisionNo` name what it was restored or copied from, and like
  * the function's own provenance carry no foreign key: they are facts about
- * how this state arose, not live references.
+ * how this state arose, not live references. `candidateRef` names a
+ * neighbour's candidate the author put into the editor before this save, by
+ * the neighbour's own reference, and `candidateEdited` whether the author
+ * changed it before saving. The neighbour may have let the candidate go
+ * since; the revision reads and restores the same.
  */
 export const FormulaDraftRevision = defineEntity({
   name: 'FormulaDraftRevision',
@@ -224,8 +228,14 @@ export const FormulaDraftRevision = defineEntity({
     origin: p.string().length(32),
     sourceVersionId: p.uuid().nullable(),
     sourceDraftRevisionNo: p.integer().nullable(),
+    candidateRef: p.string().length(128).nullable(),
+    candidateEdited: p.boolean().nullable(),
   },
   checks: [
+    {
+      name: 'chk_assessment_formula_draft_revisions_candidate',
+      expression: '(candidate_ref is null) = (candidate_edited is null)',
+    },
     {
       name: 'chk_assessment_formula_draft_revisions_origin',
       expression: `origin in ('created', 'saved', 'restored-from-version', 'restored-from-draft', 'copied-from-template', 'migration')`,

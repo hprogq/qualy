@@ -189,6 +189,8 @@ const draftRevisionView = Schema.Struct({
   ),
   /** the revision of this function it was restored from */
   sourceDraftRevisionNo: Schema.NullOr(Schema.Number),
+  /** a neighbour's candidate the save applied, and whether its author changed it first */
+  candidate: Schema.NullOr(Schema.Struct({ ref: Schema.String, edited: Schema.Boolean })),
 })
 
 const draftRevisionDetail = Schema.Struct({
@@ -418,6 +420,16 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
         description: Schema.optional(Schema.NullOr(boundedText(2000))),
         draftSourceTs: Schema.optional(sourceText),
         draftTests: Schema.optional(Schema.Array(formulaTest).check(Schema.isMaxLength(50))),
+        /** a candidate another plugin proposed and the author put into the editor */
+        candidate: Schema.optional(
+          Schema.Struct({
+            ref: Schema.String.check(
+              Schema.isMaxLength(128),
+              Schema.isPattern(/^[a-z][a-z-]*:[0-9a-f-]{36}$/),
+            ),
+            edited: Schema.Boolean,
+          }),
+        ),
       }),
       success: Schema.Struct({ function: functionDetail }),
       error: [
