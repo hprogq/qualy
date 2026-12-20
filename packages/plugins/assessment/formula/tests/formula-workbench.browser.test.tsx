@@ -403,6 +403,44 @@ describe('the formula workbench', () => {
     }
   }, 60_000)
 
+  it('keeps this page’s edits while an earlier visit’s are still on offer, and asks before replacing them', async () => {
+    await keepLocalDraft({
+      functionId: FN_ID,
+      name: '认定分值',
+      source: 'const kept_earlier = 2\n',
+      tests: [{ name: 'seed', inputText: '{"base":"1","bonus":0}', expected: '1' }],
+      baseRevision: 3,
+      keptBy: 'an-earlier-visit',
+      keptAt: Date.now() - 60_000,
+    })
+    const view = await open()
+    try {
+      await expect.element(page.getByTestId('formula-local-draft')).toBeVisible()
+      const model = await draftModel()
+      model.setValue('const typed_now = 3\n')
+      // what is typed now is kept beside what is on offer, neither in place of the other
+      await vi.waitFor(
+        async () =>
+          expect((await readLocalDrafts(FN_ID)).map((one) => one.source).toSorted()).toEqual([
+            'const kept_earlier = 2\n',
+            'const typed_now = 3\n',
+          ]),
+        { timeout: 5_000 },
+      )
+      // putting the earlier edits back would replace these: asked first, and not done on no
+      await page.getByTestId('formula-local-draft-take').click()
+      await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+      await page.getByTestId('confirm-dismiss').click()
+      expect(model.getValue()).toBe('const typed_now = 3\n')
+      await page.getByTestId('formula-local-draft-take').click()
+      await page.getByTestId('confirm-accept').click()
+      await vi.waitFor(() => expect(model.getValue()).toBe('const kept_earlier = 2\n'))
+    } finally {
+      await view.unmount()
+      await forgetLocalDraft(FN_ID)
+    }
+  }, 60_000)
+
   // Two tabs on one formula keep their unsaved edits in one row. A tab whose
   // work has just been saved has nothing left to keep, and used to clear the
   // row whoever had written it last.

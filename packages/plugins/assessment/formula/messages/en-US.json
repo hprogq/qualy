@@ -563,5 +563,8 @@
   "editor_unfinishedPublishHeld": "The example “{name}” is not finished. Finish it or undo the change, then publish",
   "editor_appliedBlankHeld": "The code is empty, so the applied examples cannot be saved with it. Add code, or undo the change",
   "editor_testRowUnfinished": "This example is not finished; saving and publishing leave this change out",
-  "editor_caseRevert": "Undo changes to this example"
+  "editor_caseRevert": "Undo changes to this example",
+  "editor_localDraftReplaceTitle": "Replace the editor’s content with the kept edits?",
+  "editor_localDraftReplaceBody": "The editor holds unsaved changes from this visit; putting the kept edits back replaces them.",
+  "editor_localDraftReplaceConfirm": "Replace"
 }

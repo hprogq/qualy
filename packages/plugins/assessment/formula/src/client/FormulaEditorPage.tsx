@@ -603,6 +603,25 @@ const bareTests = (tests: readonly DraftTest[]) => tests.map(({ key: _key, ...re
  * different order read as an edit - so the workbench said unsaved forever,
  * and the only way out was to save again, which changed nothing.
  */
+/**
+ * A neighbour's change put into the editor and not saved or undone since:
+ * what it brought, to tell whether the author changed it before saving,
+ * and what the editor held before - the change before it included, if
+ * there was one - to take it back out whole.
+ */
+interface AppliedChange {
+  readonly ref: string
+  /** what its neighbour called it, for the line that says it is in the editor */
+  readonly title: string
+  readonly source: string
+  readonly tests: string
+  readonly before: {
+    readonly source: string
+    readonly tests: DraftTest[]
+    readonly applied: AppliedChange | null
+  } | null
+}
+
 /** the rows as one string, for telling whether two sets of cases are the same */
 const canonicalTests = (tests: readonly DraftTest[]) => JSON.stringify(comparableTests(tests))
 
@@ -882,14 +901,7 @@ function FormulaEditor() {
   // what it brought, to tell whether the author changed it before saving,
   // and what the editor held before, to take it back out whole. It moves
   // the source and the cases together, so they are saved together.
-  const [applied, setApplied] = useState<{
-    readonly ref: string
-    /** what its neighbour called it, for the line that says it is in the editor */
-    readonly title: string
-    readonly source: string
-    readonly tests: string
-    readonly before: { readonly source: string; readonly tests: DraftTest[] } | null
-  } | null>(null)
+  const [applied, setApplied] = useState<AppliedChange | null>(null)
   // A save of such a change that is waiting for the new source's contract,
   // and what the editor held when it was asked for: it saves that or nothing.
   const [waitingSave, setWaitingSave] = useState<{
@@ -1407,8 +1419,25 @@ function FormulaEditor() {
     setRemoteMoved(false)
   }
 
-  /** puts the edits this browser kept back into the editor, as one undoable step */
+  /**
+   * Puts the edits this browser kept back into the editor, as one undoable
+   * step - in place of what is in it, which is asked about first where
+   * there is anything unsaved there.
+   */
   const takeLocalDraft = () => {
+    if (fn === undefined || localDraft === null) return
+    if (dirty()) {
+      ask({
+        title: m.editor_localDraftReplaceTitle(),
+        description: m.editor_localDraftReplaceBody(),
+        confirmLabel: m.editor_localDraftReplaceConfirm(),
+        act: putBackLocal,
+      })
+      return
+    }
+    putBackLocal()
+  }
+  const putBackLocal = () => {
     if (fn === undefined || localDraft === null) return
     // the same number is not yet the same draft: a draft put back from a
     // copy counts its revisions again, so what it held has to match too
@@ -1510,7 +1539,7 @@ function FormulaEditor() {
       title: change.title,
       source: change.source,
       tests: canonicalTests(rows),
-      before: { source, tests },
+      before: { source, tests, applied },
     })
     setSource(change.source)
     setTests(rows)
@@ -1581,7 +1610,8 @@ function FormulaEditor() {
       setSource(before.source)
       setTests(before.tests)
       setEditorSeed((seed) => seed + 1)
-      setApplied(null)
+      // a change put in before this one is the editor's again, still to be saved
+      setApplied(before.applied)
       setWaitingSave(null)
     }
     if (source === applied.source && canonicalTests(tests) === applied.tests) {
@@ -1797,11 +1827,12 @@ function FormulaEditor() {
     [applied, waitingSave, preview.current, source, tests, fn, save.isPending],
   )
   // Unsaved edits are kept in this browser a moment after they stop, and let
-  // go once nothing is unsaved. While an earlier visit's edits are still on
-  // offer, they are not overwritten by this one's.
+  // go once nothing is unsaved. Each page keeps its own row, so an earlier
+  // visit's edits still on offer are neither overwritten by this page's nor
+  // stand in the way of keeping them.
   const keepNow = useRef<() => void>(() => {})
   keepNow.current = () => {
-    if (fn === undefined || baseRevision === null || localDraft !== null) return
+    if (fn === undefined || baseRevision === null) return
     if (dirty())
       void keepLocalDraft({
         functionId: fn.id,
@@ -1833,7 +1864,7 @@ function FormulaEditor() {
     // to lead this list and resolved to the DOM global, because no binding
     // by that name exists on this page. The name kept is `fn.name`, which
     // arrives with `fn`.
-  }, [source, tests, baseRevision, localDraft, fn])
+  }, [source, tests, baseRevision, fn])
   // and at once when the window is put away, which may be the last chance
   useEffect(() => {
     const onHide = () => {

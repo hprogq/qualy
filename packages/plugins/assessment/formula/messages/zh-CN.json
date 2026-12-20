@@ -563,5 +563,8 @@
   "editor_unfinishedPublishHeld": "示例「{name}」还没填完，填好或撤销修改后再发布",
   "editor_appliedBlankHeld": "代码为空，不能连同应用的示例一起保存。请补上代码，或撤销这次应用",
   "editor_testRowUnfinished": "这条示例还没填完，保存和发布都不会包含这次修改",
-  "editor_caseRevert": "撤销本条修改"
+  "editor_caseRevert": "撤销本条修改",
+  "editor_localDraftReplaceTitle": "用保留的修改替换编辑器内容？",
+  "editor_localDraftReplaceBody": "编辑器里还有这次未保存的修改，恢复后会被替换。",
+  "editor_localDraftReplaceConfirm": "替换"
 }

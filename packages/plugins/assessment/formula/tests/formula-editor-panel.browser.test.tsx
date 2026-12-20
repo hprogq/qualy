@@ -989,6 +989,56 @@ describe('a proposal put into the editor', () => {
     expect(wrote.saves).toEqual([])
   })
 
+  it('takes the second of two back out to the first, and saves the first as what it carries', async () => {
+    const wrote = wroteNothing()
+    const model = await applied(wrote)
+    // a second, made from what the first left in the editor
+    stand.next = () =>
+      proposal({
+        ref: `${REF}-second`,
+        source: OTHER,
+        base: { source: PROPOSED, tests: [MOVED, ADDED] },
+        examples: [],
+      })
+    await propose()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(OTHER))
+    await expect
+      .element(page.getByTestId('formula-applied'))
+      .toHaveAttribute('data-ref', `${REF}-second`)
+    await page.getByTestId('formula-applied-undo').click()
+    // the first is the editor's again, and still its to save
+    await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
+    await expect.element(page.getByTestId('formula-applied')).toHaveAttribute('data-ref', REF)
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({ candidate: { ref: REF, edited: false } })
+  })
+
+  it('says the first was edited when the author wrote on it before the second went in', async () => {
+    const wrote = wroteNothing()
+    const model = await applied(wrote)
+    type(model, '// mine\n')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(`// mine\n${PROPOSED}`))
+    stand.next = () =>
+      proposal({
+        ref: `${REF}-second`,
+        source: OTHER,
+        base: { source: `// mine\n${PROPOSED}`, tests: [MOVED, ADDED] },
+        examples: [],
+      })
+    await propose()
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(OTHER))
+    await page.getByTestId('formula-applied-undo').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(`// mine\n${PROPOSED}`))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({ candidate: { ref: REF, edited: true } })
+  })
+
   it('is taken back out whole, and saves nothing of it', async () => {
     const wrote = wroteNothing()
     const model = await applied(wrote)
