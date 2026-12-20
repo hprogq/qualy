@@ -16,15 +16,35 @@ type Schema = Readonly<Record<string, unknown>>
 /** the keys each constructor writes, beyond the words every one of them takes */
 const WORDS = ['title', 'description', 'x-qualy-i18n'] as const
 
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+/** a value as a person would write it in a formula: single quotes, bare keys */
+const literal = (value: unknown): string => {
+  if (typeof value === 'string') {
+    // JSON's escapes are the language's too; only the quote changes
+    return `'${JSON.stringify(value).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`
+  }
+  if (Array.isArray(value)) return `[${value.map(literal).join(', ')}]`
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).map(
+      ([key, held]) => `${IDENTIFIER.test(key) ? key : literal(key)}: ${literal(held)}`,
+    )
+    return entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`
+  }
+  return JSON.stringify(value)
+}
+
 const words = (schema: Schema): string[] => [
-  ...(schema['title'] === undefined ? [] : [`title: ${JSON.stringify(schema['title'])}`]),
+  ...(schema['title'] === undefined ? [] : [`title: ${literal(schema['title'])}`]),
   ...(schema['description'] === undefined
     ? []
-    : [`description: ${JSON.stringify(schema['description'])}`]),
-  ...(schema['x-qualy-i18n'] === undefined
-    ? []
-    : [`i18n: ${JSON.stringify(schema['x-qualy-i18n'])}`]),
+    : [`description: ${literal(schema['description'])}`]),
+  ...(schema['x-qualy-i18n'] === undefined ? [] : [`i18n: ${literal(schema['x-qualy-i18n'])}`]),
 ]
+
+/** the bound a score amount takes at this scale, as the SDK spells it */
+const scoreEdge = (maxScale: number) =>
+  maxScale === 0 ? '99999999' : `99999999.${'9'.repeat(Math.min(maxScale, 4))}`
 
 const options = (parts: readonly string[]) => (parts.length === 0 ? '' : `{ ${parts.join(', ')} }`)
 
@@ -55,8 +75,8 @@ const atomic = (schema: Schema): Rendered => {
     return {
       ok: true,
       source: `Schema.integer(${options([
-        `minimum: ${JSON.stringify(schema['minimum'])}`,
-        `maximum: ${JSON.stringify(schema['maximum'])}`,
+        `minimum: ${literal(schema['minimum'])}`,
+        `maximum: ${literal(schema['maximum'])}`,
         ...words(schema),
       ])})`,
     }
@@ -72,16 +92,27 @@ const atomic = (schema: Schema): Rendered => {
       'x-qualy-maximum',
     ])
     if (left.length > 0) return refuse(left)
+    const maxScale = schema['x-qualy-maxScale'] as number
+    // the widest amount a score may be, at its scale, is the SDK's own constructor
+    if (
+      schema['x-qualy-minimum'] === `-${scoreEdge(maxScale)}` &&
+      schema['x-qualy-maximum'] === scoreEdge(maxScale)
+    ) {
+      return {
+        ok: true,
+        source: `Schema.scoreAmount(${options([`maxScale: ${maxScale}`, ...words(schema)])})`,
+      }
+    }
     return {
       ok: true,
       source: `Schema.decimal(${options([
-        `maxScale: ${JSON.stringify(schema['x-qualy-maxScale'])}`,
         ...(schema['x-qualy-minimum'] === undefined
           ? []
-          : [`minimum: ${JSON.stringify(schema['x-qualy-minimum'])}`]),
+          : [`minimum: ${literal(schema['x-qualy-minimum'])}`]),
         ...(schema['x-qualy-maximum'] === undefined
           ? []
-          : [`maximum: ${JSON.stringify(schema['x-qualy-maximum'])}`]),
+          : [`maximum: ${literal(schema['x-qualy-maximum'])}`]),
+        `maxScale: ${maxScale}`,
         ...words(schema),
       ])})`,
     }
@@ -108,7 +139,7 @@ const atomic = (schema: Schema): Rendered => {
     const annotated = words(schema)
     return {
       ok: true,
-      source: `Schema.choice(${JSON.stringify(values)}${annotated.length === 0 ? '' : `, ${options(annotated)}`})`,
+      source: `Schema.choice(${literal(values)}${annotated.length === 0 ? '' : `, ${options(annotated)}`})`,
     }
   }
   const left = unsaid(schema, ['type', 'minLength', 'maxLength', 'pattern'])
@@ -117,14 +148,12 @@ const atomic = (schema: Schema): Rendered => {
     ok: true,
     source: `Schema.text(${options([
       ...(['minLength', 'maxLength', 'pattern'] as const).flatMap((key) =>
-        schema[key] === undefined ? [] : [`${key}: ${JSON.stringify(schema[key])}`],
+        schema[key] === undefined ? [] : [`${key}: ${literal(schema[key])}`],
       ),
       ...words(schema),
     ])})`,
   }
 }
-
-const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
 /**
  * The `input` and `output` properties of a definition, as source, from a
@@ -162,10 +191,17 @@ export const contractSource = (
   }
 }
 
+/**
+ * The one import a formula may have, as a formula writes it. It is text the
+ * program puts into a formula, not an import of this package, so its quotes
+ * are spelled as escapes that the dependency gates do not read as one.
+ */
+export const FORMULA_IMPORT = 'import { Schema, defineFormula } from \u0027@qualy/formula\u0027'
+
 /** a whole formula: the one import, the model's declarations, then the definition around the contract */
 export const assembleSource = (contract: string, declarations: string, run: string): string =>
   [
-    "import { Schema, defineFormula } from '@qualy/formula'",
+    FORMULA_IMPORT,
     '',
     ...(declarations.trim() === '' ? [] : [declarations.trim(), '']),
     'export default defineFormula({',

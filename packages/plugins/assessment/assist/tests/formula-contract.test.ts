@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assembleSource, contractSource } from '../src/formula-contract.ts'
+import { FORMULA_IMPORT, assembleSource, contractSource } from '../src/formula-contract.ts'
 
 // The contract written back as source. That what is written compiles to the
 // same contract, words and all, is held where a compiler is at hand: the
@@ -46,14 +46,25 @@ describe("a formula's contract as source", () => {
       ok: true,
       source: [
         '  input: Schema.input({',
-        '    rank: Schema.integer({ minimum: 1, maximum: 6, title: "名次" }),',
-        '    level: Schema.choice({"national":"国家级","city":"市级"}, { title: "级别" }),',
-        '    unit: Schema.decimal({ maxScale: 1, minimum: "0.1", maximum: "0.1", title: "分值单位", i18n: {"en-US":{"title":"Unit"}} }),',
+        "    rank: Schema.integer({ minimum: 1, maximum: 6, title: '名次' }),",
+        "    level: Schema.choice({ national: '国家级', city: '市级' }, { title: '级别' }),",
+        "    unit: Schema.decimal({ minimum: '0.1', maximum: '0.1', maxScale: 1, title: '分值单位', i18n: { 'en-US': { title: 'Unit' } } }),",
         '    team: Schema.boolean(),',
         '  }),',
-        '  output: Schema.decimal({ maxScale: 2, minimum: "-99999999.99", maximum: "99999999.99" }),',
+        '  output: Schema.scoreAmount({ maxScale: 2 }),',
       ].join('\n'),
     })
+  })
+
+  it("writes a word with a quote or a line break in the formula's own quotes", () => {
+    const quoted = {
+      ...input,
+      properties: { ...input.properties, team: { type: 'boolean', title: "it's\n集体" } },
+    }
+    const written = contractSource(quoted, output)
+    expect(written.ok && written.source).toContain(
+      "team: Schema.boolean({ title: 'it\\'s\\n集体' }),",
+    )
   })
 
   it('refuses what the constructors cannot say, rather than saying something else', () => {
@@ -78,7 +89,7 @@ describe("a formula's contract as source", () => {
 
   it('puts the import, the declarations and the run around the contract', () => {
     expect(assembleSource('  input: X,\n  output: Y,', 'const A = 1', '(input, q) => q.fail("x")'))
-      .toBe(`import { Schema, defineFormula } from '@qualy/formula'
+      .toBe(`${FORMULA_IMPORT}
 
 const A = 1
 
