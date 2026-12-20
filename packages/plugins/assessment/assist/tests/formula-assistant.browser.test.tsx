@@ -857,6 +857,32 @@ describe('the formula assistant in the formula’s editor', () => {
     })
   })
 
+  it('says what of the rule the formula leaves to others, each with who settles it and why', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      excluded: [
+        {
+          rule: '同一赛事只以最高等级记入加分',
+          handledBy: 'aggregation',
+          reason: '属于多条申报之间的取舍',
+        },
+      ],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('pending')
+    const rules = page.getByTestId('formula-assistant').getByRole('group')
+    await rules.getByText(/不在公式中计算的规则/).click()
+    await expect.element(rules.getByRole('listitem')).toBeVisible()
+    expect(rules.getByRole('listitem').element().textContent).toBe(
+      '同一赛事只以最高等级记入加分多条申报的合并属于多条申报之间的取舍',
+    )
+    // nothing on the page is strung together with a middle dot: not here, not in the review
+    expect(document.body.textContent).not.toContain('·')
+  })
+
   it('shows, in the editor and here, the one candidate picked from the runs before', async () => {
     const assist = server((start) => ({
       source: start.instruction === '第一次' ? AFTER : LATER,

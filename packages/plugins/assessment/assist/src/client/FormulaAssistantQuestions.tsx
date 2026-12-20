@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
+import { CheckIcon } from 'lucide-react'
 import { repliesOf, type Answer, type Answers, type Question } from './formula-assistant.ts'
 import * as m from '#messages'
 
@@ -30,11 +31,11 @@ const styles = stylex.create({
     justifyContent: 'center',
     paddingInline: 5,
     borderRadius: '9999px',
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 20%, transparent)`,
+    backgroundColor: tokens.surfaceMuted,
     fontSize: 11,
-    fontWeight: 500,
+    fontWeight: 400,
     fontVariantNumeric: 'tabular-nums',
-    color: tokens.warningForeground,
+    color: tokens.surfaceMutedForeground,
   },
   question: {
     display: 'flex',
@@ -46,9 +47,22 @@ const styles = stylex.create({
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     backgroundColor: tokens.surface,
   },
-  // said nothing about yet: the standing colour of something waiting, at its edge
-  open: { boxShadow: `inset 0 0 0 1px ${tokens.border}, inset 3px 0 0 ${tokens.warning}` },
-  about: { display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 13, fontWeight: 500 },
+  about: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500 },
+  // where a question stands, before its name: a dot while nothing is said of it, a tick once it is
+  mark: {
+    display: 'inline-flex',
+    width: 12,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: tokens.mutedForeground,
+  },
+  openDot: {
+    width: 6,
+    height: 6,
+    borderRadius: '9999px',
+    backgroundColor: tokens.warning,
+  },
   kind: { flexShrink: 0, fontSize: 11, fontWeight: 400, color: tokens.mutedForeground },
   detail: { margin: 0, fontSize: 12.5, lineHeight: 1.6, color: tokens.surfaceMutedForeground },
   quiet: { margin: 0, fontSize: 12, color: tokens.mutedForeground },
@@ -112,9 +126,18 @@ export function FormulaAssistantQuestions({
             key={one.about}
             data-testid="assistant-question"
             data-answered={answer?.kind ?? ''}
-            {...stylex.props(styles.question, answer === undefined && held === null && styles.open)}
+            {...stylex.props(styles.question)}
           >
             <span {...stylex.props(styles.about)}>
+              {held !== null ? null : (
+                <span aria-hidden {...stylex.props(styles.mark)}>
+                  {answer === undefined ? (
+                    <span {...stylex.props(styles.openDot)} />
+                  ) : (
+                    <CheckIcon size={12} />
+                  )}
+                </span>
+              )}
               <span>{one.about}</span>
               <span {...stylex.props(styles.kind)}>
                 {(one.kind === 'assumption' ? m.formula_assumption : m.formula_ambiguity)()}

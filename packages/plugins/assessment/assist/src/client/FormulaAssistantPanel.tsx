@@ -136,7 +136,34 @@ const styles = stylex.create({
   good: { flexShrink: 0, color: tokens.success },
   excluded: { fontSize: 12.5 },
   excludedHead: { cursor: 'pointer', color: tokens.mutedForeground },
-  excludedList: { margin: 0, marginTop: 6, paddingInlineStart: 18, lineHeight: 1.65 },
+  excludedList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    margin: 0,
+    marginTop: 8,
+    padding: 0,
+    listStyleType: 'none',
+  },
+  // one rule the formula does not compute: the rule, and under it who settles it and why
+  excludedRule: { display: 'flex', flexDirection: 'column', gap: 2, lineHeight: 1.55 },
+  excludedWhy: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 6,
+    fontSize: 12,
+    color: tokens.mutedForeground,
+  },
+  excludedBy: {
+    flexShrink: 0,
+    paddingInline: 5,
+    borderRadius: 4,
+    backgroundColor: tokens.surfaceMuted,
+    fontSize: 11,
+    lineHeight: '18px',
+    whiteSpace: 'nowrap',
+    color: tokens.surfaceMutedForeground,
+  },
 })
 
 const HANDLED = {
@@ -569,9 +596,14 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                   </summary>
                   <ul {...stylex.props(styles.excludedList)}>
                     {round.excluded.map((one, index) => (
-                      <li key={index}>
-                        {HANDLED[one.handledBy]()}：{one.rule}
-                        <span {...stylex.props(styles.quiet)}> · {one.reason}</span>
+                      <li key={index} {...stylex.props(styles.excludedRule)}>
+                        <span>{one.rule}</span>
+                        <span {...stylex.props(styles.excludedWhy)}>
+                          <span {...stylex.props(styles.excludedBy)}>
+                            {HANDLED[one.handledBy]()}
+                          </span>
+                          {one.reason}
+                        </span>
                       </li>
                     ))}
                   </ul>

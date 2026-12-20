@@ -87,7 +87,8 @@ const styles = stylex.create({
     fontSize: 11,
     color: tokens.mutedForeground,
   },
-  baseOnward: { color: tokens.warningForeground },
+  // what is said goes on from the proposal, not from the editor: said a little louder
+  baseOnward: { color: tokens.foreground },
   spring: { flexGrow: 1 },
   quick: { display: 'flex', flexWrap: 'wrap', gap: 6 },
   hint: { margin: 0, fontSize: 11, lineHeight: 1.5, color: tokens.mutedForeground },
