@@ -261,6 +261,77 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
     expect(outcome.full).toBe(MAX_EVALUATION_CASES)
   }, 180_000)
 
+  it("reads and saves an author's own draft, and nobody else's", async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-drafts')
+          const candidates = yield* FormulaCandidates
+          const library = yield* FormulaLibrary
+          const as = f.principal(f.authorA)
+          const created = yield* library.createFunction(f.t, { name: '认定分值' }, as)
+          yield* library.updateDraft(
+            f.t,
+            created.id,
+            {
+              expectedDraftRevision: 1,
+              draftSourceTs: IDENTITY,
+              draftTests: [{ name: '三分', input: { value: '3.00' }, expected: '3' }],
+            },
+            as,
+          )
+          const unpublished = yield* candidates.readDraft(created.id, as)
+          yield* library.publish(
+            f.t,
+            created.id,
+            { expectedDraftRevision: 2, releaseName: '初版' },
+            as,
+          )
+          const published = yield* candidates.readDraft(created.id, as)
+          const saved = yield* candidates.saveDraft(
+            created.id,
+            { expectedDraftRevision: 2, sourceTs: `${IDENTITY}// 复核\n` },
+            as,
+          )
+          // a save made from a draft that has moved on since is refused
+          const stale = yield* Effect.flip(
+            candidates.saveDraft(created.id, { expectedDraftRevision: 2, sourceTs: IDENTITY }, as),
+          )
+          const strangerRead = yield* Effect.flip(
+            candidates.readDraft(created.id, f.principal(f.authorB)),
+          )
+          const strangerSave = yield* Effect.flip(
+            candidates.saveDraft(
+              created.id,
+              { expectedDraftRevision: 3, sourceTs: IDENTITY },
+              f.principal(f.authorB),
+            ),
+          )
+          const after = yield* candidates.readDraft(created.id, as)
+          return { unpublished, published, saved, stale, strangerRead, strangerSave, after }
+        }),
+      ),
+    )
+    expect(outcome.unpublished).toMatchObject({
+      name: '认定分值',
+      archived: false,
+      draftRevision: 2,
+      draftSourceTs: IDENTITY,
+      draftTests: [{ name: '三分', input: { value: '3.00' }, expected: '3' }],
+      latestVersion: null,
+    })
+    expect(outcome.published.latestVersion).toMatchObject({
+      versionNo: 1,
+      inputSchema: { properties: { value: expect.objectContaining({ title: '分值' }) } },
+    })
+    expect(outcome.saved).toEqual({ draftRevision: 3 })
+    expect(outcome.stale._tag).toBe('ASSESSMENT_FORMULA_DRAFT_CONFLICT')
+    expect(outcome.strangerRead._tag).toBe('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND')
+    expect(outcome.strangerSave._tag).toBe('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND')
+    expect(outcome.after.draftSourceTs).toBe(`${IDENTITY}// 复核\n`)
+  }, 180_000)
+
   it("draws on the allowance a person's own runs draw on, and no one else's", async () => {
     const gate: Gate = {
       held: Ref.makeUnsafe(0),

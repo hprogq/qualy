@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect'
-import { FormulaCandidates } from '../plugin.ts'
+import { FormulaCandidates, type DraftPreview, type DraftTest } from '../plugin.ts'
 import { FormulaLibrary } from './index.ts'
 
 // The narrow face for a formula somebody else proposes. Its one act is the
@@ -12,6 +12,48 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
   const library = yield* FormulaLibrary
   return FormulaCandidates.of({
     evaluate: (sourceTs, cases, as) => library.evaluateCandidate(sourceTs, cases, as),
+    readDraft: (functionId, as) =>
+      Effect.gen(function* () {
+        const { function: draft } = yield* library.getFunction(as.tenantId, functionId, as)
+        const latest =
+          draft.latestVersionNo === null
+            ? null
+            : yield* library.getVersion(as.tenantId, functionId, draft.latestVersionNo, as).pipe(
+                // the function was just read as this author's, so its newest
+                // version is there: anything else is a defect
+                Effect.catchTag('ASSESSMENT_FORMULA_VERSION_NOT_FOUND', (missing) =>
+                  Effect.die(missing),
+                ),
+              )
+        return {
+          functionId,
+          name: draft.name,
+          archived: draft.status === 'archived',
+          draftRevision: draft.draftRevision,
+          draftSourceTs: draft.draftSourceTs,
+          draftTests: draft.draftTests as readonly DraftTest[],
+          latestVersion:
+            latest === null
+              ? null
+              : {
+                  versionNo: latest.versionNo,
+                  contractSha256: latest.contractSha256,
+                  // the version row keeps the contract publication proved
+                  inputSchema: latest.inputSchema as DraftPreview['inputSchema'],
+                  outputSchema: latest.outputSchema as DraftPreview['outputSchema'],
+                },
+        }
+      }),
+    saveDraft: (functionId, save, as) =>
+      Effect.map(
+        library.updateDraft(
+          as.tenantId,
+          functionId,
+          { expectedDraftRevision: save.expectedDraftRevision, draftSourceTs: save.sourceTs },
+          as,
+        ),
+        (saved) => ({ draftRevision: saved.draftRevision }),
+      ),
   })
 })
 

@@ -2,7 +2,15 @@ import { Context } from 'effect'
 import type { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
-import type { FormulaAuthoringBusy, FormulaTestsTooLarge } from './server/errors.ts'
+import type {
+  FormulaAuthoringBusy,
+  FormulaDetailsConflict,
+  FormulaDraftConflict,
+  FormulaFunctionArchived,
+  FormulaFunctionNotFound,
+  FormulaSourceTooLarge,
+  FormulaTestsTooLarge,
+} from './server/errors.ts'
 import type {
   DraftPreview,
   DraftRefusal,
@@ -18,6 +26,9 @@ export {
   FormulaBundleFailed,
   FormulaCompileUnavailable,
   FormulaContractInvalid,
+  FormulaDraftConflict,
+  FormulaFunctionArchived,
+  FormulaFunctionNotFound,
   FormulaExecutionLimitExceeded,
   FormulaSourceRefused,
   FormulaSourceTooLarge,
@@ -27,7 +38,31 @@ export {
 export type { DraftPreview, DraftRefusal, EvaluatedCase, EvaluationCaseInput }
 
 // What this plugin lets another one do with a formula that is in nobody's
-// library yet.
+// library yet, and with the draft of one that is.
+
+/** one saved test of a draft: a named input and the amount it must come to */
+export interface DraftTest {
+  readonly name: string
+  readonly input: unknown
+  readonly expected: string
+}
+
+/** an author's own formula as its draft was last saved */
+export interface SavedDraft {
+  readonly functionId: string
+  readonly name: string
+  readonly archived: boolean
+  readonly draftRevision: number
+  readonly draftSourceTs: string
+  readonly draftTests: readonly DraftTest[]
+  /** the newest published version's contract, or null when none was published */
+  readonly latestVersion: {
+    readonly versionNo: number
+    readonly contractSha256: string
+    readonly inputSchema: DraftPreview['inputSchema']
+    readonly outputSchema: DraftPreview['outputSchema']
+  } | null
+}
 
 /**
  * Formulas proposed by somebody other than the editor, put through the same
@@ -48,6 +83,12 @@ export type { DraftPreview, DraftRefusal, EvaluatedCase, EvaluationCaseInput }
  * A case without an expectation ran and proves nothing; only a case whose
  * `passed` is true was checked. More than `MAX_EVALUATION_CASES` cases is a
  * defect in the caller rather than a refusal: bound what is sent by it.
+ *
+ * `readDraft` and `saveDraft` are the editor's own read and save of an
+ * author's formula, asked of the principal passed in: somebody else's
+ * formula reads as absent, and a save names the draft revision it was made
+ * from, so it never writes over one saved since. What is saved stays a
+ * draft; publishing is the author's, in the editor.
  */
 export class FormulaCandidates extends Context.Service<
   FormulaCandidates,
@@ -59,6 +100,25 @@ export class FormulaCandidates extends Context.Service<
     ) => Effect.Effect<
       DraftPreview & { readonly results: readonly EvaluatedCase[] },
       AccessDenied | DraftRefusal | FormulaTestsTooLarge | FormulaAuthoringBusy
+    >
+    readonly readDraft: (
+      functionId: string,
+      as: Principal,
+    ) => Effect.Effect<SavedDraft, AccessDenied | FormulaFunctionNotFound>
+    readonly saveDraft: (
+      functionId: string,
+      save: { readonly expectedDraftRevision: number; readonly sourceTs: string },
+      as: Principal,
+    ) => Effect.Effect<
+      { readonly draftRevision: number },
+      | AccessDenied
+      | FormulaFunctionNotFound
+      | FormulaFunctionArchived
+      | FormulaDraftConflict
+      | FormulaDetailsConflict
+      | FormulaSourceTooLarge
+      | FormulaTestsTooLarge
+      | FormulaAuthoringBusy
     >
   }
 >()('@qualy/plugin-assessment-formula/Candidates') {}
