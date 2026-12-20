@@ -5,7 +5,9 @@ import {
   contractChanges,
   editPrompt,
   judgeEdit,
+  proposalExamples,
   repairProblems,
+  undecidedExamples,
   type EditTask,
   type WorkCase,
 } from '../src/formula-edit.ts'
@@ -115,6 +117,129 @@ describe('the cases a candidate comes with', () => {
       KINDS,
     )
     expect(cases[0]!.problem).toBe('third is not an integer')
+  })
+})
+
+describe("a candidate's cases against the examples the editor held", () => {
+  // the editor's three examples, as the exchange began with them
+  const base = [
+    { name: '市级第一名', input: { level: 'city', rank: 1, scoreUnit: '0.1' }, expected: '1' },
+    { name: '市级第三名', input: { level: 'city', rank: 3, scoreUnit: '0.1' }, expected: '0.6' },
+    { name: '旧', input: { level: 'city', rank: 2, scoreUnit: '0.1' }, expected: '0.8' },
+  ]
+  const first = base.map((one, root): WorkCase => ({ ...one, origin: 'author', root }))
+  const firstAnswer = {
+    caseChanges: [
+      { case: 1, kind: 'adjust' as const, input: [], expected: '0.8', reason: '每名递减 0.1' },
+      { case: 2, kind: 'remove' as const, input: [], expected: null, reason: '重复' },
+    ],
+    newCases: [
+      {
+        name: '市级第六名',
+        values: [
+          { parameter: 'level', value: 'city' },
+          { parameter: 'rank', value: '6' },
+          { parameter: 'scoreUnit', value: '0.1' },
+        ],
+        expected: '0.5',
+        reason: '边界',
+      },
+    ],
+  }
+  const sixth = { level: 'city', rank: 6, scoreUnit: '0.1' }
+
+  it('says what a first candidate would change, drop and add, all of it waiting', () => {
+    const candidate = candidateCases(first, firstAnswer, KINDS)
+    expect(proposalExamples(base, first, candidate)).toEqual([
+      { kind: 'change', index: 1, expected: '0.8', reason: '每名递减 0.1' },
+      { kind: 'add', name: '市级第六名', input: sixth, expected: '0.5', reason: '边界' },
+      { kind: 'remove', index: 2, reason: '重复' },
+    ])
+    // with nothing said about it, the next run goes on with every proposal still the model's
+    expect(undecidedExamples(first, candidate)).toEqual([
+      { ...base[0], index: 0, settled: true },
+      { ...base[1], expected: '0.8', index: 1, settled: false },
+      { name: '市级第六名', input: sixth, expected: '0.5', index: null, settled: false },
+      { ...base[2], index: 2, settled: true },
+    ])
+  })
+
+  it('keeps what the author settled settled, and never lets a waiting proposal become theirs', () => {
+    // the author kept the third place as it was, agreed to the removal, and said nothing of the sixth
+    const second: WorkCase[] = [
+      { ...first[0]! },
+      { ...first[1]!, declined: true },
+      { name: '市级第六名', input: sixth, expected: '0.5', origin: 'model', root: null },
+    ]
+    // the model leaves every case alone this time
+    const candidate = candidateCases(second, noChanges, KINDS)
+    expect(proposalExamples(base, second, candidate)).toEqual([
+      // still waiting: one more question does not make it the author's
+      { kind: 'add', name: '市级第六名', input: sixth, expected: '0.5', reason: null },
+      // gone with the author's agreement, and still theirs to take back
+      { kind: 'remove', index: 2, reason: null, settled: true },
+    ])
+  })
+
+  it('marks a change the author took as taken, until the model touches it again', () => {
+    const taken: WorkCase[] = [
+      { ...first[0]! },
+      { ...first[1]!, expected: '0.8' },
+      { ...first[2]! },
+    ]
+    expect(proposalExamples(base, taken, candidateCases(taken, noChanges, KINDS))).toEqual([
+      { kind: 'change', index: 1, expected: '0.8', reason: null, settled: true },
+    ])
+    const again = candidateCases(
+      taken,
+      {
+        caseChanges: [{ case: 1, kind: 'adjust', input: [], expected: '0.7', reason: '重新核算' }],
+        newCases: [],
+      },
+      KINDS,
+    )
+    expect(proposalExamples(base, taken, again)).toEqual([
+      { kind: 'change', index: 1, expected: '0.7', reason: '重新核算' },
+    ])
+  })
+
+  it('keeps a case the author took from the model when a later candidate would drop it', () => {
+    const second: WorkCase[] = [
+      ...first,
+      { name: '市级第六名', input: sixth, expected: '0.5', origin: 'author', root: null },
+    ]
+    const candidate = candidateCases(
+      second,
+      {
+        caseChanges: [{ case: 3, kind: 'remove', input: [], expected: null, reason: '不再需要' }],
+        newCases: [],
+      },
+      KINDS,
+    )
+    expect(proposalExamples(base, second, candidate)).toEqual([
+      {
+        kind: 'add',
+        name: '市级第六名',
+        input: sixth,
+        expected: '0.5',
+        reason: null,
+        settled: true,
+      },
+    ])
+  })
+
+  it('has nothing to say for a request kept before a case said which example it was', () => {
+    const old = base.map((one): WorkCase => ({ ...one, origin: 'author' }))
+    const candidate = candidateCases(old, noChanges, KINDS)
+    expect(proposalExamples(base, old, candidate)).toBeNull()
+    expect(undecidedExamples(old, candidate)).toBeNull()
+    expect(undecidedExamples(old, null)).toBeNull()
+  })
+
+  it('goes on from what a run was itself given when nothing came of it', () => {
+    expect(undecidedExamples([{ ...first[1]!, declined: true }], null)).toEqual([
+      { ...base[1], index: 1, settled: true, declined: true },
+    ])
   })
 })
 
@@ -415,14 +540,38 @@ describe('when a repair is asked for, and when the author decides', () => {
 })
 
 describe('what the model is told', () => {
-  const task = (intent: EditTask['intent']): EditTask => ({
+  const task = (intent: EditTask['intent'], over: Partial<EditTask> = {}): EditTask => ({
     intent,
+    earlier: [],
     instruction: intent === 'change' ? '市级改为每名递减 0.1 分' : null,
     rule: null,
     replies: [],
     source: 'export default 1\n',
     cases: [author('市级第三名', 3, '0.6')],
     before: [ran('0.6', '0.6')],
+    ...over,
+  })
+
+  it('says what the exchange asked for before, and which examples the author left alone', () => {
+    const text = JSON.stringify(
+      editPrompt(
+        task('change', {
+          earlier: ['只计算科研立项一行'],
+          instruction: null,
+          replies: [{ about: '第七名以后', answer: '递减到零为止' }],
+          cases: [
+            { ...author('市级第三名', 3, '0.6'), declined: true },
+            { ...author('市级第六名', 6, '0.5'), origin: 'model' },
+          ],
+          before: [ran('0.8', '0.6'), ran('0.5', '0.5')],
+        }),
+      ),
+    )
+    expect(text).toContain('只计算科研立项一行')
+    expect(text).toContain('第七名以后：递减到零为止')
+    // the example the author kept is said to stay; the one still waiting is said to be the model's
+    expect(text).toMatch(/\[0\] 市级第三名[^\n]*作者没有采用/)
+    expect(text).toMatch(/\[1\] 市级第六名[^\n]*作者尚未确认/)
   })
 
   it('never tells a change to hand the formula back as it was', () => {

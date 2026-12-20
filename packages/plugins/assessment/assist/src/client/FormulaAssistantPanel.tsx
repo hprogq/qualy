@@ -544,6 +544,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
               'too-long': m.formula_errorTooLong,
               archived: m.formula_errorArchived,
               'too-many-cases': m.formula_errorTooManyCases,
+              'examples-invalid': m.formula_errorGone,
             }[error.reason](),
           )
           return

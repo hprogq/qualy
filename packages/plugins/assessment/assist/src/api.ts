@@ -191,6 +191,32 @@ const editVerdict = Schema.Struct({
   ready: Schema.Boolean,
 })
 
+/** what a candidate would have become of one of the editor's examples, as the formula's editor reviews it */
+const exampleProposal = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('change'),
+    index: Schema.Number,
+    input: Schema.optional(Json),
+    expected: Schema.optional(Schema.String),
+    reason: Schema.NullOr(Schema.String),
+    settled: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('remove'),
+    index: Schema.Number,
+    reason: Schema.NullOr(Schema.String),
+    settled: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('add'),
+    name: Schema.String,
+    input: Json,
+    expected: Schema.String,
+    reason: Schema.NullOr(Schema.String),
+    settled: Schema.optional(Schema.Boolean),
+  }),
+])
+
 const formulaRoundView = Schema.Struct({
   id: Schema.String,
   generation: Schema.Number,
@@ -205,15 +231,28 @@ const formulaRoundView = Schema.Struct({
   ),
   verdict: Schema.NullOr(editVerdict),
   problems: Schema.Array(Schema.Unknown),
-  pending: Schema.Array(PendingItem),
+  pending: Schema.Array(
+    Schema.Struct({ ...PendingItem.fields, options: Schema.Array(Schema.String) }),
+  ),
   excluded: Schema.Array(ExcludedRule),
   evaluationError: Schema.NullOr(Schema.String),
+  examples: Schema.NullOr(Schema.Array(exampleProposal)),
+  contractKept: Schema.NullOr(Schema.Boolean),
 })
 
 const editorTest = Schema.Struct({
   name: Schema.String.check(Schema.isMaxLength(200)),
   input: Json,
   expected: Schema.String.check(Schema.isMaxLength(63)),
+})
+
+/** one example of a candidate, as its author settled it in the formula's editor */
+const reviewedExample = Schema.Struct({
+  ...editorTest.fields,
+  /** which of the editor's examples it is, or null for one the candidate adds */
+  index: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  settled: Schema.Boolean,
+  declined: Schema.optional(Schema.Boolean),
 })
 
 const formulaAvailability = Schema.Union([
@@ -243,7 +282,14 @@ export const formulaStartPayload = Schema.Struct({
       tests: Schema.Array(editorTest).check(Schema.isMaxLength(50)),
       draftRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
     }),
-    Schema.Struct({ kind: Schema.Literal('round'), roundId: uuidInput }),
+    Schema.Struct({
+      kind: Schema.Literal('round'),
+      roundId: uuidInput,
+      // The candidate's examples as its author settled them. A few more than
+      // a formula holds are let through, so that too many is answered as
+      // such rather than as a malformed request.
+      examples: Schema.optional(Schema.Array(reviewedExample).check(Schema.isMaxLength(70))),
+    }),
   ]),
 })
 

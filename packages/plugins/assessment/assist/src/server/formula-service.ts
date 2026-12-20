@@ -9,6 +9,7 @@ import {
   type FormulaAuthoringBusy,
   type FormulaFunctionNotFound,
 } from '@qualy/plugin-assessment-formula/plugin'
+import type { FormulaEditorExampleProposal } from '@qualy/plugin-assessment-formula/surfaces'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
@@ -19,16 +20,19 @@ import {
   AssistRunNotFound,
   AssistUnavailable,
 } from '../errors.ts'
-import { FormulaAnswer, type CompileRefusalView, type PendingItem } from '../formula-candidate.ts'
+import { FormulaAnswer, type CompileRefusalView } from '../formula-candidate.ts'
 import {
   EDIT_PROMPT_VERSION,
-  EditAnswer,
+  KeptAnswer,
+  proposalExamples,
+  undecidedExamples,
   type CandidateCase,
   type ContractChange,
   type EditProblem,
   type EditVerdict,
   type ExcludedRuleView,
   type Intent,
+  type PendingQuestion,
   type WorkCase,
 } from '../formula-edit.ts'
 import { FORMULA_CANDIDATE } from '../purposes.ts'
@@ -101,9 +105,17 @@ export interface FormulaRoundView {
   readonly verdict: EditVerdict | null
   /** what the next request was to be told about this candidate */
   readonly problems: readonly EditProblem[]
-  readonly pending: readonly PendingItem[]
+  readonly pending: readonly PendingQuestion[]
   readonly excluded: readonly ExcludedRuleView[]
   readonly evaluationError: string | null
+  /**
+   * What the candidate would have become of the examples the editor held
+   * when the exchange began. Null where it cannot be put up for review:
+   * it did not compile, or was kept before a case said which example it was.
+   */
+  readonly examples: readonly FormulaEditorExampleProposal[] | null
+  /** whether it keeps the parameters it was made from; null where it did not compile */
+  readonly contractKept: boolean | null
 }
 
 export interface FormulaRunDetail {
@@ -164,7 +176,7 @@ export class FormulaAssistService extends Context.Service<
 
 const iso = (at: Date) => at.toISOString()
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
-const decodeEdit = Schema.decodeUnknownOption(EditAnswer)
+const decodeEdit = Schema.decodeUnknownOption(KeptAnswer)
 const decodeLegacy = Schema.decodeUnknownOption(FormulaAnswer)
 
 const runView = (
@@ -185,16 +197,30 @@ const runView = (
 })
 
 /** a kept round as its reader sees it; a round kept in an older shape shows its source */
-const roundView = (row: FormulaRoundRow): FormulaRoundView => {
+const roundView = (
+  row: FormulaRoundRow,
+  request: ReturnType<typeof readRequest>,
+): FormulaRoundView => {
   const edit = decodeEdit(row.answer)
   const legacy = edit._tag === 'None' ? decodeLegacy(row.answer) : undefined
+  // a question kept before it carried the ways it could go has none to offer
+  const asked = (
+    pending: readonly (Omit<PendingQuestion, 'options'> & {
+      readonly options?: readonly string[] | undefined
+    })[],
+  ): PendingQuestion[] => pending.map((one) => ({ ...one, options: one.options ?? [] }))
   const words =
     edit._tag === 'Some'
-      ? { summary: edit.value.summary, pending: edit.value.pending, excluded: edit.value.excluded }
+      ? {
+          summary: edit.value.summary,
+          pending: asked(edit.value.pending),
+          excluded: edit.value.excluded,
+        }
       : legacy?._tag === 'Some'
-        ? { summary: null, pending: legacy.value.pending, excluded: legacy.value.excluded }
+        ? { summary: null, pending: asked(legacy.value.pending), excluded: legacy.value.excluded }
         : { summary: null, pending: [], excluded: [] }
   const record = row.verdict as RoundRecord | null
+  const compiled = record !== null && 'stage' in record && record.stage === 'compiled'
   const empty = {
     refusal: null,
     contractChanges: [],
@@ -231,6 +257,11 @@ const roundView = (row: FormulaRoundRow): FormulaRoundView => {
     ...words,
     ...shaped,
     evaluationError: row.evaluationError,
+    examples:
+      compiled && request?.version === 'edit-1'
+        ? proposalExamples(request.editorBase.tests, request.cases, record)
+        : null,
+    contractKept: compiled ? record.verdict.contractKept : null,
   }
 }
 
@@ -347,32 +378,10 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       }
       const record = row.verdict as RoundRecord | null
       const compiled = record !== null && 'stage' in record && record.stage === 'compiled'
-      // a removal the author never agreed to leaves the case where it was
-      const kept: { case: WorkCase; result: EvaluatedCase | null }[] = compiled
-        ? record.cases.map(({ result, ...one }) => ({
-            case: {
-              name: one.name,
-              input: one.input,
-              expected: one.expected,
-              origin: one.origin,
-              fits: true,
-            },
-            result,
-          }))
-        : request.cases.map((one) => ({ case: one, result: null }))
-      if (compiled) {
-        for (const gone of record.removed) {
-          const original = request.cases[gone.from]
-          if (original !== undefined) kept.push({ case: original, result: null })
-        }
-      }
-      return {
-        source: row.source,
-        cases: kept.map((one) => one.case),
-        results: kept.map((one) => one.result),
-        contract: compiled ? record.contract : request.contract,
-        request,
-      } satisfies PriorRound
+      const undecided = undecidedExamples(request.cases, compiled ? record : null)
+      // kept before a case said which example it was: there is nothing to go on from
+      if (undecided === null) return yield* new AssistFormulaRoundNotFound()
+      return { source: row.source, undecided, request } satisfies PriorRound
     })
 
   const start: FormulaAssistService['Service']['start'] = (as, functionId, request) =>
@@ -460,7 +469,7 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
                 before: [],
                 editorBase: null,
               },
-        rounds: rounds.map(roundView),
+        rounds: rounds.map((round) => roundView(round, request)),
       }
     })
 

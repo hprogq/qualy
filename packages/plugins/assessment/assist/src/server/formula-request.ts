@@ -1,27 +1,33 @@
 import { Effect, Schema } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
-import { MAX_EVALUATION_CASES, type EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
+import { MAX_EVALUATION_CASES } from '@qualy/plugin-assessment-formula/plugin'
+import type { FormulaEditorReviewedExample } from '@qualy/plugin-assessment-formula/surfaces'
 import { AssistFormulaInputInvalid } from '../errors.ts'
 import { fixedContractOf, schemasOf } from '../formula-candidate.ts'
-import type { Intent, WorkCase } from '../formula-edit.ts'
+import type { Intent } from '../formula-edit.ts'
 import { evaluateWithRetries } from './formula-flow.ts'
 
 // What a formula run works from, settled when it is asked for.
 //
 // The formula as the author has it in the editor - saved or not - or a
-// candidate of an earlier run the author goes on from. Its cases are sorted
-// before anything is sent: those whose input and expectation fit the
-// contract they were written for, those that only show what comes out, and
-// those that do not fit, which are their author's to fix and no repair of
-// the code is spent on. The editor's content the chain began from is kept
-// beside it, so that a candidate is put into the editor only while the
-// editor still holds what it was made from.
+// candidate of an earlier run the author goes on from, with its examples as
+// the author settled them: what they took of the candidate's is theirs
+// from then on, what they left stays as it was, and what they have not
+// decided is carried as the model's, still to be decided. Its cases are
+// sorted before anything is sent: those whose input and expectation fit
+// the contract they were written for, those that only show what comes out,
+// and those that do not fit, which are their author's to fix and no repair
+// of the code is spent on. The editor's content the exchange began from is
+// kept beside it, with which of its examples each case is, so that a
+// candidate is always said, and applied, against what the editor held.
 
 export const INSTRUCTION_MOST = 2_000
 export const RULE_MOST = 20_000
 /** the most source a request sends a model: a formula, not a library */
 export const SOURCE_MOST = 60_000
 const REPLY_MOST = 1_000
+/** how many of an exchange's earlier requests the next one is told */
+const EARLIER_MOST = 5
 
 const Json = Schema.Record(Schema.String, Schema.Unknown)
 
@@ -33,6 +39,9 @@ const StoredCase = Schema.Struct({
   expected: Schema.NullOr(Schema.String),
   origin: Schema.Literals(['author', 'model']),
   fits: Schema.Boolean,
+  /** which of the editor's examples it is, null for one a model added; absent on rows kept before it was */
+  root: Schema.optional(Schema.NullOr(Schema.Number)),
+  declined: Schema.optional(Schema.Boolean),
 })
 
 /** a run's request, as its temporary input keeps it */
@@ -40,6 +49,8 @@ export const StoredEdit = Schema.Struct({
   version: Schema.Literal('edit-1'),
   intent: Schema.Literals(['check', 'change', 'create']),
   instruction: Schema.NullOr(Schema.String),
+  /** what was asked earlier in the same exchange, oldest first; absent on rows kept before it was */
+  earlier: Schema.optional(Schema.Array(Schema.String)),
   rule: Schema.NullOr(Schema.String),
   replies: Schema.Array(Schema.Struct({ about: Schema.String, answer: Schema.String })),
   source: Schema.String,
@@ -84,7 +95,14 @@ export const encodeStored = Schema.encodeSync(Schema.fromJsonString(StoredEdit))
 /** a kept request, in this shape or as an older one is still read */
 export const readRequest = (text: string): StoredEdit | Legacy | undefined => {
   const now = decodeStored(text)
-  if (now._tag === 'Some') return now.value
+  if (now._tag === 'Some') {
+    // a request made from the editor, kept before a case said which example
+    // it was: its cases are the editor's examples, in their order
+    const kept = now.value
+    return kept.from !== null || kept.cases.every((one) => one.root !== undefined)
+      ? kept
+      : { ...kept, cases: kept.cases.map((one, index) => ({ ...one, root: index })) }
+  }
   const old = decodeLegacy(text)
   if (old._tag === 'None') return undefined
   const { mode, instruction, rule, baseSource } = old.value
@@ -114,15 +132,19 @@ export interface EditStart {
         }[]
         readonly draftRevision: number
       }
-    | { readonly kind: 'round'; readonly roundId: string }
+    | {
+        readonly kind: 'round'
+        readonly roundId: string
+        /** the candidate's examples as the author settled them; without it, nothing is decided */
+        readonly examples?: readonly FormulaEditorReviewedExample[] | undefined
+      }
 }
 
 /** an earlier round a run goes on from, as its own run's owner may read it */
 export interface PriorRound {
   readonly source: string
-  readonly cases: readonly WorkCase[]
-  readonly results: readonly (EvaluatedCase | null)[]
-  readonly contract: { readonly input: object; readonly output: object } | null
+  /** its examples with nothing decided about them */
+  readonly undecided: readonly FormulaEditorReviewedExample[]
   readonly request: StoredEdit
 }
 
@@ -146,10 +168,13 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   const replies = (start.replies ?? [])
     .map((one) => ({ about: one.about.trim(), answer: one.answer.trim() }))
     .filter((one) => one.answer !== '')
-  if (start.intent === 'change' && instruction === null && replies.length === 0) {
+  const onward = start.base.kind === 'round'
+  // a request that goes on from a candidate says something new, in words or in answers
+  if ((start.intent === 'change' || onward) && instruction === null && replies.length === 0) {
     return yield* invalid('instruction-missing')
   }
-  if (start.intent === 'create' && rule === null && instruction === null) {
+  // a formula begun from nothing needs something to be written from
+  if (!onward && start.intent === 'create' && rule === null && instruction === null) {
     return yield* invalid('rule-missing')
   }
   if (
@@ -160,48 +185,71 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   ) {
     return yield* invalid('too-long')
   }
-  const common = {
-    version: 'edit-1' as const,
-    intent: start.intent,
-    instruction,
-    rule,
-    replies,
-  }
 
-  if (start.base.kind === 'round') {
-    const prior = input.prior!
-    return {
-      ...common,
-      source: prior.source,
-      cases: prior.cases.map((one) => ({ ...one, fits: one.fits ?? true })),
-      before: prior.results as readonly (Record<string, unknown> | null)[],
-      contract: prior.contract as StoredEdit['contract'],
-      fixed:
-        prior.contract === null
-          ? null
-          : {
-              contractSha256: '',
-              schemas: schemasOf(prior.contract.input, prior.contract.output),
-            },
-      editorBase: prior.request.editorBase,
-      from: start.base.roundId,
-    } satisfies StoredEdit
+  // what the run works from: a source, its examples, and where they came from
+  const from =
+    start.base.kind === 'editor'
+      ? {
+          source: start.base.source,
+          examples: start.base.tests.map((test, index): FormulaEditorReviewedExample => ({
+            ...test,
+            index,
+            settled: true,
+          })),
+          editorBase: {
+            source: start.base.source,
+            tests: start.base.tests,
+            draftRevision: start.base.draftRevision,
+          },
+          rule,
+          earlier: [],
+          // where the source does not compile, the newest publication says what it takes
+          fallback:
+            input.latest === null
+              ? null
+              : { input: input.latest.inputSchema, output: input.latest.outputSchema },
+          round: null,
+        }
+      : {
+          source: input.prior!.source,
+          examples: start.base.examples ?? input.prior!.undecided,
+          editorBase: input.prior!.request.editorBase,
+          // the rule the exchange began with still stands unless another is given
+          rule: rule ?? input.prior!.request.rule,
+          earlier: [
+            ...(input.prior!.request.earlier ?? []),
+            ...(input.prior!.request.instruction === null
+              ? []
+              : [input.prior!.request.instruction]),
+          ].slice(-EARLIER_MOST),
+          fallback: input.prior!.request.contract,
+          round: start.base.roundId,
+        }
+  if (from.source.length > SOURCE_MOST) return yield* invalid('too-long')
+  if (from.examples.length > MAX_EVALUATION_CASES) return yield* invalid('too-many-cases')
+  // every example of the editor's is named at most once, and is one of them
+  const named = from.examples.flatMap((one) => (one.index === null ? [] : [one.index]))
+  if (
+    new Set(named).size !== named.length ||
+    named.some((index) => !Number.isInteger(index) || from.editorBase.tests[index] === undefined)
+  ) {
+    return yield* invalid('examples-invalid')
   }
-
-  const base = start.base
-  if (base.source.length > SOURCE_MOST) return yield* invalid('too-long')
-  if (base.tests.length > MAX_EVALUATION_CASES) return yield* invalid('too-many-cases')
   // a case with no expectation only shows what comes out
-  const cases = base.tests.map((test) => ({
-    name: test.name,
-    input: test.input,
-    expected: test.expected.trim() === '' ? null : test.expected.trim(),
+  const cases = from.examples.map((one) => ({
+    name: one.name,
+    input: one.input,
+    expected: one.expected.trim() === '' ? null : one.expected.trim(),
+    // what the author has not settled is the model's, still to be decided
+    origin: one.settled ? ('author' as const) : ('model' as const),
+    root: one.index,
+    ...(one.declined === true ? { declined: true } : {}),
   }))
   const tried =
-    base.source.trim() === ''
+    from.source.trim() === ''
       ? null
       : yield* evaluateWithRetries(
-          base.source,
+          from.source,
           cases.map((one) => ({
             input: one.input,
             ...(one.expected === null ? {} : { expected: one.expected }),
@@ -215,15 +263,17 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   const contract =
     evaluation !== null
       ? { input: evaluation.inputSchema, output: evaluation.outputSchema }
-      : input.latest === null
-        ? null
-        : { input: input.latest.inputSchema, output: input.latest.outputSchema }
+      : from.fallback
   return {
-    ...common,
-    source: base.source,
+    version: 'edit-1' as const,
+    intent: start.intent,
+    instruction,
+    earlier: from.earlier,
+    rule: from.rule,
+    replies,
+    source: from.source,
     cases: cases.map((one, index) => ({
       ...one,
-      origin: 'author' as const,
       // where the source does not compile, nothing says a case does not fit
       fits: evaluation?.results[index]?.problems === undefined,
     })),
@@ -237,8 +287,8 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
         : contract === null
           ? null
           : { contractSha256: '', schemas: schemasOf(contract.input, contract.output) },
-    editorBase: { source: base.source, tests: base.tests, draftRevision: base.draftRevision },
-    from: null,
+    editorBase: from.editorBase,
+    from: from.round,
   } satisfies StoredEdit
 })
 

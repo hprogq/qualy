@@ -157,6 +157,7 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
 /** the task a request asks of the model */
 const taskOf = (request: StoredEdit): EditTask => ({
   intent: request.intent,
+  earlier: request.earlier ?? [],
   instruction: request.instruction,
   rule: request.rule,
   replies: request.replies,

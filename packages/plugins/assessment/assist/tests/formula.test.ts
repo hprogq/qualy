@@ -543,6 +543,269 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('carries what the author has not decided as still to be decided, however often they ask', async () => {
+    // the first answer re-prices the third place; the second leaves every case alone
+    const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
+    const t = await harness('assist-edit-undecided', (index) =>
+      index === 0 ? answer(formula(1), adjustThird) : answer(noted),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-undecided')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds[0]!
+            // a question answered, and not a word about the examples
+            const second = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              replies: [{ about: '第七名以后', answer: '递减到零为止' }],
+              base: { kind: 'round', roundId: round.id },
+            })
+            yield* worker.drain
+            return { round, second: yield* service.run(f.author, second.id) }
+          }),
+        ),
+      )
+      // said against what the editor held: one example re-priced, waiting for the author
+      const waiting = [{ kind: 'change', index: 2, expected: '0.8', reason: expect.any(String) }]
+      expect(result.round.examples).toEqual(waiting)
+      // the run that went on carried it as the model's, and told the model so
+      expect(result.second.request.cases[2]).toMatchObject({
+        expected: '0.8',
+        origin: 'model',
+        root: 2,
+      })
+      expect(t.prompt(1)).toMatch(/\[2\] 市级第三名[^\n]*作者尚未确认/)
+      // and it waits for the author still: asking again did not make it theirs
+      const last = result.second.rounds.at(-1)!
+      expect(last.examples).toEqual([{ kind: 'change', index: 2, expected: '0.8', reason: null }])
+      expect(last.verdict).toMatchObject({ forAuthor: 1 })
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('goes on with the examples as the author settled them, and never brings back what they left', async () => {
+    const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
+    const t = await harness('assist-edit-declined', (index) =>
+      index === 0 ? answer(formula(1), adjustThird) : answer(noted),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-declined')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds[0]!
+            // the author keeps the third place at 0.6 and takes the second out
+            const second = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '补充说明文字',
+              base: {
+                kind: 'round',
+                roundId: round.id,
+                examples: [
+                  { ...TESTS[0]!, index: 0, settled: true },
+                  { ...TESTS[2]!, index: 2, settled: true, declined: true },
+                ],
+              },
+            })
+            yield* worker.drain
+            return yield* service.run(f.author, second.id)
+          }),
+        ),
+      )
+      expect(result.request.cases).toMatchObject([
+        { name: '国家级第一名', origin: 'author', root: 0 },
+        { name: '市级第三名', expected: '0.6', origin: 'author', root: 2, declined: true },
+      ])
+      expect(t.prompt(1)).toMatch(/市级第三名[^\n]*作者没有采用/)
+      expect(t.prompt(1)).toContain(CHANGE)
+      const last = result.rounds.at(-1)!
+      // the author's own expectation is what the candidate is held to
+      expect(last.verdict).toMatchObject({
+        ready: false,
+        authorFailures: [{ name: '市级第三名', expected: '0.6', got: '算得 0.8' }],
+      })
+      // nothing is proposed for the example they kept; the one they took out stays out, theirs to take back
+      expect(last.examples).toEqual([{ kind: 'remove', index: 1, reason: null, settled: true }])
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('goes on from a formula written from a sentence with nothing but an answer', async () => {
+    const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
+    const t = await harness('assist-edit-create-on', (index) =>
+      index === 0 ? answer(formula(1)) : answer(noted),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-create-on')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'create',
+              instruction: '按名次计算学术竞赛得分',
+              base: editor({ source: '', tests: [] }),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds.at(-1)!
+            const second = yield* service.start(f.author, f.functionId, {
+              intent: 'create',
+              replies: [{ about: '第七名以后', answer: '不计分' }],
+              base: { kind: 'round', roundId: round.id },
+            })
+            yield* worker.drain
+            const said = yield* Effect.flip(
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                base: { kind: 'round', roundId: round.id },
+              }),
+            )
+            return { second: yield* service.run(f.author, second.id), said }
+          }),
+        ),
+      )
+      expect(result.second.run.status).toBe('succeeded')
+      // what the exchange began with is told again, as what the source already carries
+      expect(t.prompt(1)).toMatch(/现有源码应当已经体现的要求[^"]*按名次计算学术竞赛得分/)
+      expect(t.prompt(1)).toContain('第七名以后：不计分')
+      // going on still has to say something
+      expect(result.said).toMatchObject({ reason: 'instruction-missing' })
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('never goes on with more examples than a formula holds, and says so', async () => {
+    const fifty = Array.from({ length: 50 }, (_, index) => ({
+      name: `国家级第 ${String(index)} 条`,
+      input: { level: 'national', rank: (index % 6) + 1, scoreUnit: '0.1' },
+      expected: String((30 - 2 * (index % 6)) / 10),
+    }))
+    // the candidate would drop the last example and add one of its own
+    const swap = {
+      caseChanges: [{ case: 49, kind: 'remove', input: [], expected: null, reason: '重复' }],
+      newCases: [
+        {
+          name: '市级第一名',
+          values: [
+            { parameter: 'level', value: 'city' },
+            { parameter: 'rank', value: '1' },
+            { parameter: 'scoreUnit', value: '0.1' },
+          ],
+          expected: '1',
+          reason: '覆盖市级',
+        },
+      ],
+    }
+    const t = await harness('assist-edit-fifty', () => answer(formula(1), swap))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-fifty')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor({ tests: fifty }),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds[0]!
+            const on = (examples?: readonly unknown[]) =>
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction: '再核对一遍',
+                base: {
+                  kind: 'round',
+                  roundId: round.id,
+                  ...(examples ? { examples } : {}),
+                } as never,
+              })
+            const kept = fifty.map((one, index) => ({ ...one, index, settled: true }))
+            const added = {
+              name: '市级第一名',
+              input: { level: 'city', rank: 1, scoreUnit: '0.1' },
+              expected: '1',
+              index: null,
+              settled: true,
+            }
+            return {
+              // nothing decided: the fifty still there, and the one it would add
+              undecided: yield* Effect.flip(on()),
+              // the author keeps all fifty and takes the addition
+              both: yield* Effect.flip(on([...kept, added])),
+              // the author agrees to the removal: fifty again
+              agreed: yield* on([...kept.slice(0, 49), added]),
+            }
+          }),
+        ),
+      )
+      expect(result.undecided).toMatchObject({ reason: 'too-many-cases' })
+      expect(result.both).toMatchObject({ reason: 'too-many-cases' })
+      expect(result.agreed.status).toBe('queued')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('refuses examples that are not the editor’s own', async () => {
+    const t = await harness('assist-edit-examples', () => answer(formula(1), adjustThird))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-examples')
+            const service = yield* FormulaAssistService
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            const round = (yield* service.run(f.author, first.id)).rounds[0]!
+            const on = (indexes: readonly number[]) =>
+              Effect.flip(
+                service.start(f.author, f.functionId, {
+                  intent: 'change',
+                  instruction: '再改',
+                  base: {
+                    kind: 'round',
+                    roundId: round.id,
+                    examples: indexes.map((index) => ({ ...TESTS[0]!, index, settled: true })),
+                  },
+                }),
+              )
+            return [yield* on([0, 0]), yield* on([7])]
+          }),
+        ),
+      )
+      expect(result).toMatchObject([{ reason: 'examples-invalid' }, { reason: 'examples-invalid' }])
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('shows nothing of it to anybody but its author, whatever else they administer', async () => {
     const t = await harness('assist-edit-owner', () => answer(formula(1), adjustThird))
     try {

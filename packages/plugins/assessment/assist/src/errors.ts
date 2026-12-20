@@ -74,6 +74,8 @@ export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaI
       'archived',
       /** more test cases than one evaluation runs */
       'too-many-cases',
+      /** the examples a request goes on from do not name the editor's own */
+      'examples-invalid',
     ]),
   },
   { httpApiStatus: 409, identifier: 'AssistFormulaInputInvalid' },
