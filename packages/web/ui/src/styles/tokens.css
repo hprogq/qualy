@@ -60,6 +60,14 @@
      surface ramp, so it reads on whatever ground the row sits on - on the
      raised dark panel the next surface step is too close to see */
   --q-hover-surface: color-mix(in oklch, var(--q-foreground) 6%, transparent);
+  /* the ink of words a model wrote, so they are told from the product's
+     and from a person's own: as dark as the page's ink - it is read, like
+     any other text - with a trace of hue that drifts along the line, plum
+     through a greyed violet to blue. The one place a page carries hue that
+     is not a standing colour; never a fill, never a large area */
+  --q-generated-from: oklch(0.37 0.115 328);
+  --q-generated-via: oklch(0.29 0.045 285);
+  --q-generated-to: oklch(0.38 0.105 248);
   /* how far a surface stands off the page: the ring is the border's own
      weight, the shadow says the distance - a card at rest, the card that
      leads a page, a panel over the page. In the dark a shadow is
@@ -118,6 +126,10 @@
   --q-selected-surface: color-mix(in oklab, var(--q-primary) 10%, transparent);
   --q-danger-surface: color-mix(in oklab, var(--q-danger) 20%, transparent);
   --q-hover-surface: color-mix(in oklch, var(--q-foreground) 8%, transparent);
+  /* the same drift lifted to read on the dark ground */
+  --q-generated-from: oklch(0.86 0.075 328);
+  --q-generated-via: oklch(0.9 0.03 285);
+  --q-generated-to: oklch(0.86 0.07 248);
   --q-elevation-1: 0 0 0 1px oklch(1 0 0 / 0.08);
   --q-elevation-2: 0 0 0 1px oklch(1 0 0 / 0.1);
   --q-elevation-3: 0 0 0 1px oklch(1 0 0 / 0.12);

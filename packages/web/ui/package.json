@@ -85,6 +85,7 @@
     "./use-settled": "./src/hooks/use-settled.ts",
     "./use-lingering": "./src/hooks/use-lingering.ts",
     "./kbd": "./src/components/kbd.tsx",
+    "./generated": "./src/lib/generated.ts",
     "./screen": "./src/components/screen/index.ts",
     "./stylex-probe": "./src/components/stylex-probe.tsx",
     "./theme/tokens.stylex": "./src/theme/tokens.stylex.ts",
