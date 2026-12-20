@@ -143,12 +143,15 @@ export interface FormulaEditorPanelContext {
   readonly narrow: boolean
   /**
    * What the editor holds now, saved or not. A case whose input is not
-   * readable json is left out, and counted.
+   * readable json is left out, and counted. A case its author has half
+   * typed over is counted too: what is on screen for it makes no input yet,
+   * and the input listed for it is the one it had before.
    */
   readonly current: {
     readonly source: string
     readonly tests: readonly FormulaEditorTest[]
     readonly unreadable: number
+    readonly unfinished: number
   }
   /**
    * Puts a proposal up for review, in place of whichever was; null takes it

@@ -1096,6 +1096,22 @@ function FormulaEditor() {
 
   const rowLegal = (row: DraftTest): boolean => rowLegalAgainst(row, contract)
 
+  // A case whose fields on screen make no input yet - a required one
+  // emptied, a value that does not read - keeps its last whole input as
+  // the one stored. What is on screen is then not what a save, a publish or
+  // a neighbour would take, so every one of them sees the case as
+  // unfinished rather than take the stored value in its place.
+  const unfinishedOf = (row: DraftTest): boolean => (rowIssues[row.key]?.size ?? 0) > 0
+  const unfinishedRows = (): DraftTest[] => tests.filter(unfinishedOf)
+  /** a case as words name it: its name, or its place among the cases */
+  const caseLabel = (row: DraftTest): string =>
+    row.name.trim() === '' ? `#${tests.indexOf(row) + 1}` : row.name
+  /** lets go of what was typed into a case and not finished: its stored input stands */
+  const revertCase = (key: string) => {
+    setRowDrafts(({ [key]: _dropped, ...rest }) => rest)
+    setRowIssues(({ [key]: _dropped, ...rest }) => rest)
+  }
+
   // ---- one evaluator, always against a FROZEN snapshot -----------------
   // ensureFresh may resolve for a newer buffer than the click; the run then
   // uses that newer pair wholesale - schema and source always travel
@@ -1456,7 +1472,8 @@ function FormulaEditor() {
   const testsDirty = (): boolean =>
     fn === undefined
       ? false
-      : JSON.stringify(comparableTests(tests)) !== JSON.stringify(comparableTests(seededTests(fn)))
+      : unfinishedRows().length > 0 ||
+        JSON.stringify(comparableTests(tests)) !== JSON.stringify(comparableTests(seededTests(fn)))
   const dirty = (): boolean => sourceDirty() || testsDirty()
 
   /** the cases as a neighbour reads them: those whose input is readable json */
@@ -1503,9 +1520,11 @@ function FormulaEditor() {
     setWaitingSave(null)
   }
 
-  /** whether the editor still holds what a change was made from */
+  /** whether the editor still holds what a change was made from: a case half typed over is not that */
   const holds = (base: FormulaEditorProposal['base']) =>
-    source === base.source && canonicalTests(tests) === canonicalTests(rowsOf(base.tests))
+    source === base.source &&
+    unfinishedRows().length === 0 &&
+    canonicalTests(tests) === canonicalTests(rowsOf(base.tests))
 
   // The proposal under review, put into the editor as the author settled
   // it - onto what it was made from only. Where the editor has moved since,
@@ -1586,6 +1605,7 @@ function FormulaEditor() {
   const testsSaveable = (): boolean =>
     preview.current.status === 'ready' &&
     preview.current.source === source &&
+    unfinishedRows().length === 0 &&
     allRowsLegalAgainst(preview.current.contract)
 
   interface SavePatch {
@@ -1690,14 +1710,28 @@ function FormulaEditor() {
     }
     const wantTests = testsDirty()
     const canTests = wantTests && testsSaveable()
+    const open = unfinishedRows()[0]
     // A neighbour's change moved the source and the cases together, so what
     // is saved of it is checked together, once the new source's contract is
     // known: the cases it changed go with the source or the save waits to be
     // put right, and the cases it left alone are said if they no longer fit.
     let unfit = 0
     if (applied !== null) {
+      if (open !== undefined) {
+        setFailure(m.editor_unfinishedSaveHeld({ name: caseLabel(open) }))
+        return
+      }
       const known = preview.current
-      if ((known.status !== 'ready' && known.status !== 'refused') || known.source !== source) {
+      // nothing to compile is an answer too: there is no contract to wait for
+      if (known.status === 'blank' && known.source === source) {
+        if (wantTests) {
+          setFailure(m.editor_appliedBlankHeld())
+          return
+        }
+      } else if (
+        (known.status !== 'ready' && known.status !== 'refused') ||
+        known.source !== source
+      ) {
         setWaitingSave({ source, tests: canonicalTests(tests) })
         toast.info(m.editor_appliedSaveWaiting())
         return
@@ -1712,7 +1746,14 @@ function FormulaEditor() {
       }
     }
     const patchSource = sourceChanged() ? source : null
-    if (wantTests && !canTests) toast.info(m.editor_testsHeldBack())
+    if (open !== undefined) {
+      // the code is never held for a case: it goes, and the case is said to wait
+      if (patchSource === null) {
+        setFailure(m.editor_unfinishedSaveHeld({ name: caseLabel(open) }))
+        return
+      }
+      toast.info(m.editor_unfinishedCodeOnly({ name: caseLabel(open) }))
+    } else if (wantTests && !canTests) toast.info(m.editor_testsHeldBack())
     if (patchSource === null && !canTests) return
     let collected: SavePatch['tests'] = null
     if (canTests) {
@@ -1743,7 +1784,11 @@ function FormulaEditor() {
       return
     }
     const known = preview.current
-    if ((known.status !== 'ready' && known.status !== 'refused') || known.source !== source) return
+    if (
+      (known.status !== 'ready' && known.status !== 'refused' && known.status !== 'blank') ||
+      known.source !== source
+    )
+      return
     setWaitingSave(null)
     saveDraft()
   }
@@ -1858,6 +1903,9 @@ function FormulaEditor() {
       let revision = baseRevision ?? fn!.draftRevision
       if (dirty()) {
         if (remoteMoved) throw new LocalFinding(m.editor_remoteMovedSaveHeld())
+        const open = unfinishedRows()[0]
+        if (open !== undefined)
+          throw new LocalFinding(m.editor_unfinishedPublishHeld({ name: caseLabel(open) }))
         // publication needs the whole draft coherent: tests that changed
         // must be checkable against the CURRENT buffer's contract
         if (testsDirty() && !testsSaveable()) throw new LocalFinding(m.editor_testsHeldBack())
@@ -2749,7 +2797,15 @@ function FormulaEditor() {
             />
           ),
         )}
-        {legal ? null : (
+        {unfinishedOf(test) ? (
+          <p
+            {...stylex.props(styles.problemLine)}
+            role="alert"
+            data-testid="formula-case-unfinished"
+          >
+            {m.editor_testRowUnfinished()}
+          </p>
+        ) : legal ? null : (
           <p {...stylex.props(styles.problemLine)} role="alert">
             {m.editor_testRowInvalid()}
           </p>
@@ -2886,7 +2942,7 @@ function FormulaEditor() {
     draftRevision: baseRevision ?? fn.draftRevision,
     archived,
     narrow,
-    current: { source, ...readableTests() },
+    current: { source, ...readableTests(), unfinished: unfinishedRows().length },
     review: (proposal) => {
       openReview(proposal)
       // the proposal's own panel stands beside it while it is up
@@ -3589,7 +3645,7 @@ function FormulaEditor() {
                 }
           }
           verdict={one.verdict}
-          legal={one.legal}
+          legal={one.legal && !unfinishedOf(one.test)}
           open={sheetOpen && editingKey === one.test.key}
           onOpen={() => openCase(one.test.key)}
           locked={archived}
@@ -4007,6 +4063,16 @@ function FormulaEditor() {
                 {m.editor_loadIntoTry()}
               </Button>
               <span {...stylex.props(w.spring)} />
+              {unfinishedOf(editingCase.test) ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="formula-case-revert"
+                  onClick={() => revertCase(editingCase.test.key)}
+                >
+                  {m.editor_caseRevert()}
+                </Button>
+              ) : null}
               <Button
                 variant="ghost"
                 size="sm"

@@ -393,6 +393,7 @@ describe("a neighbour's panel beside the editor", () => {
         source: `// mine\n${SAVED}`,
         tests: SEED,
         unreadable: 0,
+        unfinished: 0,
       }),
     )
   })
@@ -974,6 +975,18 @@ describe('a proposal put into the editor', () => {
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
     expect(wrote.saves[0]).toMatchObject({ candidate: { ref: REF, edited: true } })
+  })
+
+  it('says why it is not saved with its examples once its source is emptied, instead of waiting', async () => {
+    const wrote = wroteNothing()
+    const model = await applied(wrote)
+    model.setValue('')
+    await vi.waitFor(() => expect(stand.context?.current.source).toBe(''))
+    await page.getByTestId('formula-save').click()
+    await expect
+      .element(page.getByTestId('formula-failure'))
+      .toHaveTextContent('代码为空，不能连同应用的示例一起保存。请补上代码，或撤销这次应用')
+    expect(wrote.saves).toEqual([])
   })
 
   it('is taken back out whole, and saves nothing of it', async () => {

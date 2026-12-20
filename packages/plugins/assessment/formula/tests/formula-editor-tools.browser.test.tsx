@@ -315,6 +315,95 @@ describe('the formula authoring tools', () => {
     }
   }, 60_000)
 
+  it('saves nothing of a case left half typed over, and says which one', async () => {
+    const { wire, screen } = screenFor(
+      [{ name: 'seed', input: { level: 'national', ordinal: 2, base: '4' }, expected: '8' }],
+      (cases) => cases.map((one) => ({ clientId: one.clientId, actual: '8' })),
+    )
+    const view = await screen
+    try {
+      await waitForForm(view)
+      const row = () => view.container.querySelector('[data-testid="formula-test-case"]')!
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      const type = (parameter: string, value: string) => {
+        const input = document.querySelector<HTMLInputElement>(
+          `[data-testid="formula-case-editor"] [data-parameter="${parameter}"] input`,
+        )!
+        setter.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      const press = (words: string) =>
+        [...document.querySelectorAll<HTMLButtonElement>('button')]
+          .find((button) => button.textContent === words)!
+          .click()
+      // the required place emptied and the base moved: what is on screen makes no case yet
+      await openCase(row())
+      type('ordinal', '')
+      type('base', '5')
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-testid="formula-case-unfinished"]')).not.toBeNull(),
+      )
+      press('完成')
+      // the row says so, and saving keeps nothing of it - not the base shown, not the one before
+      await vi.waitFor(() => expect(row().getAttribute('data-legal')).toBe('false'))
+      press('保存')
+      await vi.waitFor(() =>
+        expect(view.container.querySelector('[data-testid="formula-failure"]')?.textContent).toBe(
+          '示例「seed」还没填完，填好或撤销修改后再保存',
+        ),
+      )
+      expect(wire.saves).toEqual([])
+      // finished, it is saved as it is shown
+      await openCase(row())
+      type('ordinal', '2')
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-testid="formula-case-unfinished"]')).toBeNull(),
+      )
+      press('完成')
+      press('保存')
+      await vi.waitFor(() => expect(wire.saves).toHaveLength(1))
+      expect(wire.saves[0]).toMatchObject({
+        draftTests: [{ name: 'seed', input: { level: 'national', ordinal: 2, base: '5' } }],
+      })
+    } finally {
+      await view.unmount()
+    }
+  }, 60_000)
+
+  it('lets what was typed into a case go, back to what it was', async () => {
+    const { wire, screen } = screenFor(
+      [{ name: 'seed', input: { level: 'national', ordinal: 2, base: '4' }, expected: '8' }],
+      (cases) => cases.map((one) => ({ clientId: one.clientId, actual: '8' })),
+    )
+    const view = await screen
+    try {
+      await waitForForm(view)
+      const row = view.container.querySelector('[data-testid="formula-test-case"]')!
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await openCase(row)
+      const ordinal = () =>
+        document.querySelector<HTMLInputElement>(
+          '[data-testid="formula-case-editor"] [data-parameter="ordinal"] input',
+        )!
+      setter.call(ordinal(), '')
+      ordinal().dispatchEvent(new Event('input', { bubbles: true }))
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-testid="formula-case-revert"]')).not.toBeNull(),
+      )
+      ;(document.querySelector('[data-testid="formula-case-revert"]') as HTMLButtonElement).click()
+      await vi.waitFor(() => expect(ordinal().value).toBe('2'))
+      expect(document.querySelector('[data-testid="formula-case-unfinished"]')).toBeNull()
+      // nothing is left unsaved
+      const save = [...view.container.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent === '保存',
+      )!
+      await vi.waitFor(() => expect(save.disabled).toBe(true))
+      expect(wire.saves).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+  }, 60_000)
+
   // A case the server held back behind one that ran out of time has not
   // failed: it was never asked.
   it('marks a case held back behind an interrupted one as not run, not failed', async () => {

@@ -557,5 +557,11 @@
   "review_custom": "Custom",
   "review_choiceOf": "What to do with example {name}",
   "examples_removeThis": "Remove example",
-  "editor_publishSavedOther": "The saved draft is not what this page holds, so nothing was published. Check the latest draft, then publish."
+  "editor_publishSavedOther": "The saved draft is not what this page holds, so nothing was published. Check the latest draft, then publish.",
+  "editor_unfinishedSaveHeld": "The example “{name}” is not finished. Finish it or undo the change, then save",
+  "editor_unfinishedCodeOnly": "The example “{name}” is not finished, so only the code was saved",
+  "editor_unfinishedPublishHeld": "The example “{name}” is not finished. Finish it or undo the change, then publish",
+  "editor_appliedBlankHeld": "The code is empty, so the applied examples cannot be saved with it. Add code, or undo the change",
+  "editor_testRowUnfinished": "This example is not finished; saving and publishing leave this change out",
+  "editor_caseRevert": "Undo changes to this example"
 }
