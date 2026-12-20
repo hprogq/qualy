@@ -531,7 +531,10 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
       : // an example nobody can read would be left behind by whatever came back
         !reviewing && context.current.unreadable > 0
         ? m.formula_unreadable({ count: context.current.unreadable })
-        : null
+        : // nor is one half typed over what the author sees
+          !reviewing && context.current.unfinished > 0
+          ? m.formula_unfinished({ count: context.current.unfinished })
+          : null
 
   return (
     <div {...stylex.props(styles.column)} data-testid="formula-assistant">

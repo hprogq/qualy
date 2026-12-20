@@ -848,6 +848,30 @@ describe('the formula assistant in the formula’s editor', () => {
     ).toBeDisabled()
   })
 
+  it('asks nothing while an example is half typed over in the editor', async () => {
+    const assist = server(() => migrate)
+    await open(assist)
+    await draftModel()
+    // the example opened, and its required base emptied: what is shown makes no example yet
+    await page.getByTestId('formula-test-case').click()
+    const base = await vi.waitFor(() => {
+      const found = document.querySelector(
+        '[data-testid="formula-case-editor"] [data-parameter="base"]',
+      )
+      if (found === null) throw new Error('the example is not open yet')
+      return page.elementLocator(found)
+    })
+    await base.getByRole('textbox').fill('')
+    await expect.element(page.getByTestId('formula-case-unfinished')).toBeVisible()
+    await page.getByRole('button', { name: '完成' }).click()
+    await openPanel()
+    await vi.waitFor(() => expect(attribute('assistant-hint', 'data-off')).toBe('true'))
+    await expect
+      .element(page.getByTestId('assistant-hint'))
+      .toHaveTextContent('有 1 条示例还没填完，填好或撤销修改后再提问')
+    expect(page.getByTestId('assistant-send').element()).toBeDisabled()
+  })
+
   it('answers what the model left with a press, and says what is still open before applying', async () => {
     const asking: Scripted = {
       ...migrate,
