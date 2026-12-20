@@ -622,7 +622,8 @@ describe('a proposal under review', () => {
   it('stands on a phone as tabs, with the two decisions under them', async () => {
     await page.viewport(390, 800)
     await open(wroteNothing())
-    await page.getByTestId('formula-panel-test/panel').click()
+    // a phone has the panel among its tabs, by the name its plugin gave it
+    await page.getByRole('tab', { name: '助手' }).click()
     await propose()
     await tried('pending')
     await expect.element(page.getByTestId('formula-review-apply')).toBeVisible()

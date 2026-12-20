@@ -32,7 +32,7 @@ const TRY_MIN_WIDTH = 280
 const UPPER_MIN_HEIGHT = 200
 const PANEL_MIN_HEIGHT = 120
 /** the room the panel is given while a proposal is under review, where the window has it */
-const REVIEW_PANEL_HEIGHT = 380
+const REVIEW_PANEL_HEIGHT = 340
 /** what stands under the panel then: the line the proposal stands on */
 const REVIEW_FOOT_HEIGHT = 60
 /** how far one arrow key moves an edge */

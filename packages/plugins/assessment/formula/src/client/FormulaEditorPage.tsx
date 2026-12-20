@@ -3093,12 +3093,8 @@ function FormulaEditor() {
                 {menu}
               </>
             ),
-            phoneActions: (
-              <>
-                {panelButtons}
-                {versionsButton}
-              </>
-            ),
+            // a phone has the panel among its tabs already
+            phoneActions: versionsButton,
             phoneMenu: menu,
           })}
     />
