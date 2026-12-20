@@ -29,7 +29,7 @@ FormulaFunction 持有草稿，FormulaVersion 是不可变发布物。Authoring 
 - 当前 assignment 的 recognition profile 可以赋给 calculator 参数；
 - artifact hash、工具链身份和数据库记录一致。
 
-其他插件提出、尚不属于任何人公式库的源码称为候选。Formula 插件通过 `FormulaCandidates` 门面只提供候选试算：每次调用都以传入的操作者核对编写权限，沿用草稿试算的编译、契约校验和用例执行，并占用该操作者自己的运行名额。试算不创建 FormulaFunction，不写草稿，结果不能发布；候选要成为公式，仍由作者保存进自己的公式库，再按上面的流程发布。同一门面还提供 `readDraft`、`saveDraft`：以传入操作者的身份读取本人草稿、用例和最近发布版本的契约，或以读取时的草稿修订保存源码（可同时替换用例），与编辑器的读写完全相同。编辑器栏的 `assessment-formula/editor-actions` 槽位供其他插件放入口，formula 插件本身不感知 AI。
+其他插件提出、尚不属于任何人公式库的源码称为候选。Formula 插件通过 `FormulaCandidates` 门面只提供候选试算：每次调用都以传入的操作者核对编写权限，沿用草稿试算的编译、契约校验和用例执行，并占用该操作者自己的运行名额。试算不创建 FormulaFunction，不写草稿，结果不能发布；候选要成为公式，仍由作者保存进自己的公式库，再按上面的流程发布。同一门面还提供 `readDraft`：以传入操作者的身份读取本人草稿、用例和最近发布版本的契约。其他插件从不保存草稿。编辑器通过 `assessment-formula/editor-panels` 集合与 `assessment-formula/editor-panel` 槽位接纳其他插件的面板，与试运行并列：面板读取编辑器当前内容（含未保存的修改），可以把候选源码以差异视图与编辑器内容对比，也可以把一组修改（源码与用例一起）作为一次编辑放进编辑器，前提是编辑器仍是该修改生成时的内容；放进去的修改可整次撤销，由作者照常保存。这样的保存把源码与用例整组提交，并在草稿修订上记录候选的引用及作者是否又作调整（`candidate_ref`、`candidate_edited`）。formula 插件本身不感知 AI。
 
 ## 运行
 
