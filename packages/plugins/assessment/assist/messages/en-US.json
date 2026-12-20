@@ -97,7 +97,7 @@
   "formula_check": "Check this formula",
   "formula_create": "Write from rules",
   "formula_sendHint": "Sends the current source, the examples and what you write, unsaved changes included. Do not include personal information.",
-  "formula_unreadable": "{count} examples have unreadable input and are not sent",
+  "formula_unreadable": "{count} examples have unreadable input; fix or remove them to use the assistant",
   "formula_archived": "An archived formula cannot be changed",
   "formula_busy": "Making a proposal; you can go on once it is done",
   "formula_askedCheck": "Check this formula",
@@ -150,5 +150,7 @@
   "formula_errorGone": "This result is no longer available",
   "formula_errorBusy": "The formula service is busy; try again shortly",
   "formula_summaryMore": "More",
-  "formula_summaryLess": "Less"
+  "formula_summaryLess": "Less",
+  "formula_moved": "The editor has changed, so this proposal cannot be applied. Discard it and ask again",
+  "formula_sendHintOnward": "Sends this proposal's source, its examples as you settled them and what you write. Do not include personal information."
 }

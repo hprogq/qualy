@@ -5,12 +5,14 @@ import type {
   FormulaEditorTest,
 } from '@qualy/plugin-assessment-formula/surfaces'
 import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
+import { validateValue } from '@qualy/value-schema/validate'
 import { Effect } from 'effect'
 import { lazy } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import FormulaAssistantPanel from '../src/client/FormulaAssistantPanel.tsx'
 import { PANEL_ID, refOf } from '../src/client/formula-assistant.ts'
+import { FORMULA_IMPORT } from '../src/formula-contract.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // The formula assistant in the formula's own editor: the real panel beside
@@ -69,6 +71,17 @@ const contractOf = (source: string) => ({
   }),
 })
 
+/**
+ * The formula the stand-in compiler and evaluator answer for: what a source
+ * compiles to, and what an example it takes comes to. A case about another
+ * formula says so, and the one before is back for the next.
+ */
+const usual = {
+  contractOf,
+  actualOf: (input: Readonly<Record<string, unknown>>) => String(input['base']),
+}
+let formula: typeof usual = usual
+
 const SAMPLE: FormulaEditorTest = {
   name: '测试样例1',
   input: { category: 'competition', base: '3.25' },
@@ -102,6 +115,12 @@ interface Scripted {
     readonly options: readonly string[]
   }[]
   readonly contractKept?: boolean
+  /** what of the rule the model says the formula does not compute */
+  readonly excluded?: readonly {
+    readonly rule: string
+    readonly handledBy: 'recognition' | 'aggregation' | 'evidence' | 'other'
+    readonly reason: string
+  }[]
 }
 
 const migrate: Scripted = {
@@ -196,7 +215,7 @@ const server = (script: (start: Start, index: number) => Scripted) => {
           verdict: null,
           problems: [],
           pending: answer.pending ?? [],
-          excluded: [],
+          excluded: answer.excluded ?? [],
           evaluationError: null,
           examples: answer.examples ?? [],
           contractKept: answer.contractKept ?? true,
@@ -289,36 +308,43 @@ const open = (
           return Effect.succeed({ function: now })
         },
         previewFormulaDraft: (request: { payload: { sourceTs: string } }) =>
-          Effect.succeed(contractOf(request.payload.sourceTs)),
-        // an example comes to its base, where its category is one the source still has
+          Effect.succeed(formula.contractOf(request.payload.sourceTs)),
+        // an example is tried where the contract its source compiles to takes it
         evaluateFormulaDraft: (request: {
           payload: {
             sourceTs: string
             cases: {
               clientId: string
-              input: { category: string; base: string }
+              input: Readonly<Record<string, unknown>>
               expected?: string
             }[]
           }
         }) => {
           const { sourceTs, cases } = request.payload
           wrote.tried.push({ source: sourceTs, inputs: cases.map((one) => one.input) })
+          const taken = formula.contractOf(sourceTs)
           return Effect.succeed({
-            ...contractOf(sourceTs),
-            cases: cases.map((one) =>
-              sourceTs.includes(`'${one.input.category}'`)
+            ...taken,
+            cases: cases.map((one) => {
+              const issues = validateValue(taken.inputSchema, one.input)
+              const actual = formula.actualOf(one.input)
+              return issues.length > 0
                 ? {
                     clientId: one.clientId,
-                    actual: one.input.base,
-                    ...(one.expected === undefined
-                      ? {}
-                      : { expected: one.expected, passed: one.input.base === one.expected }),
+                    problems: issues.map((issue) => ({
+                      at: 'input',
+                      parameter: issue.path.slice(1),
+                      reason: issue.reason,
+                    })),
                   }
                 : {
                     clientId: one.clientId,
-                    problems: [{ at: 'input', parameter: 'category', reason: 'enum' }],
-                  },
-            ),
+                    actual,
+                    ...(one.expected === undefined
+                      ? {}
+                      : { expected: one.expected, passed: actual === one.expected }),
+                  }
+            }),
           })
         },
         getFormulaVersion: () =>
@@ -401,6 +427,15 @@ const choose = (key: string, choice: 'accepted' | 'rejected' | 'custom') =>
       )!,
     )
     .click()
+/** one parameter's field in the form an example is written in */
+const field = (parameter: string) =>
+  page.elementLocator(
+    document.querySelector(`[data-testid="formula-example-new"] [data-parameter="${parameter}"]`)!,
+  )
+/** accepts everything the candidate says of the examples, at the one press the panel offers for it */
+const takeEvery = () => page.getByTestId('formula-review-take-all').click()
+const type = (model: monaco.editor.ITextModel, text: string) =>
+  model.pushEditOperations([], [{ range: new monaco.Range(1, 1, 1, 1), text }], () => null)
 const rowIs = (key: string) => {
   const element = document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)
   return {
@@ -414,6 +449,7 @@ const rowIs = (key: string) => {
 
 beforeEach(() => {
   FN_ID = uuid(3, ++formulas)
+  formula = usual
 })
 
 afterEach(async () => {
@@ -428,11 +464,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await openPanel()
     await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
     // unsaved, and sent all the same
-    model.pushEditOperations(
-      [],
-      [{ range: new monaco.Range(1, 1, 1, 1), text: '// 我的\n' }],
-      () => null,
-    )
+    type(model, '// 我的\n')
     await vi.waitFor(() => expect(attribute('formula-save-state', 'data-state')).toBe('dirty'))
     await say('删除成果类别中的学科竞赛')
     await barIs('pending')
@@ -466,12 +498,7 @@ describe('the formula assistant in the formula’s editor', () => {
     expect(wrote.tried.at(-1)).toEqual({ source: AFTER, inputs: [SAMPLE.input] })
     // neither is right: they write it themselves, with the category it should have been moved to
     await choose('e0', 'custom')
-    await page
-      .elementLocator(
-        document.querySelector('[data-testid="formula-example-new"] [data-parameter="category"]')!,
-      )
-      .getByRole('combobox')
-      .click()
+    await field('category').getByRole('combobox').click()
     await page.getByRole('option', { name: '创新创业' }).click()
     await page.getByTestId('formula-example-add-confirm').click()
     await barIs('ready')
@@ -519,6 +546,270 @@ describe('the formula assistant in the formula’s editor', () => {
     assist.release()
     await vi.waitFor(() => expect(proposedSource()).toEqual([LATER]), { timeout: 8_000 })
     await barIs('failing')
+  })
+
+  it('goes on with an example the author wrote themselves as theirs, and does not ask about it again', async () => {
+    // the model stands another category in, and says the example then comes to less
+    const both: Scripted = {
+      source: AFTER,
+      examples: [
+        {
+          kind: 'change',
+          index: 0,
+          input: MIGRATED,
+          expected: '3',
+          reason: '学科竞赛已移除，暂用科研成果代替；按新的系数应得 3。',
+        },
+      ],
+    }
+    // what the server says of the next candidate: the example as the author wrote it, theirs
+    const kept: Scripted = {
+      source: LATER,
+      examples: [{ kind: 'change', index: 0, input: MIGRATED, reason: null, settled: true }],
+    }
+    const assist = server((_start, index) => (index === 0 ? both : kept))
+    const wrote: Wrote = { saves: [], tried: [] }
+    await open(assist, wrote)
+    const model = await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await barIs('pending')
+    // what goes in and what should come out are on show apart, with why in the model's own words
+    const line = document.querySelector('[data-testid="formula-review-row"][data-key="e0"]')!
+    expect(line.querySelectorAll('[data-change="input"]')).toHaveLength(1)
+    expect(line.querySelectorAll('[data-change="expected"]')).toHaveLength(1)
+    await expect
+      .element(row('e0').getByTestId('formula-review-note'))
+      .toMatchTextContent(/^AI 建议.*按新的系数应得 3。$/)
+    // as proposed, the code does not come to what the model says it should
+    expect(rowIs('e0')).toEqual({ choice: 'pending', verdict: 'failed' })
+    // the author keeps the new category and writes what it should come to themselves
+    await choose('e0', 'custom')
+    await field('expected').getByRole('textbox').fill('3.25')
+    await page.getByTestId('formula-example-add-confirm').click()
+    await barIs('ready')
+    expect(rowIs('e0')).toEqual({ choice: 'custom', verdict: 'passed' })
+    expect(wrote.tried.at(-1)).toEqual({ source: AFTER, inputs: [MIGRATED] })
+
+    // asked again: the example goes with the request as the author's own
+    await say('创新创业按实际得分')
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
+    expect(assist.starts[1]!.base).toEqual({
+      kind: 'round',
+      roundId: roundId(0),
+      examples: [{ ...SAMPLE, input: MIGRATED, index: 0, settled: true }],
+    })
+    // and the next candidate opens with it settled: it is not asked about again
+    await vi.waitFor(() => expect(proposedSource()).toEqual([LATER]), { timeout: 8_000 })
+    await barIs('ready')
+    expect(rowIs('e0')).toEqual({ choice: 'accepted', verdict: 'passed' })
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(LATER))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({
+      draftSourceTs: LATER,
+      draftTests: [{ ...SAMPLE, input: MIGRATED }],
+    })
+  })
+
+  it('does not apply a candidate made from what the author has since changed, nor ask more of it', async () => {
+    const assist = server(() => migrate)
+    assist.state.hold = true
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(1))
+    // typed while the candidate is being made
+    type(model, '// 我的\n')
+    await vi.waitFor(() => expect(attribute('formula-save-state', 'data-state')).toBe('dirty'))
+    assist.release()
+    await barIs('moved')
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    // nothing made from it could go in either: the box says so, and takes nothing
+    expect(attribute('assistant-hint', 'data-off')).toBe('true')
+    expect(
+      page.getByTestId('assistant-composer').getByRole('textbox').first().element(),
+    ).toBeDisabled()
+    // put down, the editor holds what the author wrote, and asking starts from that
+    await page.getByTestId('formula-review-discard').click()
+    await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
+    expect(model.getValue()).toBe(`// 我的\n${BEFORE}`)
+    await vi.waitFor(() => expect(attribute('assistant-hint', 'data-off')).toBeNull())
+    expect(attribute('assistant-base', 'data-base')).toBe('editor')
+  })
+
+  it('reads a long formula by what changed in it, and leaves the rest as it was', async () => {
+    // twenty parameters: a reference, a category, and eighteen figures
+    const figures = Array.from({ length: 18 }, (_, index) => `detail${String(index + 1)}`)
+    const names: Record<string, string> = {
+      competition: '学科竞赛',
+      research: '科研成果',
+      socialPractice: '社会实践',
+    }
+    const sourceOf = (categories: readonly string[], pattern: string) =>
+      [
+        FORMULA_IMPORT,
+        '',
+        '// 竞赛与科研成果认定',
+        'export default defineFormula({',
+        '  input: Schema.input({',
+        '    referenceCode: Schema.text({',
+        `      pattern: '${pattern}',`,
+        "      title: '认定编号',",
+        '    }),',
+        '    category: Schema.choice({',
+        ...categories.map((key) => `      ${key}: '${names[key]!}',`),
+        '    }),',
+        ...figures.flatMap((name, index) => [
+          `    ${name}: Schema.integer({`,
+          '      minimum: 0,',
+          `      maximum: ${String(10 + index)},`,
+          `      title: '明细 ${String(index + 1)}',`,
+          '    }),',
+        ]),
+        '  }),',
+        '  output: Schema.scoreAmount({ maxScale: 2 }),',
+        '  // 各项明细相加',
+        '  run: (input, q) => q.decimal.fromInteger(input.detail1 + input.detail2),',
+        '})',
+        '',
+      ].join('\n')
+    const before = sourceOf(['competition', 'research'], '^[A-Z]{2}-[0-9]{4}$')
+    const after = sourceOf(['competition', 'research', 'socialPractice'], '^COM-[0-9]{6}$')
+    expect(before.split('\n').length).toBeGreaterThan(100)
+    formula = {
+      contractOf: (source) => {
+        const now = source === after
+        const categories = now
+          ? ['competition', 'research', 'socialPractice']
+          : ['competition', 'research']
+        return {
+          sourceSha256: (now ? 'e' : 'f').repeat(64),
+          contractSha256: (now ? '1' : '2').repeat(64),
+          inputSchema: normalizeInputSchema({
+            type: 'object',
+            properties: {
+              referenceCode: {
+                type: 'string',
+                pattern: now ? '^COM-[0-9]{6}$' : '^[A-Z]{2}-[0-9]{4}$',
+                title: '认定编号',
+              },
+              category: {
+                type: 'string',
+                enum: categories,
+                title: '成果类别',
+                'x-qualy-enumLabels': Object.fromEntries(
+                  categories.map((key) => [key, names[key]!]),
+                ),
+              },
+              ...Object.fromEntries(
+                figures.map((name, index) => [
+                  name,
+                  {
+                    type: 'integer',
+                    minimum: 0,
+                    maximum: 10 + index,
+                    title: `明细 ${String(index + 1)}`,
+                  },
+                ]),
+              ),
+            },
+            required: ['referenceCode', 'category', ...figures],
+            additionalProperties: false,
+            'x-qualy-order': ['referenceCode', 'category', ...figures],
+          }),
+          outputSchema: contractOf('').outputSchema,
+        }
+      },
+      actualOf: (input) => String(Number(input['detail1']) + Number(input['detail2'])),
+    }
+    const example = (name: string, code: string, category: string, first: number) => ({
+      name,
+      input: {
+        referenceCode: code,
+        category,
+        ...Object.fromEntries(figures.map((figure, index) => [figure, index === 0 ? first : 1])),
+      },
+      expected: String(first + 1),
+    })
+    const tests = [
+      example('竞赛一等奖', 'CP-2026', 'competition', 4),
+      example('科研立项', 'RS-2026', 'research', 2),
+    ]
+    const added = example('社会实践', 'COM-260003', 'socialPractice', 3)
+    const coded = (test: (typeof tests)[number], code: string) => ({
+      ...test,
+      input: { ...test.input, referenceCode: code },
+    })
+    const assist = server(() => ({
+      source: after,
+      examples: [
+        { kind: 'change', index: 0, input: coded(tests[0]!, 'COM-260001').input, reason: null },
+        { kind: 'change', index: 1, input: coded(tests[1]!, 'COM-260002').input, reason: null },
+        { kind: 'add', ...added, reason: '覆盖新增的类别。' },
+      ],
+    }))
+    const wrote: Wrote = { saves: [], tried: [] }
+    await open(assist, wrote, { ...draft, draftSourceTs: before, draftTests: tests })
+    const model = await draftModel()
+    await openPanel()
+    await say('成果类别加一个社会实践，认定编号改为 COM- 加六位数字')
+    await barIs('pending')
+
+    // of some hundred lines, the two that changed are counted, and the rest is folded away
+    await expect.element(page.getByTestId('formula-diff-count')).toHaveTextContent('+2−1')
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-testid="formula-diff-viewer"] .diff-hidden-lines').length,
+      ).toBeGreaterThan(0),
+    )
+    // of twenty parameters, the two that changed are named
+    await page.getByRole('tab', { name: /参数变化/ }).click()
+    await vi.waitFor(() =>
+      expect(
+        [
+          ...document.querySelectorAll(
+            '[data-testid="formula-review-parameters"] [data-parameter]',
+          ),
+        ].map((one) => one.getAttribute('data-parameter')),
+      ).toEqual(['referenceCode', 'category']),
+    )
+    // the references are said to be rewritten for the format alone; what waits is accepted at one press
+    await page.getByRole('tab', { name: /示例变更/ }).click()
+    expect(
+      [...document.querySelectorAll('[data-testid="formula-review-kind"]')].map((chip) =>
+        chip.getAttribute('data-kind'),
+      ),
+    ).toEqual(['format', 'format', 'add'])
+    await takeEvery()
+    await barIs('ready')
+    await page.getByTestId('formula-review-apply').click()
+    // every line the request did not ask about is as it was
+    await vi.waitFor(() => expect(model.getValue()).toBe(after))
+    await page.getByTestId('formula-save').click()
+    await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
+    expect(wrote.saves[0]).toMatchObject({
+      draftSourceTs: after,
+      draftTests: [coded(tests[0]!, 'COM-260001'), coded(tests[1]!, 'COM-260002'), added],
+    })
+  }, 60_000)
+
+  it('asks nothing while the editor holds an example nobody can read', async () => {
+    const assist = server(() => migrate)
+    await open(assist, undefined, {
+      ...draft,
+      draftTests: [SAMPLE, { name: '读不出', input: '学科竞赛' as never, expected: '' }],
+    })
+    await draftModel()
+    await openPanel()
+    // whatever came back would leave it behind, so nothing is asked until it is put right
+    await vi.waitFor(() => expect(attribute('assistant-hint', 'data-off')).toBe('true'))
+    expect(page.getByTestId('assistant-check').element()).toBeDisabled()
+    expect(
+      page.getByTestId('assistant-composer').getByRole('textbox').first().element(),
+    ).toBeDisabled()
   })
 
   it('answers what the model left with a press, and says what is still open before applying', async () => {
@@ -597,7 +888,7 @@ describe('the formula assistant in the formula’s editor', () => {
     // the words beside it are the second run's too
     await expect.element(page.getByTestId('assistant-asked')).toHaveTextContent('第二次')
     await barIs('pending')
-    await page.getByTestId('formula-review-take-all').click()
+    await takeEvery()
     await barIs('ready')
     await page.getByTestId('formula-review-apply').click()
     await vi.waitFor(() => expect(model.getValue()).toBe(LATER))
@@ -651,7 +942,7 @@ describe('the formula assistant in the formula’s editor', () => {
     })
     await expect.element(page.getByTestId('formula-diff-viewer')).toBeVisible()
     expect(page.getByTestId('formula-empty-source').elements()).toHaveLength(0)
-    await page.getByTestId('formula-review-take-all').click()
+    await takeEvery()
     await barIs('ready')
     await page.getByTestId('formula-review-apply').click()
     const model = await draftModel()

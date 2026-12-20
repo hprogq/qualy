@@ -103,17 +103,17 @@ export interface Asked {
 export function FormulaAssistantComposer({
   onward,
   off,
-  unreadable,
+  working,
   onSend,
   onCheck,
   onCreate,
 }: {
   /** a proposal is under review: what is said goes on from it */
   readonly onward: boolean
-  /** why nothing can be asked now, in words; null when it can */
+  /** why nothing can be asked here, in words; null when it can */
   readonly off: string | null
-  /** examples the editor holds that cannot be read, and are not sent */
-  readonly unreadable: number
+  /** what is being made now, in words: nothing more is asked until it is */
+  readonly working: string | null
   readonly onSend: (asked: Asked) => void
   readonly onCheck: (asked: Asked) => void
   readonly onCreate: (asked: Asked) => void
@@ -124,7 +124,7 @@ export function FormulaAssistantComposer({
   const ruleRef = useRef<HTMLTextAreaElement | null>(null)
   const asked = (): Asked => ({ instruction: text, rule: ruled ? rule : '' })
   const said = text.trim() !== ''
-  const disabled = off !== null
+  const disabled = off !== null || working !== null
   const done = (act: (asked: Asked) => void) => () => {
     act(asked())
     setText('')
@@ -227,12 +227,13 @@ export function FormulaAssistantComposer({
           </Button>
         </div>
       )}
-      <p {...stylex.props(styles.hint)}>{off ?? m.formula_sendHint()}</p>
-      {unreadable === 0 || onward ? null : (
-        <p {...stylex.props(styles.hint, styles.warn)}>
-          {m.formula_unreadable({ count: unreadable })}
-        </p>
-      )}
+      <p
+        data-testid="assistant-hint"
+        data-off={off === null ? undefined : true}
+        {...stylex.props(styles.hint, off !== null && styles.warn)}
+      >
+        {off ?? working ?? (onward ? m.formula_sendHintOnward : m.formula_sendHint)()}
+      </p>
     </div>
   )
 }

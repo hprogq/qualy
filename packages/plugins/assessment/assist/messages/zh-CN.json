@@ -97,7 +97,7 @@
   "formula_check": "检查当前公式",
   "formula_create": "根据规则生成",
   "formula_sendHint": "会发送当前源码、示例和你填写的内容，包括未保存的修改。请勿包含个人信息。",
-  "formula_unreadable": "{count} 条示例的输入无法读取，不会发送",
+  "formula_unreadable": "{count} 条示例的输入无法读取，修正或移除后才能使用 AI 助手",
   "formula_archived": "已归档的公式不能修改",
   "formula_busy": "正在生成建议，完成后可以继续",
   "formula_askedCheck": "检查当前公式",
@@ -150,5 +150,7 @@
   "formula_errorGone": "这次结果已不可用",
   "formula_errorBusy": "公式服务繁忙，请稍后重试",
   "formula_summaryMore": "展开",
-  "formula_summaryLess": "收起"
+  "formula_summaryLess": "收起",
+  "formula_moved": "编辑器内容已变化，这份建议不能应用。请放弃后重新提出要求",
+  "formula_sendHintOnward": "会发送这份建议的源码、示例（按你的处理）和你填写的内容。请勿包含个人信息。"
 }

@@ -430,7 +430,17 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   const ending = data === undefined ? null : endingOf(data)
   const generation = data?.run.steps.filter((step) => step.code === 'generate').length ?? 0
   const proposal = data === undefined || round === undefined ? null : proposalOf(data, round)
-  const off = context.archived ? m.formula_archived() : null
+  // The proposal up was made from what the editor no longer holds: it
+  // cannot go in, and nothing made from it in turn could either.
+  const moved = reviewing && context.reviewing?.moved === true
+  const off = context.archived
+    ? m.formula_archived()
+    : moved
+      ? m.formula_moved()
+      : // an example nobody can read would be left behind by whatever came back
+        !reviewing && context.current.unreadable > 0
+        ? m.formula_unreadable({ count: context.current.unreadable })
+        : null
 
   return (
     <div {...stylex.props(styles.column)} data-testid="formula-assistant">
@@ -535,7 +545,13 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                   questions={round.pending}
                   answers={answers}
                   // answered about what is in front of the author: the proposal up, or the editor holding it
-                  held={reviewing || inEditor ? null : m.formula_questionsHeld()}
+                  held={
+                    moved
+                      ? m.formula_moved()
+                      : reviewing || inEditor
+                        ? null
+                        : m.formula_questionsHeld()
+                  }
                   sending={busy}
                   onAnswer={(about, next) =>
                     setAnswered((now) => ({
@@ -567,8 +583,8 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
       </div>
       <FormulaAssistantComposer
         onward={reviewing}
-        off={off ?? (busy ? m.formula_busy() : null)}
-        unreadable={context.current.unreadable}
+        off={off}
+        working={busy ? m.formula_busy() : null}
         onSend={(asked) => (reviewing ? onward(asked.instruction, []) : fresh('change', asked))}
         onCheck={(asked) => fresh('check', asked)}
         onCreate={(asked) => fresh('create', asked)}
