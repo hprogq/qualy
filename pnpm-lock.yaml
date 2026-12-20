@@ -1236,6 +1236,9 @@ importers:
       '@qualy/plugin-assessment':
         specifier: workspace:*
         version: link:../core
+      '@qualy/plugin-assessment-formula':
+        specifier: workspace:*
+        version: link:../formula
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../../infra/database

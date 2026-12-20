@@ -13,6 +13,7 @@
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
+    "./formula-candidate": "./src/formula-candidate.ts",
     "./package.json": "./package.json",
     "./proposal": "./src/proposal.ts",
     "./server": "./src/server/service.ts"
@@ -32,6 +33,7 @@
     "@qualy/audit-contract": "workspace:*",
     "@qualy/auth-contract": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
+    "@qualy/plugin-assessment-formula": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",
     "@qualy/plugin-llm": "workspace:*",
