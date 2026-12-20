@@ -13,7 +13,12 @@ const jsonb = (value: unknown) => sql<Record<string, unknown>>`${JSON.stringify(
 export interface RunRow {
   readonly id: string
   readonly tenantId: string
-  readonly batchId: string
+  readonly purpose: string
+  /** set for question drafting only */
+  readonly batchId: string | null
+  /** set for a formula run only: the formula, and the draft revision it read */
+  readonly functionId: string | null
+  readonly baseDraftRevision: number | null
   readonly status: string
   readonly llmGeneration: number
   readonly createdByUserId: string
@@ -27,7 +32,10 @@ export interface RunRow {
 const runColumns = [
   'id',
   'tenantId',
+  'purpose',
   'batchId',
+  'functionId',
+  'baseDraftRevision',
   'status',
   'llmGeneration',
   'createdByUserId',
@@ -41,7 +49,10 @@ const runColumns = [
 const asRun = (row: Record<string, unknown>): RunRow => ({
   id: String(row['id']),
   tenantId: String(row['tenantId']),
-  batchId: String(row['batchId']),
+  purpose: String(row['purpose']),
+  batchId: row['batchId'] == null ? null : String(row['batchId']),
+  functionId: row['functionId'] == null ? null : String(row['functionId']),
+  baseDraftRevision: row['baseDraftRevision'] == null ? null : Number(row['baseDraftRevision']),
   status: String(row['status']),
   llmGeneration: Number(row['llmGeneration']),
   createdByUserId: String(row['createdByUserId']),
@@ -54,7 +65,9 @@ const asRun = (row: Record<string, unknown>): RunRow => ({
 
 export const insertRun = (input: {
   tenantId: string
-  batchId: string
+  scope:
+    | { readonly batchId: string }
+    | { readonly functionId: string; readonly baseDraftRevision: number }
   purpose: string
   promptVersion: string
   llmGeneration: number
@@ -67,7 +80,12 @@ export const insertRun = (input: {
         .insertInto('AssistRun')
         .values({
           tenantId: input.tenantId,
-          batchId: input.batchId,
+          ...('batchId' in input.scope
+            ? { batchId: input.scope.batchId }
+            : {
+                functionId: input.scope.functionId,
+                baseDraftRevision: input.scope.baseDraftRevision,
+              }),
           purpose: input.purpose,
           promptVersion: input.promptVersion,
           llmGeneration: input.llmGeneration,
@@ -82,7 +100,7 @@ export const insertRun = (input: {
 export const insertInput = (input: {
   runId: string
   tenantId: string
-  kind: 'text' | 'image'
+  kind: 'text' | 'image' | 'formula'
   text: string | null
   mediaType: string | null
   bytes: Uint8Array | null
@@ -157,10 +175,15 @@ export const runOf = (tenantId: string, runId: string) =>
     )
     .pipe(Effect.map((row) => (row === undefined ? undefined : asRun(row))))
 
-/** a batch's runs started under one generation, newest first, after a cursor */
+/**
+ * The runs of a batch, or of one person's formula, started under one
+ * generation, newest first, after a cursor.
+ */
 export const runsOf = (input: {
   tenantId: string
-  batchId: string
+  scope:
+    | { readonly batchId: string }
+    | { readonly functionId: string; readonly createdByUserId: string }
   generation: number
   after: readonly [string, string] | undefined
   limit: number
@@ -171,8 +194,13 @@ export const runsOf = (input: {
         .selectFrom('AssistRun')
         .select(runColumns)
         .where('tenantId', '=', input.tenantId)
-        .where('batchId', '=', input.batchId)
         .where('llmGeneration', '=', input.generation)
+      query =
+        'batchId' in input.scope
+          ? query.where('batchId', '=', input.scope.batchId)
+          : query
+              .where('functionId', '=', input.scope.functionId)
+              .where('createdByUserId', '=', input.scope.createdByUserId)
       if (input.after !== undefined) {
         const [at, id] = input.after
         query = query.where(
@@ -197,6 +225,8 @@ export const claimRun = (input: {
   now: Date
   leaseMs: number
   maxAttempts: number
+  /** the purposes this worker knows how to do; a run of any other is left alone */
+  purposes: readonly string[]
 }) =>
   db
     .query((k) =>
@@ -224,6 +254,7 @@ export const claimRun = (input: {
               ]),
             )
             .where('attempts', '<', input.maxAttempts)
+            .where('purpose', 'in', input.purposes)
             .orderBy('createdAt')
             .limit(1)
             .forUpdate()
@@ -256,6 +287,190 @@ export const abandonExhausted = (input: { now: Date; maxAttempts: number; expire
         eb.or([eb('leaseExpiresAt', 'is', null), eb('leaseExpiresAt', '<', input.now)]),
       )
       .returning(['id'])
+      .execute(),
+  )
+
+/**
+ * Keeps a run's lease, if the caller still holds it: the same generation, a
+ * lease not yet run out, and a run nobody ended meanwhile. Answers whether
+ * it did; a worker that lost it stops.
+ */
+export const renewLease = (input: {
+  runId: string
+  leaseGeneration: number
+  now: Date
+  leaseMs: number
+}) =>
+  db
+    .query((k) =>
+      k
+        .updateTable('AssistRun')
+        .set({ leaseExpiresAt: new Date(input.now.getTime() + input.leaseMs) })
+        .where('id', '=', input.runId)
+        .where('status', '=', 'running')
+        .where('leaseGeneration', '=', input.leaseGeneration)
+        .where('leaseExpiresAt', '>', input.now)
+        .returning(['id'])
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+/**
+ * Locks the run for the caller's transaction if the caller still holds it,
+ * and answers whether it does: what a worker writes is written under the
+ * lease it was taken under, or not at all.
+ */
+export const holdRun = (input: { runId: string; leaseGeneration: number; now: Date }) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssistRun')
+        .select('id')
+        .where('id', '=', input.runId)
+        .where('status', '=', 'running')
+        .where('leaseGeneration', '=', input.leaseGeneration)
+        .where('leaseExpiresAt', '>', input.now)
+        .forUpdate()
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+/** how many steps of this code a run has taken, across every worker that held it */
+export const countSteps = (runId: string, code: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssistRunStep')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .where('runId', '=', runId)
+        .where('code', '=', code)
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map((row) => Number(row.count)))
+
+export interface FormulaRoundRow {
+  readonly id: string
+  readonly runId: string
+  readonly generation: number
+  readonly source: string
+  readonly answer: Record<string, unknown>
+  readonly verdict: Record<string, unknown> | null
+  readonly evaluationError: string | null
+  readonly createdAt: Date
+  readonly adoption: {
+    readonly draftRevision: number
+    readonly adoptedAt: Date
+  } | null
+}
+
+export const insertFormulaRound = (input: {
+  tenantId: string
+  runId: string
+  generation: number
+  source: string
+  answer: unknown
+  verdict: unknown
+  evaluationError: string | null
+  at: Date
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistFormulaRound')
+      .values({
+        tenantId: input.tenantId,
+        runId: input.runId,
+        generation: input.generation,
+        source: input.source,
+        answer: jsonb(input.answer),
+        verdict: input.verdict === null ? null : jsonb(input.verdict),
+        evaluationError: input.evaluationError,
+        createdAt: input.at,
+      })
+      .execute(),
+  )
+
+/** a run's rounds in order, or one round by its id, with the adoption it led to */
+export const formulaRoundsOf = (
+  tenantId: string,
+  by: { readonly runId: string } | { readonly roundId: string },
+) =>
+  db
+    .query((k) => {
+      let query = k
+        .selectFrom('AssistFormulaRound as r')
+        .leftJoin('AssistFormulaAdoption as a', 'a.roundId', 'r.id')
+        .select([
+          'r.id',
+          'r.runId',
+          'r.generation',
+          'r.source',
+          'r.answer',
+          'r.verdict',
+          'r.evaluationError',
+          'r.createdAt',
+          'a.draftRevision as adoptedDraftRevision',
+          'a.adoptedAt',
+        ])
+        .where('r.tenantId', '=', tenantId)
+      query =
+        'runId' in by ? query.where('r.runId', '=', by.runId) : query.where('r.id', '=', by.roundId)
+      return query.orderBy('r.generation').execute()
+    })
+    .pipe(
+      Effect.map((rows) =>
+        rows.map((row): FormulaRoundRow => ({
+          id: String(row.id),
+          runId: String(row.runId),
+          generation: Number(row.generation),
+          source: row.source,
+          answer: row.answer,
+          verdict: row.verdict ?? null,
+          evaluationError: row.evaluationError ?? null,
+          createdAt: new Date(row.createdAt),
+          adoption:
+            row.adoptedDraftRevision == null
+              ? null
+              : {
+                  draftRevision: Number(row.adoptedDraftRevision),
+                  adoptedAt: new Date(row.adoptedAt as Date),
+                },
+        })),
+      ),
+    )
+
+export const formulaAdoptionByKey = (tenantId: string, idempotencyKey: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistFormulaAdoption')
+      .select(['roundId', 'draftRevision'])
+      .where('tenantId', '=', tenantId)
+      .where('idempotencyKey', '=', idempotencyKey)
+      .executeTakeFirst(),
+  )
+
+export const insertFormulaAdoption = (input: {
+  tenantId: string
+  roundId: string
+  functionId: string
+  fromDraftRevision: number
+  draftRevision: number
+  idempotencyKey: string
+  adoptedByUserId: string
+  at: Date
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistFormulaAdoption')
+      .values({
+        tenantId: input.tenantId,
+        roundId: input.roundId,
+        functionId: input.functionId,
+        fromDraftRevision: input.fromDraftRevision,
+        draftRevision: input.draftRevision,
+        idempotencyKey: input.idempotencyKey,
+        adoptedByUserId: input.adoptedByUserId,
+        adoptedAt: input.at,
+      })
       .execute(),
   )
 
@@ -581,6 +796,23 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
       )
       yield* db.query((k) => k.deleteFrom('AssistCandidate').where('id', 'in', doomed).execute())
     }
+    // the formula rounds of these runs nobody adopted
+    yield* db.query((k) =>
+      k
+        .deleteFrom('AssistFormulaRound')
+        .where('runId', 'in', ids)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('AssistFormulaAdoption as a')
+                .select(sql<number>`1`.as('one'))
+                .whereRef('a.roundId', '=', 'AssistFormulaRound.id'),
+            ),
+          ),
+        )
+        .execute(),
+    )
     yield* db.query((k) =>
       k
         .deleteFrom('AssistRun')
@@ -592,6 +824,16 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
                 .selectFrom('AssistCandidate as c')
                 .select(sql<number>`1`.as('one'))
                 .whereRef('c.runId', '=', 'AssistRun.id'),
+            ),
+          ),
+        )
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('AssistFormulaRound as r')
+                .select(sql<number>`1`.as('one'))
+                .whereRef('r.runId', '=', 'AssistRun.id'),
             ),
           ),
         )

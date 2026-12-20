@@ -59,3 +59,44 @@ export class AssistCandidateNotAdoptable extends Schema.TaggedError<AssistCandid
   },
   { httpApiStatus: 409, identifier: 'AssistCandidateNotAdoptable' },
 ) {}
+
+/** what a formula request cannot be made from */
+export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaInputInvalid>()(
+  'ASSIST_FORMULA_INPUT_INVALID',
+  {
+    reason: Schema.Literals([
+      /** a change was asked for without saying what */
+      'instruction-missing',
+      'too-long',
+      /** the formula is archived: it takes no new draft */
+      'archived',
+      /** more saved tests than one evaluation runs */
+      'too-many-cases',
+      /** the draft does not compile and no version was ever published */
+      'no-contract',
+      /** the contract says something its constructors cannot write back */
+      'contract-unwritable',
+    ]),
+  },
+  { httpApiStatus: 409, identifier: 'AssistFormulaInputInvalid' },
+) {}
+
+export class AssistFormulaRoundNotFound extends Schema.TaggedError<AssistFormulaRoundNotFound>()(
+  'ASSIST_FORMULA_ROUND_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AssistFormulaRoundNotFound' },
+) {}
+
+/** the round cannot become the draft: it did not compile, or not under the formula's contract */
+export class AssistFormulaRoundNotAdoptable extends Schema.TaggedError<AssistFormulaRoundNotAdoptable>()(
+  'ASSIST_FORMULA_ROUND_NOT_ADOPTABLE',
+  { reason: Schema.Literals(['not-compiled', 'contract-changed']) },
+  { httpApiStatus: 409, identifier: 'AssistFormulaRoundNotAdoptable' },
+) {}
+
+/** the draft was saved again after the run read it: the round was made from an older one */
+export class AssistFormulaDraftMoved extends Schema.TaggedError<AssistFormulaDraftMoved>()(
+  'ASSIST_FORMULA_DRAFT_MOVED',
+  { draftRevision: Schema.Number },
+  { httpApiStatus: 409, identifier: 'AssistFormulaDraftMoved' },
+) {}

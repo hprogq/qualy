@@ -21,16 +21,20 @@ const m = messageRefs<typeof M>(import.meta.url)
 
 // AI assist for assessment, as one description: what it calls a model for,
 // the runs and drafts it keeps, the batch page an administrator proposes
-// questions from, and the worker that does the asking.
+// questions from, the formula candidates an author asks for, and the worker
+// that does the asking.
 //
-// Everything a draft becomes, it becomes through the assessment plugin's
-// own gate; nothing here writes a question by any other road.
+// Everything a draft becomes, it becomes through the owning plugin's own
+// gate: a question through the assessment plugin's editor checks, a formula
+// through the formula plugin's compiler, evaluator and draft save. Nothing
+// here writes either by any other road.
 
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-assist',
   {
     dependsOn: [
       '@qualy/plugin-assessment',
+      '@qualy/plugin-assessment-formula',
       '@qualy/plugin-audit',
       '@qualy/plugin-database',
       '@qualy/plugin-llm',

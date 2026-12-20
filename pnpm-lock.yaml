@@ -1263,6 +1263,9 @@ importers:
       '@qualy/ui-contract':
         specifier: workspace:*
         version: link:../../../contracts/ui
+      '@qualy/value-schema':
+        specifier: workspace:*
+        version: link:../../../core/value-schema
       '@qualy/web-i18n':
         specifier: workspace:*
         version: link:../../../web/i18n
@@ -1300,6 +1303,9 @@ importers:
       '@qualy/plugin-rbac':
         specifier: workspace:*
         version: link:../../base/rbac
+      '@qualy/plugin-sandbox':
+        specifier: workspace:*
+        version: link:../../infra/sandbox
       '@qualy/plugin-storage':
         specifier: workspace:*
         version: link:../../infra/storage

@@ -7,7 +7,7 @@ import {
   type EvaluatedCase,
   type EvaluationCaseInput,
 } from '@qualy/plugin-assessment-formula/plugin'
-import { assembleSource } from './formula-contract.ts'
+import { FORMULA_IMPORT, assembleSource } from './formula-contract.ts'
 
 // What a model may answer when asked for a scoring formula, how its answer
 // is put to the formula plugin's evaluator, and how what comes back is read.
@@ -134,7 +134,7 @@ export interface FormulaTask {
 export const SYSTEM_PROMPT = `你负责为综合素质测评编写计分公式。公式在隔离环境中运行，由管理员核对后决定是否采用。
 
 公式是一个 TypeScript 模块，程序会这样拼出它：
-import { Schema, defineFormula } from '@qualy/formula'
+${FORMULA_IMPORT}
 
 〈你写的 declarations〉
 
@@ -511,6 +511,8 @@ export interface RoundVerdict {
   readonly suggestedPassed: number
   /** what a repair may be told, or undefined when nothing is left to repair */
   readonly feedback: RepairFeedback | undefined
+  /** every case's result as the evaluator gave it: the confirmed cases, then the suggestions */
+  readonly results: readonly EvaluatedCase[]
 }
 
 /**
@@ -568,6 +570,7 @@ export const judgeEvaluation = (
       : failures.length > 0
         ? { kind: 'cases-failed', failures }
         : undefined,
+    results: evaluation.results,
   }
 }
 
@@ -584,6 +587,7 @@ export const refusedRound = (
   suggestedRun: 0,
   suggestedPassed: 0,
   feedback: { kind: 'refused', refusal },
+  results: [],
 })
 
 /**

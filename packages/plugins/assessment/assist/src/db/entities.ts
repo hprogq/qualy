@@ -2,7 +2,8 @@ import { defineEntity } from '@mikro-orm/core'
 
 // What assist keeps of the work a model did for somebody.
 //
-// A run is one request - these rules, for this batch - and its progress. The
+// A run is one request - these rules, for this batch; this formula, for its
+// author - and its progress. The
 // input is a temporary copy of what was sent, kept no longer than the run's
 // own retention. A candidate is one question the model proposed; every edit
 // a person makes is a new revision of it, and the model's own answer is the
@@ -22,7 +23,11 @@ export const AssistRun = defineEntity({
   properties: {
     id: p.uuid().primary().defaultRaw('uuidv7()'),
     tenantId: p.uuid(),
-    batchId: p.uuid(),
+    /** the batch a question-drafting run is for; null for any other purpose */
+    batchId: p.uuid().nullable(),
+    /** the formula a formula run is for, and the draft revision it read */
+    functionId: p.uuid().nullable(),
+    baseDraftRevision: p.integer().nullable(),
     /** the gateway purpose the run calls for */
     purpose: p.string().length(63),
     /** the prompt wording, so an answer can be read against what was asked */
@@ -49,8 +54,18 @@ export const AssistRun = defineEntity({
       name: 'chk_assist_runs_status',
       expression: `status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')`,
     },
+    {
+      // each purpose is scoped to one kind of thing, and only that kind
+      name: 'chk_assist_runs_scope',
+      expression: `(purpose = 'assessment-assist.item-proposal' AND batch_id IS NOT NULL AND function_id IS NULL AND base_draft_revision IS NULL) OR (purpose = 'assessment-assist.formula-candidate' AND batch_id IS NULL AND function_id IS NOT NULL AND base_draft_revision IS NOT NULL)`,
+    },
   ],
   indexes: [
+    {
+      name: 'idx_assist_runs_function_created',
+      expression:
+        'create index idx_assist_runs_function_created on assist_runs (tenant_id, function_id, created_at desc, id desc) where function_id is not null',
+    },
     {
       name: 'idx_assist_runs_batch_created',
       expression:
@@ -58,7 +73,9 @@ export const AssistRun = defineEntity({
     },
     {
       name: 'idx_assist_runs_claimable',
-      expression: `create index idx_assist_runs_claimable on assist_runs (created_at) where status in ('queued', 'running')`,
+      // spelled as the migration that made it, so the two definitions postgres
+      // keeps of it compare equal
+      expression: `create index idx_assist_runs_claimable on assist_runs (created_at) where (status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])`,
     },
     {
       name: 'idx_assist_runs_expires',
@@ -89,7 +106,10 @@ export const AssistRunStep = defineEntity({
   ],
 })
 
-/** the temporary copy of what one run sent: pasted text, or one picture */
+/**
+ * The temporary copy of what one run sent: pasted text, one picture, or a
+ * formula request - what it asks, the draft it read, the cases and the rule.
+ */
 export const AssistInput = defineEntity({
   name: 'AssistInput',
   tableName: 'assist_inputs',
@@ -107,7 +127,7 @@ export const AssistInput = defineEntity({
   checks: [
     {
       name: 'chk_assist_inputs_kind',
-      expression: `(kind = 'text' AND text IS NOT NULL AND bytes IS NULL) OR (kind = 'image' AND bytes IS NOT NULL AND media_type IS NOT NULL AND text IS NULL)`,
+      expression: `(kind IN ('text', 'formula') AND text IS NOT NULL AND bytes IS NULL) OR (kind = 'image' AND bytes IS NOT NULL AND media_type IS NOT NULL AND text IS NULL)`,
     },
   ],
 })
@@ -200,6 +220,79 @@ export const AssistAdoption = defineEntity({
   ],
 })
 
+/**
+ * One round of a formula run: the source a generation made, what the model
+ * said beside it, and what trying it established. Kept as the run's other
+ * temporary records are, except a round somebody adopted.
+ */
+export const AssistFormulaRound = defineEntity({
+  name: 'AssistFormulaRound',
+  tableName: 'assist_formula_rounds',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: p.uuid(),
+    runId: p.uuid(),
+    /** which generation of the run made it, from 1 */
+    generation: p.integer(),
+    source: p.text(),
+    /** the model's answer as the candidate schema decodes it */
+    answer: p.json<Record<string, unknown>>(),
+    /** what trying it established; null when the infrastructure could not try it */
+    verdict: p.json<Record<string, unknown>>().nullable(),
+    evaluationError: p.string().length(63).nullable(),
+    createdAt: p.datetime(),
+  },
+  checks: [
+    {
+      name: 'chk_assist_formula_rounds_tried',
+      expression: '(verdict IS NULL) <> (evaluation_error IS NULL)',
+    },
+  ],
+  indexes: [
+    {
+      name: 'uq_assist_formula_rounds_run_generation',
+      expression:
+        'create unique index uq_assist_formula_rounds_run_generation on assist_formula_rounds (run_id, generation)',
+    },
+  ],
+})
+
+/**
+ * Which round became which draft of an author's formula.
+ *
+ * One per round, and one per idempotency key, as a question's adoption is.
+ * It stays after the run's temporary records are gone, so a draft can be
+ * traced to the round it was saved from.
+ */
+export const AssistFormulaAdoption = defineEntity({
+  name: 'AssistFormulaAdoption',
+  tableName: 'assist_formula_adoptions',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: p.uuid(),
+    roundId: p.uuid(),
+    functionId: p.uuid(),
+    /** the draft revision the save was made over, and the one it made */
+    fromDraftRevision: p.integer(),
+    draftRevision: p.integer(),
+    idempotencyKey: p.uuid(),
+    adoptedByUserId: p.uuid(),
+    adoptedAt: p.datetime(),
+  },
+  indexes: [
+    {
+      name: 'uq_assist_formula_adoptions_round',
+      expression:
+        'create unique index uq_assist_formula_adoptions_round on assist_formula_adoptions (round_id)',
+    },
+    {
+      name: 'uq_assist_formula_adoptions_key',
+      expression:
+        'create unique index uq_assist_formula_adoptions_key on assist_formula_adoptions (tenant_id, idempotency_key)',
+    },
+  ],
+})
+
 export const entities = [
   AssistRun,
   AssistRunStep,
@@ -207,4 +300,6 @@ export const entities = [
   AssistCandidate,
   AssistCandidateRevision,
   AssistAdoption,
+  AssistFormulaRound,
+  AssistFormulaAdoption,
 ] as const

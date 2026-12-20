@@ -38,7 +38,8 @@ import {
   type Blocker,
   type Frame,
 } from '../proposal.ts'
-import { ITEM_PROPOSAL } from '../purposes.ts'
+import { FORMULA_CANDIDATE, ITEM_PROPOSAL } from '../purposes.ts'
+import { FormulaAssistService, makeFormulaWork } from './formula-service.ts'
 import {
   abandonExhausted,
   expireUnmarked,
@@ -251,6 +252,7 @@ export const make = Effect.gen(function* () {
   const items = yield* AssessmentItemCandidates
   const audit = yield* Audit
   const wake = yield* Queue.unbounded<void>()
+  const formula = yield* makeFormulaWork(wake)
 
   // a database that cannot answer is not a refusal anybody decided
   const usable = <A, E, R>(effect: Effect.Effect<A, E | QueryFailed, R | Orm>) =>
@@ -353,7 +355,7 @@ export const make = Effect.gen(function* () {
       const rows = yield* usable(
         runsOf({
           tenantId: as.tenantId,
-          batchId,
+          scope: { batchId },
           generation: now.generation,
           after: after as readonly [string, string] | undefined,
           limit: size,
@@ -411,7 +413,7 @@ export const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const row = yield* insertRun({
               tenantId: as.tenantId,
-              batchId,
+              scope: { batchId },
               purpose: ITEM_PROPOSAL,
               promptVersion: PROMPT_VERSION,
               llmGeneration: now.generation,
@@ -438,13 +440,15 @@ export const make = Effect.gen(function* () {
   const runDetail: ItemProposalService['Service']['run'] = (as, runId) =>
     Effect.gen(function* () {
       const row = yield* usable(runOf(as.tenantId, runId))
-      if (row === undefined) return yield* new AssistRunNotFound()
-      yield* access.requireManage(as.tenantId, row.batchId, as)
+      // a run of another purpose is not a question-drafting run at all
+      const batchId = row?.purpose === ITEM_PROPOSAL ? row.batchId : null
+      if (row === undefined || batchId === null) return yield* new AssistRunNotFound()
+      yield* access.requireManage(as.tenantId, batchId, as)
       // hidden is gone, as far as anybody reading is concerned
       if (!(yield* visible(as.tenantId, row))) return yield* new AssistRunNotFound()
       const steps = yield* usable(stepsOf([row.id]))
       const rows = yield* usable(candidatesOf(as.tenantId, { runId }))
-      const frame = rows.length === 0 ? null : yield* frameOf(as.tenantId, row.batchId, as)
+      const frame = rows.length === 0 ? null : yield* frameOf(as.tenantId, batchId, as)
       const candidates =
         frame === null ? [] : yield* Effect.forEach(rows, (one) => judge(as, frame, one))
       return { run: runView(row, steps), candidates, options: optionsOf(frame) }
@@ -546,6 +550,9 @@ export const make = Effect.gen(function* () {
   /** one claimed run, from its input to its candidates or the reason it has none */
   const process = (run: RunRow) =>
     Effect.gen(function* () {
+      const batchId = run.batchId
+      // claimed for this purpose, and the schema ties the purpose to a batch
+      if (batchId === null) return yield* Effect.die(new Error(`run ${run.id} has no batch`))
       const step = (code: string) =>
         Effect.flatMap(Clock.currentTimeMillis, (now) =>
           usable(addStep({ tenantId: run.tenantId, runId: run.id, code, at: new Date(now) })),
@@ -567,7 +574,7 @@ export const make = Effect.gen(function* () {
       const input = yield* usable(inputOf(run.id))
       // the requester's authority, asked again before anything is sent
       const as = onBehalfOf(run)
-      const frame = yield* frameOf(run.tenantId, run.batchId, as).pipe(Effect.result)
+      const frame = yield* frameOf(run.tenantId, batchId, as).pipe(Effect.result)
       if (input === undefined || frame._tag === 'Failure') {
         yield* finish('cancelled', input === undefined ? 'input-missing' : 'access-lost')
         return
@@ -642,7 +649,7 @@ export const make = Effect.gen(function* () {
             for (const [position, proposal] of result.value.items.entries()) {
               const candidateId = yield* insertCandidate({
                 tenantId: run.tenantId,
-                batchId: run.batchId,
+                batchId,
                 runId: run.id,
                 position,
                 at: now,
@@ -677,10 +684,17 @@ export const make = Effect.gen(function* () {
         }),
       )
       const run = yield* usable(
-        claimRun({ owner, now, leaseMs: LEASE_MS, maxAttempts: MAX_ATTEMPTS }),
+        claimRun({
+          owner,
+          now,
+          leaseMs: LEASE_MS,
+          maxAttempts: MAX_ATTEMPTS,
+          // the purposes this worker knows: a run of any other waits for one that does
+          purposes: [ITEM_PROPOSAL, FORMULA_CANDIDATE],
+        }),
       )
       if (run === undefined) return
-      yield* process(run).pipe(
+      yield* (run.purpose === FORMULA_CANDIDATE ? formula.process(run) : process(run)).pipe(
         Effect.catchCause((cause) => Effect.logWarning(`assist run ${run.id} failed`, cause)),
       )
     }
@@ -718,6 +732,7 @@ export const make = Effect.gen(function* () {
 
   return {
     service: ItemProposalService.of({ overview, start, run: runDetail, revise, adopt }),
+    formula: formula.service,
     drain,
     sweep,
     wake,
@@ -744,11 +759,17 @@ export class ItemProposalBuilt extends Context.Service<ItemProposalBuilt, Built>
 const built = Layer.effect(ItemProposalBuilt, make)
 
 /** the service, and the worker's two loops as a service tests can drive by hand */
-export const serviceLayer = Layer.merge(
+export const serviceLayer = Layer.mergeAll(
   Layer.effect(
     ItemProposalService,
     Effect.gen(function* () {
       return (yield* ItemProposalBuilt).service
+    }),
+  ),
+  Layer.effect(
+    FormulaAssistService,
+    Effect.gen(function* () {
+      return (yield* ItemProposalBuilt).formula
     }),
   ),
   Layer.effect(

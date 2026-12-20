@@ -50,6 +50,11 @@ import {
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import type { FakeLlm } from '@qualy/plugin-llm/testkit'
+import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
+import { candidatesTestLayer } from '@qualy/plugin-assessment-formula/testkit'
+import { permissions as formulaPermissions } from '@qualy/plugin-assessment-formula/permissions'
+import { formulaActions } from '@qualy/plugin-assessment-formula/actions'
+import { entities as formulaEntities } from '@qualy/plugin-assessment-formula/db'
 import { assistActions } from '../../src/actions.ts'
 import { entities } from '../../src/db/entities.ts'
 import { serviceLayer } from '../../src/server/service.ts'
@@ -64,6 +69,7 @@ const closure = [
   ...auditEntities,
   ...storageEntities,
   ...assessmentEntities,
+  ...formulaEntities,
   ...entities,
 ] as const
 
@@ -90,6 +96,7 @@ export const stackFor = (url: string, llm: FakeLlm) => {
               compileActionCatalog([
                 { owner: 'rbac', actions: accessActions },
                 { owner: 'assessment', actions: assessmentActions },
+                { owner: 'assessment-formula', actions: formulaActions },
                 { owner: 'assist', actions: assistActions },
               ]),
             ),
@@ -102,6 +109,7 @@ export const stackFor = (url: string, llm: FakeLlm) => {
       catalog: compileCatalog([
         { owner: 'rbac', permissions: rbacPermissions },
         { owner: 'assessment', permissions: assessmentPermissions },
+        { owner: 'assessment-formula', permissions: formulaPermissions },
       ]),
     },
   )
@@ -138,7 +146,13 @@ export const stackFor = (url: string, llm: FakeLlm) => {
     itemCandidatesLayer.pipe(Layer.provide(catalogs)),
     configurationAccessLayer,
   ).pipe(Layer.provideMerge(assessment))
+  // a formula's candidates, tried as the product tries them
+  const formula = candidatesTestLayer.pipe(
+    Layer.provide(sandboxLocalLayer({ size: 1, variant: 'release' })),
+    Layer.provideMerge(services),
+  )
   return serviceLayer.pipe(
+    Layer.provideMerge(formula),
     Layer.provideMerge(faces),
     Layer.provideMerge(llm.layer),
     Layer.provideMerge(runtime),
