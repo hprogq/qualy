@@ -39,6 +39,7 @@ import {
   FormulaReleaseNameTaken,
 } from './server/errors.ts'
 import { BatchNotFound } from '@qualy/plugin-assessment/errors'
+import { MAX_EVALUATION_CASES } from './evaluation-limits.ts'
 
 /**
  * Every identifier this contract names addresses a uuid column.
@@ -117,7 +118,7 @@ const evaluationCase = Schema.Struct({
 })
 
 /** the cases one evaluation runs, draft or published alike */
-const evaluationCases = Schema.Array(evaluationCase).check(Schema.isMaxLength(50))
+const evaluationCases = Schema.Array(evaluationCase).check(Schema.isMaxLength(MAX_EVALUATION_CASES))
 
 const evaluatedCase = Schema.Struct({
   clientId: Schema.String,

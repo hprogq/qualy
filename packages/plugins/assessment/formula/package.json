@@ -39,6 +39,8 @@
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
+    "./plugin": "./src/plugin.ts",
+    "./server/candidates": "./src/server/candidates.ts",
     "./testkit": "./src/testkit.ts"
   },
   "imports": {

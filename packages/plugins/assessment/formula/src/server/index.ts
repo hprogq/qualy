@@ -102,6 +102,7 @@ import {
 } from '@qualy/plugin-assessment/plugin'
 import { BindableFormulaCatalog } from './binding-catalog.ts'
 import { contractWordsIssues } from '../contract-words.ts'
+import { MAX_EVALUATION_CASES } from '../evaluation-limits.ts'
 import { invokeForScore } from '../scoring/invoke.ts'
 import { FormulaScoringBudget } from '../scoring/budget.ts'
 import { REFERENCE_INPUT, REFERENCE_SOURCE } from '../scoring/reference.ts'
@@ -507,7 +508,8 @@ export interface DraftPreview {
   readonly outputSchema: NormalizedAtomicSchema
 }
 
-type DraftRefusal = Exclude<CompileRefusal, FormulaTestFailed>
+/** why a source that is only being tried did not become something that runs */
+export type DraftRefusal = Exclude<CompileRefusal, FormulaTestFailed>
 
 /** a published version tried: its frozen contract, and what it answered */
 export interface VersionEvaluation {
@@ -552,6 +554,28 @@ interface FormulaLibraryShape {
   ) => Effect.Effect<
     DraftPreview & { readonly results: readonly EvaluatedCase[] },
     AccessDenied | FormulaFunctionNotFound | DraftRefusal | FormulaAuthoringBusy
+  >
+  /**
+   * Tries a source nobody has kept.
+   *
+   * A candidate has no function row: nothing owns it, nothing reads it back
+   * and nothing is written when it has run. It takes the two steps a draft's
+   * try-run takes - one compile, one evaluator - under the same capability
+   * and out of the same allowance, so a source that arrived from another
+   * plugin is judged exactly as one typed into the editor, and costs the
+   * person it is tried for the same share of the compiler and the sandbox.
+   *
+   * More cases than one evaluation runs is the caller's defect: the api
+   * refuses such a request before it gets here, and a caller that is not
+   * the api is held to the same number.
+   */
+  readonly evaluateCandidate: (
+    sourceTs: string,
+    cases: readonly EvaluationCaseInput[],
+    as: Principal,
+  ) => Effect.Effect<
+    DraftPreview & { readonly results: readonly EvaluatedCase[] },
+    AccessDenied | DraftRefusal | FormulaTestsTooLarge | FormulaAuthoringBusy
   >
   readonly managedDraft: (
     tenantId: string,
@@ -1122,6 +1146,27 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
     as: Principal,
   ) {
     yield* authoringRow(tenantId, functionId, as)
+    const prepared = yield* dropTestFailure(prepare(sourceTs))
+    const evaluated = yield* evaluateCases(prepared, cases)
+    return { ...previewOf(prepared), results: evaluated.results }
+  })
+
+  // a candidate is the editor buffer of nobody's formula: the try-run above
+  // without the row, and with the ceilings a caller that never passed
+  // through the api has not met yet
+  const evaluateCandidate = Effect.fn('FormulaLibrary.evaluateCandidate')(function* (
+    sourceTs: string,
+    cases: readonly EvaluationCaseInput[],
+    as: Principal,
+  ) {
+    yield* requireAuthor(as)
+    if (cases.length > MAX_EVALUATION_CASES)
+      return yield* Effect.die(
+        new Error(`a candidate arrived with ${cases.length} cases, past ${MAX_EVALUATION_CASES}`),
+      )
+    if (Buffer.byteLength(sourceTs, 'utf8') > SOURCE_LIMIT)
+      return yield* new FormulaSourceTooLarge({ limit: SOURCE_LIMIT })
+    if (testsTooLarge(cases)) return yield* new FormulaTestsTooLarge({ limit: TESTS_LIMIT })
     const prepared = yield* dropTestFailure(prepare(sourceTs))
     const evaluated = yield* evaluateCases(prepared, cases)
     return { ...previewOf(prepared), results: evaluated.results }
@@ -2750,6 +2795,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       admittedPreview(as, withDb(previewDraft(tenantId, functionId, sourceTs, as))),
     evaluateDraft: (tenantId, functionId, sourceTs, cases, as) =>
       admitted(as, withDb(evaluateDraft(tenantId, functionId, sourceTs, cases, as))),
+    evaluateCandidate: (sourceTs, cases, as) =>
+      admitted(as, evaluateCandidate(sourceTs, cases, as)),
     managedDraft: (tenantId, functionId, as) => withDb(managedDraft(tenantId, functionId, as)),
     listFunctions: (tenantId, page, as) => withDb(listFunctions(tenantId, page, as)),
     createFunction: (tenantId, input, as) => withDb(createFunction(tenantId, input, as)),

@@ -1,0 +1,257 @@
+import { inspect } from 'node:util'
+import { Effect, Exit, Layer } from 'effect'
+import { sql } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import type { Orm } from '@qualy/plugin-database/server'
+import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
+import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/testkit'
+import { SOURCE_LIMIT } from '@qualy/sandbox-rpc'
+import type { Rbac } from '@qualy/rbac-contract/effect'
+import { FormulaCandidates, MAX_EVALUATION_CASES } from '../src/plugin.ts'
+import { candidatesLayer } from '../src/server/candidates.ts'
+import { FormulaLibrary, TESTS_LIMIT, layer as formulaLayer } from '../src/server/index.ts'
+import { one, seedFormulaFixture, servicesFor } from './support/stack.ts'
+import { scoringBudgetLayer } from '../src/scoring/budget.ts'
+
+// A candidate is a source in nobody's library: another plugin proposes it,
+// and the narrow face tries it. What is held here is that the face is the
+// editor's own try-run and nothing beside it - the same capability, the same
+// compiler and evaluator, the same allowance - and that trying keeps nothing.
+
+const stack = (url: string) =>
+  candidatesLayer.pipe(
+    Layer.provideMerge(
+      formulaLayer.pipe(
+        Layer.provide(sandboxLocalLayer({ size: 1, variant: 'release' })),
+        Layer.provide(formulaAuthoringLocalLayer),
+      ),
+    ),
+    Layer.provideMerge(servicesFor(url)),
+    Layer.provideMerge(scoringBudgetLayer),
+  )
+
+const run = <A, E>(
+  url: string,
+  effect: Effect.Effect<A, E, FormulaCandidates | FormulaLibrary | Rbac | Orm>,
+) => Effect.runPromiseExit(Effect.provide(effect, stack(url) as never) as Effect.Effect<A, E>)
+
+const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
+  if (Exit.isSuccess(exit)) return exit.value
+  throw new Error(`expected success, got ${inspect(exit.cause, { depth: 10 })}`)
+}
+
+const IDENTITY = `import { Schema, defineFormula } from '@qualy/formula'
+
+export default defineFormula({
+  input: Schema.input({
+    value: Schema.decimal({ minimum: '0.00', maximum: '10.00', maxScale: 2, title: '分值' }),
+  }),
+  output: Schema.scoreAmount({ maxScale: 2 }),
+  run: (input) => input.value,
+})
+`
+
+// answers with a parameter the contract never declared, on the source's eighth line
+const MISTYPED = IDENTITY.replace('input.value,', 'input.amount,')
+
+// reaches for a module a formula may not have
+const IMPORTING = `import fs from 'node:fs'\n${IDENTITY}`
+
+const CASES = [
+  { input: { value: '3.00' } },
+  { input: { value: '2.50' }, expected: '2.5' },
+  { input: { value: '2.00' }, expected: '5' },
+  // past the contract's maximum: refused before the formula runs
+  { input: { value: '11.00' }, expected: '11' },
+]
+
+/** how many rows of this tenant's the library keeps, over every table it writes */
+const kept = (tenantId: string) =>
+  Effect.map(
+    runSql(sql`
+      select
+        (select count(*) from assessment_formula_functions where tenant_id = ${tenantId}) +
+        (select count(*) from assessment_formula_versions where tenant_id = ${tenantId}) +
+        (select count(*) from assessment_formula_draft_revisions where tenant_id = ${tenantId})
+        as rows`),
+    (result) => Number(one<{ rows: string }>(result).rows),
+  )
+
+describe.runIf(postgresAvailable)('a candidate formula', () => {
+  let db: Awaited<ReturnType<typeof createTestContext>>
+
+  beforeAll(async () => {
+    db = await createTestContext('assessment-formula-candidates')
+  }, 120_000)
+
+  afterAll(async () => {
+    await db?.dispose()
+  })
+
+  it('is tried as a draft is, with no formula to hold it and nothing kept', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-tried')
+          const candidates = yield* FormulaCandidates
+          const library = yield* FormulaLibrary
+          const as = f.principal(f.authorA)
+          const tried = yield* candidates.evaluate(IDENTITY, CASES, as)
+          const after = yield* kept(f.t)
+          // the same source in a formula of this author's, tried from the
+          // editor: one compiler and one evaluator, so the two agree
+          const created = yield* library.createFunction(f.t, { name: '认定分值' }, as)
+          const asDraft = yield* library.evaluateDraft(f.t, created.id, IDENTITY, CASES, as)
+          return { tried, after, asDraft }
+        }),
+      ),
+    )
+    expect(outcome.tried.results).toEqual([
+      // ran, and proves nothing: no expectation was given
+      { actual: '3' },
+      { actual: '2.5', passed: true, expected: '2.5' },
+      { actual: '2', passed: false, expected: '5' },
+      {
+        passed: false,
+        expected: '11',
+        problems: [expect.objectContaining({ at: 'input', parameter: 'value' })],
+      },
+    ])
+    expect(outcome.after).toBe(0)
+    expect(outcome.tried.results).toEqual(outcome.asDraft.results)
+    expect(outcome.tried.sourceSha256).toBe(outcome.asDraft.sourceSha256)
+    expect(outcome.tried.contractSha256).toBe(outcome.asDraft.contractSha256)
+    expect(outcome.tried.inputSchema).toEqual(outcome.asDraft.inputSchema)
+    expect(outcome.tried.outputSchema).toEqual(outcome.asDraft.outputSchema)
+  }, 180_000)
+
+  it('asks the authoring capability of the person it is tried for', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-capability')
+          const candidates = yield* FormulaCandidates
+          const stranger = yield* Effect.flip(
+            candidates.evaluate(IDENTITY, CASES, f.principal(f.bystander)),
+          )
+          yield* f.revokeAuthoring(f.authorA)
+          const revoked = yield* Effect.flip(
+            candidates.evaluate(IDENTITY, CASES, f.principal(f.authorA)),
+          )
+          return { stranger, revoked }
+        }),
+      ),
+    )
+    expect(outcome.stranger._tag).toBe('ACCESS_DENIED')
+    expect(outcome.revoked._tag).toBe('ACCESS_DENIED')
+  }, 120_000)
+
+  it('answers a source that does not compile with what the compiler said', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-refusals')
+          const candidates = yield* FormulaCandidates
+          const as = f.principal(f.authorA)
+          const mistyped = yield* Effect.flip(candidates.evaluate(MISTYPED, CASES, as))
+          const importing = yield* Effect.flip(candidates.evaluate(IMPORTING, CASES, as))
+          return { mistyped, importing }
+        }),
+      ),
+    )
+    // the row a repair would be written from: where, which rule, in what words
+    expect(outcome.mistyped).toMatchObject({
+      _tag: 'ASSESSMENT_FORMULA_TYPECHECK_FAILED',
+      diagnostics: [
+        { line: 8, code: expect.stringMatching(/^TS\d+$/), message: expect.any(String) },
+      ],
+      truncated: false,
+    })
+    expect(outcome.importing).toMatchObject({
+      _tag: 'ASSESSMENT_FORMULA_SOURCE_REFUSED',
+      reason: 'import',
+    })
+  }, 120_000)
+
+  it('holds a caller that is not the api to the ceilings the api keeps', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-ceilings')
+          const candidates = yield* FormulaCandidates
+          const as = f.principal(f.authorA)
+          const heavy = yield* Effect.flip(
+            candidates.evaluate(IDENTITY, [{ input: { value: 'x'.repeat(TESTS_LIMIT) } }], as),
+          )
+          const long = yield* Effect.flip(
+            candidates.evaluate(`${IDENTITY}// ${'x'.repeat(SOURCE_LIMIT)}\n`, CASES, as),
+          )
+          // one case too many is the caller's own mistake, not a refusal
+          const crowded = yield* Effect.exit(
+            candidates.evaluate(
+              IDENTITY,
+              Array.from({ length: MAX_EVALUATION_CASES + 1 }, () => CASES[0]!),
+              as,
+            ),
+          )
+          const full = yield* candidates.evaluate(
+            IDENTITY,
+            Array.from({ length: MAX_EVALUATION_CASES }, () => CASES[0]!),
+            as,
+          )
+          return { heavy, long, crowded, full: full.results.length }
+        }),
+      ),
+    )
+    expect(outcome.heavy).toMatchObject({
+      _tag: 'ASSESSMENT_FORMULA_TESTS_TOO_LARGE',
+      limit: TESTS_LIMIT,
+    })
+    expect(outcome.long).toMatchObject({
+      _tag: 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE',
+      limit: SOURCE_LIMIT,
+    })
+    expect(Exit.isFailure(outcome.crowded)).toBe(true)
+    if (Exit.isFailure(outcome.crowded)) {
+      expect(outcome.crowded.cause.reasons.map((reason) => reason._tag)).toEqual(['Die'])
+    }
+    expect(outcome.full).toBe(MAX_EVALUATION_CASES)
+  }, 180_000)
+
+  it("draws on the allowance a person's own runs draw on", async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-allowance')
+          const candidates = yield* FormulaCandidates
+          const library = yield* FormulaLibrary
+          const as = f.principal(f.authorA)
+          const created = yield* library.createFunction(f.t, { name: '认定分值' }, as)
+          // one run from the editor and two candidates, all at once: a person
+          // has two runs under way at most, whichever door they came through
+          const tries = yield* Effect.all(
+            [
+              Effect.result(library.evaluateDraft(f.t, created.id, IDENTITY, CASES, as)),
+              Effect.result(candidates.evaluate(IDENTITY, CASES, as)),
+              Effect.result(candidates.evaluate(IDENTITY, CASES, as)),
+            ],
+            { concurrency: 'unbounded' },
+          )
+          // somebody else is not held to this person's share
+          const other = yield* candidates.evaluate(IDENTITY, CASES, f.principal(f.authorB))
+          return { tries, other }
+        }),
+      ),
+    )
+    const refused = outcome.tries.filter((one) => one._tag === 'Failure')
+    expect(refused).toHaveLength(1)
+    expect(refused[0]!.failure).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_AUTHORING_BUSY' })
+    expect(outcome.other.results[0]!.actual).toBe('3')
+  }, 180_000)
+})

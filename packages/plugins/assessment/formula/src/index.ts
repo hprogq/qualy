@@ -19,6 +19,7 @@ import { formulaLanguageLayer } from './server/language.ts'
 import { formulaLspQuotaLayer } from './server/lsp-bridge.ts'
 import { config } from './server/config.ts'
 import { formulaAuthoringSurfaceLayer } from './server/authoring-surface.ts'
+import { candidatesLayer } from './server/candidates.ts'
 import { formula1 } from './scoring/formula-calculator.ts'
 import { formulaAuthoringPolicy } from './scoring/authoring-policy.ts'
 import { Layer } from 'effect'
@@ -98,6 +99,9 @@ const plugin = Plugin.define(
       formulaAuthoringSurfaceLayer,
     ),
   ),
+  // a formula another plugin proposes, tried by the library's own compiler
+  // and evaluator; it consumes the library above by declaration order
+  Plugin.layer(candidatesLayer),
   Api.group(formulaApiGroup, formulaApiHandlers),
   Ui.page({
     id: 'assessment-formula/list',
