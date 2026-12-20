@@ -1,5 +1,5 @@
 import { inspect } from 'node:util'
-import { Effect, Exit, Layer } from 'effect'
+import { Deferred, Effect, Exit, Fiber, Layer, Ref } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
@@ -9,6 +9,7 @@ import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/tes
 import { SOURCE_LIMIT } from '@qualy/sandbox-rpc'
 import type { Rbac } from '@qualy/rbac-contract/effect'
 import { FormulaCandidates, MAX_EVALUATION_CASES } from '../src/plugin.ts'
+import { FormulaAuthoring } from '../src/server/authoring.ts'
 import { candidatesLayer } from '../src/server/candidates.ts'
 import { FormulaLibrary, TESTS_LIMIT, layer as formulaLayer } from '../src/server/index.ts'
 import { one, seedFormulaFixture, servicesFor } from './support/stack.ts'
@@ -19,12 +20,48 @@ import { scoringBudgetLayer } from '../src/scoring/budget.ts'
 // editor's own try-run and nothing beside it - the same capability, the same
 // compiler and evaluator, the same allowance - and that trying keeps nothing.
 
-const stack = (url: string) =>
+/**
+ * Holds a source that carries GATED inside the compiler until the gate
+ * opens, and says how many are held. The compiler is outside the sandbox
+ * lane every run shares, so a held compile keeps its run's seat without
+ * keeping anybody else's run from finishing.
+ */
+interface Gate {
+  readonly held: Ref.Ref<number>
+  readonly bothHeld: Deferred.Deferred<void>
+  readonly open: Deferred.Deferred<void>
+}
+
+const GATED = '// gated\n'
+
+const gatedAuthoring = (gate: Gate | undefined) =>
+  gate === undefined
+    ? formulaAuthoringLocalLayer
+    : Layer.effect(
+        FormulaAuthoring,
+        Effect.gen(function* () {
+          const inner = yield* FormulaAuthoring
+          return FormulaAuthoring.of({
+            compile: (source) =>
+              source.includes(GATED)
+                ? Ref.updateAndGet(gate.held, (n) => n + 1).pipe(
+                    Effect.tap((n) =>
+                      n === 2 ? Deferred.succeed(gate.bothHeld, undefined) : Effect.void,
+                    ),
+                    Effect.andThen(Deferred.await(gate.open)),
+                    Effect.andThen(inner.compile(source)),
+                  )
+                : inner.compile(source),
+          })
+        }),
+      ).pipe(Layer.provide(formulaAuthoringLocalLayer))
+
+const stack = (url: string, gate?: Gate) =>
   candidatesLayer.pipe(
     Layer.provideMerge(
       formulaLayer.pipe(
         Layer.provide(sandboxLocalLayer({ size: 1, variant: 'release' })),
-        Layer.provide(formulaAuthoringLocalLayer),
+        Layer.provide(gatedAuthoring(gate)),
       ),
     ),
     Layer.provideMerge(servicesFor(url)),
@@ -34,7 +71,8 @@ const stack = (url: string) =>
 const run = <A, E>(
   url: string,
   effect: Effect.Effect<A, E, FormulaCandidates | FormulaLibrary | Rbac | Orm>,
-) => Effect.runPromiseExit(Effect.provide(effect, stack(url) as never) as Effect.Effect<A, E>)
+  gate?: Gate,
+) => Effect.runPromiseExit(Effect.provide(effect, stack(url, gate) as never) as Effect.Effect<A, E>)
 
 const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isSuccess(exit)) return exit.value
@@ -223,7 +261,12 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
     expect(outcome.full).toBe(MAX_EVALUATION_CASES)
   }, 180_000)
 
-  it("draws on the allowance a person's own runs draw on", async () => {
+  it("draws on the allowance a person's own runs draw on, and no one else's", async () => {
+    const gate: Gate = {
+      held: Ref.makeUnsafe(0),
+      bothHeld: Deferred.makeUnsafe<void>(),
+      open: Deferred.makeUnsafe<void>(),
+    }
     const outcome = ok(
       await run(
         db.url,
@@ -233,25 +276,33 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
           const library = yield* FormulaLibrary
           const as = f.principal(f.authorA)
           const created = yield* library.createFunction(f.t, { name: '认定分值' }, as)
-          // one run from the editor and two candidates, all at once: a person
-          // has two runs under way at most, whichever door they came through
-          const tries = yield* Effect.all(
-            [
-              Effect.result(library.evaluateDraft(f.t, created.id, IDENTITY, CASES, as)),
-              Effect.result(candidates.evaluate(IDENTITY, CASES, as)),
-              Effect.result(candidates.evaluate(IDENTITY, CASES, as)),
-            ],
-            { concurrency: 'unbounded' },
+          // A holds both of their runs - one from the editor, one candidate -
+          // inside the compiler, and they stay there until the gate opens
+          const held = yield* Effect.forkChild(
+            Effect.all(
+              [
+                library.evaluateDraft(f.t, created.id, `${GATED}${IDENTITY}`, CASES, as),
+                candidates.evaluate(`${GATED}${IDENTITY}`, CASES, as),
+              ],
+              { concurrency: 'unbounded' },
+            ),
           )
-          // somebody else is not held to this person's share
+          yield* Deferred.await(gate.bothHeld)
+          // a third from A is refused, whichever door it comes through
+          const third = yield* Effect.flip(candidates.evaluate(IDENTITY, CASES, as))
+          // while A is full, B takes a seat of their own and finishes
           const other = yield* candidates.evaluate(IDENTITY, CASES, f.principal(f.authorB))
-          return { tries, other }
+          yield* Deferred.succeed(gate.open, undefined)
+          const [draft, candidate] = yield* Fiber.join(held)
+          return { third, other, draft, candidate }
         }),
+        gate,
       ),
     )
-    const refused = outcome.tries.filter((one) => one._tag === 'Failure')
-    expect(refused).toHaveLength(1)
-    expect(refused[0]!.failure).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_AUTHORING_BUSY' })
+    expect(outcome.third._tag).toBe('ASSESSMENT_FORMULA_AUTHORING_BUSY')
     expect(outcome.other.results[0]!.actual).toBe('3')
+    // A's held runs were only waiting, and finish once let through
+    expect(outcome.draft.results[0]!.actual).toBe('3')
+    expect(outcome.candidate.results[0]!.actual).toBe('3')
   }, 180_000)
 })
