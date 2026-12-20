@@ -348,9 +348,17 @@ type CaseRun =
  * Why a strategy stopped. `passed`: every confirmed case passed. `budget`:
  * the generations ran out. `nothing-to-say`: there was nothing this
  * strategy may tell a repair. `no-answer`: the model gave none.
- * `infrastructure`: the last answer could not be tried.
+ * `no-progress`: the model gave back the source it was asked to repair, so
+ * the next request would be the same one again. `infrastructure`: the last
+ * answer, or the starting source, could not be tried.
  */
-type EndReason = 'passed' | 'budget' | 'nothing-to-say' | 'no-answer' | 'infrastructure'
+type EndReason =
+  | 'passed'
+  | 'budget'
+  | 'nothing-to-say'
+  | 'no-answer'
+  | 'no-progress'
+  | 'infrastructure'
 
 /** one strategy's end */
 interface Outcome {
@@ -750,6 +758,10 @@ try {
 
   const generations: Generation[] = []
   const outcomes: Outcome[] = []
+  /** each repair task's starting source, tried once per repeat */
+  const starts: { readonly retries: number; readonly unavailable: boolean }[] = []
+  const retriesOf = (run: CaseRun | undefined) =>
+    run !== undefined && run.status !== 'not-run' ? run.retries : 0
   const roundOf = (row: Generation): Round => ({
     source: row.answer!.source,
     verdict: row.verdict,
@@ -786,6 +798,14 @@ try {
           confirmed: await runGroup(task.start!, task.confirmed),
           holdout: await runGroup(task.start!, task.holdout),
         }
+        // counted once for the task and repeat, however many strategies start from it
+        starts.push({
+          retries: judged.retries + retriesOf(baseline.confirmed) + retriesOf(baseline.holdout),
+          unavailable:
+            judged.evaluationError !== null ||
+            baseline.confirmed.status === 'unavailable' ||
+            baseline.holdout.status === 'unavailable',
+        })
         console.log(`${base} start: ${saidOf(judged.verdict, judged.evaluationError)}`)
       }
       for (const strategy of STRATEGIES) {
@@ -823,7 +843,13 @@ try {
             endReason = 'no-answer'
             break
           }
+          // the same source answers the same: asking again would be the same request
+          const unchanged = next.answer.source === shown.source
           shown = roundOf(next)
+          if (unchanged) {
+            endReason = 'no-progress'
+            break
+          }
         }
         const usable =
           shown !== null &&
@@ -893,9 +919,6 @@ try {
     one.holdout.status === 'unavailable' ||
     one.baseline?.confirmed.status === 'unavailable' ||
     one.baseline?.holdout.status === 'unavailable'
-  const retriesOf = (run: CaseRun | undefined) =>
-    run !== undefined && run.status !== 'not-run' ? run.retries : 0
-
   /**
    * Auxiliary, and coarse: of the parts a correct answer leaves to others,
    * how many the first answer named a part of the same kind for, counted
@@ -929,7 +952,9 @@ try {
     // not whether the model can reach facts it was never shown.
     tasks: Object.fromEntries(
       dataset.tasks.map((task) => {
-        const firsts = generations.filter((one) => one.taskId === task.id && one.strategy === null)
+        const asked = generations.filter((one) => one.taskId === task.id && one.strategy === null)
+        // a first answer the infrastructure could not try says nothing about the model's formula
+        const firsts = asked.filter((one) => one.evaluationError === null)
         const mine = outcomes.filter((one) => one.taskId === task.id)
         return [
           task.id,
@@ -938,7 +963,10 @@ try {
             ...(kindOf(task) === 'generate'
               ? {
                   first: {
-                    attempts: firsts.length,
+                    attempts: asked.length,
+                    /** the denominator of the rates below */
+                    judged: firsts.length,
+                    infrastructureFailures: asked.length - firsts.length,
                     answeredRate: share(firsts.map((one) => one.answer !== null)),
                     compiledRate: share(firsts.map((one) => one.verdict?.compiled === true)),
                     contractKeptRate: share(
@@ -964,10 +992,20 @@ try {
                     valid: valid.length,
                     infrastructureFailures: runs.length - valid.length,
                     regressionPassedRate: share(valid.map((one) => one.regressionPassed)),
+                    /** the held-back runs that completed: the denominator of the next rate */
+                    holdoutRuns: ran.length,
                     holdoutAllRate: share(ran.map((one) => completedAll(one.holdout))),
-                    /** the main measure: every confirmed and every held-back case right */
+                    /**
+                     * The main measure: every confirmed and every held-back case
+                     * right, as the last source's own runs of both groups said.
+                     */
                     bothAllRate: share(
-                      valid.map((one) => one.regressionPassed && completedAll(one.holdout)),
+                      valid.map(
+                        (one) =>
+                          one.regressionPassed &&
+                          completedAll(one.confirmed) &&
+                          completedAll(one.holdout),
+                      ),
                     ),
                     overfittedRate: share(
                       ran.map((one) => one.regressionPassed && !completedAll(one.holdout)),
@@ -1002,15 +1040,9 @@ try {
     evaluationErrors: generations.filter((one) => one.evaluationError !== null).length,
     infrastructureRetries:
       generations.reduce((sum, one) => sum + one.infrastructureRetries, 0) +
-      outcomes.reduce(
-        (sum, one) =>
-          sum +
-          retriesOf(one.confirmed) +
-          retriesOf(one.holdout) +
-          retriesOf(one.baseline?.confirmed) +
-          retriesOf(one.baseline?.holdout),
-        0,
-      ),
+      outcomes.reduce((sum, one) => sum + retriesOf(one.confirmed) + retriesOf(one.holdout), 0) +
+      starts.reduce((sum, one) => sum + one.retries, 0),
+    startUnavailable: starts.filter((one) => one.unavailable).length,
     latencyMs: asks.reduce((sum, one) => sum + (one.latencyMs ?? 0), 0),
     tokens: {
       input: asks.reduce((sum, one) => sum + (one.inputTokens ?? 0), 0),
