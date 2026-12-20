@@ -4,7 +4,7 @@ import { MAX_EVALUATION_CASES } from '@qualy/plugin-assessment-formula/plugin'
 import type { FormulaEditorReviewedExample } from '@qualy/plugin-assessment-formula/surfaces'
 import { AssistFormulaInputInvalid } from '../errors.ts'
 import { fixedContractOf, schemasOf } from '../formula-candidate.ts'
-import type { Intent } from '../formula-edit.ts'
+import { fitsContract, type Intent } from '../formula-edit.ts'
 import { evaluateWithRetries } from './formula-flow.ts'
 
 // What a formula run works from, settled when it is asked for.
@@ -59,6 +59,8 @@ export const StoredEdit = Schema.Struct({
   before: Schema.Array(Schema.NullOr(Json)),
   /** the contract the source declares, or the newest published one where it does not compile */
   contract: Schema.NullOr(Schema.Struct({ input: Json, output: Json })),
+  /** which of the two it is; absent on rows kept before it was said */
+  contractFrom: Schema.optional(Schema.NullOr(Schema.Literals(['source', 'published']))),
   /** the contract a check keeps, words and all */
   fixed: Schema.NullOr(Schema.Struct({ contractSha256: Schema.String, schemas: Schema.String })),
   /** what the editor held when the chain of runs began: a candidate goes back only onto that */
@@ -208,6 +210,7 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
             input.latest === null
               ? null
               : { input: input.latest.inputSchema, output: input.latest.outputSchema },
+          fallbackFrom: input.latest === null ? null : ('published' as const),
           round: null,
         }
       : {
@@ -223,6 +226,7 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
               : [input.prior!.request.instruction]),
           ].slice(-EARLIER_MOST),
           fallback: input.prior!.request.contract,
+          fallbackFrom: input.prior!.request.contractFrom ?? null,
           round: start.base.roundId,
         }
   if (from.source.length > SOURCE_MOST) return yield* invalid('too-long')
@@ -264,6 +268,7 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
     evaluation !== null
       ? { input: evaluation.inputSchema, output: evaluation.outputSchema }
       : from.fallback
+  const contractFrom = evaluation !== null ? ('source' as const) : from.fallbackFrom
   return {
     version: 'edit-1' as const,
     intent: start.intent,
@@ -274,13 +279,15 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
     source: from.source,
     cases: cases.map((one, index) => ({
       ...one,
-      // where the source does not compile, nothing says a case does not fit
-      fits: evaluation?.results[index]?.problems === undefined,
+      // where the source does not compile, nothing says a case does not fit;
+      // an output out of bounds is the code's, and says nothing about the case
+      fits: fitsContract(evaluation?.results[index]),
     })),
     before: cases.map(
       (_, index) => (evaluation?.results[index] ?? null) as Record<string, unknown> | null,
     ),
     contract: contract as StoredEdit['contract'],
+    contractFrom: contract === null ? null : contractFrom,
     fixed:
       evaluation !== null
         ? fixedContractOf(evaluation)
@@ -298,11 +305,17 @@ export class FormulaUnavailableNow extends Schema.TaggedError<FormulaUnavailable
   { error: Schema.String },
 ) {}
 
-/** whether a candidate keeps the contract a check holds it to: words, keys and labels included */
+/**
+ * Whether a candidate keeps the contract a check holds it to: words, keys
+ * and labels included. Null where there is none to hold it to - the source
+ * did not compile and nothing was published - which is not the same as
+ * keeping it.
+ */
 export const keepsContract = (
   fixed: StoredEdit['fixed'],
   candidate: { readonly contractSha256: string; readonly schemas: string },
-) =>
-  fixed === null ||
-  ((fixed.contractSha256 === '' || fixed.contractSha256 === candidate.contractSha256) &&
-    fixed.schemas === candidate.schemas)
+): boolean | null =>
+  fixed === null
+    ? null
+    : (fixed.contractSha256 === '' || fixed.contractSha256 === candidate.contractSha256) &&
+      fixed.schemas === candidate.schemas

@@ -135,6 +135,17 @@ const styles = stylex.create({
   },
   standingWords: { minWidth: 0, flexGrow: 1 },
   good: { flexShrink: 0, color: tokens.success },
+  // what the program found that the model's words do not say: plain, beside them
+  notes: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    margin: 0,
+    paddingInlineStart: 16,
+    fontSize: 12.5,
+    lineHeight: 1.6,
+    color: tokens.surfaceMutedForeground,
+  },
   excluded: { fontSize: 12.5 },
   excludedHead: { cursor: 'pointer', color: tokens.mutedForeground },
   excludedList: {
@@ -216,6 +227,30 @@ function Summary({ words }: { readonly words: string }) {
         </button>
       ) : null}
     </>
+  )
+}
+
+/**
+ * What the program found of a round that the model's words do not say: the
+ * author's examples a check still gets wrong while proposing another
+ * expectation, and the examples it added past what one evaluation runs.
+ */
+function RoundNotes({ round }: { readonly round: Detail['rounds'][number] }) {
+  const disputed = round.verdict?.disputed ?? []
+  if (disputed.length === 0 && round.dropped.length === 0) return null
+  return (
+    <ul {...stylex.props(styles.notes)} data-testid="assistant-notes">
+      {disputed.length === 0 ? null : (
+        <li data-note="disputed">
+          {m.formula_noteDisputed({
+            names: disputed.map((one) => `「${one.name}」`).join('、'),
+          })}
+        </li>
+      )}
+      {round.dropped.length === 0 ? null : (
+        <li data-note="dropped">{m.formula_noteDropped({ count: round.dropped.length })}</li>
+      )}
+    </ul>
   )
 }
 
@@ -372,6 +407,12 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
       : [
           ...(put.from.run.intent === 'check' && putRound.contractKept === false
             ? [m.formula_cautionCheck()]
+            : []),
+          // nothing to hold its parameters to: the author is the one to look
+          ...(put.from.run.intent === 'check' &&
+          putRound.stage === 'compiled' &&
+          putRound.contractKept === null
+            ? [m.formula_cautionUnknown()]
             : []),
           ...(unansweredOf(putRound.pending, putAnswers) === 0
             ? []
@@ -607,6 +648,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
               {round === undefined || round.summary === null ? null : (
                 <Summary key={round.id} words={round.summary} />
               )}
+              {round === undefined ? null : <RoundNotes round={round} />}
               {/* while the candidate is up, the workbench itself says so */}
               {round === undefined ||
               ending === null ||

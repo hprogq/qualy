@@ -154,5 +154,9 @@
   "formula_moved": "编辑器内容已变化，这份建议不能应用。请放弃后重新提出要求",
   "formula_sendHintOnward": "会发送这份建议的源码、示例（按你的处理）和你填写的内容。请勿包含个人信息。",
   "formula_switching": "正在打开这条记录",
-  "formula_unfinished": "有 {count} 条示例还没填完，填好或撤销修改后再提问"
+  "formula_unfinished": "有 {count} 条示例还没填完，填好或撤销修改后再提问",
+  "formula_endAnswered": "已回答，公式没有修改",
+  "formula_cautionUnknown": "原公式无法编译，没有可以对照的参数，请自己核对参数是否改变。",
+  "formula_noteDisputed": "建议的代码仍算不对 {names}，模型认为是示例的应得有误，请你决定。",
+  "formula_noteDropped": "另有 {count} 条建议新增的示例超出 50 条上限，没有纳入试算。"
 }

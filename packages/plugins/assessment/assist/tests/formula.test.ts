@@ -60,6 +60,7 @@ const TESTS = [
 
 const answer = (sourceTs: string, extra: Record<string, unknown> = {}): FakeAnswer => ({
   object: {
+    asked: 'rule',
     summary: '按要求处理。',
     sourceTs,
     caseChanges: [],
@@ -190,6 +191,230 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       expect(result.rounds[0]!.verdict).toMatchObject({ changed: false, ready: false })
       expect(t.prompt(1)).toContain('没有落实作者的要求')
       expect(result.run.steps.at(-1)!.code).toBe('end-no-progress')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('takes examples changed as done when only examples were asked for, at the first answer', async () => {
+    const FIRST_CITY = {
+      name: '市级第一名',
+      values: [
+        { parameter: 'level', value: 'city' },
+        { parameter: 'rank', value: '1' },
+        { parameter: 'scoreUnit', value: '0.1' },
+      ],
+      expected: '1',
+      reason: '覆盖市级第一名',
+    }
+    const t = await harness('assist-edit-examples', () =>
+      answer(formula(2), { asked: 'examples', newCases: [FIRST_CITY] }),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-examples')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '不要改动源码，帮我加一个市级第一名的示例',
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(t.llm.requests).toHaveLength(1)
+      expect(result.rounds[0]).toMatchObject({
+        asked: 'examples',
+        verdict: { changed: false, examplesChanged: true, ready: true },
+      })
+      expect(result.run.steps.at(-1)!.code).toBe('end-ready')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('does not take a check that removes the example its formula gets wrong as the formula being right', async () => {
+    // the author says the third place comes to 0.8; the formula makes 0.6
+    const tests = TESTS.map((one) =>
+      one.name === '市级第三名' ? { ...one, expected: '0.8' } : one,
+    )
+    const t = await harness('assist-check-remove', () =>
+      answer(formula(2), {
+        caseChanges: [
+          { case: 2, kind: 'remove', input: [], expected: null, reason: '这条示例的应得有误' },
+        ],
+      }),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-check-remove')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'check',
+              base: editor({ tests }),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      // the model said what it thinks: one answer, and the author decides
+      expect(t.llm.requests).toHaveLength(1)
+      expect(result.rounds[0]!.verdict).toMatchObject({
+        ready: false,
+        disputed: [{ name: '市级第三名', expected: '0.8', got: '算得 0.6' }],
+      })
+      expect(result.run.steps.at(-1)!.code).toBe('end-for-author')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('holds the code to a result out of the output’s bounds, and never asks to migrate the case for it', async () => {
+    // at most one point, and the city's first place is worth ten tenths of
+    // it: the third place, at two tenths a place, should be 0.6 - the code
+    // adds where it should take away
+    const capped = (step: string) =>
+      formula(2)
+        .replace(
+          'output: Schema.scoreAmount({ maxScale: 2 })',
+          "output: Schema.scoreAmount({ maxScale: 2, maximum: '1' })",
+        )
+        .replace('FIRST[input.level] - STEP[input.level] * (input.rank - 1)', step)
+    const wrong = capped('FIRST[input.level] + STEP[input.level] * (input.rank - 1) * 4')
+    const tests = [
+      { name: '市级第三名', input: { level: 'city', rank: 3, scoreUnit: '0.1' }, expected: '0.6' },
+    ]
+    const t = await harness('assist-check-output', () => answer(wrong))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-check-output')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'check',
+              base: editor({ source: wrong, tests }),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      // the case fitted all along: the code is what is wrong
+      expect(result.request.cases[0]!.fits).toBe(true)
+      expect(result.rounds[0]!.verdict).toMatchObject({
+        ready: false,
+        invalidCases: [],
+        unfitCases: [],
+        authorFailures: [{ name: '市级第三名', expected: '0.6' }],
+      })
+      expect(t.prompt(1)).toContain('算出的结果不符合输出约束')
+      expect(t.prompt(1)).not.toContain('需要迁移')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('does not take a space added between symbols for the change that was asked', async () => {
+    const spaced = formula(2).replace('city: 2 }', 'city:   2 }')
+    const t = await harness('assist-edit-spaced', () => answer(spaced))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-spaced')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.rounds[0]!.source).not.toBe(formula(2))
+      expect(result.rounds[0]!.verdict).toMatchObject({ changed: false, ready: false })
+      expect(t.prompt(1)).toContain('没有落实作者的要求')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('goes on while the cases move, though the code stays the same', async () => {
+    const move = (rank: string, expected: string) => ({
+      caseChanges: [
+        {
+          case: 2,
+          kind: 'migrate',
+          input: [{ parameter: 'rank', value: rank }],
+          expected,
+          reason: '换一个名次核对递减',
+        },
+      ],
+    })
+    const t = await harness('assist-edit-moving', (index) =>
+      answer(
+        formula(1),
+        index === 0 ? move('7', '0.7') : index === 1 ? move('3', '0.7') : move('3', '0.8'),
+      ),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-moving')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      // an input out of range, then a sum the code disagrees with, then right: three answers
+      expect(t.llm.requests).toHaveLength(3)
+      expect(t.prompt(2)).toContain('你上一份候选对用例的处理')
+      expect(result.run.steps.at(-1)!.code).toBe('end-ready')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('says a check of a formula that never compiled had no parameters to keep, rather than that it kept them', async () => {
+    const broken = formula(2).replace('input.rank', 'input.place')
+    const t = await harness('assist-check-unknown', () => answer(formula(2)))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-check-unknown')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'check',
+              base: editor({ source: broken }),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.rounds[0]).toMatchObject({
+        contractKept: null,
+        contractBasis: null,
+        verdict: { contractKept: null, ready: true },
+      })
     } finally {
       await t.db.dispose()
     }
@@ -583,7 +808,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
         origin: 'model',
         root: 2,
       })
-      expect(t.prompt(1)).toMatch(/\[2\] 市级第三名[^\n]*作者尚未确认/)
+      expect(t.prompt(1)).toMatch(/编号 2「市级第三名」[^\n]*作者尚未确认/)
       // and it waits for the author still: asking again did not make it theirs
       const last = result.second.rounds.at(-1)!
       expect(last.examples).toEqual([{ kind: 'change', index: 2, expected: '0.8', reason: null }])

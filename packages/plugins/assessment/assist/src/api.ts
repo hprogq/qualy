@@ -181,11 +181,15 @@ const named = Schema.Struct({ name: Schema.String, expected: Schema.String, got:
 
 const editVerdict = Schema.Struct({
   compiled: Schema.Boolean,
-  contractKept: Schema.Boolean,
+  /** null: there was no contract to hold it to */
+  contractKept: Schema.NullOr(Schema.Boolean),
   changed: Schema.Boolean,
+  examplesChanged: Schema.optional(Schema.Boolean),
   authorFailures: Schema.Array(named),
   invalidCases: Schema.Array(Schema.Struct({ name: Schema.String, problem: Schema.String })),
   modelDisagreements: Schema.Array(named),
+  /** a check's: the author's cases it still gets wrong while proposing another expectation */
+  disputed: Schema.optional(Schema.Array(named)),
   unfitCases: Schema.Array(Schema.String),
   forAuthor: Schema.Number,
   ready: Schema.Boolean,
@@ -237,7 +241,14 @@ const formulaRoundView = Schema.Struct({
   excluded: Schema.Array(ExcludedRule),
   evaluationError: Schema.NullOr(Schema.String),
   examples: Schema.NullOr(Schema.Array(exampleProposal)),
+  /** null where it did not compile, or there was nothing to hold its contract to */
   contractKept: Schema.NullOr(Schema.Boolean),
+  /** what its contract was held to: the source it was made from, or the newest publication */
+  contractBasis: Schema.NullOr(Schema.Literals(['source', 'published'])),
+  /** what the request asked for, as the model read it; null for a round kept before it said */
+  asked: Schema.NullOr(Schema.Literals(['rule', 'examples', 'question'])),
+  /** cases the model added past what one evaluation runs, by name */
+  dropped: Schema.Array(Schema.String),
 })
 
 const editorTest = Schema.Struct({

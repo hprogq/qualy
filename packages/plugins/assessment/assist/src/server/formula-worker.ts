@@ -6,9 +6,12 @@ import type { Principal } from '@qualy/rbac-contract'
 import { fixedContractOf, type CompileRefusalView } from '../formula-candidate.ts'
 import {
   EditAnswer,
+  KeptAnswer,
   candidateCases,
+  codeOf,
   contractChanges,
   editPrompt,
+  examplesMoved,
   judgeEdit,
   kindsOf,
   repairProblems,
@@ -18,6 +21,7 @@ import {
   type EditProblem,
   type EditTask,
   type EditVerdict,
+  type OriginalCase,
 } from '../formula-edit.ts'
 import { FORMULA_CANDIDATE } from '../purposes.ts'
 import { evaluateWithRetries } from './formula-flow.ts'
@@ -73,6 +77,8 @@ export type RoundRecord =
         readonly name: string
         readonly reason: string
       }[]
+      /** cases the model added past what one evaluation runs, by name; absent on rounds kept before */
+      readonly dropped?: readonly string[]
       readonly verdict: EditVerdict
       readonly problems: readonly EditProblem[]
       /** whether this round put the model's own disagreeing sums to it */
@@ -131,14 +137,49 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
     }
   }
   const results = second.evaluation.results
+  // A check that would re-price or remove one of the author's cases is held
+  // to that case as the author wrote it too: tried on the new code as it
+  // was, so that taking an example away cannot be what makes the code right.
+  const disputable =
+    request.intent !== 'check'
+      ? []
+      : request.cases.flatMap((one, index) => {
+          if (one.origin !== 'author' || one.expected === null || one.fits === false) return []
+          const kept = cases.cases.find((candidate) => candidate.from === index)
+          const moved =
+            kept === undefined ||
+            kept.change !== 'keep' ||
+            kept.expected !== one.expected ||
+            JSON.stringify(kept.input) !== JSON.stringify(one.input)
+          return moved ? [{ name: one.name, input: one.input, expected: one.expected }] : []
+        })
+  let originals: OriginalCase[] = []
+  if (disputable.length > 0) {
+    const third = yield* evaluateWithRetries(
+      source,
+      disputable.map((one) => ({ input: one.input, expected: one.expected })),
+      as,
+    )
+    if (third.outcome === 'unavailable') return { record: null, error: third.error }
+    if (third.outcome === 'evaluated') {
+      originals = disputable.map((one, index) => ({
+        name: one.name,
+        expected: one.expected,
+        result: third.evaluation.results[index],
+      }))
+    }
+  }
   const verdict = judgeEdit({
     intent: request.intent,
+    asked: answer.asked,
     contractKept: keepsContract(request.fixed, fixedContractOf(second.evaluation)),
     changed: sourceMoved(request.source, source),
+    examplesChanged: examplesMoved(request.cases, cases),
     cases,
     results,
+    originals,
   })
-  const problems = repairProblems(request.intent, verdict, asked)
+  const problems = repairProblems(request.intent, verdict, asked, answer.asked)
   return {
     record: {
       stage: 'compiled',
@@ -146,6 +187,7 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
       contractChanges: contractChanges(request.contract, contract),
       cases: cases.cases.map((one, index) => ({ ...one, result: results[index] ?? null })),
       removed: cases.removed,
+      ...(cases.dropped === undefined ? {} : { dropped: cases.dropped }),
       verdict,
       problems,
       asked: problems.some((one) => one.kind === 'model-cases-disagree'),
@@ -153,6 +195,14 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
     error: null,
   }
 })
+
+const decodeKept = Schema.decodeUnknownOption(KeptAnswer)
+
+/** what a round came to, as one string: two that are the same did nothing new */
+const progressOf = (
+  answer: Pick<EditAnswer, 'sourceTs' | 'caseChanges' | 'newCases'>,
+  record: RoundRecord,
+) => JSON.stringify([codeOf(answer.sourceTs), answer.caseChanges, answer.newCases, record.problems])
 
 /** the task a request asks of the model */
 const taskOf = (request: StoredEdit): EditTask => ({
@@ -282,7 +332,15 @@ export const makeFormulaWorker = Effect.gen(function* () {
         const kept = yield* usable(formulaRoundsOf(run.tenantId, { runId: run.id }))
         let generated = yield* usable(countSteps(run.id, 'generate'))
         let rounds = kept.length
-        let last: { source: string; problems: readonly EditProblem[] } | undefined
+        let last:
+          | {
+              source: string
+              problems: readonly EditProblem[]
+              answer?: Pick<EditAnswer, 'caseChanges' | 'newCases'>
+              /** what it came to, to tell the next answer that does nothing new */
+              print?: string
+            }
+          | undefined
         let asked = kept.some((row) => (row.verdict as RoundRecord | null)?.asked === true)
         const lastKept = kept.at(-1)
         if (lastKept !== undefined) {
@@ -294,7 +352,16 @@ export const makeFormulaWorker = Effect.gen(function* () {
               rounds,
             )
           }
-          last = { source: lastKept.source, problems: record.problems }
+          const keptAnswer = decodeKept(lastKept.answer)
+          last =
+            keptAnswer._tag === 'Some'
+              ? {
+                  source: lastKept.source,
+                  problems: record.problems,
+                  answer: keptAnswer.value,
+                  print: progressOf(keptAnswer.value, record),
+                }
+              : { source: lastKept.source, problems: record.problems }
         }
         for (;;) {
           if (generated >= FORMULA_MAX_GENERATIONS) return yield* end('budget', rounds)
@@ -339,11 +406,12 @@ export const makeFormulaWorker = Effect.gen(function* () {
               rounds,
             )
           }
-          // the same source back: the next request would be this one again
-          if (last !== undefined && !sourceMoved(last.source, answer.sourceTs)) {
-            return yield* end('no-progress', rounds)
-          }
-          last = { source: answer.sourceTs, problems: record.problems }
+          // The same code, the same cases and the same problems back: the next
+          // request would be this one again. A round that moved the cases, or
+          // whose problems changed, has done something and may go on.
+          const print = progressOf(answer, record)
+          if (last?.print === print) return yield* end('no-progress', rounds)
+          last = { source: answer.sourceTs, problems: record.problems, answer, print }
           asked ||= record.asked
         }
       })

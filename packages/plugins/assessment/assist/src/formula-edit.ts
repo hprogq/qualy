@@ -79,6 +79,15 @@ export const PendingQuestion = Schema.Struct({
 })
 export type PendingQuestion = typeof PendingQuestion.Type
 
+/**
+ * What the author's request asked for, as the model read it: the rule or
+ * the formula's parameters changed, only the examples, or nothing changed
+ * at all - a question answered in words. What a candidate has to have
+ * changed to have done what was asked follows from it.
+ */
+export const Asked = Schema.Literals(['rule', 'examples', 'question'])
+export type Asked = typeof Asked.Type
+
 const answerFields = {
   /** what changed and why, in a few sentences, for the author */
   summary: text(1_500),
@@ -90,13 +99,18 @@ const answerFields = {
 }
 
 export const EditAnswer = Schema.Struct({
+  asked: Asked,
   ...answerFields,
   pending: Schema.Array(PendingQuestion).check(Schema.isMaxLength(10)),
 })
 export type EditAnswer = typeof EditAnswer.Type
 
-/** an answer as a round kept it: this shape, or the one before a question carried its options */
+/**
+ * An answer as a round kept it: this shape, or the ones before a question
+ * carried its options and an answer said what it was asked for.
+ */
 export const KeptAnswer = Schema.Struct({
+  asked: Schema.optional(Asked),
   ...answerFields,
   pending: Schema.Array(
     Schema.Struct({
@@ -109,7 +123,7 @@ export const KeptAnswer = Schema.Struct({
 /** a part of the rule the formula does not compute, and who settles it */
 export type ExcludedRuleView = typeof ExcludedRule.Type
 
-export const EDIT_PROMPT_VERSION = 'formula-edit-2'
+export const EDIT_PROMPT_VERSION = 'formula-edit-3'
 
 export type Intent = 'check' | 'change' | 'create'
 
@@ -175,11 +189,12 @@ export default defineFormula({
 2. 修改已有公式时，只改与本次任务有关的部分。其余源码——注释、空行、缩进、引号、参数顺序、变量名、无关的计算分支——逐字保留。sourceTs 交回完整模块。
 3. 原文没有写明、你不得不自行处理的情况，在 pending 写 kind 为 assumption 的事项；原文可以有两种读法、需要作者决定的，写 kind 为 ambiguity 的事项。不要自行补充规则。detail 说明你现在是怎么处理的；options 列出作者可以直接改选的其他处理方式，每条一句话，最多 4 条，没有就返回空数组。
 4. 由审核认定的事实、多条申报之间的取舍、对材料的要求，不写进公式，写入 excluded。
-5. 现有用例按编号处理，写在 caseChanges 里：仍然适用的不用写；参数变化使输入不再合规的写 migrate，input 只列需要改变的参数；规则变化使应得分值改变的写 adjust，expected 写新的分值并在 reason 说明新旧算法的差别；输入和应得分值都要变的写 migrate，同时给出 input 和 expected；已经没有意义的写 remove 并说明原因。input 的值一律写成字符串。迁移输入时保持用例原来考察的情形：原来的选项或情形已经不存在时，可以暂时换成最接近的，但要在 reason 写明这是替代、原来是什么，不要说两者等价。标明作者没有采用的用例保持不变。
+5. 现有用例按编号处理，写在 caseChanges 里（编号只用于 caseChanges 的 case 字段；在 summary、reason 和 pending 中提到用例时写它的名称，例如「市级第三名」，不要写编号）：仍然适用的不用写；参数变化使输入不再合规的写 migrate，input 只列需要改变的参数；规则变化使应得分值改变的写 adjust，expected 写新的分值并在 reason 说明新旧算法的差别；输入和应得分值都要变的写 migrate，同时给出 input 和 expected；已经没有意义的写 remove 并说明原因。input 的值一律写成字符串。迁移输入时保持用例原来考察的情形：原来的选项或情形已经不存在时，可以暂时换成最接近的，但要在 reason 写明这是替代、原来是什么，不要说两者等价。标明作者没有采用的用例保持不变。
 6. newCases 只写现有用例没有覆盖、又容易算错的情况，例如新增的选项或分支、边界值、零分；values 列出每个参数。没有就返回空数组。
 7. 写出的分值逐项核对，不要漏行、错行或错列。
-8. summary 用几句话说明你改了什么、为什么；没有修改就说明没有修改的理由。
-9. 不要用 Markdown 代码块包裹任何内容。`
+8. summary 写给不熟悉编程的老师：用几句话说明计分规则上改了什么、为什么，以及对哪些用例有影响；不提变量名、参数的键名和代码结构，参数用它的显示名称。没有修改就说明理由。
+9. asked 写作者这次要求的类别：rule 表示要修改计分规则、参数或文案；examples 表示只增加、删除或调整用例，计算逻辑和参数保持不变，sourceTs 交回现有源码；question 表示只是提问，不需要任何修改，sourceTs 交回现有源码，caseChanges 和 newCases 为空，在 summary 中回答。复核时写 rule。
+10. 不要用 Markdown 代码块包裹任何内容。`
 
 const TASK: Record<Intent, string> = {
   check:
@@ -190,17 +205,45 @@ const TASK: Record<Intent, string> = {
     '任务：按规则原文新写这份公式，参数由你设计：只包括计算一条申报所必需、由审核认定或题目固定配置的事实。现有源码只是起点，可以整体替换；现有用例不再适用的写 remove。',
 }
 
+/** how a case is named in words: its name, or its place among the cases counted from one */
+export const caseName = (name: string, index: number) =>
+  name.trim() === '' ? `示例 ${index + 1}` : name
+
+/** what kind of problem a result carries, by where the evaluator found it */
+export const problemOf = (
+  result: EvaluatedCase | null | undefined,
+): 'input' | 'expected' | 'output' | null => {
+  const problems = result?.problems ?? []
+  if (problems.some((one) => one.at === 'input')) return 'input'
+  if (problems.some((one) => one.at === 'expected')) return 'expected'
+  if (problems.some((one) => one.at === 'output')) return 'output'
+  return null
+}
+
+/**
+ * Whether a case fits the contract it is tried under: its input and its
+ * expectation. What the code makes of it is the code's: an output out of
+ * bounds says nothing about the case.
+ */
+export const fitsContract = (result: EvaluatedCase | null | undefined) => {
+  const problem = problemOf(result)
+  return problem !== 'input' && problem !== 'expected'
+}
+
 const caseLines = (cases: readonly WorkCase[], before: readonly (EvaluatedCase | null)[]) =>
   cases.map((one, index) => {
     const was = before[index]
+    const problem = problemOf(was)
     const now =
       was === null || was === undefined
         ? ''
         : was.actual !== undefined
           ? `，现在算得 ${was.actual}`
-          : was.problems !== undefined
-            ? '，这条用例在现有参数下不合规'
-            : ''
+          : problem === 'output'
+            ? '，现在算出的结果不符合输出约束'
+            : problem !== null
+              ? '，这条用例在现有参数下不合规'
+              : ''
     const expected = one.expected === null ? '未填写应得分值' : `应得 ${one.expected}`
     const whose =
       one.declined === true
@@ -208,7 +251,7 @@ const caseLines = (cases: readonly WorkCase[], before: readonly (EvaluatedCase |
         : one.origin === 'model'
           ? '（这条由模型提出或修改，作者尚未确认）'
           : ''
-    return `- [${index}] ${one.name}：输入 ${JSON.stringify(one.input)}，${expected}${now}${whose}`
+    return `- 编号 ${index}「${caseName(one.name, index)}」：输入 ${JSON.stringify(one.input)}，${expected}${now}${whose}`
   })
 
 /** what a repair is told about the last candidate */
@@ -216,6 +259,7 @@ export type EditProblem =
   | { readonly kind: 'refused'; readonly refusal: CompileRefusalView }
   | { readonly kind: 'contract-changed' }
   | { readonly kind: 'unchanged' }
+  | { readonly kind: 'examples-unchanged' }
   | {
       readonly kind: 'author-cases-failed'
       readonly failures: readonly {
@@ -274,12 +318,14 @@ const problemLines = (problem: EditProblem): string[] => {
       return ['复核不应改变参数或输出约束。请保持它们与原公式一致；确需调整的写入 pending。']
     case 'unchanged':
       return ['上一份源码与原公式相比只有排版不同或完全相同，没有落实作者的要求。']
+    case 'examples-unchanged':
+      return ['作者要求修改用例，但上一份回答没有增加、删除或调整任何用例。']
     case 'author-cases-failed':
       return [
         '以下由作者确认的用例没有算对（它们的应得分值以作者为准，除非你在 caseChanges 中说明理由提议调整）：',
         ...problem.failures
           .slice(0, REPAIR_ROWS)
-          .map((one) => `- ${one.name}：应得 ${one.expected}，${one.got}`),
+          .map((one) => `- ${one.name}：${expectedWords(one.expected)}，${one.got}`),
       ]
     case 'cases-invalid':
       return [
@@ -291,10 +337,31 @@ const problemLines = (problem: EditProblem): string[] => {
         '以下用例由你提出或修改，与你的源码算出的不一致。请核对是源码、输入还是分值有误，都可以改：',
         ...problem.cases
           .slice(0, REPAIR_ROWS)
-          .map((one) => `- ${one.name}：应得 ${one.expected}，源码${one.got}`),
+          .map((one) => `- ${one.name}：${expectedWords(one.expected)}，源码${one.got}`),
       ]
   }
 }
+
+const expectedWords = (expected: string) =>
+  expected === '' ? '未填写应得分值' : `应得 ${expected}`
+
+/** what the last candidate did with the cases, for the next to see what it already tried */
+const tryLines = (
+  cases: readonly WorkCase[],
+  answer: Pick<EditAnswer, 'caseChanges' | 'newCases'>,
+) => [
+  ...answer.caseChanges.map((one) => {
+    const name = caseName(cases[one.case]?.name ?? '', one.case)
+    const input = one.input.map((field) => `${field.parameter}=${field.value}`).join('，')
+    return `- 「${name}」${one.kind}${input === '' ? '' : `，输入 ${input}`}${
+      one.expected === null ? '' : `，应得 ${one.expected}`
+    }${one.reason.trim() === '' ? '' : `：${clip(one.reason, 160)}`}`
+  }),
+  ...answer.newCases.map(
+    (one) =>
+      `- 新增「${one.name}」：${one.values.map((field) => `${field.parameter}=${field.value}`).join('，')}，应得 ${one.expected}`,
+  ),
+]
 
 export interface EditTask {
   readonly intent: Intent
@@ -319,7 +386,12 @@ export interface EditTask {
  */
 export const editPrompt = (
   task: EditTask,
-  repair?: { readonly source: string; readonly problems: readonly EditProblem[] },
+  repair?: {
+    readonly source: string
+    readonly problems: readonly EditProblem[]
+    /** what it did with the cases, where it answered */
+    readonly answer?: Pick<EditAnswer, 'caseChanges' | 'newCases'>
+  },
 ) => {
   const lines = [
     TASK[task.intent],
@@ -365,6 +437,10 @@ export const editPrompt = (
         repair.source,
         '>>>',
         '',
+        ...(repair.answer === undefined ||
+        repair.answer.caseChanges.length + repair.answer.newCases.length === 0
+          ? []
+          : ['你上一份候选对用例的处理：', ...tryLines(task.cases, repair.answer), '']),
         ...repair.problems.flatMap((problem) => [...problemLines(problem), '']),
         '请基于现有源码和用例重新给出完整的回答，caseChanges 仍按原来的用例编号。',
       ].join('\n'),
@@ -387,6 +463,8 @@ export interface CandidateCase extends WorkCase {
 
 export interface CandidateCases {
   readonly cases: readonly CandidateCase[]
+  /** cases the model added past what one evaluation runs: named, never silently gone */
+  readonly dropped?: readonly string[]
   /** cases the model proposes to remove: they go only once the author agrees */
   readonly removed: readonly {
     readonly from: number
@@ -431,6 +509,7 @@ export const candidateCases = (
   }
   const cases: CandidateCase[] = []
   const removed: CandidateCases['removed'][number][] = []
+  const dropped: string[] = []
   formula.forEach((one, index) => {
     const change = changes.get(index)
     if (change === undefined || change.kind === 'keep') {
@@ -476,7 +555,10 @@ export const candidateCases = (
       if ('problem' in parsed) problem ??= parsed.problem
       else input[field.parameter] = parsed.value
     }
-    if (cases.length >= MOST_CASES) break
+    if (cases.length >= MOST_CASES) {
+      dropped.push(added.name)
+      continue
+    }
     cases.push({
       name: added.name,
       input,
@@ -488,8 +570,18 @@ export const candidateCases = (
       problem,
     })
   }
-  return { cases, removed }
+  return { cases, removed, ...(dropped.length === 0 ? {} : { dropped }) }
 }
+
+/** whether a candidate does anything to the cases it was given: changes, removes or adds one */
+export const examplesMoved = (formula: readonly WorkCase[], candidate: CandidateCases) =>
+  candidate.removed.length > 0 ||
+  (candidate.dropped ?? []).length > 0 ||
+  candidate.cases.some((one) => {
+    if (one.from === null) return true
+    const was = formula[one.from]
+    return was === undefined || !same(was.input, one.input) || was.expected !== one.expected
+  })
 
 // --- what a candidate would have become of the editor's examples ---
 
@@ -755,20 +847,117 @@ export const kindsOf = (input: object): Record<string, ParameterKind> => {
 
 // --- what a candidate came to ---
 
-/** a source with its layout taken out: indentation, trailing blanks and empty lines */
-const withoutLayout = (source: string) =>
-  source
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-    .join('\n')
+/**
+ * A source as code reads it: what is written, without the space between.
+ * Strings, template text, regular expressions and comments are kept as
+ * they are - a word or a pattern that moved there is a change - and the
+ * space between two words is kept as one, so that nothing glued together
+ * reads the same as what was apart.
+ */
+export const codeOf = (source: string): string => {
+  const out: string[] = []
+  let index = 0
+  let gap = false
+  // what came before, to tell a regular expression from a division
+  let lastSignificant = ''
+  const word = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}_$]/u.test(char)
+  const push = (piece: string) => {
+    if (gap && word(out.at(-1)?.at(-1)) && word(piece[0])) out.push(' ')
+    gap = false
+    out.push(piece)
+    const trimmed = piece.trim()
+    if (trimmed !== '') lastSignificant = trimmed
+  }
+  /** a quoted string or template from `index`, ending at its closing quote */
+  const quoted = (quote: string): string => {
+    let end = index + 1
+    let depth = 0
+    while (end < source.length) {
+      const char = source[end]!
+      if (char === '\\') {
+        end += 2
+        continue
+      }
+      if (quote === '`' && char === '$' && source[end + 1] === '{') {
+        depth++
+        end += 2
+        continue
+      }
+      if (quote === '`' && depth > 0 && char === '}') {
+        depth--
+        end++
+        continue
+      }
+      if (char === quote && depth === 0) return source.slice(index, end + 1)
+      if (quote !== '`' && char === '\n') return source.slice(index, end)
+      end++
+    }
+    return source.slice(index)
+  }
+  const regexMayStart = () =>
+    lastSignificant === '' ||
+    /[(,=:[!&|?{};+\-*%<>~^]$/.test(lastSignificant) ||
+    /^(return|typeof|case|do|else|in|of|new|delete|void|throw|yield|await)$/.test(lastSignificant)
+  while (index < source.length) {
+    const char = source[index]!
+    if (/\s/.test(char)) {
+      gap = true
+      index++
+      continue
+    }
+    if (char === '/' && source[index + 1] === '/') {
+      const end = source.indexOf('\n', index)
+      push(source.slice(index, end === -1 ? source.length : end).trimEnd())
+      gap = true
+      index = end === -1 ? source.length : end
+      continue
+    }
+    if (char === '/' && source[index + 1] === '*') {
+      const end = source.indexOf('*/', index + 2)
+      const stop = end === -1 ? source.length : end + 2
+      push(source.slice(index, stop))
+      gap = true
+      index = stop
+      continue
+    }
+    if (char === "'" || char === '"' || char === '`') {
+      const piece = quoted(char)
+      push(piece)
+      index += piece.length
+      continue
+    }
+    if (char === '/' && regexMayStart()) {
+      let end = index + 1
+      let inClass = false
+      while (end < source.length && source[end] !== '\n') {
+        const at = source[end]!
+        if (at === '\\') end++
+        else if (at === '[') inClass = true
+        else if (at === ']') inClass = false
+        else if (at === '/' && !inClass) break
+        end++
+      }
+      end++
+      while (end < source.length && /[a-z]/i.test(source[end]!)) end++
+      const piece = source.slice(index, end)
+      push(piece)
+      index = end
+      continue
+    }
+    let end = index + 1
+    if (word(char)) while (end < source.length && word(source[end])) end++
+    push(source.slice(index, end))
+    index = end
+  }
+  return out.join('')
+}
 
 /**
- * Whether two sources differ in anything but layout. Text inside a line is
- * compared as it is, so a word or a pattern that moved still counts.
+ * Whether two sources differ in anything but the space between what is
+ * written: indentation, blank lines, a space more or less between two
+ * symbols. A word, a number, a string or a comment that moved still counts.
  */
-export const sourceMoved = (before: string, after: string) =>
-  withoutLayout(before) !== withoutLayout(after)
+export const sourceMoved = (before: string, after: string) => codeOf(before) !== codeOf(after)
 
 const gotOf = (result: EvaluatedCase | undefined) =>
   result === undefined
@@ -779,28 +968,43 @@ const gotOf = (result: EvaluatedCase | undefined) =>
         ? `公式拒绝：${clip(result.refusal, 120)}`
         : result.defect !== undefined
           ? `运行出错：${clip(result.defect, 120)}`
-          : '输入或输出不符合参数'
+          : problemOf(result) === 'output'
+            ? `算出的结果不符合输出约束（${(result.problems ?? [])
+                .map((one) =>
+                  one.constraint === undefined ? one.reason : `${one.reason} ${one.constraint}`,
+                )
+                .join('，')}）`
+            : '输入不符合参数'
 
 /**
  * Where a candidate stands, step by step, and what a repair may be told.
  *
  * `compiled`: it compiled and its contract was proven. `contractKept`: the
  * contract is the formula's, words and all - required to check, free to
- * change or create. `changed`: the source differs from the one it started
- * from in more than its layout.
- * The cases fall into four: the author's, kept, that failed - a repair is
- * asked for them; any whose input no longer fits - the model is asked to
- * fix what it wrote; the model's own expectations its code disagrees with -
- * it may look again, once, and they are shown either way; and those the
- * author has to settle - a case the model moved or re-priced, a case it
- * would remove. `ready` says every case that has an expectation came to
- * it; what is left for the author is listed apart, and only the author
- * applies a candidate.
+ * change or create; null where there was no contract to hold it to.
+ * `changed`: the source differs from the one it started from in more than
+ * the space between what is written; `examplesChanged`: it does anything to
+ * the cases. What has to have changed follows from what was asked: the
+ * source for a rule, the cases for examples, nothing for a question.
+ * The cases fall into five: the author's, kept, that failed - a repair is
+ * asked for them; any whose input or expectation no longer fits - the model
+ * is asked to fix what it wrote; the model's own expectations its code
+ * disagrees with - it may look again, once, and they are shown either way;
+ * those the author has to settle - a case the model moved or re-priced, a
+ * case it would remove; and, for a check, the author's own cases the
+ * candidate still gets wrong while proposing to re-price or remove them -
+ * a check that holds the formula right by taking the example away is not
+ * a check, so these are disputed, the author's to decide, and stop it
+ * being ready. A result out of the output's bounds is the code's failure,
+ * never a case to migrate. `ready` says every case that has an expectation
+ * came to it; what is left for the author is listed apart, and only the
+ * author applies a candidate.
  */
 export interface EditVerdict {
   readonly compiled: boolean
-  readonly contractKept: boolean
+  readonly contractKept: boolean | null
   readonly changed: boolean
+  readonly examplesChanged?: boolean
   readonly authorFailures: readonly {
     readonly name: string
     readonly expected: string
@@ -812,6 +1016,12 @@ export interface EditVerdict {
     readonly expected: string
     readonly got: string
   }[]
+  /** a check's: the author's cases it still gets wrong while proposing another expectation, or none */
+  readonly disputed?: readonly {
+    readonly name: string
+    readonly expected: string
+    readonly got: string
+  }[]
   /** the author's cases that did not fit before either: theirs to fix */
   readonly unfitCases: readonly string[]
   /** what the author has to settle before relying on the cases */
@@ -819,62 +1029,107 @@ export interface EditVerdict {
   readonly ready: boolean
 }
 
+/** one of the author's cases as they wrote it, tried on the candidate's code */
+export interface OriginalCase {
+  readonly name: string
+  readonly expected: string
+  readonly result: EvaluatedCase | undefined
+}
+
 export const judgeEdit = (input: {
   readonly intent: Intent
-  readonly contractKept: boolean
+  /** what the request asked for, as the model read it; a rule where it did not say */
+  readonly asked?: Asked | undefined
+  readonly contractKept: boolean | null
   readonly changed: boolean
+  readonly examplesChanged?: boolean | undefined
   readonly cases: CandidateCases
   readonly results: readonly EvaluatedCase[]
+  /** for a check: the author's cases the model would re-price or remove, as they were */
+  readonly originals?: readonly OriginalCase[] | undefined
 }): EditVerdict => {
   const authorFailures: EditVerdict['authorFailures'][number][] = []
   const invalidCases: EditVerdict['invalidCases'][number][] = []
   const modelDisagreements: EditVerdict['modelDisagreements'][number][] = []
+  const unfitCases: string[] = []
   input.cases.cases.forEach((one, index) => {
     const result = input.results[index]
-    if (one.problem !== null || result?.problems !== undefined) {
-      // a case the author never touched and that no longer fits is not the
-      // model's to fix by itself: it is listed for migration below
-      if (one.change !== 'keep' || one.origin === 'model') {
+    const problem = one.problem !== null ? 'input' : problemOf(result)
+    const touched = one.change !== 'keep' || one.origin === 'model'
+    if (problem === 'input' || problem === 'expected') {
+      if (touched) {
         invalidCases.push({
           name: one.name,
-          problem: one.problem ?? JSON.stringify(result?.problems ?? []),
+          problem:
+            one.problem ??
+            (problem === 'expected'
+              ? '应得分值不符合输出约束'
+              : JSON.stringify(result?.problems ?? [])),
+        })
+      } else if (one.fits === false) {
+        // it never fitted: its author's to fix, and no repair is spent on it
+        unfitCases.push(one.name)
+      } else {
+        invalidCases.push({
+          name: one.name,
+          problem:
+            problem === 'expected'
+              ? '输出约束变化后，这条用例的应得分值不再合规'
+              : '参数变化后，这条用例的输入不再合规，需要迁移',
         })
       }
       return
     }
-    if (one.expected === null || result?.passed !== false) return
-    const row = { name: one.name, expected: one.expected, got: gotOf(result) }
+    // an output out of bounds is the code's, whether or not anything was expected
+    const failed = problem === 'output' || (one.expected !== null && result?.passed === false)
+    if (!failed) return
+    const row = { name: one.name, expected: one.expected ?? '', got: gotOf(result) }
     // the author's word holds a repair to it; a proposal of the model's that
     // its own code gets wrong is the model's to reconcile, and the author's to see
     if (one.origin === 'author') authorFailures.push(row)
     else modelDisagreements.push(row)
   })
-  // a kept author case that fitted before and does not now needs migrating;
-  // one that never fitted waits for its author
-  const unfitCases: string[] = []
-  input.cases.cases.forEach((one, index) => {
-    const unfit = one.problem !== null || input.results[index]?.problems !== undefined
-    if (!unfit || one.change !== 'keep' || one.origin !== 'author') return
-    if (one.fits === false) unfitCases.push(one.name)
-    else
-      invalidCases.push({ name: one.name, problem: '参数变化后，这条用例的输入不再合规，需要迁移' })
-  })
+  const disputed =
+    input.intent !== 'check'
+      ? []
+      : (input.originals ?? []).flatMap((one) =>
+          one.result?.passed === false ||
+          one.result?.refusal !== undefined ||
+          one.result?.defect !== undefined ||
+          problemOf(one.result) === 'output'
+            ? [{ name: one.name, expected: one.expected, got: gotOf(one.result) }]
+            : [],
+        )
   const forAuthor =
     input.cases.removed.length +
     input.cases.cases.filter((one) => one.origin === 'model' && one.change !== 'new').length
+  const asked = input.asked ?? 'rule'
+  const examplesChanged = input.examplesChanged ?? false
+  const done =
+    input.intent === 'check' ||
+    (input.intent === 'create'
+      ? input.changed
+      : asked === 'question'
+        ? true
+        : asked === 'examples'
+          ? examplesChanged
+          : input.changed)
   const ready =
-    (input.intent !== 'check' || input.contractKept) &&
+    (input.intent !== 'check' || input.contractKept !== false) &&
     authorFailures.length === 0 &&
     invalidCases.length === 0 &&
     modelDisagreements.length === 0 &&
-    (input.intent === 'check' || input.changed)
+    disputed.length === 0 &&
+    done
   return {
     compiled: true,
     contractKept: input.contractKept,
     changed: input.changed,
+    examplesChanged,
     authorFailures,
     invalidCases,
     modelDisagreements,
+    ...(disputed.length === 0 ? {} : { disputed }),
     unfitCases,
     forAuthor,
     ready,
@@ -890,10 +1145,16 @@ export const repairProblems = (
   intent: Intent,
   verdict: EditVerdict,
   disagreementAsked: boolean,
+  asked: Asked = 'rule',
 ): readonly EditProblem[] => {
   const problems: EditProblem[] = []
-  if (intent === 'check' && !verdict.contractKept) problems.push({ kind: 'contract-changed' })
-  if (intent !== 'check' && !verdict.changed) problems.push({ kind: 'unchanged' })
+  if (intent === 'check' && verdict.contractKept === false)
+    problems.push({ kind: 'contract-changed' })
+  if (intent === 'create' || (intent === 'change' && asked === 'rule')) {
+    if (!verdict.changed) problems.push({ kind: 'unchanged' })
+  } else if (intent === 'change' && asked === 'examples' && verdict.examplesChanged !== true) {
+    problems.push({ kind: 'examples-unchanged' })
+  }
   if (verdict.authorFailures.length > 0) {
     problems.push({ kind: 'author-cases-failed', failures: verdict.authorFailures })
   }

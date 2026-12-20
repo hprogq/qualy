@@ -4,9 +4,11 @@ import {
   candidateCases,
   contractChanges,
   editPrompt,
+  examplesMoved,
   judgeEdit,
   proposalExamples,
   repairProblems,
+  sourceMoved,
   undecidedExamples,
   type EditTask,
   type WorkCase,
@@ -539,6 +541,268 @@ describe('when a repair is asked for, and when the author decides', () => {
   })
 })
 
+describe('what a check is held to', () => {
+  const formula = [author('市级第一名', 1, '1'), author('市级第三名', 3, '0.8')]
+  const wrongThird = { name: '市级第三名', expected: '0.8', result: ran('0.6', '0.8') }
+
+  it('does not take the removal of an example the formula gets wrong as the formula being right', () => {
+    const cases = candidateCases(
+      formula,
+      {
+        caseChanges: [{ case: 1, kind: 'remove', input: [], expected: null, reason: '示例有误' }],
+        newCases: [],
+      },
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: true,
+      changed: false,
+      cases,
+      results: [ran('1', '1')],
+      originals: [wrongThird],
+    })
+    expect(verdict).toMatchObject({
+      ready: false,
+      disputed: [{ name: '市级第三名', expected: '0.8', got: '算得 0.6' }],
+    })
+    // the model has said what it thinks: the author decides, and no repair is spent on it
+    expect(repairProblems('check', verdict, false)).toEqual([])
+  })
+
+  it('does not take a new expectation for an example as the formula being right either', () => {
+    const cases = candidateCases(
+      formula,
+      {
+        caseChanges: [{ case: 1, kind: 'adjust', input: [], expected: '0.6', reason: '应得有误' }],
+        newCases: [],
+      },
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: true,
+      changed: false,
+      cases,
+      results: [ran('1', '1'), ran('0.6', '0.6')],
+      originals: [wrongThird],
+    })
+    expect(verdict.ready).toBe(false)
+    expect(verdict.disputed).toHaveLength(1)
+  })
+
+  it('leaves a change free to propose new expectations', () => {
+    const cases = candidateCases(
+      formula,
+      {
+        caseChanges: [{ case: 1, kind: 'adjust', input: [], expected: '0.6', reason: '规则改了' }],
+        newCases: [],
+      },
+      KINDS,
+    )
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: true,
+      changed: true,
+      cases,
+      results: [ran('1', '1'), ran('0.6', '0.6')],
+      originals: [wrongThird],
+    })
+    expect(verdict).toMatchObject({ ready: true })
+    expect(verdict.disputed).toBeUndefined()
+  })
+
+  it('neither keeps nor breaks a contract there was nothing to hold to, and spends no repair on it', () => {
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: null,
+      changed: true,
+      cases: candidateCases(formula, noChanges, KINDS),
+      results: [ran('1', '1'), ran('0.8', '0.8')],
+    })
+    expect(verdict).toMatchObject({ ready: true, contractKept: null })
+    expect(repairProblems('check', verdict, false)).toEqual([])
+  })
+})
+
+describe('a result outside what the output allows', () => {
+  const formula = [author('市级第一名', 1, '1'), author('市级第三名', 3, '0.6')]
+  const outOfBounds: EvaluatedCase = {
+    passed: false,
+    expected: '0.6',
+    problems: [{ at: 'output', reason: 'maximum', constraint: '1' }],
+  }
+
+  it('is the code failing an author’s case, never an input to migrate', () => {
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: true,
+      changed: true,
+      cases: candidateCases(formula, noChanges, KINDS),
+      results: [ran('1', '1'), outOfBounds],
+    })
+    expect(verdict).toMatchObject({
+      ready: false,
+      invalidCases: [],
+      unfitCases: [],
+      authorFailures: [
+        { name: '市级第三名', expected: '0.6', got: '算出的结果不符合输出约束（maximum 1）' },
+      ],
+    })
+  })
+
+  it('counts against a case that only shows what comes out, too', () => {
+    const verdict = judgeEdit({
+      intent: 'check',
+      contractKept: true,
+      changed: false,
+      cases: candidateCases(
+        [{ ...author('市级第三名', 3, '0.6'), expected: null }],
+        noChanges,
+        KINDS,
+      ),
+      results: [{ problems: [{ at: 'output', reason: 'maximum', constraint: '1' }] }],
+    })
+    expect(verdict.authorFailures).toEqual([
+      { name: '市级第三名', expected: '', got: '算出的结果不符合输出约束（maximum 1）' },
+    ])
+  })
+
+  it('says an expectation the output no longer takes is the expectation', () => {
+    const verdict = judgeEdit({
+      intent: 'change',
+      contractKept: false,
+      changed: true,
+      cases: candidateCases(formula, noChanges, KINDS),
+      results: [
+        ran('1', '1'),
+        { problems: [{ at: 'expected', reason: 'maximum', constraint: '0.5' }] },
+      ],
+    })
+    expect(verdict.invalidCases).toEqual([
+      { name: '市级第三名', problem: '输出约束变化后，这条用例的应得分值不再合规' },
+    ])
+  })
+})
+
+describe('what a change has to have changed', () => {
+  const formula = [author('市级第一名', 1, '1')]
+  const addFirst = {
+    caseChanges: [],
+    newCases: [
+      {
+        name: '市级第一名（新）',
+        values: [
+          { parameter: 'level', value: 'city' },
+          { parameter: 'rank', value: '1' },
+          { parameter: 'scoreUnit', value: '0.1' },
+        ],
+        expected: '1',
+        reason: '',
+      },
+    ],
+  }
+
+  it('is done by examples alone when examples were asked for', () => {
+    const cases = candidateCases(formula, addFirst, KINDS)
+    const verdict = judgeEdit({
+      intent: 'change',
+      asked: 'examples',
+      contractKept: true,
+      changed: false,
+      examplesChanged: examplesMoved(formula, cases),
+      cases,
+      results: [ran('1', '1'), ran('1', '1')],
+    })
+    expect(verdict).toMatchObject({ ready: true, examplesChanged: true })
+    expect(repairProblems('change', verdict, false, 'examples')).toEqual([])
+  })
+
+  it('is not done when examples were asked for and none moved', () => {
+    const cases = candidateCases(formula, noChanges, KINDS)
+    const verdict = judgeEdit({
+      intent: 'change',
+      asked: 'examples',
+      contractKept: true,
+      changed: false,
+      examplesChanged: examplesMoved(formula, cases),
+      cases,
+      results: [ran('1', '1')],
+    })
+    expect(verdict.ready).toBe(false)
+    expect(repairProblems('change', verdict, false, 'examples')).toEqual([
+      { kind: 'examples-unchanged' },
+    ])
+  })
+
+  it('still holds a rule to the source, whatever the examples did', () => {
+    const cases = candidateCases(formula, addFirst, KINDS)
+    const verdict = judgeEdit({
+      intent: 'change',
+      asked: 'rule',
+      contractKept: true,
+      changed: false,
+      examplesChanged: true,
+      cases,
+      results: [ran('1', '1'), ran('1', '1')],
+    })
+    expect(verdict.ready).toBe(false)
+    expect(repairProblems('change', verdict, false, 'rule')).toEqual([{ kind: 'unchanged' }])
+  })
+
+  it('answers a question with nothing changed', () => {
+    const verdict = judgeEdit({
+      intent: 'change',
+      asked: 'question',
+      contractKept: true,
+      changed: false,
+      examplesChanged: false,
+      cases: candidateCases(formula, noChanges, KINDS),
+      results: [ran('1', '1')],
+    })
+    expect(verdict.ready).toBe(true)
+  })
+
+  it('names the examples it added past what one evaluation runs, instead of dropping them', () => {
+    const many = Array.from({ length: 49 }, (_, index) => author(`第 ${index + 1} 条`, 1, '1'))
+    const cases = candidateCases(
+      many,
+      {
+        caseChanges: [],
+        newCases: [
+          { ...addFirst.newCases[0]!, name: '第五十条' },
+          { ...addFirst.newCases[0]!, name: '第五十一条' },
+        ],
+      },
+      KINDS,
+    )
+    expect(cases.cases).toHaveLength(50)
+    expect(cases.dropped).toEqual(['第五十一条'])
+  })
+})
+
+describe('whether a source moved', () => {
+  it('does not count the space between what is written', () => {
+    expect(sourceMoved('const STEP = { city: 2 }', 'const STEP = {  city:   2 }')).toBe(false)
+    expect(sourceMoved('a+b', 'a + b')).toBe(false)
+    expect(sourceMoved('x\n\n  y\n', 'x\ny')).toBe(false)
+  })
+
+  it('counts what moved inside a string, a template, a pattern or a comment', () => {
+    expect(sourceMoved("const p = 'a b'", "const p = 'a  b'")).toBe(true)
+    expect(sourceMoved('const t = `a ${b}  c`', 'const t = `a ${b} c`')).toBe(true)
+    expect(sourceMoved('const r = /a b/', 'const r = /a  b/')).toBe(true)
+    expect(sourceMoved('x // one', 'x // two')).toBe(true)
+    // nor is a division read as a pattern
+    expect(sourceMoved('const half = a / 2 / b', 'const half = a/2/b')).toBe(false)
+  })
+
+  it('does not take two words glued together for the same', () => {
+    expect(sourceMoved('return a', 'returna')).toBe(true)
+    expect(sourceMoved('const STEP = 2', 'const STEP = 3')).toBe(true)
+  })
+})
+
 describe('what the model is told', () => {
   const task = (intent: EditTask['intent'], over: Partial<EditTask> = {}): EditTask => ({
     intent,
@@ -570,15 +834,52 @@ describe('what the model is told', () => {
     expect(text).toContain('只计算科研立项一行')
     expect(text).toContain('第七名以后：递减到零为止')
     // the example the author kept is said to stay; the one still waiting is said to be the model's
-    expect(text).toMatch(/\[0\] 市级第三名[^\n]*作者没有采用/)
-    expect(text).toMatch(/\[1\] 市级第六名[^\n]*作者尚未确认/)
+    expect(text).toMatch(/编号 0「市级第三名」[^\n]*作者没有采用/)
+    expect(text).toMatch(/编号 1「市级第六名」[^\n]*作者尚未确认/)
   })
 
   it('never tells a change to hand the formula back as it was', () => {
     const text = JSON.stringify(editPrompt(task('change')))
     expect(text).toContain('市级改为每名递减 0.1 分')
     expect(text).not.toContain('原样交回')
-    expect(text).toContain('[0] 市级第三名')
+    expect(text).toContain('编号 0「市级第三名」')
+  })
+
+  it('names an example by its name, or by its place where it has none', () => {
+    const text = JSON.stringify(
+      editPrompt(task('change', { cases: [{ ...author('', 3, '0.6') }], before: [ran('0.6')] })),
+    )
+    expect(text).toContain('编号 0「示例 1」')
+    // and asks the model to do the same, rather than speak of numbers
+    expect(text).toContain('不要写编号')
+  })
+
+  it('tells a repair what the last answer did with the cases', () => {
+    const text = JSON.stringify(
+      editPrompt(task('change'), {
+        source: 'export default 2\n',
+        problems: [
+          {
+            kind: 'model-cases-disagree',
+            cases: [{ name: '市级第三名', expected: '0.7', got: '算得 0.8' }],
+          },
+        ],
+        answer: {
+          caseChanges: [
+            {
+              case: 0,
+              kind: 'migrate',
+              input: [{ parameter: 'rank', value: '3' }],
+              expected: '0.7',
+              reason: '名次超出范围，改为第三名',
+            },
+          ],
+          newCases: [],
+        },
+      }),
+    )
+    expect(text).toContain('你上一份候选对用例的处理')
+    expect(text).toContain('「市级第三名」migrate，输入 rank=3，应得 0.7：名次超出范围，改为第三名')
   })
 
   it('tells a check to keep the parameters, and to leave a sound formula as it is', () => {

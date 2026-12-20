@@ -116,6 +116,8 @@ interface Scripted {
     readonly options: readonly string[]
   }[]
   readonly contractKept?: boolean
+  /** what the request asked for, as the model read it */
+  readonly asked?: 'rule' | 'examples' | 'question'
   /** what of the rule the model says the formula does not compute */
   readonly excluded?: readonly {
     readonly rule: string
@@ -223,6 +225,9 @@ const server = (script: (start: Start, index: number) => Scripted) => {
           evaluationError: null,
           examples: answer.examples ?? [],
           contractKept: answer.contractKept ?? true,
+          contractBasis: 'source',
+          asked: answer.asked ?? 'rule',
+          dropped: [],
         },
       ]
     }
@@ -870,6 +875,24 @@ describe('the formula assistant in the formula’s editor', () => {
       .element(page.getByTestId('assistant-hint'))
       .toHaveTextContent('有 1 条示例还没填完，填好或撤销修改后再提问')
     expect(page.getByTestId('assistant-send').element()).toBeDisabled()
+  })
+
+  it('answers a question in words, and puts nothing up', async () => {
+    const assist = server(() => ({
+      source: BEFORE,
+      summary: '这条示例是校级竞赛，不受这次修改影响，所以仍是 3.25 分。',
+      examples: [],
+      asked: 'question',
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('为什么这条示例还是 3.25 分')
+    await vi.waitFor(() => expect(attribute('assistant-end', 'data-ending')).toBe('answered'))
+    await expect
+      .element(page.getByTestId('assistant-end'))
+      .toHaveTextContent('已回答，公式没有修改')
+    expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
   })
 
   it('answers what the model left with a press, and says what is still open before applying', async () => {

@@ -114,8 +114,14 @@ export interface FormulaRoundView {
    * it did not compile, or was kept before a case said which example it was.
    */
   readonly examples: readonly FormulaEditorExampleProposal[] | null
-  /** whether it keeps the parameters it was made from; null where it did not compile */
+  /** whether it keeps the parameters it was made from; null where it did not compile, or there were none to keep */
   readonly contractKept: boolean | null
+  /** what its contract was held to; null where there was nothing */
+  readonly contractBasis: 'source' | 'published' | null
+  /** what the request asked for, as the model read it; null for a round kept before it said */
+  readonly asked: 'rule' | 'examples' | 'question' | null
+  /** cases the model added past what one evaluation runs */
+  readonly dropped: readonly string[]
 }
 
 export interface FormulaRunDetail {
@@ -215,10 +221,16 @@ const roundView = (
           summary: edit.value.summary,
           pending: asked(edit.value.pending),
           excluded: edit.value.excluded,
+          asked: edit.value.asked ?? null,
         }
       : legacy?._tag === 'Some'
-        ? { summary: null, pending: asked(legacy.value.pending), excluded: legacy.value.excluded }
-        : { summary: null, pending: [], excluded: [] }
+        ? {
+            summary: null,
+            pending: asked(legacy.value.pending),
+            excluded: legacy.value.excluded,
+            asked: null,
+          }
+        : { summary: null, pending: [], excluded: [], asked: null }
   const record = row.verdict as RoundRecord | null
   const compiled = record !== null && 'stage' in record && record.stage === 'compiled'
   const empty = {
@@ -262,6 +274,11 @@ const roundView = (
         ? proposalExamples(request.editorBase.tests, request.cases, record)
         : null,
     contractKept: compiled ? record.verdict.contractKept : null,
+    contractBasis:
+      compiled && request?.version === 'edit-1' && record.verdict.contractKept !== null
+        ? (request.contractFrom ?? 'source')
+        : null,
+    dropped: compiled ? (record.dropped ?? []) : [],
   }
 }
 

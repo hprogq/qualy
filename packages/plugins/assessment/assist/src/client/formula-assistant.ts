@@ -91,6 +91,7 @@ export const holdsProposal = (
 /** how a run ended, as its steps say it */
 export type Ending =
   | 'ready'
+  | 'answered'
   | 'for-author'
   | 'budget'
   | 'no-progress'
@@ -105,14 +106,12 @@ export const endingOf = (detail: Detail): Ending | null => {
   const code = run.steps.findLast((step) => step.code.startsWith('end-'))?.code.slice(4)
   if (round === undefined || code === undefined) return 'failed'
   // a check that found nothing to change says so, rather than that it made a proposal
-  if (
-    code === 'ready' &&
-    run.intent === 'check' &&
+  const untouched =
     round.source.trim() === detail.request.editorBase?.source.trim() &&
     (round.examples ?? []).length === 0
-  ) {
-    return 'unchanged'
-  }
+  if (code === 'ready' && run.intent === 'check' && untouched) return 'unchanged'
+  // a question answered in words, with nothing changed
+  if (code === 'ready' && round.asked === 'question' && untouched) return 'answered'
   return code === 'ready' ||
     code === 'for-author' ||
     code === 'budget' ||
@@ -126,6 +125,8 @@ export const endingWords = (ending: Ending, errorCode: string | null): string =>
   switch (ending) {
     case 'ready':
       return m.formula_endReady()
+    case 'answered':
+      return m.formula_endAnswered()
     case 'for-author':
       return m.formula_endForAuthor()
     case 'budget':
