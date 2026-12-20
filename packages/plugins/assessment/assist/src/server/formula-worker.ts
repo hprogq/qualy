@@ -12,6 +12,7 @@ import {
   judgeEdit,
   kindsOf,
   repairProblems,
+  sourceMoved,
   type CandidateCase,
   type ContractChange,
   type EditProblem,
@@ -133,7 +134,7 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
   const verdict = judgeEdit({
     intent: request.intent,
     contractKept: keepsContract(request.fixed, fixedContractOf(second.evaluation)),
-    changed: source !== request.source,
+    changed: sourceMoved(request.source, source),
     cases,
     results,
   })
@@ -338,7 +339,7 @@ export const makeFormulaWorker = Effect.gen(function* () {
             )
           }
           // the same source back: the next request would be this one again
-          if (last !== undefined && answer.sourceTs === last.source) {
+          if (last !== undefined && !sourceMoved(last.source, answer.sourceTs)) {
             return yield* end('no-progress', rounds)
           }
           last = { source: answer.sourceTs, problems: record.problems }

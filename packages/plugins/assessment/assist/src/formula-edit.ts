@@ -229,7 +229,7 @@ const problemLines = (problem: EditProblem): string[] => {
     case 'contract-changed':
       return ['复核不应改变参数或输出约束。请保持它们与原公式一致；确需调整的写入 pending。']
     case 'unchanged':
-      return ['上一份源码与原公式完全相同，没有落实作者的要求。']
+      return ['上一份源码与原公式相比只有排版不同或完全相同，没有落实作者的要求。']
     case 'author-cases-failed':
       return [
         '以下由作者确认的用例没有算对（它们的应得分值以作者为准，除非你在 caseChanges 中说明理由提议调整）：',
@@ -583,6 +583,21 @@ export const kindsOf = (input: object): Record<string, ParameterKind> => {
 
 // --- what a candidate came to ---
 
+/** a source with its layout taken out: indentation, trailing blanks and empty lines */
+const withoutLayout = (source: string) =>
+  source
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join('\n')
+
+/**
+ * Whether two sources differ in anything but layout. Text inside a line is
+ * compared as it is, so a word or a pattern that moved still counts.
+ */
+export const sourceMoved = (before: string, after: string) =>
+  withoutLayout(before) !== withoutLayout(after)
+
 const gotOf = (result: EvaluatedCase | undefined) =>
   result === undefined
     ? '没有结果'
@@ -599,7 +614,8 @@ const gotOf = (result: EvaluatedCase | undefined) =>
  *
  * `compiled`: it compiled and its contract was proven. `contractKept`: the
  * contract is the formula's, words and all - required to check, free to
- * change or create. `changed`: the source is not the one it started from.
+ * change or create. `changed`: the source differs from the one it started
+ * from in more than its layout.
  * The cases fall into four: the author's, kept, that failed - a repair is
  * asked for them; any whose input no longer fits - the model is asked to
  * fix what it wrote; the model's own expectations its code disagrees with -

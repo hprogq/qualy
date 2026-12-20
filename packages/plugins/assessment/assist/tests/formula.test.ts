@@ -166,6 +166,35 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('does not take a reflowed copy of the old formula for a change either', async () => {
+    // the old source with a blank line added and a line indented: nothing it computes moved
+    const reflowed = `${formula(2).replace('export default', '\n  export default')}\n`
+    const t = await harness('assist-edit-reflowed', () => answer(reflowed))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-reflowed')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.rounds[0]!.source).not.toBe(formula(2))
+      expect(result.rounds[0]!.verdict).toMatchObject({ changed: false, ready: false })
+      expect(t.prompt(1)).toContain('没有落实作者的要求')
+      expect(result.run.steps.at(-1)!.code).toBe('end-no-progress')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it("applies the change, and carries the new expectation as the model's for the author to confirm", async () => {
     const t = await harness('assist-edit-step', () => answer(formula(1), adjustThird))
     try {
