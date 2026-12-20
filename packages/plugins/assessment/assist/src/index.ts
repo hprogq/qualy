@@ -6,6 +6,10 @@ import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { LlmPurposes } from '@qualy/plugin-llm/plugin'
 import { WORKSPACE_SHELL, permissionOf, workspaceNavigation } from '@qualy/ui-contract'
+import {
+  formulaEditorPanelSlot,
+  formulaEditorPanels,
+} from '@qualy/plugin-assessment-formula/surfaces'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -52,6 +56,30 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     title: text(m.navigation_itemProposals),
     visibility: permissionOf('assessment.batch.manage'),
+  }),
+  Ui.surfaces({
+    // beside the formula editor's try-run, for the formula's author
+    collections: [
+      {
+        collection: formulaEditorPanels,
+        id: 'assessment-assist/formula-assistant',
+        value: {
+          id: 'assessment-assist/formula-assistant',
+          label: text(m.formula_panel),
+          order: 10,
+        },
+        visibility: permissionOf('assessment.formula.author'),
+      },
+    ],
+    slots: [
+      {
+        key: formulaEditorPanelSlot.key,
+        id: 'assessment-assist/formula-assistant-panel',
+        component: Ui.react('./client/FormulaAssistantPanel'),
+        visibility: permissionOf('assessment.formula.author'),
+        order: 10,
+      },
+    ],
   }),
   Ui.surfaces({
     collections: [

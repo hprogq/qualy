@@ -221,6 +221,54 @@ const formulaAvailability = Schema.Union([
   }),
 ])
 
+/** what starting a formula run asks for */
+export const formulaStartPayload = Schema.Struct({
+  intent: Schema.Literals(['check', 'change', 'create']),
+  instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
+  rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
+  replies: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        about: Schema.String.check(Schema.isMaxLength(300)),
+        answer: Schema.String.check(Schema.isMaxLength(1_000)),
+      }),
+    ).check(Schema.isMaxLength(10)),
+  ),
+  base: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal('editor'),
+      source: Schema.String.check(Schema.isMaxLength(300_000)),
+      tests: Schema.Array(editorTest).check(Schema.isMaxLength(50)),
+      draftRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+    }),
+    Schema.Struct({ kind: Schema.Literal('round'), roundId: uuidInput }),
+  ]),
+})
+
+/** a formula run read back: what it was asked, and its rounds */
+export const formulaCandidateDetail = Schema.Struct({
+  run: formulaRunView,
+  request: Schema.Struct({
+    intent: Schema.Literals(['check', 'change', 'create']),
+    instruction: Schema.NullOr(Schema.String),
+    rule: Schema.NullOr(Schema.String),
+    replies: Schema.Array(Schema.Struct({ about: Schema.String, answer: Schema.String })),
+    source: Schema.String,
+    cases: Schema.Array(workCase),
+    before: Schema.Array(Schema.NullOr(caseResult)),
+    editorBase: Schema.NullOr(
+      Schema.Struct({
+        source: Schema.String,
+        tests: Schema.Array(
+          Schema.Struct({ name: Schema.String, input: Json, expected: Schema.String }),
+        ),
+        draftRevision: Schema.Number,
+      }),
+    ),
+  }),
+  rounds: Schema.Array(formulaRoundView),
+})
+
 export const assistApiGroup = HttpApiGroup.make('assist')
   .add(
     HttpApiEndpoint.get('listItemProposals', '/assist/batches/:batchId/item-proposals', {
@@ -318,28 +366,7 @@ export const assistApiGroup = HttpApiGroup.make('assist')
       '/assist/formula-functions/:functionId/candidates',
       {
         params: Schema.Struct({ functionId: uuidInput }),
-        payload: Schema.Struct({
-          intent: Schema.Literals(['check', 'change', 'create']),
-          instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
-          rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
-          replies: Schema.optional(
-            Schema.Array(
-              Schema.Struct({
-                about: Schema.String.check(Schema.isMaxLength(300)),
-                answer: Schema.String.check(Schema.isMaxLength(1_000)),
-              }),
-            ).check(Schema.isMaxLength(10)),
-          ),
-          base: Schema.Union([
-            Schema.Struct({
-              kind: Schema.Literal('editor'),
-              source: Schema.String.check(Schema.isMaxLength(300_000)),
-              tests: Schema.Array(editorTest).check(Schema.isMaxLength(50)),
-              draftRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-            }),
-            Schema.Struct({ kind: Schema.Literal('round'), roundId: uuidInput }),
-          ]),
-        }),
+        payload: formulaStartPayload,
         success: formulaRunView,
         error: [
           FormulaFunctionNotFound,
@@ -357,28 +384,7 @@ export const assistApiGroup = HttpApiGroup.make('assist')
   .add(
     HttpApiEndpoint.get('getFormulaCandidate', '/assist/formula-candidates/:runId', {
       params: Schema.Struct({ runId: uuidInput }),
-      success: Schema.Struct({
-        run: formulaRunView,
-        request: Schema.Struct({
-          intent: Schema.Literals(['check', 'change', 'create']),
-          instruction: Schema.NullOr(Schema.String),
-          rule: Schema.NullOr(Schema.String),
-          replies: Schema.Array(Schema.Struct({ about: Schema.String, answer: Schema.String })),
-          source: Schema.String,
-          cases: Schema.Array(workCase),
-          before: Schema.Array(Schema.NullOr(caseResult)),
-          editorBase: Schema.NullOr(
-            Schema.Struct({
-              source: Schema.String,
-              tests: Schema.Array(
-                Schema.Struct({ name: Schema.String, input: Json, expected: Schema.String }),
-              ),
-              draftRevision: Schema.Number,
-            }),
-          ),
-        }),
-        rounds: Schema.Array(formulaRoundView),
-      }),
+      success: formulaCandidateDetail,
       error: [AssistRunNotFound, AccessDenied, BadRequest],
     }).middleware(Authenticated),
   )
