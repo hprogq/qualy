@@ -66,6 +66,10 @@ export const FROZEN_ROUTES = [
   'GET /assist/item-proposals/{runId}',
   'PUT /assist/item-candidates/{candidateId}',
   'POST /assist/item-candidates/{candidateId}/adopt',
+  'GET /assist/formula-functions/{functionId}/candidates',
+  'POST /assist/formula-functions/{functionId}/candidates',
+  'GET /assist/formula-candidates/{runId}',
+  'POST /assist/formula-rounds/{roundId}/adopt',
 
   'GET /iam/self',
   'GET /iam/self/entrances',

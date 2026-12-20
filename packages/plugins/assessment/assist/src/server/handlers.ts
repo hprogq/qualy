@@ -4,6 +4,7 @@ import { Api } from '@qualy/api-kit/plugin'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { assistApiGroup } from '../api.ts'
 import { ItemProposalService } from './service.ts'
+import { FormulaAssistService } from './formula-service.ts'
 
 const local = Api.local(assistApiGroup)
 
@@ -51,6 +52,42 @@ export const assistApiHandlers = HttpApiBuilder.group(local, 'assist', (handlers
         return yield* (yield* ItemProposalService).adopt(
           yield* CurrentUser,
           params.candidateId,
+          payload,
+        )
+      }),
+    )
+    .handle(
+      'listFormulaCandidates',
+      Effect.fn('assist.listFormulaCandidates.handler')(function* ({ params, query }) {
+        return yield* (yield* FormulaAssistService).overview(
+          yield* CurrentUser,
+          params.functionId,
+          query,
+        )
+      }),
+    )
+    .handle(
+      'startFormulaCandidate',
+      Effect.fn('assist.startFormulaCandidate.handler')(function* ({ params, payload }) {
+        return yield* (yield* FormulaAssistService).start(
+          yield* CurrentUser,
+          params.functionId,
+          payload,
+        )
+      }),
+    )
+    .handle(
+      'getFormulaCandidate',
+      Effect.fn('assist.getFormulaCandidate.handler')(function* ({ params }) {
+        return yield* (yield* FormulaAssistService).run(yield* CurrentUser, params.runId)
+      }),
+    )
+    .handle(
+      'adoptFormulaRound',
+      Effect.fn('assist.adoptFormulaRound.handler')(function* ({ params, payload }) {
+        return yield* (yield* FormulaAssistService).adopt(
+          yield* CurrentUser,
+          params.roundId,
           payload,
         )
       }),
