@@ -24,7 +24,9 @@ import {
   usePageRouteParams,
   usePageTitle,
   useRunApi,
+  UiSlot,
 } from '@qualy/web-runtime'
+import { formulaEditorActionsSlot } from '../surfaces.ts'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 
@@ -2552,6 +2554,20 @@ function FormulaEditor() {
     </Hinted>
   )
 
+  // what other plugins offer to do with this formula, each drawing its own entry
+  const neighbours = (
+    <UiSlot
+      token={formulaEditorActionsSlot}
+      context={{
+        functionId,
+        draftRevision: fn.draftRevision,
+        dirty: dirty(),
+        archived,
+        narrow,
+      }}
+    />
+  )
+
   const bar = (
     <WorkbenchBar
       narrow={narrow}
@@ -2667,6 +2683,7 @@ function FormulaEditor() {
       }
       actions={
         <>
+          {neighbours}
           {versionsButton}
           {saveButton}
           {publishButton}

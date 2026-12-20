@@ -41,6 +41,7 @@
     "./permissions": "./src/permissions.ts",
     "./plugin": "./src/plugin.ts",
     "./server/candidates": "./src/server/candidates.ts",
+    "./surfaces": "./src/surfaces.ts",
     "./testkit": "./src/testkit.ts"
   },
   "imports": {

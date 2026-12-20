@@ -400,6 +400,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-rbac/db': 'a table closure',
   '@qualy/plugin-assessment/api': 'the assessment read contract used by calculator slot prefetch',
   '@qualy/plugin-assessment/surfaces': 'the slot tokens assessment publishes',
+  '@qualy/plugin-assessment-formula/surfaces': 'the slot tokens the formula editor publishes',
   '@qualy/plugin-assessment/errors': 'the failures its api declares, which a neighbour api reuses',
 }
 
