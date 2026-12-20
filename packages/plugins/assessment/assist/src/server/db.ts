@@ -438,6 +438,36 @@ export const formulaRoundsOf = (
       ),
     )
 
+export const insertFormulaProposal = (input: {
+  tenantId: string
+  runId: string
+  proposal: unknown
+  at: Date
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistFormulaProposal')
+      .values({
+        tenantId: input.tenantId,
+        runId: input.runId,
+        proposal: jsonb(input.proposal),
+        createdAt: input.at,
+      })
+      .execute(),
+  )
+
+export const formulaProposalOf = (tenantId: string, runId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssistFormulaProposal')
+        .select('proposal')
+        .where('tenantId', '=', tenantId)
+        .where('runId', '=', runId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row?.proposal ?? null))
+
 export const formulaAdoptionByKey = (tenantId: string, idempotencyKey: string) =>
   db.query((k) =>
     k
@@ -771,6 +801,9 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
     if (ids.length === 0) return 0
     yield* db.query((k) => k.deleteFrom('AssistInput').where('runId', 'in', ids).execute())
     yield* db.query((k) => k.deleteFrom('AssistRunStep').where('runId', 'in', ids).execute())
+    yield* db.query((k) =>
+      k.deleteFrom('AssistFormulaProposal').where('runId', 'in', ids).execute(),
+    )
     // the candidates of these runs nobody adopted, revisions first
     const unadopted = yield* db.query((k) =>
       k

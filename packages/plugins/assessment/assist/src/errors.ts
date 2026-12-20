@@ -76,6 +76,10 @@ export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaI
       'no-contract',
       /** the contract says something its constructors cannot write back */
       'contract-unwritable',
+      /** a new formula's contract is proposed from the rule, so there must be one */
+      'rule-missing',
+      /** a confirmed case does not name the contract's parameters as they are */
+      'case-invalid',
     ]),
   },
   { httpApiStatus: 409, identifier: 'AssistFormulaInputInvalid' },
@@ -99,4 +103,26 @@ export class AssistFormulaDraftMoved extends Schema.TaggedError<AssistFormulaDra
   'ASSIST_FORMULA_DRAFT_MOVED',
   { draftRevision: Schema.Number },
   { httpApiStatus: 409, identifier: 'AssistFormulaDraftMoved' },
+) {}
+
+/** the contract a person settled cannot be written: which parameter, and why */
+export class AssistFormulaContractInvalid extends Schema.TaggedError<AssistFormulaContractInvalid>()(
+  'ASSIST_FORMULA_CONTRACT_INVALID',
+  {
+    problems: Schema.Array(
+      Schema.Struct({
+        parameter: Schema.String,
+        reason: Schema.Literals([
+          'duplicate-name',
+          'choice-options',
+          'duplicate-option',
+          'bounds',
+          'scale',
+          /** it was written, and the compiler did not take it */
+          'refused',
+        ]),
+      }),
+    ),
+  },
+  { httpApiStatus: 409, identifier: 'AssistFormulaContractInvalid' },
 ) {}

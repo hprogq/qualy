@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:630bb2777ae8b3745548a177560824f02c57da775fa878842f2542191262c539",
-  "resolutionHash": "sha256:acfe356466bcfefe0aef9589e2431f2a8210cbe83aeb01cd977369b635f52da8",
+  "resolutionHash": "sha256:d0ad3c6d520c6ecac0584edafee658ddc0f41ae34fc1c446e9441a7c2d8bcc50",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -81,6 +81,7 @@
             "AssistCandidate",
             "AssistCandidateRevision",
             "AssistFormulaAdoption",
+            "AssistFormulaProposal",
             "AssistFormulaRound",
             "AssistInput",
             "AssistRun",

@@ -19,6 +19,7 @@ import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageSize, type BadRequest } from '@qualy/api-kit/schema'
 import {
+  AssistFormulaContractInvalid,
   AssistFormulaDraftMoved,
   AssistFormulaInputInvalid,
   AssistFormulaRoundNotAdoptable,
@@ -29,6 +30,8 @@ import {
 import {
   FORMULA_PROMPT_VERSION,
   FormulaAnswer,
+  caseInputOf,
+  firstPrompt,
   fixedContractOf,
   repairPrompt,
   schemasOf,
@@ -39,8 +42,17 @@ import {
   type FormulaTask,
   type PendingItem,
   type RoundVerdict,
+  type SuggestedCase,
 } from '../formula-candidate.ts'
-import { contractSource } from '../formula-contract.ts'
+import { assembleSource, contractSource } from '../formula-contract.ts'
+import {
+  ContractProposal,
+  PROPOSAL_PROMPT_VERSION,
+  contractOfSpec,
+  parametersOfSpec,
+  proposalPrompt,
+  type ContractSpec,
+} from '../formula-proposal.ts'
 import { FORMULA_CANDIDATE } from '../purposes.ts'
 import { STOP, nextRequest, tryRound, type EndReason, type Round } from './formula-flow.ts'
 import {
@@ -48,10 +60,12 @@ import {
   countSteps,
   finishRun,
   formulaAdoptionByKey,
+  formulaProposalOf,
   formulaRoundsOf,
   holdRun,
   inputOf,
   insertFormulaAdoption,
+  insertFormulaProposal,
   insertFormulaRound,
   insertInput,
   insertRun,
@@ -95,9 +109,9 @@ export const INSTRUCTION_MOST = 2_000
 export const RULE_MOST = 20_000
 const PAGE_QUERY = 'assist-formula-runs'
 
-/** what a run works from, kept as its temporary input */
+/** what a run that writes sources works from, kept as its temporary input */
 const FormulaRequest = Schema.Struct({
-  mode: Schema.Literals(['review', 'revise']),
+  mode: Schema.Literals(['review', 'revise', 'generate']),
   instruction: Schema.NullOr(Schema.String),
   rule: Schema.NullOr(Schema.String),
   baseSource: Schema.String,
@@ -122,11 +136,25 @@ const FormulaRequest = Schema.Struct({
 })
 type FormulaRequest = typeof FormulaRequest.Type
 
+/** what a run that proposes a new formula's contract works from */
+const ProposalRequest = Schema.Struct({
+  mode: Schema.Literal('propose'),
+  rule: Schema.String,
+  instruction: Schema.NullOr(Schema.String),
+  baseSource: Schema.String,
+})
+type ProposalRequest = typeof ProposalRequest.Type
+
+const StoredRequest = Schema.Union([FormulaRequest, ProposalRequest])
+type StoredRequest = typeof StoredRequest.Type
+
+export type FormulaMode = StoredRequest['mode']
+
 export interface FormulaRunView {
   readonly id: string
   readonly functionId: string
   readonly status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
-  readonly mode: 'review' | 'revise'
+  readonly mode: FormulaMode
   readonly createdAt: string
   readonly finishedAt: string | null
   readonly errorCode: string | null
@@ -159,17 +187,29 @@ export interface FormulaRunDetail {
     readonly confirmed: readonly ExpectedCase[]
   }
   readonly rounds: readonly FormulaRoundView[]
+  /** what the model proposed, for a run that was asked for a new formula's contract */
+  readonly proposal: ContractProposal | null
 }
 
 export type FormulaAvailability =
   | { readonly state: 'ready' }
   | { readonly state: 'tenant-disabled' | 'needs-confirmation' | 'unconfigured' }
 
-export type FormulaStart = {
-  readonly mode: 'review' | 'revise'
-  readonly instruction?: string | undefined
-  readonly rule?: string | undefined
-}
+export type FormulaStart =
+  | {
+      readonly mode: 'review' | 'revise' | 'propose'
+      readonly instruction?: string | undefined
+      readonly rule?: string | undefined
+    }
+  | {
+      readonly mode: 'generate'
+      readonly instruction?: string | undefined
+      readonly rule?: string | undefined
+      /** the parameters and output a person settled */
+      readonly contract: ContractSpec
+      /** the cases they confirmed, written as text, as suggested cases are */
+      readonly cases: readonly SuggestedCase[]
+    }
 
 export class FormulaAssistService extends Context.Service<
   FormulaAssistService,
@@ -196,6 +236,7 @@ export class FormulaAssistService extends Context.Service<
       | FormulaFunctionNotFound
       | AssistUnavailable
       | AssistFormulaInputInvalid
+      | AssistFormulaContractInvalid
       | FormulaAuthoringBusy
       | FormulaCompileUnavailable
     >
@@ -221,13 +262,17 @@ export class FormulaAssistService extends Context.Service<
   }
 >()('@qualy/plugin-assessment-assist/FormulaAssistService') {}
 
+/** how a model call can fail, as the gateway declares it */
+type LlmFailure = Effect.Error<ReturnType<Llm['Service']['generateObject']>>
+
 /** the lease was taken over or the run ended meanwhile: the worker lets it go */
 class LeaseLost extends Data.TaggedError('LeaseLost')<{}> {}
 
 const iso = (at: Date) => at.toISOString()
 
-const decodeRequest = Schema.decodeUnknownSync(Schema.fromJsonString(FormulaRequest))
-const encodeRequest = Schema.encodeSync(Schema.fromJsonString(FormulaRequest))
+const decodeRequest = Schema.decodeUnknownSync(Schema.fromJsonString(StoredRequest))
+const encodeRequest = Schema.encodeSync(Schema.fromJsonString(StoredRequest))
+const decodeProposal = Schema.decodeUnknownSync(ContractProposal)
 const decodeAnswer = Schema.decodeUnknownSync(FormulaAnswer)
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -264,13 +309,16 @@ const parametersOf = (input: Readonly<Record<string, unknown>>): ContractParamet
 
 const NO_RULE = '（未提供规则原文，以现有源码和确认用例为准。）'
 const REVIEW_SCOPE = '复核这份公式：保持它现有的计算范围，修正与规则或确认用例不符的地方。'
+const GENERATE_SCOPE = '按规则原文计算一条已经认定的申报的得分。'
 
 const taskOf = (request: FormulaRequest): FormulaTask => ({
   rule: request.rule ?? NO_RULE,
   scope:
-    request.instruction === null
-      ? REVIEW_SCOPE
-      : `按管理员的要求修改这份公式：${request.instruction}`,
+    request.mode === 'generate'
+      ? (request.instruction ?? GENERATE_SCOPE)
+      : request.instruction === null
+        ? REVIEW_SCOPE
+        : `按管理员的要求修改这份公式：${request.instruction}`,
   contractSource: request.contractSource,
   parameters: request.parameters,
 })
@@ -294,7 +342,7 @@ const onBehalfOf = (run: RunRow): Principal => ({
 
 const runView = (
   row: RunRow,
-  mode: 'review' | 'revise',
+  mode: FormulaMode,
   steps: readonly { code: string; at: unknown }[],
 ): FormulaRunView => ({
   id: row.id,
@@ -475,6 +523,80 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
       }
     })
 
+  /** the request a new formula's settled contract and confirmed cases make */
+  const generateRequest = (as: Principal, request: Extract<FormulaStart, { mode: 'generate' }>) =>
+    Effect.gen(function* () {
+      const written = contractOfSpec(request.contract)
+      if (!written.ok)
+        return yield* new AssistFormulaContractInvalid({ problems: written.problems })
+      // the contract compiled once, as every source will be: its identity is what they keep
+      const probe = yield* Effect.result(
+        candidates.evaluate(
+          assembleSource(written.source, '', "(_input, q) => q.fail('contract probe')"),
+          [],
+          as,
+        ),
+      )
+      if (probe._tag === 'Failure') {
+        const failure = probe.failure
+        if (
+          failure._tag === 'ASSESSMENT_FORMULA_AUTHORING_BUSY' ||
+          failure._tag === 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE' ||
+          failure._tag === 'ACCESS_DENIED'
+        ) {
+          return yield* Effect.fail(failure)
+        }
+        return yield* new AssistFormulaContractInvalid({
+          problems: [{ parameter: '', reason: 'refused' }],
+        })
+      }
+      const parameters = parametersOfSpec(request.contract)
+      if (request.cases.length > MAX_EVALUATION_CASES) {
+        return yield* new AssistFormulaInputInvalid({ reason: 'too-many-cases' })
+      }
+      const confirmed: ExpectedCase[] = []
+      for (const one of request.cases) {
+        const converted = caseInputOf(one, parameters)
+        if (!converted.ok) return yield* new AssistFormulaInputInvalid({ reason: 'case-invalid' })
+        confirmed.push({
+          name: one.name,
+          input: converted.case.input as Record<string, unknown>,
+          expected: one.expected,
+        })
+      }
+      return {
+        contractSource: written.source,
+        fixed: fixedContractOf(probe.success),
+        inputSchema: written.input as Record<string, unknown>,
+        parameters,
+        confirmed,
+      }
+    })
+
+  /** the request a review or a change of the saved draft makes */
+  const draftRequest = (draft: SavedDraft, as: Principal) =>
+    Effect.gen(function* () {
+      if (draft.draftTests.length > MAX_EVALUATION_CASES) {
+        return yield* new AssistFormulaInputInvalid({ reason: 'too-many-cases' })
+      }
+      const contract = yield* contractOf(draft, as)
+      const written = contractSource(contract.input, contract.output)
+      if (!written.ok) {
+        return yield* new AssistFormulaInputInvalid({ reason: 'contract-unwritable' })
+      }
+      return {
+        contractSource: written.source,
+        fixed: contract.fixed,
+        inputSchema: contract.input as unknown as Record<string, unknown>,
+        parameters: parametersOf(contract.input as unknown as Record<string, unknown>),
+        confirmed: draft.draftTests.map((test) => ({
+          name: test.name,
+          input: test.input as Record<string, unknown>,
+          expected: test.expected,
+        })),
+      }
+    })
+
   const start: FormulaAssistService['Service']['start'] = (as, functionId, request) =>
     Effect.gen(function* () {
       const draft = yield* candidates.readDraft(functionId, as)
@@ -486,32 +608,25 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
       if (request.mode === 'revise' && instruction === null) {
         return yield* new AssistFormulaInputInvalid({ reason: 'instruction-missing' })
       }
+      if (request.mode === 'propose' && rule === null) {
+        return yield* new AssistFormulaInputInvalid({ reason: 'rule-missing' })
+      }
       if ((instruction?.length ?? 0) > INSTRUCTION_MOST || (rule?.length ?? 0) > RULE_MOST) {
         return yield* new AssistFormulaInputInvalid({ reason: 'too-long' })
       }
-      if (draft.draftTests.length > MAX_EVALUATION_CASES) {
-        return yield* new AssistFormulaInputInvalid({ reason: 'too-many-cases' })
-      }
-      const contract = yield* contractOf(draft, as)
-      const written = contractSource(contract.input, contract.output)
-      if (!written.ok) {
-        return yield* new AssistFormulaInputInvalid({ reason: 'contract-unwritable' })
-      }
-      const text = encodeRequest({
-        mode: request.mode,
-        instruction: request.mode === 'review' ? null : instruction,
-        rule,
-        baseSource: draft.draftSourceTs,
-        contractSource: written.source,
-        fixed: contract.fixed,
-        inputSchema: contract.input as unknown as Record<string, unknown>,
-        parameters: parametersOf(contract.input as unknown as Record<string, unknown>),
-        confirmed: draft.draftTests.map((test) => ({
-          name: test.name,
-          input: test.input as Record<string, unknown>,
-          expected: test.expected,
-        })),
-      })
+      const stored: StoredRequest =
+        request.mode === 'propose'
+          ? { mode: 'propose', rule: rule!, instruction, baseSource: draft.draftSourceTs }
+          : {
+              mode: request.mode,
+              instruction: request.mode === 'review' ? null : instruction,
+              rule,
+              baseSource: draft.draftSourceTs,
+              ...(request.mode === 'generate'
+                ? yield* generateRequest(as, request)
+                : yield* draftRequest(draft, as)),
+            }
+      const text = encodeRequest(stored)
       const at = new Date(yield* Clock.currentTimeMillis)
       const run = yield* usable(
         transaction(
@@ -520,7 +635,8 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
               tenantId: as.tenantId,
               scope: { functionId, baseDraftRevision: draft.draftRevision },
               purpose: FORMULA_CANDIDATE,
-              promptVersion: FORMULA_PROMPT_VERSION,
+              promptVersion:
+                request.mode === 'propose' ? PROPOSAL_PROMPT_VERSION : FORMULA_PROMPT_VERSION,
               llmGeneration: now.generation,
               createdByUserId: as.userId,
               at,
@@ -551,15 +667,18 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
       if (request === undefined) return yield* new AssistRunNotFound()
       const steps = yield* usable(stepsOf([row.id]))
       const rounds = yield* usable(formulaRoundsOf(as.tenantId, { runId: row.id }))
+      const proposal =
+        request.mode === 'propose' ? yield* usable(formulaProposalOf(as.tenantId, row.id)) : null
       return {
         run: runView(row, request.mode, steps),
         request: {
           instruction: request.instruction,
           rule: request.rule,
           baseSource: request.baseSource,
-          confirmed: request.confirmed,
+          confirmed: request.mode === 'propose' ? [] : request.confirmed,
         },
         rounds: rounds.map(roundView),
+        proposal: proposal === null ? null : decodeProposal(proposal),
       }
     })
 
@@ -587,8 +706,13 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
       }
       const functionId = run.functionId!
       const base = run.baseDraftRevision!
+      // a new formula's cases were confirmed for its contract, and the draft's
+      // tests were written for whatever it was before: they go with the source
+      const request = yield* requestOf(run.id)
+      const tests =
+        request?.mode === 'generate' && request.confirmed.length > 0 ? request.confirmed : undefined
       const saved = yield* candidates
-        .saveDraft(functionId, { expectedDraftRevision: base, sourceTs: round.source }, as)
+        .saveDraft(functionId, { expectedDraftRevision: base, sourceTs: round.source, tests }, as)
         .pipe(
           // a save that went through before its answer was lost: the draft
           // is this round's source, one revision after the run's
@@ -671,6 +795,61 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
           )
         })
 
+      /** a model that gave no answer: the run stops, and says why */
+      const noAnswer = (failure: LlmFailure, kept: boolean) =>
+        Effect.gen(function* () {
+          const cancelled =
+            failure._tag === 'LLM_RESULT_DISCARDED' ||
+            (failure._tag === 'LLM_REFUSED' &&
+              ['tenant-disabled', 'superseded', 'needs-confirmation'].includes(failure.reason))
+          const code =
+            failure._tag === 'LLM_REFUSED'
+              ? failure.reason
+              : failure._tag === 'LLM_PROVIDER_FAILED'
+                ? failure.kind
+                : failure._tag === 'LLM_OUTPUT_INVALID'
+                  ? 'output-invalid'
+                  : 'discarded'
+          yield* step(cancelled ? 'cancelled' : 'no-answer')
+          return yield* finish(cancelled ? 'cancelled' : kept ? 'succeeded' : 'failed', code)
+        })
+
+      /** a new formula's contract proposed: one answer, kept for a person to settle */
+      const propose = (request: ProposalRequest) =>
+        Effect.gen(function* () {
+          // asked once; a run taken again after asking does not ask twice
+          if ((yield* usable(countSteps(run.id, 'generate'))) > 0) {
+            yield* step('end-budget')
+            return yield* finish('failed', 'no-answer')
+          }
+          yield* step('generate')
+          const answered = yield* withDb(
+            llm.generateObject({
+              tenantId: run.tenantId,
+              purpose: FORMULA_CANDIDATE,
+              dataClass: 'tenant_content',
+              generation: run.llmGeneration,
+              schema: ContractProposal,
+              objectName: 'formula_contract_proposal',
+              prompt: proposalPrompt({ rule: request.rule, scope: request.instruction }),
+              maxOutputTokens: 8000,
+              run: { ref: `assist-run:${run.id}`, budgetMicros: FORMULA_RUN_BUDGET_MICROS },
+            }),
+          ).pipe(Effect.result)
+          if (answered._tag === 'Failure') return yield* noAnswer(answered.failure, false)
+          const at = yield* nowDate
+          yield* held(
+            insertFormulaProposal({
+              tenantId: run.tenantId,
+              runId: run.id,
+              proposal: Schema.encodeSync(ContractProposal)(answered.success.value),
+              at,
+            }),
+          )
+          yield* step('end-proposed')
+          return yield* finish('succeeded', null)
+        })
+
       const work = Effect.gen(function* () {
         const request = yield* requestOf(run.id)
         if (request === undefined) return yield* finish('cancelled', 'input-missing')
@@ -678,6 +857,7 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
         const as = onBehalfOf(run)
         const still = yield* Effect.result(candidates.readDraft(functionId, as))
         if (still._tag === 'Failure') return yield* finish('cancelled', 'access-lost')
+        if (request.mode === 'propose') return yield* propose(request)
         const task = taskOf(request)
         const keyOf = keyOfFor(request)
         const roundInput = (source: string, suggestions: FormulaAnswer['suggestedCases']) => ({
@@ -692,16 +872,19 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
         // what an earlier holder kept, and how many answers it already asked for
         const kept = yield* usable(formulaRoundsOf(run.tenantId, { runId: run.id }))
         let generated = yield* usable(countSteps(run.id, 'generate'))
-        const base = yield* tried(roundInput(request.baseSource, []))
-        let shown: Round = kept.length === 0 ? base : roundOf(kept.at(-1)!)
+        // a new formula is written from the rule, not repaired from the draft
+        // that stands in for it: there is no round before the first answer
+        const base =
+          request.mode === 'generate' ? null : yield* tried(roundInput(request.baseSource, []))
+        let shown: Round | null = kept.length === 0 ? base : roundOf(kept.at(-1)!)
         let rounds = kept.length
         let end: EndReason
         for (;;) {
-          if (shown.evaluationError !== null) {
+          if (shown?.evaluationError != null) {
             end = 'infrastructure'
             break
           }
-          if (rounds > 0 && shown.verdict?.regressionPassed === true) {
+          if (rounds > 0 && shown?.verdict?.regressionPassed === true) {
             end = 'passed'
             break
           }
@@ -711,7 +894,7 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
           }
           // the first request on the author's source is always made: with
           // nothing wrong to tell, it asks for a review or the change asked for
-          const feedback = nextRequest('cases', shown, rounds === 0)
+          const feedback = shown === null ? undefined : nextRequest('cases', shown, rounds === 0)
           if (feedback === STOP) {
             end = 'nothing-to-say'
             break
@@ -726,31 +909,17 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
               generation: run.llmGeneration,
               schema: FormulaAnswer,
               objectName: 'formula_candidate',
-              prompt: repairPrompt(task, request.confirmed, shown.source, feedback),
+              prompt:
+                shown === null
+                  ? firstPrompt(task, request.confirmed)
+                  : repairPrompt(task, request.confirmed, shown.source, feedback),
               maxOutputTokens: 8000,
               run: { ref: `assist-run:${run.id}`, budgetMicros: FORMULA_RUN_BUDGET_MICROS },
             }),
           ).pipe(Effect.result)
           if (answered._tag === 'Failure') {
-            const failure = answered.failure
-            const cancelled =
-              failure._tag === 'LLM_RESULT_DISCARDED' ||
-              (failure._tag === 'LLM_REFUSED' &&
-                ['tenant-disabled', 'superseded', 'needs-confirmation'].includes(failure.reason))
-            const code =
-              failure._tag === 'LLM_REFUSED'
-                ? failure.reason
-                : failure._tag === 'LLM_PROVIDER_FAILED'
-                  ? failure.kind
-                  : failure._tag === 'LLM_OUTPUT_INVALID'
-                    ? 'output-invalid'
-                    : 'discarded'
-            yield* step(cancelled ? 'cancelled' : 'no-answer')
             // the rounds already kept stay worth reading; nothing more is asked
-            return yield* finish(
-              cancelled ? 'cancelled' : rounds > 0 ? 'succeeded' : 'failed',
-              code,
-            )
+            return yield* noAnswer(answered.failure, rounds > 0)
           }
           const answer = answered.success.value
           const source = sourceOf(task, answer)
@@ -775,7 +944,8 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
             }),
           )
           // the same source back, still wrong: the next request would be this one again
-          const unchanged = source === shown.source && round.verdict?.regressionPassed !== true
+          const unchanged =
+            shown !== null && source === shown.source && round.verdict?.regressionPassed !== true
           shown = round
           if (unchanged) {
             end = 'no-progress'
@@ -786,7 +956,7 @@ export const makeFormulaWork = Effect.fn('FormulaAssist.make')(function* (
         // a run ended by the infrastructure, with nothing to show, failed; any other ended
         return yield* finish(
           end === 'infrastructure' && rounds === 0 ? 'failed' : 'succeeded',
-          end === 'infrastructure' ? (shown.evaluationError ?? 'infrastructure') : null,
+          end === 'infrastructure' ? (shown?.evaluationError ?? 'infrastructure') : null,
         )
       })
 

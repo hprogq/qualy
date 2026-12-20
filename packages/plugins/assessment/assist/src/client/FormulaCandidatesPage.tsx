@@ -22,6 +22,7 @@ import { Textarea } from '@qualy/ui/textarea'
 import { toast } from '@qualy/ui/toast'
 import { assistApi } from './api.ts'
 import { lineDiff } from './line-diff.ts'
+import { FormulaProposalEditor, type Settled } from './FormulaProposalEditor.tsx'
 import * as m from '#messages'
 
 // A formula reviewed or changed for its author. The author asks, against the
@@ -188,12 +189,80 @@ const HANDLED = {
   other: m.formula_handledOther,
 } as const
 
+const MODE = {
+  review: m.formula_modeReview,
+  revise: m.formula_modeRevise,
+  propose: m.formula_modePropose,
+  generate: m.formula_modeGenerate,
+} as const
+
+const PROBLEM = {
+  'duplicate-name': m.formula_problemDuplicateName,
+  'choice-options': m.formula_problemChoiceOptions,
+  'duplicate-option': m.formula_problemDuplicateOption,
+  bounds: m.formula_problemBounds,
+  scale: m.formula_problemScale,
+} as const
+
+const INPUT_INVALID = {
+  'instruction-missing': m.formula_errorInstruction,
+  'too-long': m.formula_errorTooLong,
+  archived: m.formula_errorArchived,
+  'too-many-cases': m.formula_errorTooManyCases,
+  'no-contract': m.formula_errorNoContract,
+  'contract-unwritable': m.formula_errorUnwritable,
+  'rule-missing': m.formula_errorRuleMissing,
+  'case-invalid': m.formula_errorCaseInvalid,
+} as const
+
+/** what the start of a run can answer instead, as a reader is told it */
+const startFailure = (
+  error:
+    | { readonly _tag: 'ASSIST_UNAVAILABLE' }
+    | { readonly _tag: 'ASSIST_FORMULA_INPUT_INVALID'; readonly reason: keyof typeof INPUT_INVALID }
+    | {
+        readonly _tag: 'ASSIST_FORMULA_CONTRACT_INVALID'
+        readonly problems: readonly {
+          readonly parameter: string
+          readonly reason: keyof typeof PROBLEM | 'refused'
+        }[]
+      }
+    | { readonly _tag: 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND' }
+    | { readonly _tag: 'ASSESSMENT_FORMULA_AUTHORING_BUSY' }
+    | { readonly _tag: 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE' },
+): string => {
+  switch (error._tag) {
+    case 'ASSIST_UNAVAILABLE':
+      return m.failure_switch()
+    case 'ASSIST_FORMULA_INPUT_INVALID':
+      return INPUT_INVALID[error.reason]()
+    case 'ASSIST_FORMULA_CONTRACT_INVALID':
+      return m.formula_errorContract({
+        problems: error.problems
+          .map((problem) =>
+            problem.reason === 'refused'
+              ? m.formula_problemRefused()
+              : PROBLEM[problem.reason]({ parameter: problem.parameter }),
+          )
+          .join('；'),
+      })
+    case 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND':
+      return m.formula_errorGone()
+    case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
+    case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
+      return m.formula_errorBusy()
+    default:
+      return assertNever(error)
+  }
+}
+
 const END = {
   'end-passed': m.formula_endPassed,
   'end-budget': m.formula_endBudget,
   'end-nothing-to-say': m.formula_endNothing,
   'end-no-progress': m.formula_endNoProgress,
   'end-infrastructure': m.formula_endInfrastructure,
+  'end-proposed': m.formula_proposalHint,
 } as const
 
 /** why a run ended without attempts, or stopped asking, in words a reader can act on */
@@ -527,7 +596,7 @@ export default function FormulaCandidatesPage() {
   const failures = useLoadFailure()
   const locale = useLocale()
   const queryClient = useQueryClient()
-  const [mode, setMode] = useState<'review' | 'revise'>('review')
+  const [mode, setMode] = useState<'review' | 'revise' | 'propose'>('review')
   const [instruction, setInstruction] = useState('')
   const [rule, setRule] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
@@ -562,7 +631,7 @@ export default function FormulaCandidatesPage() {
         params: { functionId },
         payload: {
           mode,
-          ...(mode === 'revise' ? { instruction } : {}),
+          ...(mode === 'review' || instruction.trim() === '' ? {} : { instruction }),
           ...(rule.trim() === '' ? {} : { rule }),
         },
       }),
@@ -570,34 +639,25 @@ export default function FormulaCandidatesPage() {
       setSelected(run.id)
       setInstruction('')
     },
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSIST_UNAVAILABLE':
-          toast.error(m.failure_switch())
-          return
-        case 'ASSIST_FORMULA_INPUT_INVALID':
-          toast.error(
-            {
-              'instruction-missing': m.formula_errorInstruction,
-              'too-long': m.formula_errorTooLong,
-              archived: m.formula_errorArchived,
-              'too-many-cases': m.formula_errorTooManyCases,
-              'no-contract': m.formula_errorNoContract,
-              'contract-unwritable': m.formula_errorUnwritable,
-            }[error.reason](),
-          )
-          return
-        case 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND':
-          toast.error(m.formula_errorGone())
-          return
-        case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
-        case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
-          toast.error(m.formula_errorBusy())
-          return
-        default:
-          assertNever(error)
-      }
-    },
+    onError: (error) => toast.error(startFailure(error)),
+    onSettled: () => void refresh(),
+  })
+
+  // the generation a settled proposal asks for, under the rule the proposal read
+  const generate = useApiMutation({
+    mutationFn: (input: { readonly settled: Settled; readonly rule: string | null }) =>
+      api.assist.startFormulaCandidate({
+        params: { functionId },
+        payload: {
+          mode: 'generate',
+          ...(input.settled.scope.trim() === '' ? {} : { instruction: input.settled.scope }),
+          ...(input.rule === null ? {} : { rule: input.rule }),
+          contract: input.settled.contract,
+          cases: input.settled.cases,
+        },
+      }),
+    onSuccess: (run) => setSelected(run.id),
+    onError: (error) => toast.error(startFailure(error)),
     onSettled: () => void refresh(),
   })
 
@@ -648,7 +708,28 @@ export default function FormulaCandidatesPage() {
                   >
                     {m.formula_modeRevise()}
                   </Button>
+                  <Button
+                    size="sm"
+                    variant={mode === 'propose' ? 'default' : 'outline'}
+                    onClick={() => setMode('propose')}
+                  >
+                    {m.formula_modePropose()}
+                  </Button>
                 </div>
+                {mode === 'propose' ? (
+                  <Field label={m.formula_scope()}>
+                    {(id) => (
+                      <Textarea
+                        id={id}
+                        value={instruction}
+                        rows={2}
+                        maxLength={2_000}
+                        placeholder={m.formula_scopePlaceholder()}
+                        onChange={(event) => setInstruction(event.currentTarget.value)}
+                      />
+                    )}
+                  </Field>
+                ) : null}
                 {mode === 'revise' ? (
                   <Field label={m.formula_instruction()}>
                     {(id) => (
@@ -663,7 +744,7 @@ export default function FormulaCandidatesPage() {
                     )}
                   </Field>
                 ) : null}
-                <Field label={m.formula_rule()}>
+                <Field label={mode === 'propose' ? m.formula_ruleRequired() : m.formula_rule()}>
                   {(id) => (
                     <Textarea
                       id={id}
@@ -678,7 +759,11 @@ export default function FormulaCandidatesPage() {
                 <div {...stylex.props(styles.actions)}>
                   <Button
                     data-testid="formula-candidate-start"
-                    disabled={start.isPending || (mode === 'revise' && instruction.trim() === '')}
+                    disabled={
+                      start.isPending ||
+                      (mode === 'revise' && instruction.trim() === '') ||
+                      (mode === 'propose' && rule.trim() === '')
+                    }
                     onClick={() => start.mutate()}
                   >
                     {m.formula_start()}
@@ -703,8 +788,7 @@ export default function FormulaCandidatesPage() {
                   onClick={() => setSelected(one.id)}
                 >
                   <span>
-                    {date.format(new Date(one.createdAt))} ·{' '}
-                    {one.mode === 'review' ? m.formula_modeReview() : m.formula_modeRevise()}
+                    {date.format(new Date(one.createdAt))} · {MODE[one.mode]()}
                   </span>
                   <span>{STATUS[one.status]()}</span>
                 </button>
@@ -729,6 +813,19 @@ export default function FormulaCandidatesPage() {
               )}
               {run.errorCode === null ? null : (
                 <p {...stylex.props(styles.text)}>{failureOf(run.errorCode)}</p>
+              )}
+              {run.mode === 'generate' && detail.data.request.confirmed.length === 0 ? (
+                <p {...stylex.props(styles.text)}>{m.formula_generatedNoCases()}</p>
+              ) : null}
+              {detail.data.proposal === null ? null : (
+                <FormulaProposalEditor
+                  key={run.id}
+                  proposal={detail.data.proposal}
+                  pending={generate.isPending}
+                  onGenerate={(settled) =>
+                    generate.mutate({ settled, rule: detail.data.request.rule })
+                  }
+                />
               )}
               {detail.data.rounds.map((round) => (
                 <RoundCard

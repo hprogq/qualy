@@ -258,6 +258,23 @@ export const AssistFormulaRound = defineEntity({
 })
 
 /**
+ * The contract a model proposed for a formula not written yet: parameters,
+ * scope and suggested cases, for a person to settle. One per run that asked
+ * for one, kept as the run's other temporary records are.
+ */
+export const AssistFormulaProposal = defineEntity({
+  name: 'AssistFormulaProposal',
+  tableName: 'assist_formula_proposals',
+  properties: {
+    runId: p.uuid().primary(),
+    tenantId: p.uuid(),
+    /** the proposal as the proposal schema decodes it */
+    proposal: p.json<Record<string, unknown>>(),
+    createdAt: p.datetime(),
+  },
+})
+
+/**
  * Which round became which draft of an author's formula.
  *
  * One per round, and one per idempotency key, as a question's adoption is.
@@ -301,5 +318,6 @@ export const entities = [
   AssistCandidateRevision,
   AssistAdoption,
   AssistFormulaRound,
+  AssistFormulaProposal,
   AssistFormulaAdoption,
 ] as const

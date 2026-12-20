@@ -292,6 +292,183 @@ describe.runIf(postgresAvailable)('a formula reviewed for its author', () => {
     }
   }, 180_000)
 
+  it('writes a new formula from a contract its author settled, and saves the cases with it', async () => {
+    const proposal = {
+      scope: '计算单条学术竞赛获奖的得分',
+      contract: {
+        parameters: [
+          {
+            name: 'level',
+            kind: 'choice',
+            title: '竞赛级别',
+            description: '',
+            options: [
+              { key: 'national', label: '国家级' },
+              { key: 'city', label: '市级' },
+            ],
+            minimum: null,
+            maximum: null,
+            maxScale: null,
+          },
+          {
+            name: 'rank',
+            kind: 'integer',
+            title: '折算名次',
+            description: '',
+            options: [],
+            minimum: '1',
+            maximum: '6',
+            maxScale: null,
+          },
+          {
+            name: 'scoreUnit',
+            kind: 'decimal',
+            title: '分值单位',
+            description: '',
+            options: [],
+            minimum: '0.1',
+            maximum: '0.1',
+            maxScale: 1,
+          },
+        ],
+        outputMaxScale: 2,
+      },
+      suggestedCases: [
+        {
+          name: '国家级第二名',
+          values: [
+            { parameter: 'level', value: 'national' },
+            { parameter: 'rank', value: '2' },
+            { parameter: 'scoreUnit', value: '0.1' },
+          ],
+          expected: '2.8',
+        },
+      ],
+      excluded: [{ rule: '同一活动只计最高分。', handledBy: 'aggregation', reason: '多条申报' }],
+      pending: [],
+    }
+    const { db, llm, run } = await harness('assist-formula-generate', (index) =>
+      index === 0 ? { object: proposal } : answer(RIGHT),
+    )
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-formula-generate', '')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const noRule = yield* Effect.flip(
+              service.start(f.author, f.functionId, { mode: 'propose' }),
+            )
+            const proposing = yield* service.start(f.author, f.functionId, {
+              mode: 'propose',
+              rule: '第一名国家级加 3 分，市级加 1 分，第二名至最后一名的加分递减 0.2 分。',
+            })
+            yield* worker.drain
+            const proposed = yield* service.run(f.author, proposing.id)
+            const settled = proposed.proposal!
+            const broken = yield* Effect.flip(
+              service.start(f.author, f.functionId, {
+                mode: 'generate',
+                contract: {
+                  ...settled.contract,
+                  parameters: [settled.contract.parameters[0]!, settled.contract.parameters[0]!],
+                },
+                cases: [],
+              }),
+            )
+            const generating = yield* service.start(f.author, f.functionId, {
+              mode: 'generate',
+              instruction: settled.scope,
+              rule: '第一名国家级加 3 分，市级加 1 分，第二名至最后一名的加分递减 0.2 分。',
+              contract: settled.contract,
+              cases: settled.suggestedCases,
+            })
+            yield* worker.drain
+            const generated = yield* service.run(f.author, generating.id)
+            yield* service.adopt(f.author, generated.rounds[0]!.id, {
+              idempotencyKey: randomUUID(),
+            })
+            const draft = yield* (yield* FormulaCandidates).readDraft(f.functionId, f.author)
+            return { noRule, proposed, broken, generated, draft }
+          }),
+        ),
+      )
+      expect(result.noRule).toMatchObject({ reason: 'rule-missing' })
+      expect(result.proposed.run).toMatchObject({ mode: 'propose', status: 'succeeded' })
+      expect(result.proposed.proposal?.scope).toBe('计算单条学术竞赛获奖的得分')
+      expect(result.broken).toMatchObject({
+        _tag: 'ASSIST_FORMULA_CONTRACT_INVALID',
+        problems: [{ parameter: 'level', reason: 'duplicate-name' }],
+      })
+      // the first answer was asked for from the rule, not as a repair of the empty draft
+      expect(JSON.stringify(llm.requests[1]!.prompt)).not.toContain('上一次的源码')
+      expect(result.generated.rounds).toHaveLength(1)
+      expect(result.generated.rounds[0]).toMatchObject({
+        adoptable: true,
+        verdict: { regressionPassed: true, confirmedPassed: 1, confirmedCount: 1 },
+      })
+      // the program wrote the contract from what was settled
+      expect(result.generated.rounds[0]!.source).toBe(formula(RIGHT))
+      expect(result.draft.draftSourceTs).toBe(formula(RIGHT))
+      expect(result.draft.draftTests).toEqual([
+        {
+          name: '国家级第二名',
+          input: { level: 'national', rank: 2, scoreUnit: '0.1' },
+          expected: '2.8',
+        },
+      ])
+    } finally {
+      await db.dispose()
+    }
+  }, 180_000)
+
+  it('calls a new formula without confirmed cases unchecked, and asks only once', async () => {
+    const { db, llm, run } = await harness('assist-formula-unchecked', () =>
+      answer('(input) => input.value', { declarations: '' }),
+    )
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-formula-unchecked', '')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              mode: 'generate',
+              contract: {
+                parameters: [
+                  {
+                    name: 'value',
+                    kind: 'decimal',
+                    title: '分值',
+                    description: '',
+                    options: [],
+                    minimum: '0',
+                    maximum: '10',
+                    maxScale: 2,
+                  },
+                ],
+                outputMaxScale: 2,
+              },
+              cases: [],
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      // nothing confirmed: nothing to repair against, so nothing more is asked
+      expect(llm.requests).toHaveLength(1)
+      expect(result.rounds[0]).toMatchObject({
+        adoptable: true,
+        verdict: { compiled: true, contractKept: true, regressionPassed: false, confirmedCount: 0 },
+      })
+      expect(result.run.steps.at(-1)!.code).toBe('end-nothing-to-say')
+    } finally {
+      await db.dispose()
+    }
+  }, 180_000)
+
   it('keeps a lease, and writes under it, only while it is still the holder', async () => {
     const { db, run } = await harness('assist-formula-lease', () => answer(RIGHT))
     try {

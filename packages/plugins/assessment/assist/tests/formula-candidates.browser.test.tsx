@@ -71,6 +71,7 @@ const detail = (rounds: readonly unknown[]) => ({
     confirmed: [{ name: '国家级第二名', input: { rank: 2 }, expected: '2.8' }],
   },
   rounds,
+  proposal: null,
 })
 
 const screen = (assist: Record<string, unknown>) =>
@@ -166,6 +167,92 @@ describe('the formula review screen', () => {
         ),
     })
     await expect.element(page.getByTestId('formula-round-adopt')).toBeDisabled()
+  })
+
+  it('proposes a new formula from the rule, and generates from what the author settled', async () => {
+    const propose = vi.fn(() => Effect.succeed({ ...run, mode: 'propose' as const }))
+    await screen({
+      startFormulaCandidate: propose,
+      getFormulaCandidate: () =>
+        Effect.succeed({
+          ...detail([]),
+          run: { ...run, mode: 'propose' },
+          request: { ...detail([]).request, rule: '国家级加 3 分', confirmed: [] },
+          proposal: {
+            scope: '单条竞赛得分',
+            contract: {
+              parameters: [
+                {
+                  name: 'level',
+                  kind: 'choice',
+                  title: '级别',
+                  description: '',
+                  options: [
+                    { key: 'national', label: '国家级' },
+                    { key: 'city', label: '市级' },
+                  ],
+                  minimum: null,
+                  maximum: null,
+                  maxScale: null,
+                },
+              ],
+              outputMaxScale: 2,
+            },
+            suggestedCases: [
+              {
+                name: '国家级',
+                values: [{ parameter: 'level', value: 'national' }],
+                expected: '3',
+              },
+            ],
+            excluded: [],
+            pending: [],
+          },
+        }),
+    })
+    await page.getByRole('button', { name: '从规则新写' }).click()
+    await expect.element(page.getByRole('button', { name: '开始' })).toBeDisabled()
+    await page.getByRole('textbox', { name: '规则原文' }).fill('国家级加 3 分')
+    await page.getByRole('button', { name: '开始' }).click()
+    expect(propose).toHaveBeenLastCalledWith(
+      expect.objectContaining({ payload: { mode: 'propose', rule: '国家级加 3 分' } }),
+    )
+    await expect.element(page.getByTestId('formula-proposal')).toBeVisible()
+    // the author renames a choice and confirms the case, its expectation corrected
+    await page
+      .getByRole('textbox', { name: '选项（每行一个：键 名称）' })
+      .fill('national 国家级\ncity 地市级')
+    await page.getByTestId('formula-case').getByRole('checkbox').click()
+    await page.getByRole('textbox', { name: '应得' }).fill('3.0')
+    await page.getByTestId('formula-generate').click()
+    expect(propose).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          mode: 'generate',
+          instruction: '单条竞赛得分',
+          rule: '国家级加 3 分',
+          contract: {
+            parameters: [
+              expect.objectContaining({
+                name: 'level',
+                options: [
+                  { key: 'national', label: '国家级' },
+                  { key: 'city', label: '地市级' },
+                ],
+              }),
+            ],
+            outputMaxScale: 2,
+          },
+          cases: [
+            {
+              name: '国家级',
+              values: [{ parameter: 'level', value: 'national' }],
+              expected: '3.0',
+            },
+          ],
+        }),
+      }),
+    )
   })
 
   it('offers nothing to start where models are not turned on', async () => {

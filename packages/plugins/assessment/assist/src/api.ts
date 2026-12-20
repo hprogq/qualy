@@ -16,6 +16,7 @@ import {
   AssistCandidateChanged,
   AssistCandidateNotAdoptable,
   AssistCandidateNotFound,
+  AssistFormulaContractInvalid,
   AssistFormulaDraftMoved,
   AssistFormulaInputInvalid,
   AssistFormulaRoundNotAdoptable,
@@ -26,6 +27,7 @@ import {
 } from './errors.ts'
 import { ItemProposal } from './proposal.ts'
 import { ExcludedRule, PendingItem, SuggestedCase } from './formula-candidate.ts'
+import { ContractProposal, ContractSpec } from './formula-proposal.ts'
 
 // Proposed questions and formula candidates, as definitions only. Paths are
 // frozen.
@@ -88,7 +90,7 @@ const formulaRunView = Schema.Struct({
   id: Schema.String,
   functionId: Schema.String,
   status: Schema.Literals(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
-  mode: Schema.Literals(['review', 'revise']),
+  mode: Schema.Literals(['review', 'revise', 'propose', 'generate']),
   createdAt: Schema.String,
   finishedAt: Schema.NullOr(Schema.String),
   errorCode: Schema.NullOr(Schema.String),
@@ -244,17 +246,27 @@ export const assistApiGroup = HttpApiGroup.make('assist')
       '/assist/formula-functions/:functionId/candidates',
       {
         params: Schema.Struct({ functionId: uuidInput }),
-        payload: Schema.Struct({
-          mode: Schema.Literals(['review', 'revise']),
-          instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
-          rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
-        }),
+        payload: Schema.Union([
+          Schema.Struct({
+            mode: Schema.Literals(['review', 'revise', 'propose']),
+            instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
+            rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
+          }),
+          Schema.Struct({
+            mode: Schema.Literal('generate'),
+            instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
+            rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
+            contract: ContractSpec,
+            cases: Schema.Array(SuggestedCase).check(Schema.isMaxLength(50)),
+          }),
+        ]),
         success: formulaRunView,
         error: [
           FormulaFunctionNotFound,
           AccessDenied,
           AssistUnavailable,
           AssistFormulaInputInvalid,
+          AssistFormulaContractInvalid,
           FormulaAuthoringBusy,
           FormulaCompileUnavailable,
           BadRequest,
@@ -274,6 +286,7 @@ export const assistApiGroup = HttpApiGroup.make('assist')
           confirmed: Schema.Array(expectedCase),
         }),
         rounds: Schema.Array(formulaRoundView),
+        proposal: Schema.NullOr(ContractProposal),
       }),
       error: [AssistRunNotFound, AccessDenied, BadRequest],
     }).middleware(Authenticated),

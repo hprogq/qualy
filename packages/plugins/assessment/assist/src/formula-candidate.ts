@@ -392,11 +392,16 @@ export const refusalView = (failure: CandidateFailure): CompileRefusalView | und
 }
 
 /** a suggestion the evaluator will run, or why it will not */
-type Converted =
+export type Converted =
   | { readonly ok: true; readonly case: EvaluationCaseInput & { readonly name: string } }
   | { readonly ok: false; readonly name: string; readonly reason: string }
 
-const convert = (
+/**
+ * A case written as text - by a model, or confirmed by a person from one -
+ * as the evaluator takes it: every parameter of the contract, an integer as
+ * a number and a boolean as one, or why it cannot be.
+ */
+export const caseInputOf = (
   suggestion: SuggestedCase,
   parameters: readonly ContractParameter[],
 ): Converted => {
@@ -471,7 +476,7 @@ export const mergeCases = (
   const omitted: { name: string; reason: string }[] = []
   const seen = new Set(confirmed.map(({ input }) => keyOf(input)))
   for (const suggestion of suggestions) {
-    const converted = convert(suggestion, parameters)
+    const converted = caseInputOf(suggestion, parameters)
     if (!converted.ok) {
       omitted.push({ name: converted.name, reason: converted.reason })
       continue
