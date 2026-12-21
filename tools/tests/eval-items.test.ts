@@ -21,6 +21,7 @@ import {
   type EvalCase,
   type EvalRunManifest,
 } from '../ai/eval-items-core.ts'
+import { runEvalItems } from '../ai/eval-items.ts'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const SAMPLE_DATASET_PATH = path.join(ROOT, 'tools/ai/samples/terms-items.json')
@@ -635,6 +636,9 @@ describe('evaluation A core (offline item proposal judge)', () => {
       expect(out).toContain(JUDGE_VERSION)
       expect(summary.judgeVersion).toBe(JUDGE_VERSION)
       expect(summary.mode).toBe('replay')
+      expect(summary.profile).toBeNull()
+      expect(summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
+      expect(summary.cost).toEqual({ liveCalls: 0, knownMicros: 0, unknownLiveCalls: 0 })
       expect(summary.overall.slots).toEqual({
         planned: 21,
         executed: 21,
@@ -759,6 +763,163 @@ describe('evaluation A core (offline item proposal judge)', () => {
       } finally {
         fs.rmSync(lockPath, { force: true })
       }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces explicit --live vs --answers boundary, backfills missing answers, rejects mismatched repeats and tracks mock live calls', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-items-modes-'))
+    try {
+      const cli = path.join(ROOT, 'tools/ai/eval-items.ts')
+      const envWithDummyKeys = {
+        ...process.env,
+        QUALY_LLM_BAILIAN_API_KEY: 'dummy-never-used',
+        QUALY_LLM_BAILIAN_BASE_URL: 'http://127.0.0.1:1',
+      }
+
+      // 1. Neither --answers nor --live exits with usage BEFORE reading provider env or creating a run dir
+      const noModeDir = path.join(tmp, 'no-mode')
+      let noModeStatus = 0
+      try {
+        execFileSync(
+          process.execPath,
+          [cli, '--dataset', SAMPLE_DATASET_PATH, '--out', noModeDir],
+          {
+            cwd: ROOT,
+            env: envWithDummyKeys,
+            encoding: 'utf8',
+            stdio: 'pipe',
+          },
+        )
+      } catch (error) {
+        noModeStatus = (error as { status?: number }).status ?? -1
+      }
+      expect(noModeStatus).toBe(2)
+      expect(fs.existsSync(noModeDir)).toBe(false)
+
+      // 2. Combining --answers and --live is refused with exit code 2
+      let bothModesStatus = 0
+      try {
+        execFileSync(
+          process.execPath,
+          [
+            cli,
+            '--dataset',
+            SAMPLE_DATASET_PATH,
+            '--answers',
+            SAMPLE_SYNTHETIC_ANSWERS_PATH,
+            '--live',
+            '--out',
+            noModeDir,
+          ],
+          { cwd: ROOT, env: envWithDummyKeys, encoding: 'utf8', stdio: 'pipe' },
+        )
+      } catch (error) {
+        bothModesStatus = (error as { status?: number }).status ?? -1
+      }
+      expect(bothModesStatus).toBe(2)
+
+      // 3. Missing answer placeholder with --allow-missing can be backfilled on --resume without double counting
+      const allSynthetic = fs.readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8').trim().split('\n')
+      const incompleteFile = path.join(tmp, 'incomplete.jsonl')
+      fs.writeFileSync(incompleteFile, `${allSynthetic.slice(1).join('\n')}\n`)
+      const backfillRoot = path.join(tmp, 'backfill')
+      const first = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [incompleteFile],
+        allowMissing: true,
+        out: backfillRoot,
+        silent: true,
+      })
+      expect(first.summary.overall.slots).toEqual({
+        planned: 21,
+        executed: 20,
+        decoded: 20,
+        failed: 0,
+        missingAnswer: 1,
+        untested: 0,
+      })
+      const backfilled = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [SAMPLE_SYNTHETIC_ANSWERS_PATH],
+        resume: first.runId,
+        out: backfillRoot,
+        silent: true,
+      })
+      expect(backfilled.summary.overall.slots).toEqual({
+        planned: 21,
+        executed: 21,
+        decoded: 21,
+        failed: 0,
+        missingAnswer: 0,
+        untested: 0,
+      })
+      expect(backfilled.summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
+
+      // 4. Resuming a repeats=2 run with repeats=1 is rejected
+      const twiceLines = [
+        ...allSynthetic,
+        ...allSynthetic.map((line) => {
+          const parsed = JSON.parse(line) as { key: string }
+          return JSON.stringify({ ...parsed, key: parsed.key.replace(/#1$/, '#2') })
+        }),
+      ]
+      const twiceFile = path.join(tmp, 'twice.jsonl')
+      fs.writeFileSync(twiceFile, `${twiceLines.join('\n')}\n`)
+      const repRoot = path.join(tmp, 'repeats')
+      const rep2 = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [twiceFile],
+        repeats: 2,
+        out: repRoot,
+        silent: true,
+      })
+      expect(rep2.summary.overall.slots.planned).toBe(42)
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [SAMPLE_SYNTHETIC_ANSWERS_PATH],
+          repeats: 1,
+          resume: rep2.runId,
+          out: repRoot,
+          silent: true,
+        }),
+      ).rejects.toThrow(/repeats mismatch/)
+
+      // 5. Explicit --live with injected mock caller invokes exactly planned count and tracks live cost
+      const liveRoot = path.join(tmp, 'mock-live')
+      let mockCalls = 0
+      const liveRun = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        live: true,
+        profile: 'bailian/qwen4-max',
+        conditions: ['excerpt'],
+        repeats: 1,
+        out: liveRoot,
+        silent: true,
+        askLive: async () => {
+          mockCalls++
+          return {
+            answer: { items: [proposal({})] },
+            error: null,
+            latencyMs: 50,
+            inputTokens: 1000,
+            outputTokens: 500,
+          }
+        },
+      })
+      expect(mockCalls).toBe(sampleDataset.cases.length)
+      expect(liveRun.summary.mode).toBe('live')
+      expect(liveRun.summary.profile).toBe('bailian/qwen4-max')
+      expect(liveRun.summary.origins).toEqual({
+        synthetic: 0,
+        recorded: 0,
+        live: sampleDataset.cases.length,
+      })
+      expect(liveRun.summary.cost.liveCalls).toBe(sampleDataset.cases.length)
+      expect(liveRun.summary.cost.unknownLiveCalls).toBe(0)
+      expect(liveRun.summary.cost.knownMicros).toBeGreaterThan(0)
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }

@@ -1045,8 +1045,9 @@ export interface EvalRunManifest {
   readonly dataset: string
   readonly datasetFile: string
   readonly datasetSha256: string
-  readonly profile: string
-  readonly model: string
+  /** null for pure offline replay when no provider profile was specified */
+  readonly profile: string | null
+  readonly model: string | null
   readonly requestExtras: Record<string, unknown>
   readonly promptVersion: string
   readonly conditions: readonly Condition[]
@@ -1098,17 +1099,65 @@ export interface EvalSummary {
   readonly runId: string
   readonly mode: 'live' | 'replay'
   readonly dataset: string
-  readonly profile: string
+  readonly profile: string | null
   readonly promptVersion: string
   readonly conditions: readonly Condition[]
+  /** provenance breakdown across effective slots so synthetic replay is never mistaken for live calls */
+  readonly origins: {
+    readonly synthetic: number
+    readonly recorded: number
+    readonly live: number
+  }
   readonly overall: ConditionSummary
   readonly byCondition: Readonly<Partial<Record<Condition, ConditionSummary>>>
   readonly latencyMsMedian: number | null
   readonly cost: {
+    readonly liveCalls: number
     readonly knownMicros: number
-    readonly unknownCalls: number
+    readonly unknownLiveCalls: number
   }
   readonly finishedAt: string
+}
+
+/**
+ * Collapses append-only progress records to at most one effective record per
+ * planned slot, allowing an appended decoded/failed record to backfill an
+ * earlier missing-answer placeholder while detecting out-of-range keys and
+ * duplicate completed records.
+ */
+export const resolveEffectiveAttempts = (
+  attempts: readonly AttemptRecord[],
+  plannedKeys?: ReadonlySet<string>,
+): {
+  readonly effective: readonly AttemptRecord[]
+  readonly outOfRangeKeys: readonly string[]
+  readonly duplicateCompletedKeys: readonly string[]
+} => {
+  const byKey = new Map<string, AttemptRecord>()
+  const outOfRangeKeys: string[] = []
+  const duplicateCompletedKeys: string[] = []
+  for (const row of attempts) {
+    if (plannedKeys !== undefined && !plannedKeys.has(row.key)) {
+      outOfRangeKeys.push(row.key)
+      continue
+    }
+    const prev = byKey.get(row.key)
+    if (prev !== undefined) {
+      const prevDone = prev.status === 'decoded' || prev.status === 'failed'
+      const nextDone = row.status === 'decoded' || row.status === 'failed'
+      if (prevDone && nextDone) {
+        duplicateCompletedKeys.push(row.key)
+        continue
+      }
+      if (prevDone && !nextDone) continue
+    }
+    byKey.set(row.key, row)
+  }
+  return {
+    effective: [...byKey.values()],
+    outOfRangeKeys,
+    duplicateCompletedKeys,
+  }
 }
 
 const summarizeSubset = (
@@ -1212,23 +1261,25 @@ export const summarizeEval = (input: {
   readonly manifest: EvalRunManifest
   readonly caseCount: number
   readonly attempts: readonly AttemptRecord[]
+  readonly plannedKeys?: ReadonlySet<string>
   readonly finishedAt?: string
 }): EvalSummary => {
-  const { manifest, caseCount, attempts } = input
+  const { manifest, caseCount } = input
+  const { effective } = resolveEffectiveAttempts(input.attempts, input.plannedKeys)
   const perConditionPlanned = caseCount * manifest.repeats
   const totalPlanned = perConditionPlanned * manifest.conditions.length
   const byCondition: Partial<Record<Condition, ConditionSummary>> = {}
   for (const condition of manifest.conditions) {
     byCondition[condition] = summarizeSubset(
       perConditionPlanned,
-      attempts.filter((one) => one.condition === condition),
+      effective.filter((one) => one.condition === condition),
     )
   }
-  const latencies = attempts
+  const latencies = effective
     .map((one) => one.latencyMs)
     .filter((v): v is number => v !== null)
     .sort((a, b) => a - b)
-  const costs = attempts.map((one) => one.costMicros)
+  const liveAttempts = effective.filter((one) => one.origin === 'model')
   return {
     schemaVersion: JUDGE_VERSION,
     judgeVersion: JUDGE_VERSION,
@@ -1238,12 +1289,18 @@ export const summarizeEval = (input: {
     profile: manifest.profile,
     promptVersion: manifest.promptVersion,
     conditions: manifest.conditions,
-    overall: summarizeSubset(totalPlanned, attempts),
+    origins: {
+      synthetic: effective.filter((one) => one.origin === 'synthetic').length,
+      recorded: effective.filter((one) => one.origin === 'recorded').length,
+      live: liveAttempts.length,
+    },
+    overall: summarizeSubset(totalPlanned, effective),
     byCondition,
     latencyMsMedian: latencies.length === 0 ? null : latencies[Math.floor(latencies.length / 2)]!,
     cost: {
-      knownMicros: costs.reduce<number>((sum, value) => sum + (value ?? 0), 0),
-      unknownCalls: costs.filter((value) => value === null).length,
+      liveCalls: liveAttempts.length,
+      knownMicros: liveAttempts.reduce<number>((sum, one) => sum + (one.costMicros ?? 0), 0),
+      unknownLiveCalls: liveAttempts.filter((one) => one.costMicros === null).length,
     },
     finishedAt: input.finishedAt ?? new Date().toISOString(),
   }
@@ -1276,13 +1333,15 @@ export const checkResumeCompatibility = (input: {
       `promptVersion mismatch: existing "${String(existing.promptVersion)}", current "${current.promptVersion}"`,
     )
   }
-  if (existing.profile !== current.profile) {
+  if ((existing.profile ?? null) !== current.profile) {
     issues.push(
-      `profile mismatch: existing "${String(existing.profile)}", current "${current.profile}"`,
+      `profile mismatch: existing "${String(existing.profile ?? null)}", current "${String(current.profile)}"`,
     )
   }
-  if (existing.model !== current.model) {
-    issues.push(`model mismatch: existing "${String(existing.model)}", current "${current.model}"`)
+  if ((existing.model ?? null) !== current.model) {
+    issues.push(
+      `model mismatch: existing "${String(existing.model ?? null)}", current "${String(current.model)}"`,
+    )
   }
   if (canonicalJson(existing.requestExtras ?? {}) !== canonicalJson(current.requestExtras)) {
     issues.push('model requestExtras changed since the original run')
@@ -1291,6 +1350,22 @@ export const checkResumeCompatibility = (input: {
     issues.push(
       `conditions mismatch: existing ${JSON.stringify(existing.conditions ?? [])}, current ${JSON.stringify(current.conditions)}`,
     )
+  }
+  if (existing.repeats !== current.repeats) {
+    issues.push(
+      `repeats mismatch: existing ${String(existing.repeats)}, current ${String(current.repeats)}`,
+    )
+  }
+  const plannedKeys = new Set(expectedPrompts.keys())
+  const { outOfRangeKeys, duplicateCompletedKeys } = resolveEffectiveAttempts(
+    existingAttempts,
+    plannedKeys,
+  )
+  for (const key of outOfRangeKeys) {
+    issues.push(`recorded attempt ${key} is outside the current run plan`)
+  }
+  for (const key of duplicateCompletedKeys) {
+    issues.push(`recorded attempt ${key} appears more than once as a completed outcome`)
   }
   for (const row of existingAttempts) {
     const expectedHash = expectedPrompts.get(row.key)
