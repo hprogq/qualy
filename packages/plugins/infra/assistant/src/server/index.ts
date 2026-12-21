@@ -128,13 +128,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   const fibers = new Map<string, Fiber.Fiber<void>>()
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
-  const requireAccess = (as: Principal, lock = false) =>
+  const requireAccess = (as: Principal, lock: boolean | 'write' = false) =>
     Effect.gen(function* () {
       yield* rbac.require(as, USE)
       if (!(yield* features.check(as, FEATURE, lock))) return yield* refuse('unavailable')
     })
-  const tx = <A, E>(as: Principal, task: Effect.Effect<A, E, Orm>) =>
-    safe(transaction(requireAccess(as, true).pipe(Effect.andThen(task))))
+  const tx = <A, E>(as: Principal, task: Effect.Effect<A, E, Orm>, write = false) =>
+    safe(transaction(requireAccess(as, write ? 'write' : true).pipe(Effect.andThen(task))))
   const log = (
     as: Principal,
     row: Conversation,
@@ -263,6 +263,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         if (stop) yield* end(row, turnId, work.pending.length ? 'waiting' : 'completed')
         return stop
       }),
+      planned.some((p) => p.tool?.level === 'draft' || p.tool?.level === 'proposal'),
     )
   })
   const loop = Effect.fn('Assistant.loop')(function* (as: Principal, id: string, turnId: string) {

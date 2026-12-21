@@ -98,7 +98,7 @@ describe.runIf(available)('tenant bootstrap seed', () => {
       // of its own: it reaches every active capability by mode rather than
       // by a mapping that a new plugin would have to backfill. Nothing is
       // granted to a user type, because a type confers no authority at all.
-      permissions: 34,
+      permissions: 35,
       roles: 1,
       rolePermissions: 0,
       userTypeGrants: 0,
@@ -106,6 +106,9 @@ describe.runIf(available)('tenant bootstrap seed', () => {
       demoNodes: 0,
       demoUsers: 0,
     })
+    expect(
+      (await pool.query("select target_kind from permissions where code = 'assistant.use'")).rows,
+    ).toEqual([{ target_kind: 'tenant' }])
     expect(first.admin).toBe('created')
     expect(first.demo).toBe('skipped')
 
