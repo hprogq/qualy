@@ -374,6 +374,42 @@ describe('evaluation A core (offline item proposal judge)', () => {
     expect(paraphrasedAward.reviewSignals).toEqual(
       expect.arrayContaining(['watch-term:集体', 'watch-term:减半']),
     )
+
+    // 3. Watch term on a fixed matter also routes to needs-human-review instead of verified
+    const fixedWithWatch = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            title: '校院级校园文化活动正式参加',
+            description: '集体项目减半',
+            scoring: { kind: 'fixed', value: '0.2', intent: null },
+            aggregator: 'sum',
+            references: [{ clause: '第六条（七）', quote: '正式参加者加 0.2 分' }],
+            unresolved: [
+              { topic: '叠加', detail: '正式参加与获奖分能否叠加待确认', blocking: false },
+            ],
+          }),
+          proposal({
+            title: '校院级校园文化活动比赛获奖',
+            scoring: { kind: 'formula', value: null, intent: '按校级与学院级名次加分' },
+            aggregator: 'sum',
+            references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
+            unresolved: [],
+          }),
+        ],
+      },
+    })
+    const fixedPart = fixedWithWatch.matched.find(
+      (m) => m.matterId === 'campus-activity-participation',
+    )!
+    expect(fixedPart.automatedPass).toBe(true)
+    expect(fixedPart.semantic).toEqual({
+      status: 'needs-human-review',
+      reason: 'review-watch-signal-requires-human-review',
+    })
   })
 
   it('matches per matter independently of order and detects 1st-right-2nd-wrong, missing, extra, duplicate, uncertain and hallucinated quotes', () => {

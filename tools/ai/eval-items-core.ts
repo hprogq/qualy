@@ -1180,6 +1180,11 @@ export const judgeCaseCondition = (input: {
         status: 'needs-human-review',
         reason: 'shared-span-citation-requires-human-review',
       }
+    } else if (reviewSignals.length > 0) {
+      semantic = {
+        status: 'needs-human-review',
+        reason: 'review-watch-signal-requires-human-review',
+      }
     } else {
       semantic = { status: 'verified', reason: null }
     }
