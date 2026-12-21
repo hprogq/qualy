@@ -19,11 +19,12 @@ const reference = S.Struct({
   position: S.optional(boundedText(256)),
 })
 const status = S.Literals(['pending', 'applied', 'declined', 'stale'])
+const objectRef = S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })
 export const Work = S.Struct({
   goal: S.String,
   sources: S.Array(reference),
   decisions: S.Array(S.Struct({ statement: S.String, evidence: S.String })),
-  objects: S.Array(S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })),
+  objects: S.Array(objectRef),
   pending: S.Array(
     S.Struct({
       callId: S.String,
@@ -33,7 +34,13 @@ export const Work = S.Struct({
     }),
   ),
   progress: S.Array(
-    S.Struct({ messageId: S.String, tool: S.String, summary: S.String, status: S.NullOr(status) }),
+    S.Struct({
+      object: S.optional(objectRef),
+      messageId: S.String,
+      tool: S.String,
+      summary: S.String,
+      status: S.NullOr(status),
+    }),
   ),
 })
 export type Work = typeof Work.Type

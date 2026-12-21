@@ -591,7 +591,19 @@ export const make = Effect.fn('Llm.make')(function* () {
       Effect.gen(function* () {
         if (yield* inTransaction) return yield* misuse('turn inside a transaction')
         const { as, feature, prompt, tools, maxOutputTokens, run } = request
-        if (!PURPOSE.test(feature) || !RUN_REF.test(run.ref) || run.budgetMicros <= 0n)
+        if (
+          !PURPOSE.test(feature) ||
+          !(
+            RUN_REF.test(run.ref) ||
+            (run.ref.startsWith('assistant:') &&
+              run.ref.split(':').length === 3 &&
+              run.ref
+                .split(':')
+                .slice(1)
+                .every((id) => RUN_REF.test('assistant:' + id)))
+          ) ||
+          run.budgetMicros <= 0n
+        )
           return yield* misuse('invalid feature or budget')
         const profile = route(feature, 'tenant_content')
         if (typeof profile === 'string')

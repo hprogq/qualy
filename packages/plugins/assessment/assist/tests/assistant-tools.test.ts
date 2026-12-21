@@ -171,12 +171,15 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
               sql`select * from audit_events where tenant_id=${t} and action_code='assistant.operation'`,
             ),
           )
+          expect(
+            rows(yield* runSql(sql`select distinct run_ref from llm_calls where tenant_id=${t}`)),
+          ).toHaveLength(5)
           expect(records.length).toBeGreaterThanOrEqual(6)
           expect(JSON.stringify(records)).not.toContain('fromInteger')
           expect(
             rows(
               yield* runSql(
-                sql`select * from llm_calls where tenant_id=${t} and run_ref=${'assistant:' + id}`,
+                sql`select * from llm_calls where tenant_id=${t} and run_ref like ${'assistant:' + id + ':%'}`,
               ),
             ),
           ).toHaveLength(script.length)

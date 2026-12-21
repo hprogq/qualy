@@ -1,6 +1,6 @@
 import { ExtensionPoint, Plugin } from '@qualy/plugin-kit'
 import type { Principal } from '@qualy/rbac-contract'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, SchemaIssue } from 'effect'
 import type { Tool } from 'effect/ai'
 
 export type ToolLevel = 'read' | 'draft' | 'proposal' | 'record' | 'question'
@@ -45,12 +45,22 @@ export const AssistantTools = {
     run: (input, context) =>
       Schema.decodeUnknownEffect<Schema.Codec<A, I>>(tool.parametersSchema)(input, {
         onExcessProperty: 'error',
+        errors: 'all',
       }).pipe(
         Effect.matchEffect({
-          onFailure: () =>
+          onFailure: (error) =>
             Effect.succeed({
               failure: true,
-              value: { error: 'invalid-parameters', expected: tool.name },
+              value: {
+                error: 'invalid-parameters',
+                tool: tool.name,
+                issues: SchemaIssue.makeFormatterStandardSchemaV1()(error.issue)
+                  .issues.slice(0, 5)
+                  .map(({ path, message }) => ({
+                    path: (path ?? []).map(String).join('.').slice(0, 128),
+                    expected: message.split(', got ')[0]!.slice(0, 180),
+                  })),
+              },
             }),
           onSuccess: (args) => handler(args, context),
         }),

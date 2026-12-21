@@ -266,6 +266,29 @@ const calls = (
 ): ProviderReply => ({ content: '', calls, usage })
 const first = () => ({ key: randomUUID(), revision: 0, text: 'Count example' })
 describe.runIf(postgresAvailable)('assistant conversations', () => {
+  it('pauses after sixteen steps and resumes with a fresh request budget', async () => {
+    const provider = scriptedProvider([
+      ...Array.from({ length: 16 }, (_, i) =>
+        calls({ name: 'set_goal', id: String(i), params: { goal: 'verify' } }),
+      ),
+      message,
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { service, admin, id, finished } = yield* start
+        yield* service.send(admin, id, first())
+        const paused = yield* finished
+        expect(paused.turn).toMatchObject({ status: 'paused', errorCode: 'ASSISTANT_STEP_LIMIT' })
+        yield* service.send(admin, id, {
+          ...first(),
+          text: '继续',
+          revision: paused.conversation.revision,
+        })
+        expect((yield* finished).turn?.status).toBe('completed')
+      }),
+    )
+  })
   it('imports only owned text, repairs invalid parameters and retains the actual user decision', async () => {
     const provider = scriptedProvider([
       calls({ name: 'set_goal', id: 'bad', params: { goal: 3 } }),
@@ -311,6 +334,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         expect(result.work.goal).toBe('verify')
         expect(result.work.decisions[0]?.evidence).toBe('Award one')
         expect(JSON.stringify(provider.requests[1]?.body)).toContain('invalid-parameters')
+        expect(JSON.stringify(provider.requests[1]?.body)).toContain('Expected string')
       }),
     )
   })

@@ -178,7 +178,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           prompt: context.input,
           tools,
           maxOutputTokens: 8192,
-          run: { ref: 'assistant:' + id, budgetMicros: 2000000n },
+          run: { ref: 'assistant:' + id + ':' + turnId, budgetMicros: 1000000n },
         })
         .pipe(Stream.provideService(LlmFeatures, features), Stream.runCollect),
     )
@@ -249,6 +249,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                   ...work.progress,
                   {
                     tool: call.name,
+                    object: outcome.object,
                     messageId: message.id,
                     summary: outcome.summary ?? '',
                     status,
@@ -268,7 +269,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   })
   const loop = Effect.fn('Assistant.loop')(function* (as: Principal, id: string, turnId: string) {
     for (let i = 0; i < 16; i++) if (yield* step(as, id, turnId)) return
-    return yield* full()
+    yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        yield* end(row, turnId, 'paused', 'ASSISTANT_STEP_LIMIT')
+      }),
+    )
   })
   const launch = (as: Principal, id: string, turnId: string) =>
     Effect.gen(function* () {
@@ -317,7 +324,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         .where('id', '=', message.id)
         .execute(),
     )
-    yield* log(as, row, event.tool, status, work.objects[work.progress.indexOf(event)])
+    yield* log(as, row, event.tool, status, event.object)
     return { ...work, progress: work.progress.map((p) => (p === event ? { ...p, status } : p)) }
   })
   const send = Effect.fn('Assistant.send')(function* (
