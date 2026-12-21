@@ -1,3 +1,10 @@
+import { randomUUID } from 'node:crypto'
+import { Deferred, Fiber, Stream, Schema } from 'effect'
+import { Prompt, Tool } from 'effect/ai'
+import { FeatureCatalog, compileFeatures, type AiFeature } from '../src/plugin.ts'
+import { featureLayer, LlmFeatures, covers, keyOf, Condition } from '../src/server/features.ts'
+import { Llm, serviceLayer } from '../src/server/service.ts'
+import { scriptedProvider } from '../src/testkit/index.ts'
 import { inspect } from 'node:util'
 import { sql } from 'kysely'
 import { Effect, Exit, Layer, Redacted } from 'effect'
@@ -67,12 +74,30 @@ const closure = [
   ...entities,
 ] as const
 
+const feature: AiFeature = {
+  code: 'test.chat',
+  permission: 'llm.tenant.manage',
+  name: literal('test'),
+  purpose: { id: 'test.assist', label: literal('Help') },
+  data: [{ id: 'test.sources', label: literal('Sources') }],
+  retention: [{ id: 'test.history', duration: 'P3Y', label: literal('three years') }],
+  advice: literal('No personal data'),
+}
 const stack = (
   url: string,
-  options: { settings?: LlmSettings; purposes?: readonly RegisteredPurpose[] } = {},
+  options: {
+    features?: readonly AiFeature[]
+    provider?: ReturnType<typeof scriptedProvider>
+    settings?: LlmSettings
+    purposes?: readonly RegisteredPurpose[]
+  } = {},
 ) =>
   booted(
-    tenantLayer.pipe(
+    Layer.mergeAll(
+      tenantLayer,
+      featureLayer,
+      serviceLayer.pipe(Layer.provide((options.provider ?? scriptedProvider([])).layer)),
+    ).pipe(
       Layer.provideMerge(rbacLayer),
       Layer.provideMerge(
         auditLayer.pipe(
@@ -89,6 +114,7 @@ const stack = (
       ),
       Layer.provideMerge(
         Layer.mergeAll(
+          Layer.succeed(FeatureCatalog, options.features ?? [feature]),
           databaseFor(url, { entities: closure }),
           uiLayer,
           Layer.succeed(LlmConfig, options.settings ?? settings()),
@@ -524,3 +550,163 @@ describe.runIf(postgresAvailable)('the tenant switch', () => {
     }
   })
 })
+
+it('compares structured conditions, rejecting duplicates and malformed terms', () => {
+  const terms = Schema.decodeUnknownSync(Schema.Array(Condition))([
+    { _tag: 'retention', id: 'test.history', duration: 'P3Y' },
+    { _tag: 'purpose', id: 'test.chat' },
+  ])
+  expect(keyOf(terms[0]!)).toBe('retention:test.history:P3Y')
+  expect(covers(terms, terms.slice(1))).toBe(true)
+  expect(covers(terms.slice(1), terms)).toBe(false)
+  expect(coveredBad()).toBe(false)
+  expect(() => compileFeatures([feature, { ...feature, code: 'other.chat' }])).toThrow()
+  function coveredBad() {
+    return Schema.is(Condition)({ _tag: 'operator', id: 'bad:name' })
+  }
+})
+it.runIf(postgresAvailable)(
+  'requires separate feature and user consent, streams a call without execution, and bills one turn',
+  async () => {
+    const db = await createTestContext('llm-features')
+    try {
+      const provider = scriptedProvider([
+        {
+          content: '',
+          calls: [{ name: 'test', id: 'q1', params: { name: 'x' } }],
+          usage: { prompt: 50, completion: 12 },
+        },
+      ])
+      const as = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin, reader } = yield* seed('features')
+            const service = yield* LlmFeatures
+            const { code } = feature
+            const preview = yield* service.preview(admin, code, DETAILS, 'zh-CN')
+            const change = {
+              action: 'confirm' as const,
+              code,
+              details: DETAILS,
+              digest: preview.digest,
+            }
+            expect((yield* Effect.flip(service.change(reader, change, 'zh-CN')))._tag).toBe(
+              'ACCESS_DENIED',
+            )
+            expect(
+              (yield* Effect.flip(service.change(admin, { ...change, digest: 'wrong' }, 'zh-CN')))
+                ._tag,
+            ).toBe('LLM_TENANT_NOTICE_CHANGED')
+            yield* service.change(admin, change, 'zh-CN')
+            expect(yield* service.check(admin, code)).toBe(false)
+            const model = yield* Llm
+            const stream = model.streamTurn({
+              feature: code,
+              as: admin,
+              prompt: Prompt.make('test'),
+              tools: [Tool.make('test', { parameters: Schema.Struct({ name: Schema.String }) })],
+              maxOutputTokens: 256,
+              run: { ref: 'assistant:' + randomUUID(), budgetMicros: 100000n },
+            })
+            expect((yield* Effect.flip(Stream.runDrain(stream)))._tag).toBe('LLM_REFUSED')
+            const notice = yield* service.info(admin, code, 'zh-CN')
+            expect(notice.seen).toBe(false)
+            expect((yield* service.info(admin, code, 'zh-CN', notice.digest)).seen).toBe(true)
+            const result = yield* Stream.runCollect(stream)
+            expect(result.find((p) => p.type === 'tool-call')).toMatchObject({
+              name: 'test',
+              id: 'q1',
+              params: { name: 'x' },
+            })
+            expect(
+              one(yield* runSql(sql`select input_tokens,output_tokens,status from llm_calls`)),
+            ).toMatchObject({ status: 'succeeded', input_tokens: 50, output_tokens: 12 })
+            expect(yield* auditCodes(admin.tenantId)).toEqual(['llm.feature.change'])
+            return admin
+          }),
+          { provider },
+        ),
+      )
+      expect(provider.requests).toHaveLength(1)
+      expect(provider.requests[0]?.body).toMatchObject({ stream: true, enable_thinking: false })
+      for (const [extra, expected] of [
+        [{ operatorId: 'other' }, false],
+        [{ defaultProfile: profileByCode('bailian/qwen4-max')! }, true],
+      ] as const) {
+        expect(
+          ok(
+            await run(
+              db.url,
+              Effect.flatMap(LlmFeatures, (s) => s.check(as, feature.code)),
+              { settings: settings(extra) },
+            ),
+          ),
+        ).toBe(expected)
+      }
+    } finally {
+      await db.dispose()
+    }
+  },
+)
+
+it.runIf(postgresAvailable)(
+  'charges discarded turns, settles cancellation and preserves awareness across an off/on cycle',
+  async () => {
+    const db = await createTestContext('llm-turn-switch')
+    try {
+      const gate = Deferred.makeUnsafe<void>()
+      const provider = scriptedProvider(
+        [{ content: 'late', usage: { prompt: 36, completion: 8 } }, { content: 'cancel' }],
+        { hold: (i) => (i === 0 ? Deferred.await(gate) : Effect.never) },
+      )
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('late')
+            const f = yield* LlmFeatures,
+              code = feature.code,
+              locale = 'zh-CN'
+            const { digest } = yield* f.preview(admin, code, DETAILS, locale)
+            const enable = () =>
+              f.change(admin, { code, action: 'confirm', details: DETAILS, digest }, locale)
+            yield* enable()
+            yield* f.info(admin, code, locale, (yield* f.info(admin, code, locale)).digest)
+            const stream = (yield* Llm).streamTurn({
+              feature: code,
+              as: admin,
+              prompt: Prompt.make('test'),
+              tools: [],
+              maxOutputTokens: 256,
+              run: { ref: 'assistant:' + randomUUID(), budgetMicros: 100000n },
+            })
+            const active = yield* Effect.forkChild(Effect.flip(Stream.runDrain(stream)))
+            yield* provider.whenReceived(1)
+            yield* f.change(admin, { code, action: 'disable' }, locale)
+            yield* Deferred.succeed(gate, undefined)
+            expect((yield* Fiber.join(active))._tag).toBe('LLM_RESULT_DISCARDED')
+            yield* enable()
+            expect(yield* f.check(admin, code)).toBe(true)
+            const next = yield* Effect.forkChild(Stream.runDrain(stream))
+            yield* provider.whenReceived(2)
+            yield* Fiber.interrupt(next)
+            const results = rows(
+              yield* runSql(
+                sql`select status,usage_known,cost_micros=reserved_cost_micros as reserved from llm_calls order by id`,
+              ),
+            )
+            expect(results).toMatchObject([
+              { status: 'succeeded', usage_known: true },
+              { status: 'unknown', reserved: true },
+            ])
+            expect(yield* auditCodes(admin.tenantId)).toHaveLength(3)
+          }),
+          { provider },
+        ),
+      )
+    } finally {
+      await db.dispose()
+    }
+  },
+)

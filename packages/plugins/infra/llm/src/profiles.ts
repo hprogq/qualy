@@ -57,6 +57,8 @@ export interface ModelPrice {
 }
 
 export interface ModelProfile {
+  readonly recipientId: string
+  readonly regionId: string
   /** `provider/model`, which is what configuration and the ledger name */
   readonly code: string
   readonly provider: ProviderCode
@@ -105,6 +107,8 @@ export const PROFILES: readonly ModelProfile[] = [
   {
     code: 'bailian/qwen4-max',
     provider: 'bailian',
+    recipientId: 'tongyi-yunqi-hangzhou',
+    regionId: 'cn-beijing',
     model: 'qwen4-max',
     requestExtras: { enable_thinking: false },
     images: true,
@@ -126,6 +130,8 @@ export const PROFILES: readonly ModelProfile[] = [
   {
     code: 'bailian/qwen3.8-flash',
     provider: 'bailian',
+    recipientId: 'tongyi-yunqi-hangzhou',
+    regionId: 'cn-beijing',
     model: 'qwen3.8-flash',
     requestExtras: { enable_thinking: false },
     images: true,
@@ -149,6 +155,8 @@ export const PROFILES: readonly ModelProfile[] = [
     // array instead of the object, strict mode notwithstanding
     code: 'bailian/qwen3.7-plus',
     provider: 'bailian',
+    recipientId: 'tongyi-yunqi-hangzhou',
+    regionId: 'cn-beijing',
     model: 'qwen3.7-plus',
     requestExtras: { enable_thinking: false },
     images: false,
@@ -170,6 +178,8 @@ export const PROFILES: readonly ModelProfile[] = [
   {
     code: 'tokenhub/hy4',
     provider: 'tokenhub',
+    recipientId: 'tokenhub-unverified',
+    regionId: 'ap-guangzhou',
     model: 'hy4',
     // enable_thinking only halves its reasoning; this turns it off. Left on,
     // one short extraction took 149 seconds and 5,400 reasoning tokens.
@@ -195,6 +205,8 @@ export const PROFILES: readonly ModelProfile[] = [
     // back with every score at zero and the clause text in the cap field
     code: 'tokenhub/hy4-flash',
     provider: 'tokenhub',
+    recipientId: 'tokenhub-unverified',
+    regionId: 'ap-guangzhou',
     model: 'hy4-flash',
     requestExtras: { thinking: { type: 'disabled' } },
     images: false,
@@ -219,6 +231,8 @@ export const PROFILES: readonly ModelProfile[] = [
     // terms say
     code: 'openai/gpt-6.3-astra',
     provider: 'openai',
+    recipientId: 'openai-development',
+    regionId: 'outside-cn',
     model: 'gpt-6.3-astra',
     requestExtras: {},
     images: true,

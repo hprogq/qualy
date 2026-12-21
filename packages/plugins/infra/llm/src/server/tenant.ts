@@ -128,7 +128,7 @@ export class LlmTenantAdmin extends Context.Service<
 
 const iso = (value: unknown): string => new Date(value as string | Date).toISOString()
 
-const lockTenant = (tenantId: string) =>
+export const lockTenant = (tenantId: string) =>
   db.query((k) =>
     k
       .selectFrom('Tenant')

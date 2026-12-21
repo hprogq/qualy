@@ -114,5 +114,9 @@
   "notice_stopBody": "An administrator can turn AI assist off at any time on the AI assist page under Organization. No new requests are sent afterwards; requests already sent may still be charged, and their results are discarded. Content already adopted is not affected.",
   "notice_contactHeading": "5. Contact and changes",
   "notice_contactBody": "If something that should not have been sent was sent, or to see, correct or delete records, contact the department or the operator above with the time of the action; the original material is not needed. If the provider, the place of processing or the scope of material changes, sending stops until the notice is confirmed again.",
-  "notice_declaration": "I have read this notice and confirm that the institution has authorized me to turn on the features listed above."
+  "notice_declaration": "I have read this notice and confirm that the institution has authorized me to turn on the features listed above.",
+  "audit_feature": "Change AI feature activation or confirmation",
+  "feature_stop": "Disabling hides conversations and interrupts work in progress. Conversations return when enabled again.",
+  "feature_unverified": "{name} (recipient not yet verified)",
+  "feature_region": "{region} (inference region not yet verified)"
 }

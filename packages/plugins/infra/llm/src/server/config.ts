@@ -75,6 +75,7 @@ export interface Operator {
 export interface LlmSettings {
   readonly environment: Environment
   /** undefined where the deployment did not say */
+  readonly operatorId?: string | undefined
   readonly operator: Operator | undefined
   readonly defaultProfile: ModelProfile
   readonly purposeProfiles: ReadonlyMap<string, ModelProfile>
@@ -261,6 +262,10 @@ export const config = (
       return LlmConfig.of({
         environment,
         operator: yield* readOperator,
+        operatorId: yield* Config.String('QUALY_OPERATOR_ID').pipe(
+          Config.withDefault(''),
+          Effect.map((x) => x.trim() || undefined),
+        ),
         defaultProfile,
         purposeProfiles,
         providers,

@@ -215,7 +215,7 @@ export interface RenderedNotice {
   readonly declaration: string
 }
 
-const PROVIDER_NAMES: Record<ProviderCode, Text> = {
+export const PROVIDER_NAMES: Record<ProviderCode, Text> = {
   bailian: text(m.provider_name_bailian),
   tokenhub: text(m.provider_name_tokenhub),
   openai: text(m.provider_name_openai),
@@ -229,6 +229,7 @@ export const renderNotice = (
   disclosure: Disclosure,
   details: TenantDetails,
   locale: SupportedLocale,
+  featureRetention?: readonly string[],
 ): { readonly notice: RenderedNotice; readonly facts: Record<string, unknown> } => {
   const say = (said: Text) => render(said, { locale })
   const unverified = text(m.notice_unverified)
@@ -382,13 +383,16 @@ export const renderNotice = (
       {
         heading: say(text(m.notice_retentionHeading)),
         paragraphs: [
-          say(text(m.notice_retentionDrafts)),
+          ...(featureRetention ?? [say(text(m.notice_retentionDrafts))]),
           say(text(m.notice_retentionCalls)),
           say(text(m.notice_retentionAdmin)),
           say(text(m.notice_retentionProvider)),
         ],
       },
-      { heading: say(text(m.notice_stopHeading)), paragraphs: [say(text(m.notice_stopBody))] },
+      {
+        heading: say(text(m.notice_stopHeading)),
+        paragraphs: [say(text(featureRetention ? m.feature_stop : m.notice_stopBody))],
+      },
       {
         heading: say(text(m.notice_contactHeading)),
         paragraphs: [say(text(m.notice_contactBody))],
@@ -410,7 +414,11 @@ export const renderNotice = (
     },
     recipients,
     features,
-    retention: { draftDays: DRAFT_RETENTION_DAYS, ledgerYears: 3, adminMinimumYears: 3 },
+    retention: {
+      ...(featureRetention ? { featureRetention } : { draftDays: DRAFT_RETENTION_DAYS }),
+      ledgerYears: 3,
+      adminMinimumYears: 3,
+    },
   }
   return { notice, facts }
 }

@@ -10,13 +10,17 @@ import {
   Schedule,
   Schema,
   Semaphore,
+  Stream,
 } from 'effect'
-import { AiError, LanguageModel, Prompt, Response, Telemetry } from 'effect/ai'
+import type { Principal } from '@qualy/rbac-contract'
+import { LlmFeatures } from './features.ts'
+import { Tool, type Toolkit, AiError, LanguageModel, Prompt, Response, Telemetry } from 'effect/ai'
 import { HttpClient } from 'effect/http'
 import * as OpenAiClient from '@effect/ai-openai-compat/OpenAiClient'
 import * as OpenAiLanguageModel from '@effect/ai-openai-compat/OpenAiLanguageModel'
 import { inTransaction, transaction, type Orm } from '@qualy/plugin-database/server'
 import {
+  type LlmError,
   LlmOutputInvalid,
   LlmProviderFailed,
   LlmRefused,
@@ -67,10 +71,15 @@ import {
 // open while the model works: the reservation commits before the request
 // leaves, and the settlement is its own statement afterwards.
 //
-// It generates objects and nothing else. A caller asks for a value of a
-// schema and gets a decoded value or a reason; free text, tool loops and
-// streaming are not offered, because nothing in the product needs them and
-// each would be a way for model output to reach a screen unchecked.
+// Object callers retain the original switch. Tool turns are admitted per feature.
+export interface TurnRequest {
+  readonly as: Principal
+  readonly feature: string
+  readonly prompt: Prompt.Prompt
+  readonly tools: readonly Tool.Any[]
+  readonly maxOutputTokens: number
+  readonly run: { ref: string; budgetMicros: bigint }
+}
 
 export interface GenerateObjectRequest<A, I extends Record<string, unknown>, R> {
   readonly tenantId: string
@@ -124,6 +133,13 @@ export type Availability =
   | { readonly state: 'unconfigured' }
 
 export interface LlmService {
+  readonly streamTurn: (
+    request: TurnRequest,
+  ) => Stream.Stream<
+    Response.StreamPart<Record<string, Tool.Any>, 'deferred'>,
+    LlmError,
+    Orm | LlmFeatures
+  >
   readonly generateObject: <A, I extends Record<string, unknown>, R>(
     request: GenerateObjectRequest<A, I, R>,
   ) => Effect.Effect<
@@ -286,7 +302,7 @@ export const make = Effect.fn('Llm.make')(function* () {
    */
   const reserve = (input: {
     tenantId: string
-    generation: number
+    admission: { generation: number } | { check: Effect.Effect<boolean> }
     purpose: string
     dataClass: DataClass
     profile: ModelProfile
@@ -297,17 +313,22 @@ export const make = Effect.fn('Llm.make')(function* () {
     transaction(
       Effect.gen(function* () {
         yield* lockTenantSpending(input.tenantId)
-        const current = yield* tenantSwitch(input.tenantId, { share: true })
-        if (current?.enabled !== true) {
-          return yield* Effect.fail(new LlmRefused({ reason: 'tenant-disabled' }))
-        }
-        if (current.generation !== input.generation) {
-          return yield* Effect.fail(new LlmRefused({ reason: 'superseded' }))
-        }
-        // what the tenant confirmed is no longer what this deployment would
-        // send under: a provider, a purpose or the operator changed
-        if (current.scopeDigest !== scopeDigest) {
-          return yield* Effect.fail(new LlmRefused({ reason: 'needs-confirmation' }))
+        if ('check' in input.admission) {
+          if (!(yield* input.admission.check))
+            return yield* Effect.fail(new LlmRefused({ reason: 'needs-confirmation' }))
+        } else {
+          const current = yield* tenantSwitch(input.tenantId, { share: true })
+          if (current?.enabled !== true) {
+            return yield* Effect.fail(new LlmRefused({ reason: 'tenant-disabled' }))
+          }
+          if (current.generation !== input.admission.generation) {
+            return yield* Effect.fail(new LlmRefused({ reason: 'superseded' }))
+          }
+          // what the tenant confirmed is no longer what this deployment would
+          // send under: a provider, a purpose or the operator changed
+          if (current.scopeDigest !== scopeDigest) {
+            return yield* Effect.fail(new LlmRefused({ reason: 'needs-confirmation' }))
+          }
         }
         const now = yield* Clock.currentTimeMillis
         const since = new Date(now - settings.budgets.tenantWindowDays * 86_400_000)
@@ -450,7 +471,7 @@ export const make = Effect.fn('Llm.make')(function* () {
 
           const callId = yield* reserve({
             tenantId: request.tenantId,
-            generation: request.generation,
+            admission: { generation: request.generation },
             purpose: request.purpose,
             dataClass: request.dataClass,
             profile,
@@ -565,7 +586,134 @@ export const make = Effect.fn('Llm.make')(function* () {
       return (yield* generationEnd(input)) ?? (yield* switchChangedAt(input.tenantId))
     }).pipe(Effect.orDie)
 
-  return Llm.of({ generateObject, availability, generationEndedAt })
+  const streamTurn: LlmService['streamTurn'] = (request) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        if (yield* inTransaction) return yield* misuse('turn inside a transaction')
+        const { as, feature, prompt, tools, maxOutputTokens, run } = request
+        if (!PURPOSE.test(feature) || !RUN_REF.test(run.ref) || run.budgetMicros <= 0n)
+          return yield* misuse('invalid feature or budget')
+        const profile = route(feature, 'tenant_content')
+        if (typeof profile === 'string')
+          return yield* Effect.fail(new LlmRefused({ reason: profile }))
+        const descriptors = tools.map((t) => ({
+          name: t.name,
+          description: t.description ?? '',
+          parameters: LanguageModel.defaultCodecTransformer(t.parametersSchema).jsonSchema,
+        }))
+        const size = Buffer.byteLength(JSON.stringify(descriptors)) + 128 * tools.length
+        const definition = (t: (typeof descriptors)[number]) =>
+          Tool.dynamic(t.name, { parameters: t.parameters, description: t.description })
+        const toolkit: Toolkit.WithHandler<Record<string, ReturnType<typeof definition>>> = {
+          tools: Object.fromEntries(descriptors.map((t) => [t.name, definition(t)])),
+          handle: () => Effect.die(new Error('unexpected tool execution')),
+        }
+        const inspected = inspectPrompt(prompt, profile, size)
+        if (
+          !inspected.ok ||
+          !Number.isSafeInteger(maxOutputTokens) ||
+          maxOutputTokens < 1 ||
+          maxOutputTokens > profile.maxOutputTokens
+        )
+          return yield* Effect.fail(new LlmRefused({ reason: 'input-rejected' }))
+        const reserved = reservationMicros({
+          profile,
+          inputTokens: inspected.inputTokens,
+          maxOutputTokens,
+        })
+        if (reserved > settings.budgets.callMicros)
+          return yield* Effect.fail(new LlmRefused({ reason: 'call-budget' }))
+        const features = yield* LlmFeatures
+        const admitted = yield* Semaphore.takeScoped(lanes, 1).pipe(
+          Effect.timeoutOption(Duration.millis(settings.queueTimeoutMs)),
+        )
+        if (Option.isNone(admitted)) return yield* Effect.fail(new LlmRefused({ reason: 'busy' }))
+        let done = false
+        let usage: TokenUsage | undefined
+        let startedAt = 0
+        const finish = (
+          id: string,
+          status: SettledStatus,
+          errorCode: string | null,
+          free = false,
+        ) =>
+          settle(id, status, {
+            profile,
+            usage,
+            reserved,
+            withoutUsage: free ? 'nothing' : 'reservation',
+            errorCode,
+            startedAt,
+          }).pipe(
+            Effect.orDie,
+            Effect.tap(() =>
+              Effect.sync(() => {
+                done = true
+              }),
+            ),
+          )
+        const callId = yield* Effect.acquireRelease(
+          reserve({
+            tenantId: as.tenantId,
+            admission: { check: features.check(as, feature, true) },
+            purpose: feature,
+            dataClass: 'tenant_content',
+            profile,
+            runRef: run.ref,
+            runBudget: run.budgetMicros,
+            reservedCostMicros: reserved,
+          }).pipe(Effect.catchTag('QueryFailed', Effect.die)),
+          (id) => (done ? Effect.void : finish(id, 'unknown', 'interrupted')),
+        )
+        startedAt = yield* Clock.currentTimeMillis
+        const failed = new LlmProviderFailed({ callId, kind: 'unreachable' })
+        // The toolkit is descriptive only. No business handler enters the gateway.
+        return models
+          .get(profile.code)!
+          .streamText({
+            prompt,
+            toolkit,
+            disableToolCallResolution: true,
+            toolCallValidation: 'deferred',
+          })
+          .pipe(
+            Stream.provideService(OpenAiLanguageModel.Config, {
+              max_output_tokens: maxOutputTokens,
+            }),
+            Stream.interruptWhen(
+              Effect.sleep(settings.timeoutMs).pipe(Effect.andThen(Effect.fail(failed))),
+            ),
+            Stream.mapEffect(
+              Effect.fnUntraced(function* (part) {
+                if (part.type === 'finish') {
+                  usage = usageOf(part.usage)
+                  if (part.reason !== 'stop' && part.reason !== 'tool-calls')
+                    return yield* Effect.fail(failed)
+                  yield* finish(callId, 'succeeded', null)
+                  if (!(yield* features.check(as, feature)))
+                    return yield* Effect.fail(new LlmResultDiscarded({ callId }))
+                }
+                return part
+              }),
+            ),
+            Stream.catch((error) => {
+              if (!AiError.isAiError(error)) return Stream.fail(error)
+              const detail = classify(error)
+              return Stream.fromEffect(
+                finish(
+                  callId,
+                  detail.nothingGenerated ? 'failed' : 'unknown',
+                  detail.code,
+                  detail.nothingGenerated,
+                ).pipe(
+                  Effect.andThen(Effect.fail(new LlmProviderFailed({ callId, kind: detail.kind }))),
+                ),
+              )
+            }),
+          )
+      }),
+    )
+  return Llm.of({ streamTurn, generateObject, availability, generationEndedAt })
 })
 
 /**

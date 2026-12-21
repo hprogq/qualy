@@ -49,7 +49,22 @@ export const TenantDisabled = AuditAction.define({
   details: switchDetails,
 })
 
+export const FeatureChanged = AuditAction.define({
+  code: 'llm.feature.change',
+  target: 'llm.feature',
+  version: 1,
+  name: text(m.audit_feature),
+  details: Schema.Struct({
+    feature: Schema.String,
+    action: Schema.Literals(['enable', 'disable', 'confirm', 'reconfirm']),
+    before: Schema.String,
+    after: Schema.String,
+    added: Schema.Array(Schema.String),
+    removed: Schema.Array(Schema.String),
+  }),
+})
 export const llmActions = [
+  FeatureChanged,
   TenantEnabled,
   TenantReconfirmed,
   TenantDetailsUpdated,

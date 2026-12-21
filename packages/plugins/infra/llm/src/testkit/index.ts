@@ -1,4 +1,4 @@
-import { Deferred, Effect, Layer, Schema } from 'effect'
+import { Stream, Deferred, Effect, Layer, Schema } from 'effect'
 import { HttpClient, HttpClientError, HttpClientResponse } from 'effect/http'
 import { Llm, type GenerateObjectRequest, type LlmService } from '../server/service.ts'
 import {
@@ -24,6 +24,8 @@ import {
 export type ProviderReply =
   | {
       /** the assistant message content, usually JSON text */
+      readonly calls?: readonly { id: string; name: string; params: unknown }[]
+      readonly incomplete?: boolean
       readonly content: string
       /** omit to answer without a usage block */
       readonly usage?: {
@@ -97,6 +99,48 @@ export const scriptedProvider = (
               headers: { 'content-type': 'application/json' },
             },
           ),
+        )
+      }
+      if (requests.at(-1)?.body['stream']) {
+        const event = (choices: unknown[], usage?: unknown) =>
+          'data: ' +
+          JSON.stringify({
+            id: 'scripted',
+            object: 'chat.completion.chunk',
+            created: 1,
+            model: 'scripted',
+            choices,
+            usage,
+          }) +
+          '\n\n'
+        const calls = reply.calls?.map(({ name, id, params }, index) => ({
+          index,
+          id,
+          type: 'function',
+          function: { name, arguments: JSON.stringify(params) },
+        }))
+        const body =
+          event([
+            {
+              index: 0,
+              delta: { role: 'assistant', content: reply.content, tool_calls: calls },
+              finish_reason: null,
+            },
+          ]) +
+          (reply.incomplete
+            ? ''
+            : event([{ index: 0, delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' }]) +
+              (reply.usage
+                ? event([], {
+                    prompt_tokens: reply.usage.prompt,
+                    completion_tokens: reply.usage.completion,
+                    total_tokens: reply.usage.prompt + reply.usage.completion,
+                  })
+                : '') +
+              'data: [DONE]\n\n')
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
         )
       }
       return HttpClientResponse.fromWeb(
@@ -189,6 +233,7 @@ export const fakeLlm = (
   const requests: FakeLlm['requests'] = []
   let options = initial
   const service: LlmService = {
+    streamTurn: () => Stream.die(new Error('Use scriptedProvider for stream tests')),
     generateObject: (request) =>
       Effect.gen(function* () {
         const index = requests.length

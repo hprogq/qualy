@@ -185,4 +185,54 @@ export const LlmTenantConfirmation = defineEntity({
   ],
 })
 
-export const entities = [LlmCall, LlmTenantSwitch, LlmTenantConfirmation] as const
+const scope = () => ({ tenantId: p.uuid().primary(), feature: p.string().length(63).primary() })
+const accepted = () => p.json<unknown[]>()
+export const LlmFeature = defineEntity({
+  name: 'LlmFeature',
+  tableName: 'llm_features',
+  properties: {
+    ...scope(),
+    enabled: p.boolean(),
+    conditions: accepted(),
+    confirmationId: p.uuid().nullable(),
+    changedAt: p.datetime(),
+    changedBy: p.uuid(),
+  },
+})
+export const LlmUserNotice = defineEntity({
+  name: 'LlmUserNotice',
+  tableName: 'llm_user_notices',
+  properties: {
+    ...scope(),
+    userId: p.uuid().primary(),
+    conditions: accepted(),
+    seenAt: p.datetime(),
+  },
+})
+export const LlmFeatureConfirmation = defineEntity({
+  name: 'LlmFeatureConfirmation',
+  tableName: 'llm_feature_confirmations',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: p.uuid(),
+    feature: p.string().length(63),
+    kind: p.string(),
+    locale: p.string(),
+    body: p.text(),
+    bodyDigest: p.string().length(64),
+    disclosure: p.json<Record<string, unknown>>(),
+    conditions: accepted(),
+    confirmedBy: p.uuid(),
+    confirmedAt: p.datetime(),
+    endedAt: p.datetime().nullable(),
+    endReason: p.string().nullable(),
+  },
+})
+export const entities = [
+  LlmFeature,
+  LlmFeatureConfirmation,
+  LlmUserNotice,
+  LlmCall,
+  LlmTenantSwitch,
+  LlmTenantConfirmation,
+] as const

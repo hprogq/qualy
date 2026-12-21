@@ -14,7 +14,9 @@ import { llmActions } from './actions.ts'
 import { llmApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
-import { LlmPurposes } from './plugin.ts'
+import { featureHandlers, featureLayer } from './server/features.ts'
+import { featuresApi } from './api.ts'
+import { AiFeatures, LlmPurposes } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
 import { llmApiHandlers, tenantLayer } from './server/tenant.ts'
@@ -46,6 +48,8 @@ const plugin = Plugin.define(
   },
   Db.entities([...entities]),
   LlmPurposes.provider,
+  AiFeatures.provider,
+  Api.group(featuresApi, featureHandlers),
   Access.permissions('llm', permissions),
   Audit.actions('llm', llmActions),
   // beside the sign-in doors: both say how this institution's people use
@@ -69,6 +73,7 @@ const plugin = Plugin.define(
       serviceLayer.pipe(Layer.provide(FetchHttpClient.layer)),
       sweepLayer,
       tenantLayer,
+      featureLayer,
     ),
   ),
 )

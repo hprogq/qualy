@@ -20,3 +20,4 @@ export {
   type LlmRefusedReason,
 } from '../errors.ts'
 export type { DataClass } from '../profiles.ts'
+export { LlmFeatures } from './features.ts'

@@ -1,4 +1,5 @@
-import { Context, Layer } from 'effect'
+import type { Orm } from '@qualy/plugin-database/server'
+import { Context, Layer, type Effect } from 'effect'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import type { Text } from '@qualy/text'
 import type { DataClass } from './profiles.ts'
@@ -86,5 +87,52 @@ export const LlmPurposes = {
         LlmPurposeCatalog,
         compilePurposes(declarations.map((declaration) => declaration.value)),
       ),
+  }),
+}
+
+interface FeatureTerm {
+  readonly id: string
+  readonly label: Text
+}
+export interface AiFeature {
+  readonly code: string
+  readonly name: Text
+  readonly permission: string
+  readonly purpose: FeatureTerm
+  readonly data: readonly FeatureTerm[]
+  readonly retention: readonly (FeatureTerm & { readonly duration: string })[]
+  readonly advice: Text
+  readonly onDisable?: (tenantId: string) => Effect.Effect<void, never, Orm>
+}
+export class FeatureCatalog extends Context.Service<FeatureCatalog, readonly AiFeature[]>()(
+  '@qualy/plugin-llm/Features',
+) {}
+const declarations = ExtensionPoint.make<AiFeature>('@qualy/plugin-llm/features', {
+  phase: 'prepare',
+})
+export const compileFeatures = (items: readonly AiFeature[]) => {
+  const ids = new Set<string>()
+  for (const item of items) {
+    if (!CODE.test(item.code) || !item.data.length || !item.retention.length)
+      throw new Error('Invalid AI feature ' + item.code)
+    for (const id of [
+      item.code,
+      item.purpose.id,
+      ...item.data.map((x) => x.id),
+      ...item.retention.map((x) => x.id),
+    ]) {
+      if (!CODE.test(id) || id.length > 63 || ids.has(id))
+        throw new Error('Duplicate or invalid AI identifier ' + id)
+      ids.add(id)
+    }
+    for (const term of item.retention)
+      if (!/^P[1-9][0-9]*[DMY]$/.test(term.duration)) throw new Error('Invalid retention period')
+  }
+  return items
+}
+export const AiFeatures = {
+  declare: (feature: AiFeature) => Plugin.contribute(declarations, feature),
+  provider: Plugin.provideExtension(declarations, {
+    compile: (items) => Layer.succeed(FeatureCatalog, compileFeatures(items.map((x) => x.value))),
   }),
 }

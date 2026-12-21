@@ -120,3 +120,58 @@ export const llmApiGroup = HttpApiGroup.make('llm')
       error: [LlmTenantConfirmationNotFound, AccessDenied, BadRequest],
     }).middleware(Authenticated),
   )
+
+const code = boundedText(63)
+const conditions = Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String }))
+const feature = Schema.Struct({
+  code,
+  name: Schema.String,
+  state: Schema.Literals(['off', 'on', 'paused']),
+  conditions,
+  added: Schema.Array(Schema.String),
+  removed: Schema.Array(Schema.String),
+  available: Schema.Boolean,
+})
+const info = Schema.Struct({ conditions, advice: Schema.String, digest, seen: Schema.Boolean })
+const errors = [
+  LlmTenantNoticeChanged,
+  LlmTenantUnavailable,
+  LlmTenantDetailsInvalid,
+  AccessDenied,
+  BadRequest,
+]
+export const featuresApi = HttpApiGroup.make('llmFeatures').add(
+  HttpApiEndpoint.get('features', '/llm/features', {
+    success: Schema.Array(feature),
+    error: [AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.post('preview', '/llm/features/preview', {
+    payload: Schema.Struct({ code, details }),
+    success: Schema.Struct({ body: Schema.String, digest }),
+    error: errors,
+  }).middleware(Authenticated),
+  HttpApiEndpoint.post('change', '/llm/features/change', {
+    payload: Schema.Union([
+      Schema.Struct({ code, action: Schema.Literal('disable') }),
+      Schema.Struct({
+        code,
+        action: Schema.Literal('confirm'),
+        details,
+        digest,
+        accepted: Schema.Literal(true),
+      }),
+    ]),
+    success: feature,
+    error: errors,
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('notice', '/llm/features/:code/notice', {
+    params: Schema.Struct({ code }),
+    success: info,
+    error: errors,
+  }).middleware(Authenticated),
+  HttpApiEndpoint.post('start', '/llm/features/start', {
+    payload: Schema.Struct({ code, digest }),
+    success: info,
+    error: errors,
+  }).middleware(Authenticated),
+)
