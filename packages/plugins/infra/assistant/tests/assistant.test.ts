@@ -236,7 +236,7 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
         summary: 'summary',
         object: { id: 'a', version: '1', type: 'test', name: 'Example' },
       }),
-    { stale: () => Effect.succeed(false) },
+    { terms: { assistant: assistantFeature.name }, stale: () => Effect.succeed(false) },
   )
   return Layer.effect(Assistant, makeAssistant([proposal])).pipe(
     Layer.provideMerge(Layer.merge(gateway, storage)),
@@ -266,11 +266,35 @@ const calls = (
 ): ProviderReply => ({ content: '', calls, usage })
 const first = () => ({ key: randomUUID(), revision: 0, text: 'Count example' })
 describe.runIf(postgresAvailable)('assistant conversations', () => {
-  it('pauses after sixteen steps and resumes with a fresh request budget', async () => {
+  it('renders only the current request locale into the shared English instructions', async () => {
+    const provider = scriptedProvider([message, message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, id, service, finished } = yield* start
+        yield* service.send(admin, id, first(), 'zh-CN')
+        const previous = yield* finished
+        yield* service.send(
+          admin,
+          id,
+          { ...first(), revision: previous.conversation.revision },
+          'en-US',
+        )
+        yield* finished
+        for (const [index, name] of ['AI 助手', 'AI assistant'].entries()) {
+          const prompt = JSON.stringify(provider.requests[index]?.body['messages'])
+          expect(prompt).toContain('You are the Qualy assistant')
+          expect(prompt).toContain('assistant = ' + name)
+        }
+      }),
+    )
+  })
+  it.each([false, true])('summarizes at the limit and resumes, failure %s', async (failed) => {
     const provider = scriptedProvider([
       ...Array.from({ length: 16 }, (_, i) =>
         calls({ name: 'set_goal', id: String(i), params: { goal: 'verify' } }),
       ),
+      failed ? { status: 429 } : message,
       message,
     ])
     await run(
@@ -279,7 +303,9 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         const { service, admin, id, finished } = yield* start
         yield* service.send(admin, id, first())
         const paused = yield* finished
-        expect(paused.turn).toMatchObject({ status: 'paused', errorCode: 'ASSISTANT_STEP_LIMIT' })
+        expect(paused.turn).toMatchObject({ status: 'completed', errorCode: null, stepLimit: true })
+        expect(provider.requests[16]?.body['tools'] ?? []).toHaveLength(0)
+        expect(JSON.stringify(paused.messages.at(-1)?.parts)).toContain(failed ? '继续' : 'done')
         yield* service.send(admin, id, {
           ...first(),
           text: '继续',

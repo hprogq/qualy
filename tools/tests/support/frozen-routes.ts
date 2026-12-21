@@ -53,6 +53,8 @@ export const FROZEN_ROUTES = [
   'GET /tenant/terminology',
   'PUT /tenant/terminology/{namespace}/{name}',
 
+  'POST /assistant/uploads',
+  'POST /assistant/uploads/{id}',
   'GET /assistant/conversations',
   'POST /assistant/conversations',
   'GET /assistant/conversations/{id}',

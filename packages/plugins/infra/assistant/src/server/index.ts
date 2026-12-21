@@ -1,3 +1,8 @@
+import { text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
+import type { SupportedLocale } from '@qualy/i18n-contract'
+import { render } from '@qualy/text'
 import { Cause, Option, Context, Effect, Fiber, Layer, Schedule, Schema, Stream } from 'effect'
 import { Prompt } from 'effect/ai'
 import { sql } from 'kysely'
@@ -44,6 +49,15 @@ import {
 } from './dialogue.ts'
 const failureCode = (cause: Cause.Cause<unknown>) => {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause))
+  if (
+    error &&
+    typeof error === 'object' &&
+    '_tag' in error &&
+    error._tag === 'LLM_REFUSED' &&
+    'reason' in error &&
+    error.reason === 'run-budget'
+  )
+    return 'run-budget'
   return error && typeof error === 'object' && '_tag' in error && typeof error._tag === 'string'
     ? error._tag
     : 'interrupted'
@@ -158,14 +172,19 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     if (current?.id !== turnId || current.status !== 'running') return yield* refuse('conflict')
     return row
   })
-  const step = Effect.fn('Assistant.step')(function* (as: Principal, id: string, turnId: string) {
+  const step = Effect.fn('Assistant.step')(function* (
+    as: Principal,
+    id: string,
+    turnId: string,
+    locale: SupportedLocale,
+  ) {
     const context = yield* tx(
       as,
       Effect.gen(function* () {
         const row = yield* active(as, id, turnId)
         const messages = yield* history(row)
         const work = readWork(row.workRecord)
-        const input = prompt(messages, work)
+        const input = prompt(messages, work, locale)
         if (!input) return yield* full()
         return { input, messages, work, revision: row.revision }
       }),
@@ -267,19 +286,73 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       planned.some((p) => p.tool?.level === 'draft' || p.tool?.level === 'proposal'),
     )
   })
-  const loop = Effect.fn('Assistant.loop')(function* (as: Principal, id: string, turnId: string) {
-    for (let i = 0; i < 16; i++) if (yield* step(as, id, turnId)) return
+  const loop = Effect.fn('Assistant.loop')(function* (
+    as: Principal,
+    id: string,
+    turnId: string,
+    locale: SupportedLocale,
+  ) {
+    for (let i = 0; i < 16; i++) if (yield* step(as, id, turnId, locale)) return
+    const context = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        return prompt(yield* history(row), readWork(row.workRecord), locale)
+      }),
+    )
+    const fallback = render(text(messages.limitFallback), { locale })
+    const instruction = Prompt.make([
+      {
+        role: 'user',
+        content:
+          'The step limit has been reached. Briefly summarize completed work, remaining tasks and how to resume by replying “continue”. Use the language of the original request.',
+      },
+    ])
+    const summary =
+      context === undefined
+        ? fallback
+        : yield* withDb(
+            model
+              .streamTurn({
+                as,
+                feature: FEATURE,
+                tools: [],
+                prompt: Prompt.concat(context, instruction),
+                maxOutputTokens: 512,
+                run: { ref: 'assistant:' + id + ':' + turnId, budgetMicros: 1000000n },
+              })
+              .pipe(
+                Stream.provideService(LlmFeatures, features),
+                Stream.runCollect,
+                Effect.match({
+                  onFailure: () => fallback,
+                  onSuccess: (parts) =>
+                    parts
+                      .filter((p) => p.type === 'text-delta')
+                      .map((p) => p.delta)
+                      .join('')
+                      .trim() || fallback,
+                }),
+              ),
+          )
     yield* tx(
       as,
       Effect.gen(function* () {
         const row = yield* active(as, id, turnId)
-        yield* end(row, turnId, 'paused', 'ASSISTANT_STEP_LIMIT')
+        yield* append(
+          row,
+          turnId,
+          row.revision + 1,
+          Prompt.make([{ role: 'assistant', content: summary }]),
+        )
+        yield* store(row, readWork(row.workRecord), row.revision + 1)
+        yield* end(row, turnId, 'completed-limit')
       }),
     )
   })
-  const launch = (as: Principal, id: string, turnId: string) =>
+  const launch = (as: Principal, id: string, turnId: string, locale: SupportedLocale) =>
     Effect.gen(function* () {
-      const fiber = yield* loop(as, id, turnId).pipe(
+      const fiber = yield* loop(as, id, turnId, locale).pipe(
         Effect.catchCause((cause) =>
           safe(
             db.query((k) =>
@@ -331,6 +404,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     as: Principal,
     id: string,
     input: typeof Send.Type | typeof Answer.Type,
+    locale: SupportedLocale = 'zh-CN',
   ) {
     yield* requireAccess(as)
     const attachment =
@@ -398,12 +472,12 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             .executeTakeFirstOrThrow(),
         )
         yield* append(row, turn.id, row.revision + 1, content)
-        if (!prompt(yield* history(row), work)) return yield* full()
+        if (!prompt(yield* history(row), work, locale)) return yield* full()
         yield* store(row, work, row.revision + 1, title)
         return { id: turn.id, start: true }
       }),
     )
-    if (receipt.start) yield* launch(as, id, receipt.id)
+    if (receipt.start) yield* launch(as, id, receipt.id, locale)
     return { id: receipt.id }
   })
 
@@ -531,7 +605,15 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         return {
           conversation: summary(row),
           work: readWork(row.workRecord),
-          turn: (yield* latest(row)) ?? null,
+          turn: yield* Effect.map(latest(row), (t) =>
+            t
+              ? {
+                  ...t,
+                  status: t.status === 'completed-limit' ? 'completed' : t.status,
+                  stepLimit: t.status === 'completed-limit',
+                }
+              : null,
+          ),
           next: messages.length > 50 ? messages[49]!.sequence : null,
           messages: messages.slice(0, 50).map((m) => ({
             ...m,
@@ -550,7 +632,33 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     Effect.repeat(Schedule.spaced('1 hour')),
     Effect.forkScoped,
   )
-  return { list, get, create, send, cancel, report }
+  const prepareText = Effect.fn('Assistant.prepareText')(function* (
+    as: Principal,
+    input: { filename: string; size: number },
+  ) {
+    yield* requireAccess(as)
+    return yield* storage
+      .prepareUpload({
+        tenantId: as.tenantId,
+        ownerUserId: as.userId,
+        filename: input.filename,
+        size: BigInt(input.size),
+        maxFileBytes: BigInt(limit),
+        declaredMime: 'text/plain',
+      })
+      .pipe(Effect.mapError(() => refuse('attachment')))
+  })
+  const completeText = Effect.fn('Assistant.completeText')(function* (
+    as: Principal,
+    reservationId: string,
+  ) {
+    yield* requireAccess(as)
+    const { id } = yield* storage
+      .completeUpload({ tenantId: as.tenantId, ownerUserId: as.userId, reservationId })
+      .pipe(Effect.mapError(() => refuse('attachment')))
+    return { id }
+  })
+  return { list, get, create, send, cancel, report, prepareText, completeText }
 })
 export class Assistant extends Context.Service<
   Assistant,
@@ -566,3 +674,5 @@ export const provider = Plugin.provideExtension(AssistantToolDeclarations, {
       }),
     ),
 })
+
+const messages = messageRefs<typeof M>(import.meta.url)

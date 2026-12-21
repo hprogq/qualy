@@ -1,3 +1,4 @@
+import type { Text } from '@qualy/text'
 import { ExtensionPoint, Plugin } from '@qualy/plugin-kit'
 import type { Principal } from '@qualy/rbac-contract'
 import { Effect, Schema, SchemaIssue } from 'effect'
@@ -24,6 +25,7 @@ export interface BoundTool {
   tool: Tool.Any
   level: ToolLevel
   instructions?: string
+  terms?: Readonly<Record<string, Text>>
   run: (input: unknown, context: ToolContext) => Effect.Effect<Prepared>
   stale?: (artifact: Record<string, unknown>, as: Principal) => Effect.Effect<boolean>
 }
@@ -37,7 +39,7 @@ export const AssistantTools = {
     tool: Tool.Any & { readonly parametersSchema: Schema.Codec<A, I> },
     level: ToolLevel,
     handler: (args: A, context: ToolContext) => Effect.Effect<Prepared>,
-    options: Pick<BoundTool, 'instructions' | 'stale'> = {},
+    options: Pick<BoundTool, 'instructions' | 'terms' | 'stale'> = {},
   ): BoundTool => ({
     tool,
     level,

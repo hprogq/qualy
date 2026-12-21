@@ -2562,6 +2562,9 @@ importers:
       '@qualy/auth-contract':
         specifier: workspace:*
         version: link:../../../contracts/auth
+      '@qualy/i18n-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/i18n
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../database
@@ -2574,18 +2577,45 @@ importers:
       '@qualy/plugin-storage':
         specifier: workspace:*
         version: link:../storage
+      '@qualy/plugin-ui-registry':
+        specifier: workspace:*
+        version: link:../ui-registry
       '@qualy/rbac-contract':
         specifier: workspace:*
         version: link:../../../contracts/rbac
       '@qualy/text':
         specifier: workspace:*
         version: link:../../../core/text
+      '@qualy/ui':
+        specifier: workspace:*
+        version: link:../../../web/ui
+      '@qualy/ui-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/ui
+      '@qualy/web-i18n':
+        specifier: workspace:*
+        version: link:../../../web/i18n
+      '@qualy/web-runtime':
+        specifier: workspace:*
+        version: link:../../../web/runtime
+      '@stylexjs/stylex':
+        specifier: 'catalog:'
+        version: 0.19.2
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.1
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
     devDependencies:
       '@qualy/plugin-audit':
         specifier: workspace:*
@@ -2599,9 +2629,15 @@ importers:
       '@qualy/plugin-rbac':
         specifier: workspace:*
         version: link:../../base/rbac
-      '@qualy/plugin-ui-registry':
+      '@qualy/testkit':
         specifier: workspace:*
-        version: link:../ui-registry
+        version: link:../../../testkit/browser
+      '@qualy/tsconfig':
+        specifier: workspace:*
+        version: link:../../../build/tsconfig
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
 
   packages/plugins/infra/captcha:
     dependencies:

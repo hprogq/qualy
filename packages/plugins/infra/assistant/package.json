@@ -15,10 +15,12 @@
     "./permissions": "./src/permissions.ts",
     "./plugin": "./src/plugin.ts",
     "./testkit": "./src/testkit.ts",
-    "./server": "./src/server/index.ts"
+    "./server": "./src/server/index.ts",
+    "./client/Panel": "./src/client/Panel.tsx"
   },
   "dependencies": {
     "@mikro-orm/core": "catalog:",
+    "@qualy/i18n-contract": "workspace:*",
     "@qualy/api-kit": "workspace:*",
     "@qualy/audit-contract": "workspace:*",
     "@qualy/auth-contract": "workspace:*",
@@ -29,19 +31,33 @@
     "effect": "catalog:",
     "kysely": "catalog:",
     "@qualy/plugin-storage": "workspace:*",
-    "@qualy/plugin-llm": "workspace:*"
+    "@qualy/plugin-llm": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@qualy/ui-contract": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "lucide-react": "catalog:"
   },
   "devDependencies": {
     "@qualy/plugin-audit": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",
     "@qualy/plugin-org": "workspace:*",
-    "@qualy/plugin-ui-registry": "workspace:*"
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*",
+    "@types/react": "catalog:"
   },
   "imports": {
     "#messages": {
       "types": "./.qualy/messages.d.ts",
       "default": "./.qualy/messages.js"
     }
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

@@ -1,0 +1,1 @@
+{ "extends": "@qualy/tsconfig/vite-browser.json", "include": ["*.browser.test.tsx"] }

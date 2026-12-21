@@ -1,3 +1,4 @@
+import { requestLocale } from '@qualy/api-kit/locale'
 import { Effect } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { Api } from '@qualy/api-kit/plugin'
@@ -6,6 +7,16 @@ import { assistantApi } from '../api.ts'
 import { Assistant } from './index.ts'
 export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assistant', (h) =>
   h
+    .handle('prepareText', ({ payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).prepareText(yield* CurrentUser, payload)
+      }),
+    )
+    .handle('completeText', ({ params }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).completeText(yield* CurrentUser, params.id)
+      }),
+    )
     .handle('listConversations', ({ query }) =>
       Effect.gen(function* () {
         return yield* (yield* Assistant).list(yield* CurrentUser, query)
@@ -27,12 +38,22 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     )
     .handle('sendMessage', ({ params, payload }) =>
       Effect.gen(function* () {
-        return yield* (yield* Assistant).send(yield* CurrentUser, params.id, payload)
+        return yield* (yield* Assistant).send(
+          yield* CurrentUser,
+          params.id,
+          payload,
+          yield* requestLocale,
+        )
       }),
     )
     .handle('answerQuestions', ({ params, payload }) =>
       Effect.gen(function* () {
-        return yield* (yield* Assistant).send(yield* CurrentUser, params.id, payload)
+        return yield* (yield* Assistant).send(
+          yield* CurrentUser,
+          params.id,
+          payload,
+          yield* requestLocale,
+        )
       }),
     )
     .handle('cancelTurn', ({ params, payload }) =>

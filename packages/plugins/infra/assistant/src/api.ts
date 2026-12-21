@@ -63,7 +63,7 @@ export const Answer = S.Struct({
   ).check(S.isMaxLength(12)),
 })
 const summary = S.Struct({ id: uuid, title: S.String, lastActiveAt: S.String, revision: S.Int })
-const message = S.Struct({
+export const message = S.Struct({
   id: uuid,
   turnId: uuid,
   sequence: S.Int,
@@ -72,10 +72,33 @@ const message = S.Struct({
   artifact: S.NullOr(S.Json),
   status: S.NullOr(status),
 })
-const turn = S.Struct({ id: uuid, status: S.String, errorCode: S.NullOr(S.String) })
+const turn = S.Struct({
+  stepLimit: S.Boolean,
+  id: uuid,
+  status: S.String,
+  errorCode: S.NullOr(S.String),
+})
 const params = S.Struct({ id: uuid })
 const ref = S.Struct({ id: uuid })
 export const assistantApi = HttpApiGroup.make('assistant').add(
+  Endpoint.post('prepareText', '/assistant/uploads', {
+    payload: S.Struct({
+      filename: boundedText(255),
+      size: S.Int.check(S.isBetween({ minimum: 1, maximum: 131072 })),
+    }),
+    success: S.Struct({
+      reservationId: uuid,
+      attachmentId: uuid,
+      expiresAt: S.Number,
+      grant: S.Struct({ driver: S.String, payload: S.Unknown }),
+    }),
+    error,
+  }).middleware(Authenticated),
+  Endpoint.post('completeText', '/assistant/uploads/:id', {
+    params,
+    success: ref,
+    error,
+  }).middleware(Authenticated),
   Endpoint.get('listConversations', '/assistant/conversations', {
     query: S.Struct(pageQuery),
     success: pageOf(summary),

@@ -1,3 +1,5 @@
+import { Ui } from '@qualy/plugin-ui-registry/plugin'
+import { appDock, headerActions, permissionOf } from '@qualy/ui-contract'
 import { Plugin } from '@qualy/plugin-kit'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
@@ -37,12 +39,31 @@ export default Plugin.define(
       '@qualy/plugin-llm',
       '@qualy/plugin-rbac',
       '@qualy/plugin-storage',
+      '@qualy/plugin-ui-registry',
     ],
   },
   Db.entities([...entities], { compositeForeignKeys }),
   Access.permissions('assistant', permissions),
   Audit.actions('assistant', [Operation]),
   AiFeatures.declare(assistantFeature),
+  Ui.surfaces({
+    slots: [
+      {
+        key: headerActions.key,
+        id: 'assistant/open',
+        component: Ui.react('./client/Panel', 'OpenAssistant'),
+        visibility: permissionOf(USE),
+        order: 20,
+      },
+      {
+        key: appDock.key,
+        id: 'assistant/panel',
+        component: Ui.react('./client/Panel'),
+        visibility: permissionOf(USE),
+        order: 20,
+      },
+    ],
+  }),
   provider,
   Api.group(assistantApi, apiHandlers),
 )

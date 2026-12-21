@@ -393,6 +393,11 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
     'the ui capability, and the one contribution a running assembly may make',
 
   // contract leaves: what a plugin publishes FOR its neighbours
+  '@qualy/plugin-assessment/terms': 'catalog references for assessment terminology',
+  '@qualy/plugin-assessment-formula/terms': 'catalog references for formula terminology',
+  '@qualy/plugin-llm/api': 'the feature notice and user acknowledgement contract',
+  '@qualy/plugin-assessment-formula/api':
+    'the author archive operation for undoing a new private draft',
   '@qualy/plugin-auth/api': 'a neighbour api group, which is a contract leaf',
   '@qualy/plugin-rbac/api': 'a neighbour api group',
   '@qualy/plugin-auth/db': 'a table closure, which is the schema graph and not the runtime one',
