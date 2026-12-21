@@ -22,7 +22,7 @@ import {
   AssistRunNotFound,
   AssistUnavailable,
 } from './errors.ts'
-import { ConfirmedItemSummary, ItemProposal } from './proposal.ts'
+import { ConfirmedItemSummary, ItemProposal, PolicyDecision, PolicyQuestion } from './proposal.ts'
 import { ExcludedRule, PendingItem } from './formula-candidate.ts'
 import { MAX_REPLIES, REPLY_MOST } from './formula-limits.ts'
 
@@ -62,6 +62,7 @@ const candidateView = Schema.Struct({
   policyItemId: Schema.NullOr(Schema.String),
   level: Schema.Literals(['blocked', 'check-failed', 'needs-review', 'adoptable', 'adopted']),
   blockers: Schema.Array(blocker),
+  policyQuestions: Schema.Array(PolicyQuestion),
   issues: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
   adoption: Schema.NullOr(
     Schema.Struct({
@@ -94,6 +95,7 @@ const itemProvenanceView = Schema.Struct({
   modelProposal: ItemProposal,
   /** exact creation-time human confirmation summary; null when unavailable on legacy records */
   confirmed: Schema.NullOr(ConfirmedItemSummary),
+  policyDecisions: Schema.Array(PolicyDecision),
 })
 
 const availability = Schema.Union([
@@ -493,6 +495,9 @@ export const assistApiGroup = HttpApiGroup.make('assist')
         revision: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
         idempotencyKey: uuidInput,
         item: Schema.optional(createItemPayload),
+        policyDecisions: Schema.optional(
+          Schema.Array(PolicyDecision).check(Schema.isMaxLength(20)),
+        ),
       }),
       success: Schema.Struct({
         itemId: Schema.String,

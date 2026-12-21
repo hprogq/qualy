@@ -38,11 +38,15 @@ import {
   ItemProposal,
   ModelItemProposals,
   PROMPT_VERSION,
+  PolicyDecision,
   editorBlockersOf,
   groupFor,
+  policyQuestionsOf,
   promptFor,
+  validatePolicyDecisions,
   type Blocker,
   type Frame,
+  type PolicyQuestion,
 } from '../proposal.ts'
 import { FORMULA_CANDIDATE, ITEM_PROPOSAL } from '../purposes.ts'
 import { FormulaAssistService, makeFormulaAssist } from './formula-service.ts'
@@ -128,6 +132,7 @@ export interface CandidateView {
   readonly policyItemId: string | null
   readonly level: Level
   readonly blockers: readonly Blocker[]
+  readonly policyQuestions: readonly PolicyQuestion[]
   readonly issues: readonly { readonly path: string; readonly reason: string }[]
   readonly adoption: {
     readonly itemId: string
@@ -157,6 +162,7 @@ export interface ItemProvenanceView {
   readonly createdMeta: CreatedMeta | null
   readonly modelProposal: ItemProposal
   readonly confirmed: ConfirmedItemSummary | null
+  readonly policyDecisions: readonly PolicyDecision[]
 }
 
 export interface AdoptItemResult {
@@ -269,6 +275,7 @@ export class ItemProposalService extends Context.Service<
         readonly revision: number
         readonly idempotencyKey: string
         readonly item?: CreateItemInput | undefined
+        readonly policyDecisions?: readonly PolicyDecision[] | undefined
       },
     ) => Effect.Effect<
       AdoptItemResult,
@@ -301,6 +308,7 @@ const runView = (row: RunRow, steps: readonly { code: string; at: unknown }[]): 
 const decodeProposal = Schema.decodeUnknownSync(ItemProposal)
 const decodeConfirmedSummary = Schema.decodeUnknownOption(ConfirmedItemSummary)
 const decodeConfirmedRevision = Schema.decodeUnknownOption(ConfirmedRevisionPayload)
+const decodePolicyDecisions = Schema.decodeUnknownOption(Schema.Array(PolicyDecision))
 
 const extractConfirmedSummary = (
   revisionPayload: unknown,
@@ -315,6 +323,21 @@ const extractConfirmedSummary = (
   return null
 }
 
+const extractPolicyDecisions = (
+  revisionPayload: unknown,
+  createdMeta: Record<string, unknown> | null,
+): readonly PolicyDecision[] => {
+  const fromRev = decodeConfirmedRevision(revisionPayload)
+  if (fromRev._tag === 'Some' && fromRev.value.policyDecisions !== undefined) {
+    return fromRev.value.policyDecisions
+  }
+  if (createdMeta !== null && 'policyDecisions' in createdMeta) {
+    const fromMeta = decodePolicyDecisions(createdMeta.policyDecisions)
+    if (fromMeta._tag === 'Some') return fromMeta.value
+  }
+  return []
+}
+
 const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_key, held: unknown) =>
     held !== null && typeof held === 'object' && !Array.isArray(held)
@@ -324,7 +347,11 @@ const canonicalJson = (value: unknown): string =>
       : held,
   )
 
-const submissionDigestOf = (baseRevision: number, item: CreateItemInput): string =>
+const submissionDigestOf = (
+  baseRevision: number,
+  item: CreateItemInput,
+  policyDecisions: readonly PolicyDecision[],
+): string =>
   createHash('sha256')
     .update(
       canonicalJson({
@@ -335,6 +362,9 @@ const submissionDigestOf = (baseRevision: number, item: CreateItemInput): string
         maxEntries: item.maxEntries ?? null,
         sortOrder: item.sortOrder ?? null,
         config: item.config,
+        policyDecisions: [...policyDecisions].sort((a, b) =>
+          a.questionId < b.questionId ? -1 : a.questionId > b.questionId ? 1 : 0,
+        ),
       }),
     )
     .digest('hex')
@@ -528,6 +558,7 @@ export const make = Effect.gen(function* () {
       const proposal = decodeProposal(
         isConfirmedEnvelope && row.baseProposal !== null ? row.baseProposal : row.proposal,
       )
+      const policyQuestions = policyQuestionsOf(proposal)
       const base = {
         id: row.id,
         revision: row.revision,
@@ -535,6 +566,7 @@ export const make = Effect.gen(function* () {
         proposal,
         scoreGroupId: row.scoreGroupId,
         policyItemId: row.policyItemId,
+        policyQuestions,
         adoption:
           row.adoptedItemId === null
             ? null
@@ -757,6 +789,7 @@ export const make = Effect.gen(function* () {
       }
       const createdMetaRaw = found.createdMeta ?? null
       const confirmed = extractConfirmedSummary(confirmedRow?.proposal ?? null, createdMetaRaw)
+      const policyDecisions = extractPolicyDecisions(confirmedRow?.proposal ?? null, createdMetaRaw)
       return {
         provenance: {
           runId: String(found.runId),
@@ -768,6 +801,7 @@ export const make = Effect.gen(function* () {
           createdMeta: parseCreatedMeta(createdMetaRaw),
           modelProposal: decodeProposal(modelRow.proposal),
           confirmed,
+          policyDecisions,
         },
       }
     })
@@ -786,8 +820,11 @@ export const make = Effect.gen(function* () {
             if (reused !== undefined && String(reused.candidateId) !== String(row.id)) {
               return yield* new AssistIdempotencyKeyReused()
             }
+            const policyDecisions = input.policyDecisions ?? []
             const incomingDigest =
-              input.item === undefined ? null : submissionDigestOf(input.revision, input.item)
+              input.item === undefined
+                ? null
+                : submissionDigestOf(input.revision, input.item, policyDecisions)
 
             // Already adopted: distinguish equivalent retries from conflicting submissions
             if (row.adoptedItemId !== null) {
@@ -832,10 +869,17 @@ export const make = Effect.gen(function* () {
             if (blockers.length > 0) {
               return yield* new AssistCandidateNotAdoptable({ blockers: [...blockers] })
             }
+            const policyCheck = validatePolicyDecisions(baseProposal, input.item, policyDecisions)
+            if (!policyCheck.ok) {
+              return yield* new AssistCandidateNotAdoptable({ blockers: ['unresolved-blocking'] })
+            }
 
             const created = yield* items.create(as.tenantId, row.batchId, input.item, as)
             const confirmed = confirmedSummaryFromCreated(created.item, input.item)
             const finalRevision = row.revision + 1
+            const encodedDecisions = Schema.encodeSync(Schema.Array(PolicyDecision))(
+              policyDecisions,
+            )
             yield* insertRevision({
               tenantId: as.tenantId,
               candidateId: row.id,
@@ -843,6 +887,7 @@ export const make = Effect.gen(function* () {
               proposal: Schema.encodeSync(ConfirmedRevisionPayload)({
                 _format: 'confirmed-v1',
                 confirmed,
+                policyDecisions: encodedDecisions,
               }),
               scoreGroupId: created.item.scoreGroupId,
               policyItemId: null,
@@ -857,6 +902,7 @@ export const make = Effect.gen(function* () {
               maxEntries: created.item.maxEntries,
               itemType: created.item.itemType,
               confirmed: Schema.encodeSync(ConfirmedItemSummary)(confirmed),
+              policyDecisions: encodedDecisions,
             }
             yield* insertAdoption({
               tenantId: as.tenantId,

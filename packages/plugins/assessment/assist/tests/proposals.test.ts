@@ -386,11 +386,20 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         ),
       )
       expect(result.candidate.level).toBe('blocked')
-      expect(result.candidate.blockers).toEqual(['needs-formula'])
+      expect(result.candidate.blockers).toEqual(['needs-formula', 'unresolved-blocking'])
+      expect(result.candidate.policyQuestions).toEqual([
+        {
+          id: 'u-1',
+          topic: '裁量',
+          detail: '工作极不负责者可不给予加分，须人工判断',
+          kind: 'unsupported',
+          expressible: false,
+        },
+      ])
       expect(result.candidate.proposal.aggregator).toBe('max')
       expect(result.refused).toMatchObject({
         _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
-        blockers: ['needs-formula'],
+        blockers: ['needs-formula', 'unresolved-blocking'],
       })
       // nothing was created around the refusal
       expect(result.items.items.map((item) => item.title)).toEqual(['退役复学'])
@@ -2412,6 +2421,270 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       expect(result.runViewAfterDelete.candidates[0]!.adoption).toMatchObject({
         itemState: 'deleted',
         confirmed: expectedConfirmed,
+      })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('requires config-bound policy decisions before adoption and rejects missing, mismatched, duplicate or unknown answers with zero writes', async () => {
+    const repeatedBlood = {
+      ...blood,
+      maxEntries: 1,
+      aggregator: 'sum' as const,
+      unresolved: [
+        {
+          topic: '多次献血',
+          detail: '学期内多次献血，累计还是只计一次？',
+          blocking: true,
+        },
+      ],
+    }
+    const { db, run } = await harness('assist-policy-decisions-single', () => ({
+      object: { items: [repeatedBlood] },
+    }))
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-policy-decisions-single', { empty: true })
+            const service = yield* ItemProposalService
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const cand = detail.candidates[0]!
+
+            const countWrites = Effect.gen(function* () {
+              return one<{
+                items: number
+                revs: number
+                adoptions: number
+                audits: number
+              }>(
+                yield* runSql(sql`select
+                  (select count(*)::int from assessment_items where batch_id = ${f.batchId}) as items,
+                  (select count(*)::int from assist_candidate_revisions where candidate_id = ${cand.id} and author = 'person') as revs,
+                  (select count(*)::int from assist_adoptions where candidate_id = ${cand.id}) as adoptions,
+                  (select count(*)::int from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt') as audits`),
+              )
+            })
+
+            // 1. Missing policyDecisions -> refused, zero writes
+            const missing = yield* Effect.flip(
+              service.adopt(f.admin, cand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
+              }),
+            )
+            // 2. Decision contradicts item config (choice says multi-max, item is maxEntries: 1, sum@1) -> refused, zero writes
+            const mismatched = yield* Effect.flip(
+              service.adopt(f.admin, cand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
+                policyDecisions: [{ questionId: 'u-0', kind: 'entry-policy', choice: 'multi-max' }],
+              }),
+            )
+            // 3. Duplicate questionId -> refused, zero writes
+            const duplicate = yield* Effect.flip(
+              service.adopt(f.admin, cand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
+                policyDecisions: [
+                  { questionId: 'u-0', kind: 'entry-policy', choice: 'single-entry' },
+                  { questionId: 'u-0', kind: 'entry-policy', choice: 'single-entry' },
+                ],
+              }),
+            )
+            // 4. Unknown questionId -> refused, zero writes
+            const unknown = yield* Effect.flip(
+              service.adopt(f.admin, cand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
+                policyDecisions: [
+                  { questionId: 'u-9', kind: 'entry-policy', choice: 'single-entry' },
+                ],
+              }),
+            )
+            const writesAfterRefusals = yield* countWrites
+
+            // 5. Consistent decision matching real item config -> succeeds
+            const key = randomUUID()
+            const multiMaxItem = {
+              ...bloodItem(f.moralGroupId),
+              maxEntries: null,
+              config: {
+                ...bloodItem(f.moralGroupId).config,
+                scoringConfig: {
+                  calculator: { ref: 'fixed@1', config: { value: '1' } },
+                  aggregator: { ref: 'max@1', config: {} },
+                },
+              },
+            }
+            const adopted = yield* service.adopt(f.admin, cand.id, {
+              revision: 1,
+              idempotencyKey: key,
+              item: multiMaxItem,
+              policyDecisions: [{ questionId: 'u-0', kind: 'entry-policy', choice: 'multi-max' }],
+            })
+            // Idempotent retry with identical item + decision returns same item
+            const retrySame = yield* service.adopt(f.admin, cand.id, {
+              revision: 1,
+              idempotencyKey: key,
+              item: multiMaxItem,
+              policyDecisions: [{ questionId: 'u-0', kind: 'entry-policy', choice: 'multi-max' }],
+            })
+            const prov = yield* service.provenance(f.admin, f.batchId, adopted.itemId)
+            return {
+              cand,
+              missing,
+              mismatched,
+              duplicate,
+              unknown,
+              writesAfterRefusals,
+              adopted,
+              retrySame,
+              prov,
+            }
+          }),
+        ),
+      )
+
+      expect(result.cand.level).toBe('needs-review')
+      expect(result.cand.blockers).toEqual([])
+      expect(result.cand.policyQuestions).toEqual([
+        {
+          id: 'u-0',
+          topic: '多次献血',
+          detail: '学期内多次献血，累计还是只计一次？',
+          kind: 'entry-policy',
+          expressible: true,
+        },
+      ])
+      expect(result.missing).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['unresolved-blocking'],
+      })
+      expect(result.mismatched).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['unresolved-blocking'],
+      })
+      expect(result.duplicate).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['unresolved-blocking'],
+      })
+      expect(result.unknown).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['unresolved-blocking'],
+      })
+      expect(result.writesAfterRefusals).toEqual({
+        items: 0,
+        revs: 0,
+        adoptions: 0,
+        audits: 0,
+      })
+      expect(result.retrySame.itemId).toBe(result.adopted.itemId)
+      expect(result.prov.provenance?.policyDecisions).toEqual([
+        { questionId: 'u-0', kind: 'entry-policy', choice: 'multi-max' },
+      ])
+      expect(result.prov.provenance?.confirmed?.aggregation).toEqual({ kind: 'max' })
+      expect(result.prov.provenance?.confirmed?.maxEntries).toBeNull()
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('tracks duplicate-topic blocking policy questions distinctly by index and keeps unsupported policies blocked', async () => {
+    const sameTopic = {
+      ...blood,
+      unresolved: [
+        { topic: '多次献血', detail: '学期内多次献血，累计还是只计一次？', blocking: true },
+        { topic: '多次献血', detail: '多次献血应归入哪个计分组？', blocking: true },
+      ],
+    }
+    const mutuallyExclusive = {
+      ...blood,
+      title: '志愿服务互斥项',
+      unresolved: [{ topic: '互斥', detail: '与优秀志愿者奖项是否互斥不可兼得？', blocking: true }],
+    }
+    const { db, run } = await harness('assist-policy-decisions-edge', () => ({
+      object: { items: [sameTopic, mutuallyExclusive] },
+    }))
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-policy-decisions-edge', { empty: true })
+            const service = yield* ItemProposalService
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const dupCand = detail.candidates[0]!
+            const unsupCand = detail.candidates[1]!
+
+            // Partial answer (only u-0, missing u-1) fails with zero writes
+            const partial = yield* Effect.flip(
+              service.adopt(f.admin, dupCand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
+                policyDecisions: [
+                  { questionId: 'u-0', kind: 'entry-policy', choice: 'single-entry' },
+                ],
+              }),
+            )
+            // Answering both distinct index-bound questions succeeds
+            const both = yield* service.adopt(f.admin, dupCand.id, {
+              revision: 1,
+              idempotencyKey: randomUUID(),
+              item: bloodItem(f.moralGroupId),
+              policyDecisions: [
+                { questionId: 'u-0', kind: 'entry-policy', choice: 'single-entry' },
+                { questionId: 'u-1', kind: 'score-group', scoreGroupId: f.moralGroupId },
+              ],
+            })
+            // Unsupported policy stays blocked even if caller supplies arbitrary decisions
+            const unsupported = yield* Effect.flip(
+              service.adopt(f.admin, unsupCand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
+                policyDecisions: [
+                  { questionId: 'u-0', kind: 'entry-policy', choice: 'single-entry' },
+                ],
+              }),
+            )
+            const prov = yield* service.provenance(f.admin, f.batchId, both.itemId)
+            return { dupCand, unsupCand, partial, both, unsupported, prov }
+          }),
+        ),
+      )
+
+      expect(result.dupCand.policyQuestions.map((q) => ({ id: q.id, kind: q.kind }))).toEqual([
+        { id: 'u-0', kind: 'entry-policy' },
+        { id: 'u-1', kind: 'score-group' },
+      ])
+      expect(result.partial).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['unresolved-blocking'],
+      })
+      expect(result.prov.provenance?.policyDecisions).toEqual([
+        { questionId: 'u-0', kind: 'entry-policy', choice: 'single-entry' },
+        {
+          questionId: 'u-1',
+          kind: 'score-group',
+          scoreGroupId: result.prov.provenance?.confirmed?.scoreGroupId,
+        },
+      ])
+      expect(result.unsupCand.level).toBe('blocked')
+      expect(result.unsupCand.blockers).toEqual(['unresolved-blocking'])
+      expect(result.unsupCand.policyQuestions[0]).toMatchObject({
+        id: 'u-0',
+        kind: 'unsupported',
+        expressible: false,
+      })
+      expect(result.unsupported).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['unresolved-blocking'],
       })
     } finally {
       await db.dispose()

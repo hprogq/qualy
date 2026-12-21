@@ -66,6 +66,7 @@ const candidate = (over: Record<string, unknown> = {}) => ({
   policyItemId: null,
   level: 'adoptable' as const,
   blockers: [],
+  policyQuestions: [],
   issues: [],
   adoption: null,
   ...over,
@@ -436,6 +437,7 @@ describe('the drafting screen', () => {
                         escalationStageCount: 0,
                         reviewMode: 'review',
                       },
+                      policyDecisions: [],
                     }
                   : null,
             }),

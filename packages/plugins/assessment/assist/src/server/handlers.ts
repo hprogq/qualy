@@ -130,6 +130,7 @@ export const assistApiHandlers = HttpApiBuilder.group(local, 'assist', (handlers
             revision: payload.revision,
             idempotencyKey: payload.idempotencyKey,
             item: payload.item === undefined ? undefined : toCreateItemInput(payload.item),
+            policyDecisions: payload.policyDecisions,
           },
         )
         return {

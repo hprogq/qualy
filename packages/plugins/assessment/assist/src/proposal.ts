@@ -53,11 +53,67 @@ export const ProposedScoring = Schema.Struct({
   intent: Schema.NullOr(text(400)),
 })
 
+export const PolicyQuestionKind = Schema.Literals([
+  'entry-policy',
+  'score-group',
+  'entry-channel',
+  'fixed-score',
+  'unsupported',
+])
+export type PolicyQuestionKind = typeof PolicyQuestionKind.Type
+
+export const EntryPolicyChoice = Schema.Literals([
+  'single-entry',
+  'multi-max',
+  'multi-sum',
+  'multi-top-n',
+])
+export type EntryPolicyChoice = typeof EntryPolicyChoice.Type
+
+export const PolicyQuestion = Schema.Struct({
+  /** deterministic position-bound identity (`u-<index>`) so identical topics never collide */
+  id: Schema.String,
+  topic: Schema.String,
+  detail: Schema.String,
+  kind: PolicyQuestionKind,
+  expressible: Schema.Boolean,
+})
+export type PolicyQuestion = typeof PolicyQuestion.Type
+
+export const PolicyDecision = Schema.Union([
+  Schema.Struct({
+    questionId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+    kind: Schema.Literal('entry-policy'),
+    choice: EntryPolicyChoice,
+  }),
+  Schema.Struct({
+    questionId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+    kind: Schema.Literal('score-group'),
+    scoreGroupId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+  }),
+  Schema.Struct({
+    questionId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+    kind: Schema.Literal('entry-channel'),
+    channels: Schema.Array(Schema.Literals(['participant', 'administrative'])).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2),
+    ),
+  }),
+  Schema.Struct({
+    questionId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+    kind: Schema.Literal('fixed-score'),
+    value: Amount,
+  }),
+])
+export type PolicyDecision = typeof PolicyDecision.Type
+
 export const Unresolved = Schema.Struct({
   topic: text(60),
   detail: text(400),
   /** true when the question cannot be adopted until a person settles it */
   blocking: Schema.Boolean,
+  /** optional explicit policy control binding; omitted on legacy/model rows */
+  kind: Schema.optional(PolicyQuestionKind),
 })
 
 export const ItemProposal = Schema.Struct({
@@ -81,9 +137,16 @@ export const ItemProposal = Schema.Struct({
 export type ItemProposal = typeof ItemProposal.Type
 
 /** strict model output schema (all fields required for structured-output providers) */
+const ModelUnresolved = Schema.Struct({
+  topic: text(60),
+  detail: text(400),
+  blocking: Schema.Boolean,
+})
+
 export const ModelItemProposal = Schema.Struct({
   ...ItemProposal.fields,
   verificationHints: Schema.Array(text(200)).check(Schema.isMaxLength(10)),
+  unresolved: Schema.Array(ModelUnresolved).check(Schema.isMaxLength(10)),
 })
 
 export const ModelItemProposals = Schema.Struct({
@@ -151,6 +214,7 @@ export type ConfirmedItemSummary = typeof ConfirmedItemSummary.Type
 export const ConfirmedRevisionPayload = Schema.Struct({
   _format: Schema.Literal('confirmed-v1'),
   confirmed: ConfirmedItemSummary,
+  policyDecisions: Schema.optional(Schema.Array(PolicyDecision)),
 })
 export type ConfirmedRevisionPayload = typeof ConfirmedRevisionPayload.Type
 
@@ -234,11 +298,160 @@ export type Blocker =
   /** candidate must be reviewed and saved with an explicit configuration from the item editor */
   | 'editor-required'
 
-/** blockers that prevent opening this proposal in the built-in fixed-score item editor */
+const UNSUPPORTED_POLICY_RE =
+  /互斥|兼得|兼报|不可同时|适用范围|参评资格|参评对象|裁量|视情形|视影响|酌情|不予加分|取消资格|跨项|同一成果/
+const ENTRY_POLICY_RE =
+  /累计|叠加|仅计一次|只计一次|不重复计分|按最高|取最高|最多申报|申报次数|次上限|多次申报|前\s*[nN\d一二三四五六七八九十]+\s*[条次项]/
+const SCORE_GROUP_RE = /计分组|所属分组|归属分组|哪一?个?分组/
+const CHANNEL_RE = /申报方式|参评人申报|工作人员录入|统一认定|人工录入|谁来申报/
+const FIXED_SCORE_RE = /分值[未不]?明确|具体分值|加几分|扣几分|多少分/
+
+/** maps a blocking unresolved item to the concrete editor control that can settle it, or `unsupported` */
+export const policyKindOf = (unresolved: {
+  readonly topic: string
+  readonly detail: string
+  readonly kind?: PolicyQuestionKind | undefined
+}): PolicyQuestionKind => {
+  if (unresolved.kind !== undefined) return unresolved.kind
+  const text = `${unresolved.topic} ${unresolved.detail}`
+  if (UNSUPPORTED_POLICY_RE.test(text)) return 'unsupported'
+  const matched: PolicyQuestionKind[] = []
+  if (ENTRY_POLICY_RE.test(text)) matched.push('entry-policy')
+  if (SCORE_GROUP_RE.test(text)) matched.push('score-group')
+  if (CHANNEL_RE.test(text)) matched.push('entry-channel')
+  if (FIXED_SCORE_RE.test(text)) matched.push('fixed-score')
+  return matched.length === 1 ? matched[0]! : 'unsupported'
+}
+
+/** derives position-bound policy questions for every blocking unresolved item on a proposal */
+export const policyQuestionsOf = (proposal: ItemProposal): readonly PolicyQuestion[] =>
+  proposal.unresolved.flatMap((one, index): readonly PolicyQuestion[] => {
+    if (!one.blocking) return []
+    const kind = policyKindOf(one)
+    return [
+      {
+        id: `u-${index}`,
+        topic: one.topic,
+        detail: one.detail,
+        kind,
+        expressible: kind !== 'unsupported',
+      },
+    ]
+  })
+
+/** checks whether a single policy decision is consistent with the final submitted item configuration */
+export const decisionMatchesItem = (
+  decision: PolicyDecision,
+  item: {
+    readonly scoreGroupId: string
+    readonly maxEntries?: number | null | undefined
+    readonly config: {
+      readonly entryChannels: readonly ('participant' | 'administrative')[]
+      readonly scoringConfig: unknown
+    }
+  },
+): boolean => {
+  const scoring = item.config.scoringConfig as
+    | {
+        calculator?: { ref?: unknown; config?: { value?: unknown } }
+        aggregator?: { ref?: unknown; config?: { n?: unknown } }
+      }
+    | null
+    | undefined
+  const maxEntries = item.maxEntries ?? null
+  switch (decision.kind) {
+    case 'entry-policy': {
+      const aggRef = scoring?.aggregator?.ref
+      switch (decision.choice) {
+        case 'single-entry':
+          return maxEntries === 1
+        case 'multi-max':
+          return (maxEntries === null || maxEntries > 1) && aggRef === 'max@1'
+        case 'multi-sum':
+          return (maxEntries === null || maxEntries > 1) && aggRef === 'sum@1'
+        case 'multi-top-n': {
+          const n = scoring?.aggregator?.config?.n
+          return (
+            (maxEntries === null || maxEntries > 1) &&
+            aggRef === 'top-n-sum@1' &&
+            typeof n === 'number' &&
+            Number.isInteger(n) &&
+            n >= 1
+          )
+        }
+      }
+    }
+    case 'score-group':
+      return item.scoreGroupId !== '' && decision.scoreGroupId === item.scoreGroupId
+    case 'entry-channel': {
+      const want = [...new Set(decision.channels)].sort().join(',')
+      const got = [...new Set(item.config.entryChannels)].sort().join(',')
+      return want.length > 0 && want === got
+    }
+    case 'fixed-score':
+      return (
+        scoring?.calculator?.ref === 'fixed@1' &&
+        typeof scoring.calculator.config?.value === 'string' &&
+        scoring.calculator.config.value.trim() === decision.value.trim()
+      )
+  }
+}
+
+/**
+ * Validates that every blocking policy question on `proposal` is expressible,
+ * explicitly answered once without duplicates or stale IDs, and strictly
+ * consistent with the final submitted `item` configuration.
+ */
+export const validatePolicyDecisions = (
+  proposal: ItemProposal,
+  item: {
+    readonly scoreGroupId: string
+    readonly maxEntries?: number | null | undefined
+    readonly config: {
+      readonly entryChannels: readonly ('participant' | 'administrative')[]
+      readonly scoringConfig: unknown
+    }
+  },
+  decisions: readonly PolicyDecision[],
+): { readonly ok: true } | { readonly ok: false; readonly reason: string } => {
+  const questions = policyQuestionsOf(proposal)
+  if (questions.some((q) => !q.expressible)) {
+    return { ok: false, reason: 'unsupported-policy' }
+  }
+  const byId = new Map(questions.map((q) => [q.id, q]))
+  const seen = new Set<string>()
+  for (const decision of decisions) {
+    if (seen.has(decision.questionId)) {
+      return { ok: false, reason: 'duplicate-decision' }
+    }
+    seen.add(decision.questionId)
+    const question = byId.get(decision.questionId)
+    if (question === undefined) {
+      return { ok: false, reason: 'unknown-question' }
+    }
+    if (question.kind !== decision.kind) {
+      return { ok: false, reason: 'kind-mismatch' }
+    }
+    if (!decisionMatchesItem(decision, item)) {
+      return { ok: false, reason: 'config-mismatch' }
+    }
+  }
+  for (const question of questions) {
+    if (!seen.has(question.id)) {
+      return { ok: false, reason: 'missing-decision' }
+    }
+  }
+  return { ok: true }
+}
+
+/** blockers that prevent opening/adopting this proposal in the built-in fixed-score item editor */
 export const editorBlockersOf = (proposal: ItemProposal): readonly Blocker[] => {
   const blockers: Blocker[] = []
   if (proposal.scoring.kind === 'formula') blockers.push('needs-formula')
   else if (proposal.scoring.value === null) blockers.push('value-missing')
+  if (policyQuestionsOf(proposal).some((q) => !q.expressible)) {
+    blockers.push('unresolved-blocking')
+  }
   return blockers
 }
 
