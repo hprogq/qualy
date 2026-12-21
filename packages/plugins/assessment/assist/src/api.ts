@@ -230,6 +230,8 @@ const exampleProposal = Schema.Union([
     expected: Schema.String,
     reason: Schema.NullOr(Schema.String),
     settled: Schema.optional(Schema.Boolean),
+    was: Schema.optional(settledExample),
+    addedFrom: Schema.optional(Schema.Number),
   }),
 ])
 
@@ -276,6 +278,7 @@ const reviewedExample = Schema.Struct({
   index: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   settled: Schema.Boolean,
   declined: Schema.optional(Schema.Boolean),
+  addedFrom: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 })
 
 const formulaAvailability = Schema.Union([

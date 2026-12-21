@@ -288,6 +288,32 @@ describe("a candidate's cases against the examples the editor held", () => {
     ])
   })
 
+  it('carries an earlier addition through an unanswered score change and a proposed removal', () => {
+    const was = { name: '市级第六名', input: sixth, expected: '0.5' }
+    const pending: WorkCase[] = [
+      { ...was, expected: '0.4', root: null, origin: 'model', authorVersion: was },
+    ]
+    const kept = candidateCases(pending, noChanges, KINDS)
+    expect(undecidedExamples(pending, kept)).toMatchObject([
+      { index: null, addedFrom: 0, settled: false },
+    ])
+    expect(undecidedExamples(pending, null)).toMatchObject([
+      { index: null, addedFrom: 0, settled: false },
+    ])
+    const gone = candidateCases(
+      pending,
+      {
+        caseChanges: [{ case: 0, kind: 'remove', input: [], expected: null, reason: '移除' }],
+        newCases: [],
+      },
+      KINDS,
+    )
+    expect(proposalExamples([], pending, gone)).toEqual([
+      { ...was, kind: 'add', reason: null, settled: true },
+    ])
+    expect(undecidedExamples(pending, gone)).toEqual([{ ...was, index: null, settled: true }])
+  })
+
   it('has nothing to say for a request kept before a case said which example it was', () => {
     const old = base.map((one): WorkCase => ({ ...one, origin: 'author' }))
     const candidate = candidateCases(old, noChanges, KINDS)

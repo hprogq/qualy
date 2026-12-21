@@ -337,11 +337,28 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   ) {
     return yield* invalid('examples-invalid')
   }
+  // Pending changes to previously accepted additions refer to the prior
+  // request, not to the editor. Only the matching round can supply the old value.
+  const additions = new Set(
+    input.prior?.undecided.flatMap((one) => (one.addedFrom === undefined ? [] : [one.addedFrom])),
+  )
+  for (const one of from.examples) {
+    if (one.addedFrom === undefined) continue
+    if (one.index !== null || one.settled || !additions.delete(one.addedFrom)) {
+      return yield* invalid('examples-invalid')
+    }
+  }
   // A follow-up is not a decision on a pending proposal. Keep the last
   // value the author did settle on, even if it is several turns back.
   const previous = new Map(input.prior?.request.cases.map((one) => [one.root, one]))
   const cases = from.examples.map((one) => {
-    const before = one.settled || one.index === null ? undefined : previous.get(one.index)
+    const before = one.settled
+      ? undefined
+      : one.index !== null
+        ? previous.get(one.index)
+        : one.addedFrom !== undefined
+          ? input.prior?.request.cases[one.addedFrom]
+          : undefined
     const authorVersion =
       before?.origin === 'author'
         ? { name: before.name, input: before.input, expected: before.expected ?? '' }

@@ -638,6 +638,14 @@ export const examplesMoved = (formula: readonly WorkCase[], candidate: Candidate
 
 // --- what a candidate would have become of the editor's examples ---
 
+// An example accepted during review has no slot in the editor yet.
+// Preserve it when a later round proposes a different input or score.
+const acceptedAddition = (given: WorkCase | undefined): FormulaEditorTest | undefined => {
+  if (given?.root !== null) return undefined
+  if (given.origin !== 'author') return given.authorVersion
+  return { name: given.name, input: given.input, expected: given.expected ?? '' }
+}
+
 /**
  * A candidate's cases, said against the examples the editor held when the
  * exchange began: which it would change, drop or add. A case the author
@@ -659,12 +667,14 @@ export const proposalExamples = (
     const settled = one.origin === 'author' ? { settled: true } : {}
     const expected = one.expected ?? ''
     if (root === null) {
+      const was = one.from === null ? undefined : acceptedAddition(cases[one.from])
       examples.push({
         kind: 'add',
         name: one.name,
         input: one.input,
         expected,
         reason: one.reason,
+        ...(one.origin === 'model' && was && one.from !== null ? { was, addedFrom: one.from } : {}),
         ...settled,
       })
       continue
@@ -713,16 +723,9 @@ export const proposalExamples = (
         reason: gone.reason.trim() || null,
         ...(settledOn === undefined ? {} : { was: settledOn }),
       })
-    } else if (was.origin === 'author') {
-      // one a model added and the author took: it is theirs, and stays until they say
-      examples.push({
-        kind: 'add',
-        name: was.name,
-        input: was.input,
-        expected: was.expected ?? '',
-        reason: null,
-        settled: true,
-      })
+    } else {
+      const kept = acceptedAddition(was)
+      if (kept) examples.push({ kind: 'add', ...kept, reason: null, settled: true })
     }
   }
   base.forEach((_, index) => {
@@ -769,9 +772,14 @@ export const undecidedExamples = (
   const examples: FormulaEditorReviewedExample[] = []
   if (candidate === null) {
     // nothing came of it: the run goes on from what it was itself given
-    for (const one of cases) {
+    for (const [index, one] of cases.entries()) {
       if (one.root === undefined) return null
-      examples.push(kept(one, one.root))
+      examples.push({
+        ...kept(one, one.root),
+        ...(one.root === null && one.origin === 'model' && one.authorVersion
+          ? { addedFrom: index }
+          : {}),
+      })
     }
     return examples
   }
@@ -784,12 +792,19 @@ export const undecidedExamples = (
       expected: one.expected ?? '',
       index: root,
       settled: one.origin === 'author',
+      ...(root === null &&
+      one.origin === 'model' &&
+      one.from !== null &&
+      acceptedAddition(cases[one.from])
+        ? { addedFrom: one.from }
+        : {}),
     })
   }
   for (const gone of candidate.removed) {
     const was = cases[gone.from]
     if (was?.root === undefined) return null
-    examples.push(kept(was, was.root))
+    const addition = acceptedAddition(was)
+    examples.push(addition ? { ...addition, index: null, settled: true } : kept(was, was.root))
   }
   return examples
 }

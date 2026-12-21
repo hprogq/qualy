@@ -898,6 +898,94 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('keeps an accepted addition when a later change to its score still waits', async () => {
+    const example = TESTS[2]!
+    const t = await harness('assist-edit-added', (index) => {
+      if (index === 0)
+        return answer(formula(2), {
+          asked: 'examples',
+          newCases: [
+            {
+              name: example.name,
+              values: Object.entries(example.input).map(([parameter, value]) => ({
+                parameter,
+                value: String(value),
+              })),
+              expected: example.expected,
+              reason: '补充第三名',
+            },
+          ],
+        })
+      if (index === 1)
+        return answer(formula(1), {
+          caseChanges: [
+            { case: 0, kind: 'adjust', input: [], expected: '0.8', reason: '每名递减 0.1' },
+          ],
+        })
+      return answer(formula(1), { asked: 'question' })
+    })
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-added')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '增加第三名的示例',
+              base: editor({ tests: [] }),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds.at(-1)!
+            const second = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: {
+                kind: 'round',
+                roundId: round.id,
+                examples: [{ ...example, index: null, settled: true }],
+              },
+            })
+            yield* worker.drain
+            const next = (yield* service.run(f.author, second.id)).rounds.at(-1)!
+            const pending = {
+              ...example,
+              expected: '0.8',
+              index: null,
+              addedFrom: 0,
+              settled: false,
+            }
+            const invalid = yield* Effect.flip(
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction: '为什么要改分？',
+                base: { kind: 'round', roundId: next.id, examples: [pending, pending] },
+              }),
+            )
+            expect(invalid).toMatchObject({ reason: 'examples-invalid' })
+            const third = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '为什么要改分？',
+              base: { kind: 'round', roundId: next.id, examples: [pending] },
+            })
+            yield* worker.drain
+            const last = (yield* service.run(f.author, third.id)).rounds.at(-1)!
+            return [next.examples, last.examples]
+          }),
+        ),
+      )
+      for (const examples of result) {
+        expect(examples).toMatchObject([
+          { kind: 'add', expected: '0.8', was: example, addedFrom: 0 },
+        ])
+        expect(examples?.[0]?.settled).not.toBe(true)
+      }
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('goes on with the examples as the author settled them, and never brings back what they left', async () => {
     const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
     const t = await harness('assist-edit-declined', (index) =>
