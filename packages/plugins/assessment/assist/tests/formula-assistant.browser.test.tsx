@@ -158,7 +158,7 @@ const server = (script: (start: Start, index: number) => Scripted) => {
   const runs: Record<string, unknown>[] = []
   const details = new Map<string, Record<string, unknown>>()
   const held = new Map<string, () => void>()
-  const state = { hold: false, availability: 'ready' }
+  const state = { hold: false, progressLost: false, availability: 'ready', reject: false }
   // a run read back only once let go, and runs that cannot be read at all
   const slow = new Map<string, Promise<void>>()
   const missing = new Set<string>()
@@ -303,7 +303,7 @@ const server = (script: (start: Start, index: number) => Scripted) => {
     /** a run that can no longer be read */
     lose: (id: string) => missing.add(id),
     api: {
-      listFormulaCandidates: (request: { query: { cursor?: string } }) => {
+      listFormulaConversations: (request: { query: { cursor?: string } }) => {
         if (state.availability !== 'ready') {
           return Effect.succeed({
             availability: { state: state.availability },
@@ -311,24 +311,47 @@ const server = (script: (start: Start, index: number) => Scripted) => {
             nextCursor: null,
           })
         }
+        const items = [...new Set(runs.map((run) => run['conversation']))].map((id) => {
+          const turns = runs.filter((run) => run['conversation'] === id)
+          return {
+            id,
+            first: turns.at(-1),
+            latest: turns[0],
+            runs: turns.length,
+            lastAt: turns[0]!['createdAt'],
+          }
+        })
         const from = request.query.cursor === undefined ? 0 : Number(request.query.cursor)
         return Effect.succeed({
           availability: { state: 'ready' },
-          items: runs.slice(from, from + 10),
-          nextCursor: runs.length > from + 10 ? String(from + 10) : null,
+          items: items.slice(from, from + 10),
+          nextCursor: items.length > from + 10 ? String(from + 10) : null,
         })
       },
-      getFormulaCandidate: (request: { params: { runId: string } }) => {
-        const id = request.params.runId
+      getFormulaCandidate: (request: { params: { runId: string } }) =>
+        state.progressLost
+          ? Effect.fail({ _tag: 'ASSIST_RUN_NOT_FOUND' })
+          : Effect.sync(() => structuredClone(details.get(request.params.runId)!)),
+      getFormulaConversation: (request: { params: { conversationId: string } }) => {
+        const id = request.params.conversationId
         if (missing.has(id)) return Effect.fail({ _tag: 'ASSIST_RUN_NOT_FOUND' })
-        const read = Effect.sync(() => structuredClone(details.get(id)!))
+        const read = Effect.sync(() => ({
+          runs: structuredClone(
+            runs
+              .filter((run) => run['conversation'] === id)
+              .reverse()
+              .map((run) => details.get(String(run['id']))!),
+          ),
+        }))
         const waiting = slow.get(id)
         return waiting === undefined
           ? read
           : Effect.promise(() => waiting).pipe(Effect.andThen(read))
       },
       startFormulaCandidate: (request: { payload: Start }) =>
-        Effect.succeed(structuredClone(start(request.payload, !state.hold))),
+        state.reject
+          ? Effect.fail({ _tag: 'ASSIST_FORMULA_INPUT_INVALID', reason: 'reply-invalid' })
+          : Effect.succeed(structuredClone(start(request.payload, !state.hold))),
     },
   }
 }
@@ -435,7 +458,12 @@ const open = (
     },
     route: `/assessment/formulas/${FN_ID}`,
     path: '/assessment/formulas/:functionId',
-    children: <FormulaEditorPage />,
+    // The host supplies a full-height flex column in the application.
+    children: (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+        <FormulaEditorPage />
+      </div>
+    ),
   })
 }
 
@@ -491,12 +519,7 @@ const row = (key: string) =>
     document.querySelector(`[data-testid="formula-review-row"][data-key="${key}"]`)!,
   )
 /** one of the ways a question may be answered, by where it stands among them */
-const way = (question: number, index: number) =>
-  page.elementLocator(
-    document
-      .querySelectorAll('[data-testid="assistant-question"]')
-      [question]!.querySelectorAll('[data-testid="assistant-way"]')[index]!,
-  )
+const way = (index: number) => page.getByTestId('assistant-way').nth(index)
 /** one of the three ways a line is settled: accepted, rejected, or written by the author */
 const choose = (key: string, choice: 'accepted' | 'rejected' | 'custom') =>
   page
@@ -946,6 +969,190 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('pending')
   })
 
+  it('sends choices, individual notes and the message together, retaining unanswered questions across turns', async () => {
+    const assist = server((_, index) =>
+      index
+        ? { source: LATER }
+        : {
+            ...migrate,
+            summary: '已移除“学科竞赛”。原示例改用“科研成果”，预期得分仍为 3.25。',
+            pending: [
+              {
+                kind: 'assumption',
+                about: '社会实践',
+                detail: '暂按科研成果计分。',
+                options: ['按公益服务计分'],
+              },
+              { kind: 'ambiguity', about: '认定编号', detail: '是否允许字母？', options: [] },
+              {
+                kind: 'assumption',
+                about: '社会实践',
+                detail: '暂不设上限。',
+                options: ['最多 2 次'],
+              },
+            ],
+          },
+    )
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await expect.element(page.getByTestId('assistant-first-notice')).toBeVisible()
+    await say('移除学科竞赛，并检查社会实践的计分方式')
+    await barIs('pending')
+    expect(page.getByTestId('assistant-first-notice').elements()).toHaveLength(0)
+    await way(1).click()
+    await page.getByTestId('assistant-note').fill('只算本学年')
+    await way(0).click()
+    await way(1).click()
+    await page.getByTestId('assistant-next').click()
+    await page.getByTestId('assistant-note').fill('仅数字')
+    await page.getByTestId('assistant-prev').click()
+    await expect.element(page.getByTestId('assistant-note')).toHaveValue('只算本学年')
+    await takeEvery()
+    await barIs('held')
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    const field = page.getByTestId('assistant-composer').getByRole('textbox').first()
+    await field.fill('其他类别不变')
+    await page.getByTestId('assistant-overview').click()
+    const preview = page.getByTestId('assistant-preview')
+    expect(preview.elements()).toHaveLength(3)
+    expect(preview.nth(0).element().textContent).toContain('只算本学年')
+    expect(preview.nth(1).element().textContent).toContain('仅数字')
+    expect(page.getByTestId('assistant-all-questions').element().textContent).toContain(
+      '其他类别不变',
+    )
+    await preview.nth(0).click()
+    const checkDock = async (layout: string) => {
+      await vi.waitFor(() => {
+        expect(attribute('workbench-panes', 'data-layout')).toBe(layout)
+        const note = page.getByTestId('assistant-note').element().getBoundingClientRect()
+        const card = page.getByTestId('assistant-questions').element().getBoundingClientRect()
+        const send = page.getByTestId('assistant-send').element().getBoundingClientRect()
+        expect(note.bottom).toBeLessThanOrEqual(card.bottom)
+        expect(card.bottom).toBeLessThan(send.top)
+        expect(send.bottom).toBeLessThan(window.innerHeight)
+      })
+    }
+    await checkDock('bottom')
+    await page.viewport(1728, 932)
+    await checkDock('side')
+    await field.click()
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
+    expect(assist.starts[1]).toMatchObject({
+      intent: 'change',
+      base: { kind: 'round', roundId: roundId(0) },
+      instruction: '其他类别不变',
+      replies: [
+        { question: roundId(0) + ':0', choice: '按公益服务计分', note: '只算本学年' },
+        { question: roundId(0) + ':1', note: '仅数字' },
+      ],
+    })
+    await vi.waitFor(() => expect(attribute('assistant-questions', 'data-open')).toBe('1'))
+    await vi.waitFor(() => {
+      const sent = page.getByTestId('assistant-asked').element().textContent
+      expect(sent).toContain('按公益服务计分')
+      expect(sent).toContain('只算本学年')
+      expect(sent).toContain('仅数字')
+    })
+    expect(page.getByTestId('assistant-turn').element().textContent).toContain(
+      '移除学科竞赛，并检查社会实践的计分方式',
+    )
+    await expect.element(field).toHaveValue('')
+    await way(1).click()
+    await page.getByTestId('assistant-send').click()
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(3))
+    expect(assist.starts[2]!.replies).toEqual([
+      { question: roundId(0) + ':2', choice: '最多 2 次' },
+    ])
+    await vi.waitFor(() => expect(page.getByTestId('assistant-turn').elements()).toHaveLength(2))
+    await page.getByTestId('assistant-history').click()
+    expect(page.getByTestId('assistant-history-run').elements()).toHaveLength(1)
+  })
+
+  it('keeps the unsent draft through a rejected request and a history switch without copying it to a new conversation', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      pending: [
+        { kind: 'assumption', about: '计分', detail: '暂按 2 分计。', options: ['按 3 分计'] },
+      ],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('第一次')
+    await barIs('pending')
+    const field = page.getByTestId('assistant-composer').getByRole('textbox').first()
+    await way(1).click()
+    await page.getByTestId('assistant-note').fill('仅限校级')
+    assist.state.reject = true
+    await say('其他不变')
+    await expect.element(page.getByTestId('assistant-send')).toBeEnabled()
+    await expect.element(field).toHaveValue('其他不变')
+    await expect.element(page.getByTestId('assistant-note')).toHaveValue('仅限校级')
+    assist.state.reject = false
+    await page.getByTestId('assistant-new').click()
+    await expect.element(page.getByTestId('assistant-first-notice')).toBeVisible()
+    await expect.element(field).toHaveValue('')
+    expect(page.getByTestId('assistant-question').elements()).toHaveLength(0)
+    expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
+    await say('第二次')
+    await barIs('pending')
+    expect(assist.starts[1]).not.toHaveProperty('conversation')
+    expect(assist.starts[1]).not.toHaveProperty('replies')
+    await pick(0)
+    await expect.element(field).toHaveValue('其他不变')
+    await expect.element(page.getByTestId('assistant-note')).toHaveValue('仅限校级')
+    await expect.element(way(1)).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('assistant-send').click()
+    await vi.waitFor(() =>
+      expect(assist.starts[2]).toMatchObject({
+        base: { kind: 'round', roundId: roundId(0) },
+        instruction: '其他不变',
+        replies: [{ question: roundId(0) + ':0', choice: '按 3 分计', note: '仅限校级' }],
+      }),
+    )
+  })
+
+  it('continues in the same conversation from the editor after applying, even without a question', async () => {
+    const assist = server(() => migrate)
+    await open(assist)
+    const model = await draftModel()
+    await openPanel()
+    await say('第一次')
+    await barIs('pending')
+    await takeEvery()
+    await barIs('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
+    await say('补充一条边界示例')
+    await vi.waitFor(() =>
+      expect(assist.starts[1]).toMatchObject({
+        conversation: runId(0),
+        base: { kind: 'editor', source: AFTER, tests: [{ ...SAMPLE, input: MIGRATED }] },
+      }),
+    )
+  })
+
+  it('allows reading a full conversation and starting another from the current formula', async () => {
+    const assist = server(() => migrate)
+    const base = { kind: 'editor' as const, source: BEFORE, tests: [SAMPLE], draftRevision: 3 }
+    for (let i = 0; i < 20; i++)
+      assist.seed({ intent: 'change', instruction: String(i), base, conversation: runId(0) })
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await vi.waitFor(() => expect(page.getByTestId('assistant-turn').elements()).toHaveLength(19))
+    expect(
+      page.getByTestId('assistant-composer').getByRole('textbox').first().element(),
+    ).toBeDisabled()
+    await page.getByTestId('assistant-new').click()
+    await expect.element(page.getByTestId('assistant-first-notice')).toBeVisible()
+    await say('从头开始')
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(21))
+    expect(assist.starts[20]).not.toHaveProperty('conversation')
+  })
+
   it('answers two questions about the same thing each as itself', async () => {
     const assist = server(() => ({
       ...migrate,
@@ -964,11 +1171,12 @@ describe('the formula assistant in the formula’s editor', () => {
     await openPanel()
     await say('加一个社会实践类别')
     await barIs('pending')
-    await way(0, 1).click()
+    await way(1).click()
     // the first is answered, and only the first
     await vi.waitFor(() => expect(attribute('assistant-questions', 'data-open')).toBe('1'))
-    await way(1, 1).click()
-    await page.getByTestId('assistant-answer').click()
+    await page.getByTestId('assistant-next').click()
+    await way(1).click()
+    await page.getByTestId('assistant-send').click()
     await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
     expect(assist.starts[1]!.replies).toEqual([
       { question: `${roundId(0)}:0`, choice: '按公益服务计分' },
@@ -1004,10 +1212,12 @@ describe('the formula assistant in the formula’s editor', () => {
     expect(model.getValue()).toBe(BEFORE)
     // one may stand as it is handled; the other is answered by picking a way
     // (the first way of each is that it stands; the ways the model offered follow)
-    await way(1, 0).click()
-    await way(0, 1).click()
+    await page.getByTestId('assistant-next').click()
+    await way(0).click()
+    await page.getByTestId('assistant-prev').click()
+    await way(1).click()
     await vi.waitFor(() => expect(attribute('assistant-questions', 'data-open')).toBe('0'))
-    await page.getByTestId('assistant-answer').click()
+    await page.getByTestId('assistant-send').click()
     await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
     expect(assist.starts[1]).toEqual({
       intent: 'change',
@@ -1216,6 +1426,24 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('pending')
   })
 
+  it('retries a progress read without submitting the formula twice', async () => {
+    const assist = server(() => migrate)
+    assist.state.hold = true
+    assist.state.progressLost = true
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('改一下编号格式')
+    const retry = page.getByTestId('assistant-progress-retry')
+    await expect.element(retry).toBeVisible()
+    expect(page.getByTestId('assistant-send').element()).toBeDisabled()
+    assist.state.progressLost = false
+    assist.release()
+    await retry.click()
+    await barIs('pending')
+    expect(assist.starts).toHaveLength(1)
+  })
+
   it('follows a run that was still out when the page was opened, and puts its candidate up when it ends', async () => {
     const assist = server(() => migrate)
     assist.seed(
@@ -1311,8 +1539,8 @@ describe('the formula assistant in the formula’s editor', () => {
     await vi.waitFor(() => expect(model.getValue()).toBe(AFTER))
     // what is said now is said about the editor, which holds the candidate
     expect(attribute('assistant-base', 'data-base')).toBe('editor')
-    await way(0, 1).click()
-    await page.getByTestId('assistant-answer').click()
+    await way(1).click()
+    await page.getByTestId('assistant-send').click()
     await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
     expect(assist.starts[1]).toEqual({
       intent: 'change',

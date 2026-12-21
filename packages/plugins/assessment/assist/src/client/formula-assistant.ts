@@ -53,7 +53,7 @@ export const proposedTests = (proposal: FormulaEditorProposal): readonly Formula
       const was = tests[one.index]
       if (was !== null && was !== undefined)
         tests[one.index] = {
-          ...was,
+          name: one.was?.name ?? was.name,
           input: one.input ?? was.input,
           expected: one.expected ?? was.expected,
         }
@@ -186,51 +186,43 @@ export const askedLine = (run: Run): string =>
       ? m.formula_askedCreate()
       : m.formula_askedOnward())
 
-/** what the author said of one question: nothing yet, that it may stand, or what to do instead */
-export type Answer =
-  | { readonly kind: 'keep' }
-  | { readonly kind: 'option'; readonly text: string }
-  | { readonly kind: 'other'; readonly text: string }
-
-/**
- * What the author said of a round's questions, by where each stood among
- * them: a question is itself, whatever words it shares with another.
- */
-export type Answers = Readonly<Record<number, Answer>>
-
-/** how a question is named to the server: the round that asked it, and its place there */
-export const questionOf = (roundId: string, index: number) => `${roundId}:${index}`
-
-/** one answer as a request carries it */
-export interface ReplySent {
-  readonly question: string
+export interface Answer {
   readonly choice?: string
   readonly keep?: boolean
   readonly note?: string
 }
+export type Answers = Readonly<Record<string, Answer>>
+export type OpenQuestion = Question & { readonly id: string }
 
-/** the answers that say something: what goes back to the model, each by its question */
-export const repliesOf = (
-  roundId: string,
-  questions: readonly Question[],
-  answers: Answers,
-): ReplySent[] =>
-  questions.flatMap((_, index): ReplySent[] => {
-    const answer = answers[index]
-    if (answer === undefined) return []
-    const question = questionOf(roundId, index)
-    if (answer.kind === 'keep') return [{ question, keep: true }]
-    const text = answer.text.trim()
-    if (text === '') return []
-    return [answer.kind === 'option' ? { question, choice: text } : { question, note: text }]
+/** Only the last candidate of each completed turn asked the author anything. */
+export const questionsOf = (turns: readonly Detail[]): OpenQuestion[] => {
+  const answered = new Set(turns.flatMap((turn) => turn.request.replies.map((one) => one.question)))
+  return turns.flatMap((turn) => {
+    const round = turn.rounds.at(-1)
+    if (round === undefined || running(turn.run)) return []
+    return round.pending
+      .map((question, index) => ({
+        ...question,
+        id: round.id + ':' + index,
+      }))
+      .filter((question) => !answered.has(question.id))
   })
+}
 
-/** how many questions the author has said nothing about */
-export const unansweredOf = (questions: readonly Question[], answers: Answers) =>
-  questions.filter((_, index) => {
-    const answer = answers[index]
-    return answer === undefined || (answer.kind === 'other' && answer.text.trim() === '')
-  }).length
+/** Keep the original index even when earlier questions have already been answered. */
+export const repliesOf = (questions: readonly OpenQuestion[], answers: Answers) =>
+  questions.flatMap(({ id }) => {
+    const answer = answers[id]
+    const note = answer?.note?.trim() ?? ''
+    if (!answer?.keep && !answer?.choice && note === '') return []
+    return [
+      {
+        question: id,
+        ...(answer?.keep ? { keep: true } : answer?.choice ? { choice: answer.choice } : {}),
+        ...(note ? { note } : {}),
+      },
+    ]
+  })
 
 /** what the author said of a question, in one line, for what they asked */
 export const replyWords = (reply: Detail['request']['replies'][number]) =>

@@ -1,210 +1,294 @@
 'use client'
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
-import { Input } from '@qualy/ui/input'
-import { CheckIcon } from 'lucide-react'
-import { repliesOf, type Answer, type Answers, type Question } from './formula-assistant.ts'
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CheckIcon,
+} from 'lucide-react'
+import { REPLY_MOST } from '../formula-limits.ts'
+import type { Answer, Answers, OpenQuestion } from './formula-assistant.ts'
 import * as m from '#messages'
 
-// What a candidate leaves for its author to say: something the model had to
-// assume, or a reading it had to pick. Each says how the candidate handles
-// it now, and is answered with a press - it may stand, or one of the other
-// ways it could go - or in the author's own words. Only an answer that
-// asks for something else goes back to the model.
-
 const styles = stylex.create({
-  list: { display: 'flex', flexDirection: 'column', gap: 10 },
-  heading: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    margin: 0,
-    fontSize: 12.5,
-    fontWeight: 600,
-  },
-  count: {
-    display: 'inline-flex',
-    minWidth: 18,
-    height: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingInline: 5,
-    borderRadius: '9999px',
-    backgroundColor: tokens.surfaceMuted,
-    fontSize: 11,
-    fontWeight: 400,
-    fontVariantNumeric: 'tabular-nums',
-    color: tokens.surfaceMutedForeground,
-  },
-  question: {
+  dock: {
+    flexShrink: 0,
     display: 'flex',
     flexDirection: 'column',
-    gap: 6,
-    paddingBlock: 10,
-    paddingInline: 12,
+    minHeight: 0,
+    maxHeight: '48%',
+    marginInline: 14,
     borderRadius: tokens.radiusMd,
+    backgroundColor: tokens.surfaceInset,
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
-    backgroundColor: tokens.surface,
+    fontSize: 12.5,
+    lineHeight: 1.5,
   },
-  about: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500 },
-  // where a question stands, before its name: a dot while nothing is said of it, a tick once it is
+  head: { display: 'flex', alignItems: 'center', flexShrink: 0, padding: 4, gap: 3 },
+  title: {
+    minWidth: 0,
+    flexGrow: 1,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 5,
+    font: 'inherit',
+    color: 'inherit',
+    fontWeight: 600,
+    paddingInline: 6,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    cursor: 'pointer',
+    textAlign: 'start',
+  },
+  cut: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  muted: { color: tokens.mutedForeground, margin: 0, whiteSpace: 'nowrap', fontSize: 12 },
+  body: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    minHeight: 0,
+    gap: 6,
+    paddingInline: 10,
+    paddingBottom: 10,
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    overflowWrap: 'anywhere',
+  },
+  detail: { margin: 0, color: tokens.surfaceMutedForeground },
+  review: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 3,
+    borderWidth: 0,
+    borderRadius: 6,
+    textAlign: 'start',
+    font: 'inherit',
+    color: 'inherit',
+    padding: 6,
+    overflowWrap: 'anywhere',
+    minWidth: 0,
+    cursor: 'pointer',
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
+  },
+  sub: { color: tokens.mutedForeground, fontSize: 12, whiteSpace: 'pre-wrap' },
+  options: { display: 'flex', flexWrap: 'wrap', gap: 4 },
+  way: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    font: 'inherit',
+    textAlign: 'start',
+    cursor: 'pointer',
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
+    borderRadius: 6,
+    paddingBlock: 5,
+    paddingInline: 8,
+    borderWidth: 0,
+    color: 'inherit',
+  },
+  active: { backgroundColor: tokens.selectedSurface, fontWeight: 600 },
   mark: {
-    display: 'inline-flex',
-    width: 12,
     flexShrink: 0,
+    width: 14,
+    height: 14,
+    borderRadius: '50%',
+    display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    color: tokens.mutedForeground,
+    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
   },
-  openDot: {
-    width: 6,
-    height: 6,
-    borderRadius: '9999px',
-    backgroundColor: tokens.warning,
+  checked: { color: tokens.background, backgroundColor: tokens.foreground },
+  note: {
+    font: 'inherit',
+    color: 'inherit',
+    backgroundColor: tokens.surfaceMuted,
+    padding: 8,
+    width: '100%',
+    minWidth: 0,
+    resize: 'none',
+    fieldSizing: 'content',
+    maxHeight: 88,
+    borderWidth: 0,
+    borderRadius: 6,
+    '::placeholder': { color: tokens.mutedForeground },
   },
-  kind: { flexShrink: 0, fontSize: 11, fontWeight: 400, color: tokens.mutedForeground },
-  detail: { margin: 0, fontSize: 12.5, lineHeight: 1.6, color: tokens.surfaceMutedForeground },
-  quiet: { margin: 0, fontSize: 12, color: tokens.mutedForeground },
-  ways: { display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 2 },
-  send: { display: 'flex', justifyContent: 'flex-end' },
 })
 
-/** one way a question may be answered, pressed like the decisions on an example */
-function Way({
-  chosen,
-  onChoose,
-  children,
-}: {
-  readonly chosen: boolean
-  readonly onChoose: () => void
-  readonly children: string
-}) {
-  return (
-    <Button
-      size="xs"
-      variant={chosen ? 'default' : 'outline'}
-      aria-pressed={chosen}
-      data-testid="assistant-way"
-      onClick={onChoose}
-    >
-      {children}
-    </Button>
-  )
-}
-
+/** One independent note per question. Only the composer sends answers. */
 export function FormulaAssistantQuestions({
   questions,
+  general,
   answers,
-  held,
-  sending,
+  count,
+  disabled,
   onAnswer,
-  onSend,
 }: {
-  readonly questions: readonly Question[]
+  readonly questions: readonly OpenQuestion[]
+  readonly general: string
   readonly answers: Answers
-  /** why they cannot be answered now, in words; null when they can */
-  readonly held: string | null
-  readonly sending: boolean
-  readonly onAnswer: (index: number, answer: Answer) => void
-  /** goes on from the candidate with what was answered */
-  readonly onSend: () => void
+  readonly count: number
+  readonly disabled: boolean
+  readonly onAnswer: (id: string, next: Answer) => void
 }) {
-  if (questions.length === 0) return null
-  const open = questions.filter((_, index) => answers[index] === undefined).length
-  const replies = repliesOf('', questions, answers)
+  const [all, setAll] = useState(false)
+  const [selected, setSelected] = useState<string>()
+  const [collapsed, setCollapsed] = useState(false)
+  const index = Math.max(
+    0,
+    questions.findIndex((one) => one.id === selected),
+  )
+  const question = questions[index]
+  if (question === undefined) return null
+  const answer = answers[question.id]
+  const note = answer?.note ?? ''
+  const step = (by: number) => {
+    setAll(false)
+    setSelected(questions[index + by]?.id)
+    setCollapsed(false)
+  }
   return (
-    <section {...stylex.props(styles.list)} data-testid="assistant-questions" data-open={open}>
-      <h3 {...stylex.props(styles.heading)}>
-        {m.formula_questions()}
-        {open === 0 ? null : <span {...stylex.props(styles.count)}>{open}</span>}
-      </h3>
-      {questions.map((one, index) => {
-        const answer = answers[index]
-        return (
-          <div
-            key={index}
-            data-testid="assistant-question"
-            data-answered={answer?.kind ?? ''}
-            {...stylex.props(styles.question)}
-          >
-            <span {...stylex.props(styles.about)}>
-              {held !== null ? null : (
-                <span aria-hidden {...stylex.props(styles.mark)}>
-                  {answer === undefined ? (
-                    <span {...stylex.props(styles.openDot)} />
-                  ) : (
-                    <CheckIcon size={12} />
-                  )}
-                </span>
-              )}
-              <span>{one.about}</span>
-              <span {...stylex.props(styles.kind)}>
-                {(one.kind === 'assumption' ? m.formula_assumption : m.formula_ambiguity)()}
-              </span>
-            </span>
-            <p {...stylex.props(styles.detail)}>{one.detail}</p>
-            {held !== null ? null : (
-              <>
-                <div {...stylex.props(styles.ways)}>
-                  <Way
-                    chosen={answer?.kind === 'keep'}
-                    onChoose={() => onAnswer(index, { kind: 'keep' })}
-                  >
-                    {m.formula_keepAsIs()}
-                  </Way>
-                  {one.options.map((option) => (
-                    <Way
-                      key={option}
-                      chosen={answer?.kind === 'option' && answer.text === option}
-                      onChoose={() => onAnswer(index, { kind: 'option', text: option })}
-                    >
-                      {option}
-                    </Way>
-                  ))}
-                  <Way
-                    chosen={answer?.kind === 'other'}
-                    onChoose={() =>
-                      onAnswer(index, {
-                        kind: 'other',
-                        text: answer?.kind === 'other' ? answer.text : '',
-                      })
-                    }
-                  >
-                    {m.formula_other()}
-                  </Way>
-                </div>
-                {answer?.kind === 'other' ? (
-                  <Input
-                    autoFocus
-                    aria-label={`${m.formula_otherPlaceholder()}：${one.about}`}
-                    placeholder={m.formula_otherPlaceholder()}
-                    maxLength={500}
-                    value={answer.text}
-                    onChange={(event) =>
-                      onAnswer(index, { kind: 'other', text: event.currentTarget.value })
-                    }
-                  />
-                ) : null}
-              </>
-            )}
-          </div>
-        )
-      })}
-      {held !== null ? (
-        <p {...stylex.props(styles.quiet)}>{held}</p>
-      ) : (
-        <div {...stylex.props(styles.send)}>
+    <div
+      data-testid="assistant-questions"
+      data-open={questions.length - count}
+      {...stylex.props(styles.dock)}
+    >
+      <div {...stylex.props(styles.head)}>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+          {...stylex.props(styles.title)}
+        >
+          {collapsed ? (
+            <ChevronUpIcon size={14} aria-hidden />
+          ) : (
+            <ChevronDownIcon size={14} aria-hidden />
+          )}
+          <span {...stylex.props(styles.cut)}>
+            {collapsed || all ? m.formula_questions() : question.about}
+          </span>
+        </button>
+        {questions.length > 1 ? (
           <Button
-            size="sm"
-            data-testid="assistant-answer"
-            disabled={sending || replies.length === 0}
-            onClick={onSend}
+            variant="ghost"
+            size="xs"
+            data-testid="assistant-overview"
+            aria-expanded={!collapsed && all}
+            onClick={() => {
+              setAll(collapsed || !all)
+              setCollapsed(false)
+            }}
           >
-            {m.formula_answer()}
+            {(all && !collapsed ? m.formula_singleQuestion : m.formula_allQuestions)()}
           </Button>
+        ) : null}
+        {questions.length > 1 && (!all || collapsed) ? (
+          <>
+            <Button
+              data-testid="assistant-prev"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={m.formula_previousQuestion()}
+              disabled={index === 0}
+              onClick={() => step(-1)}
+            >
+              <ChevronLeftIcon aria-hidden />
+            </Button>
+            <span aria-live="polite" {...stylex.props(styles.muted)}>
+              {index + 1} / {questions.length}
+            </span>
+            <Button
+              data-testid="assistant-next"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={m.formula_nextQuestion()}
+              disabled={index === questions.length - 1}
+              onClick={() => step(1)}
+            >
+              <ChevronRightIcon aria-hidden />
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {collapsed ? null : all ? (
+        <div {...stylex.props(styles.body)} data-testid="assistant-all-questions">
+          {questions.map((one, at) => {
+            const answer = answers[one.id]
+            const words = [
+              answer?.keep ? m.formula_keepAsIs() : answer?.choice,
+              answer?.note?.trim(),
+            ]
+              .filter(Boolean)
+              .join('\n')
+            return (
+              <button
+                type="button"
+                key={one.id}
+                data-testid="assistant-preview"
+                onClick={() => step(at - index)}
+                {...stylex.props(styles.review)}
+              >
+                <strong>{one.about}</strong>
+                <span {...stylex.props(styles.sub)}>{one.detail}</span>
+                <span {...stylex.props(styles.sub)}>{words || m.formula_notSending()}</span>
+              </button>
+            )
+          })}
+          {general.trim() ? (
+            <div>
+              <strong>{m.formula_general()}</strong>
+              <div {...stylex.props(styles.sub)}>{general}</div>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div key={question.id} data-testid="assistant-question" {...stylex.props(styles.body)}>
+          <p {...stylex.props(styles.detail)}>{question.detail}</p>
+          <div {...stylex.props(styles.options)}>
+            {[null, ...question.options].map((choice, at) => {
+              const active = choice === null ? answer?.keep === true : answer?.choice === choice
+              return (
+                <button
+                  key={at}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={disabled}
+                  data-testid="assistant-way"
+                  {...stylex.props(styles.way, active && styles.active)}
+                  onClick={() =>
+                    onAnswer(question.id, {
+                      note,
+                      ...(active ? {} : choice === null ? { keep: true } : { choice }),
+                    })
+                  }
+                >
+                  <span {...stylex.props(styles.mark, active && styles.checked)}>
+                    {active ? <CheckIcon aria-hidden size={11} /> : null}
+                  </span>
+                  {choice ?? m.formula_keepAsIs()}
+                </button>
+              )
+            })}
+          </div>
+          <textarea
+            rows={1}
+            maxLength={REPLY_MOST - Math.max(0, ...question.options.map((option) => option.length))}
+            aria-label={m.formula_questionNote({ about: question.about })}
+            placeholder={m.formula_otherPlaceholder()}
+            value={note}
+            disabled={disabled}
+            data-testid="assistant-note"
+            onChange={(event) =>
+              onAnswer(question.id, { ...answer, note: event.currentTarget.value })
+            }
+            {...stylex.props(styles.note)}
+          />
         </div>
       )}
-    </section>
+    </div>
   )
 }

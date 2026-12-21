@@ -6,26 +6,30 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Spinner } from '@qualy/ui/spinner'
-import { HistoryIcon } from 'lucide-react'
+import { HistoryIcon, InfoIcon, SquarePenIcon } from 'lucide-react'
 import { askedLine, running, type Run } from './formula-assistant.ts'
 import * as m from '#messages'
 
-// The runs an author asked for on this formula, newest first, one press
-// away from the head of the panel: picking one shows it again.
-
 const styles = stylex.create({
-  list: { display: 'flex', maxHeight: 320, flexDirection: 'column', overflowY: 'auto' },
+  controls: { display: 'flex', alignItems: 'center' },
+  list: {
+    display: 'flex',
+    maxHeight: 'min(420px, 60vh)',
+    flexDirection: 'column',
+    overflowY: 'auto',
+    gap: 2,
+    overscrollBehavior: 'contain',
+  },
   run: {
     display: 'flex',
+    flexShrink: 0,
     width: '100%',
-    flexDirection: 'column',
-    gap: 2,
-    paddingBlock: 8,
-    paddingInline: 12,
+    alignItems: 'center',
+    gap: 8,
+    paddingBlock: 9,
+    paddingInline: 9,
     borderWidth: 0,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
+    borderRadius: tokens.radiusMd,
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     color: 'inherit',
     fontFamily: 'inherit',
@@ -34,41 +38,40 @@ const styles = stylex.create({
   },
   chosen: { backgroundColor: tokens.selectedSurface },
   asked: {
+    flexGrow: 1,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     fontSize: 13,
   },
-  when: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 11,
-    color: tokens.mutedForeground,
-  },
+  when: { flexShrink: 0, fontSize: 11, color: tokens.mutedForeground },
   bad: { color: tokens.danger },
-  empty: { margin: 0, padding: 16, fontSize: 12.5, color: tokens.mutedForeground },
-  more: { display: 'flex', justifyContent: 'center', padding: 6 },
+  empty: { margin: 0, padding: 8, fontSize: 12.5, color: tokens.mutedForeground },
+  privacy: { margin: 0, fontSize: 12.5, lineHeight: 1.65 },
   spinner: { width: 11, height: 11 },
 })
 
-const INTENT = {
-  check: m.formula_intentCheck,
-  change: m.formula_intentChange,
-  create: m.formula_intentCreate,
-} as const
+interface Conversation {
+  readonly id: string
+  readonly lastAt: string
+  readonly first: Run
+  readonly latest: Run
+}
 
 export function FormulaAssistantHistory({
-  runs,
+  conversations,
   chosen,
   more,
+  disabled,
   onPick,
+  onNew,
 }: {
-  readonly runs: readonly Run[]
+  readonly conversations: readonly Conversation[]
   readonly chosen: string | null
-  /** reads the next page, where there is one */
   readonly more: { readonly loading: boolean; readonly load: () => void } | null
-  readonly onPick: (runId: string) => void
+  readonly disabled: boolean
+  readonly onPick: (entry: Conversation) => void
+  readonly onNew: () => void
 }) {
   const locale = useLocale()
   const [open, setOpen] = useState(false)
@@ -80,44 +83,77 @@ export function FormulaAssistantHistory({
     hourCycle: 'h23',
   })
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="xs" data-testid="assistant-history">
-          <HistoryIcon aria-hidden />
-          {m.formula_history()}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" width={300} aria-label={m.formula_history()}>
-        {runs.length === 0 ? (
-          <p {...stylex.props(styles.empty)}>{m.formula_historyEmpty()}</p>
-        ) : (
-          <div {...stylex.props(styles.list)}>
-            {runs.map((run) => (
-              <button
-                key={run.id}
-                type="button"
-                data-testid="assistant-history-run"
-                data-run={run.id}
-                aria-current={run.id === chosen ? 'true' : undefined}
-                onClick={() => {
-                  setOpen(false)
-                  onPick(run.id)
-                }}
-                {...stylex.props(styles.run, run.id === chosen && styles.chosen)}
-              >
-                <span {...stylex.props(styles.asked)}>{askedLine(run)}</span>
-                <span {...stylex.props(styles.when)}>
-                  {running(run) ? <Spinner aria-hidden xstyle={styles.spinner} /> : null}
-                  <span>{INTENT[run.intent]()}</span>
-                  <span>{time.format(new Date(run.createdAt))}</span>
-                  {run.status === 'failed' || run.status === 'cancelled' ? (
+    <div {...stylex.props(styles.controls)}>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-testid="assistant-privacy"
+            title={m.formula_privacy()}
+            aria-label={m.formula_privacy()}
+          >
+            <InfoIcon aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" width={290} aria-label={m.formula_privacy()}>
+          <p {...stylex.props(styles.privacy)}>{m.formula_sendHintOnward()}</p>
+        </PopoverContent>
+      </Popover>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-testid="assistant-new"
+        title={m.formula_new()}
+        aria-label={m.formula_new()}
+        disabled={disabled || chosen === null}
+        onClick={onNew}
+      >
+        <SquarePenIcon aria-hidden />
+      </Button>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="xs" disabled={disabled} data-testid="assistant-history">
+            <HistoryIcon aria-hidden />
+            {m.formula_history()}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" width={330} aria-label={m.formula_history()}>
+          {conversations.length === 0 ? (
+            <p {...stylex.props(styles.empty)}>{m.formula_historyEmpty()}</p>
+          ) : (
+            <div
+              {...stylex.props(styles.list)}
+              data-testid="assistant-history-list"
+              onScroll={(event) => {
+                const el = event.currentTarget
+                if (more && !more.loading && el.scrollHeight - el.clientHeight - el.scrollTop < 32)
+                  more.load()
+              }}
+            >
+              {conversations.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  data-testid="assistant-history-run"
+                  data-run={entry.id}
+                  title={askedLine(entry.first)}
+                  aria-current={entry.id === chosen ? 'true' : undefined}
+                  onClick={() => {
+                    setOpen(false)
+                    onPick(entry)
+                  }}
+                  {...stylex.props(styles.run, entry.id === chosen && styles.chosen)}
+                >
+                  <span {...stylex.props(styles.asked)}>{askedLine(entry.first)}</span>
+                  {running(entry.latest) ? <Spinner aria-hidden xstyle={styles.spinner} /> : null}
+                  {entry.latest.status === 'failed' || entry.latest.status === 'cancelled' ? (
                     <span {...stylex.props(styles.bad)}>{m.status_failed()}</span>
                   ) : null}
-                </span>
-              </button>
-            ))}
-            {more === null ? null : (
-              <div {...stylex.props(styles.more)}>
+                  <span {...stylex.props(styles.when)}>{time.format(new Date(entry.lastAt))}</span>
+                </button>
+              ))}
+              {more === null ? null : (
                 <Button
                   variant="ghost"
                   size="xs"
@@ -127,11 +163,11 @@ export function FormulaAssistantHistory({
                 >
                   {m.formula_historyMore()}
                 </Button>
-              </div>
-            )}
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
+              )}
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
   )
 }
