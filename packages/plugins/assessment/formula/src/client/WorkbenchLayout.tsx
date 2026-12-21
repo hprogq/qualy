@@ -857,9 +857,10 @@ export function WorkbenchLayout({
     side !== undefined &&
     side.placement !== 'bottom' &&
     left >= (side.placement === 'side' ? COMPACT_TABLE_WIDTH : TABLE_WIDTH)
-  // Leave the conversation readable on short screens. A drag always
-  // overrides this default until the reader resets the edge.
-  const autoHeight = side !== undefined && side.value !== 'try' && !tall && !sizes.panelPinned
+  // Keep the comparison and examples in place when trying a proposal.
+  // A drag always overrides the default until the reader resets the edge.
+  const autoHeight =
+    side !== undefined && (reviewing || side.value !== 'try') && !tall && !sizes.panelPinned
   const preferredHeight =
     autoHeight && space
       ? Math.min(sizes.panelHeight, Math.round(space.height * 0.35))
