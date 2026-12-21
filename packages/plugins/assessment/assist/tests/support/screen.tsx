@@ -7,6 +7,7 @@ import '../../../../../../apps/web/src/app.css'
 // else's, so a test here is a test of this plugin's screens.
 
 export {
+  addressNow,
   apiError,
   emptyManifest,
   fakeClient,
