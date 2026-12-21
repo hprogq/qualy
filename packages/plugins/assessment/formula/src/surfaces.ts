@@ -193,7 +193,15 @@ export interface FormulaEditorPanelContext {
    * Says whether the panel has anything to offer on this formula. Until it
    * says it has, the editor shows no way into it.
    */
-  readonly offer: (available: boolean) => void
+  readonly offer: (
+    available: boolean,
+    state?: {
+      /** Can help start an empty draft. Never overrides an explicit tab choice. */
+      readonly startOnBlank?: boolean
+      /** Losing this document would interrupt work, even if another tab is visible. */
+      readonly pending?: boolean
+    },
+  ) => void
   /** where the panel showing may put controls of its own, in the head of its column */
   readonly head: FormulaEditorPlace | null
 }

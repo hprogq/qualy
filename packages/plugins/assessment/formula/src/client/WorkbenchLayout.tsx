@@ -70,8 +70,6 @@ export interface WorkbenchSide {
   readonly tryNote?: ReactNode
   /** told the element at the right of the head where the tab showing puts its own controls */
   readonly onHead?: (node: HTMLElement | null) => void
-  /** the try-run cannot be turned to now */
-  readonly tryHeld?: true
 }
 
 /** the one line between this state and a publication, at the foot of every width */
@@ -914,11 +912,7 @@ export function WorkbenchLayout({
               <Tabs value={side.value} onValueChange={side.onChange} xstyle={styles.side}>
                 <div {...stylex.props(styles.sideHead)} data-testid="formula-side-head">
                   <TabsList aria-label={tryLabel} xstyle={styles.tabList}>
-                    <TabsTrigger
-                      value="try"
-                      xstyle={styles.sideTab}
-                      {...(side.tryHeld === undefined ? {} : { disabled: true })}
-                    >
+                    <TabsTrigger value="try" xstyle={styles.sideTab}>
                       {tryLabel}
                     </TabsTrigger>
                     {side.tabs.map((tab) => (

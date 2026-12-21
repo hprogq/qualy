@@ -426,8 +426,8 @@ describe('a proposal under review', () => {
     ]) {
       expect(page.getByTestId(held).element()).toBeDisabled()
     }
-    // the try-run runs the draft, which is not what is on screen
-    expect(page.getByTestId('formula-side-head').getByRole('tab').first().element()).toBeDisabled()
+    // A separate try-run is available for the proposal on screen.
+    expect(page.getByRole('tab', { name: '试运行' }).element()).not.toBeDisabled()
     expect(
       page.getByTestId('formula-panel-test/panel').element().getAttribute('aria-selected'),
     ).toBe('true')
@@ -458,6 +458,70 @@ describe('a proposal under review', () => {
     expect(page.getByTestId('formula-review-actions').elements()).toHaveLength(0)
     expect(page.getByTestId('formula-versions-open').element()).not.toBeDisabled()
     expect(page.getByTestId('formula-panel-test/panel').element()).not.toBeDisabled()
+  })
+
+  it('tries the proposed source and its fields without touching the draft or its trial', async () => {
+    const wrote = wroteNothing()
+    const model = await ready(wrote, { proposed: coded('^N-[0-9]+$') })
+    const tryTab = page.getByRole('tab', { name: '试运行' })
+    const panel = page.getByTestId('formula-panel-test/panel')
+    const inputs = () => [
+      ...document.querySelectorAll<HTMLInputElement>('[data-testid="value-form-try"] input'),
+    ]
+    const run = page.getByTestId('formula-try-run')
+    const result = page.getByTestId('formula-try-result')
+    await tryTab.click()
+    await vi.waitFor(() => expect(inputs()).toHaveLength(2))
+    await userEvent.fill(inputs()[0]!, '7')
+    await userEvent.fill(inputs()[1]!, '1')
+    await run.click()
+    await expect.element(result.getByText('8', { exact: true })).toBeVisible()
+    await panel.click()
+    await propose()
+    await tried('pending')
+    await tryTab.click()
+    await expect.element(page.getByTestId('formula-review-try')).toBeVisible()
+    await vi.waitFor(() => expect(inputs()).toHaveLength(3))
+    expect(inputs()[0]!.value).toBe('')
+    expect(page.getByTestId('formula-try-records-open').elements()).toHaveLength(0)
+    expect(page.getByTestId('formula-try-keep').elements()).toHaveLength(0)
+    await userEvent.fill(inputs()[0]!, '3')
+    await userEvent.fill(inputs()[1]!, '2')
+    const calls = wrote.tried.length
+    await run.click()
+    await expect.element(run).toHaveAttribute('data-state', 'refused')
+    expect(wrote.tried).toHaveLength(calls)
+    await userEvent.fill(inputs()[2]!, 'N-23')
+    await run.click()
+    await expect.element(result.getByText('5', { exact: true })).toBeVisible()
+    expect(wrote.tried.at(-1)).toEqual({
+      source: PROPOSED,
+      inputs: [{ base: '3', bonus: 2, code: 'N-23' }],
+    })
+    expect(page.getByTestId('formula-try-adopt').elements()).toHaveLength(0)
+    await panel.click()
+    await expect.element(page.getByTestId('test-panel')).toHaveAttribute('data-reviewing', REF)
+    await tryTab.click()
+    await expect.element(result.getByText('5', { exact: true })).toBeVisible()
+    await userEvent.fill(inputs()[1]!, '4')
+    await expect.element(result).toHaveAttribute('data-stale', 'true')
+    // Refreshing this proposal's status leaves the trial where it is.
+    stand.context!.review(proposal({ busy: '正在更新' }))
+    await tried('busy')
+    await expect.element(result).toBeVisible()
+    // A different proposal gets a fresh trial, even for the same fields.
+    stand.context!.review(proposal({ ref: `${REF}-other`, source: OTHER }))
+    await tried('pending')
+    await expect.element(panel).toHaveAttribute('aria-selected', 'true')
+    await tryTab.click()
+    await expect.element(page.getByTestId('formula-try-idle')).toBeVisible()
+    expect(inputs().map((one) => one.value)).toEqual(['', '', ''])
+    await page.getByTestId('formula-review-discard').click()
+    await expect.element(result.getByText('8', { exact: true })).toBeVisible()
+    expect(inputs().map((one) => one.value)).toEqual(['7', '1'])
+    expect(stand.context?.current.tests).toEqual(SEED)
+    expect(model.getValue()).toBe(SAVED)
+    expect(wrote.saves).toHaveLength(0)
   })
 
   it('keeps the same review while making room for the sidebar or the example table', async () => {
@@ -966,6 +1030,12 @@ describe('a proposal under review', () => {
     await propose()
     await tried('refused')
     expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    await page.getByRole('tab', { name: '试运行' }).click()
+    await expect
+      .element(page.getByTestId('formula-try-pending'))
+      .toHaveAttribute('data-state', 'refused')
+    expect(page.getByTestId('formula-try-run').element()).toBeDisabled()
+    expect(page.getByTestId('value-form-try').elements()).toHaveLength(0)
     await bar().getByRole('button').first().click()
     await expect.element(page.getByTestId('formula-review-refused')).toBeVisible()
   })
@@ -1106,13 +1176,19 @@ describe('a proposal under review', () => {
     equalWidths()
     expect(page.getByTestId('formula-review-actions').elements()).toHaveLength(0)
     expect(page.getByTestId('formula-save').elements()).toHaveLength(0)
-    // the try-run steps aside; the source tab is the proposal against the draft
+    // A phone can also try the proposed source before applying it.
     expect(
       page
         .getByRole('tab')
         .elements()
         .map((tab) => tab.getAttribute('aria-selected')),
-    ).toHaveLength(5)
+    ).toHaveLength(6)
+    await page.getByRole('tab', { name: '试运行' }).click()
+    await expect.element(page.getByTestId('formula-review-try')).toBeVisible()
+    await expect.element(page.getByTestId('value-form-try')).toBeVisible()
+    expect(page.getByTestId('formula-try-run').element()).not.toBeDisabled()
+    await page.getByRole('tab', { name: '助手' }).click()
+    await expect.element(page.getByTestId('test-panel')).toHaveAttribute('data-reviewing', REF)
     // the line over them leads to what waits, until that is what the phone shows
     await bar().getByTestId('formula-review-see').click()
     await expect.element(row('e0')).toBeVisible()

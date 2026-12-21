@@ -25,7 +25,7 @@ import * as m from '#messages'
 // as the form scrolls. The tries this browser remembers are one press away
 // rather than under the form.
 //
-// The same panel serves the draft, a saved revision and a publication; what
+// The same panel serves a draft, proposal, saved revision or publication. What
 // runs it is the caller's - a draft compiles its buffer, a publication runs
 // the artifact it froze. Only the draft offers to keep a try as an example.
 
@@ -274,7 +274,7 @@ export function TryRunPanel({
   onRun,
   verdict,
   onKeep,
-  recordCount,
+  recordCount = 0,
   onOpenRecords,
 }: {
   readonly title: string
@@ -316,8 +316,9 @@ export function TryRunPanel({
   readonly verdict: { readonly at: number; readonly kind: 'refused' | 'ran' | 'failed' } | null
   /** keeps the try as an example, expecting the given value ('' for none yet) */
   readonly onKeep?: (expected: string) => void
-  readonly recordCount: number
-  readonly onOpenRecords: () => void
+  /** A trial of an unapplied proposal has no saved history. */
+  readonly recordCount?: number
+  readonly onOpenRecords?: () => void
 }) {
   const locale = useLocale()
   const words = usePickerWords()
@@ -330,20 +331,21 @@ export function TryRunPanel({
 
   const statusWords = headless ? null : <TryStatusNote status={status} />
 
-  const recordsButton = (
-    <button
-      type="button"
-      data-testid="formula-try-records-open"
-      onClick={onOpenRecords}
-      {...stylex.props(styles.records, narrow && styles.recordsStrip)}
-    >
-      <HistoryIcon size={narrow ? 12 : 13} aria-hidden />
-      {m.try_recordsTitle()}
-      {recordCount === 0 ? null : (
-        <span {...stylex.props(!narrow && styles.recordsCount)}>{recordCount}</span>
-      )}
-    </button>
-  )
+  const recordsButton =
+    onOpenRecords === undefined ? null : (
+      <button
+        type="button"
+        data-testid="formula-try-records-open"
+        onClick={onOpenRecords}
+        {...stylex.props(styles.records, narrow && styles.recordsStrip)}
+      >
+        <HistoryIcon size={narrow ? 12 : 13} aria-hidden />
+        {m.try_recordsTitle()}
+        {recordCount === 0 ? null : (
+          <span {...stylex.props(!narrow && styles.recordsCount)}>{recordCount}</span>
+        )}
+      </button>
+    )
 
   const head = narrow ? (
     <div {...stylex.props(styles.strip)}>

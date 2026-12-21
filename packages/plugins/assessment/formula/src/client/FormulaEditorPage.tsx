@@ -97,6 +97,8 @@ import { isBlankSource, useDraftPreview, type DraftContract } from './use-draft-
 import { appliedTests, reviewedExamples } from './review/candidate-review.ts'
 import { useCandidateReview, type ReviewEvaluator } from './review/use-candidate-review.ts'
 import { useReviewView } from './review/use-review-view.tsx'
+import { ReviewTryRun } from './review/ReviewTryRun.tsx'
+import { useDraftEvaluation } from './use-draft-evaluation.ts'
 import { ContractTable } from './ContractTable.tsx'
 import { contractWordsIssues } from '../contract-words.ts'
 import { CASE_NOT_RUN } from '../report-codes.ts'
@@ -894,7 +896,8 @@ function FormulaEditor({
   )
   const [panelOffers, setPanelOffers] = useState<Readonly<Record<string, boolean>>>({})
   const panels = everyPanel.filter((panel) => panelOffers[panel.id] === true)
-  const [side, setSide] = useState('try')
+  const [side, setSide] = useState<string | null>(null)
+  const pendingPanels = useRef(new Set<string>())
   const { placement, changePlacement } = useWorkbenchPlacement()
   // the panel that put up the proposal under review, for the mark the review wears
   const [reviewBy, setReviewBy] = useState<string | null>(null)
@@ -1122,43 +1125,7 @@ function FormulaEditor({
     return { sourceTs: fresh.source, contract: fresh.contract }
   }
 
-  const evaluation = useApiMutation({
-    mutationFn: (input: Parameters<typeof api.assessmentFormula.evaluateFormulaDraft>[0]) =>
-      api.assessmentFormula.evaluateFormulaDraft(input),
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND':
-          setFailure(m.error_functionNotFound())
-          return
-        case 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE':
-          setFailure(m.error_sourceTooLarge())
-          return
-        case 'ASSESSMENT_FORMULA_SOURCE_REFUSED':
-          setFailure(m.error_sourceRefused())
-          return
-        case 'ASSESSMENT_FORMULA_TYPECHECK_FAILED':
-          setFailure(m.error_typecheckFailed())
-          return
-        case 'ASSESSMENT_FORMULA_BUNDLE_FAILED':
-          setFailure(m.error_bundleFailed())
-          return
-        case 'ASSESSMENT_FORMULA_EXECUTION_LIMIT_EXCEEDED':
-          setFailure(m.error_executionLimit())
-          return
-        case 'ASSESSMENT_FORMULA_CONTRACT_INVALID':
-          setFailure(m.error_contractInvalid())
-          return
-        case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
-          setFailure(m.error_compileUnavailable())
-          return
-        case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
-          setFailure(m.error_authoringBusy())
-          return
-        default:
-          assertNever(error)
-      }
-    },
-  })
+  const evaluation = useDraftEvaluation(setFailure)
   const evaluate = async (
     sourceTs: string,
     cases: readonly { clientId: string; input: unknown; expected?: string }[],
@@ -1889,12 +1856,16 @@ function FormulaEditor({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  // closing or reloading the tab with unsaved work asks first; in-app
-  // navigation guarding waits for a data router (BrowserRouter has no
-  // blocker seam)
+  // A hidden panel may still have an unsent reply or a request in flight.
+  // Keep the browser guard on the editor, outside the switchable tabs.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!dirtyRef.current()) return
+      if (
+        !dirtyRef.current() &&
+        reviewNow.current.review === null &&
+        pendingPanels.current.size === 0
+      )
+        return
       event.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
@@ -2932,7 +2903,7 @@ function FormulaEditor({
     </Hinted>
   )
 
-  const sideValue = panels.some((panel) => panel.id === side) ? side : 'try'
+  const sideValue = side !== null && panels.some((panel) => panel.id === side) ? side : 'try'
   const layoutMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -2980,8 +2951,8 @@ function FormulaEditor({
     current: { source, ...readableTests(), unfinished: unfinishedRows().length },
     review: (proposal) => {
       openReview(proposal)
-      // the proposal's own panel stands beside it while it is up
-      if (proposal !== null) {
+      // Updating a proposal's status must not take the author out of a trial.
+      if (proposal !== null && proposal.ref !== review?.proposal.ref) {
         setSide(panel)
         setReviewBy(panel)
       }
@@ -2995,8 +2966,19 @@ function FormulaEditor({
             moved: reviewMoved,
           },
     applied: applied === null ? null : { ref: applied.ref },
-    offer: (available) =>
-      setPanelOffers((now) => (now[panel] === available ? now : { ...now, [panel]: available })),
+    offer: (available, state) => {
+      if (available && state?.pending) pendingPanels.current.add(panel)
+      else pendingPanels.current.delete(panel)
+      if (
+        available &&
+        state?.startOnBlank &&
+        !archived &&
+        isBlankSource(fn.draftSourceTs) &&
+        isBlankSource(source)
+      )
+        setSide((now) => now ?? panel)
+      setPanelOffers((now) => (now[panel] === available ? now : { ...now, [panel]: available }))
+    },
     head: sideValue === panel ? sideHead : null,
   })
   const panelSlot = (panel: string) => (
@@ -3492,7 +3474,7 @@ function FormulaEditor({
   }
   // where the column holds a neighbour's panel too, its head is the
   // workbench's, and carries the try-run's name and status for it
-  const trySection = (phone: boolean) => (
+  const draftTry = (phone: boolean) => (
     <TryRunPanel
       title={m.editor_tryTitle()}
       narrow={phone}
@@ -3529,6 +3511,29 @@ function FormulaEditor({
       onOpenRecords={() => setRecordsOpen(true)}
     />
   )
+
+  const trialStatus: TryStatus = reviewing
+    ? {
+        state: 'proposal',
+        tone: 'quiet',
+        words: m.review_showModified(),
+        testId: 'formula-review-try',
+      }
+    : tryStatus
+  const trySection = (phone: boolean) =>
+    reviewing && review !== null ? (
+      <ReviewTryRun
+        key={review.proposal.ref}
+        functionId={functionId}
+        review={review}
+        status={trialStatus}
+        narrow={phone}
+        headless={!phone && panels.length > 0}
+        archived={archived}
+      />
+    ) : (
+      draftTry(phone)
+    )
 
   const contractBody = (
     <>
@@ -3855,9 +3860,7 @@ function FormulaEditor({
       {keptDraft}
     </>
   )
-  // A phone spreads the same parts over one row of tabs. Under a review the
-  // source is the proposal against what it was made from, the try-run -
-  // which runs the draft - steps aside, and the checks are the proposal's.
+  // On a phone the source, trial and checks all follow the same proposal.
   const phoneTabs: readonly WorkbenchTab[] =
     reviewView !== null
       ? [
@@ -3870,6 +3873,7 @@ function FormulaEditor({
               </div>
             ),
           },
+          { value: 'try', label: m.editor_tryTitle(), content: trySection(true) },
           ...panelTabs,
           ...reviewView.phoneTabs,
         ]
@@ -3937,10 +3941,8 @@ function FormulaEditor({
               tabs: panelTabs,
               value: sideValue,
               onChange: setSide,
-              tryNote: <TryStatusNote status={tryStatus} />,
+              tryNote: <TryStatusNote status={trialStatus} />,
               onHead: setSideHead,
-              // the try-run runs the draft, which is not what is on screen
-              ...(reviewView !== null ? { tryHeld: true as const } : {}),
             },
           })}
       panelTabs={
