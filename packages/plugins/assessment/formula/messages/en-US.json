@@ -580,5 +580,10 @@
   "review_kindDecided": "Yours",
   "review_kindPutBack": "Put back",
   "review_takeRest": "Accept the rest ({count})",
-  "review_leaveRest": "Reject the rest ({count})"
+  "review_leaveRest": "Reject the rest ({count})",
+  "askCheck": "Check with assistant",
+  "checkSavedOnly": "Save the draft before checking",
+  "checkPrompt": "Check the referenced draft formula, run its examples and explain any issues.",
+  "compareDraft": "Compare code with original draft",
+  "comparePublished": "Compare code with latest release"
 }

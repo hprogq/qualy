@@ -20,6 +20,9 @@ import {
   useHandlePlatformFailure,
   usePageHref,
   usePageNavigate,
+  useAssistant,
+  useAssistantLocation,
+  openAssistant,
   usePageQueryState,
   usePageRouteParams,
   usePageTitle,
@@ -777,6 +780,8 @@ function FormulaEditor({
     enabled: shaped,
   })
   const fn = detail.data?.function
+  const { available } = useAssistant()
+  useAssistantLocation('formula', functionId, fn?.name, fn?.draftRevision.toString())
   // Not there, not this reader's, or never read at all: the page says so
   // in place of the workbench. Somebody else's formula answers exactly as a
   // missing one does, so the words do not tell the two apart either.
@@ -1531,6 +1536,7 @@ function FormulaEditor({
         source: review.proposal.source,
         tests: appliedTests(review.rows, review.choices),
       })
+      review.proposal.onDecision?.('applied')
       openReview(null)
       toast.success(m.editor_appliedToast())
     }
@@ -2283,7 +2289,11 @@ function FormulaEditor({
     moved: reviewMoved,
     archived: fn?.status === 'archived',
     onApply: applyReview,
-    onDiscard: () => openReview(null),
+    onDiscard: () => {
+      review?.proposal.onDecision?.('declined')
+      openReview(null)
+    },
+    releaseSource: latestRelease.data?.version.sourceTs,
     phoneTab,
     onPhoneTab: setPhoneTab,
   })
@@ -2953,7 +2963,7 @@ function FormulaEditor({
       openReview(proposal)
       // Updating a proposal's status must not take the author out of a trial.
       if (proposal !== null && proposal.ref !== review?.proposal.ref) {
-        setSide(panel)
+        if (panel !== 'review') setSide(panel)
         setReviewBy(panel)
       }
     },
@@ -2998,6 +3008,22 @@ function FormulaEditor({
       </div>
     ))
 
+  const checkWithAssistant =
+    available && !archived && !isBlankSource(fn.draftSourceTs) && !review ? (
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={dirty()}
+        title={dirty() ? m.checkSavedOnly() : m.askCheck()}
+        onClick={() =>
+          openAssistant(m.checkPrompt(), [
+            { type: 'formula', id: functionId, name: fn.name, version: String(fn.draftRevision) },
+          ])
+        }
+      >
+        {m.askCheck()}
+      </Button>
+    ) : null
   const publication =
     fn.latestVersionNo === null
       ? null
@@ -3126,6 +3152,7 @@ function FormulaEditor({
       }
       actions={
         <>
+          {checkWithAssistant}
           {layoutMenu}
           {versionsButton}
           {saveButton}
@@ -3134,7 +3161,12 @@ function FormulaEditor({
         </>
       }
       // a phone has the panel among its tabs already
-      phoneActions={versionsButton}
+      phoneActions={
+        <>
+          {checkWithAssistant}
+          {versionsButton}
+        </>
+      }
       phoneMenu={menu}
     />
   )
@@ -4007,6 +4039,7 @@ function FormulaEditor({
     >
       {reviewView?.dialogs}
       {panelsAsked}
+      {baseRevision !== null && view.kind === 'draft' && panelSlot('review')}
       <Sheet
         open={sheetOpen && editingCase !== undefined}
         onOpenChange={(open) => {

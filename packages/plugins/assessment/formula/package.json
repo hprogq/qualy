@@ -39,6 +39,7 @@
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
+    "./terms": "./src/terms.ts",
     "./plugin": "./src/plugin.ts",
     "./server/candidates": "./src/server/candidates.ts",
     "./surfaces": "./src/surfaces.ts",

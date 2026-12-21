@@ -88,6 +88,7 @@ export interface ReviewView {
 
 export const useReviewView = (input: {
   readonly review: CandidateReview | null
+  readonly releaseSource: string | undefined
   readonly narrow: boolean
   /** the mark of whoever put the proposal up */
   readonly mark?: 'sparkles' | undefined
@@ -114,7 +115,12 @@ export const useReviewView = (input: {
     readonly row: ReviewRow
     readonly from: FormulaEditorTest
   } | null>(null)
+  const [published, setPublished] = useState<string>()
   if (review === null) return null
+  const showPublished =
+    !!review.proposal.comparePublished &&
+    input.releaseSource !== undefined &&
+    published === review.proposal.ref
   const editing = edited?.ref === review.proposal.ref ? edited : null
 
   const standing = standingOf(review, input)
@@ -144,11 +150,21 @@ export const useReviewView = (input: {
     >
       <LazyFormulaDiffViewer
         key={review.proposal.ref}
-        original={review.proposal.base.source}
+        original={showPublished ? input.releaseSource : review.proposal.base.source}
         modified={review.proposal.source}
         label={m.review_codeChanges()}
         badge={
-          <span {...stylex.props(w.standing, w.standingProposal)}>{review.proposal.title}</span>
+          review.proposal.comparePublished && input.releaseSource !== undefined ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setPublished(showPublished ? undefined : review.proposal.ref)}
+            >
+              {showPublished ? m.compareDraft() : m.comparePublished()}
+            </Button>
+          ) : (
+            <span {...stylex.props(w.standing, w.standingProposal)}>{review.proposal.title}</span>
+          )
         }
         {...(reveal?.ref !== review.proposal.ref ? {} : { reveal })}
       />
