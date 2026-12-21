@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
@@ -30,7 +30,7 @@ const styles = stylex.create({
     maxWidth: '100%',
     alignItems: 'center',
     gap: 6,
-    paddingBlock: 6,
+    paddingBlock: 4,
     paddingLeft: 14,
     paddingRight: 6,
     borderRadius: tokens.radiusLg,
@@ -59,6 +59,7 @@ const styles = stylex.create({
   },
   // a disabled button takes no pointer: the reason hangs on what holds it
   held: { display: 'inline-flex' },
+  action: { display: 'inline-flex', flexShrink: 0 },
   heldWide: { display: 'flex', minWidth: 0, flexGrow: 1, flexBasis: 0 },
   wide: { flexGrow: 1, flexBasis: 0 },
 })
@@ -135,6 +136,27 @@ export function ReviewFloat({
   /** the mark of whoever put the proposal up, from the few the workbench draws */
   readonly mark?: 'sparkles' | undefined
 }) {
+  // The label changes with the choices. Measure it in the current language,
+  // keeping the group centred while it grows or shrinks.
+  const action = useRef<HTMLSpanElement>(null)
+  const previous = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const node = action.current
+    if (!node) return
+    const from = previous.current
+    const width = node.offsetWidth
+    previous.current = width
+    if (from === null || from === width || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    const motion = node.animate(
+      [
+        { width: `${from}px`, overflow: 'hidden' },
+        { width: `${width}px`, overflow: 'hidden' },
+      ],
+      { duration: 160, easing: 'ease-out' },
+    )
+    return () => motion.cancel()
+  }, [scope.code, scope.examples])
   return (
     <div
       role="group"
@@ -151,7 +173,9 @@ export function ReviewFloat({
         <XIcon aria-hidden />
         {m.review_discard()}
       </Button>
-      <Apply standing={standing} scope={scope} wide={false} onApply={onApply} />
+      <span ref={action} {...stylex.props(styles.action)}>
+        <Apply standing={standing} scope={scope} wide={false} onApply={onApply} />
+      </span>
     </div>
   )
 }

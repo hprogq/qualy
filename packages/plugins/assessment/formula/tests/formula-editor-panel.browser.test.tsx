@@ -423,12 +423,14 @@ describe('a proposal under review', () => {
       'formula-publish-open',
       'formula-versions-open',
       'formula-more',
-      'formula-panel-test/panel',
     ]) {
       expect(page.getByTestId(held).element()).toBeDisabled()
     }
     // the try-run runs the draft, which is not what is on screen
     expect(page.getByTestId('formula-side-head').getByRole('tab').first().element()).toBeDisabled()
+    expect(
+      page.getByTestId('formula-panel-test/panel').element().getAttribute('aria-selected'),
+    ).toBe('true')
     // where it stands is said on the line at the foot, where the way to a publication was
     expect(page.getByTestId('formula-gate').elements()).toHaveLength(0)
     await expect.element(bar()).toMatchTextContent(/^建议/)
@@ -456,6 +458,79 @@ describe('a proposal under review', () => {
     expect(page.getByTestId('formula-review-actions').elements()).toHaveLength(0)
     expect(page.getByTestId('formula-versions-open').element()).not.toBeDisabled()
     expect(page.getByTestId('formula-panel-test/panel').element()).not.toBeDisabled()
+  })
+
+  it('keeps the same review while making room for the sidebar or the example table', async () => {
+    const layoutKey = 'qualy.formula-workbench.layout'
+    const sizesKey = 'qualy.formula-workbench.sizes'
+    const previous = localStorage.getItem(layoutKey)
+    const sizes = localStorage.getItem(sizesKey)
+    localStorage.removeItem(layoutKey)
+    localStorage.removeItem(sizesKey)
+    try {
+      await page.viewport(1650, 900)
+      await ready()
+      await propose()
+      await tried('pending')
+      await choose('a0', 'accepted')
+      const editor = page.getByTestId('formula-diff-viewer').element()
+      const panel = page.getByTestId('test-panel').element()
+      const panes = () => page.getByTestId('workbench-panes').element()
+      const table = () => page.getByTestId('formula-review-examples').element()
+      const check = async (layout: 'side' | 'bottom') => {
+        await vi.waitFor(() => {
+          expect(panes().getAttribute('data-layout')).toBe(layout)
+          const space = panes().getBoundingClientRect()
+          const examples = table().getBoundingClientRect()
+          const side = page.getByTestId('formula-side-head').element().getBoundingClientRect()
+          expect(
+            Math.abs(examples.right - (layout === 'side' ? side.left : space.right)),
+          ).toBeLessThan(2)
+          expect(table().scrollWidth).toBeLessThanOrEqual(table().clientWidth)
+          expect(examples.bottom).toBeLessThanOrEqual(
+            page.getByTestId('formula-review-actions').element().getBoundingClientRect().top,
+          )
+        })
+        expect(panel.isConnected && editor.isConnected).toBe(true)
+        expect(rowState('a0').choice).toBe('accepted')
+      }
+      await check('side')
+      await page.viewport(1280, 800)
+      await check('bottom')
+      const edge = document.querySelector<HTMLElement>(
+        '[data-testid="workbench-edge"][data-size="panelHeight"]',
+      )!
+      const height = () => Number(edge.getAttribute('aria-valuenow'))
+      const initial = Math.round(panes().clientHeight * 0.35)
+      await vi.waitFor(() => expect(height()).toBe(initial))
+      edge.focus()
+      await userEvent.keyboard('{ArrowUp}')
+      await vi.waitFor(() => expect(height()).toBe(initial + 16))
+      const select = async (index: number) => {
+        await page.getByTestId('formula-layout').click()
+        await page.getByRole('menuitem').nth(index).click()
+      }
+      await select(1)
+      await check('side')
+      expect(height()).toBe(initial + 16)
+      expect(localStorage.getItem(layoutKey)).toBe('side')
+      await page.viewport(900, 760)
+      await check('bottom')
+      expect(height()).toBe(initial + 16)
+      edge.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      await vi.waitFor(() => expect(height()).toBe(Math.round(panes().clientHeight * 0.35)))
+      await page.viewport(1650, 900)
+      await check('side')
+      await select(2)
+      await check('bottom')
+      await select(0)
+      await check('side')
+    } finally {
+      if (previous === null) localStorage.removeItem(layoutKey)
+      else localStorage.setItem(layoutKey, previous)
+      if (sizes === null) localStorage.removeItem(sizesKey)
+      else localStorage.setItem(sizesKey, sizes)
+    }
   })
 
   it('takes nothing for the author: every change waits, and nothing goes in while one does', async () => {

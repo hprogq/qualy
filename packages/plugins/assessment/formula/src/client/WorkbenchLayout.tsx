@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { PageLink } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -12,14 +12,15 @@ import { workbenchStyles as w } from './workbench-styles.ts'
 import {
   DEFAULT_WORKBENCH_SIZES,
   useWorkbenchSizes,
+  type WorkbenchPlacement,
   type WorkbenchSizes,
 } from './workbench-sizes.ts'
 import * as m from '#messages'
 
 // The formula workbench's frame, whatever it is showing.
 //
-// On a wide screen: a bar, the source, the try-run beside it, and under both
-// a full-width panel of checks - the examples, what the compiler made of the
+// On a wide screen: a bar, the source, the try-run beside it, and under the
+// source or both a panel of checks - the examples, what the compiler made of the
 // code, the structure it takes. Whatever stands between the draft and a
 // publication is one standing line at the very foot, and what is neither
 // checked nor published - the versions, the tries this browser remembers -
@@ -31,10 +32,11 @@ const SOURCE_MIN_WIDTH = 320
 const TRY_MIN_WIDTH = 280
 const UPPER_MIN_HEIGHT = 200
 const PANEL_MIN_HEIGHT = 120
-/** how far what floats over the foot of the workbench stands off the line under it */
-const AFLOAT_GAP = 14
-/** the room the panel is given while a proposal is under review, where the window has it */
-const REVIEW_PANEL_HEIGHT = 340
+const REVIEW_MIN_HEIGHT = 160
+/** Leave enough room for input changes and choices in a six-column table. */
+const TABLE_WIDTH = 1000
+const COMPACT_TABLE_WIDTH = 800
+const SIDE_MIN_WIDTH = 316
 /** what stands under the panel then: the line at the foot */
 const GATE_HEIGHT = 38
 /** how far one arrow key moves an edge */
@@ -59,6 +61,7 @@ export interface WorkbenchTab {
 
 /** what the column beside the source holds besides the try-run, each a tab of its head */
 export interface WorkbenchSide {
+  readonly placement: WorkbenchPlacement
   readonly tabs: readonly WorkbenchTab[]
   /** the tab showing: `try` or one of the tabs' values */
   readonly value: string
@@ -130,8 +133,8 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: 'center',
     gap: 12,
-    minHeight: 56,
-    paddingBlock: 8,
+    minHeight: 52,
+    paddingBlock: 4,
     paddingInline: 20,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
@@ -169,7 +172,7 @@ const styles = stylex.create({
     backgroundColor: { default: null, ':hover': tokens.surfaceMuted },
     textDecoration: 'none',
   },
-  rule: { width: 1, height: 16, flexShrink: 0, backgroundColor: tokens.border },
+  rule: { width: 1, alignSelf: 'stretch', flexShrink: 0, backgroundColor: tokens.border },
   heading: { display: 'flex', minWidth: 0, flexShrink: 1, flexDirection: 'column', gap: 2 },
   headingPhone: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 },
   // one height whatever the title is drawn with - an editable name or plain
@@ -188,27 +191,34 @@ const styles = stylex.create({
   actions: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8 },
 
   upper: { display: 'flex', flexGrow: 1, minHeight: 0 },
-  // What floats over the foot of the workbench, in the middle of the page
-  // and clear of the line under it: it is about everything on the page, so
-  // it belongs to no one pane. Only what floats takes the pointer; the
-  // panel under the rest of the strip stays reachable.
-  afloat: {
-    position: 'absolute',
-    zIndex: 10,
-    bottom: GATE_HEIGHT + AFLOAT_GAP,
-    left: 0,
-    right: 0,
-    display: 'flex',
-    justifyContent: 'center',
-    paddingInline: 12,
-    pointerEvents: 'none',
+  // Only the spans change: the panels and their editors stay mounted
+  // while resizing or switching placement.
+  desk: {
+    display: 'grid',
+    flexGrow: 1,
+    flexBasis: 500,
+    minHeight: UPPER_MIN_HEIGHT + REVIEW_MIN_HEIGHT,
+    minWidth: 0,
+    overflow: 'hidden',
   },
-  afloatHold: { display: 'flex', minWidth: 0, pointerEvents: 'auto' },
-  // What scrolls in the panel leaves this much after its last line, so the
-  // line can be read clear of what floats over it. Said once here, as a
-  // property the panel's own scrollers read, so nothing drawn in the panel
-  // has to know whether anything floats.
-  afloatRoom: { '--q-formula-afloat-room': '72px' },
+  sideCell: { gridColumnStart: '3', gridRowStart: '1' },
+  bottomCell: { gridColumnStart: '1', gridColumnEnd: '4', gridRowStart: '3' },
+  tall: { gridRowEnd: '4' },
+  inset: {
+    gridColumnEnd: '2',
+    borderRightWidth: 1,
+    borderRightStyle: 'solid',
+    borderRightColor: tokens.border,
+  },
+  // A dedicated strip keeps the last example and the message input clear.
+  afloat: {
+    display: 'flex',
+    flexShrink: 0,
+    justifyContent: 'center',
+    paddingBlock: 6,
+    paddingInline: 12,
+    backgroundColor: tokens.surface,
+  },
   sourcePane: {
     position: 'relative',
     display: 'flex',
@@ -235,6 +245,8 @@ const styles = stylex.create({
 
   panel: {
     display: 'flex',
+    containerType: 'inline-size',
+    minWidth: 0,
     minHeight: PANEL_MIN_HEIGHT,
     flexShrink: 0,
     flexDirection: 'column',
@@ -245,6 +257,7 @@ const styles = stylex.create({
   },
   panelBar: {
     display: 'flex',
+    flexWrap: 'wrap',
     flexShrink: 0,
     alignItems: 'center',
     gap: 6,
@@ -408,8 +421,16 @@ const styles = stylex.create({
     color: tokens.foreground,
   },
 
-  edgeX: { position: 'relative', flexShrink: 0, width: 0, zIndex: 3 },
-  edgeY: { position: 'relative', flexShrink: 0, height: 0, zIndex: 3 },
+  edgeX: { position: 'relative', gridColumnStart: '2', gridRowStart: '1', width: 0, zIndex: 3 },
+  edgeY: {
+    position: 'relative',
+    gridColumnStart: '1',
+    gridColumnEnd: '4',
+    gridRowStart: '2',
+    height: 0,
+    zIndex: 3,
+  },
+  insetEdge: { gridColumnEnd: '2' },
   // The hit area straddles the rule it moves; the rule lights up under the
   // pointer, under the keyboard and while it is being dragged.
   handle: {
@@ -576,6 +597,7 @@ export function WorkbenchBar({
  * double press puts the region back to its default size.
  */
 function Edge({
+  tall,
   name,
   axis,
   label,
@@ -584,6 +606,7 @@ function Edge({
   limits,
   onResize,
 }: {
+  readonly tall: boolean
   /** which size the edge moves, for a test to find it by */
   readonly name: keyof WorkbenchSizes
   readonly axis: 'x' | 'y'
@@ -592,7 +615,7 @@ function Edge({
   readonly fallback: number
   /** measured when a drag starts, since the room around it may have changed */
   readonly limits: () => { readonly min: number; readonly max: number }
-  readonly onResize: (value: number, settle: boolean) => void
+  readonly onResize: (value: number, settle: boolean, reset?: boolean) => void
 }) {
   const [dragging, setDragging] = useState(false)
   const origin = useRef<{ pointer: number; value: number; min: number; max: number } | null>(null)
@@ -606,7 +629,12 @@ function Edge({
   }
 
   return (
-    <div {...stylex.props(axis === 'x' ? styles.edgeX : styles.edgeY)}>
+    <div
+      {...stylex.props(
+        axis === 'x' ? styles.edgeX : styles.edgeY,
+        tall && (axis === 'x' ? styles.tall : styles.insetEdge),
+      )}
+    >
       <div
         role="separator"
         tabIndex={0}
@@ -646,7 +674,7 @@ function Edge({
           document.body.style.userSelect = ''
           onResize(clamp(start.value - (at(event) - start.pointer), start.min, start.max), true)
         }}
-        onDoubleClick={() => onResize(fallback, true)}
+        onDoubleClick={() => onResize(fallback, true, true)}
         onKeyDown={(event) => {
           const grow = axis === 'x' ? 'ArrowLeft' : 'ArrowUp'
           const shrink = axis === 'x' ? 'ArrowRight' : 'ArrowDown'
@@ -660,10 +688,6 @@ function Edge({
     </div>
   )
 }
-
-/** the room a region may take, measured against what is around it now */
-const widthOf = (ref: RefObject<HTMLElement | null>): number =>
-  ref.current?.getBoundingClientRect().width ?? 0
 
 function TabWords({ tab }: { readonly tab: WorkbenchTab }) {
   return (
@@ -750,34 +774,17 @@ export function WorkbenchLayout({
   readonly children?: ReactNode
 }) {
   const { sizes, resize } = useWorkbenchSizes()
-  const workbenchRef = useRef<HTMLDivElement | null>(null)
-  const upperRef = useRef<HTMLDivElement | null>(null)
-  // A proposal's examples are read and decided in the panel, a line each of
-  // several: it is given room for them while the proposal is up, and goes
-  // back to the height the reader had - unless they set another meanwhile.
-  const lent = useRef<number | null>(null)
-  const panelHeight = useRef(sizes.panelHeight)
-  panelHeight.current = sizes.panelHeight
-  useEffect(() => {
-    if (!reviewing || narrow) return
-    const whole = workbenchRef.current?.getBoundingClientRect()
-    const upper = upperRef.current?.getBoundingClientRect()
-    if (whole === undefined || upper === undefined) return
-    const room = whole.bottom - upper.top - UPPER_MIN_HEIGHT - GATE_HEIGHT
-    const wanted = Math.min(REVIEW_PANEL_HEIGHT, room)
-    if (panelHeight.current >= wanted) return
-    lent.current = panelHeight.current
-    resize('panelHeight', wanted, false)
-    return () => {
-      if (lent.current !== null) resize('panelHeight', lent.current, false)
-      lent.current = null
-    }
-  }, [reviewing, narrow, resize])
-  const size = (key: keyof WorkbenchSizes) => (value: number, settle: boolean) => {
-    // a height the reader set is theirs to keep
-    if (key === 'panelHeight') lent.current = null
-    resize(key, value, settle)
-  }
+  const desk = useRef<HTMLDivElement>(null)
+  const [space, setSpace] = useState<{ width: number; height: number }>()
+  useLayoutEffect(() => {
+    const node = desk.current
+    if (narrow || !node) return
+    const measure = () => setSpace({ width: node.clientWidth, height: node.clientHeight })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [narrow])
   if (narrow) {
     return (
       <div
@@ -817,20 +824,29 @@ export function WorkbenchLayout({
       </div>
     )
   }
-  const panelLimits = () => {
-    const whole = workbenchRef.current?.getBoundingClientRect()
-    const upper = upperRef.current?.getBoundingClientRect()
-    if (whole === undefined || upper === undefined) return { min: PANEL_MIN_HEIGHT, max: 600 }
-    return { min: PANEL_MIN_HEIGHT, max: whole.bottom - upper.top - UPPER_MIN_HEIGHT }
-  }
-  const tryLimits = () => ({
-    min: TRY_MIN_WIDTH,
-    max: widthOf(upperRef) - SOURCE_MIN_WIDTH,
-  })
+  // Constrain the visible sizes, leaving the user's preference intact so it
+  // is restored when a cramped window grows or the column is dragged back.
+  const tryMin = side === undefined ? TRY_MIN_WIDTH : SIDE_MIN_WIDTH
+  const tryMax = Math.max(tryMin, (space?.width ?? Infinity) - SOURCE_MIN_WIDTH)
+  const tryWidth = Math.max(tryMin, Math.min(sizes.tryWidth, tryMax))
+  const panelMin = reviewing ? REVIEW_MIN_HEIGHT : PANEL_MIN_HEIGHT
+  const panelMax = Math.max(panelMin, (space?.height ?? Infinity) - UPPER_MIN_HEIGHT)
+  const left = (space?.width ?? 0) - tryWidth
+  const tall =
+    side !== undefined &&
+    side.placement !== 'bottom' &&
+    left >= (side.placement === 'side' ? COMPACT_TABLE_WIDTH : TABLE_WIDTH)
+  // Leave the conversation readable on short screens. A drag always
+  // overrides this default until the reader resets the edge.
+  const autoHeight = side !== undefined && side.value !== 'try' && !tall && !sizes.panelPinned
+  const preferredHeight =
+    autoHeight && space
+      ? Math.min(sizes.panelHeight, Math.round(space.height * 0.35))
+      : sizes.panelHeight
+  const panelHeight = Math.max(panelMin, Math.min(preferredHeight, panelMax))
 
   return (
     <div
-      ref={workbenchRef}
       data-testid={testId}
       data-status={status}
       {...stylex.props(styles.workbench, motion !== undefined && styles.moving)}
@@ -840,26 +856,34 @@ export function WorkbenchLayout({
           styles.movingLayer,
           motion === 'forward' && styles.movingForward,
           motion === 'back' && styles.movingBack,
-          afloat !== undefined && styles.afloatRoom,
         )}
       >
         {bar}
         {notices}
-        <div ref={upperRef} {...stylex.props(styles.upper)}>
+        <div
+          ref={desk}
+          {...stylex.props(styles.desk)}
+          data-testid="workbench-panes"
+          data-layout={tall ? 'side' : 'bottom'}
+          style={{
+            gridTemplateColumns: `minmax(0, 1fr) 0 ${tryWidth}px`,
+            gridTemplateRows: `minmax(${UPPER_MIN_HEIGHT}px, 1fr) 0 ${panelHeight}px`,
+          }}
+        >
           <div {...stylex.props(styles.sourcePane)}>{source}</div>
           <Edge
             axis="x"
             label={m.workbench_resizeTry()}
-            value={sizes.tryWidth}
+            tall={tall}
+            value={tryWidth}
             fallback={DEFAULT_WORKBENCH_SIZES.tryWidth}
-            limits={tryLimits}
+            limits={() => ({ min: tryMin, max: tryMax })}
             name="tryWidth"
-            onResize={size('tryWidth')}
+            onResize={(value, settle) => resize('tryWidth', value, settle)}
           />
           <section
             aria-label={tryLabel}
-            {...stylex.props(styles.tryPane)}
-            style={{ width: sizes.tryWidth }}
+            {...stylex.props(styles.tryPane, styles.sideCell, tall && styles.tall)}
           >
             {side === undefined ? (
               tryRun
@@ -875,7 +899,12 @@ export function WorkbenchLayout({
                       {tryLabel}
                     </TabsTrigger>
                     {side.tabs.map((tab) => (
-                      <TabsTrigger key={tab.value} value={tab.value} xstyle={styles.sideTab}>
+                      <TabsTrigger
+                        key={tab.value}
+                        data-testid={`formula-panel-${tab.value}`}
+                        value={tab.value}
+                        xstyle={styles.sideTab}
+                      >
                         <TabWords tab={tab} />
                       </TabsTrigger>
                     ))}
@@ -901,45 +930,41 @@ export function WorkbenchLayout({
               </Tabs>
             )}
           </section>
+          <Edge
+            axis="y"
+            label={m.workbench_resizePanel()}
+            tall={tall}
+            value={panelHeight}
+            fallback={DEFAULT_WORKBENCH_SIZES.panelHeight}
+            limits={() => ({ min: panelMin, max: panelMax })}
+            name="panelHeight"
+            onResize={(value, settle, reset) => resize('panelHeight', value, settle, reset)}
+          />
+          <Tabs
+            value={panelTab}
+            onValueChange={onPanelTab}
+            xstyle={[styles.panel, styles.bottomCell, tall && styles.inset]}
+          >
+            <div {...stylex.props(styles.panelBar)}>
+              <TabsList aria-label={panelLabel} xstyle={styles.tabList}>
+                {panelTabs.map((tab) => (
+                  <TabsTrigger key={tab.value} value={tab.value} xstyle={styles.tab}>
+                    <TabWords tab={tab} />
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <span {...stylex.props(w.spring)} />
+              {panelActions}
+            </div>
+            {panelTabs.map((tab) => (
+              <TabsContent key={tab.value} value={tab.value} xstyle={styles.panelBody}>
+                {tab.content}
+              </TabsContent>
+            ))}
+          </Tabs>
         </div>
-        <Edge
-          axis="y"
-          label={m.workbench_resizePanel()}
-          value={sizes.panelHeight}
-          fallback={DEFAULT_WORKBENCH_SIZES.panelHeight}
-          limits={panelLimits}
-          name="panelHeight"
-          onResize={size('panelHeight')}
-        />
-        <Tabs
-          value={panelTab}
-          onValueChange={onPanelTab}
-          xstyle={styles.panel}
-          style={{ height: sizes.panelHeight }}
-        >
-          <div {...stylex.props(styles.panelBar)}>
-            <TabsList aria-label={panelLabel} xstyle={styles.tabList}>
-              {panelTabs.map((tab) => (
-                <TabsTrigger key={tab.value} value={tab.value} xstyle={styles.tab}>
-                  <TabWords tab={tab} />
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <span {...stylex.props(w.spring)} />
-            {panelActions}
-          </div>
-          {panelTabs.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} xstyle={styles.panelBody}>
-              {tab.content}
-            </TabsContent>
-          ))}
-        </Tabs>
+        {afloat === undefined ? null : <div {...stylex.props(styles.afloat)}>{afloat}</div>}
         {gate === undefined ? null : <GateLine gate={gate} />}
-        {afloat === undefined ? null : (
-          <div {...stylex.props(styles.afloat)}>
-            <div {...stylex.props(styles.afloatHold)}>{afloat}</div>
-          </div>
-        )}
       </div>
       {children}
     </div>

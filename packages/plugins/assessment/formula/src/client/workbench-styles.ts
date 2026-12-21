@@ -68,12 +68,10 @@ export const workbenchStyles = stylex.create({
     fontSize: 12,
     color: tokens.mutedForeground,
   },
-  // what scrolls in the panel ends clear of whatever floats over its foot
   panelScroll: {
     minHeight: 0,
     flexGrow: 1,
     overflowY: 'auto',
-    paddingBottom: 'var(--q-formula-afloat-room, 0px)',
   },
   paneHead: {
     display: 'flex',

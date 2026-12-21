@@ -54,6 +54,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
@@ -75,13 +77,12 @@ import {
   HistoryIcon,
   ListChecksIcon,
   MoreHorizontalIcon,
-  PanelRightIcon,
+  PanelsTopLeftIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
   SaveIcon,
   SigmaIcon,
-  SparklesIcon,
   Undo2Icon,
   UploadIcon,
 } from 'lucide-react'
@@ -122,6 +123,7 @@ import {
   type WorkbenchGate,
   type WorkbenchTab,
 } from './WorkbenchLayout.tsx'
+import { useWorkbenchPlacement } from './workbench-sizes.ts'
 import { TryRunPanel, TryStatusNote, type TryStatus } from './TryRunPanel.tsx'
 import { TryRecordsDrawer } from './TryRecordsDrawer.tsx'
 import { sourceMark, useTryRecords, type TryRecord } from './try-records.ts'
@@ -916,6 +918,7 @@ function FormulaEditor() {
   const [panelOffers, setPanelOffers] = useState<Readonly<Record<string, boolean>>>({})
   const panels = everyPanel.filter((panel) => panelOffers[panel.id] === true)
   const [side, setSide] = useState('try')
+  const { placement, changePlacement } = useWorkbenchPlacement()
   // the panel that put up the proposal under review, for the mark the review wears
   const [reviewBy, setReviewBy] = useState<string | null>(null)
   // where the panel showing puts controls of its own, in the head of the column
@@ -2945,28 +2948,32 @@ function FormulaEditor() {
     </Hinted>
   )
 
-  // a neighbour's panel, opened beside the source from the bar
   const sideValue = panels.some((panel) => panel.id === side) ? side : 'try'
-  const panelButtons = panels.map((panel) => (
-    <Button
-      key={panel.id}
-      variant={sideValue === panel.id ? 'secondary' : 'ghost'}
-      size="sm"
-      data-testid={`formula-panel-${panel.id}`}
-      aria-pressed={sideValue === panel.id}
-      // a proposal's own panel stands beside it for as long as it is up
-      disabled={reviewing}
-      {...(narrow ? { 'aria-label': panel.label } : {})}
-      onClick={() => {
-        const next = sideValue === panel.id ? 'try' : panel.id
-        setSide(next)
-        if (narrow) setPhoneTab(next === 'try' ? 'source' : next)
-      }}
-    >
-      {panel.icon === 'sparkles' ? <SparklesIcon aria-hidden /> : <PanelRightIcon aria-hidden />}
-      {narrow ? null : panel.label}
-    </Button>
-  ))
+  const layoutMenu =
+    panels.length === 0 ? null : (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-testid="formula-layout"
+            title={m.workbench_layout()}
+            aria-label={m.workbench_layout()}
+          >
+            <PanelsTopLeftIcon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup value={placement} onValueChange={changePlacement}>
+            <DropdownMenuRadioItem value="auto">{m.workbench_layoutAuto()}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="side">{m.workbench_layoutSide()}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="bottom">
+              {m.workbench_layoutBottom()}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
 
   /** what a neighbour's panel is given: the editor's content, and its few ways in */
   const panelContext = (panel: string): FormulaEditorPanelContext => ({
@@ -3167,7 +3174,7 @@ function FormulaEditor() {
       }
       actions={
         <>
-          {panelButtons}
+          {layoutMenu}
           {versionsButton}
           {saveButton}
           {publishButton}
@@ -3956,6 +3963,7 @@ function FormulaEditor() {
         ? {}
         : {
             side: {
+              placement,
               tabs: panelTabs,
               value: sideValue,
               onChange: setSide,

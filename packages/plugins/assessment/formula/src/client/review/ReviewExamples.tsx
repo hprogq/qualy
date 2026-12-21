@@ -44,8 +44,11 @@ const LINES_SHOWN = 3
 const styles = stylex.create({
   columns: {
     display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.8fr) 6.5rem 4.5rem 6.5rem 13rem',
-    columnGap: 16,
+    gridTemplateColumns: {
+      default: 'minmax(0, 1fr) minmax(0, 2fr) 6.5rem 5rem 6.5rem 13rem',
+      '@container (max-width: 960px)': 'minmax(0, 1fr) minmax(0, 2fr) 5rem 4rem 5.5rem 12rem',
+    },
+    columnGap: { default: 16, '@container (max-width: 960px)': 8 },
     paddingInline: 16,
   },
   head: {
@@ -125,13 +128,14 @@ const styles = stylex.create({
   change: {
     display: 'flex',
     minWidth: 0,
+    overflowWrap: 'anywhere',
     flexWrap: 'wrap',
     alignItems: 'baseline',
     columnGap: 6,
     fontSize: 12,
     lineHeight: '18px',
   },
-  label: { flexShrink: 0, color: tokens.mutedForeground },
+  label: { minWidth: 0, color: tokens.mutedForeground },
   was: { color: tokens.mutedForeground, textDecorationLine: 'line-through' },
   now: { color: tokens.foreground, fontWeight: 500 },
   value: { minWidth: 0, color: tokens.surfaceMutedForeground, overflowWrap: 'anywhere' },
@@ -152,7 +156,7 @@ const styles = stylex.create({
   },
   noteMark: { display: 'inline-block', marginInlineEnd: 4, verticalAlign: '-2px' },
   noteBy: { marginInlineEnd: 8, fontWeight: 600, whiteSpace: 'nowrap' },
-  problem: { fontSize: 11.5, lineHeight: '17px', color: tokens.danger },
+  problem: { fontSize: 11.5, lineHeight: '17px', color: tokens.danger, overflowWrap: 'anywhere' },
   number: {
     minWidth: 0,
     textAlign: 'right',
@@ -173,7 +177,7 @@ const styles = stylex.create({
     gap: 5,
     fontSize: 12,
     lineHeight: '19px',
-    whiteSpace: 'nowrap',
+    overflowWrap: 'anywhere',
     color: tokens.mutedForeground,
   },
   verdictPassed: { color: tokens.successForeground },
@@ -637,7 +641,7 @@ export function ReviewExamples({
   const rows = all ? review.rows : review.rows.filter((row) => !settled.includes(row))
   const schemas = {
     before: review.base?.inputSchema ?? null,
-    after: 'contract' in review.trial ? review.trial.contract?.inputSchema ?? null : null,
+    after: 'contract' in review.trial ? (review.trial.contract?.inputSchema ?? null) : null,
   }
   if (review.rows.length === 0)
     return (
