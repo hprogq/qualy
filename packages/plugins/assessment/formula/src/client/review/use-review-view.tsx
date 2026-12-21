@@ -13,7 +13,7 @@ import { NewExampleDialog } from '../NewExampleDialog.tsx'
 import { fieldIssueWords } from '../report-words.ts'
 import type { Tone, WorkbenchGate, WorkbenchTab } from '../WorkbenchLayout.tsx'
 import { workbenchStyles as w } from '../workbench-styles.ts'
-import { choiceOf, type ReviewRow } from './candidate-review.ts'
+import { choiceOf, decidedEarlier, type ReviewRow } from './candidate-review.ts'
 import { ReviewFloat, ReviewFoot } from './ReviewActions.tsx'
 import { ReviewCompile } from './ReviewCompile.tsx'
 import { ReviewExamples } from './ReviewExamples.tsx'
@@ -170,33 +170,33 @@ export const useReviewView = (input: {
           ? 'bad'
           : 'warn'
 
-  // Everything the proposal says of the examples, accepted or rejected at
-  // one press: the author's own act, theirs to change line by line before
-  // anything goes in. What they wrote themselves is not touched by either.
-  const said = review.rows.flatMap((row) => {
-    const choice = choiceOf(row, review.choices)
-    return row.kind === 'keep' || choice === 'custom' ? [] : [choice]
-  })
+  // What the proposal says of the examples and still waits, accepted or
+  // rejected at one press: the author's own act, theirs to change line by
+  // line before anything goes in. What they decided already is not touched -
+  // so the presses say they take the rest once anything is decided.
+  const said = review.rows.filter((row) => row.kind !== 'keep' && !decidedEarlier(row))
+  const waiting = said.filter((row) => choiceOf(row, review.choices) === 'pending').length
+  const some = waiting < said.length
   const examplesActions =
     said.length === 0 ? null : (
       <>
         <Button
           variant="outline"
           size="xs"
-          disabled={review.locked || said.every((choice) => choice === 'accepted')}
+          disabled={review.locked || waiting === 0}
           data-testid="formula-review-take-all"
           onClick={() => review.decideAll('accepted')}
         >
-          {m.review_takeAll()}
+          {some ? m.review_takeRest({ count: waiting }) : m.review_takeAll()}
         </Button>
         <Button
           variant="outline"
           size="xs"
-          disabled={review.locked || said.every((choice) => choice === 'rejected')}
+          disabled={review.locked || waiting === 0}
           data-testid="formula-review-leave-all"
           onClick={() => review.decideAll('rejected')}
         >
-          {m.review_leaveAll()}
+          {some ? m.review_leaveRest({ count: waiting }) : m.review_leaveAll()}
         </Button>
       </>
     )

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormulaEditorProposal, FormulaEditorTest } from '../../surfaces.ts'
 import {
   MOST_EXAMPLES,
+  choiceOf,
   openingChoices,
   pendingOf,
   rowsOf,
@@ -65,8 +66,10 @@ export interface CandidateReview {
    */
   readonly decide: (key: string, decision: Exclude<Decision, 'pending'>) => void
   /**
-   * Accepts or rejects everything the proposal says at one press. What the
-   * author wrote themselves is theirs, and stays.
+   * Accepts or rejects everything the proposal says that still waits, at
+   * one press. What the author decided already - a line by line choice,
+   * what they wrote themselves, what they settled earlier in the exchange -
+   * stays as it was decided.
    */
   readonly decideAll: (decision: 'accepted' | 'rejected') => void
   /** the author's own version of a row, in place of either side; null takes the example out */
@@ -267,13 +270,16 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
                 : { ...choices, decisions: { ...choices.decisions, [key]: decision } },
             ),
           decideAll: (decision) =>
-            change((choices) => ({
+            change((choices, rows) => ({
               ...choices,
               decisions: Object.fromEntries(
-                Object.entries(choices.decisions).map(([key, now]) => [
-                  key,
-                  now === 'custom' && key in choices.edits ? now : decision,
-                ]),
+                Object.entries(choices.decisions).map(([key, now]) => {
+                  const row = rows.find((one) => one.key === key)
+                  return [
+                    key,
+                    row !== undefined && choiceOf(row, choices) === 'pending' ? decision : now,
+                  ]
+                }),
               ),
             })),
           edit: (key, test) =>

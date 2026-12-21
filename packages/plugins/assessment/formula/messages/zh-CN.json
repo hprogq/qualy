@@ -566,5 +566,9 @@
   "editor_caseRevert": "撤销本条修改",
   "editor_localDraftReplaceTitle": "用保留的修改替换编辑器内容？",
   "editor_localDraftReplaceBody": "编辑器里还有这次未保存的修改，恢复后会被替换。",
-  "editor_localDraftReplaceConfirm": "替换"
+  "editor_localDraftReplaceConfirm": "替换",
+  "review_kindDecided": "你已确认",
+  "review_kindPutBack": "改回原值",
+  "review_takeRest": "接受其余（{count}）",
+  "review_leaveRest": "拒绝其余（{count}）"
 }

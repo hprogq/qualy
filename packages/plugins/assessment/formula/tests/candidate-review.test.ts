@@ -3,6 +3,7 @@ import { normalizeInputSchema } from '@qualy/value-schema'
 import {
   appliedTests,
   choiceOf,
+  decidedEarlier,
   inputChanges,
   isFormatMove,
   openingChoices,
@@ -10,6 +11,7 @@ import {
   reviewedExamples,
   rowsOf,
   shownOf,
+  type Decision,
   type ReviewChoices,
 } from '../src/client/review/candidate-review.ts'
 import type { FormulaEditorProposal } from '../src/surfaces.ts'
@@ -163,6 +165,66 @@ describe("a proposal's examples under review", () => {
     const opening = openingChoices(later)
     expect(pendingOf(later, opening)).toBe(0)
     expect(appliedTests(later, opening)[1]).toEqual({ ...third, expected: '0.8' })
+  })
+
+  describe('what the author settled earlier in the exchange', () => {
+    // the author took 0.8 for the third place earlier; the editor still holds 0.6
+    const settledOn = { input: third.input, expected: '0.8' }
+    const later = (example: FormulaEditorProposal['examples'][number]) =>
+      rowsOf({ ...proposal, examples: [example] })
+
+    it('is what rejecting another change to it keeps, and what waits leaves in the editor', () => {
+      const [, row] = later({
+        kind: 'change',
+        index: 1,
+        input: third.input,
+        expected: '0.7',
+        reason: '再改',
+        was: settledOn,
+      })
+      expect(row!.kind).toBe('change')
+      const decided = (choice: Decision) => shownOf(row!, { decisions: { e1: choice }, edits: {} })
+      expect(decided('rejected')).toEqual({ ...third, expected: '0.8' })
+      expect(decided('accepted')).toEqual({ ...third, expected: '0.7' })
+      expect(appliedTests([row!], { decisions: { e1: 'pending' }, edits: {} })).toEqual([
+        { ...third, expected: '0.8' },
+      ])
+    })
+
+    it('makes a change back to what the editor holds a change, not nothing', () => {
+      const [, row] = later({
+        kind: 'change',
+        index: 1,
+        input: third.input,
+        expected: '0.6',
+        reason: '恢复原规则',
+        was: settledOn,
+      })
+      expect(row).toMatchObject({ kind: 'change', proposed: third, kept: { expected: '0.8' } })
+      expect(decidedEarlier(row!)).toBe(false)
+    })
+
+    it('is decided where the proposal says nothing new of it', () => {
+      const [, row] = later({
+        kind: 'change',
+        index: 1,
+        input: third.input,
+        expected: '0.8',
+        reason: null,
+        settled: true,
+        was: settledOn,
+      })
+      expect(decidedEarlier(row!)).toBe(true)
+      expect(choiceOf(row!, openingChoices([row!]))).toBe('accepted')
+    })
+
+    it('is what rejecting a removal keeps', () => {
+      const [, row] = later({ kind: 'remove', index: 1, reason: '不再适用', was: settledOn })
+      expect(shownOf(row!, { decisions: { e1: 'rejected' }, edits: {} })).toEqual({
+        ...third,
+        expected: '0.8',
+      })
+    })
   })
 
   describe('a change that only rewrites text the parameters no longer take', () => {

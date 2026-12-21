@@ -566,5 +566,9 @@
   "editor_caseRevert": "Undo changes to this example",
   "editor_localDraftReplaceTitle": "Replace the editor’s content with the kept edits?",
   "editor_localDraftReplaceBody": "The editor holds unsaved changes from this visit; putting the kept edits back replaces them.",
-  "editor_localDraftReplaceConfirm": "Replace"
+  "editor_localDraftReplaceConfirm": "Replace",
+  "review_kindDecided": "Yours",
+  "review_kindPutBack": "Put back",
+  "review_takeRest": "Accept the rest ({count})",
+  "review_leaveRest": "Reject the rest ({count})"
 }

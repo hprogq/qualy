@@ -33,10 +33,24 @@ export interface ReviewRow {
   readonly original: FormulaEditorTest | null
   /** the example as the proposal would have it; null where it would drop it */
   readonly proposed: FormulaEditorTest | null
+  /**
+   * What rejecting what the proposal says of it leaves: what the author
+   * settled the example on earlier in the exchange, or else the example as
+   * the editor holds it. Null for one the proposal adds.
+   */
+  readonly kept: FormulaEditorTest | null
   readonly reason: string | null
   /** the author agreed to it before this review began */
   readonly settled: boolean
 }
+
+/**
+ * Whether a row is only the author's earlier word on an example, the
+ * proposal saying nothing new of it: taking it and leaving it come to the
+ * same, so it is no choice, only theirs to rewrite.
+ */
+export const decidedEarlier = (row: ReviewRow): boolean =>
+  row.settled && row.kind === 'change' && sameJson(row.proposed, row.kept)
 
 export interface ReviewChoices {
   /** by row, for the rows the proposal says something about */
@@ -66,19 +80,25 @@ export const rowsOf = (proposal: FormulaEditorProposal): readonly ReviewRow[] =>
   const rows: ReviewRow[] = proposal.base.tests.map((original, index) => {
     const one = said.get(index)
     const base = { key: `e${index}`, index, original, settled: one?.settled === true }
-    if (one === undefined) return { ...base, kind: 'keep', proposed: original, reason: null }
+    if (one === undefined)
+      return { ...base, kind: 'keep', proposed: original, kept: original, reason: null }
+    const kept =
+      one.was === undefined
+        ? original
+        : { name: original.name, input: one.was.input, expected: one.was.expected }
     if (one.kind === 'remove') {
-      return { ...base, kind: 'remove', proposed: null, reason: one.reason }
+      return { ...base, kind: 'remove', proposed: null, kept, reason: one.reason }
     }
     const proposed = {
       name: original.name,
       input: one.input ?? original.input,
       expected: one.expected ?? original.expected,
     }
-    // a change that changes nothing is no change
-    return sameJson(proposed, original)
-      ? { ...base, kind: 'keep', proposed: original, reason: null, settled: false }
-      : { ...base, kind: 'change', proposed, reason: one.reason }
+    // A change that changes nothing is no change. One back to what the editor
+    // holds, over what the author settled on, changes their word, and stays.
+    return sameJson(proposed, original) && sameJson(kept, original)
+      ? { ...base, kind: 'keep', proposed: original, kept, reason: null, settled: false }
+      : { ...base, kind: 'change', proposed, kept, reason: one.reason }
   })
   let added = 0
   for (const one of proposal.examples) {
@@ -89,6 +109,7 @@ export const rowsOf = (proposal: FormulaEditorProposal): readonly ReviewRow[] =>
       index: null,
       original: null,
       proposed: { name: one.name, input: one.input, expected: one.expected },
+      kept: null,
       reason: one.reason,
       settled: one.settled === true,
     })
@@ -141,11 +162,11 @@ const exampleOf = (
     case 'keep':
       return row.original
     case 'remove':
-      return choice === 'accepted' ? null : row.original
+      return choice === 'accepted' ? null : row.kept
     case 'add':
       return taken ? row.proposed : null
     case 'change':
-      return taken ? row.proposed : row.original
+      return taken ? row.proposed : row.kept
   }
 }
 

@@ -634,22 +634,31 @@ describe('a proposal under review', () => {
     expect(kinds()).toEqual(['format', 'format', 'both'])
     const choices = () => ['e0', 'e1', 'e2'].map((key) => rowState(key).choice)
 
-    // one press accepts everything the proposal says; another rejects it
-    await takeEvery()
-    await vi.waitFor(() => expect(choices()).toEqual(['accepted', 'accepted', 'accepted']))
-    expect(page.getByTestId('formula-review-take-all').element()).toBeDisabled()
-    await page.getByTestId('formula-review-leave-all').click()
-    await vi.waitFor(() => expect(choices()).toEqual(['rejected', 'rejected', 'rejected']))
-    expect(page.getByTestId('formula-review-leave-all').element()).toBeDisabled()
-
-    // what the author wrote themselves is theirs: neither press touches it
+    const words = (testId: string) => page.getByTestId(testId).element().textContent
+    // with nothing decided, the presses are for all of it
+    expect([words('formula-review-take-all'), words('formula-review-leave-all')]).toEqual([
+      '全部接受',
+      '全部拒绝',
+    ])
+    // what the author wrote themselves is decided: the presses are for the rest, and leave it
     await choose('e2', 'custom')
     await vi.waitFor(() => expect(fields()).toHaveLength(5))
     await userEvent.fill(fields()[2]!, '0')
     await userEvent.fill(fields()[4]!, '3')
     await page.getByTestId('formula-example-add-confirm').click()
+    await vi.waitFor(() => expect(choices()).toEqual(['pending', 'pending', 'custom']))
+    expect([words('formula-review-take-all'), words('formula-review-leave-all')]).toEqual([
+      '接受其余（2）',
+      '拒绝其余（2）',
+    ])
+    await page.getByTestId('formula-review-leave-all').click()
     await vi.waitFor(() => expect(choices()).toEqual(['rejected', 'rejected', 'custom']))
-    await takeEvery()
+    // nothing waits: neither press has anything left to take
+    expect(page.getByTestId('formula-review-take-all').element()).toBeDisabled()
+    expect(page.getByTestId('formula-review-leave-all').element()).toBeDisabled()
+    // a line decided by itself is changed by itself
+    await choose('e0', 'accepted')
+    await choose('e1', 'accepted')
     await vi.waitFor(() => expect(choices()).toEqual(['accepted', 'accepted', 'custom']))
     await tried('ready')
     await page.getByTestId('formula-review-apply').click()

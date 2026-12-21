@@ -15,6 +15,7 @@ import { inputFactsOf, reasonWords, type ReportProblem } from '../report-words.t
 import { workbenchStyles as w } from '../workbench-styles.ts'
 import {
   choiceOf,
+  decidedEarlier,
   inputChanges,
   isFormatMove,
   shownOf,
@@ -239,6 +240,8 @@ const KIND = {
   remove: m.review_kindRemove,
   edited: m.review_kindEdited,
   dropped: m.review_kindDropped,
+  decided: m.review_kindDecided,
+  putBack: m.review_kindPutBack,
 } as const
 
 function Line({
@@ -271,13 +274,23 @@ function Line({
   const verdict = verdictOf(review, row)
   const result: CaseResult | undefined =
     review.trial.state === 'done' ? review.trial.results[row.key] : undefined
-  // What the line describes against the example as the editor holds it: the
-  // author's own version where there is one, and otherwise the proposal's -
-  // which stays on show, set back, once they reject it.
+  // What the line describes: the author's own version where there is one,
+  // and otherwise the proposal's - which stays on show, set back, once they
+  // reject it - against what rejecting it leaves: what the author settled
+  // on earlier in the exchange, or the example as the editor holds it.
   const told = custom ? shown : row.proposed
-  const moved =
-    row.original !== null && told !== null ? inputChanges(row.original.input, told.input) : []
-  const repriced = row.original !== null && told !== null && row.original.expected !== told.expected
+  const before = row.kept ?? row.original
+  const decided = decidedEarlier(row)
+  const moved = before !== null && told !== null ? inputChanges(before.input, told.input) : []
+  const repriced = before !== null && told !== null && before.expected !== told.expected
+  // a change back to what the editor holds, over what the author settled on
+  const putBack =
+    row.kind === 'change' &&
+    !decided &&
+    row.kept !== null &&
+    row.original !== null &&
+    JSON.stringify(row.proposed) === JSON.stringify(row.original) &&
+    JSON.stringify(row.kept) !== JSON.stringify(row.original)
   const kind = custom
     ? shown === null
       ? 'dropped'
@@ -286,13 +299,17 @@ function Line({
       ? row.kind
       : row.kind === 'keep'
         ? null
-        : moved.length > 0 && repriced
-          ? 'both'
-          : repriced
-            ? 'expected'
-            : isFormatMove(row, schemas.after)
-              ? 'format'
-              : 'input'
+        : decided
+          ? 'decided'
+          : putBack
+            ? 'putBack'
+            : moved.length > 0 && repriced
+              ? 'both'
+              : repriced
+                ? 'expected'
+                : isFormatMove(row, schemas.after)
+                  ? 'format'
+                  : 'input'
 
   const word = (schema: NormalizedInputSchema | null, parameter: string, value: unknown) =>
     value === undefined
@@ -471,7 +488,8 @@ function Line({
     </Button>
   )
   const deciding =
-    row.kind === 'keep' ? (
+    // what the proposal leaves alone, and the author's earlier word it says nothing new of
+    row.kind === 'keep' || decided ? (
       // an example the proposal leaves alone is the author's to rewrite or take out, as in the editor
       <span {...stylex.props(narrow ? styles.choiceCard : styles.choice)}>
         {custom ? (

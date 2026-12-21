@@ -61,7 +61,10 @@ export interface FormulaEditorTest {
  * editor's, with the input or the expectation it would take instead.
  * `remove`: one of the editor's it would drop. `add`: one of its own.
  * `settled` says the author already agreed to this, earlier in the same
- * exchange; anything else waits for them.
+ * exchange; anything else waits for them. `was` is what the author settled
+ * the example on earlier in the exchange, where that is not what the editor
+ * holds: rejecting the change keeps it, and a change back to what the
+ * editor holds is a change of their word all the same.
  */
 export type FormulaEditorExampleProposal =
   | {
@@ -74,12 +77,14 @@ export type FormulaEditorExampleProposal =
       readonly expected?: string
       readonly reason: string | null
       readonly settled?: boolean
+      readonly was?: FormulaEditorSettled
     }
   | {
       readonly kind: 'remove'
       readonly index: number
       readonly reason: string | null
       readonly settled?: boolean
+      readonly was?: FormulaEditorSettled
     }
   | {
       readonly kind: 'add'
@@ -89,6 +94,12 @@ export type FormulaEditorExampleProposal =
       readonly reason: string | null
       readonly settled?: boolean
     }
+
+/** an example as its author settled it earlier in an exchange */
+export interface FormulaEditorSettled {
+  readonly input: Readonly<Record<string, unknown>>
+  readonly expected: string
+}
 
 /** a change to a formula a neighbour puts up for its author to review */
 export interface FormulaEditorProposal {
