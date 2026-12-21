@@ -661,7 +661,7 @@ export function ReviewExamples({
           <span {...stylex.props(styles.end)}>{m.review_choiceColumn()}</span>
         </div>
       )}
-      <div {...stylex.props(w.panelScroll)} data-testid="formula-review-examples">
+      <div {...stylex.props(w.panelScroll, w.reviewScroll)} data-testid="formula-review-examples">
         {rows.map((row) => (
           <Line
             key={row.key}

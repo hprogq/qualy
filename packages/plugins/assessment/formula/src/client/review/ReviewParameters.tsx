@@ -91,7 +91,7 @@ export function ReviewParameters({
   // nothing to compare with: the parameters the proposal declares, whole
   if (review.base === null || review.base === undefined) {
     return (
-      <div {...stylex.props(w.panelScroll)}>
+      <div {...stylex.props(w.panelScroll, w.reviewScroll)}>
         <p {...stylex.props(w.note)}>{m.review_parametersWhole()}</p>
         <ContractTable inputSchema={contract.inputSchema} outputSchema={contract.outputSchema} />
       </div>
@@ -106,7 +106,7 @@ export function ReviewParameters({
     )
   }
   return (
-    <div {...stylex.props(w.panelScroll)}>
+    <div {...stylex.props(w.panelScroll, w.reviewScroll)}>
       <table {...stylex.props(w.reportTable)} data-testid="formula-review-parameters">
         <thead>
           <tr>

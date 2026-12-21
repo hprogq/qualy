@@ -26,6 +26,8 @@ const REDUCED = '@media (prefers-reduced-motion: reduce)'
 const styles = stylex.create({
   float: {
     display: 'flex',
+    pointerEvents: 'auto',
+    flexShrink: 0,
     minWidth: 0,
     maxWidth: '100%',
     alignItems: 'center',

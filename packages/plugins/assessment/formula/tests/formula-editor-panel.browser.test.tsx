@@ -487,8 +487,20 @@ describe('a proposal under review', () => {
             Math.abs(examples.right - (layout === 'side' ? side.left : space.right)),
           ).toBeLessThan(2)
           expect(table().scrollWidth).toBeLessThanOrEqual(table().clientWidth)
-          expect(examples.bottom).toBeLessThanOrEqual(
-            page.getByTestId('formula-review-actions').element().getBoundingClientRect().top,
+          const actions = page
+            .getByTestId('formula-review-actions')
+            .element()
+            .getBoundingClientRect()
+          // The table extends behind the actions, all the way to the status line.
+          expect(
+            Math.abs(examples.bottom - bar().element().getBoundingClientRect().top),
+          ).toBeLessThan(2)
+          expect(examples.bottom).toBeGreaterThan(actions.bottom)
+          expect(actions.right).toBeLessThan(examples.right)
+          const list = table()
+          list.scrollTop = list.scrollHeight
+          expect(list.lastElementChild!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+            actions.top,
           )
         })
         expect(panel.isConnected && editor.isConnected).toBe(true)

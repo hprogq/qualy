@@ -106,7 +106,7 @@ export function ReviewCompile({
   const diagnostics = refusal.diagnostics ?? []
   const issues = refusal.issues ?? []
   return (
-    <div {...stylex.props(w.panelScroll)} data-testid="formula-review-refused">
+    <div {...stylex.props(w.panelScroll, w.reviewScroll)} data-testid="formula-review-refused">
       <p {...stylex.props(styles.stateLine)}>
         <ToneDot tone="bad" />
         <span {...stylex.props(styles.failTitle)}>{m.review_refused()}</span>

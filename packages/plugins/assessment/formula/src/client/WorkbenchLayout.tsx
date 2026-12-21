@@ -194,6 +194,7 @@ const styles = stylex.create({
   // Only the spans change: the panels and their editors stay mounted
   // while resizing or switching placement.
   desk: {
+    position: 'relative',
     display: 'grid',
     flexGrow: 1,
     flexBasis: 500,
@@ -210,14 +211,16 @@ const styles = stylex.create({
     borderRightStyle: 'solid',
     borderRightColor: tokens.border,
   },
-  // A dedicated strip keeps the last example and the message input clear.
   afloat: {
+    position: 'absolute',
+    zIndex: 2,
+    bottom: 10,
+    left: 0,
+    right: 0,
     display: 'flex',
-    flexShrink: 0,
     justifyContent: 'center',
-    paddingBlock: 6,
     paddingInline: 12,
-    backgroundColor: tokens.surface,
+    pointerEvents: 'none',
   },
   sourcePane: {
     position: 'relative',
@@ -962,8 +965,15 @@ export function WorkbenchLayout({
               </TabsContent>
             ))}
           </Tabs>
+          {afloat === undefined ? null : (
+            <div {...stylex.props(styles.afloat)} style={tall ? { right: tryWidth } : undefined}>
+              {/* Balance the sidebar to centre on the page. The spacer can shrink
+                  so the actions never cover the message input. */}
+              {tall ? <span aria-hidden style={{ width: tryWidth }} /> : null}
+              {afloat}
+            </div>
+          )}
         </div>
-        {afloat === undefined ? null : <div {...stylex.props(styles.afloat)}>{afloat}</div>}
         {gate === undefined ? null : <GateLine gate={gate} />}
       </div>
       {children}
