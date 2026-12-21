@@ -74,18 +74,30 @@ export const ItemProposal = Schema.Struct({
   /** the name of the score group it belongs under, as the batch names it; null when unsure */
   groupHint: Schema.NullOr(text(100)),
   references: Schema.Array(ClauseReference).check(Schema.isMinLength(1), Schema.isMaxLength(10)),
+  /** per-filing facts reviewers check on every submission (e.g. verifying a certificate); never blocks drafting */
+  verificationHints: Schema.optional(Schema.Array(text(200)).check(Schema.isMaxLength(10))),
   unresolved: Schema.Array(Unresolved).check(Schema.isMaxLength(10)),
 })
 export type ItemProposal = typeof ItemProposal.Type
 
-/** what one call answers: every question the rules describe */
+/** strict model output schema (all fields required for structured-output providers) */
+export const ModelItemProposal = Schema.Struct({
+  ...ItemProposal.fields,
+  verificationHints: Schema.Array(text(200)).check(Schema.isMaxLength(10)),
+})
+
+export const ModelItemProposals = Schema.Struct({
+  items: Schema.Array(ModelItemProposal).check(Schema.isMinLength(1), Schema.isMaxLength(10)),
+})
+
+/** what one call answers: every question the rules describe (decodes both legacy and current rows) */
 export const ItemProposals = Schema.Struct({
   items: Schema.Array(ItemProposal).check(Schema.isMinLength(1), Schema.isMaxLength(10)),
 })
 export type ItemProposals = typeof ItemProposals.Type
 
 /** the prompt's version: a new wording is a new version, recorded with every run */
-export const PROMPT_VERSION = 'item-proposal-1'
+export const PROMPT_VERSION = 'item-proposal-2'
 
 /**
  * The instructions, fixed and in the language of the rules they read.
@@ -104,7 +116,7 @@ export const SYSTEM_PROMPT = `你负责把测评章程中的条文整理成题�
    - 分值随职务、级别、名次、比例而变，或原文写的是「最高」「不超过」「视情形」「视影响程度」，都不是固定分，scoring.kind 为 formula，intent 写明需要怎样计算。「最高 X 分」是上限，不得写成固定得 X 分。
    - 扣分写负数。
 4. 多次申报只计最高的，aggregator 为 max；可以累计的为 sum。兼任多个职务按最高计时，也写入 unresolved 说明。
-5. 需要人工裁量、需要外部名单或比例、或原文含义不清的，写入 unresolved；无法据此配置出正确计分的，blocking 为 true。
+5. 审核时需逐次核验的事实（例如核对证书、日期、证明原件）写入 verificationHints，不写入 unresolved；会影响计分结果、申报次数、互斥关系或适用范围的未决政策、人工裁量或原文歧义写入 unresolved，无法据此配置出正确计分的 blocking 为 true。
 6. fields 只列申报时需要填写或上传的内容，例如日期、证书编号、证明材料附件；key 用小写英文单词加连字符。
 7. references 写出依据的条款位置与原文摘录。
 8. 不输出任何人员姓名、学号或编号，不编造原文没有的分值或条件。`
@@ -161,6 +173,16 @@ export type Blocker =
   | 'group-required'
   /** no question of this batch has a review route to borrow */
   | 'policy-required'
+  /** candidate must be reviewed and saved with an explicit configuration from the item editor */
+  | 'editor-required'
+
+/** blockers that prevent opening this proposal in the built-in fixed-score item editor */
+export const editorBlockersOf = (proposal: ItemProposal): readonly Blocker[] => {
+  const blockers: Blocker[] = []
+  if (proposal.scoring.kind === 'formula') blockers.push('needs-formula')
+  else if (proposal.scoring.value === null) blockers.push('value-missing')
+  return blockers
+}
 
 export interface FrameItem {
   readonly id: string

@@ -6,6 +6,8 @@ import { Llm, type GenerateObjectResult } from '@qualy/plugin-llm/server'
 import {
   AssessmentConfigurationAccess,
   AssessmentItemCandidates,
+  type CreateItemInput,
+  type ItemView,
   type ScoringAuthoringPolicyCatalog,
   type ScoringRuntimeCatalog,
 } from '@qualy/plugin-assessment/plugin'
@@ -21,6 +23,7 @@ import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageSize, type BadRequest } from '@qualy/api-kit/schema'
 import { CandidateAdopted } from '../actions.ts'
 import {
+  AssistCandidateAlreadyAdopted,
   AssistCandidateChanged,
   AssistCandidateNotAdoptable,
   AssistCandidateNotFound,
@@ -31,11 +34,10 @@ import {
 } from '../errors.ts'
 import {
   ItemProposal,
-  ItemProposals,
+  ModelItemProposals,
   PROMPT_VERSION,
+  editorBlockersOf,
   groupFor,
-  mapProposal,
-  policySourceFor,
   promptFor,
   type Blocker,
   type Frame,
@@ -46,7 +48,9 @@ import {
   abandonExhausted,
   expireUnmarked,
   addStep,
+  adoptionByItem,
   adoptionByKey,
+  candidateRevisionsOf,
   candidatesOf,
   claimRun,
   finishRun,
@@ -125,10 +129,38 @@ export interface CandidateView {
   readonly issues: readonly { readonly path: string; readonly reason: string }[]
   readonly adoption: {
     readonly itemId: string
+    readonly itemRevisionId: string | null
+    readonly baseRevision: number | null
     readonly revision: number
     readonly adoptedAt: string
     readonly itemState: AdoptionItemState
   } | null
+}
+
+export interface CreatedMeta {
+  readonly title: string
+  readonly scoreGroupId: string
+  readonly maxEntries: number | null
+  readonly itemType: string
+}
+
+export interface ItemProvenanceView {
+  readonly runId: string
+  readonly candidateId: string
+  readonly baseRevision: number | null
+  readonly adoptedRevision: number
+  readonly itemRevisionId: string | null
+  readonly adoptedAt: string
+  readonly createdMeta: CreatedMeta | null
+  readonly modelProposal: ItemProposal
+  readonly confirmedProposal: ItemProposal
+}
+
+export interface AdoptItemResult {
+  readonly itemId: string
+  readonly itemRevisionId: string | null
+  readonly itemState: AdoptionItemState
+  readonly item: ItemView | null
 }
 
 export interface RunView {
@@ -207,15 +239,40 @@ export class ItemProposalService extends Context.Service<
       AssistCandidateNotFound | AssistCandidateChanged | BatchNotFound | AccessDenied,
       Catalogs
     >
+    readonly candidate: (
+      as: Principal,
+      candidateId: string,
+    ) => Effect.Effect<
+      {
+        readonly run: RunView
+        readonly candidate: CandidateView
+        readonly options: Options
+      },
+      AssistCandidateNotFound | BatchNotFound | AccessDenied,
+      Catalogs
+    >
+    readonly provenance: (
+      as: Principal,
+      batchId: string,
+      itemId: string,
+    ) => Effect.Effect<
+      { readonly provenance: ItemProvenanceView | null },
+      BatchNotFound | AccessDenied
+    >
     readonly adopt: (
       as: Principal,
       candidateId: string,
-      input: { readonly revision: number; readonly idempotencyKey: string },
+      input: {
+        readonly revision: number
+        readonly idempotencyKey: string
+        readonly item?: CreateItemInput | undefined
+      },
     ) => Effect.Effect<
-      { readonly itemId: string; readonly itemState: AdoptionItemState },
+      AdoptItemResult,
       | AssistCandidateNotFound
       | AssistCandidateChanged
       | AssistCandidateNotAdoptable
+      | AssistCandidateAlreadyAdopted
       | AssistIdempotencyKeyReused
       | AssistUnavailable
       | BatchNotFound
@@ -239,6 +296,104 @@ const runView = (row: RunRow, steps: readonly { code: string; at: unknown }[]): 
 })
 
 const decodeProposal = Schema.decodeUnknownSync(ItemProposal)
+
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, held: unknown) =>
+    held !== null && typeof held === 'object' && !Array.isArray(held)
+      ? Object.fromEntries(
+          Object.entries(held as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : held,
+  )
+
+const submissionDigestOf = (baseRevision: number, item: CreateItemInput): string =>
+  createHash('sha256')
+    .update(
+      canonicalJson({
+        baseRevision,
+        itemType: item.itemType,
+        title: item.title.trim(),
+        scoreGroupId: item.scoreGroupId,
+        maxEntries: item.maxEntries ?? null,
+        sortOrder: item.sortOrder ?? null,
+        config: item.config,
+      }),
+    )
+    .digest('hex')
+
+const confirmedProposalFrom = (base: ItemProposal, item: CreateItemInput): ItemProposal => {
+  const trimmed = item.title.trim()
+  const title = trimmed.length > 0 && trimmed.length <= 60 ? trimmed : base.title
+  const maxEntries =
+    item.maxEntries == null
+      ? null
+      : item.maxEntries >= 1 && item.maxEntries <= 50
+        ? item.maxEntries
+        : base.maxEntries
+  const scoringConfig = item.config.scoringConfig as
+    | {
+        calculator?: { ref?: string; config?: { value?: unknown } }
+        aggregator?: { ref?: string }
+      }
+    | undefined
+  const aggregatorRef = scoringConfig?.aggregator?.ref
+  const aggregator: 'sum' | 'max' =
+    aggregatorRef === 'max@1' ? 'max' : aggregatorRef === 'sum@1' ? 'sum' : base.aggregator
+  const channel: 'participant' | 'administrative' =
+    item.config.entryChannels.length === 1 && item.config.entryChannels[0] === 'administrative'
+      ? 'administrative'
+      : 'participant'
+  const rawValue =
+    scoringConfig?.calculator?.ref === 'fixed@1' &&
+    typeof scoringConfig.calculator.config?.value === 'string' &&
+    /^-?\d{1,3}(?:\.\d{1,2})?$/.test(scoringConfig.calculator.config.value)
+      ? scoringConfig.calculator.config.value
+      : null
+  const scoring =
+    rawValue !== null ? { kind: 'fixed' as const, value: rawValue, intent: null } : base.scoring
+  const displayDesc = (item.config.displayConfig as { description?: unknown } | undefined)
+    ?.description
+  const description =
+    typeof displayDesc === 'string' &&
+    displayDesc.trim().length > 0 &&
+    displayDesc.trim().length <= 500
+      ? displayDesc.trim()
+      : displayDesc === '' || displayDesc === undefined
+        ? null
+        : base.description
+  return {
+    ...base,
+    title,
+    description,
+    channel,
+    maxEntries,
+    scoring,
+    aggregator,
+  }
+}
+
+const parseCreatedMeta = (raw: Record<string, unknown> | null): CreatedMeta | null => {
+  if (raw === null) return null
+  if (
+    typeof raw.title !== 'string' ||
+    typeof raw.scoreGroupId !== 'string' ||
+    typeof raw.itemType !== 'string'
+  ) {
+    return null
+  }
+  const maxEntries =
+    raw.maxEntries === null || raw.maxEntries === undefined
+      ? null
+      : typeof raw.maxEntries === 'number'
+        ? raw.maxEntries
+        : null
+  return {
+    title: raw.title,
+    scoreGroupId: raw.scoreGroupId,
+    maxEntries,
+    itemType: raw.itemType,
+  }
+}
 
 const PAGE_QUERY = 'assist-item-proposal-runs'
 
@@ -296,9 +451,9 @@ export const make = Effect.gen(function* () {
       })),
     }))
 
-  /** what one candidate is, judged now by the editor's gate on behalf of `as` */
-  const judge = (as: Principal, frame: Frame, row: CandidateRow) =>
-    Effect.gen(function* () {
+  /** what one candidate is, judged for unified editor handoff on behalf of `as` */
+  const judge = (_as: Principal, frame: Frame, row: CandidateRow): Effect.Effect<CandidateView> =>
+    Effect.sync(() => {
       const proposal = decodeProposal(row.proposal)
       const base = {
         id: row.id,
@@ -312,6 +467,8 @@ export const make = Effect.gen(function* () {
             ? null
             : {
                 itemId: row.adoptedItemId,
+                itemRevisionId: row.adoptedItemRevisionId,
+                baseRevision: row.adoptedBaseRevision,
                 revision: row.adoptedRevision!,
                 adoptedAt: iso(row.adoptedAt!),
                 itemState: frame.items.some((one) => one.id === row.adoptedItemId)
@@ -322,31 +479,15 @@ export const make = Effect.gen(function* () {
       if (row.adoptedItemId !== null) {
         return { ...base, level: 'adopted' as const, blockers: [], issues: [] }
       }
-      const mapped = mapProposal(proposal, frame, row)
-      if (!mapped.ok) {
-        return { ...base, level: 'blocked' as const, blockers: mapped.blockers, issues: [] }
+      const blockers = editorBlockersOf(proposal)
+      if (blockers.length > 0) {
+        return { ...base, level: 'blocked' as const, blockers, issues: [] }
       }
-      const checked = yield* items.check(
-        as.tenantId,
-        row.batchId,
-        {
-          itemType: mapped.input.itemType,
-          scoreGroupId: mapped.input.scoreGroupId,
-          config: mapped.input.config,
-        },
-        as,
-      )
-      const issues = checked.issues.map(({ path, reason }) => ({ path, reason }))
       return {
         ...base,
-        level:
-          issues.length > 0
-            ? ('check-failed' as const)
-            : proposal.unresolved.length > 0
-              ? ('needs-review' as const)
-              : ('adoptable' as const),
+        level: proposal.unresolved.length > 0 ? ('needs-review' as const) : ('adoptable' as const),
         blockers: [],
-        issues,
+        issues: [],
       }
     })
 
@@ -510,6 +651,51 @@ export const make = Effect.gen(function* () {
       return yield* judge(as, frame, row)
     })
 
+  const candidateDetail: ItemProposalService['Service']['candidate'] = (as, candidateId) =>
+    Effect.gen(function* () {
+      const { row, run } = yield* usable(candidateFor(as, candidateId))
+      const steps = yield* usable(stepsOf([run.id]))
+      const frame = yield* frameOf(as.tenantId, row.batchId, as)
+      const judged = yield* judge(as, frame, row)
+      return {
+        run: runView(run, steps),
+        candidate: judged,
+        options: optionsOf(frame),
+      }
+    })
+
+  const itemProvenance: ItemProposalService['Service']['provenance'] = (as, batchId, itemId) =>
+    Effect.gen(function* () {
+      yield* access.requireManage(as.tenantId, batchId, as)
+      const found = yield* usable(adoptionByItem(as.tenantId, itemId))
+      if (found === undefined || String(found.batchId) !== batchId) return { provenance: null }
+      const run = yield* usable(runOf(as.tenantId, String(found.runId)))
+      if (run === undefined || !(yield* visible(as.tenantId, run))) {
+        return { provenance: null }
+      }
+      const revisions = yield* usable(candidateRevisionsOf(as.tenantId, String(found.candidateId)))
+      const modelRow = revisions.find((r) => Number(r.revision) === 1) ?? revisions[0]
+      const confirmedRow =
+        revisions.find((r) => Number(r.revision) === Number(found.adoptedRevision)) ??
+        revisions.at(-1)
+      if (modelRow === undefined || confirmedRow === undefined) {
+        return { provenance: null }
+      }
+      return {
+        provenance: {
+          runId: String(found.runId),
+          candidateId: String(found.candidateId),
+          baseRevision: found.baseRevision == null ? null : Number(found.baseRevision),
+          adoptedRevision: Number(found.adoptedRevision),
+          itemRevisionId: found.itemRevisionId ?? null,
+          adoptedAt: iso(new Date(found.adoptedAt)),
+          createdMeta: parseCreatedMeta(found.createdMeta ?? null),
+          modelProposal: decodeProposal(modelRow.proposal),
+          confirmedProposal: decodeProposal(confirmedRow.proposal),
+        },
+      }
+    })
+
   const adopt: ItemProposalService['Service']['adopt'] = (as, candidateId, input) =>
     Effect.gen(function* () {
       const at = new Date(yield* Clock.currentTimeMillis)
@@ -524,51 +710,84 @@ export const make = Effect.gen(function* () {
             if (reused !== undefined && String(reused.candidateId) !== String(row.id)) {
               return yield* new AssistIdempotencyKeyReused()
             }
-            // already adopted under this or an unbound key: preserve historical id and report current availability
+            const incomingDigest =
+              input.item === undefined ? null : submissionDigestOf(input.revision, input.item)
+
+            // Already adopted: distinguish equivalent retries from conflicting submissions
             if (row.adoptedItemId !== null) {
-              const currentFrame = yield* frameOf(as.tenantId, row.batchId, as)
-              return {
-                itemId: row.adoptedItemId,
-                itemState: currentFrame.items.some((one) => one.id === row.adoptedItemId)
-                  ? ('openable' as const)
-                  : ('deleted' as const),
+              const rawFrame = yield* items.frame(as.tenantId, row.batchId, as)
+              const existingItem =
+                rawFrame.items.find((one) => one.id === row.adoptedItemId) ?? null
+              const itemState: AdoptionItemState = existingItem !== null ? 'openable' : 'deleted'
+
+              const isLegacyReplay =
+                input.item === undefined &&
+                (row.adoptedSubmissionDigest === null ||
+                  (reused !== undefined && String(reused.candidateId) === String(row.id)))
+              const isEquivalentEditorRetry =
+                input.item !== undefined &&
+                row.adoptedSubmissionDigest !== null &&
+                incomingDigest === row.adoptedSubmissionDigest
+
+              if (isLegacyReplay || isEquivalentEditorRetry) {
+                return {
+                  itemId: row.adoptedItemId,
+                  itemRevisionId: row.adoptedItemRevisionId,
+                  itemState,
+                  item: existingItem,
+                }
               }
+              return yield* new AssistCandidateAlreadyAdopted({
+                itemId: row.adoptedItemId,
+                itemState,
+                adoptedRevision: row.adoptedRevision!,
+              })
             }
+
             if (row.revision !== input.revision) {
               return yield* new AssistCandidateChanged({ revision: row.revision })
             }
-            const frame = yield* frameOf(as.tenantId, row.batchId, as)
-            const mapped = mapProposal(decodeProposal(row.proposal), frame, row)
-            if (!mapped.ok) {
-              return yield* new AssistCandidateNotAdoptable({ blockers: [...mapped.blockers] })
+            // Unadopted candidates must be adopted with an explicit final item configuration from the item editor.
+            if (input.item === undefined) {
+              return yield* new AssistCandidateNotAdoptable({ blockers: ['editor-required'] })
             }
-            const created = yield* items
-              .create(
-                as.tenantId,
-                row.batchId,
-                {
-                  ...mapped.input,
-                  ...(row.policyItemId === null ? {} : { borrowedPolicyItemId: row.policyItemId }),
-                },
-                as,
-              )
-              .pipe(
-                Effect.mapError((error) =>
-                  error._tag === 'ASSESSMENT_ITEM_CONFIG_INVALID' &&
-                  error.issues.some(
-                    (issue) =>
-                      issue.path === 'reviewPolicy' && issue.reason === 'policy-source-unavailable',
-                  )
-                    ? new AssistCandidateNotAdoptable({ blockers: ['policy-required'] })
-                    : error,
-                ),
-              )
+            const baseProposal = decodeProposal(row.proposal)
+            const blockers = editorBlockersOf(baseProposal)
+            if (blockers.length > 0) {
+              return yield* new AssistCandidateNotAdoptable({ blockers: [...blockers] })
+            }
+
+            const finalRevision = row.revision + 1
+            const confirmedProposal = confirmedProposalFrom(baseProposal, input.item)
+            yield* insertRevision({
+              tenantId: as.tenantId,
+              candidateId: row.id,
+              revision: finalRevision,
+              proposal: Schema.encodeSync(ItemProposal)(confirmedProposal),
+              scoreGroupId: input.item.scoreGroupId,
+              policyItemId: null,
+              author: 'person',
+              createdByUserId: as.userId,
+              at,
+            })
+
+            const created = yield* items.create(as.tenantId, row.batchId, input.item, as)
+            const createdMeta = {
+              title: input.item.title.trim(),
+              scoreGroupId: input.item.scoreGroupId,
+              maxEntries: input.item.maxEntries ?? null,
+              itemType: input.item.itemType,
+            }
             yield* insertAdoption({
               tenantId: as.tenantId,
-              candidateId,
-              revision: row.revision,
+              candidateId: row.id,
+              revision: finalRevision,
+              baseRevision: row.revision,
               idempotencyKey: input.idempotencyKey,
               itemId: created.itemId,
+              itemRevisionId: created.revisionId,
+              submissionDigest: incomingDigest,
+              createdMeta,
               adoptedByUserId: as.userId,
               at,
             }).pipe(
@@ -579,10 +798,21 @@ export const make = Effect.gen(function* () {
             yield* audit.record(CandidateAdopted, {
               tenantId: as.tenantId,
               actor: { kind: 'user', userId: as.userId },
-              target: { id: candidateId },
-              details: { itemId: created.itemId, revision: row.revision, runId: row.runId },
+              target: { id: row.id },
+              details: {
+                itemId: created.itemId,
+                itemRevisionId: created.revisionId,
+                revision: finalRevision,
+                baseRevision: row.revision,
+                runId: row.runId,
+              },
             })
-            return { itemId: created.itemId, itemState: 'openable' as const }
+            return {
+              itemId: created.itemId,
+              itemRevisionId: created.revisionId,
+              itemState: 'openable' as const,
+              item: created.item,
+            }
           }),
         ),
       )
@@ -642,7 +872,7 @@ export const make = Effect.gen(function* () {
           purpose: ITEM_PROPOSAL,
           dataClass: 'tenant_content',
           generation: run.llmGeneration,
-          schema: ItemProposals,
+          schema: ModelItemProposals,
           objectName: 'item_proposals',
           prompt: prompt(repair),
           maxOutputTokens: 8000,
@@ -675,7 +905,7 @@ export const make = Effect.gen(function* () {
         yield* finish(cancelled ? 'cancelled' : 'failed', code)
         return
       }
-      const result: GenerateObjectResult<ItemProposals> = answered.success
+      const result: GenerateObjectResult<typeof ModelItemProposals.Type> = answered.success
       const now = new Date(yield* Clock.currentTimeMillis)
       // written only while the lease is still ours; a late answer is
       // charged by the gateway and left out of the business data
@@ -705,7 +935,7 @@ export const make = Effect.gen(function* () {
                 revision: 1,
                 proposal: Schema.encodeSync(ItemProposal)(proposal),
                 scoreGroupId: groupFor(proposal, frame.success),
-                policyItemId: policySourceFor(proposal, frame.success),
+                policyItemId: null,
                 author: 'model',
                 createdByUserId: null,
                 at: now,
@@ -776,7 +1006,15 @@ export const make = Effect.gen(function* () {
   })
 
   return {
-    service: ItemProposalService.of({ overview, start, run: runDetail, revise, adopt }),
+    service: ItemProposalService.of({
+      overview,
+      start,
+      run: runDetail,
+      candidate: candidateDetail,
+      provenance: itemProvenance,
+      revise,
+      adopt,
+    }),
     formula: formula.service,
     drain,
     sweep,

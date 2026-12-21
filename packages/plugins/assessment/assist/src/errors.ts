@@ -54,10 +54,22 @@ export class AssistCandidateNotAdoptable extends Schema.TaggedError<AssistCandid
         'unresolved-blocking',
         'group-required',
         'policy-required',
+        'editor-required',
       ]),
     ),
   },
   { httpApiStatus: 409, identifier: 'AssistCandidateNotAdoptable' },
+) {}
+
+/** this candidate was already adopted with a different configuration */
+export class AssistCandidateAlreadyAdopted extends Schema.TaggedError<AssistCandidateAlreadyAdopted>()(
+  'ASSIST_CANDIDATE_ALREADY_ADOPTED',
+  {
+    itemId: Schema.String,
+    itemState: Schema.Literals(['openable', 'deleted', 'unavailable']),
+    adoptedRevision: Schema.Number,
+  },
+  { httpApiStatus: 409, identifier: 'AssistCandidateAlreadyAdopted' },
 ) {}
 
 /** this idempotency key was already used to adopt a different candidate */

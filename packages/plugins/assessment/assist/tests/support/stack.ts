@@ -187,7 +187,7 @@ export const reviewPolicy = {
  * A tenant, its administrator and a bystander, and a running round with two
  * score groups and one question whose review route a draft can borrow.
  */
-export const seed = (slug: string) =>
+export const seed = (slug: string, options?: { readonly empty?: boolean }) =>
   Effect.gen(function* () {
     const t = one<{ id: string }>(
       yield* runSql(sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`),
@@ -281,26 +281,29 @@ export const seed = (slug: string) =>
       admin,
     )
     const moral = groups.groups.find((group) => group.name === '品德行为表现')!.id
-    const existing = yield* assessment.createItem(
-      t,
-      batch.id,
-      {
-        itemType: 'evidence',
-        title: '退役复学',
-        scoreGroupId: moral,
-        maxEntries: 1,
-        config: {
-          entryChannels: ['participant'],
-          formConfig: { fields: [] },
-          scoringConfig: {
-            calculator: { ref: 'fixed@1', config: { value: '3' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
-          reviewPolicy,
-        },
-      },
-      admin,
-    )
+    const existing =
+      options?.empty === true
+        ? null
+        : yield* assessment.createItem(
+            t,
+            batch.id,
+            {
+              itemType: 'evidence',
+              title: '退役复学',
+              scoreGroupId: moral,
+              maxEntries: 1,
+              config: {
+                entryChannels: ['participant'],
+                formConfig: { fields: [] },
+                scoringConfig: {
+                  calculator: { ref: 'fixed@1', config: { value: '3' } },
+                  aggregator: { ref: 'sum@1', config: {} },
+                },
+                reviewPolicy,
+              },
+            },
+            admin,
+          )
     return {
       t,
       admin,
@@ -308,6 +311,6 @@ export const seed = (slug: string) =>
       batchId: batch.id,
       moralGroupId: moral,
       sportsGroupId: groups.groups.find((group) => group.name === '文体表现')!.id,
-      existingItemId: existing.id,
+      existingItemId: existing?.id ?? '',
     }
   })

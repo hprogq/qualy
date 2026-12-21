@@ -19,7 +19,9 @@ export const CandidateAdopted = AuditAction.define({
   name: text(m.audit_candidateAdopt),
   details: Schema.Struct({
     itemId: Schema.String,
+    itemRevisionId: Schema.optional(Schema.NullOr(Schema.String)),
     revision: Schema.Number,
+    baseRevision: Schema.optional(Schema.NullOr(Schema.Number)),
     runId: Schema.String,
   }),
 })

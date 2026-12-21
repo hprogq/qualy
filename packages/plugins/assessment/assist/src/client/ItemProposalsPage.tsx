@@ -148,6 +148,7 @@ type Candidate = {
     | 'unresolved-blocking'
     | 'group-required'
     | 'policy-required'
+    | 'editor-required'
   )[]
   readonly issues: readonly { readonly path: string; readonly reason: string }[]
   readonly adoption: {
@@ -188,6 +189,7 @@ const BLOCKER = {
   'unresolved-blocking': m.blocker_unresolved,
   'group-required': m.blocker_group,
   'policy-required': m.blocker_policy,
+  'editor-required': m.blocker_editor,
 } as const
 
 const UNAVAILABLE = {
@@ -322,6 +324,10 @@ function CandidateCard({
         case 'ASSIST_CANDIDATE_CHANGED':
           key.current = null
           toast.error(m.error_changed())
+          return
+        case 'ASSIST_CANDIDATE_ALREADY_ADOPTED':
+          key.current = null
+          toast.error(m.error_alreadyAdopted())
           return
         case 'ASSIST_IDEMPOTENCY_KEY_REUSED':
           key.current = null

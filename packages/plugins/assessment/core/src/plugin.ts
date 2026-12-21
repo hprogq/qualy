@@ -19,6 +19,7 @@ import type {
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { boundIssues } from './issues.ts'
 
+export type { CreateItemInput, ItemView } from './item/service.ts'
 export { MAX_ISSUES } from './issues.ts'
 
 // This domain's two faces in the descriptor model: what a plugin writes to
@@ -660,7 +661,7 @@ export class AssessmentItemCandidates extends Context.Service<
       input: CreateItemInput,
       as: Principal,
     ) => Effect.Effect<
-      { readonly itemId: string; readonly revisionId: string | null },
+      { readonly itemId: string; readonly revisionId: string | null; readonly item: ItemView },
       CreateItemError,
       ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
     >

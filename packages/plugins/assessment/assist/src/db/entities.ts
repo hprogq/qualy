@@ -211,9 +211,18 @@ export const AssistAdoption = defineEntity({
     id: p.uuid().primary().defaultRaw('uuidv7()'),
     tenantId: p.uuid(),
     candidateId: p.uuid(),
+    /** the confirmed candidate revision recorded when this adoption completed */
     revision: p.integer(),
+    /** the candidate revision the administrator opened before editing; null for legacy adoptions */
+    baseRevision: p.integer().nullable(),
     idempotencyKey: p.uuid(),
     itemId: p.uuid(),
+    /** the exact first assessment_item_revisions.id created at adoption time, if one was created */
+    itemRevisionId: p.uuid().nullable(),
+    /** sha256 of canonical (baseRevision, normalized CreateItemPayload); distinguishes equivalent retries from conflicting submissions */
+    submissionDigest: p.string().length(64).nullable(),
+    /** creation-time fields not stored on assessment_item_revisions (title, scoreGroupId, maxEntries, itemType) */
+    createdMeta: p.json<Record<string, unknown>>().nullable(),
     adoptedByUserId: p.uuid(),
     adoptedAt: p.datetime(),
   },
@@ -227,6 +236,10 @@ export const AssistAdoption = defineEntity({
       name: 'uq_assist_adoptions_key',
       expression:
         'create unique index uq_assist_adoptions_key on assist_adoptions (tenant_id, idempotency_key)',
+    },
+    {
+      name: 'idx_assist_adoptions_item',
+      expression: 'create index idx_assist_adoptions_item on assist_adoptions (tenant_id, item_id)',
     },
   ],
 })

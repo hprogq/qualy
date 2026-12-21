@@ -664,7 +664,11 @@ export interface CandidateRow {
   readonly policyItemId: string | null
   readonly author: string
   readonly adoptedItemId: string | null
+  readonly adoptedItemRevisionId: string | null
+  readonly adoptedBaseRevision: number | null
   readonly adoptedRevision: number | null
+  readonly adoptedSubmissionDigest: string | null
+  readonly adoptedCreatedMeta: Record<string, unknown> | null
   readonly adoptedAt: Date | null
 }
 
@@ -719,7 +723,11 @@ export const candidatesOf = (
           'r.policyItemId',
           'r.author',
           'a.itemId as adoptedItemId',
+          'a.itemRevisionId as adoptedItemRevisionId',
+          'a.baseRevision as adoptedBaseRevision',
           'a.revision as adoptedRevision',
+          'a.submissionDigest as adoptedSubmissionDigest',
+          'a.createdMeta as adoptedCreatedMeta',
           'a.adoptedAt',
         ])
         .where('c.tenantId', '=', tenantId)
@@ -742,7 +750,12 @@ export const candidatesOf = (
           policyItemId: row.policyItemId ?? null,
           author: row.author,
           adoptedItemId: row.adoptedItemId ?? null,
+          adoptedItemRevisionId: row.adoptedItemRevisionId ?? null,
+          adoptedBaseRevision:
+            row.adoptedBaseRevision == null ? null : Number(row.adoptedBaseRevision),
           adoptedRevision: row.adoptedRevision == null ? null : Number(row.adoptedRevision),
+          adoptedSubmissionDigest: row.adoptedSubmissionDigest ?? null,
+          adoptedCreatedMeta: row.adoptedCreatedMeta ?? null,
           adoptedAt: row.adoptedAt == null ? null : new Date(row.adoptedAt),
         })),
       ),
@@ -758,12 +771,48 @@ export const adoptionByKey = (tenantId: string, key: string) =>
       .executeTakeFirst(),
   )
 
+export const adoptionByItem = (tenantId: string, itemId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistAdoption as a')
+      .innerJoin('AssistCandidate as c', 'c.id', 'a.candidateId')
+      .select([
+        'a.candidateId',
+        'c.runId',
+        'c.batchId',
+        'a.baseRevision',
+        'a.revision as adoptedRevision',
+        'a.itemId',
+        'a.itemRevisionId',
+        'a.createdMeta',
+        'a.adoptedAt',
+      ])
+      .where('a.tenantId', '=', tenantId)
+      .where('a.itemId', '=', itemId)
+      .executeTakeFirst(),
+  )
+
+export const candidateRevisionsOf = (tenantId: string, candidateId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistCandidateRevision')
+      .select(['revision', 'proposal', 'author'])
+      .where('tenantId', '=', tenantId)
+      .where('candidateId', '=', candidateId)
+      .orderBy('revision')
+      .execute(),
+  )
+
 export const insertAdoption = (input: {
   tenantId: string
   candidateId: string
   revision: number
+  baseRevision: number | null
   idempotencyKey: string
   itemId: string
+  itemRevisionId: string | null
+  submissionDigest: string | null
+  createdMeta: Record<string, unknown> | null
   adoptedByUserId: string
   at: Date
 }) =>
@@ -774,8 +823,12 @@ export const insertAdoption = (input: {
         tenantId: input.tenantId,
         candidateId: input.candidateId,
         revision: input.revision,
+        baseRevision: input.baseRevision,
         idempotencyKey: input.idempotencyKey,
         itemId: input.itemId,
+        itemRevisionId: input.itemRevisionId,
+        submissionDigest: input.submissionDigest,
+        createdMeta: input.createdMeta === null ? null : (jsonb(input.createdMeta) as never),
         adoptedByUserId: input.adoptedByUserId,
         adoptedAt: input.at,
       })

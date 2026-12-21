@@ -11,6 +11,7 @@ import {
   runSql,
   type TestContext,
 } from '@qualy/plugin-database/testkit'
+import type { CreateItemInput } from '@qualy/plugin-assessment/plugin'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { fakeLlm, type FakeAnswer } from '@qualy/plugin-llm/testkit'
 import type { GenerateObjectRequest } from '@qualy/plugin-llm/server'
@@ -69,7 +70,68 @@ const blood = {
   aggregator: 'sum',
   groupHint: '品德行为表现',
   references: [{ clause: '第四条（三）1（2）', quote: '凭献血证期末加 1 分' }],
+  verificationHints: ['核对献血证原件'],
   unresolved: [],
+}
+
+const bloodItem = (
+  scoreGroupId: string,
+  over?: {
+    readonly title?: string
+    readonly maxEntries?: number | null
+    readonly reviewPolicy?: unknown
+    readonly value?: string
+    readonly aggregator?: 'sum@1' | 'max@1'
+  },
+): CreateItemInput => ({
+  itemType: 'evidence',
+  title: over?.title ?? '无偿献血',
+  scoreGroupId,
+  maxEntries: over?.maxEntries === undefined ? 1 : over.maxEntries,
+  config: {
+    entryChannels: ['participant'],
+    formConfig: {
+      fields: [
+        {
+          key: 'donated-on',
+          type: 'date',
+          label: '献血日期',
+          required: true,
+          inMaterialRange: true,
+        },
+        {
+          key: 'certificate-no',
+          type: 'text',
+          label: '献血证编号',
+          required: true,
+          maxLength: 200,
+        },
+        { key: 'proof', type: 'attachment', label: '献血证照片', required: true, maxCount: 2 },
+      ],
+    },
+    scoringConfig: {
+      calculator: { ref: 'fixed@1', config: { value: over?.value ?? '1' } },
+      aggregator: { ref: over?.aggregator ?? 'sum@1', config: {} },
+    },
+    reviewPolicy: over?.reviewPolicy ?? reviewPolicy,
+  },
+})
+
+const altReviewPolicy = {
+  normal: {
+    stages: [
+      {
+        id: 's1',
+        selector: {
+          kind: 'roleAt',
+          nodeTypeId: '01920000-0000-7000-8000-0000000000d1',
+          roleIds: ['01920000-0000-7000-8000-0000000000d3'],
+        },
+        quorum: { type: 'any' },
+      },
+    ],
+  },
+  escalation: { stages: [] },
 }
 
 const cadre = {
@@ -86,6 +148,7 @@ const cadre = {
   aggregator: 'max',
   groupHint: '文体表现',
   references: [{ clause: '第六条（二）', quote: '期末奖励最高分' }],
+  verificationHints: [],
   unresolved: [
     { topic: '兼任', detail: '身兼多职按最高职务计分，不累计', blocking: false },
     { topic: '裁量', detail: '工作极不负责者可不给予加分，须人工判断', blocking: true },
@@ -94,8 +157,13 @@ const cadre = {
 
 type Request = GenerateObjectRequest<unknown, Record<string, unknown>, unknown>
 
-/** the text the request carried, whatever shape the prompt took */
-const textOf = (request: Request) => JSON.stringify(request.prompt)
+/** the user-provided rules the request carried, ignoring system instructions */
+const textOf = (request: Request) =>
+  JSON.stringify(
+    Array.isArray(request.prompt)
+      ? request.prompt.filter((msg) => (msg as { role?: string }).role === 'user')
+      : request.prompt,
+  )
 
 const byArticle = (request: Request): FakeAnswer => {
   const said = textOf(request)
@@ -194,22 +262,27 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
             const candidate = detail.candidates[0]!
             const key = randomUUID()
+            const itemInput = bloodItem(f.moralGroupId)
             const first = yield* service.adopt(f.admin, candidate.id, {
               revision: candidate.revision,
               idempotencyKey: key,
+              item: itemInput,
             })
             const again = yield* service.adopt(f.admin, candidate.id, {
               revision: candidate.revision,
               idempotencyKey: key,
+              item: itemInput,
             })
             const otherKey = yield* service.adopt(f.admin, candidate.id, {
               revision: candidate.revision,
               idempotencyKey: randomUUID(),
+              item: itemInput,
             })
             const bystanderReplay = yield* Effect.flip(
               service.adopt(f.bystander, candidate.id, {
                 revision: candidate.revision,
                 idempotencyKey: key,
+                item: itemInput,
               }),
             )
             const item = yield* (yield* Assessment).getItem(f.t, first.itemId, f.admin)
@@ -247,15 +320,16 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         'generating',
         'done',
       ])
-      // the group the model named and the batch's own review route, chosen by the program
+      // the group the model named; review route is explicitly chosen in the item editor
       expect(result.candidate).toMatchObject({
         level: 'adoptable',
         author: 'model',
         scoreGroupId: result.f.moralGroupId,
-        policyItemId: result.f.existingItemId,
+        policyItemId: null,
         blockers: [],
         issues: [],
       })
+      expect(result.first.itemRevisionId).not.toBeNull()
       expect(result.again.itemId).toBe(result.first.itemId)
       expect(result.otherKey.itemId).toBe(result.first.itemId)
       expect(result.bystanderReplay).toMatchObject({ _tag: 'ACCESS_DENIED' })
@@ -267,7 +341,13 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       })
       expect(result.after.candidates[0]).toMatchObject({
         level: 'adopted',
-        adoption: { itemId: result.first.itemId },
+        adoption: {
+          itemId: result.first.itemId,
+          itemRevisionId: result.first.itemRevisionId,
+          baseRevision: 1,
+          revision: 2,
+          itemState: 'openable',
+        },
       })
       expect(result.audit.map((row) => row.action_code)).toEqual(['assist.item-candidate.adopt'])
       // what the gateway was asked for
@@ -297,6 +377,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
               service.adopt(f.admin, candidate.id, {
                 revision: candidate.revision,
                 idempotencyKey: randomUUID(),
+                item: bloodItem(f.sportsGroupId, { title: '学生干部奖励' }),
               }),
             )
             const items = yield* (yield* Assessment).listItems(f.t, f.batchId, f.admin)
@@ -305,11 +386,11 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         ),
       )
       expect(result.candidate.level).toBe('blocked')
-      expect(result.candidate.blockers).toEqual(['needs-formula', 'unresolved-blocking'])
+      expect(result.candidate.blockers).toEqual(['needs-formula'])
       expect(result.candidate.proposal.aggregator).toBe('max')
       expect(result.refused).toMatchObject({
         _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
-        blockers: ['needs-formula', 'unresolved-blocking'],
+        blockers: ['needs-formula'],
       })
       // nothing was created around the refusal
       expect(result.items.items.map((item) => item.title)).toEqual(['退役复学'])
@@ -346,11 +427,13 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
               service.adopt(f.admin, candidate.id, {
                 revision: candidate.revision,
                 idempotencyKey: randomUUID(),
+                item: bloodItem(f.sportsGroupId, { title: '无偿献血（凭献血证）' }),
               }),
             )
             const adopted = yield* service.adopt(f.admin, candidate.id, {
               revision: revised.revision,
               idempotencyKey: randomUUID(),
+              item: bloodItem(f.sportsGroupId, { title: '无偿献血（凭献血证）' }),
             })
             const item = yield* (yield* Assessment).getItem(f.t, adopted.itemId, f.admin)
             const history = rows<{ revision: number; author: string }>(
@@ -372,6 +455,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       expect(result.history).toEqual([
         { revision: 1, author: 'model' },
         { revision: 2, author: 'person' },
+        { revision: 3, author: 'person' },
       ])
     } finally {
       await db.dispose()
@@ -398,6 +482,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
               service.adopt(f.admin, candidate.id, {
                 revision: candidate.revision,
                 idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId),
               }),
             )
             llm.set({ state: 'ready', generation: 2 })
@@ -506,6 +591,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             yield* service.adopt(f.admin, kept.candidates[0]!.id, {
               revision: 1,
               idempotencyKey: randomUUID(),
+              item: bloodItem(f.moralGroupId),
             })
             const dropped = yield* propose(f.admin, f.batchId, ARTICLE_6)
             const fresh = yield* propose(f.admin, f.batchId, ARTICLE_6)
@@ -565,6 +651,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             yield* service.adopt(f.admin, adopted.candidates[0]!.id, {
               revision: 1,
               idempotencyKey: randomUUID(),
+              item: bloodItem(f.moralGroupId),
             })
             yield* runSql(sql`
               update assist_runs set expires_at = now() - interval '1 minute'
@@ -722,6 +809,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                 .adopt(adminB, candidate.id, {
                   revision: 1,
                   idempotencyKey: randomUUID(),
+                  item: bloodItem(f.moralGroupId),
                 })
                 .pipe(Effect.exit),
             )
@@ -751,16 +839,27 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const adoptedV2 = yield* service.adopt(adminB, candidate.id, {
               revision: 2,
               idempotencyKey: randomUUID(),
+              item: bloodItem(f.sportsGroupId, { title: '无偿献血（第 2 版）' }),
             })
             const createdItem = yield* (yield* Assessment).getItem(f.t, adoptedV2.itemId, f.admin)
-            const adoptionsAfterV2 = rows<{ item_id: string; revision: number }>(
+            const adoptionsAfterV2 = rows<{
+              item_id: string
+              revision: number
+              base_revision: number
+            }>(
               yield* runSql(
-                sql`select item_id, revision from assist_adoptions where candidate_id = ${candidate.id}`,
+                sql`select item_id, revision, base_revision from assist_adoptions where candidate_id = ${candidate.id}`,
               ),
             )
             const auditsAfterV2 = rows<{
               action_code: string
-              details: { itemId: string; revision: number; runId: string }
+              details: {
+                itemId: string
+                itemRevisionId: string | null
+                revision: number
+                baseRevision: number
+                runId: string
+              }
             }>(
               yield* runSql(
                 sql`select action_code, details from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt'`,
@@ -805,13 +904,17 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         scoreGroupId: result.f.sportsGroupId,
         maxEntries: 1,
       })
-      expect(result.adoptionsAfterV2).toEqual([{ item_id: result.adoptedV2.itemId, revision: 2 }])
+      expect(result.adoptionsAfterV2).toEqual([
+        { item_id: result.adoptedV2.itemId, revision: 3, base_revision: 2 },
+      ])
       expect(result.auditsAfterV2).toEqual([
         {
           action_code: 'assist.item-candidate.adopt',
           details: {
             itemId: result.adoptedV2.itemId,
-            revision: 2,
+            itemRevisionId: result.adoptedV2.itemRevisionId,
+            revision: 3,
+            baseRevision: 2,
             runId: result.detail.run.id,
           },
         },
@@ -837,6 +940,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                 const candidate = detail.candidates[0]!
                 const keyA = randomUUID()
                 const keyB = sameKey ? keyA : randomUUID()
+                const sharedItem = bloodItem(f.moralGroupId)
                 const adoptedInTx = yield* Deferred.make<{ pid: number }>()
                 const allowCommit = yield* Deferred.make<void>()
 
@@ -849,6 +953,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                       const adopted = yield* service.adopt(f.admin, candidate.id, {
                         revision: candidate.revision,
                         idempotencyKey: keyA,
+                        item: sharedItem,
                       })
                       yield* Deferred.succeed(adoptedInTx, { pid })
                       yield* Deferred.await(allowCommit).pipe(Effect.timeout(Duration.seconds(10)))
@@ -864,6 +969,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                   service.adopt(adminB, candidate.id, {
                     revision: candidate.revision,
                     idempotencyKey: keyB,
+                    item: sharedItem,
                   }),
                 )
 
@@ -879,10 +985,12 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                 const retrySameKey = yield* service.adopt(adminB, candidate.id, {
                   revision: candidate.revision,
                   idempotencyKey: keyA,
+                  item: sharedItem,
                 })
                 const retryNewKey = yield* service.adopt(adminB, candidate.id, {
                   revision: candidate.revision,
                   idempotencyKey: randomUUID(),
+                  item: sharedItem,
                 })
                 const adoptions = rows<{ item_id: string; revision: number }>(
                   yield* runSql(
@@ -913,7 +1021,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         expect(oneRace.second.itemId).toBe(oneRace.first.itemId)
         expect(oneRace.retrySameKey.itemId).toBe(oneRace.first.itemId)
         expect(oneRace.retryNewKey.itemId).toBe(oneRace.first.itemId)
-        expect(oneRace.adoptions).toEqual([{ item_id: oneRace.first.itemId, revision: 1 }])
+        expect(oneRace.adoptions).toEqual([{ item_id: oneRace.first.itemId, revision: 2 }])
         expect(oneRace.audits).toHaveLength(1)
       }
       expect(result.sameKey.first.itemId).not.toBe(result.diffKey.first.itemId)
@@ -1006,46 +1114,33 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
     }
   })
 
-  it('blocks adoption if the borrowed policy source is voided, and reflects live edits when it is modified before adoption', async () => {
-    const { db, run } = await harness('assist-policy-source-change')
+  it('keeps copied review policy as an independent snapshot even if the source item is later modified or voided', async () => {
+    const { db, run } = await harness('assist-policy-snapshot-isolation')
     try {
       const result = ok(
         await run(
           Effect.gen(function* () {
             const assessment = yield* Assessment
             const service = yield* ItemProposalService
+            const f = yield* seed('assist-policy-snapshot')
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+            const sourceBefore = yield* assessment.getItem(f.t, f.existingItemId, f.admin)
+            const copiedPolicy = structuredClone(sourceBefore.currentRevision!.reviewPolicy)
 
-            // Subcase 1: the borrowed policy source is modified before adoption
-            const fMod = yield* seed('assist-policy-modified')
-            const modRun = yield* propose(fMod.admin, fMod.batchId, ARTICLE_4)
-            const modCandidate = modRun.candidates[0]!
-            const existingBefore = yield* assessment.getItem(
-              fMod.t,
-              fMod.existingItemId,
-              fMod.admin,
-            )
-            const modifiedPolicy = {
-              normal: {
-                stages: [
-                  ...reviewPolicy.normal.stages,
-                  {
-                    id: 's2',
-                    selector: {
-                      kind: 'roleAt',
-                      nodeTypeId: '01920000-0000-7000-8000-0000000000d1',
-                      roleIds: ['01920000-0000-7000-8000-0000000000d3'],
-                    },
-                    quorum: { type: 'any' },
-                  },
-                ],
-              },
-              escalation: { stages: [] },
-            }
+            // Adopt with an explicit snapshot copied from the existing item
+            const adopted = yield* service.adopt(f.admin, candidate.id, {
+              revision: candidate.revision,
+              idempotencyKey: randomUUID(),
+              item: bloodItem(f.moralGroupId, { reviewPolicy: copiedPolicy }),
+            })
+
+            // Now modify AND void the original source item: the adopted draft must remain untouched
             yield* assessment.updateItem(
-              fMod.t,
-              fMod.existingItemId,
+              f.t,
+              f.existingItemId,
               {
-                expectedRevisionId: existingBefore.currentRevision!.id,
+                expectedRevisionId: sourceBefore.currentRevision!.id,
                 config: {
                   entryChannels: ['participant'],
                   formConfig: { fields: [] },
@@ -1053,88 +1148,42 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                     calculator: { ref: 'fixed@1', config: { value: '3' } },
                     aggregator: { ref: 'sum@1', config: {} },
                   },
-                  reviewPolicy: modifiedPolicy,
+                  reviewPolicy: altReviewPolicy,
                 },
               },
-              fMod.admin,
+              f.admin,
             )
-            const previewAfterMod = yield* service.run(fMod.admin, modRun.run.id)
-            const adoptedAfterMod = yield* service.adopt(fMod.admin, modCandidate.id, {
-              revision: modCandidate.revision,
-              idempotencyKey: randomUUID(),
-            })
-            const createdAfterMod = yield* assessment.getItem(
-              fMod.t,
-              adoptedAfterMod.itemId,
-              fMod.admin,
-            )
-
-            // Subcase 2: the borrowed policy source is voided before adoption
-            const fVoid = yield* seed('assist-policy-voided')
-            const voidRun = yield* propose(fVoid.admin, fVoid.batchId, ARTICLE_4)
-            const voidCandidate = voidRun.candidates[0]!
-            yield* assessment.setItemStatus(
-              fVoid.t,
-              fVoid.existingItemId,
-              { status: 'active' },
-              fVoid.admin,
-            )
-            const plan = yield* assessment.getPlan(fVoid.t, fVoid.batchId, fVoid.admin)
+            yield* assessment.setItemStatus(f.t, f.existingItemId, { status: 'active' }, f.admin)
+            const plan = yield* assessment.getPlan(f.t, f.batchId, f.admin)
             yield* assessment.schedulePhase(
-              fVoid.t,
-              fVoid.batchId,
+              f.t,
+              f.batchId,
               plan[0]!.id,
               Date.now() + 3_600_000,
-              fVoid.admin,
+              f.admin,
             )
             yield* assessment.advancePhase(
-              fVoid.t,
-              fVoid.batchId,
+              f.t,
+              f.batchId,
               { to: plan[0]!.id, force: true, reason: 'enter phase to void source item' },
-              fVoid.admin,
+              f.admin,
             )
             yield* assessment.setItemStatus(
-              fVoid.t,
-              fVoid.existingItemId,
+              f.t,
+              f.existingItemId,
               { status: 'voided', reason: 'source question withdrawn' },
-              fVoid.admin,
+              f.admin,
             )
-            const previewAfterVoid = yield* service.run(fVoid.admin, voidRun.run.id)
-            const refusedAfterVoid = yield* Effect.flip(
-              service.adopt(fVoid.admin, voidCandidate.id, {
-                revision: voidCandidate.revision,
-                idempotencyKey: randomUUID(),
-              }),
-            )
-            const itemsAfterVoid = yield* assessment.listItems(fVoid.t, fVoid.batchId, fVoid.admin)
-
-            return {
-              previewAfterMod,
-              createdAfterMod,
-              modifiedPolicy,
-              previewAfterVoid,
-              refusedAfterVoid,
-              itemsAfterVoid,
-            }
+            const adoptedAfter = yield* assessment.getItem(f.t, adopted.itemId, f.admin)
+            const viewAfter = yield* service.run(f.admin, detail.run.id)
+            return { copiedPolicy, adoptedAfter, viewAfter }
           }),
         ),
       )
-
-      // Modified non-voided source: current §32.107(2) policyItemId reference model reads live reviewPolicy
-      expect(result.previewAfterMod.candidates[0]!.level).toBe('adoptable')
-      expect(result.createdAfterMod.currentRevision?.reviewPolicy).toEqual(result.modifiedPolicy)
-
-      // Voided source: must disappear from policySources, block preview and refuse adoption
-      expect(result.previewAfterVoid.options.policySources).toEqual([])
-      expect(result.previewAfterVoid.candidates[0]).toMatchObject({
-        level: 'blocked',
-        blockers: ['policy-required'],
-      })
-      expect(result.refusedAfterVoid).toMatchObject({
-        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
-        blockers: ['policy-required'],
-      })
-      expect(result.itemsAfterVoid.items.map((item) => item.title)).toEqual(['退役复学'])
+      expect(result.adoptedAfter.currentRevision?.reviewPolicy).toEqual(result.copiedPolicy)
+      expect(result.viewAfter.options.policySources).toEqual([
+        { id: result.adoptedAfter.id, title: '无偿献血' },
+      ])
     } finally {
       await db.dispose()
     }
@@ -1157,25 +1206,30 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const candA = runA.candidates[0]!
             const candB = runB.candidates[0]!
             const seqKey = randomUUID()
+            const itemInput = bloodItem(f.moralGroupId)
             const adoptedA = yield* service.adopt(f.admin, candA.id, {
               revision: 1,
               idempotencyKey: seqKey,
+              item: itemInput,
             })
             const seqBystander = yield* Effect.flip(
               service.adopt(f.bystander, candB.id, {
                 revision: 1,
                 idempotencyKey: seqKey,
+                item: itemInput,
               }),
             )
             const seqReuse = yield* Effect.exit(
               service.adopt(f.admin, candB.id, {
                 revision: 1,
                 idempotencyKey: seqKey,
+                item: itemInput,
               }),
             )
             const retryA = yield* service.adopt(f.admin, candA.id, {
               revision: 1,
               idempotencyKey: seqKey,
+              item: itemInput,
             })
 
             // Concurrent cross-candidate reuse on the same idempotency key
@@ -1196,6 +1250,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                   const adopted = yield* service.adopt(f.admin, candC.id, {
                     revision: 1,
                     idempotencyKey: concKey,
+                    item: itemInput,
                   })
                   yield* Deferred.succeed(insertedInTx, { pid })
                   yield* Deferred.await(allowCommit).pipe(Effect.timeout(Duration.seconds(10)))
@@ -1212,6 +1267,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                 service.adopt(adminB, candD.id, {
                   revision: 1,
                   idempotencyKey: concKey,
+                  item: itemInput,
                 }),
               ),
             )
@@ -1294,7 +1350,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
     }
   })
 
-  it('rejects adopting when the borrowed policy source is voided concurrently while waiting on the batch lock', async () => {
+  it('rejects borrowedPolicyItemId creation when the source item is voided concurrently while waiting on the batch lock', async () => {
     const { db, run } = await harness('assist-concurrent-void-adopt')
     try {
       const result = ok(
@@ -1302,10 +1358,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
           Effect.gen(function* () {
             const f = yield* seed('assist-concurrent-void-adopt')
             const adminB = yield* secondAdmin(f.t, f.admin.userId)
-            const service = yield* ItemProposalService
             const assessment = yield* Assessment
-            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
-            const candidate = detail.candidates[0]!
 
             yield* assessment.setItemStatus(f.t, f.existingItemId, { status: 'active' }, f.admin)
             const plan = yield* assessment.getPlan(f.t, f.batchId, f.admin)
@@ -1335,7 +1388,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                   yield* assessment.setItemStatus(
                     f.t,
                     f.existingItemId,
-                    { status: 'voided', reason: 'source withdrawn during adopt' },
+                    { status: 'voided', reason: 'source withdrawn during borrow' },
                     f.admin,
                   )
                   yield* Deferred.succeed(voidedInTx, { pid })
@@ -1349,10 +1402,15 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             )
             const fiberB = yield* Effect.forkChild(
               Effect.exit(
-                service.adopt(adminB, candidate.id, {
-                  revision: candidate.revision,
-                  idempotencyKey: randomUUID(),
-                }),
+                assessment.createItem(
+                  f.t,
+                  f.batchId,
+                  {
+                    ...bloodItem(f.moralGroupId),
+                    borrowedPolicyItemId: f.existingItemId,
+                  },
+                  adminB,
+                ),
               ),
             )
 
@@ -1382,17 +1440,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             yield* Fiber.join(fiberA)
             const exitB = yield* Fiber.join(fiberB)
             const items = yield* assessment.listItems(f.t, f.batchId, f.admin)
-            const adoptions = rows(
-              yield* runSql(
-                sql`select item_id from assist_adoptions where candidate_id = ${candidate.id}`,
-              ),
-            )
-            const audits = rows(
-              yield* runSql(
-                sql`select action_code from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt'`,
-              ),
-            )
-            return { blockedQuery, exitB, items, adoptions, audits }
+            return { blockedQuery, exitB, items }
           }),
         ),
       )
@@ -1403,14 +1451,11 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         ? result.exitB.cause.reasons.find((reason) => reason._tag === 'Fail')?.error
         : undefined
       expect(failure).toMatchObject({
-        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
-        blockers: ['policy-required'],
+        _tag: 'ASSESSMENT_ITEM_CONFIG_INVALID',
       })
       expect(
         result.items.items.map((item) => ({ title: item.title, status: item.status })),
       ).toEqual([{ title: '退役复学', status: 'voided' }])
-      expect(result.adoptions).toEqual([])
-      expect(result.audits).toEqual([])
     } finally {
       await db.dispose()
     }
@@ -1430,39 +1475,53 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const keyA = randomUUID()
             const keyB = randomUUID()
             const keyFresh = randomUUID()
+            const itemInput = bloodItem(f.moralGroupId)
 
             // Adopt A with keyA; unadopted B with keyA must fail with ASSIST_IDEMPOTENCY_KEY_REUSED
             const first = yield* service.adopt(f.admin, candA.id, {
               revision: candA.revision,
               idempotencyKey: keyA,
+              item: itemInput,
             })
             const unadoptedBWithKeyA = yield* Effect.flip(
-              service.adopt(f.admin, candB.id, { revision: candB.revision, idempotencyKey: keyA }),
+              service.adopt(f.admin, candB.id, {
+                revision: candB.revision,
+                idempotencyKey: keyA,
+                item: itemInput,
+              }),
             )
 
             // Adopt B with keyB; now BOTH A and B are adopted
             const second = yield* service.adopt(f.admin, candB.id, {
               revision: candB.revision,
               idempotencyKey: keyB,
+              item: itemInput,
             })
 
             // Retrying already-adopted B with keyA (bound to A) must STILL fail with ASSIST_IDEMPOTENCY_KEY_REUSED
             const adoptedBWithKeyA = yield* Effect.exit(
-              service.adopt(f.admin, candB.id, { revision: candB.revision, idempotencyKey: keyA }),
+              service.adopt(f.admin, candB.id, {
+                revision: candB.revision,
+                idempotencyKey: keyA,
+                item: itemInput,
+              }),
             )
 
             // Retrying already-adopted B with own keyB, uppercase candidateId, and an unbound fresh key must all return B's itemId
             const retryOwnKey = yield* service.adopt(f.admin, candB.id, {
               revision: candB.revision,
               idempotencyKey: keyB,
+              item: itemInput,
             })
             const retryUppercaseId = yield* service.adopt(f.admin, candB.id.toUpperCase(), {
               revision: candB.revision,
               idempotencyKey: keyB,
+              item: itemInput,
             })
             const retryFreshKey = yield* service.adopt(f.admin, candB.id, {
               revision: candB.revision,
               idempotencyKey: keyFresh,
+              item: itemInput,
             })
 
             // Non-manager using keyA on B must still hit auth/visibility check BEFORE key conflict
@@ -1470,6 +1529,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
               service.adopt(f.bystander, candB.id, {
                 revision: candB.revision,
                 idempotencyKey: keyA,
+                item: itemInput,
               }),
             )
 
@@ -1529,7 +1589,11 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
             const adoptedCand = detail.candidates[0]!
             const unadoptedCand = detail.candidates[1]!
-            const input = { revision: adoptedCand.revision, idempotencyKey: randomUUID() }
+            const input = {
+              revision: adoptedCand.revision,
+              idempotencyKey: randomUUID(),
+              item: bloodItem(f.moralGroupId),
+            }
 
             const adoptedInTx = yield* Deferred.make<number>()
             const releaseAdopt = yield* Deferred.make<void>()
@@ -1606,7 +1670,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         adoptions: 1,
         items: 1,
         adopted_cands: 1,
-        adopted_revs: 1,
+        adopted_revs: 2,
         unadopted_cands: 0,
         unadopted_revs: 0,
         runs: 1,
@@ -1666,6 +1730,7 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
                 service.adopt(f.admin, candidate.id, {
                   revision: candidate.revision,
                   idempotencyKey: randomUUID(),
+                  item: bloodItem(f.moralGroupId),
                 }),
               ),
             )
@@ -1726,10 +1791,12 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
             const candidate = detail.candidates[0]!
             const key = randomUUID()
+            const itemInput = bloodItem(f.moralGroupId)
 
             const adopted = yield* service.adopt(f.admin, candidate.id, {
               revision: candidate.revision,
               idempotencyKey: key,
+              item: itemInput,
             })
             const beforeDeleteView = yield* service.run(f.admin, detail.run.id)
 
@@ -1740,10 +1807,12 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
             const retrySameKey = yield* service.adopt(f.admin, candidate.id, {
               revision: candidate.revision,
               idempotencyKey: key,
+              item: itemInput,
             })
             const retryFreshKey = yield* service.adopt(f.admin, candidate.id, {
               revision: candidate.revision,
               idempotencyKey: randomUUID(),
+              item: itemInput,
             })
             const counts = one<{ adoptions: number; items: number; revisions: number }>(
               yield* runSql(sql`select
@@ -1774,13 +1843,411 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       })
       expect(result.retrySameKey).toEqual({
         itemId: result.adopted.itemId,
+        itemRevisionId: result.adopted.itemRevisionId,
         itemState: 'deleted',
+        item: null,
       })
       expect(result.retryFreshKey).toEqual({
         itemId: result.adopted.itemId,
+        itemRevisionId: result.adopted.itemRevisionId,
         itemState: 'deleted',
+        item: null,
       })
       expect(result.counts).toEqual({ adoptions: 1, items: 0, revisions: 0 })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('adopts blood donation into an empty batch with zero existing items, records provenance, and hides it after switch-off or generation change', async () => {
+    const { db, llm, run } = await harness('assist-empty-batch-blood')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-empty-batch-blood', { empty: true })
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+            const beforeItems = yield* assessment.listItems(f.t, f.batchId, f.admin)
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+            const loaded = yield* service.candidate(f.admin, candidate.id)
+
+            const itemInput = bloodItem(f.moralGroupId, {
+              title: '无偿献血（献血证加 1 分）',
+              maxEntries: 1,
+            })
+            const adopted = yield* service.adopt(f.admin, candidate.id, {
+              revision: candidate.revision,
+              idempotencyKey: randomUUID(),
+              item: itemInput,
+            })
+            const created = yield* assessment.getItem(f.t, adopted.itemId, f.admin)
+            const provenance = yield* service.provenance(f.admin, f.batchId, adopted.itemId)
+            const bystanderProv = yield* Effect.flip(
+              service.provenance(f.bystander, f.batchId, adopted.itemId),
+            )
+            const history = rows<{ revision: number; author: string }>(
+              yield* runSql(
+                sql`select revision, author from assist_candidate_revisions where candidate_id = ${candidate.id} order by revision`,
+              ),
+            )
+            const adoptionRow = one<{
+              base_revision: number
+              revision: number
+              item_revision_id: string
+              submission_digest: string
+              created_meta: Record<string, unknown>
+            }>(
+              yield* runSql(
+                sql`select base_revision, revision, item_revision_id, submission_digest, created_meta
+                    from assist_adoptions where candidate_id = ${candidate.id}`,
+              ),
+            )
+
+            // Switch off AI -> provenance must hide; next generation -> still hidden
+            llm.set({ state: 'tenant-disabled' })
+            const provWhenOff = yield* service.provenance(f.admin, f.batchId, adopted.itemId)
+            llm.set({ state: 'ready', generation: 2 })
+            const provNextGen = yield* service.provenance(f.admin, f.batchId, adopted.itemId)
+
+            return {
+              f,
+              beforeItems,
+              candidate,
+              loaded,
+              adopted,
+              created,
+              provenance,
+              bystanderProv,
+              history,
+              adoptionRow,
+              provWhenOff,
+              provNextGen,
+            }
+          }),
+        ),
+      )
+
+      expect(result.beforeItems.items).toEqual([])
+      expect(result.candidate).toMatchObject({
+        level: 'adoptable',
+        blockers: [],
+        policyItemId: null,
+        scoreGroupId: result.f.moralGroupId,
+      })
+      expect(result.candidate.proposal.verificationHints).toEqual(['核对献血证原件'])
+      expect(result.loaded.candidate.id).toBe(result.candidate.id)
+      expect(result.loaded.options.policySources).toEqual([])
+      expect(result.created).toMatchObject({
+        title: '无偿献血（献血证加 1 分）',
+        status: 'draft',
+        scoreGroupId: result.f.moralGroupId,
+        maxEntries: 1,
+      })
+      expect(result.created.currentRevision?.reviewPolicy).toEqual(reviewPolicy)
+      expect(result.history).toEqual([
+        { revision: 1, author: 'model' },
+        { revision: 2, author: 'person' },
+      ])
+      expect(result.adoptionRow).toMatchObject({
+        base_revision: 1,
+        revision: 2,
+        item_revision_id: result.created.currentRevision!.id,
+        created_meta: {
+          title: '无偿献血（献血证加 1 分）',
+          scoreGroupId: result.f.moralGroupId,
+          maxEntries: 1,
+          itemType: 'evidence',
+        },
+      })
+      expect(result.adoptionRow.submission_digest).toMatch(/^[0-9a-f]{64}$/)
+      expect(result.provenance.provenance).toMatchObject({
+        candidateId: result.candidate.id,
+        baseRevision: 1,
+        adoptedRevision: 2,
+        itemRevisionId: result.created.currentRevision!.id,
+        modelProposal: { title: '无偿献血', verificationHints: ['核对献血证原件'] },
+        confirmedProposal: { title: '无偿献血（献血证加 1 分）' },
+      })
+      expect(result.bystanderProv).toMatchObject({ _tag: 'ACCESS_DENIED' })
+      expect(result.provWhenOff).toEqual({ provenance: null })
+      expect(result.provNextGen).toEqual({ provenance: null })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('rejects conflicting editor configurations from two admins sequentially and concurrently, while keeping equivalent retries idempotent even after later edits', async () => {
+    const { db, run } = await harness('assist-editor-conflict')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-editor-conflict', { empty: true })
+            const adminB = yield* secondAdmin(f.t, f.admin.userId)
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+
+            // 1. Sequential conflict + same-key modified payload + post-edit equivalent retry
+            const seqRun = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const seqCand = seqRun.candidates[0]!
+            const keyA = randomUUID()
+            const itemA = bloodItem(f.moralGroupId, { title: '无偿献血 A', reviewPolicy })
+            const itemB = bloodItem(f.moralGroupId, {
+              title: '无偿献血 B',
+              reviewPolicy: altReviewPolicy,
+            })
+            const adoptedA = yield* service.adopt(f.admin, seqCand.id, {
+              revision: 1,
+              idempotencyKey: keyA,
+              item: itemA,
+            })
+            const seqConflictOtherAdmin = yield* Effect.flip(
+              service.adopt(adminB, seqCand.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: itemB,
+              }),
+            )
+            const seqConflictSameKeyModified = yield* Effect.flip(
+              service.adopt(f.admin, seqCand.id, {
+                revision: 1,
+                idempotencyKey: keyA,
+                item: itemB,
+              }),
+            )
+            // Mutate itemA via normal item editor; original retry with itemA must STILL be idempotent!
+            yield* assessment.updateItem(
+              f.t,
+              adoptedA.itemId,
+              {
+                expectedRevisionId: adoptedA.itemRevisionId!,
+                title: '无偿献血 A（后续已改）',
+              },
+              f.admin,
+            )
+            const postEditRetryA = yield* service.adopt(f.admin, seqCand.id, {
+              revision: 1,
+              idempotencyKey: keyA,
+              item: itemA,
+            })
+
+            // 2. Concurrent conflict under real DB lock
+            const concRun = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const concCand = concRun.candidates[0]!
+            const adoptedInTx = yield* Deferred.make<number>()
+            const allowCommit = yield* Deferred.make<void>()
+
+            const fiberA = yield* Effect.forkChild(
+              transaction(
+                Effect.gen(function* () {
+                  const pid = one<{ pid: number }>(
+                    yield* runSql(sql`select pg_backend_pid() as pid`),
+                  ).pid
+                  const saved = yield* service.adopt(f.admin, concCand.id, {
+                    revision: 1,
+                    idempotencyKey: randomUUID(),
+                    item: itemA,
+                  })
+                  yield* Deferred.succeed(adoptedInTx, pid)
+                  yield* Deferred.await(allowCommit).pipe(Effect.timeout(Duration.seconds(10)))
+                  return saved
+                }),
+              ),
+            )
+            const pidA = yield* Deferred.await(adoptedInTx).pipe(
+              Effect.timeout(Duration.seconds(10)),
+            )
+            const fiberB = yield* Effect.forkChild(
+              Effect.exit(
+                service.adopt(adminB, concCand.id, {
+                  revision: 1,
+                  idempotencyKey: randomUUID(),
+                  item: itemB,
+                }),
+              ),
+            )
+            let pidB = -1
+            try {
+              pidB = yield* Effect.promise(() => waitForCandidateLockWaiter(db, pidA))
+            } finally {
+              yield* Deferred.succeed(allowCommit, undefined)
+            }
+            const concA = yield* Fiber.join(fiberA)
+            const concB = yield* Fiber.join(fiberB)
+            const items = yield* assessment.listItems(f.t, f.batchId, f.admin)
+            return {
+              adoptedA,
+              seqConflictOtherAdmin,
+              seqConflictSameKeyModified,
+              postEditRetryA,
+              pidA,
+              pidB,
+              concA,
+              concB,
+              items,
+            }
+          }),
+        ),
+      )
+
+      expect(result.seqConflictOtherAdmin).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_ALREADY_ADOPTED',
+        itemId: result.adoptedA.itemId,
+        itemState: 'openable',
+        adoptedRevision: 2,
+      })
+      expect(result.seqConflictSameKeyModified).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_ALREADY_ADOPTED',
+        itemId: result.adoptedA.itemId,
+        itemState: 'openable',
+        adoptedRevision: 2,
+      })
+      expect(result.postEditRetryA.itemId).toBe(result.adoptedA.itemId)
+      expect(result.postEditRetryA.itemState).toBe('openable')
+      expect(result.pidB).not.toBe(result.pidA)
+      expect(Exit.isFailure(result.concB)).toBe(true)
+      const failureB = Exit.isFailure(result.concB)
+        ? result.concB.cause.reasons.find((r) => r._tag === 'Fail')?.error
+        : undefined
+      expect(failureB).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_ALREADY_ADOPTED',
+        itemId: result.concA.itemId,
+        itemState: 'openable',
+        adoptedRevision: 2,
+      })
+      expect(result.items.items).toHaveLength(2)
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('refuses unadopted candidate adoption when final editor item payload is omitted', async () => {
+    const { db, run } = await harness('assist-editor-required')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-editor-required', { empty: true })
+            const service = yield* ItemProposalService
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+            const refused = yield* Effect.flip(
+              service.adopt(f.admin, candidate.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+              }),
+            )
+            const items = yield* (yield* Assessment).listItems(f.t, f.batchId, f.admin)
+            return { refused, items }
+          }),
+        ),
+      )
+      expect(result.refused).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['editor-required'],
+      })
+      expect(result.items.items).toEqual([])
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('rolls back candidate revision, item, adoption and audit atomically when editor item config is invalid', async () => {
+    const { db, run } = await harness('assist-editor-rollback')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-editor-rollback', { empty: true })
+            const service = yield* ItemProposalService
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+            const invalid = yield* Effect.flip(
+              service.adopt(f.admin, candidate.id, {
+                revision: 1,
+                idempotencyKey: randomUUID(),
+                item: bloodItem(f.moralGroupId, {
+                  reviewPolicy: { normal: { stages: [] }, escalation: { stages: [] } },
+                }),
+              }),
+            )
+            const counts = one<{
+              revisions: number
+              adoptions: number
+              items: number
+              audits: number
+            }>(
+              yield* runSql(sql`select
+                (select count(*)::int from assist_candidate_revisions where candidate_id = ${candidate.id}) as revisions,
+                (select count(*)::int from assist_adoptions where candidate_id = ${candidate.id}) as adoptions,
+                (select count(*)::int from assessment_items where batch_id = ${f.batchId}) as items,
+                (select count(*)::int from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt') as audits`),
+            )
+            return { invalid, counts }
+          }),
+        ),
+      )
+      expect(result.invalid).toMatchObject({ _tag: 'ASSESSMENT_ITEM_CONFIG_INVALID' })
+      expect(result.counts).toEqual({ revisions: 1, adoptions: 0, items: 0, audits: 0 })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('decodes legacy proposals without verificationHints and replays legacy adoptions without item payload', async () => {
+    const { db, run } = await harness('assist-legacy-compat')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-legacy-compat')
+            const service = yield* ItemProposalService
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+            // Strip verificationHints from v1 and insert a legacy adoption row (null digest/itemRevisionId/baseRevision)
+            const legacyProposal = { ...blood } as Record<string, unknown>
+            delete legacyProposal.verificationHints
+            yield* runSql(
+              sql`update assist_candidate_revisions set proposal = ${JSON.stringify(legacyProposal)}::jsonb where candidate_id = ${candidate.id}`,
+            )
+            const legacyKey = randomUUID()
+            yield* runSql(
+              sql`insert into assist_adoptions
+                  (tenant_id, candidate_id, revision, idempotency_key, item_id, adopted_by_user_id, adopted_at)
+                  values (${f.t}, ${candidate.id}, 1, ${legacyKey}, ${f.existingItemId}, ${f.admin.userId}, now())`,
+            )
+            const view = yield* service.run(f.admin, detail.run.id)
+            const replay = yield* service.adopt(f.admin, candidate.id, {
+              revision: 1,
+              idempotencyKey: legacyKey,
+            })
+            const prov = yield* service.provenance(f.admin, f.batchId, f.existingItemId)
+            return { f, view, replay, prov }
+          }),
+        ),
+      )
+      expect(result.view.candidates[0]).toMatchObject({
+        level: 'adopted',
+        adoption: {
+          itemId: result.f.existingItemId,
+          itemRevisionId: null,
+          baseRevision: null,
+          itemState: 'openable',
+        },
+      })
+      expect(result.replay).toMatchObject({
+        itemId: result.f.existingItemId,
+        itemRevisionId: null,
+        itemState: 'openable',
+      })
+      expect(result.prov.provenance).toMatchObject({
+        adoptedRevision: 1,
+        baseRevision: null,
+        itemRevisionId: null,
+        createdMeta: null,
+      })
     } finally {
       await db.dispose()
     }

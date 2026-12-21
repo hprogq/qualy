@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
 import { BadRequest, pageQuery, uuidInput } from '@qualy/api-kit/schema'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { Authenticated } from '@qualy/auth-contract/session'
+import { createItemPayload, itemView } from '@qualy/plugin-assessment/api'
 import { BatchNotFound, BatchReadOnly, ItemConfigInvalid } from '@qualy/plugin-assessment/errors'
 import {
   FormulaAuthoringBusy,
@@ -10,6 +11,7 @@ import {
   FormulaFunctionNotFound,
 } from '@qualy/plugin-assessment-formula/plugin'
 import {
+  AssistCandidateAlreadyAdopted,
   AssistCandidateChanged,
   AssistCandidateNotAdoptable,
   AssistCandidateNotFound,
@@ -46,6 +48,7 @@ const blocker = Schema.Literals([
   'unresolved-blocking',
   'group-required',
   'policy-required',
+  'editor-required',
 ])
 
 const adoptionItemState = Schema.Literals(['openable', 'deleted', 'unavailable'])
@@ -63,11 +66,32 @@ const candidateView = Schema.Struct({
   adoption: Schema.NullOr(
     Schema.Struct({
       itemId: Schema.String,
+      itemRevisionId: Schema.NullOr(Schema.String),
+      baseRevision: Schema.NullOr(Schema.Number),
       revision: Schema.Number,
       adoptedAt: Schema.String,
       itemState: adoptionItemState,
     }),
   ),
+})
+
+const createdMetaView = Schema.Struct({
+  title: Schema.String,
+  scoreGroupId: Schema.String,
+  maxEntries: Schema.NullOr(Schema.Number),
+  itemType: Schema.String,
+})
+
+const itemProvenanceView = Schema.Struct({
+  runId: Schema.String,
+  candidateId: Schema.String,
+  baseRevision: Schema.NullOr(Schema.Number),
+  adoptedRevision: Schema.Number,
+  itemRevisionId: Schema.NullOr(Schema.String),
+  adoptedAt: Schema.String,
+  createdMeta: Schema.NullOr(createdMetaView),
+  modelProposal: ItemProposal,
+  confirmedProposal: ItemProposal,
 })
 
 const availability = Schema.Union([
@@ -440,17 +464,45 @@ export const assistApiGroup = HttpApiGroup.make('assist')
     }).middleware(Authenticated),
   )
   .add(
+    HttpApiEndpoint.get('getItemCandidate', '/assist/item-candidates/:candidateId', {
+      params: Schema.Struct({ candidateId: uuidInput }),
+      success: Schema.Struct({
+        run: runView,
+        candidate: candidateView,
+        options: Schema.Struct({
+          groups: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+          policySources: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+        }),
+      }),
+      error: [AssistCandidateNotFound, BatchNotFound, AccessDenied, BadRequest],
+    }).middleware(Authenticated),
+  )
+  .add(
+    HttpApiEndpoint.get('getItemProvenance', '/assist/batches/:batchId/items/:itemId/provenance', {
+      params: Schema.Struct({ batchId: uuidInput, itemId: uuidInput }),
+      success: Schema.Struct({ provenance: Schema.NullOr(itemProvenanceView) }),
+      error: [BatchNotFound, AccessDenied, BadRequest],
+    }).middleware(Authenticated),
+  )
+  .add(
     HttpApiEndpoint.post('adoptItemCandidate', '/assist/item-candidates/:candidateId/adopt', {
       params: Schema.Struct({ candidateId: uuidInput }),
       payload: Schema.Struct({
         revision: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
         idempotencyKey: uuidInput,
+        item: Schema.optional(createItemPayload),
       }),
-      success: Schema.Struct({ itemId: Schema.String, itemState: adoptionItemState }),
+      success: Schema.Struct({
+        itemId: Schema.String,
+        itemRevisionId: Schema.NullOr(Schema.String),
+        itemState: adoptionItemState,
+        item: Schema.NullOr(itemView),
+      }),
       error: [
         AssistCandidateNotFound,
         AssistCandidateChanged,
         AssistCandidateNotAdoptable,
+        AssistCandidateAlreadyAdopted,
         AssistIdempotencyKeyReused,
         AssistUnavailable,
         BatchNotFound,

@@ -827,7 +827,7 @@ const itemRevisionView = Schema.Struct({
   createdAt: Schema.String,
 })
 
-const itemView = Schema.Struct({
+export const itemView = Schema.Struct({
   id: Schema.String,
   batchId: Schema.String,
   itemType: Schema.String,
@@ -1623,6 +1623,15 @@ const myResultView = Schema.Struct({
     }),
   ),
   lines: Schema.Array(breakdownLine),
+})
+
+export const createItemPayload = Schema.Struct({
+  itemType: itemTypeCode,
+  title: trimmedName(255),
+  scoreGroupId: uuidInput,
+  maxEntries: Schema.optional(Schema.NullOr(entryLimit)),
+  sortOrder: Schema.optional(sortOrder),
+  config: itemConfigPayload,
 })
 
 export const assessmentApiGroup = HttpApiGroup.make('assessment')
@@ -2769,14 +2778,7 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
   .add(
     HttpApiEndpoint.post('createItem', '/assessment/batches/:batchId/items', {
       params: Schema.Struct({ batchId: uuidInput }),
-      payload: Schema.Struct({
-        itemType: itemTypeCode,
-        title: trimmedName(255),
-        scoreGroupId: uuidInput,
-        maxEntries: Schema.optional(Schema.NullOr(entryLimit)),
-        sortOrder: Schema.optional(sortOrder),
-        config: itemConfigPayload,
-      }),
+      payload: createItemPayload,
       success: Schema.Struct({ item: itemView }),
       error: [AccessDenied, BatchNotFound, BatchReadOnly, ItemConfigInvalid, BadRequest],
     }).middleware(Authenticated),

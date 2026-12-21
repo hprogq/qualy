@@ -28,6 +28,7 @@ export const make = Effect.fn('AssessmentItemCandidates.make')(function* () {
       Effect.map(assessment.createItem(tenantId, batchId, input, as), (item) => ({
         itemId: item.id,
         revisionId: item.currentRevision?.id ?? null,
+        item,
       })),
   })
 })
