@@ -133,13 +133,13 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: 'center',
     gap: 12,
-    minHeight: 52,
-    paddingBlock: 4,
+    minHeight: 44,
     paddingInline: 20,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.border,
   },
+  compactBar: { paddingInline: layout.pageGutter, gap: 6 },
   // a frozen state is not the draft, and the bar is where that is noticed:
   // a tint across the whole bar, with the same rule under it as any other
   barFrozen: {
@@ -172,11 +172,17 @@ const styles = stylex.create({
     backgroundColor: { default: null, ':hover': tokens.surfaceMuted },
     textDecoration: 'none',
   },
-  rule: { width: 1, alignSelf: 'stretch', flexShrink: 0, backgroundColor: tokens.border },
+  // Balance the back link's eight pixels of end padding.
+  rule: {
+    width: 1,
+    marginRight: 8,
+    alignSelf: 'stretch',
+    flexShrink: 0,
+    backgroundColor: tokens.border,
+  },
+  headingFrozen: { paddingBlock: 4 },
   heading: { display: 'flex', minWidth: 0, flexShrink: 1, flexDirection: 'column', gap: 2 },
   headingPhone: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 },
-  // one height whatever the title is drawn with - an editable name or plain
-  // words - so opening a version does not move the page
   titleLine: { display: 'flex', minWidth: 0, height: 30, alignItems: 'center', gap: 8 },
   statusLine: {
     display: 'flex',
@@ -540,11 +546,16 @@ export function WorkbenchBar({
   readonly phoneMenu?: ReactNode
   readonly titleRef?: (node: HTMLElement | null) => void
 }) {
+  const compact = narrow && !frozen
   const back =
     onBack === undefined ? (
-      <PageLink page="assessment-formula/list" className={stylex.props(styles.back).className}>
+      <PageLink
+        page="assessment-formula/list"
+        aria-label={backLabel}
+        className={stylex.props(styles.back).className}
+      >
         <ArrowLeftIcon size={15} aria-hidden />
-        <span>{backLabel}</span>
+        {compact ? null : <span>{backLabel}</span>}
       </PageLink>
     ) : (
       <button
@@ -557,9 +568,9 @@ export function WorkbenchBar({
         <span>{backLabel}</span>
       </button>
     )
-  if (narrow) {
+  if (narrow && frozen) {
     return (
-      <header {...stylex.props(styles.barPhone, frozen && styles.barFrozen)}>
+      <header {...stylex.props(styles.barPhone, styles.barFrozen)}>
         <div {...stylex.props(styles.barRow)}>
           {back}
           <span {...stylex.props(w.spring)} />
@@ -577,10 +588,10 @@ export function WorkbenchBar({
     )
   }
   return (
-    <header {...stylex.props(styles.bar, frozen && styles.barFrozen)}>
+    <header {...stylex.props(styles.bar, compact && styles.compactBar, frozen && styles.barFrozen)}>
       {back}
-      <span aria-hidden {...stylex.props(styles.rule)} />
-      <div ref={titleRef} {...stylex.props(styles.heading)}>
+      {compact ? null : <span aria-hidden {...stylex.props(styles.rule)} />}
+      <div ref={titleRef} {...stylex.props(styles.heading, frozen && styles.headingFrozen)}>
         <div {...stylex.props(styles.titleLine)}>
           {title}
           {badge}
@@ -588,7 +599,16 @@ export function WorkbenchBar({
         {status === undefined ? null : <div {...stylex.props(styles.statusLine)}>{status}</div>}
       </div>
       <span {...stylex.props(w.spring)} />
-      <div {...stylex.props(styles.actions)}>{actions}</div>
+      <div {...stylex.props(styles.actions)}>
+        {compact ? (
+          <>
+            {phoneActions}
+            {phoneMenu}
+          </>
+        ) : (
+          actions
+        )}
+      </div>
     </header>
   )
 }

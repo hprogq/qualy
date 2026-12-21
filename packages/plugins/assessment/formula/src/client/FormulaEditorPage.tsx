@@ -36,6 +36,7 @@ import {
 } from '../surfaces.ts'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
+import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
@@ -55,6 +56,7 @@ import {
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -190,15 +192,29 @@ const styles = stylex.create({
     letterSpacing: '-0.01em',
     color: tokens.foreground,
   },
+  standing: {
+    display: 'inline-flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 8,
+    whiteSpace: 'nowrap',
+    fontSize: 12,
+    color: tokens.mutedForeground,
+  },
+  statusGroup: { display: 'inline-flex', alignItems: 'center', gap: 4 },
   statusDirty: { color: tokens.warningForeground },
-  // the way to take a proposal back out, at the status line's own size
+  statusLink: {
+    borderWidth: 0,
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    textDecorationLine: { default: 'none', ':hover': 'underline' },
+    textUnderlineOffset: 2,
+  },
   statusUndo: {
-    marginLeft: 4,
-    fontSize: 'inherit',
-    fontWeight: 400,
     textDecorationLine: 'underline',
     textUnderlineOffset: 3,
   },
+  provenance: { maxWidth: '18rem', whiteSpace: 'normal', overflowWrap: 'anywhere' },
   nameEdit: {
     display: 'inline-flex',
     width: 24,
@@ -213,56 +229,10 @@ const styles = stylex.create({
     color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
     cursor: 'pointer',
   },
-  statusLabel: { flexShrink: 0 },
-  statusGroup: { display: 'inline-flex', minWidth: 0, alignItems: 'center', gap: 4 },
-  statusAhead: { color: tokens.warningForeground },
-  statusLink: {
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    fontFamily: 'inherit',
-    fontSize: 'inherit',
-    color: { default: 'inherit', ':hover': tokens.foreground },
-    cursor: 'pointer',
-  },
-  // a rule between groups on one line; a phone wraps them, where a rule would hang at a line's end
-  statusRule: {
-    display: { default: 'inline-block', [breakpoints.phone]: 'none' },
-    width: 1,
-    height: 10,
-    flexShrink: 0,
-    backgroundColor: tokens.border,
-  },
-  chip: {
-    display: 'inline-flex',
-    minWidth: 0,
-    maxWidth: '16rem',
-    alignItems: 'center',
-    gap: 4,
-    height: 20,
-    paddingInline: 6,
-    borderWidth: 0,
-    borderRadius: 5,
-    backgroundColor: { default: tokens.surfaceMuted, ':hover': tokens.border },
-    fontFamily: 'inherit',
-    fontSize: 11.5,
-    color: tokens.surfaceMutedForeground,
-    cursor: 'pointer',
-  },
-  chipStill: { backgroundColor: tokens.surfaceMuted, cursor: 'default' },
-  chipWords: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   chipQuiet: { color: tokens.mutedForeground },
   tipHost: { display: 'inline-flex' },
   tipHostWide: { display: 'flex', width: '100%' },
   wide: { width: '100%' },
-  // a name somebody else chose can be long; the line keeps to one row of it
-  statusClip: {
-    minWidth: 0,
-    maxWidth: '24rem',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
   sideNote: {
     minWidth: 0,
     fontSize: 11,
@@ -2472,14 +2442,15 @@ function FormulaEditor({
   const versionsButton = (
     <Button
       variant="ghost"
-      size="sm"
+      size={narrow ? 'icon-sm' : 'sm'}
       data-testid="formula-versions-open"
+      aria-label={narrow ? m.history_title() : undefined}
       disabled={reviewing}
       onClick={() => setVersionsOpen(true)}
     >
       <HistoryIcon aria-hidden />
-      {m.history_title()}
-      {versionCount === 0 ? null : (
+      {narrow ? null : m.history_title()}
+      {narrow || versionCount === 0 ? null : (
         <span {...stylex.props(styles.actionCount)}>{versionCount}</span>
       )}
     </Button>
@@ -2713,10 +2684,8 @@ function FormulaEditor({
               ? m.examples_notRunCount({ count: notRun })
               : m.examples_allPassed()
 
-  // Whether the SAVED draft is exactly what was last published - source and
-  // examples both. Said beside the draft's own state, and apart from the
-  // name of the latest publication, so a saved draft is never read as the
-  // publication itself.
+  // Compare the saved draft (both source and examples). Only show this
+  // relation while the editor still displays that draft.
   const releaseRelation: 'same' | 'ahead' | 'none' =
     fn.latestVersionNo === null || latestRelease.data === undefined
       ? 'none'
@@ -2875,6 +2844,14 @@ function FormulaEditor({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {copiedFrom === null ? null : (
+          <DropdownMenuLabel {...stylex.props(styles.provenance)}>
+            {m.templates_copiedFrom({
+              name: copiedFrom.functionName,
+              release: releaseWords(copiedFrom),
+            })}
+          </DropdownMenuLabel>
+        )}
         <DropdownMenuItem disabled={archived} onSelect={() => setEditingDetails(true)}>
           {m.editor_detailsOpen()}
         </DropdownMenuItem>
@@ -3039,6 +3016,13 @@ function FormulaEditor({
       </div>
     ))
 
+  const publication =
+    fn.latestVersionNo === null
+      ? null
+      : {
+          versionNo: fn.latestVersionNo,
+          name: releaseWords({ versionNo: fn.latestVersionNo, releaseName: fn.latestReleaseName }),
+        }
   const bar = (
     <WorkbenchBar
       narrow={narrow}
@@ -3046,7 +3030,9 @@ function FormulaEditor({
       titleRef={titleRef}
       title={
         <span {...stylex.props(styles.nameLine)}>
-          <span {...stylex.props(styles.name)}>{fn.name}</span>
+          <span title={fn.name} {...stylex.props(styles.name)}>
+            {fn.name}
+          </span>
           {archived || reviewView !== null ? null : (
             <button
               type="button"
@@ -3063,131 +3049,97 @@ function FormulaEditor({
       }
       badge={
         review !== null && reviewView !== null ? (
-          // what is on screen is the proposal, said where the draft's standing is said
-          <span data-testid="formula-reviewing" {...stylex.props(w.standing, w.standingProposal)}>
+          <span
+            data-testid="formula-reviewing"
+            title={m.review_statusUnapplied()}
+            {...stylex.props(w.standing, w.standingProposal)}
+          >
             {review.proposal.title}
           </span>
         ) : (
-          <span
-            data-testid="formula-standing"
-            {...stylex.props(
-              w.standing,
-              archived
-                ? w.standingOutline
-                : fn.latestVersionNo === null
-                  ? w.standingQuiet
-                  : w.standingGood,
-            )}
-          >
-            {archived
-              ? m.status_archived()
-              : fn.latestVersionNo === null
-                ? m.list_versionNone()
-                : m.editor_headerPublished()}
-          </span>
-        )
-      }
-      status={
-        reviewView !== null ? (
-          <span {...stylex.props(styles.statusGroup)}>{m.review_statusUnapplied()}</span>
-        ) : (
-          <>
+          <span data-testid="formula-standing" {...stylex.props(styles.standing)}>
             <span
               data-testid="formula-save-state"
               data-state={saveState}
               data-release={releaseRelation}
-              {...stylex.props(styles.statusGroup, saveState === 'dirty' && styles.statusDirty)}
+              role="status"
+              {...stylex.props(
+                styles.statusGroup,
+                saveState === 'dirty' && w.standing,
+                saveState === 'dirty' && w.standingQuiet,
+                saveState === 'dirty' && styles.statusDirty,
+              )}
             >
-              {saveState === 'clean' ? <CheckIcon size={12} aria-hidden /> : null}
-              {{
-                publishing: m.editor_draftPublishing,
-                saving: m.editor_draftSaving,
-                dirty: m.editor_draftDirty,
-                clean: m.editor_draftClean,
-              }[saveState]()}
+              {saveState === 'clean' ? (
+                <>
+                  <CheckIcon size={13} aria-hidden />
+                  {narrow ? (
+                    <VisuallyHidden>{m.editor_draftClean()}</VisuallyHidden>
+                  ) : (
+                    m.editor_draftClean()
+                  )}
+                </>
+              ) : (
+                {
+                  publishing: m.editor_draftPublishing,
+                  saving: m.editor_draftSaving,
+                  dirty: m.editor_draftDirty,
+                }[saveState]()
+              )}
             </span>
-            {/* a proposal put into the editor and not saved yet: said beside
-              the unsaved state it is part of, with the way to take it back */}
+            {archived ? (
+              <span {...stylex.props(w.standing, w.standingOutline)}>{m.status_archived()}</span>
+            ) : saveState !== 'clean' ? null : publication === null ? (
+              <span {...stylex.props(w.standing, w.standingQuiet)}>{m.list_versionNone()}</span>
+            ) : (
+              <button
+                type="button"
+                data-testid="formula-latest-release"
+                data-release={releaseRelation}
+                title={m.editor_latestReleaseIs({ name: publication.name })}
+                aria-description={m.editor_openRelease({ name: publication.name })}
+                onClick={() => showView({ kind: 'release', versionNo: publication.versionNo })}
+                {...stylex.props(
+                  w.standing,
+                  releaseRelation === 'same' ? w.standingGood : w.standingQuiet,
+                  releaseRelation === 'ahead' && styles.statusDirty,
+                  styles.statusLink,
+                )}
+              >
+                {{
+                  same: m.editor_draftMatchesRelease,
+                  ahead: m.editor_draftUnpublished,
+                  none: m.editor_headerPublished,
+                }[releaseRelation]()}
+              </button>
+            )}
             {applied === null ? null : (
-              <>
-                <span aria-hidden {...stylex.props(styles.statusRule)} />
-                <span
-                  data-testid="formula-applied"
-                  data-ref={applied.ref}
-                  {...stylex.props(styles.statusGroup)}
-                >
-                  {applied.title === ''
-                    ? m.editor_appliedStateBare()
-                    : m.editor_appliedState({ title: applied.title })}
-                  {applied.before === null ? null : (
-                    <button
-                      type="button"
-                      data-testid="formula-applied-undo"
-                      onClick={undoChange}
-                      {...stylex.props(w.quietAction, styles.statusUndo)}
-                    >
-                      <Undo2Icon size={12} aria-hidden />
-                      {m.editor_appliedUndo()}
-                    </button>
-                  )}
-                </span>
-              </>
+              <span
+                data-testid="formula-applied"
+                data-ref={applied.ref}
+                {...stylex.props(styles.statusGroup)}
+              >
+                {narrow ? (
+                  <VisuallyHidden>{m.editor_appliedStateBare()}</VisuallyHidden>
+                ) : applied.title === '' ? (
+                  m.editor_appliedStateBare()
+                ) : (
+                  m.editor_appliedState({ title: applied.title })
+                )}
+                {applied.before === null ? null : (
+                  <button
+                    type="button"
+                    data-testid="formula-applied-undo"
+                    onClick={undoChange}
+                    {...stylex.props(w.quietAction, styles.statusUndo)}
+                  >
+                    <Undo2Icon size={12} aria-hidden />
+                    {m.editor_appliedUndo()}
+                  </button>
+                )}
+              </span>
             )}
-            {/* what the saved draft is to the latest publication, said apart
-              from whether it is saved at all */}
-            {releaseRelation === 'none' ? null : (
-              <>
-                <span aria-hidden {...stylex.props(styles.statusRule)} />
-                <span
-                  data-testid="formula-release-relation"
-                  data-release={releaseRelation}
-                  {...stylex.props(
-                    styles.statusGroup,
-                    releaseRelation === 'ahead' && styles.statusAhead,
-                  )}
-                >
-                  {(releaseRelation === 'same'
-                    ? m.editor_draftMatchesRelease
-                    : m.editor_draftUnpublished)()}
-                </span>
-              </>
-            )}
-            {fn.latestVersionNo === null ? null : (
-              <>
-                <span aria-hidden {...stylex.props(styles.statusRule)} />
-                <button
-                  type="button"
-                  data-testid="formula-latest-release"
-                  title={m.editor_openRelease()}
-                  onClick={() => showView({ kind: 'release', versionNo: fn.latestVersionNo! })}
-                  {...stylex.props(styles.statusGroup, styles.statusLink)}
-                >
-                  <span {...stylex.props(styles.statusClip)}>
-                    {m.editor_latestReleaseIs({
-                      name: releaseWords({
-                        versionNo: fn.latestVersionNo,
-                        releaseName: fn.latestReleaseName,
-                      }),
-                    })}
-                  </span>
-                </button>
-              </>
-            )}
-            {copiedFrom === null ? null : (
-              <>
-                <span aria-hidden {...stylex.props(styles.statusRule)} />
-                <span {...stylex.props(styles.statusGroup)}>
-                  <span {...stylex.props(styles.statusLabel)}>{m.templates_copiedFrom()}</span>
-                  <span {...stylex.props(styles.chip, styles.chipStill)}>
-                    <span {...stylex.props(styles.chipWords)}>{copiedFrom.functionName}</span>
-                    <span {...stylex.props(styles.chipWords, styles.chipQuiet)}>
-                      {releaseWords(copiedFrom)}
-                    </span>
-                  </span>
-                </span>
-              </>
-            )}
-          </>
+          </span>
         )
       }
       actions={

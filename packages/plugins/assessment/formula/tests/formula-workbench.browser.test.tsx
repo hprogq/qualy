@@ -73,7 +73,13 @@ const open = (
       : { ...draft, latestVersionNo: 1, latestReleaseName: '秋季规则' }
   return renderScreen({
     client: fakeClient({
-      app: { getManifest: emptyManifest() },
+      app: {
+        getManifest: () =>
+          Effect.succeed({
+            ...emptyManifest(),
+            pages: [{ id: 'assessment-formula/list', path: '/assessment/formulas' }],
+          }),
+      },
       assessmentFormula: {
         getFormulaFunction: () =>
           Effect.succeed({
@@ -685,6 +691,50 @@ describe('the formula workbench', () => {
       await vi.waitFor(() => expect(Number(edge().getAttribute('aria-valuenow'))).toBe(before + 44))
       edge().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
       await vi.waitFor(() => expect(Number(edge().getAttribute('aria-valuenow'))).toBe(before))
+    } finally {
+      await view.unmount()
+    }
+  }, 60_000)
+
+  it('keeps title, status and actions together from desktop to phone', async () => {
+    const view = await open({ status: [] }, { source: SAVED, tests: draft.draftTests })
+    try {
+      const model = await draftModel()
+      const release = page.getByTestId('formula-latest-release')
+      await expect.element(release).toHaveAttribute('data-release', 'same')
+      for (const width of [1280, 768, 390, 320]) {
+        await page.viewport(width, 800)
+        await vi.waitFor(() => {
+          const header = release.element().closest('header')!
+          const box = header.getBoundingClientRect()
+          const back = header.querySelector('a')!
+          const title = header.querySelector('[title="' + draft.name + '"]')!
+          expect(box.height).toBeLessThanOrEqual(48)
+          expect(back.getBoundingClientRect().width).toBeGreaterThan(24)
+          expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth)
+          expect(title.getBoundingClientRect().width).toBeGreaterThan(30)
+          if (width >= 768) {
+            const rule = back.nextElementSibling!.getBoundingClientRect()
+            const label = back.querySelector('span')!.getBoundingClientRect()
+            expect(rule.top).toBe(box.top)
+            expect(rule.bottom).toBeGreaterThanOrEqual(box.bottom - 1)
+            expect(rule.left - label.right).toBeCloseTo(
+              title.getBoundingClientRect().left - rule.right,
+              0,
+            )
+          } else {
+            expect(back).toHaveAccessibleName()
+            expect(page.getByTestId('formula-versions-open').element()).toHaveAccessibleName()
+          }
+        })
+      }
+      typeInto(model, '// edited\n')
+      await expect
+        .element(page.getByTestId('formula-save-state'))
+        .toHaveAttribute('data-state', 'dirty')
+      expect(release.elements()).toHaveLength(0)
+      await model.undo()
+      await expect.element(release).toHaveAttribute('data-release', 'same')
     } finally {
       await view.unmount()
     }
