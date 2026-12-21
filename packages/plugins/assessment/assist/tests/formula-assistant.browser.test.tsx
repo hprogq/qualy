@@ -1435,6 +1435,38 @@ describe('the formula assistant in the formula’s editor', () => {
     expect(document.body.textContent).not.toContain('·')
   })
 
+  it('keeps the summary and excluded rules distinct across updates and history', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      excluded: [{ rule: '只取最高奖项', handledBy: 'aggregation', reason: '需比较多条申报' }],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    const errors = vi.spyOn(console, 'error')
+    try {
+      await say('删除学科竞赛')
+      await barIs('pending')
+      const summary = page.getByTestId('assistant-summary')
+      const rules = page.getByTestId('assistant-excluded')
+      await expect.element(summary).toBeVisible()
+      await page.elementLocator(rules.element().querySelector('summary')!).click()
+      await takeEvery()
+      await barIs('ready')
+      await expect.element(rules).not.toHaveAttribute('open')
+      await page.getByTestId('assistant-new').click()
+      await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+      await pick(0)
+      await expect.element(summary).toBeVisible()
+      await expect.element(rules.getByRole('listitem')).toBeVisible()
+      expect(errors.mock.calls.filter(([message]) => String(message).includes('same key'))).toEqual(
+        [],
+      )
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
   it('shows, in the editor and here, the one candidate picked from the runs before', async () => {
     const assist = server((start) => ({
       source: start.instruction === '第一次' ? AFTER : LATER,

@@ -327,11 +327,11 @@ function AnswerResult({
         </p>
       )}
       <FormulaAssistantAttempts key={data.run.id} data={data} ending={ending} />
-      {round?.summary ? <Summary key={round.id} words={round.summary} /> : null}
+      {round?.summary ? <Summary key={`summary:${round.id}`} words={round.summary} /> : null}
       {round === undefined ? null : <RoundNotes round={round} />}
       {round === undefined || round.excluded.length === 0 ? null : (
         <details
-          key={round.id}
+          key={`excluded:${round.id}`}
           open
           data-testid="assistant-excluded"
           {...stylex.props(styles.excluded)}
