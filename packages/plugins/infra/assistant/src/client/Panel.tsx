@@ -495,7 +495,12 @@ function Conversation() {
     const artifact = view?.messages.find((x) => x.id === messageId)?.artifact
     if (object && artifact)
       updateAssistant({
-        review: { object, artifact, report: (status) => report.mutate({ id, messageId, status }) },
+        review: {
+          conversationId: id,
+          object,
+          artifact,
+          report: (status) => report.mutate({ id, messageId, status }),
+        },
         open: !window.matchMedia('(max-width: 960px)').matches,
       })
   }

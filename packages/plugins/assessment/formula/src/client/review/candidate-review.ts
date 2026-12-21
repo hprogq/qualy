@@ -127,11 +127,14 @@ export const rowsOf = (proposal: FormulaEditorProposal): readonly ReviewRow[] =>
 }
 
 /** where every row stands as a review opens: what was settled before stays settled */
-export const openingChoices = (rows: readonly ReviewRow[]): ReviewChoices => ({
+export const openingChoices = (rows: readonly ReviewRow[], accept = false): ReviewChoices => ({
   decisions: Object.fromEntries(
     rows
       .filter((row) => row.kind !== 'keep')
-      .map((row) => [row.key, row.settled ? ('accepted' as const) : ('pending' as const)]),
+      .map((row) => [
+        row.key,
+        accept || row.settled ? ('accepted' as const) : ('pending' as const),
+      ]),
   ),
   edits: {},
 })

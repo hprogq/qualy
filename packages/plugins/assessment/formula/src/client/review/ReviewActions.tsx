@@ -76,18 +76,21 @@ const styles = stylex.create({
 
 /** what of the proposal would go into the editor */
 export interface ReviewScope {
+  readonly save?: boolean
   readonly code: boolean
   readonly examples: boolean
 }
 
 const applyWords = (scope: ReviewScope) =>
-  scope.code && scope.examples
-    ? m.review_applyBoth()
-    : scope.examples
-      ? m.review_applyExamples()
-      : scope.code
-        ? m.review_applyCode()
-        : m.review_apply()
+  scope.save
+    ? m.review_saveNow()
+    : scope.code && scope.examples
+      ? m.review_applyBoth()
+      : scope.examples
+        ? m.review_applyExamples()
+        : scope.code
+          ? m.review_applyCode()
+          : m.review_apply()
 
 /** the way into the editor: what it would carry, and why it is closed while it is */
 function Apply({
@@ -130,7 +133,16 @@ function Apply({
   )
 }
 
+function Redo({ onClick }: { onClick: () => void }) {
+  return (
+    <Button size="sm" data-testid="formula-review-redo" onClick={onClick}>
+      {m.review_redo()}
+    </Button>
+  )
+}
 interface Decisions {
+  readonly redo?: (() => void) | undefined
+  readonly saving?: boolean
   readonly standing: ReviewStanding
   readonly scope: ReviewScope
   readonly onApply: () => void
@@ -139,6 +151,8 @@ interface Decisions {
 
 /** the two decisions afloat over the foot of the page, named for the proposal */
 export function ReviewFloat({
+  redo,
+  saving,
   title,
   mark,
   standing,
@@ -183,22 +197,43 @@ export function ReviewFloat({
         {title}
       </span>
       <span aria-hidden {...stylex.props(styles.rule)} />
-      <Button variant="ghost" size="sm" data-testid="formula-review-discard" onClick={onDiscard}>
-        <XIcon aria-hidden />
-        {m.review_discard()}
-      </Button>
-      <span ref={action} {...stylex.props(styles.action)}>
-        <Apply standing={standing} scope={scope} wide={false} onApply={onApply} />
-      </span>
+      {redo ? (
+        <Redo onClick={redo} />
+      ) : (
+        <>
+          <Button
+            disabled={saving}
+            variant="ghost"
+            size="sm"
+            data-testid="formula-review-discard"
+            onClick={onDiscard}
+          >
+            <XIcon aria-hidden />
+            {m.review_discard()}
+          </Button>
+          <span ref={action} {...stylex.props(styles.action)}>
+            <Apply standing={standing} scope={scope} wide={false} onApply={onApply} />
+          </span>
+        </>
+      )}
     </div>
   )
 }
 
 /** the two decisions at the foot of a phone, where saving and publishing stand otherwise */
-export function ReviewFoot({ standing, scope, onApply, onDiscard }: Decisions): ReactNode {
+export function ReviewFoot({
+  standing,
+  scope,
+  onApply,
+  onDiscard,
+  redo,
+  saving,
+}: Decisions): ReactNode {
+  if (redo) return <Redo onClick={redo} />
   return (
     <div {...stylex.props(styles.phoneActions)}>
       <Button
+        disabled={saving}
         variant="outline"
         size="lg"
         data-testid="formula-review-discard"

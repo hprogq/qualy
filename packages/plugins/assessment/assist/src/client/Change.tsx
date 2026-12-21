@@ -1,5 +1,5 @@
 'use client'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Api } from '@qualy/api-kit/local'
 import { formulaApiGroup } from '@qualy/plugin-assessment-formula/api'
@@ -43,6 +43,19 @@ function Actions({ object, status, review }: ChangeContext) {
     onError: () => toast.error(m.cardError()),
     onSettled: () => cache.invalidateQueries({ queryKey: q.key() }),
   })
+  const { location, open: visible } = useAssistant()
+  const here = location?.type === object.type && location.id === object.id
+  const shown = useRef(false)
+  useEffect(() => {
+    if (!here || status !== 'pending') {
+      shown.current = false
+      return
+    }
+    if (visible && !shown.current) {
+      shown.current = true
+      review()
+    }
+  }, [here, status, visible, review])
   const open = () => {
     if (status === 'pending') review()
     else if (window.matchMedia('(max-width: 960px)').matches) updateAssistant({ open: false })
@@ -50,9 +63,11 @@ function Actions({ object, status, review }: ChangeContext) {
   }
   return (
     <div>
-      <Button size="sm" variant="outline" onClick={open}>
-        {status === 'pending' ? m.cardCompare() : m.cardOpen()}
-      </Button>
+      {!here && (
+        <Button size="sm" variant="outline" onClick={open}>
+          {status === 'pending' ? m.cardCompare() : m.cardOpen()}
+        </Button>
+      )}
       {status === null &&
         draft?.status === 'active' &&
         draft.latestVersionNo === null &&
@@ -87,10 +102,7 @@ export function Review({ context }: { context: FormulaEditorPanelContext }) {
       proposal: FormulaEditorProposal
     }
     updateAssistant({ review: undefined })
-    if (context.archived || context.draftRevision !== baseRevision) {
-      review.report('stale')
-      return
-    }
+
     if (context.reviewing) {
       if (context.reviewing.ref !== proposal.ref) toast.error(m.cardBusy())
       return
@@ -99,6 +111,7 @@ export function Review({ context }: { context: FormulaEditorPanelContext }) {
       ...proposal,
       title: m.cardTitle(),
       comparePublished: true,
+      saveFrom: { ref: 'assistant:' + review.conversationId, revision: baseRevision },
       onDecision: review.report,
     })
   }, [context, review])

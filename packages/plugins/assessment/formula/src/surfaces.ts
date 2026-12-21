@@ -107,7 +107,8 @@ export interface FormulaEditorSettled {
 
 /** a change to a formula a neighbour puts up for its author to review */
 export interface FormulaEditorProposal {
-  readonly onDecision?: (status: 'applied' | 'declined') => void
+  readonly onDecision?: (status: 'applied' | 'declined' | 'stale') => void
+  readonly saveFrom?: { ref: string; revision: number }
   readonly comparePublished?: boolean
   /** the neighbour's own reference for it, kept with the save that applies it */
   readonly ref: string

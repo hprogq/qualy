@@ -585,5 +585,7 @@
   "checkSavedOnly": "保存草稿后即可检查",
   "checkPrompt": "请检查所附计分公式的草稿并试算示例，说明发现的问题。",
   "compareDraft": "与修改前草稿比较代码",
-  "comparePublished": "与最新发布版本比较代码"
+  "comparePublished": "与最新发布版本比较代码",
+  "review_saveNow": "应用并保存",
+  "review_redo": "请助手按当前草稿重做"
 }

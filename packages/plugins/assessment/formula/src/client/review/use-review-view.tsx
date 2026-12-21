@@ -94,6 +94,8 @@ export const useReviewView = (input: {
   readonly mark?: 'sparkles' | undefined
   /** the editor no longer holds what the proposal was made from */
   readonly moved: boolean
+  readonly stale: boolean
+  readonly saving: boolean
   readonly archived: boolean
   readonly onApply: () => void
   readonly onDiscard: () => void
@@ -123,8 +125,17 @@ export const useReviewView = (input: {
     published === review.proposal.ref
   const editing = edited?.ref === review.proposal.ref ? edited : null
 
-  const standing = standingOf(review, input)
-  const scope = scopeOf(review)
+  const save = !!review.proposal.saveFrom
+  const redo = save && input.stale ? input.onDiscard : undefined
+  const standing = input.saving
+    ? {
+        state: 'busy' as const,
+        tone: 'working' as const,
+        words: m.editor_draftSaving(),
+        appliable: false,
+      }
+    : standingOf(review, input)
+  const scope = { ...scopeOf(review), save }
   const tally = tallyOf(review)
   const changes = changesOf(review, locale)
   const findings = findingsOf(review)
@@ -200,7 +211,7 @@ export const useReviewView = (input: {
   const waiting = said.filter((row) => choiceOf(row, review.choices) === 'pending').length
   const some = waiting < said.length
   const examplesActions =
-    said.length === 0 ? null : (
+    save || said.length === 0 ? null : (
       <>
         <Button
           variant="outline"
@@ -225,7 +236,7 @@ export const useReviewView = (input: {
 
   const examples = (phone: boolean) => (
     <ReviewExamples
-      review={review}
+      review={input.saving ? { ...review, locked: true } : review}
       narrow={phone}
       mark={input.mark}
       // The form opens on what the author last wrote for the example, or
@@ -249,10 +260,12 @@ export const useReviewView = (input: {
       ...(tally.touched === 0 ? {} : { count: tally.touched }),
       content: phone ? (
         <div {...stylex.props(styles.phoneExamples)}>
-          <div {...stylex.props(styles.phoneStrip)}>
-            <span {...stylex.props(w.spring)} />
-            {examplesActions}
-          </div>
+          {examplesActions && (
+            <div {...stylex.props(styles.phoneStrip)}>
+              <span {...stylex.props(w.spring)} />
+              {examplesActions}
+            </div>
+          )}
           {examples(true)}
         </div>
       ) : (
@@ -334,6 +347,8 @@ export const useReviewView = (input: {
         title={review.proposal.title}
         mark={input.mark}
         standing={standing}
+        redo={redo}
+        saving={input.saving}
         scope={scope}
         onApply={input.onApply}
         onDiscard={input.onDiscard}
@@ -342,6 +357,8 @@ export const useReviewView = (input: {
     foot: (
       <ReviewFoot
         standing={standing}
+        redo={redo}
+        saving={input.saving}
         scope={scope}
         onApply={input.onApply}
         onDiscard={input.onDiscard}

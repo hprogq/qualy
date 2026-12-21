@@ -585,5 +585,7 @@
   "checkSavedOnly": "Save the draft before checking",
   "checkPrompt": "Check the referenced draft formula, run its examples and explain any issues.",
   "compareDraft": "Compare code with original draft",
-  "comparePublished": "Compare code with latest release"
+  "comparePublished": "Compare code with latest release",
+  "review_saveNow": "Apply and save",
+  "review_redo": "Ask the assistant to redo with the current draft"
 }

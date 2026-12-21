@@ -7,6 +7,7 @@ export interface AssistantReference {
   version?: string
 }
 interface Selection {
+  conversationId: string
   object: AssistantReference
   artifact: unknown
   report: (status: 'applied' | 'declined' | 'stale') => void

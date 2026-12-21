@@ -1512,7 +1512,12 @@ function FormulaEditor({
   // it would replace what the author wrote meanwhile without their having
   // seen that go, so it does not go in at all. What its neighbour cautions
   // about is agreed to first.
-  const reviewMoved = review !== null && !holds(review.proposal.base)
+  const reviewStale =
+    !!review?.proposal.saveFrom &&
+    (fn?.draftRevision !== review.proposal.saveFrom.revision ||
+      fn.status === 'archived' ||
+      remoteMoved)
+  const reviewMoved = reviewStale || (review !== null && !holds(review.proposal.base))
   // what is up as the page stands now, for a confirmation answered later
   const reviewNow = useRef({ review, moved: reviewMoved })
   reviewNow.current = { review, moved: reviewMoved }
@@ -1530,13 +1535,24 @@ function FormulaEditor({
         now.moved
       )
         return
+      if (review.proposal.saveFrom) {
+        if (save.isPending || dirty()) return
+        save.mutate({
+          source: review.proposal.source,
+          tests: [...appliedTests(review.rows, review.choices)],
+          applied: null,
+          unfit: 0,
+          proposal: review.proposal,
+          edited: Object.values(review.choices.decisions).includes('rejected'),
+        })
+        return
+      }
       putIn({
         ref: review.proposal.ref,
         title: review.proposal.title,
         source: review.proposal.source,
         tests: appliedTests(review.rows, review.choices),
       })
-      review.proposal.onDecision?.('applied')
       openReview(null)
       toast.success(m.editor_appliedToast())
     }
@@ -1594,6 +1610,8 @@ function FormulaEditor({
     allRowsLegalAgainst(preview.current.contract)
 
   interface SavePatch {
+    readonly proposal?: FormulaEditorProposal
+    readonly edited?: boolean
     readonly source: string | null
     readonly tests: { name: string; input: unknown; expected: string }[] | null
     /** the neighbour's change this save carries, as the editor held it when asked */
@@ -1611,22 +1629,27 @@ function FormulaEditor({
 
   // a real PATCH: only what changed travels, so a clean save is a business
   // no-op instead of a new revision and a new audit row
-  const saveEffect = (patch: Pick<SavePatch, 'source' | 'tests' | 'applied'>) =>
+  const saveEffect = (
+    patch: Pick<SavePatch, 'source' | 'tests' | 'applied' | 'proposal' | 'edited'>,
+  ) =>
     api.assessmentFormula.updateFormulaDraft({
       params: { functionId },
       payload: {
         expectedDraftRevision: baseRevision ?? fn!.draftRevision,
         ...(patch.source === null ? {} : { draftSourceTs: patch.source }),
         ...(patch.tests === null ? {} : { draftTests: patch.tests }),
-        ...(patch.applied === null
-          ? {}
-          : {
-              candidate: {
-                ref: patch.applied.ref,
-                edited:
-                  source !== patch.applied.source || canonicalTests(tests) !== patch.applied.tests,
-              },
-            }),
+        ...(patch.proposal?.saveFrom
+          ? { candidate: { ref: patch.proposal.saveFrom.ref, edited: !!patch.edited } }
+          : patch.applied === null
+            ? {}
+            : {
+                candidate: {
+                  ref: patch.applied.ref,
+                  edited:
+                    source !== patch.applied.source ||
+                    canonicalTests(tests) !== patch.applied.tests,
+                },
+              }),
       },
     })
 
@@ -1638,6 +1661,21 @@ function FormulaEditor({
       // so the refetch below adopts nothing over what was typed meanwhile
       baseFingerprint.current = serverFingerprint(result.function)
       setBaseRevision(result.function.draftRevision)
+      if (patch.proposal) {
+        setSource(result.function.draftSourceTs)
+        setTests(
+          result.function.draftTests.map((t) => ({
+            key: newTestKey(),
+            name: t.name,
+            inputText: JSON.stringify(t.input),
+            expected: t.expected,
+          })),
+        )
+        setEditorSeed((n) => n + 1)
+        setStarted(true)
+        openReview(null)
+        patch.proposal.onDecision?.('applied')
+      }
       // The change it carried is the draft's history now. One put in while
       // this save was on its way is another change, and stays to be saved.
       setApplied((now) => (now === patch.applied ? null : now))
@@ -1654,6 +1692,7 @@ function FormulaEditor({
           setFailure(m.error_functionArchived())
           return
         case 'ASSESSMENT_FORMULA_DRAFT_CONFLICT':
+          void refresh()
           setFailure(m.error_draftConflict())
           return
         case 'ASSESSMENT_FORMULA_DETAILS_CONFLICT':
@@ -2288,9 +2327,12 @@ function FormulaEditor({
     mark: everyPanel.find((panel) => panel.id === reviewBy)?.icon,
     moved: reviewMoved,
     archived: fn?.status === 'archived',
+    saving: save.isPending,
+    stale: reviewStale,
     onApply: applyReview,
     onDiscard: () => {
-      review?.proposal.onDecision?.('declined')
+      if (save.isPending) return
+      review?.proposal.onDecision?.(reviewStale ? 'stale' : 'declined')
       openReview(null)
     },
     releaseSource: latestRelease.data?.version.sourceTs,
@@ -4023,7 +4065,7 @@ function FormulaEditor({
       {...(reviewView !== null
         ? {
             reviewing: true,
-            gate: reviewView.gate,
+            ...(review?.proposal.saveFrom ? {} : { gate: reviewView.gate }),
             afloat: reviewView.afloat,
             foot: reviewView.foot,
           }

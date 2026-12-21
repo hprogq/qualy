@@ -148,7 +148,7 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
       return {
         proposal,
         rows,
-        choices: remembered.current.get(proposal.ref) ?? openingChoices(rows),
+        choices: remembered.current.get(proposal.ref) ?? openingChoices(rows, !!proposal.saveFrom),
       }
     })
   }, [])

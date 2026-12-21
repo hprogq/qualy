@@ -600,11 +600,16 @@ describe('the formula assistant in the formula’s editor', () => {
   it.each(['applied', 'declined', 'stale'])(
     'reports %s from the dock through the editor slot',
     async (status) => {
-      await open(server(() => migrate))
+      const wrote: Wrote = { saves: [], tried: [] }
+      await open(
+        server(() => migrate),
+        wrote,
+      )
       await draftModel()
       const report = vi.fn()
       updateAssistant({
         review: {
+          conversationId: AUTHOR,
           object: { id: FN_ID, type: 'formula', name: draft.name, version: '3' },
           artifact: {
             baseRevision: status === 'stale' ? 2 : 3,
@@ -612,13 +617,30 @@ describe('the formula assistant in the formula’s editor', () => {
               base: { source: BEFORE, tests: [SAMPLE] },
               ref: 'assistant:42',
               source: '// change\n' + BEFORE,
-              examples: [],
+              examples: [
+                {
+                  kind: 'add',
+                  name: 'Second',
+                  input: { ...SAMPLE.input, base: '4' },
+                  expected: '4',
+                  reason: 'Boundary',
+                },
+              ],
             },
           },
           report,
         },
       })
-      if (status !== 'stale') {
+      if (status === 'stale') {
+        const redo = page.getByTestId('formula-review-redo')
+        await expect.element(redo).toBeVisible()
+        expect(report).not.toHaveBeenCalled()
+        await expect.element(page.getByTestId('formula-review-apply')).not.toBeInTheDocument()
+        await redo.click()
+      } else {
+        await expect.element(page.getByTestId('formula-review-reject')).toBeVisible()
+        await expect.element(page.getByTestId('formula-review-take-all')).not.toBeInTheDocument()
+        await expect.element(page.getByTestId('formula-review-bar')).not.toBeInTheDocument()
         const action = page.getByTestId(
           status === 'applied' ? 'formula-review-apply' : 'formula-review-discard',
         )
@@ -627,6 +649,16 @@ describe('the formula assistant in the formula’s editor', () => {
       }
       await vi.waitFor(() => expect(report).toHaveBeenCalledWith(status))
       expect(report).toHaveBeenCalledTimes(1)
+      if (status === 'applied') {
+        expect(wrote.saves).toMatchObject([
+          {
+            expectedDraftRevision: 3,
+            draftTests: [SAMPLE, { name: 'Second' }],
+            candidate: { ref: 'assistant:' + AUTHOR, edited: false },
+          },
+        ])
+        await expect.element(page.getByTestId('formula-applied-undo')).not.toBeInTheDocument()
+      } else expect(wrote.saves).toHaveLength(0)
     },
   )
   it('asks from what the editor holds, and puts the candidate up for review by itself', async () => {
