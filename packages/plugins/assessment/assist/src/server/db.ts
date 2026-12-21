@@ -883,6 +883,7 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
         .select(['id'])
         .where('expiresAt', '<', input.now)
         .orderBy('expiresAt')
+        .orderBy('id')
         .limit(input.limit)
         .execute(),
     )
@@ -890,32 +891,38 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
     if (ids.length === 0) return 0
     yield* db.query((k) => k.deleteFrom('AssistInput').where('runId', 'in', ids).execute())
     yield* db.query((k) => k.deleteFrom('AssistRunStep').where('runId', 'in', ids).execute())
-    // the candidates of these runs nobody adopted, revisions first
-    const unadopted = yield* db.query((k) =>
+    yield* db.query((k) => k.deleteFrom('AssistFormulaRound').where('runId', 'in', ids).execute())
+    // Lock candidates in deterministic id order BEFORE reading adoptions: under
+    // READ COMMITTED, waiting for an in-flight adoption to release its candidate
+    // lock must be followed by a separate statement that observes the committed
+    // adoption row rather than deleting revisions/candidates from a stale check.
+    const locked = yield* db.query((k) =>
       k
-        .selectFrom('AssistCandidate as c')
-        .select('c.id')
-        .where('c.runId', 'in', ids)
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom('AssistAdoption as a')
-                .select(sql<number>`1`.as('one'))
-                .whereRef('a.candidateId', '=', 'c.id'),
-            ),
-          ),
-        )
+        .selectFrom('AssistCandidate')
+        .select('id')
+        .where('runId', 'in', ids)
+        .orderBy('id')
+        .forUpdate()
         .execute(),
     )
-    const doomed = unadopted.map((row) => String(row.id))
-    if (doomed.length > 0) {
-      yield* db.query((k) =>
-        k.deleteFrom('AssistCandidateRevision').where('candidateId', 'in', doomed).execute(),
+    const lockedIds = locked.map((row) => String(row.id))
+    if (lockedIds.length > 0) {
+      const adoptedRows = yield* db.query((k) =>
+        k
+          .selectFrom('AssistAdoption')
+          .select('candidateId')
+          .where('candidateId', 'in', lockedIds)
+          .execute(),
       )
-      yield* db.query((k) => k.deleteFrom('AssistCandidate').where('id', 'in', doomed).execute())
+      const adoptedIds = new Set(adoptedRows.map((row) => String(row.candidateId)))
+      const doomed = lockedIds.filter((id) => !adoptedIds.has(id))
+      if (doomed.length > 0) {
+        yield* db.query((k) =>
+          k.deleteFrom('AssistCandidateRevision').where('candidateId', 'in', doomed).execute(),
+        )
+        yield* db.query((k) => k.deleteFrom('AssistCandidate').where('id', 'in', doomed).execute())
+      }
     }
-    yield* db.query((k) => k.deleteFrom('AssistFormulaRound').where('runId', 'in', ids).execute())
     yield* db.query((k) =>
       k
         .deleteFrom('AssistRun')

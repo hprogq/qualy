@@ -14,7 +14,7 @@ import {
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { fakeLlm, type FakeAnswer } from '@qualy/plugin-llm/testkit'
 import type { GenerateObjectRequest } from '@qualy/plugin-llm/server'
-import { finishRun } from '../src/server/db.ts'
+import { finishRun, purgeExpired } from '../src/server/db.ts'
 import { ItemProposalService, ItemProposalWorker } from '../src/server/service.ts'
 import { ITEM_PROPOSAL } from '../src/purposes.ts'
 import { one, reviewPolicy, rows, seed, stackFor } from './support/stack.ts'
@@ -1508,6 +1508,207 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       expect(result.nonManagerWithKeyA._tag).toBe('ACCESS_DENIED')
       expect(result.items.items).toHaveLength(3)
       expect(result.adoptions).toHaveLength(2)
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('preserves adopted candidate, revisions, run and idempotent retry when expiry sweep runs concurrently with adopt', async () => {
+    const { db, run } = await harness('assist-concurrent-adopt-sweep', () => ({
+      object: {
+        items: [blood, { ...blood, title: '无偿献血（未采用项）' }],
+      },
+    }))
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-concurrent-adopt-sweep')
+            const service = yield* ItemProposalService
+            const worker = yield* ItemProposalWorker
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const adoptedCand = detail.candidates[0]!
+            const unadoptedCand = detail.candidates[1]!
+            const input = { revision: adoptedCand.revision, idempotencyKey: randomUUID() }
+
+            const adoptedInTx = yield* Deferred.make<number>()
+            const releaseAdopt = yield* Deferred.make<void>()
+
+            const fiberAdopt = yield* Effect.forkChild(
+              transaction(
+                Effect.gen(function* () {
+                  const pid = one<{ pid: number }>(
+                    yield* runSql(sql`select pg_backend_pid() as pid`),
+                  ).pid
+                  const saved = yield* service.adopt(f.admin, adoptedCand.id, input)
+                  yield* Deferred.succeed(adoptedInTx, pid)
+                  yield* Deferred.await(releaseAdopt).pipe(Effect.timeout(Duration.seconds(10)))
+                  return saved
+                }),
+              ),
+            )
+
+            const pidAdopt = yield* Deferred.await(adoptedInTx).pipe(
+              Effect.timeout(Duration.seconds(10)),
+            )
+            // Expire the run AFTER adopt acquired the candidate lock and inserted adoption, BEFORE commit
+            yield* runSql(
+              sql`update assist_runs set expires_at = now() - interval '1 minute' where id = ${detail.run.id}`,
+            )
+
+            const fiberSweep = yield* Effect.forkChild(worker.sweep)
+            let pidSweep: number | null = null
+            try {
+              pidSweep = yield* Effect.promise(() =>
+                waitForCandidateLockWaiter(db, pidAdopt, 4_000).catch(() => null),
+              )
+            } finally {
+              yield* Deferred.succeed(releaseAdopt, undefined)
+            }
+
+            const saved = yield* Fiber.join(fiberAdopt)
+            const firstSweep = yield* Fiber.join(fiberSweep)
+            const secondSweep = yield* worker.sweep
+
+            const counts = one<{
+              adoptions: number
+              items: number
+              adopted_cands: number
+              adopted_revs: number
+              unadopted_cands: number
+              unadopted_revs: number
+              runs: number
+              inputs: number
+              steps: number
+            }>(
+              yield* runSql(sql`select
+                (select count(*)::int from assist_adoptions where candidate_id = ${adoptedCand.id}) as adoptions,
+                (select count(*)::int from assessment_items where id = ${saved.itemId}) as items,
+                (select count(*)::int from assist_candidates where id = ${adoptedCand.id}) as adopted_cands,
+                (select count(*)::int from assist_candidate_revisions where candidate_id = ${adoptedCand.id}) as adopted_revs,
+                (select count(*)::int from assist_candidates where id = ${unadoptedCand.id}) as unadopted_cands,
+                (select count(*)::int from assist_candidate_revisions where candidate_id = ${unadoptedCand.id}) as unadopted_revs,
+                (select count(*)::int from assist_runs where id = ${detail.run.id}) as runs,
+                (select count(*)::int from assist_inputs where run_id = ${detail.run.id}) as inputs,
+                (select count(*)::int from assist_run_steps where run_id = ${detail.run.id}) as steps`),
+            )
+            const retry = yield* Effect.exit(service.adopt(f.admin, adoptedCand.id, input))
+            return { pidAdopt, pidSweep, saved, firstSweep, secondSweep, counts, retry }
+          }),
+        ),
+      )
+
+      expect(result.pidSweep).not.toBeNull()
+      expect(result.pidSweep).not.toBe(result.pidAdopt)
+      expect(result.firstSweep).toBe(1)
+      expect(result.secondSweep).toBe(0)
+      expect(result.counts).toEqual({
+        adoptions: 1,
+        items: 1,
+        adopted_cands: 1,
+        adopted_revs: 1,
+        unadopted_cands: 0,
+        unadopted_revs: 0,
+        runs: 1,
+        inputs: 0,
+        steps: 0,
+      })
+      expect(Exit.isSuccess(result.retry)).toBe(true)
+      if (Exit.isSuccess(result.retry)) {
+        expect(result.retry.value.itemId).toBe(result.saved.itemId)
+      }
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('rejects adopt with zero writes when expiry sweep deletes the candidate first under lock', async () => {
+    const { db, run } = await harness('assist-concurrent-sweep-first')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-concurrent-sweep-first')
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+
+            yield* runSql(
+              sql`update assist_runs set expires_at = now() - interval '1 minute' where id = ${detail.run.id}`,
+            )
+
+            const sweepLocked = yield* Deferred.make<number>()
+            const releaseSweep = yield* Deferred.make<void>()
+
+            // Hold the candidate lock inside a sweep-like transaction before deleting and committing
+            const fiberSweep = yield* Effect.forkChild(
+              transaction(
+                Effect.gen(function* () {
+                  const pid = one<{ pid: number }>(
+                    yield* runSql(sql`select pg_backend_pid() as pid`),
+                  ).pid
+                  yield* runSql(
+                    sql`select id from assist_candidates where id = ${candidate.id} for update`,
+                  )
+                  yield* Deferred.succeed(sweepLocked, pid)
+                  yield* Deferred.await(releaseSweep).pipe(Effect.timeout(Duration.seconds(10)))
+                  return yield* purgeExpired({ now: new Date(Date.now() + 60_000), limit: 100 })
+                }),
+              ),
+            )
+
+            const pidSweep = yield* Deferred.await(sweepLocked).pipe(
+              Effect.timeout(Duration.seconds(10)),
+            )
+            const fiberAdopt = yield* Effect.forkChild(
+              Effect.exit(
+                service.adopt(f.admin, candidate.id, {
+                  revision: candidate.revision,
+                  idempotencyKey: randomUUID(),
+                }),
+              ),
+            )
+
+            let pidAdopt: number | null = null
+            try {
+              pidAdopt = yield* Effect.promise(() =>
+                waitForCandidateLockWaiter(db, pidSweep, 4_000).catch(() => null),
+              )
+            } finally {
+              yield* Deferred.succeed(releaseSweep, undefined)
+            }
+
+            const purged = yield* Fiber.join(fiberSweep)
+            const adoptExit = yield* Fiber.join(fiberAdopt)
+            const items = yield* assessment.listItems(f.t, f.batchId, f.admin)
+            const counts = one<{
+              adoptions: number
+              candidates: number
+              runs: number
+              audits: number
+            }>(
+              yield* runSql(sql`select
+                (select count(*)::int from assist_adoptions where candidate_id = ${candidate.id}) as adoptions,
+                (select count(*)::int from assist_candidates where id = ${candidate.id}) as candidates,
+                (select count(*)::int from assist_runs where id = ${detail.run.id}) as runs,
+                (select count(*)::int from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt') as audits`),
+            )
+            return { pidSweep, pidAdopt, purged, adoptExit, items, counts }
+          }),
+        ),
+      )
+
+      expect(result.pidAdopt).not.toBeNull()
+      expect(result.pidAdopt).not.toBe(result.pidSweep)
+      expect(result.purged).toBe(1)
+      expect(Exit.isFailure(result.adoptExit)).toBe(true)
+      const failure = Exit.isFailure(result.adoptExit)
+        ? result.adoptExit.cause.reasons.find((r) => r._tag === 'Fail')?.error
+        : undefined
+      expect(failure).toMatchObject({ _tag: 'ASSIST_CANDIDATE_NOT_FOUND' })
+      expect(result.items.items).toHaveLength(1)
+      expect(result.counts).toEqual({ adoptions: 0, candidates: 0, runs: 0, audits: 0 })
     } finally {
       await db.dispose()
     }
