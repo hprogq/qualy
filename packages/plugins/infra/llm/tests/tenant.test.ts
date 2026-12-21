@@ -710,3 +710,125 @@ it.runIf(postgresAvailable)(
     }
   },
 )
+
+it.runIf(postgresAvailable)(
+  'isolates widening by feature, retains a rendered confirmation and rechecks the user only on expansion',
+  async () => {
+    const db = await createTestContext('llm-coverage')
+    const second: AiFeature = {
+      ...feature,
+      code: 'other.chat',
+      purpose: { id: 'other.goal', label: literal('Explain') },
+      data: [{ id: 'other.input', label: literal('Input') }],
+      retention: [{ id: 'other.session', duration: 'P3Y', label: literal('Three years') }],
+    }
+    const features = compileFeatures([feature, second])
+    const operator = { role: 'entrusted' as const, name: 'Demo', contact: 'first@example.test' }
+    const deployment = settings({ operatorId: 'operator-a', operator })
+    const locale = 'zh-CN'
+    const enable = (as: Principal, code: string) =>
+      Effect.gen(function* () {
+        const api = yield* LlmFeatures
+        const { digest } = yield* api.preview(as, code, DETAILS, locale)
+        return yield* api.change(as, { code, details: DETAILS, digest, action: 'confirm' }, locale)
+      })
+    try {
+      const as = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('subset')
+            const api = yield* LlmFeatures
+            for (const f of features) {
+              yield* enable(admin, f.code)
+              yield* api.info(
+                admin,
+                f.code,
+                locale,
+                (yield* api.info(admin, f.code, locale)).digest,
+              )
+            }
+            return admin
+          }),
+          { settings: deployment, features },
+        ),
+      )
+      const check = Effect.gen(function* () {
+        const api = yield* LlmFeatures
+        return {
+          states: (yield* api.list(as, locale)).map((f) => f.state),
+          allowed: yield* api.check(as, feature.code),
+          events: (yield* auditCodes(as.tenantId)).length,
+        }
+      })
+      const renamed = settings({
+        operatorId: 'operator-a',
+        operator: { ...operator, name: 'Renamed', contact: 'other@example.test' },
+        defaultProfile: profileByCode('bailian/qwen3.7-plus')!,
+      })
+      expect(ok(await run(db.url, check, { settings: renamed, features }))).toEqual({
+        states: ['on', 'on'],
+        allowed: true,
+        events: 2,
+      })
+      for (const patch of [
+        { operatorId: 'operator-b' },
+        { defaultProfile: { ...deployment.defaultProfile, regionId: 'cn-other' } },
+        { defaultProfile: { ...deployment.defaultProfile, recipientId: 'other' } },
+      ]) {
+        expect(
+          ok(await run(db.url, check, { settings: { ...deployment, ...patch }, features })),
+        ).toEqual({ states: ['paused', 'paused'], allowed: false, events: 2 })
+      }
+      const wide = [
+        { ...feature, data: [...feature.data, { id: 'test.extra', label: literal('Extra') }] },
+        second,
+      ]
+      const options = { settings: deployment, features: wide }
+      expect(ok(await run(db.url, check, options))).toEqual({
+        states: ['paused', 'on'],
+        allowed: false,
+        events: 2,
+      })
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            yield* enable(as, feature.code)
+            const api = yield* LlmFeatures
+            expect((yield* check).allowed).toBe(false)
+            const info = yield* api.info(as, feature.code, locale)
+            expect(info.seen).toBe(false)
+            yield* api.info(as, feature.code, locale, info.digest)
+            expect((yield* check).allowed).toBe(true)
+            const confirmations = rows<{ body: string; conditions: unknown; kind: string }>(
+              yield* runSql(
+                sql`select body,conditions,kind from llm_feature_confirmations where feature=${feature.code} order by id`,
+              ),
+            )
+            expect(confirmations.map((x) => x.kind)).toEqual(['enable', 'reconfirm'])
+            expect(confirmations[0]?.body).toContain(operator.contact)
+            expect(JSON.stringify(confirmations[0]?.conditions)).not.toContain(operator.contact)
+            const audit = JSON.stringify(
+              rows(
+                yield* runSql(
+                  sql`select * from audit_events where action_code='llm.feature.change'`,
+                ),
+              ),
+            )
+            expect(audit).toContain('data:test.extra')
+            expect(audit).not.toContain(operator.contact)
+          }),
+          options,
+        ),
+      )
+      expect(ok(await run(db.url, check, { settings: deployment, features }))).toEqual({
+        states: ['on', 'on'],
+        allowed: true,
+        events: 3,
+      })
+    } finally {
+      await db.dispose()
+    }
+  },
+)

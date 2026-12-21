@@ -162,12 +162,15 @@ export const makeFeatures = Effect.gen(function* () {
         .executeTakeFirst(),
     )
   // A shared lock holds the feature open for the caller's short write transaction.
-  const check = (as: Principal, code: string, lock = false) =>
+  const check = (as: Principal, code: string, lock: boolean | 'write' = false) =>
     safe(
       Effect.gen(function* () {
         const config = current.get(code)
         if (!config) return false
-        const row = yield* load(as.tenantId, code, lock)
+        // Business writes may lock this same tenant. Match the order used
+        // by feature administration before taking a shared feature lock.
+        if (lock === 'write') yield* lockTenant(as.tenantId)
+        const row = yield* load(as.tenantId, code, !!lock)
         if (
           !row?.enabled ||
           !covers(decode(row.conditions), config.terms) ||
