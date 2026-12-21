@@ -60,6 +60,8 @@ declare module '@qualy/ui-contract' {
   interface UiSlotContextTypes {
     'assessment/calculator-editor': CalculatorEditorContext
     'assessment/calculator-summary': CalculatorSummaryContext
+    'assessment/item-draft-source': ItemDraftSourceContext
+    'assessment/item-origin': ItemOriginContext
   }
 }
 
@@ -124,4 +126,96 @@ export interface CalculatorSummaryContext {
   readonly batchId: string
   readonly itemId: string | null
   readonly calculator: { readonly ref: string; readonly config: unknown }
+}
+
+/** one filing field carried by an external draft seed into the item editor */
+export interface ExternalDraftField {
+  readonly key: string
+  readonly type: 'text' | 'date' | 'integer' | 'decimal' | 'choice' | 'boolean' | 'attachment'
+  readonly label: string
+  readonly required: boolean
+  readonly options: readonly { readonly value: string; readonly label: string }[] | null
+  readonly inMaterialRange: boolean | null
+  readonly maxCount: number | null
+}
+
+/** outcome returned by an external draft source's atomic save callback */
+export type ExternalDraftSaveResult =
+  | { readonly ok: true; readonly itemId: string; readonly item: unknown }
+  | {
+      readonly ok: false
+      readonly kind: 'config-invalid'
+      readonly issues: readonly { readonly path: string; readonly reason: string }[]
+    }
+  | {
+      readonly ok: false
+      readonly kind: 'conflict'
+      readonly message: string
+      readonly existingItemId?: string | null
+      readonly existingItemOpenable?: boolean
+    }
+  | { readonly ok: false; readonly kind: 'error'; readonly message: string }
+
+/** plain configuration seed handed to the item editor by an external draft source */
+export interface ExternalDraftSeed {
+  readonly sourceKey: string
+  readonly title: string
+  readonly description: string | null
+  readonly scoreGroupId: string | null
+  readonly channel: 'participant' | 'administrative'
+  readonly maxEntries: number | null
+  readonly aggregator: 'sum' | 'max'
+  readonly fixedValue: string | null
+  readonly fields: readonly ExternalDraftField[]
+  readonly saveDraft: (payload: {
+    readonly itemType: string
+    readonly title: string
+    readonly scoreGroupId: string
+    readonly maxEntries: number | null
+    readonly config: {
+      readonly entryChannels: readonly ('participant' | 'administrative')[]
+      readonly formConfig: unknown
+      readonly scoringConfig: unknown
+      readonly reviewPolicy: unknown
+      readonly displayConfig?: unknown
+    }
+  }) => Promise<ExternalDraftSaveResult>
+}
+
+/**
+ * Where another plugin feeds an unsaved question draft into the item editor
+ * (for example, an AI-drafted candidate opened for full review and saving)
+ * and renders its read-only context card above the editor tabs.
+ */
+export const itemDraftSourceSlot = defineUiSlot({
+  key: 'assessment/item-draft-source',
+  cardinality: 'many',
+})
+
+export interface ItemDraftSourceContext {
+  readonly batchId: string
+  readonly sourceKey: string
+  /** `load` resolves the seed and owns its save callback; `banner` renders read-only context inside the editor */
+  readonly phase: 'load' | 'banner'
+  readonly onReady: (seed: ExternalDraftSeed) => void
+  readonly onError: (error: {
+    readonly message: string
+    readonly existingItemId?: string | null
+    readonly existingItemOpenable?: boolean
+  }) => void
+  readonly onClose: () => void
+}
+
+/**
+ * Provenance or origin strip rendered above the tabs of an existing saved
+ * question, owned by whichever plugin created it.
+ */
+export const itemOriginSlot = defineUiSlot({
+  key: 'assessment/item-origin',
+  cardinality: 'many',
+})
+
+export interface ItemOriginContext {
+  readonly batchId: string
+  readonly itemId: string
 }

@@ -6,6 +6,7 @@ import { assertNever, formatPlatformFailure as formatError } from '@qualy/web-i1
 import { Effect } from 'effect'
 
 import {
+  UiSlot,
   useApiMutation,
   useRunApi,
   useApi,
@@ -29,10 +30,12 @@ import { Drill, type DrillMove } from '@qualy/ui/reveal'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { toast } from '@qualy/ui/toast'
+import { itemDraftSourceSlot, type ExternalDraftSeed } from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 
 import { BatchScreen, BatchBand } from '../batch/BatchScreen.tsx'
 import { ItemEditor } from './editor/ItemEditor.tsx'
+import { FailureNotice } from './editor/SaveFailure.tsx'
 import { GroupEditor } from './GroupEditor.tsx'
 import { PaperStart } from './PaperStart.tsx'
 import { StructureTable } from './StructureTable.tsx'
@@ -368,6 +371,7 @@ export default function ItemSettingsPage() {
   // anything had been open.
   const [question] = usePageQueryState('question', '', { history: 'push' })
   const [group] = usePageQueryState('group', '', { history: 'push' })
+  const [draftSource] = usePageQueryState('draftSource', '', { history: 'push' })
   // which tab of the open question is showing; read here only to be put
   // back (see the hold below)
   const [panel] = usePageQueryState('panel', '', { history: 'replace' })
@@ -377,12 +381,12 @@ export default function ItemSettingsPage() {
   const address = usePageQueryUpdate()
   const composing = question.startsWith(DRAFT) ? question.slice(DRAFT.length) : null
   const setQuestion = (itemId: string) =>
-    address({ question: itemId, group: '' }, { history: 'push' })
+    address({ question: itemId, group: '', draftSource: '' }, { history: 'push' })
   const setComposing = (localId: string | null, groupId?: string) =>
     address(
       localId === null
-        ? { question: '', group: '' }
-        : { question: `${DRAFT}${localId}`, group: groupId ?? group },
+        ? { question: '', group: '', draftSource: '' }
+        : { question: `${DRAFT}${localId}`, group: groupId ?? group, draftSource: '' },
       { history: 'push' },
     )
 
@@ -433,7 +437,7 @@ export default function ItemSettingsPage() {
       // the round's notes belong to the structure: an address naming a
       // question drops them at once, so the outline of the question stands
       // where the question will
-      notes={shown === ''}
+      notes={shown === '' && draftSource === ''}
     >
       {(batch) => (
         <Editor
@@ -446,6 +450,7 @@ export default function ItemSettingsPage() {
           onQuestion={setQuestion}
           composing={holding ? kept.composing : composing}
           composingGroup={group}
+          draftSource={holding ? '' : draftSource}
           onComposing={setComposing}
           unsaved={unsaved}
           onUnsaved={setUnsaved}
@@ -469,6 +474,7 @@ function Editor({
   onQuestion,
   composing: composingId,
   composingGroup,
+  draftSource,
   onComposing,
   unsaved,
   onUnsaved,
@@ -491,6 +497,8 @@ function Editor({
   composing: string | null
   /** which group the composition in the address belongs to */
   composingGroup: string
+  /** external draft source key from `?draftSource=` when composing from another plugin */
+  draftSource: string
   onComposing: (localId: string | null, groupId?: string) => void
   /**
    * Whether the open question holds edits the round has not been told
@@ -525,6 +533,13 @@ function Editor({
   // here, so the tree shows what is waiting rather than swallowing the press.
   const [drafts, setDrafts] = useState<readonly TreeDraft[]>([])
   const [held, setHeld] = useState<Readonly<Record<string, QuestionDraft>>>({})
+  const [externalSeed, setExternalSeed] = useState<ExternalDraftSeed | null>(null)
+  const [externalError, setExternalError] = useState<{
+    readonly sourceKey: string
+    readonly message: string
+    readonly existingItemId?: string | null
+    readonly existingItemOpenable?: boolean
+  } | null>(null)
   const [voiding, setVoiding] = useState<ItemDto | null>(null)
   // deleting leaves no record behind, so it is asked for out loud
   const [deleting, setDeleting] = useState<ItemDto | null>(null)
@@ -552,6 +567,25 @@ function Editor({
     }
   }, [pathname])
 
+  const activeExternalSeed =
+    draftSource !== '' && externalSeed?.sourceKey === draftSource ? externalSeed : null
+  const activeExternalError =
+    draftSource !== '' && externalError?.sourceKey === draftSource ? externalError : null
+  const handleExternalReady = useCallback((seed: ExternalDraftSeed) => {
+    setExternalError((current) => (current?.sourceKey === seed.sourceKey ? null : current))
+    setExternalSeed((current) => (current?.sourceKey === seed.sourceKey ? current : seed))
+  }, [])
+  const handleExternalError = useCallback(
+    (error: {
+      readonly message: string
+      readonly existingItemId?: string | null
+      readonly existingItemOpenable?: boolean
+    }) => {
+      setExternalError({ sourceKey: draftSource, ...error })
+    },
+    [draftSource],
+  )
+
   const selection: TreeSelection | null =
     composingId !== null
       ? { kind: 'draft', localId: composingId }
@@ -559,7 +593,13 @@ function Editor({
         ? { kind: 'item', id: question }
         : null
   const drillKey =
-    composingId !== null ? `draft:${composingId}` : question !== '' ? `item:${question}` : STRUCTURE
+    composingId !== null
+      ? `draft:${composingId}`
+      : question !== ''
+        ? `item:${question}`
+        : draftSource !== ''
+          ? `draft:external:${draftSource}`
+          : STRUCTURE
 
   // A reload arrives with the address naming a composition this session has
   // never held, so the row is made again from what the address says. What
@@ -890,7 +930,11 @@ function Editor({
     [hold, composingId],
   )
 
-  const openGroupId = selectedItem?.scoreGroupId ?? writing?.groupId ?? null
+  const openGroupId =
+    selectedItem?.scoreGroupId ?? writing?.groupId ?? activeExternalSeed?.scoreGroupId ?? null
+  const copyableItems = allItems.filter(
+    (one) => one.status !== 'voided' && one.currentRevision !== null && one.id !== selectedItem?.id,
+  )
 
   /** a saved question, opened where the reader already is */
   const opened = async (itemId: string) => {
@@ -914,6 +958,63 @@ function Editor({
     if (writing !== null) closeDraft(writing.localId)
   }
 
+  const showingExternal = selection === null && draftSource !== ''
+  const externalArea = !showingExternal ? null : activeExternalError !== null ? (
+    <>
+      <BatchBand state="open">
+        <PageHeader
+          variant="banner"
+          title={m.items_draftSourceErrorTitle()}
+          description={m.items_hint()}
+        />
+      </BatchBand>
+      <PageContainer xstyle={styles.structureInset}>
+        <FailureNotice
+          kind="other"
+          title={m.items_draftSourceErrorTitle()}
+          hint={activeExternalError.message}
+          actions={
+            <>
+              {activeExternalError.existingItemOpenable === true &&
+                activeExternalError.existingItemId != null && (
+                  <Button size="sm" onClick={() => onQuestion(activeExternalError.existingItemId!)}>
+                    {m.items_openExisting()}
+                  </Button>
+                )}
+              <Button variant="outline" size="sm" onClick={close}>
+                {m.items_draftSourceBack()}
+              </Button>
+            </>
+          }
+        />
+      </PageContainer>
+    </>
+  ) : activeExternalSeed === null || options.data === undefined ? (
+    <QuestionSkeleton />
+  ) : (
+    <ItemEditor
+      key={`external:${activeExternalSeed.sourceKey}`}
+      batchId={batchId}
+      batchStatus={batchStatus}
+      materialRange={materialRange}
+      participantCount={participantCount}
+      item={null}
+      groups={allGroups.map((one) => ({ id: one.id, name: one.name }))}
+      trail={trailOf(allGroups, openGroupId)}
+      placement={placementOf(allGroups, allItems, openGroupId, paper?.id ?? null)}
+      paper={everyQuestion}
+      options={options.data}
+      externalSeed={activeExternalSeed}
+      copyableItems={copyableItems}
+      onOpenExistingItem={(itemId) => onQuestion(itemId)}
+      onDirty={onUnsaved}
+      panelHeld={heldPanel}
+      onCancel={close}
+      onReload={refresh}
+      onSaved={(itemId) => void opened(itemId)}
+    />
+  )
+
   const editorArea =
     (selectedItem !== null || writing !== null) && options.data !== undefined ? (
       <ItemEditor
@@ -929,6 +1030,7 @@ function Editor({
         paper={everyQuestion}
         defaultGroupId={writing?.groupId}
         options={options.data}
+        copyableItems={copyableItems}
         held={writing === null ? undefined : held[writing.localId]}
         onHold={onHold}
         onDirty={onUnsaved}
@@ -1008,23 +1110,40 @@ function Editor({
         if (items.isError) void items.refetch()
         if (options.isError) void options.refetch()
       }}
-      skeleton={question === '' ? <StructureSkeleton /> : <QuestionSkeleton />}
+      skeleton={
+        question === '' && draftSource === '' ? <StructureSkeleton /> : <QuestionSkeleton />
+      }
       xstyle={unread === null ? styles.grow : styles.failure}
     >
+      {showingExternal && (
+        <UiSlot
+          token={itemDraftSourceSlot}
+          context={{
+            batchId,
+            sourceKey: draftSource,
+            phase: 'load',
+            onReady: handleExternalReady,
+            onError: handleExternalError,
+            onClose: close,
+          }}
+        />
+      )}
       <div {...stylex.props(styles.grow, styles.editorColumn)}>
         <Drill move={move} drillKey={drillKey} className={stylex.props(styles.grow).className}>
-          {selection === null ? (
+          {selection === null && !showingExternal ? (
             <>
               <BatchBand>
                 <PageHeader variant="banner" title={m.items_tab()} description={m.items_hint()} />
               </BatchBand>
               <PageContainer xstyle={styles.structureInset}>{structure}</PageContainer>
             </>
+          ) : showingExternal ? (
+            externalArea
           ) : (
             editorArea
           )}
         </Drill>
-        {selection === null && batchStatus !== 'archived' && (
+        {selection === null && !showingExternal && batchStatus !== 'archived' && (
           <ReviewGapNotice
             batchId={batchId}
             groups={alerts.data?.groups ?? []}

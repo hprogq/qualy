@@ -26,6 +26,7 @@ import {
 import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../api.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../../../entry/summary.ts'
 import type { ItemDto } from '../../entry/model.ts'
+import type { ExternalDraftField, ExternalDraftSeed } from '../../../surfaces.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import type { ItemOptions } from '../options.ts'
 
@@ -454,6 +455,71 @@ export const draftOf = (
     scoring: scoringDraftOf(config?.scoringConfig),
     stages: stagesOf(config?.reviewPolicy, options),
   }
+}
+
+const fieldFromExternal = (field: ExternalDraftField): FieldDraft => {
+  const base = blankField(field.type, field.key)
+  return {
+    ...base,
+    id: field.key,
+    label: field.label,
+    required: field.required,
+    ...(field.type === 'text' ? { maxLength: '200' } : {}),
+    ...(field.type === 'date' ? { inMaterialRange: field.inMaterialRange === true } : {}),
+    ...(field.type === 'decimal' ? { maxScale: '2' } : {}),
+    ...(field.type === 'choice'
+      ? {
+          options: (field.options ?? []).map((opt) => ({
+            id: opt.value,
+            value: opt.value,
+            label: opt.label,
+            enabled: true,
+          })),
+        }
+      : {}),
+    ...(field.type === 'attachment' ? { maxCount: String(field.maxCount ?? 3) } : {}),
+  }
+}
+
+/** builds an unsaved editor Draft from an external seed; review stages start empty until explicitly configured or copied */
+export const draftFromExternalSeed = (
+  seed: ExternalDraftSeed,
+  groups: readonly { id: string }[],
+  options: ItemOptions,
+): Draft => {
+  const base = draftOf(null, groups, options)
+  const validGroup =
+    seed.scoreGroupId !== null && groups.some((one) => one.id === seed.scoreGroupId)
+      ? seed.scoreGroupId
+      : (groups[0]?.id ?? '')
+  return {
+    ...base,
+    title: seed.title,
+    description: seed.description ?? '',
+    scoreGroupId: validGroup,
+    maxEntries: seed.maxEntries === null ? '' : String(seed.maxEntries),
+    folding: seed.aggregator === 'max' ? 'max' : 'sum',
+    mode: 'review',
+    participant: seed.channel === 'participant',
+    administrative: seed.channel === 'administrative',
+    fields: seed.fields.map(fieldFromExternal),
+    fixedValue: seed.fixedValue ?? '1',
+    scoring: { language: 'v1' },
+    stages: [],
+  }
+}
+
+/** copies an existing item's review route as an editable static snapshot with freshly minted stage keys */
+export const copyReviewRouteFromItem = (
+  current: Draft,
+  source: ItemDto,
+  options: ItemOptions,
+): Draft => {
+  const copied = stagesOf(source.currentRevision?.reviewPolicy, options).map((stage) => ({
+    ...stage,
+    key: nextStageId(),
+  }))
+  return { ...current, stages: copied }
 }
 
 /**
