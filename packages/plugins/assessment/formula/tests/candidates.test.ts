@@ -127,6 +127,39 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
     await db?.dispose()
   })
 
+  it('creates one private initial revision including its cases and searches only the author library', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-new')
+          const api = yield* FormulaCandidates
+          const as = f.principal(f.authorA)
+          const tests = [{ name: 'example', input: { value: '2.50' }, expected: '2.5' }]
+          const created = yield* api.createDraft({ name: 'Private', source: IDENTITY, tests }, as)
+          const draft = yield* api.readDraft(created.functionId, as)
+          expect(draft.draftTests).toEqual(tests)
+          expect(draft.draftSourceTs).toBe(IDENTITY)
+          expect(draft.draftRevision).toBe(1)
+          expect(draft.latestVersion).toBeNull()
+          const saved = one<{ tests: unknown }>(
+            yield* runSql(
+              sql`select tests from assessment_formula_draft_revisions where function_id=${created.functionId} and revision_no=1`,
+            ),
+          )
+          expect(saved.tests).toEqual(tests)
+          return {
+            mine: yield* api.search('Priv', 1, as),
+            other: yield* api.search('Priv', 1, f.principal(f.authorB)),
+            rows: yield* kept(f.t),
+          }
+        }),
+      ),
+    )
+    expect(result.mine.total).toBe(1)
+    expect(result.other.total).toBe(0)
+    expect(result.rows).toBe(2)
+  })
   it('is tried as a draft is, with no formula to hold it and nothing kept', async () => {
     const outcome = ok(
       await run(

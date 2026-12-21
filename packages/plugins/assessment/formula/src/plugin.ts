@@ -1,8 +1,10 @@
 import { Context } from 'effect'
 import type { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
+import type { BadRequest } from '@qualy/api-kit/schema'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type {
+  FormulaSourceTooLarge,
   FormulaAuthoringBusy,
   FormulaFunctionNotFound,
   FormulaTestsTooLarge,
@@ -62,12 +64,10 @@ export interface SavedDraft {
  * Formulas proposed by somebody other than the editor, put through the same
  * compiler and the same evaluator the editor's own try-run goes through.
  *
- * One act and nothing more. `evaluate` compiles a source, proves its
+ * `evaluate` compiles a source, proves its
  * contract and runs the cases given, exactly as a draft tried from the
  * workbench is - and keeps nothing: no function is created, no draft is
- * written, and what it answers cannot be published. A candidate becomes a
- * formula only when its author saves it into their own library and
- * publishes it there, by the roads that already exist.
+ * written, and what it answers cannot be published.
  *
  * Whoever proposes the source decides nothing about it. The authoring
  * capability is asked of the principal passed in, on every call, and the run
@@ -80,12 +80,39 @@ export interface SavedDraft {
  *
  * `readDraft` is the editor's own read of an author's formula, asked of
  * the principal passed in: somebody else's formula reads as absent. A
- * neighbour never saves a draft: what it proposes goes into the editor,
- * and the author saves it there.
+ * neighbour may create a new private draft only at the author's request.
+ * Changes to an existing draft always go through the author's editor.
  */
 export class FormulaCandidates extends Context.Service<
   FormulaCandidates,
   {
+    readonly search: (
+      query: string,
+      page: number,
+      as: Principal,
+    ) => Effect.Effect<
+      {
+        items: readonly {
+          id: string
+          name: string
+          description: string | null
+          status: string
+          draftRevision: number
+          latestVersionNo: number | null
+        }[]
+        page: number
+        pageSize: number
+        total: number
+      },
+      AccessDenied | BadRequest
+    >
+    readonly createDraft: (
+      input: { name: string; source: string; tests: readonly DraftTest[] },
+      as: Principal,
+    ) => Effect.Effect<
+      { functionId: string; draftRevision: number; name: string },
+      AccessDenied | FormulaSourceTooLarge | FormulaTestsTooLarge | FormulaAuthoringBusy
+    >
     readonly evaluate: (
       sourceTs: string,
       cases: readonly EvaluationCaseInput[],

@@ -2,7 +2,7 @@ import { Effect, Layer } from 'effect'
 import { FormulaCandidates, type DraftPreview } from '../plugin.ts'
 import { FormulaLibrary } from './index.ts'
 
-// The narrow face for a formula somebody else proposes. Its one act is the
+// The narrow face for a formula somebody else proposes. Evaluation is the
 // library's own, so a candidate is compiled and tried by exactly the code
 // that compiles and tries an author's draft: there is no second road into
 // the compiler and no second evaluator for a source that did not start in
@@ -11,6 +11,34 @@ import { FormulaLibrary } from './index.ts'
 export const make = Effect.fn('FormulaCandidates.make')(function* () {
   const library = yield* FormulaLibrary
   return FormulaCandidates.of({
+    search: (search, page, as) =>
+      library
+        .listFunctions(as.tenantId, { search, page: String(page), limit: '20' }, as)
+        .pipe(
+          Effect.map((result) => ({
+            ...result,
+            items: result.items.map(
+              ({ id, name, description, status, draftRevision, latestVersionNo }) => ({
+                id,
+                name,
+                description,
+                status,
+                draftRevision,
+                latestVersionNo,
+              }),
+            ),
+          })),
+        ),
+    createDraft: ({ name, source, tests }, as) =>
+      library
+        .createCandidateDraft({ name, draftSourceTs: source, tests }, as)
+        .pipe(
+          Effect.map((row) => ({
+            functionId: row.id,
+            draftRevision: row.draftRevision,
+            name: row.name,
+          })),
+        ),
     evaluate: (sourceTs, cases, as) => library.evaluateCandidate(sourceTs, cases, as),
     readDraft: (functionId, as) =>
       Effect.gen(function* () {

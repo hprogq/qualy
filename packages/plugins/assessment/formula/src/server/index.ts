@@ -601,6 +601,13 @@ interface FormulaLibraryShape {
     },
     AccessDenied | BadRequest
   >
+  readonly createCandidateDraft: (
+    input: { name: string; draftSourceTs: string; tests: readonly FormulaTestInput[] },
+    as: Principal,
+  ) => Effect.Effect<
+    ReturnType<typeof functionDetailDto>,
+    AccessDenied | FormulaSourceTooLarge | FormulaAuthoringBusy | FormulaTestsTooLarge
+  >
   readonly createFunction: (
     tenantId: string,
     input: { name: string; description?: string; draftSourceTs?: string },
@@ -1711,6 +1718,7 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
     tenantId: string,
     input: { name: string; description?: string; draftSourceTs?: string },
     as: Principal,
+    tests: readonly FormulaTestInput[] = [],
   ) {
     yield* requireAuthor(as)
     // the byte gate is a service invariant, identical at create, update and
@@ -1734,7 +1742,7 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
                   name: input.name,
                   description: input.description ?? null,
                   draftSourceTs: seed,
-                  draftTests: sql`${JSON.stringify([])}::jsonb`,
+                  draftTests: sql`${JSON.stringify(tests)}::jsonb`,
                   createdBy: as.userId,
                   updatedBy: as.userId,
                 })
@@ -1747,7 +1755,7 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
             functionId: row.id,
             revisionNo: 1,
             sourceTs: seed,
-            tests: [],
+            tests,
             savedBy: as.userId,
             origin: 'created',
           })
@@ -2821,6 +2829,10 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       admitted(as, evaluateCandidate(sourceTs, cases, as)),
     managedDraft: (tenantId, functionId, as) => withDb(managedDraft(tenantId, functionId, as)),
     listFunctions: (tenantId, page, as) => withDb(listFunctions(tenantId, page, as)),
+    createCandidateDraft: (input, as) =>
+      testsTooLarge(input.tests) || input.tests.length > MAX_EVALUATION_CASES
+        ? Effect.fail(new FormulaTestsTooLarge({ limit: TESTS_LIMIT }))
+        : withDb(createFunction(as.tenantId, input, as, input.tests)),
     createFunction: (tenantId, input, as) => withDb(createFunction(tenantId, input, as)),
     getFunction: (tenantId, functionId, as) => withDb(getFunction(tenantId, functionId, as)),
     updateDraft: (tenantId, functionId, patch, as) =>
