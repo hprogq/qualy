@@ -69,6 +69,8 @@ export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaI
       'instruction-missing',
       /** a new formula was asked for with neither the rule nor the author's words */
       'rule-missing',
+      /** there is no formula to check */
+      'source-missing',
       'too-long',
       /** the formula is archived: it takes no new draft */
       'archived',

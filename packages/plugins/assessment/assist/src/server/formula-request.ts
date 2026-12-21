@@ -51,9 +51,9 @@ const StoredCase = Schema.Struct({
 /**
  * What the author said of one question a candidate left: by the question,
  * with what it asked and how the candidate handled it, kept so that the
- * answer reads on its own however long the exchange runs. `kept`: the
- * handling may stand; `choice`: one of the other handlings it offered;
- * `note`: anything said besides, or instead.
+ * answer reads on its own however long the exchange runs. New answers use
+ * the actual option text or a note. Older clients also sent `kept` to
+ * accept the current handling without a named option.
  */
 const Reply = Schema.Struct({
   /** the round that asked it and where it stood among that round's questions */
@@ -166,7 +166,7 @@ export const readRequest = (text: string): StoredEdit | Legacy | undefined => {
 export interface ReplyStart {
   /** the round that asked it, and where it stood among its questions: `roundId:index` */
   readonly question: string
-  /** one of the other handlings the question offered */
+  /** one of the options the question offered */
   readonly choice?: string | undefined
   /** the candidate's handling may stand */
   readonly keep?: boolean | undefined
@@ -279,8 +279,13 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   const rule = start.rule?.trim() || null
   const replies = input.replies
   const onward = start.base.kind === 'round' || start.conversation !== undefined
-  // a request that goes on with an exchange says something new, in words or in answers
-  if ((start.intent === 'change' || onward) && instruction === null && replies.length === 0) {
+  // A freshly attached rule is itself a request, even without a message.
+  if (
+    (start.intent === 'change' || onward) &&
+    instruction === null &&
+    rule === null &&
+    replies.length === 0
+  ) {
     return yield* invalid('instruction-missing')
   }
   // a formula begun from nothing needs something to be written from
@@ -328,6 +333,7 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
           round: start.base.roundId,
         }
   if (from.source.length > SOURCE_MOST) return yield* invalid('too-long')
+  if (start.intent === 'check' && !from.source.trim()) return yield* invalid('source-missing')
   if (from.examples.length > MAX_EVALUATION_CASES) return yield* invalid('too-many-cases')
   // every example of the editor's is named at most once, and is one of them
   const named = from.examples.flatMap((one) => (one.index === null ? [] : [one.index]))

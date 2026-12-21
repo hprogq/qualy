@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { Schema } from 'effect'
 import { OpenAiStructuredOutput } from 'effect/ai'
 import type { EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
+import { SYSTEM_PROMPT } from '../src/formula-candidate.ts'
 import {
   candidateCases,
+  cleanQuestions,
   contractChanges,
   completeSource,
   ModelEdit,
@@ -956,6 +958,59 @@ describe('what the model is told', () => {
     cases: [author('市级第三名', 3, '0.6')],
     before: [ran('0.6', '0.6')],
     ...over,
+  })
+
+  it('uses decimal constants for fixed amounts and asks for the fewest scoring inputs', () => {
+    const messages = editPrompt(
+      task('create', {
+        rule: '正式参加者加 0.2 分，校级第一名另获 0.5 分。',
+        source: '',
+        cases: [],
+        before: [],
+      }),
+    )
+    const system = messages[0]!.content
+    const user = messages[1]!.content
+    for (const prompt of [system, SYSTEM_PROMPT]) {
+      expect(prompt).toContain("q.decimal.fromString('0.2')")
+      expect(prompt).not.toContain('input.scoreUnit')
+      expect(prompt).not.toContain('没有任何方法能从小数')
+    }
+    expect(system).toContain('保留已有参数的用途')
+    expect(user).toContain('最少事实')
+    expect(user).toContain('无需再问是否设奖')
+    expect(user).toContain('未获奖时不参与计算')
+    expect(user).toContain('不得凭空指定')
+    expect(user).toContain('正式参加者加 0.2 分，校级第一名另获 0.5 分。')
+  })
+
+  it('retains the actual options once per question, including the current handling', () => {
+    const current = '同时计参与分和获奖分'
+    const other = '只计获奖分'
+    const question = {
+      kind: 'ambiguity' as const,
+      about: '获奖时如何计分？',
+      detail: '当前计入参与分。',
+    }
+    expect(
+      cleanQuestions([
+        { ...question, options: [` ${current} `, other, current, '  '] },
+        { ...question, options: [] },
+        { ...question, options: [other, current] },
+      ]).map((one) => one.options),
+    ).toEqual([[current, other], [], [other, current]])
+
+    const [system, user] = editPrompt(
+      task('change', {
+        history: [{ instruction: null, replies: [] }],
+        instruction: null,
+        replies: [{ ...question, question: 'round:0', choice: current, kept: false, note: '' }],
+      }),
+    )
+    expect(system!.content).toContain('第一项写明当前做法')
+    expect(user!.content).toContain(`选择「${current}」`)
+    expect(user!.content).not.toContain(`改为「${current}」`)
+    expect(user!.content).not.toContain('只答复了待确认事项')
   })
 
   it('says what the exchange asked for before, and which examples the author left alone', () => {

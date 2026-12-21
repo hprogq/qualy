@@ -10,6 +10,7 @@ import {
   EditAnswer,
   KeptAnswer,
   ModelEdit,
+  cleanQuestions,
   completeSource,
   readParameter,
   candidateCases,
@@ -501,6 +502,7 @@ export const makeFormulaWorker = Effect.gen(function* () {
           const answer: EditAnswer = {
             ...response,
             sourceTs,
+            pending: cleanQuestions(response.pending),
             inputChecks: repairChecks(last?.answer?.inputChecks, response.inputChecks),
           }
           const outcome = yield* tried(request, answer, asked, as)

@@ -14,9 +14,8 @@ import { FORMULA_IMPORT, assembleSource } from './formula-contract.ts'
 //
 // The model writes a whole formula source against a contract it is given
 // and may not change: the parameters a question's recognition fills, their
-// options and the output. Fractions cannot be written in a formula, so a
-// table of fractional amounts is written in whole units of a parameter the
-// question binds to a constant. Beside the source it may suggest cases of
+// options and the output. An existing unit bound by the question is kept;
+// fixed decimals can also be written directly. It may suggest cases of
 // its own, and it says which parts of the rule it read are not this
 // formula's to compute - who settles them, and why.
 //
@@ -104,7 +103,7 @@ export const FormulaAnswer = Schema.Struct({
 export type FormulaAnswer = typeof FormulaAnswer.Type
 
 /** the instructions' version: new wording is a new version, recorded with every run */
-export const FORMULA_PROMPT_VERSION = 'formula-candidate-4'
+export const FORMULA_PROMPT_VERSION = 'formula-candidate-5'
 
 /** one parameter of the contract, as the case conversion and the prompt read it */
 export interface ContractParameter {
@@ -149,8 +148,8 @@ export default defineFormula({
 - input 中 choice 参数的值是选项的键（字符串），integer 是 number，boolean 是 boolean，decimal 是不透明的 Decimal。
 - q.decimal.add(a, b)、sub(a, b)、mul(a, b)、mulInteger(a, 整数)、compare(a, b) 返回 -1/0/1、min、max、abs、negate、quantize(a, 小数位数)、fromInteger(整数)。
 - q.fail('原因') 拒绝无法计分的输入。
-- 没有任何方法能从小数字面量或字符串得到 Decimal，返回 3.5 这样的数字字面量也无法通过类型检查。需要小数分值时，用契约中表示分值单位的 decimal 参数乘以整数，例如 q.decimal.mulInteger(input.scoreUnit, 35) 得到 3.5（单位为 0.1 时）。
-- 模块顶层可以定义常量表，例如 const TENTHS = { a: [50, 40] } as const。从这种表取出的值是字面量类型（例如 10 | 20 | 30），算出的新数字是 number，不能赋回这个变量；需要中间变量时写成 const x: number = ...，尽量用一个表达式直接算出结果，少用 let。按下标从数组取值可能是 undefined，要先处理。
+- 固定小数分值直接用 q.decimal.fromString('0.2')，传普通十进制字符串，不用浮点数或科学记数法。若契约已明确提供分值单位，按它的含义用 q.decimal.mulInteger 乘以整数。
+- 模块顶层可以定义常量表，例如 const POINTS = { a: '0.5', b: '0.4' } as const，在 run 中读取后用 q.decimal.fromString 转换。从 as const 表取出的值是字面量类型，算出的新数字是 number，不能赋回这个变量；需要中间变量时写成 const x: number = ...，尽量用一个表达式直接算出结果，少用 let。按下标从数组取值可能是 undefined，要先处理。
 - 公式只计算一条已经认定的申报的分值，读不到其他申报、其他人、日期或任何外部数据。
 
 工作规则：

@@ -188,7 +188,6 @@ export const askedLine = (run: Run): string =>
 
 export interface Answer {
   readonly choice?: string
-  readonly keep?: boolean
   readonly note?: string
 }
 export type Answers = Readonly<Record<string, Answer>>
@@ -214,11 +213,11 @@ export const repliesOf = (questions: readonly OpenQuestion[], answers: Answers) 
   questions.flatMap(({ id }) => {
     const answer = answers[id]
     const note = answer?.note?.trim() ?? ''
-    if (!answer?.keep && !answer?.choice && note === '') return []
+    if (!answer?.choice && note === '') return []
     return [
       {
         question: id,
-        ...(answer?.keep ? { keep: true } : answer?.choice ? { choice: answer.choice } : {}),
+        ...(answer?.choice ? { choice: answer.choice } : {}),
         ...(note ? { note } : {}),
       },
     ]

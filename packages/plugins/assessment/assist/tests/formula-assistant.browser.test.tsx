@@ -522,6 +522,8 @@ const proposedSource = () =>
     .filter((one) => one.uri.toString().endsWith('/modified.ts'))
     .map((one) => one.getValue())
 
+const warnsBeforeLeaving = () =>
+  !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
 const panelButton = () => page.getByTestId(`formula-panel-${PANEL_ID}`)
 /** picks a run from the ones before, by where it was made */
 const pick = async (index: number) => {
@@ -597,9 +599,11 @@ describe('the formula assistant in the formula’s editor', () => {
     const model = await draftModel()
     await openPanel()
     await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    expect(warnsBeforeLeaving()).toBe(false)
     // unsaved, and sent all the same
     type(model, '// 我的\n')
     await vi.waitFor(() => expect(attribute('formula-save-state', 'data-state')).toBe('dirty'))
+    expect(warnsBeforeLeaving()).toBe(true)
     await say('删除成果类别中的学科竞赛')
     await barIs('pending')
     expect(assist.starts).toEqual([
@@ -1128,14 +1132,14 @@ describe('the formula assistant in the formula’s editor', () => {
                 kind: 'assumption',
                 about: '社会实践',
                 detail: '暂按科研成果计分。',
-                options: ['按公益服务计分'],
+                options: ['按科研成果计分', '按公益服务计分'],
               },
               { kind: 'ambiguity', about: '认定编号', detail: '是否允许字母？', options: [] },
               {
                 kind: 'assumption',
                 about: '社会实践',
                 detail: '暂不设上限。',
-                options: ['最多 2 次'],
+                options: ['不设上限', '最多 2 次'],
               },
             ],
           },
@@ -1184,7 +1188,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await page.viewport(1728, 932)
     await checkDock('side')
     await field.click()
-    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+    await userEvent.keyboard('{Enter}')
     await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
     expect(assist.starts[1]).toMatchObject({
       intent: 'change',
@@ -1221,7 +1225,12 @@ describe('the formula assistant in the formula’s editor', () => {
     const assist = server(() => ({
       ...migrate,
       pending: [
-        { kind: 'assumption', about: '计分', detail: '暂按 2 分计。', options: ['按 3 分计'] },
+        {
+          kind: 'assumption',
+          about: '计分',
+          detail: '暂按 2 分计。',
+          options: ['按 2 分计', '按 3 分计'],
+        },
       ],
     }))
     await open(assist)
@@ -1289,6 +1298,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await open(assist)
     await draftModel()
     await openPanel()
+    await pick(0)
     await vi.waitFor(() => expect(page.getByTestId('assistant-turn').elements()).toHaveLength(19))
     expect(
       page.getByTestId('assistant-composer').getByRole('textbox').first().element(),
@@ -1308,9 +1318,14 @@ describe('the formula assistant in the formula’s editor', () => {
           kind: 'assumption',
           about: '社会实践',
           detail: '暂按科研成果计分。',
-          options: ['按公益服务计分'],
+          options: ['按科研成果计分', '按公益服务计分'],
         },
-        { kind: 'assumption', about: '社会实践', detail: '暂不设上限。', options: ['最多 2 次'] },
+        {
+          kind: 'assumption',
+          about: '社会实践',
+          detail: '暂不设上限。',
+          options: ['不设上限', '最多 2 次'],
+        },
       ],
     }))
     await open(assist)
@@ -1340,9 +1355,14 @@ describe('the formula assistant in the formula’s editor', () => {
           kind: 'assumption',
           about: '社会实践的计分',
           detail: '暂按通用流程处理。',
-          options: ['按公益服务计分', '不计分'],
+          options: ['按通用流程处理', '按公益服务计分', '不计分'],
         },
-        { kind: 'ambiguity', about: '编号中的 X', detail: '按数字处理。', options: [] },
+        {
+          kind: 'ambiguity',
+          about: '编号中的 X',
+          detail: '按数字处理。',
+          options: ['只允许数字', '也允许字母'],
+        },
       ],
     }
     const assist = server((_start, index) => (index === 0 ? asking : { source: LATER }))
@@ -1358,7 +1378,12 @@ describe('the formula assistant in the formula’s editor', () => {
     await page.getByTestId('confirm-dismiss').click()
     expect(model.getValue()).toBe(BEFORE)
     // one may stand as it is handled; the other is answered by picking a way
-    // (the first way of each is that it stands; the ways the model offered follow)
+    expect(
+      page
+        .getByTestId('assistant-way')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['按通用流程处理', '按公益服务计分', '不计分'])
     await page.getByTestId('assistant-next').click()
     await way(0).click()
     await page.getByTestId('assistant-prev').click()
@@ -1371,7 +1396,7 @@ describe('the formula assistant in the formula’s editor', () => {
       // each answer by its question: the one that stands, and the one that asks for something else
       replies: [
         { question: `${roundId(0)}:0`, choice: '按公益服务计分' },
-        { question: `${roundId(0)}:1`, keep: true },
+        { question: `${roundId(0)}:1`, choice: '只允许数字' },
       ],
       base: {
         kind: 'round',
@@ -1398,6 +1423,9 @@ describe('the formula assistant in the formula’s editor', () => {
     await say('删除成果类别中的学科竞赛')
     await barIs('pending')
     const rules = page.getByTestId('formula-assistant').getByRole('group')
+    await expect.element(rules.getByRole('listitem')).toBeVisible()
+    await rules.getByText(/不在公式中计算的规则/).click()
+    await expect.element(rules).not.toHaveAttribute('open')
     await rules.getByText(/不在公式中计算的规则/).click()
     await expect.element(rules.getByRole('listitem')).toBeVisible()
     expect(rules.getByRole('listitem').element().textContent).toBe(
@@ -1418,8 +1446,9 @@ describe('the formula assistant in the formula’s editor', () => {
     await open(assist)
     const model = await draftModel()
     await openPanel()
-    // opened again later: the newest run is on show, and nothing is up unasked
-    await vi.waitFor(() => expect(attribute('assistant-standing', 'data-standing')).toBe('idle'))
+    // Only an explicit choice resumes history.
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    expect(page.getByTestId('assistant-asked').elements()).toHaveLength(0)
     expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
     await pick(0)
     await vi.waitFor(() => expect(proposedSource()).toEqual([AFTER]))
@@ -1445,7 +1474,7 @@ describe('the formula assistant in the formula’s editor', () => {
                 kind: 'assumption',
                 about: '社会实践的计分方式',
                 detail: '暂按科研成果计分。',
-                options: ['按公益服务计分'],
+                options: ['按科研成果计分', '按公益服务计分'],
               },
             ],
           },
@@ -1567,6 +1596,9 @@ describe('the formula assistant in the formula’s editor', () => {
     await open(assist)
     await draftModel()
     await openPanel()
+    await pick(0)
+    await barIs('pending')
+    await page.getByTestId('formula-review-discard').click()
     // the source is the editor's, the example is not: there is something to look at
     await vi.waitFor(() => expect(attribute('assistant-standing', 'data-standing')).toBe('idle'))
     await page.getByTestId('assistant-view').click()
@@ -1604,6 +1636,8 @@ describe('the formula assistant in the formula’s editor', () => {
     await open(assist)
     await draftModel()
     await openPanel()
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    await pick(0)
     // still being made: nothing to read yet, and nothing more to ask meanwhile
     await expect.element(page.getByTestId('assistant-asked')).toBeVisible()
     const composer = page.getByTestId('assistant-composer')
@@ -1625,6 +1659,129 @@ describe('the formula assistant in the formula’s editor', () => {
     expect(proposedSource()).toEqual([AFTER])
   })
 
+  it('protects a run left in the background without resuming it in a new conversation', async () => {
+    const assist = server(() => migrate)
+    assist.state.hold = true
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('检查编号')
+    await expect.element(page.getByTestId('assistant-asked')).toBeVisible()
+    await page.getByTestId('assistant-new').click()
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    expect(warnsBeforeLeaving()).toBe(true)
+    assist.release()
+    await vi.waitFor(() => expect(warnsBeforeLeaving()).toBe(false), { timeout: 6500 })
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
+    await pick(0)
+    await barIs('pending')
+    expect(warnsBeforeLeaving()).toBe(true)
+    expect(assist.starts).toHaveLength(1)
+  })
+
+  it('keeps the attached rule readable on return and protects only unfinished work', async () => {
+    const assist = server(() => migrate)
+    assist.state.hold = true
+    await open(assist)
+    await draftModel()
+    await expect.element(panelButton()).toHaveAttribute('aria-selected', 'false')
+    await openPanel()
+    expect(warnsBeforeLeaving()).toBe(false)
+    await page.getByTestId('assistant-rule').click()
+    const rule = '竞赛按最高奖计分。\n同一项目仅报一次。'
+    await page.getByTestId('assistant-composer').getByRole('textbox').nth(1).fill(rule)
+    await vi.waitFor(() => expect(warnsBeforeLeaving()).toBe(true))
+    await page.getByTestId('assistant-send').click()
+    await expect.element(page.getByTestId('assistant-asked')).toBeVisible()
+    expect(assist.starts[0]).toMatchObject({ intent: 'check', rule })
+    expect(assist.starts[0]?.instruction).toBeUndefined()
+    const attachment = page.getByTestId('assistant-rule-text')
+    const readRule = async () => {
+      await expect.element(attachment).not.toHaveAttribute('open')
+      await page.elementLocator(attachment.element().querySelector('summary')!).click()
+      await expect.element(attachment).toHaveAttribute('open')
+      expect(attachment.element().lastElementChild?.textContent).toBe(rule)
+    }
+    await readRule()
+    expect(warnsBeforeLeaving()).toBe(true)
+    assist.release()
+    await barIs('pending')
+    expect(warnsBeforeLeaving()).toBe(true)
+    await page.getByRole('tab', { name: '试运行' }).click()
+    await expect.element(page.getByTestId('formula-review-try')).toBeVisible()
+    expect(warnsBeforeLeaving()).toBe(true)
+    await openPanel()
+    await page.getByTestId('formula-review-discard').click()
+    await vi.waitFor(() => expect(warnsBeforeLeaving()).toBe(false))
+    await page.getByTestId('assistant-new').click()
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    await pick(0)
+    await barIs('pending')
+    await readRule()
+  })
+
+  it('sends a rule typed into a blank formula with Enter, preserving IME and multiline input', async () => {
+    const assist = server(() => ({ source: AFTER }))
+    await open(assist, { saves: [], tried: [] }, { ...draft, draftSourceTs: '  ', draftTests: [] })
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    expect(page.getByTestId('assistant-check').elements()).toHaveLength(0)
+    const field = page.getByTestId('assistant-composer').getByRole('textbox').first()
+    await field.fill('参加活动')
+    await field.click()
+    await userEvent.keyboard('{End}')
+    field
+      .element()
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }),
+      )
+    await userEvent.keyboard('{Control>}{Enter}{/Control}每次{Shift>}{Enter}{/Shift}0.2')
+    expect(assist.starts).toHaveLength(0)
+    await expect.element(field).toHaveValue('参加活动\n每次\n0.2')
+    await userEvent.keyboard('{Enter}')
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(1))
+    expect(assist.starts[0]).toMatchObject({ intent: 'create', instruction: '参加活动\n每次\n0.2' })
+  })
+
+  it('keeps a long pasted rule intact without a separate instruction', async () => {
+    const assist = server(() => ({ source: AFTER }))
+    await open(assist, { saves: [], tried: [] }, { ...draft, draftSourceTs: '', draftTests: [] })
+    await expect.element(page.getByTestId('assistant-empty')).toBeVisible()
+    const rule = '参加活动加 0.2 分。\n'.repeat(180)
+    await say(rule)
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(1))
+    expect(assist.starts[0]).toMatchObject({ intent: 'create', rule })
+    expect(assist.starts[0]?.instruction).toBeUndefined()
+  })
+
+  it('scrolls a long question without squeezing its answer into a partial line', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      pending: [
+        {
+          kind: 'assumption',
+          about: '一次申报是否可包含多篇论文',
+          detail: '目前按篇数乘以 0.3 累加计分。'.repeat(10),
+          options: ['只填一篇', '保留篇数并设上限', '保留篇数且不设上限'],
+        },
+      ],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('检查篇数')
+    await barIs('pending')
+    const note = page.getByTestId('assistant-note')
+    await note.fill('每篇只计一次')
+    await vi.waitFor(() => {
+      const input = note.element()
+      const card = page.getByTestId('assistant-question').element()
+      expect(card.scrollHeight).toBeGreaterThan(card.clientHeight)
+      expect(input.clientHeight).toBeGreaterThanOrEqual(34)
+      expect(input.scrollHeight).toBeLessThanOrEqual(input.clientHeight + 1)
+    })
+  })
+
   it('writes a formula from the rule, shown whole where the empty editor was', async () => {
     const assist = server(() => ({
       source: AFTER,
@@ -1635,14 +1792,18 @@ describe('the formula assistant in the formula’s editor', () => {
     const wrote: Wrote = { saves: [], tried: [] }
     await open(assist, wrote, { ...draft, draftSourceTs: '', draftTests: [] })
     await expect.element(page.getByTestId('formula-empty-source')).toBeVisible()
-    await openPanel()
+    await expect.element(panelButton()).toHaveAttribute('aria-selected', 'true')
+    await expect
+      .element(page.getByTestId('assistant-empty').getByText('从计分规则开始', { exact: true }))
+      .toBeVisible()
+    expect(page.getByTestId('assistant-check').elements()).toHaveLength(0)
     // with nothing to write it from, the rule is asked for rather than a run started
     await page.getByTestId('assistant-create').click()
     expect(assist.starts).toHaveLength(0)
     const fields = page.getByTestId('assistant-composer').getByRole('textbox')
     await vi.waitFor(() => expect(fields.elements()).toHaveLength(2))
     await fields.nth(1).fill('成果按类别计分。')
-    await page.getByTestId('assistant-create').click()
+    await page.getByTestId('assistant-send').click()
     await barIs('pending')
     expect(assist.starts[0]).toEqual({
       intent: 'create',
@@ -1684,7 +1845,12 @@ describe('the formula assistant in the formula’s editor', () => {
       ...migrate,
       examples: [],
       pending: [
-        { kind: 'ambiguity', about: '编号中的 X', detail: '按数字处理。', options: ['也允许字母'] },
+        {
+          kind: 'ambiguity',
+          about: '编号中的 X',
+          detail: '按数字处理。',
+          options: ['只允许数字', '也允许字母'],
+        },
       ],
     }
     const assist = server((_start, index) => (index === 0 ? asking : { source: LATER }))

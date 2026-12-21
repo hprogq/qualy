@@ -23,6 +23,7 @@ const styles = stylex.create({
   },
   box: {
     display: 'flex',
+    flexShrink: 0,
     flexDirection: 'column',
     borderRadius: tokens.radiusMd,
     backgroundColor: tokens.input,
@@ -53,7 +54,7 @@ const styles = stylex.create({
     '::placeholder': { color: tokens.mutedForeground },
   },
   // beside a proposal under review the column is the proposal's: the box starts at one line
-  textOnward: { minHeight: 34 },
+  textOnward: { minHeight: 36 },
   rule: {
     minHeight: 72,
     marginInline: 8,
@@ -85,10 +86,13 @@ export interface Asked {
   readonly instruction: string
   readonly rule: string
   readonly attached: boolean
+  /** The author opened the rule field via "Write from rules". */
+  readonly creating?: boolean
 }
 
 export function FormulaAssistantComposer({
   asked,
+  blank,
   onward,
   off,
   working,
@@ -99,6 +103,7 @@ export function FormulaAssistantComposer({
   onSend,
 }: {
   readonly asked: Asked
+  readonly blank: boolean
   readonly onward: boolean
   readonly off: string | null
   readonly working: string | null
@@ -110,35 +115,55 @@ export function FormulaAssistantComposer({
 }) {
   const ruleRef = useRef<HTMLTextAreaElement | null>(null)
   const said = asked.instruction.trim() !== ''
+  const hasRule = asked.rule.trim() !== ''
+  const replying = onward || count > 0
+  const creating = !replying && (blank || asked.creating)
+  const checking = !replying && !creating && asked.attached && !said
+  const standalone = blank && !replying && !asked.attached
+  const long = asked.instruction.length > INSTRUCTION_MOST
+  const tooLong = long && !standalone
   const disabled = off !== null || working !== null
-  const attach = () => {
-    onEdit({ attached: true })
+  const canSend = !disabled && !tooLong && (said || hasRule || count > 0)
+  const submit = () => {
+    if (canSend) onSend(creating ? 'create' : checking ? 'check' : 'change')
+  }
+  const attach = (creating: boolean) => {
+    onEdit({ attached: true, creating })
     requestAnimationFrame(() => ruleRef.current?.focus())
   }
   const send =
     count === 0
       ? m.formula_send()
-      : (said || asked.rule.trim() ? m.formula_sendTogether : m.formula_sendAnswers)({ count })
+      : (said || hasRule ? m.formula_sendTogether : m.formula_sendAnswers)({ count })
+  const placeholder = () => {
+    if (questions) return m.formula_generalNote()
+    if (creating)
+      return asked.attached ? m.formula_extraPlaceholder() : m.formula_writePlaceholder()
+    if (checking) return m.formula_checkPlaceholder()
+    return (first ? m.formula_askPlaceholder : m.formula_onwardPlaceholder)()
+  }
   return (
     <div {...stylex.props(styles.frame)} data-testid="assistant-composer">
-      {onward || count > 0 ? null : (
+      {replying ? null : (
         <div {...stylex.props(styles.quick)}>
+          {blank ? null : (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="assistant-check"
+              disabled={disabled || tooLong}
+              onClick={() => onSend('check')}
+            >
+              {m.formula_check()}
+            </Button>
+          )}
           <Button
-            variant="outline"
-            size="xs"
-            data-testid="assistant-check"
-            disabled={disabled}
-            onClick={() => onSend('check')}
-          >
-            {m.formula_check()}
-          </Button>
-          <Button
-            variant="outline"
+            variant={asked.creating ? 'secondary' : 'outline'}
             size="xs"
             data-testid="assistant-create"
-            disabled={disabled}
+            disabled={disabled || tooLong}
             onClick={() => {
-              if (!said && asked.rule.trim() === '') attach()
+              if (!said && !hasRule) attach(true)
               else onSend('create')
             }}
           >
@@ -157,26 +182,50 @@ export function FormulaAssistantComposer({
         data-off={off === null ? undefined : true}
         {...stylex.props(styles.box, off === null && disabled && styles.boxOff)}
       >
-        {off && asked.instruction !== '' ? (
+        {(off || tooLong) && asked.instruction !== '' ? (
           <p role="status" {...stylex.props(styles.hint, styles.warning)}>
-            {off}
+            {off ?? m.formula_longRule()}
           </p>
         ) : null}
         <textarea
           rows={1}
-          aria-description={off ?? undefined}
+          aria-description={off ?? m.formula_sendShortcut()}
           aria-label={m.formula_panel()}
-          placeholder={
-            off ??
-            working ??
-            (questions
-              ? m.formula_generalNote()
-              : (first ? m.formula_askPlaceholder : m.formula_onwardPlaceholder)())
-          }
-          maxLength={INSTRUCTION_MOST}
+          placeholder={off ?? working ?? placeholder()}
+          enterKeyHint="send"
+          maxLength={standalone ? RULE_MOST : INSTRUCTION_MOST}
           value={asked.instruction}
           disabled={disabled}
           onChange={(event) => onEdit({ instruction: event.currentTarget.value })}
+          onKeyDown={(event) => {
+            // Enter also commits an IME candidate. WebKit can end composition
+            // before that key reaches the textarea, leaving only keyCode 229.
+            if (
+              event.key !== 'Enter' ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229 ||
+              event.altKey ||
+              event.shiftKey
+            )
+              return
+            event.preventDefault()
+            if (event.repeat) return
+            if (event.ctrlKey || event.metaKey) {
+              const field = event.currentTarget
+              if (
+                field.value.length >= field.maxLength &&
+                field.selectionStart === field.selectionEnd
+              )
+                return
+              // Prefer a native insertion so undo covers a line break too.
+              if (!field.ownerDocument.execCommand('insertText', false, '\n')) {
+                field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end')
+                onEdit({ instruction: field.value })
+              }
+              return
+            }
+            submit()
+          }}
           {...stylex.props(
             styles.text,
             !first && styles.textOnward,
@@ -201,7 +250,7 @@ export function FormulaAssistantComposer({
               variant="ghost"
               size="xs"
               disabled={disabled}
-              onClick={() => onEdit({ attached: false, rule: '' })}
+              onClick={() => onEdit({ attached: false, rule: '', creating: false })}
             >
               <XIcon aria-hidden />
               {m.formula_ruleRemove()}
@@ -211,10 +260,10 @@ export function FormulaAssistantComposer({
               variant="ghost"
               size="icon-sm"
               data-testid="assistant-rule"
-              title={m.formula_ruleAdd()}
+              title={long ? m.formula_longRule() : m.formula_ruleAdd()}
               aria-label={m.formula_ruleAdd()}
-              disabled={disabled}
-              onClick={attach}
+              disabled={disabled || long}
+              onClick={() => attach(false)}
             >
               <PaperclipIcon aria-hidden />
             </Button>
@@ -223,10 +272,10 @@ export function FormulaAssistantComposer({
           <Button
             size={count === 0 ? 'icon-sm' : 'xs'}
             aria-label={send}
-            title={send}
+            title={m.formula_sendShortcut()}
             data-testid="assistant-send"
-            disabled={disabled || (!said && count === 0)}
-            onClick={() => onSend('change')}
+            disabled={!canSend}
+            onClick={submit}
           >
             {count === 0 ? null : send}
             <ArrowUpIcon aria-hidden />

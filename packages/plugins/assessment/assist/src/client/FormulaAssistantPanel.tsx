@@ -3,7 +3,7 @@ import { assertNever } from '@qualy/web-i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
-import { useQuery } from '@qualy/web-runtime/query'
+import { useQueries, useQuery } from '@qualy/web-runtime/query'
 import { cursorPages, useApi, useApiMutation, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
@@ -16,7 +16,7 @@ import type {
   FormulaEditorProposal,
 } from '@qualy/plugin-assessment-formula/surfaces'
 import { assistApi } from './api.ts'
-import { CONVERSATION_MOST, MAX_REPLIES } from '../formula-limits.ts'
+import { CONVERSATION_MOST, INSTRUCTION_MOST, MAX_REPLIES } from '../formula-limits.ts'
 import type { formulaStartPayload } from '../api.ts'
 import { FormulaAssistantAttempts } from './FormulaAssistantAttempts.tsx'
 import { FormulaAssistantComposer, type Asked } from './FormulaAssistantComposer.tsx'
@@ -91,6 +91,7 @@ const styles = stylex.create({
     overflowWrap: 'anywhere',
   },
   askedNote: { fontSize: 11.5, color: tokens.mutedForeground },
+  ruleText: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 6 },
   answer: { display: 'flex', flexDirection: 'column', gap: 10 },
   who: {
     display: 'flex',
@@ -288,7 +289,12 @@ function Author({
         </div>
       ))}
       {data.request.rule === null || data.request.rule === previous?.request.rule ? null : (
-        <span {...stylex.props(styles.askedNote)}>{m.formula_askedRule()}</span>
+        <details key={data.run.id} data-testid="assistant-rule-text">
+          <summary {...stylex.props(styles.askedNote, styles.excludedHead)}>
+            {m.formula_askedRule()}
+          </summary>
+          <div {...stylex.props(styles.ruleText)}>{data.request.rule}</div>
+        </details>
       )}
     </div>
   )
@@ -323,6 +329,29 @@ function AnswerResult({
       <FormulaAssistantAttempts key={data.run.id} data={data} ending={ending} />
       {round?.summary ? <Summary key={round.id} words={round.summary} /> : null}
       {round === undefined ? null : <RoundNotes round={round} />}
+      {round === undefined || round.excluded.length === 0 ? null : (
+        <details
+          key={round.id}
+          open
+          data-testid="assistant-excluded"
+          {...stylex.props(styles.excluded)}
+        >
+          <summary {...stylex.props(styles.excludedHead)}>
+            {m.formula_excluded({ count: round.excluded.length })}
+          </summary>
+          <ul {...stylex.props(styles.excludedList)}>
+            {round.excluded.map((one, index) => (
+              <li key={index} {...stylex.props(styles.excludedRule)}>
+                <span>{one.rule}</span>
+                <span {...stylex.props(styles.excludedWhy)}>
+                  <span {...stylex.props(styles.excludedBy)}>{HANDLED[one.handledBy]()}</span>
+                  {one.reason}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
   )
 }
@@ -350,8 +379,8 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   const run = useRunApi()
   const queryClient = useQueryClient()
   const { functionId } = context
-  // null follows the latest on entry, while an empty string explicitly opens a new conversation.
-  const [chosen, setChosen] = useState<string | null>(null)
+  // Opening the editor never resumes a conversation on the author’s behalf.
+  const [conversation, setChosen] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({})
   // The proposal this panel last put up, as it is without what is said
@@ -377,7 +406,6 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   })
   const availability = list.data?.pages[0]?.availability
   const conversations = list.data?.pages.flatMap((page) => page.items) ?? []
-  const conversation = (chosen ?? conversations[0]?.id) || null
   const transcript = query.assist.getFormulaConversation.queryOptions({
     params: { conversationId: conversation ?? '' },
   })
@@ -405,6 +433,30 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
         ? 2000
         : false,
   })
+  // Switching conversations leaves a task running. Follow only tasks this
+  // tab left, without retrieving their entire conversations or opening a
+  // proposal in the new conversation when one finishes.
+  const [background, setBackground] = useState<readonly string[]>([])
+  const leaveRun = () => {
+    const id = pendingRun ?? opening
+    if (id !== null && !lost) setBackground((ids) => (ids.includes(id) ? ids : [...ids, id]))
+  }
+  const jobs = useQueries({
+    queries: background.map((runId) => ({
+      ...query.assist.getFormulaCandidate.queryOptions({ params: { runId } }),
+      enabled: availability?.state === 'ready' && runId !== pendingRun,
+      refetchInterval: 3000,
+    })),
+  })
+  useEffect(() => {
+    const rest = background.filter((id, index) => {
+      const job = jobs[index]!
+      return id !== pendingRun && !job.isError && (!job.data || running(job.data.run))
+    })
+    if (rest.length === background.length) return
+    setBackground(rest)
+    void queryClient.invalidateQueries({ queryKey: query.assist.listFormulaConversations.key() })
+  }, [background, jobs, pendingRun, query, queryClient])
   const stalled = pendingRun !== null && progress.isError
   const update = progress.data
   useEffect(() => {
@@ -472,9 +524,6 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
       : availability.state === 'ready' || availability.state === 'needs-confirmation'
   const offer = useRef(context.offer)
   offer.current = context.offer
-  useEffect(() => {
-    if (offered !== undefined) offer.current(offered)
-  }, [offered])
 
   const review = useRef(context.review)
   review.current = context.review
@@ -506,6 +555,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
             {
               'instruction-missing': m.formula_errorInstruction,
               'rule-missing': m.formula_errorRule,
+              'source-missing': m.formula_errorSource,
               'too-long': m.formula_errorTooLong,
               archived: m.formula_archived,
               'too-many-cases': m.formula_errorTooManyCases,
@@ -531,6 +581,22 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
     onSettled: () =>
       void queryClient.invalidateQueries({ queryKey: query.assist.listFormulaConversations.key() }),
   })
+
+  const ready = availability?.state === 'ready'
+  const pending =
+    start.isPending ||
+    background.length > 0 ||
+    (opening !== null && !lost) ||
+    running(data?.run) ||
+    Object.values(drafts).some(
+      (item) =>
+        item.instruction.trim() !== '' ||
+        item.rule.trim() !== '' ||
+        Object.values(item.answers).some((a) => a?.choice || a?.note?.trim()),
+    )
+  useEffect(() => {
+    if (offered !== undefined) offer.current(offered, { startOnBlank: ready, pending })
+  }, [offered, ready, pending])
 
   // A candidate being made again from the proposal that is up: the review
   // stays, takes no choice meanwhile, and gives way to the new one.
@@ -639,20 +705,30 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
     put.from.run.conversation === data?.run.conversation
   const activeRound = active ? put.from.rounds.at(-1) : undefined
   const responding = activeRound !== undefined || inEditor
+  const blank = !active && context.current.source.trim() === ''
   const send = (intent: Start['intent']) => {
     if (
       busy ||
       off !== null ||
-      (intent === 'change' && !draft.instruction.trim() && replies.length === 0)
+      (intent === 'check' && blank) ||
+      (intent !== 'check' &&
+        !draft.instruction.trim() &&
+        !draft.rule.trim() &&
+        replies.length === 0)
     )
       return
     const candidate =
       activeRound !== undefined && context.reviewing !== null ? context.reviewing : null
-    const ongoing = intent === 'change' && data !== undefined
+    const ongoing =
+      data !== undefined && (intent === 'change' || (intent === 'check' && !!draft.rule.trim()))
+    // Long rules pasted straight into the blank editor use the larger rule field.
+    const pasted =
+      intent === 'create' && !draft.rule.trim() && draft.instruction.length > INSTRUCTION_MOST
+    const rule = pasted ? draft.instruction : draft.rule
     start.mutate({
       intent,
-      ...(draft.instruction.trim() ? { instruction: draft.instruction } : {}),
-      ...(draft.rule.trim() ? { rule: draft.rule } : {}),
+      ...(!pasted && draft.instruction.trim() ? { instruction: draft.instruction } : {}),
+      ...(rule.trim() ? { rule } : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(ongoing && !candidate ? { conversation: data.run.conversation } : {}),
       base:
@@ -684,12 +760,14 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
           : null
       }
       onNew={() => {
+        leaveRun()
         takeDown()
-        setChosen('')
+        setChosen(null)
         setShown(undefined)
         setOpening(null)
       }}
       onPick={(entry) => {
+        if (entry.id !== conversation) leaveRun()
         setChosen(entry.id)
         setOpening(entry.latest.id)
       }}
@@ -732,22 +810,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                 : null
 
   return (
-    <div
-      {...stylex.props(styles.column)}
-      data-testid="formula-assistant"
-      onKeyDown={(event) => {
-        if (
-          event.key !== 'Enter' ||
-          !(event.ctrlKey || event.metaKey) ||
-          event.nativeEvent.isComposing ||
-          event.repeat ||
-          !(event.target instanceof HTMLTextAreaElement)
-        )
-          return
-        event.preventDefault()
-        send('change')
-      }}
-    >
+    <div {...stylex.props(styles.column)} data-testid="formula-assistant">
       {/* the head of the column is the workbench's; the way to earlier runs is this panel's */}
       <Portal into={context.head as HTMLElement | null}>{head}</Portal>
       <div ref={scroll} {...stylex.props(styles.scroll)}>
@@ -768,8 +831,12 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
           ) : (
             <div {...stylex.props(styles.empty)} data-testid="assistant-empty">
               <SparklesIcon size={22} aria-hidden {...stylex.props(styles.emptyGlyph)} />
-              <p {...stylex.props(styles.emptyTitle)}>{m.formula_emptyTitle()}</p>
-              <p {...stylex.props(styles.emptyHint)}>{m.formula_emptyHint()}</p>
+              <p {...stylex.props(styles.emptyTitle)}>
+                {blank ? m.formula_blankTitle() : m.formula_emptyTitle()}
+              </p>
+              <p {...stylex.props(styles.emptyHint)}>
+                {blank ? m.formula_blankHint() : m.formula_emptyHint()}
+              </p>
             </div>
           )
         ) : (
@@ -846,26 +913,6 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                     )}
                   </div>
                 )}
-                {ending === null || round === undefined || round.excluded.length === 0 ? null : (
-                  <details {...stylex.props(styles.excluded)}>
-                    <summary {...stylex.props(styles.excludedHead)}>
-                      {m.formula_excluded({ count: round.excluded.length })}
-                    </summary>
-                    <ul {...stylex.props(styles.excludedList)}>
-                      {round.excluded.map((one, index) => (
-                        <li key={index} {...stylex.props(styles.excludedRule)}>
-                          <span>{one.rule}</span>
-                          <span {...stylex.props(styles.excludedWhy)}>
-                            <span {...stylex.props(styles.excludedBy)}>
-                              {HANDLED[one.handledBy]()}
-                            </span>
-                            {one.reason}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
               </div>
             </div>
           </>
@@ -883,6 +930,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
         />
       ) : null}
       <FormulaAssistantComposer
+        blank={blank}
         asked={draft}
         first={data === undefined && conversation === null}
         onward={active}

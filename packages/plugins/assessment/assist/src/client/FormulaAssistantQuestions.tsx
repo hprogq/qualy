@@ -49,6 +49,9 @@ const styles = stylex.create({
   body: {
     display: 'grid',
     gridTemplateColumns: 'minmax(0, 1fr)',
+    // Scroll the question as a whole. The note must not give up its text
+    // line when a long explanation and several options fill the dock.
+    gridAutoRows: 'max-content',
     minHeight: 0,
     gap: 6,
     paddingInline: 10,
@@ -109,9 +112,9 @@ const styles = stylex.create({
     padding: 8,
     width: '100%',
     minWidth: 0,
+    minHeight: 38,
     resize: 'none',
     fieldSizing: 'content',
-    maxHeight: 88,
     borderWidth: 0,
     borderRadius: 6,
     '::placeholder': { color: tokens.mutedForeground },
@@ -218,12 +221,7 @@ export function FormulaAssistantQuestions({
         <div {...stylex.props(styles.body)} data-testid="assistant-all-questions">
           {questions.map((one, at) => {
             const answer = answers[one.id]
-            const words = [
-              answer?.keep ? m.formula_keepAsIs() : answer?.choice,
-              answer?.note?.trim(),
-            ]
-              .filter(Boolean)
-              .join('\n')
+            const words = [answer?.choice, answer?.note?.trim()].filter(Boolean).join('\n')
             return (
               <button
                 type="button"
@@ -249,8 +247,8 @@ export function FormulaAssistantQuestions({
         <div key={question.id} data-testid="assistant-question" {...stylex.props(styles.body)}>
           <p {...stylex.props(styles.detail)}>{question.detail}</p>
           <div {...stylex.props(styles.options)}>
-            {[null, ...question.options].map((choice, at) => {
-              const active = choice === null ? answer?.keep === true : answer?.choice === choice
+            {question.options.map((choice, at) => {
+              const active = answer?.choice === choice
               return (
                 <button
                   key={at}
@@ -262,14 +260,14 @@ export function FormulaAssistantQuestions({
                   onClick={() =>
                     onAnswer(question.id, {
                       note,
-                      ...(active ? {} : choice === null ? { keep: true } : { choice }),
+                      ...(active ? {} : { choice }),
                     })
                   }
                 >
                   <span {...stylex.props(styles.mark, active && styles.checked)}>
                     {active ? <CheckIcon aria-hidden size={11} /> : null}
                   </span>
-                  {choice ?? m.formula_keepAsIs()}
+                  {choice}
                 </button>
               )
             })}

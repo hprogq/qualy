@@ -973,7 +973,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       // the chain still answers to what the editor held when it began
       expect(result.second.request.editorBase?.source).toBe(formula(2))
       expect(t.prompt(1)).toContain(
-        '关于「第七名以后」（当时的处理：暂按零分处理。）：改为「递减到零为止」',
+        '关于「第七名以后」（当时的处理：暂按零分处理。）：选择「递减到零为止」',
       )
       expect(t.prompt(1)).toContain('const STEP = { national: 2, city: 1 } as const')
     } finally {
@@ -1243,6 +1243,91 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('scores a campus activity from just the rule, without a unit parameter or a fictitious rank', async () => {
+    const rule =
+      '学校相关部门或学院组织的校园文化活动，正式参加者加 0.2 分。如为比赛设奖的活动，获奖的同学可另获加分奖励：校级第一名 0.5 分，第二名 0.4 分，第三名 0.3 分，第三名以下 0.2 分。学院级第一名 0.4 分，第二名 0.3 分，第三名 0.2 分，第三名以下 0.1 分。'
+    // A possible reading for the author to confirm. One choice suffices
+    // to express every branch, including participation without an award.
+    const source = `${FORMULA_IMPORT}
+
+const BONUS = {
+  none: '0',
+  school1: '0.5', school2: '0.4', school3: '0.3', schoolOther: '0.2',
+  college1: '0.4', college2: '0.3', college3: '0.2', collegeOther: '0.1',
+} as const
+
+export default defineFormula({
+  input: Schema.input({
+    award: Schema.choice({
+      none: '未获奖或活动不评奖',
+      school1: '校级第一名', school2: '校级第二名', school3: '校级第三名', schoolOther: '校级第三名以下',
+      college1: '院级第一名', college2: '院级第二名', college3: '院级第三名', collegeOther: '院级第三名以下',
+    }, { title: '获奖情况' }),
+  }),
+  output: Schema.scoreAmount({ maxScale: 1 }),
+  run: (input, q) => q.decimal.add(q.decimal.fromString('0.2'), q.decimal.fromString(BONUS[input.award])),
+})
+`
+    const scores = {
+      none: '0.2',
+      school1: '0.7',
+      school2: '0.6',
+      school3: '0.5',
+      schoolOther: '0.4',
+      college1: '0.6',
+      college2: '0.5',
+      college3: '0.4',
+      collegeOther: '0.3',
+    }
+    const t = await harness('assist-campus-activity', () =>
+      answer(source, {
+        pending: [
+          {
+            kind: 'ambiguity',
+            about: '获奖者是否计入参与分？',
+            detail: '暂按正式参加者申报，获奖时另加奖励。',
+            options: ['同时计参与分和获奖分', ' 同时计参与分和获奖分 ', '只计获奖分'],
+          },
+        ],
+        newCases: Object.entries(scores).map(([award, expected]) => ({
+          name: award,
+          values: [{ parameter: 'award', value: award }],
+          expected,
+          reason: '核对参与分和各档奖励。',
+        })),
+      }),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-campus-activity')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'create',
+              rule,
+              base: editor({ source: '', tests: [] }),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.request).toMatchObject({ rule, instruction: null, source: '' })
+      expect(t.llm.requests).toHaveLength(1)
+      expect(t.prompt(0)).toContain(rule)
+      expect(t.prompt(0)).not.toContain('input.scoreUnit')
+      expect(result.run.steps.at(-1)?.code).toBe('end-ready')
+      const round = result.rounds[0]!
+      expect(round.pending[0]?.options).toEqual(['同时计参与分和获奖分', '只计获奖分'])
+      expect(round.cases.map((one) => [one.input, one.result?.actual, one.result?.passed])).toEqual(
+        Object.entries(scores).map(([award, score]) => [{ award }, score, true]),
+      )
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('goes on from a formula written from a sentence with nothing but an answer', async () => {
     const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
     const t = await harness('assist-edit-create-on', (index) =>
@@ -1282,7 +1367,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       // what the exchange began with is told again, as what the source already carries
       expect(t.prompt(1)).toMatch(/本次对话此前的往来[^"]*按名次计算学术竞赛得分/)
       expect(t.prompt(1)).toContain(
-        '关于「第七名以后」（当时的处理：暂按零分处理。）：改为「不计分」',
+        '关于「第七名以后」（当时的处理：暂按零分处理。）：选择「不计分」',
       )
       // going on still has to say something
       expect(result.said).toMatchObject({ reason: 'instruction-missing' })
@@ -1446,7 +1531,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
           Effect.gen(function* () {
             const f = yield* authored('assist-edit-words')
             const service = yield* FormulaAssistService
-            return [
+            const errors = [
               yield* Effect.flip(
                 service.start(f.author, f.functionId, {
                   intent: 'change',
@@ -1457,14 +1542,24 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
               yield* Effect.flip(
                 service.start(f.author, f.functionId, { intent: 'create', base: editor() }),
               ),
+              yield* Effect.flip(
+                service.start(f.author, f.functionId, {
+                  intent: 'check',
+                  base: editor({ source: ' \n\t', tests: [] }),
+                }),
+              ),
             ]
+            yield* (yield* ItemProposalWorker).drain
+            return errors
           }),
         ),
       )
       expect(result.map((one) => ('reason' in one ? one.reason : one._tag))).toEqual([
         'instruction-missing',
         'rule-missing',
+        'source-missing',
       ])
+      expect(t.llm.requests).toHaveLength(0)
     } finally {
       await t.db.dispose()
     }
@@ -1676,11 +1771,11 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       // the second turn is told the first, and the answer with what it answered
       expect(t.prompt(1)).toContain(`第 1 轮　作者：${CHANGE}`)
       expect(t.prompt(1)).toContain(
-        '关于「第七名以后」（当时的处理：暂按零分处理。）：改为「递减到零为止」；只限新生',
+        '关于「第七名以后」（当时的处理：暂按零分处理。）：选择「递减到零为止」；只限新生',
       )
       // the third still holds it, though nothing was said of it there
       expect(t.prompt(2)).toContain('作者在本次对话中已确认、仍然有效的决定')
-      expect(t.prompt(2)).toContain('改为「递减到零为止」；只限新生')
+      expect(t.prompt(2)).toContain('选择「递减到零为止」；只限新生')
       expect(t.prompt(2)).toContain('第 2 轮　作者：名次上限改为五')
       // and is told what the exchange changed so far, against what it began from
       expect(t.prompt(2)).toContain('- const STEP = { national: 2, city: 2 } as const')
@@ -1726,7 +1821,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
             const f = yield* authored('assist-answer-context')
             const service = yield* FormulaAssistService
             const worker = yield* ItemProposalWorker
-            const ask = (instruction: string, conversation?: string, rule?: string) =>
+            const ask = (instruction: string | undefined, conversation?: string, rule?: string) =>
               service.start(f.author, f.functionId, {
                 intent: 'change',
                 instruction,
@@ -1740,9 +1835,16 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
             yield* worker.drain
             yield* ask('举个例子', first.id)
             yield* worker.drain
+            const attached = yield* ask(undefined, first.id, '改按最新条文计算，最高六分。')
+            yield* worker.drain
+            const last = yield* service.run(f.author, attached.id)
+            expect(last.request.instruction).toBeNull()
+            expect(last.run.conversation).toBe(first.id)
           }),
         ),
       )
+      expect(t.prompt(3)).toContain('改按最新条文计算，最高六分。')
+      expect(t.prompt(3)).not.toContain(revised)
       expect(t.prompt(1)).toContain(`助手：${options}`)
       expect(t.prompt(1)).not.toContain('末尾')
       expect(t.prompt(2)).toContain('助手：可以按第二种计算。')
@@ -1834,10 +1936,10 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       )
       for (const error of result) expect(error).toMatchObject({ reason: 'reply-invalid' })
       const decisions = (index: number) => t.prompt(index).split('仍然有效的决定：').at(1)
-      expect(decisions(2)).toContain('改为「按公益服务计分」')
-      expect(decisions(4)).toContain('改为「最多两次」；仅限大一')
+      expect(decisions(2)).toContain('选择「按公益服务计分」')
+      expect(decisions(4)).toContain('选择「最多两次」；仅限大一')
       expect(decisions(4)).toContain('保持当时的处理；采用原规则')
-      expect(decisions(4)).not.toContain('改为「按公益服务计分」')
+      expect(decisions(4)).not.toContain('选择「按公益服务计分」')
     } finally {
       await t.db.dispose()
     }
