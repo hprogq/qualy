@@ -12,33 +12,29 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
   const library = yield* FormulaLibrary
   return FormulaCandidates.of({
     search: (search, page, as) =>
-      library
-        .listFunctions(as.tenantId, { search, page: String(page), limit: '20' }, as)
-        .pipe(
-          Effect.map((result) => ({
-            ...result,
-            items: result.items.map(
-              ({ id, name, description, status, draftRevision, latestVersionNo }) => ({
-                id,
-                name,
-                description,
-                status,
-                draftRevision,
-                latestVersionNo,
-              }),
-            ),
-          })),
-        ),
+      library.listFunctions(as.tenantId, { search, page: String(page), limit: '20' }, as).pipe(
+        Effect.map((result) => ({
+          ...result,
+          items: result.items.map(
+            ({ id, name, description, status, draftRevision, latestVersionNo }) => ({
+              id,
+              name,
+              description,
+              status,
+              draftRevision,
+              latestVersionNo,
+            }),
+          ),
+        })),
+      ),
     createDraft: ({ name, source, tests }, as) =>
-      library
-        .createCandidateDraft({ name, draftSourceTs: source, tests }, as)
-        .pipe(
-          Effect.map((row) => ({
-            functionId: row.id,
-            draftRevision: row.draftRevision,
-            name: row.name,
-          })),
-        ),
+      library.createCandidateDraft({ name, draftSourceTs: source, tests }, as).pipe(
+        Effect.map((row) => ({
+          functionId: row.id,
+          draftRevision: row.draftRevision,
+          name: row.name,
+        })),
+      ),
     evaluate: (sourceTs, cases, as) => library.evaluateCandidate(sourceTs, cases, as),
     readDraft: (functionId, as) =>
       Effect.gen(function* () {
