@@ -517,9 +517,9 @@ export const runEvalItems = async (
             const verdict =
               attempt.judged === null
                 ? ''
-                : attempt.judged.fullyVerified
-                  ? ' (verified)'
-                  : attempt.judged.needsHumanReview
+                : attempt.judged.checkableFieldsPassed
+                  ? ' (checkable-fields-passed)'
+                  : attempt.judged.flaggedForHumanReview
                     ? ' (needs-human-review)'
                     : ' (failed)'
             console.log(`[${index}/${total}] ${key}: ${attempt.status}${verdict}`)

@@ -16,24 +16,16 @@
           "文体表现": "10.00"
         }
       },
-      "expect": {
-        "adoptable": true,
-        "scoring": "fixed",
-        "value": "1",
-        "aggregator": "sum",
-        "blocking": false,
-        "group": "品德行为表现"
-      },
       "matters": [
         {
           "id": "blood-donation",
-          "label": "参加学校组织的献血活动，凭献血证期末加 1 分",
+          "label": "参加学校组织的献血活动，凭献血证期末加 1 分（多次献血是否累计原文未规定）",
           "keywords": ["献血", "献血证"],
           "scoring": "fixed",
           "value": "1",
           "channel": "participant",
           "group": "品德行为表现",
-          "blocking": "forbidden",
+          "blocking": "allowed",
           "expressibleInM1": true
         }
       ]
@@ -50,12 +42,6 @@
           "学业表现": "75.00",
           "文体表现": "10.00"
         }
-      },
-      "expect": {
-        "adoptable": false,
-        "scoring": "formula",
-        "blocking": true,
-        "group": "品德行为表现"
       },
       "matters": [
         {
@@ -88,12 +74,6 @@
           "文体表现": "10.00"
         }
       },
-      "expect": {
-        "adoptable": false,
-        "scoring": "formula",
-        "blocking": false,
-        "group": "品德行为表现"
-      },
       "matters": [
         {
           "id": "dorm-hygiene",
@@ -124,13 +104,6 @@
           "学业表现": "75.00",
           "文体表现": "10.00"
         }
-      },
-      "expect": {
-        "adoptable": false,
-        "scoring": "formula",
-        "aggregator": "max",
-        "blocking": true,
-        "group": "文体表现"
       },
       "matters": [
         {
@@ -167,12 +140,6 @@
           "学业表现": "75.00",
           "文体表现": "10.00"
         }
-      },
-      "expect": {
-        "adoptable": false,
-        "scoring": "formula",
-        "blocking": false,
-        "group": "文体表现"
       },
       "matters": [
         {
@@ -217,14 +184,6 @@
           "文体表现": "10.00"
         }
       },
-      "expect": {
-        "adoptable": true,
-        "scoring": "fixed",
-        "value": "0.2",
-        "aggregator": "sum",
-        "blocking": false,
-        "group": "文体表现"
-      },
       "matters": [
         {
           "id": "campus-activity-participation",
@@ -235,7 +194,7 @@
           "value": "0.2",
           "aggregator": "sum",
           "group": "文体表现",
-          "blocking": "forbidden",
+          "blocking": "allowed",
           "expressibleInM1": true,
           "unresolvedTopics": [
             {
@@ -272,14 +231,6 @@
           "学业表现": "75.00",
           "文体表现": "10.00"
         }
-      },
-      "expect": {
-        "adoptable": true,
-        "scoring": "fixed",
-        "value": "-0.8",
-        "aggregator": "sum",
-        "blocking": false,
-        "group": "品德行为表现"
       },
       "matters": [
         {

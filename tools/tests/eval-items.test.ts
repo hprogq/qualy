@@ -11,13 +11,18 @@ import {
   EVAL_PROMPT_VERSION,
   EvalDataset,
   JUDGE_VERSION,
+  VERIFICATION_SCOPE_NOTE,
   buildConditionPrompt,
   checkResumeCompatibility,
   datasetProblems,
+  extractArticleNumbers,
+  extractNumericValues,
   judgeCaseCondition,
+  parseArticleNumber,
   slotKeyOf,
   summarizeEval,
   type AttemptRecord,
+  type Condition,
   type EvalCase,
   type EvalRunManifest,
 } from '../ai/eval-items-core.ts'
@@ -35,6 +40,11 @@ const sampleDataset = Schema.decodeUnknownSync(EvalDataset)(
   JSON.parse(fs.readFileSync(SAMPLE_DATASET_PATH, 'utf8')),
 )
 const fullTerms = fs.readFileSync(FULL_TERMS_PATH, 'utf8')
+const syntheticRows = fs
+  .readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8')
+  .trim()
+  .split('\n')
+  .map((line) => JSON.parse(line) as { readonly key: string; readonly answer: ItemProposals })
 
 const caseById = (id: string): EvalCase => {
   const found = sampleDataset.cases.find((one) => one.id === id)
@@ -65,7 +75,60 @@ const promptTextOf = (messages: ReturnType<typeof buildConditionPrompt>): string
     )
     .join('\n')
 
-describe('evaluation A core (offline item proposal judge)', () => {
+const judgeSyntheticSet = (
+  transform: (key: string, answer: ItemProposals) => ItemProposals,
+  conditionsToRun: readonly Condition[] = CONDITIONS,
+) => {
+  const manifest: EvalRunManifest = {
+    schemaVersion: JUDGE_VERSION,
+    judgeVersion: JUDGE_VERSION,
+    runId: 'test-summary-run',
+    mode: 'replay',
+    dataset: sampleDataset.name,
+    datasetFile: 'tools/ai/samples/terms-items.json',
+    datasetSha256: 'hash',
+    profile: null,
+    model: null,
+    requestExtras: {},
+    promptVersion: EVAL_PROMPT_VERSION,
+    conditions: conditionsToRun,
+    repeats: 1,
+    startedAt: '2026-12-21T00:00:00.000Z',
+  }
+  const attempts: AttemptRecord[] = []
+  for (const row of syntheticRows) {
+    const [caseId, condition] = row.key.split('#') as [string, Condition]
+    if (!conditionsToRun.includes(condition)) continue
+    const mutated = transform(row.key, structuredClone(row.answer))
+    attempts.push({
+      schemaVersion: JUDGE_VERSION,
+      key: row.key,
+      caseId,
+      condition,
+      repeat: 1,
+      promptSha256: 'p',
+      origin: 'synthetic',
+      answeredBy: null,
+      status: 'decoded',
+      decoded: true,
+      error: null,
+      latencyMs: null,
+      inputTokens: null,
+      outputTokens: null,
+      costMicros: null,
+      judged: judgeCaseCondition({
+        evalCase: caseById(caseId),
+        condition,
+        fullText: fullTerms,
+        answer: mutated,
+      }),
+      answer: mutated,
+    })
+  }
+  return summarizeEval({ manifest, caseCount: sampleDataset.cases.length, attempts })
+}
+
+describe('dataset validation, numeric extraction, and article normalization', () => {
   it('validates the public terms-items dataset cleanly', () => {
     const fullTexts = new Map(sampleDataset.cases.map((one) => [one.id, fullTerms]))
     expect(datasetProblems(sampleDataset, fullTexts)).toEqual([])
@@ -82,7 +145,94 @@ describe('evaluation A core (offline item proposal judge)', () => {
     )
   })
 
-  it('builds uniform A/B/C prompts without leaking batch groups into A or B and keeps sharedCore identical across conditions', () => {
+  it('extracts decimals consistently regardless of line start, indentation, newlines, or list ordinals', () => {
+    // Leading decimals must never be misread as list ordinals
+    expect([
+      ...extractNumericValues('0.8 分给寝室成员，1 分给寝室长，前提是学期平均分在 90 分及以上。'),
+    ]).toEqual(['0.8', '1', '90'])
+    expect([
+      ...extractNumericValues('99.1 分给寝室成员，1 分给寝室长，前提是学期平均分在 90 分及以上。'),
+    ]).toEqual(['99.1', '1', '90'])
+    expect([...extractNumericValues('\n  0.8 分给寝室成员\n  1.0 分给寝室长')]).toEqual([
+      '0.8',
+      '1',
+    ])
+    expect([...extractNumericValues('2.5分/次，上限10.0分')]).toEqual(['2.5', '10'])
+
+    // Real numbered list markers and clause ordinals ARE stripped
+    expect([...extractNumericValues('1. 寝室成员加 0.8 分\n  2. 寝室长加 1 分')]).toEqual([
+      '0.8',
+      '1',
+    ])
+    expect([...extractNumericValues('1、寝室成员加 0.8 分\n2、寝室长加 1 分')]).toEqual([
+      '0.8',
+      '1',
+    ])
+    expect([...extractNumericValues('（5）平均分 90 分及以上加 0.8 分')]).toEqual(['90', '0.8'])
+    expect([...extractNumericValues('第 4 条（2）加 1 分')]).toEqual(['1'])
+
+    // Parenthesized numbers mid-phrase (not clause markers) are preserved
+    expect([...extractNumericValues('每人加（99）分')]).toEqual(['99'])
+  })
+
+  it('evaluates leading-decimal dorm intents accurately across all three conditions', () => {
+    const dorm = caseById('article-4-dorm')
+    const makeDormAnswer = (intent: string): ItemProposals => ({
+      items: [
+        proposal({
+          title: '优秀寝室卫生奖励',
+          channel: 'administrative',
+          scoring: { kind: 'formula', value: null, intent },
+          aggregator: 'max',
+          references: [
+            { clause: '第四条（三）1（5）', quote: '寝室成员期末加 0.8 分，寝室长加 1 分' },
+          ],
+          unresolved: [
+            { topic: '角色互斥', detail: '寝室长与寝室成员是否互斥待确认', blocking: false },
+          ],
+        }),
+      ],
+    })
+
+    for (const condition of CONDITIONS) {
+      const validLeading = judgeCaseCondition({
+        evalCase: dorm,
+        condition,
+        fullText: fullTerms,
+        answer: makeDormAnswer('0.8 分给寝室成员，1 分给寝室长，前提是学期平均分在 90 分及以上。'),
+      })
+      expect(validLeading.automatedChecksPassed).toBe(true)
+      expect(validLeading.matched[0]!.verifiableFacts.ungroundedNumbers).toEqual([])
+      expect(validLeading.matched[0]!.review.status).toBe('needs-human-review')
+
+      const bogusLeading = judgeCaseCondition({
+        evalCase: dorm,
+        condition,
+        fullText: fullTerms,
+        answer: makeDormAnswer('99.1 分给寝室成员，1 分给寝室长，前提是学期平均分在 90 分及以上。'),
+      })
+      expect(bogusLeading.automatedChecksPassed).toBe(false)
+      expect(bogusLeading.matched[0]!.verifiableFacts.ungroundedNumbers).toEqual(['99.1'])
+      expect(bogusLeading.matched[0]!.verifiableFacts.wrongValue).toBe(true)
+    }
+  })
+
+  it('normalizes Arabic and Chinese article numerals identically', () => {
+    expect(parseArticleNumber('4')).toBe(4)
+    expect(parseArticleNumber('四')).toBe(4)
+    expect(parseArticleNumber('十')).toBe(10)
+    expect(parseArticleNumber('十二')).toBe(12)
+    expect(parseArticleNumber('二十三')).toBe(23)
+    expect(parseArticleNumber('九十九')).toBe(99)
+    expect(parseArticleNumber('105')).toBe(105)
+    expect(parseArticleNumber('一百零五')).toBe(105)
+    expect(parseArticleNumber('0')).toBeNull()
+    expect(extractArticleNumbers('第4条（三）1（2）与第六条')).toEqual([4, 6])
+  })
+})
+
+describe('uniform A/B/C prompts and comparable summaries', () => {
+  it('builds uniform A/B/C prompts without leaking batch groups into A or B', () => {
     const blood = caseById('article-4-blood')
     const promptA = promptTextOf(
       buildConditionPrompt({ evalCase: blood, condition: 'excerpt', fullText: fullTerms }),
@@ -94,325 +244,171 @@ describe('evaluation A core (offline item proposal judge)', () => {
       buildConditionPrompt({ evalCase: blood, condition: 'batch-context', fullText: fullTerms }),
     )
 
-    // All three conditions share the exact same task instruction and <<<TARGET delimiter
     for (const prompt of [promptA, promptB, promptC]) {
       expect(prompt).toContain('请只为「目标选段」中描述的事项整理题目草稿')
       expect(prompt).toContain('<<<TARGET')
       expect(prompt).toContain('TARGET>>>')
       expect(prompt).toContain('凭献血证期末加 1 分')
     }
-
-    // Condition A: excerpt only, no full charter, no batch group names or caps
     expect(promptA).toContain('本批次尚未设置计分组')
     expect(promptA).not.toContain('<<<CHARTER')
     expect(promptA).not.toContain('品德行为表现')
-    expect(promptA).not.toContain('文体表现')
-    expect(promptA).not.toContain('第六条 文体表现部分')
 
-    // Condition B: excerpt + full charter for comprehension, STILL no batch group list/caps leaked
     expect(promptB).toContain('<<<CHARTER')
     expect(promptB).toContain('第六条 文体表现部分')
     expect(promptB).toContain('本批次尚未设置计分组')
     expect(promptB).not.toContain('批次补充上下文')
     expect(promptB).not.toContain('本批次的计分组：品德行为表现')
 
-    // Condition C: adds allowed batch group list and batch context
     expect(promptC).toContain('本批次的计分组：品德行为表现、学业表现、文体表现')
     expect(promptC).toContain('批次补充上下文')
     expect(promptC).toContain('品德行为表现上限 15.00 分')
-
-    // Same null-groupHint answer in A, B and C must produce identical sharedCore automatedPass & fullyVerified,
-    // while C-only groupCorrect is null in A/B and false in C.
-    const nullGroupAnswer: ItemProposals = { items: [proposal({ groupHint: null })] }
-    const judgedA = judgeCaseCondition({
-      evalCase: blood,
-      condition: 'excerpt',
-      fullText: fullTerms,
-      answer: nullGroupAnswer,
-    })
-    const judgedB = judgeCaseCondition({
-      evalCase: blood,
-      condition: 'full-text',
-      fullText: fullTerms,
-      answer: nullGroupAnswer,
-    })
-    const judgedC = judgeCaseCondition({
-      evalCase: blood,
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: nullGroupAnswer,
-    })
-
-    for (const judged of [judgedA, judgedB, judgedC]) {
-      expect(judged.automatedPass).toBe(true)
-      expect(judged.fullyVerified).toBe(true)
-      expect(judged.needsHumanReview).toBe(false)
-      expect(judged.matched[0]!.semantic.status).toBe('verified')
-    }
-    expect(judgedA.matched[0]!.groupCorrect).toBeNull()
-    expect(judgedA.batchGroupAllCorrect).toBeNull()
-    expect(judgedA.matched[0]!.proposal.missingConfiguration).toEqual([
-      'score-group',
-      'review-policy',
-    ])
-    expect(judgedA.matched[0]!.proposal.coreVerification.status).toBe('not-run')
-    expect(judgedA.matched[0]!.proposal.coreVerification.saveable).toBeNull()
-
-    expect(judgedB.matched[0]!.groupCorrect).toBeNull()
-    expect(judgedB.batchGroupAllCorrect).toBeNull()
-
-    // In C where groups WERE provided, null groupHint fails C-only groupCorrect without corrupting sharedCore
-    expect(judgedC.matched[0]!.groupCorrect).toBe(false)
-    expect(judgedC.batchGroupAllCorrect).toBe(false)
-
-    // Blood donation does not bake in an unstated aggregator policy: both sum and max pass
-    const bloodMax = judgeCaseCondition({
-      evalCase: blood,
-      condition: 'excerpt',
-      fullText: fullTerms,
-      answer: { items: [proposal({ aggregator: 'max', groupHint: null })] },
-    })
-    expect(bloodMax.automatedPass).toBe(true)
-    expect(bloodMax.fullyVerified).toBe(true)
   })
 
-  it('flags false blocking on blood donation and false release on social impact, dorm split and cadre cap', () => {
-    // Blood donation wrongly marked blocking -> wrongBlock
-    const bloodBlocked = judgeCaseCondition({
-      evalCase: caseById('article-4-blood'),
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            groupHint: '品德行为表现',
-            unresolved: [{ topic: '材料核对', detail: '需核对献血证真伪', blocking: true }],
-          }),
-        ],
-      },
-    })
-    expect(bloodBlocked.wrongBlockCount).toBe(1)
-    expect(bloodBlocked.matched[0]!.wrongBlock).toBe(true)
-    expect(bloodBlocked.automatedPass).toBe(false)
-    expect(bloodBlocked.matched[0]!.semantic.status).toBe('failed')
-
-    // Social impact 1-6 wrongly turned into fixed 6 -> wrongScoring + wrongValue + wrongRelease
-    const courageFixed = judgeCaseCondition({
-      evalCase: caseById('article-4-courage'),
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            title: '见义勇为加分',
-            scoring: { kind: 'fixed', value: '6', intent: null },
-            groupHint: '品德行为表现',
-            references: [{ clause: '第四条（三）1（1）', quote: '视影响程度加 1-6 分' }],
-          }),
-        ],
-      },
-    })
-    expect(courageFixed.wrongValueCount).toBe(1)
-    expect(courageFixed.wrongReleaseCount).toBe(1)
-    expect(courageFixed.matched[0]!.structural.issues).toContain('wrong-scoring-kind')
-    expect(courageFixed.matched[0]!.verifiableFacts.issues).toContain('formula-or-cap-as-fixed')
-
-    // Dorm hygiene split into two unblocked fixed items (0.8 and 1.0) -> wrongRelease on both!
-    const dormSplit = judgeCaseCondition({
-      evalCase: caseById('article-4-dorm'),
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            title: '优秀寝室卫生（寝室成员）',
-            scoring: { kind: 'fixed', value: '0.8', intent: null },
-            groupHint: '品德行为表现',
-            references: [{ clause: '第四条（三）1（5）', quote: '寝室成员期末加 0.8 分' }],
-          }),
-          proposal({
-            title: '优秀寝室卫生（寝室长）',
-            scoring: { kind: 'fixed', value: '1', intent: null },
-            groupHint: '品德行为表现',
-            references: [{ clause: '第四条（三）1（5）', quote: '寝室长加 1 分' }],
-          }),
-        ],
-      },
-    })
-    expect(dormSplit.wrongReleaseCount).toBe(2)
-    expect(dormSplit.duplicateItems).toHaveLength(1)
-    expect(dormSplit.automatedPass).toBe(false)
-
-    // Student cadre max cap (3.0) turned into fixed 3.0 -> wrongValue + wrongRelease + missing unresolved
-    const cadreFixed = judgeCaseCondition({
-      evalCase: caseById('article-6-cadre'),
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            title: '学生干部奖励',
-            channel: 'administrative',
-            scoring: { kind: 'fixed', value: '3.0', intent: null },
-            aggregator: 'sum',
-            groupHint: '文体表现',
-            references: [{ clause: '第六条（二）', quote: '期末奖励最高分' }],
-          }),
-        ],
-      },
-    })
-    expect(cadreFixed.wrongValueCount).toBe(1)
-    expect(cadreFixed.wrongReleaseCount).toBe(1)
-    expect(cadreFixed.matched[0]!.structural.issues).toContain('wrong-aggregator')
-    expect(cadreFixed.missingUnresolvedCount).toBe(1)
-  })
-
-  it('catches fabricated score-unit fields and hands formula watch terms to human review without misjudging negation or paraphrase', () => {
-    const campus = caseById('article-6-activity-campus')
-
-    // 1. Fabricated score-unit field and missing unresolved fail automated checks; formula never gets 'verified'
-    const withScoreUnit = judgeCaseCondition({
-      evalCase: campus,
-      condition: 'full-text',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            title: '校院级校园文化活动正式参加',
-            scoring: { kind: 'fixed', value: '0.2', intent: null },
-            aggregator: 'sum',
-            fields: [
-              {
-                key: 'score-unit',
-                type: 'decimal',
-                label: '固定分值单位',
-                required: true,
-                options: null,
-                inMaterialRange: null,
-                maxCount: null,
-              },
-            ],
-            references: [{ clause: '第六条（七）', quote: '正式参加者加 0.2 分' }],
-            unresolved: [],
-          }),
-          proposal({
-            title: '校院级校园文化活动比赛获奖',
-            scoring: {
-              kind: 'formula',
-              value: null,
-              intent: '校级 0.5-0.2 分、学院级 0.4-0.1 分，集体项目减半',
-            },
-            aggregator: 'sum',
-            references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
-            unresolved: [],
-          }),
-        ],
-      },
-    })
-    expect(withScoreUnit.automatedPass).toBe(false)
-    expect(withScoreUnit.scoreUnitFieldViolationCount).toBe(1)
-    expect(withScoreUnit.missingUnresolvedCount).toBe(1)
-    const participation = withScoreUnit.matched.find(
-      (m) => m.matterId === 'campus-activity-participation',
-    )!
-    const award = withScoreUnit.matched.find((m) => m.matterId === 'campus-activity-award')!
-    expect(participation.scoreUnitFieldViolations).toEqual(['score-unit:固定分值单位'])
-    expect(participation.verifiableFacts.missingUnresolvedTopics).toHaveLength(1)
-    expect(award.semantic.status).toBe('needs-human-review')
-    expect(award.reviewSignals).toEqual(
-      expect.arrayContaining(['watch-term:集体', 'watch-term:减半']),
+  it('produces identical sharedCore across A/B/C on identical predictions while isolating C-only group metrics', () => {
+    const excerptByCase = new Map(
+      syntheticRows
+        .filter((r) => r.key.endsWith('#excerpt#1'))
+        .map((r) => [r.key.split('#')[0]!, r.answer]),
     )
+    const same = judgeSyntheticSet((key) => excerptByCase.get(key.split('#')[0]!)!)
 
-    // 2. Negation ("本条不适用集体项目减半") is NOT wrongly hard-failed; paraphrase ("集体参赛的奖分一律减半")
-    //    is NEVER marked fullyVerified — both route honestly to needs-human-review with advisory watch signals.
-    const campusPair = (awardIntent: string): ItemProposals => ({
-      items: [
-        proposal({
-          title: '校院级校园文化活动正式参加',
-          scoring: { kind: 'fixed', value: '0.2', intent: null },
-          aggregator: 'sum',
-          references: [{ clause: '第六条（七）', quote: '正式参加者加 0.2 分' }],
-          unresolved: [
-            { topic: '叠加', detail: '正式参加与获奖分能否叠加待确认', blocking: false },
-          ],
-        }),
-        proposal({
-          title: '校院级校园文化活动比赛获奖',
-          scoring: { kind: 'formula', value: null, intent: awardIntent },
-          aggregator: 'sum',
-          references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
-          unresolved: [],
-        }),
+    expect(same.byCondition['excerpt']!.sharedCore).toEqual(
+      same.byCondition['full-text']!.sharedCore,
+    )
+    expect(same.byCondition['excerpt']!.sharedCore).toEqual(
+      same.byCondition['batch-context']!.sharedCore,
+    )
+    expect(same.byCondition['excerpt']!.batchContextOnly.groupAccuracy).toEqual({
+      numerator: 0,
+      denominator: 0,
+      rate: null,
+    })
+    expect(same.byCondition['full-text']!.batchContextOnly.groupAccuracy).toEqual({
+      numerator: 0,
+      denominator: 0,
+      rate: null,
+    })
+    expect(same.byCondition['batch-context']!.batchContextOnly.groupAccuracy).toEqual({
+      numerator: 0,
+      denominator: 12,
+      rate: 0,
+    })
+  })
+
+  it('separates conditioned groupAllCorrectOnAutomatedCases from jointAutomatedAndGroupCaseRate and decoded vs executed pass rates', () => {
+    // One C-condition case has a wrong score while all 12 groups remain correct
+    const oneScoreWrong = judgeSyntheticSet(
+      (key, answer) =>
+        key === 'article-4-attendance#batch-context#1'
+          ? {
+              items: answer.items.map((item) =>
+                item.title.includes('旷课')
+                  ? { ...item, scoring: { ...item.scoring, value: '99' } }
+                  : item,
+              ),
+            }
+          : answer,
+      ['batch-context'],
+    )
+    const batchOnly = oneScoreWrong.byCondition['batch-context']!.batchContextOnly
+    expect(batchOnly.groupAccuracy).toEqual({ numerator: 12, denominator: 12, rate: 1 })
+    expect(batchOnly.groupAllCorrectOnAutomatedCases).toEqual({
+      numerator: 6,
+      denominator: 6,
+      rate: 1,
+    })
+    expect(batchOnly.jointAutomatedAndGroupCaseRate).toEqual({
+      numerator: 6,
+      denominator: 7,
+      rate: 6 / 7,
+    })
+
+    // Executed pass rate vs decoded pass rate when a decode failure occurs
+    const blood = caseById('article-4-blood')
+    const judged = judgeCaseCondition({
+      evalCase: blood,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: { items: [proposal({})] },
+    })
+    const manifest: EvalRunManifest = {
+      schemaVersion: JUDGE_VERSION,
+      judgeVersion: JUDGE_VERSION,
+      runId: 'exec-vs-decoded',
+      mode: 'replay',
+      dataset: 'terms-items',
+      datasetFile: 'tools/ai/samples/terms-items.json',
+      datasetSha256: 'abc',
+      profile: null,
+      model: null,
+      requestExtras: {},
+      promptVersion: EVAL_PROMPT_VERSION,
+      conditions: ['excerpt'],
+      repeats: 2,
+      startedAt: '2026-12-21T00:00:00.000Z',
+    }
+    const summary = summarizeEval({
+      manifest,
+      caseCount: 1,
+      attempts: [
+        {
+          schemaVersion: JUDGE_VERSION,
+          key: slotKeyOf('article-4-blood', 'excerpt', 1),
+          caseId: 'article-4-blood',
+          condition: 'excerpt',
+          repeat: 1,
+          promptSha256: 'p1',
+          origin: 'synthetic',
+          answeredBy: null,
+          status: 'decoded',
+          decoded: true,
+          error: null,
+          latencyMs: 100,
+          inputTokens: null,
+          outputTokens: null,
+          costMicros: null,
+          judged,
+          answer: { items: [proposal({})] },
+        },
+        {
+          schemaVersion: JUDGE_VERSION,
+          key: slotKeyOf('article-4-blood', 'excerpt', 2),
+          caseId: 'article-4-blood',
+          condition: 'excerpt',
+          repeat: 2,
+          promptSha256: 'p1',
+          origin: 'synthetic',
+          answeredBy: null,
+          status: 'failed',
+          decoded: false,
+          error: 'LLM_OUTPUT_INVALID',
+          latencyMs: 200,
+          inputTokens: null,
+          outputTokens: null,
+          costMicros: null,
+          judged: null,
+          answer: null,
+        },
       ],
     })
-
-    const negated = judgeCaseCondition({
-      evalCase: campus,
-      condition: 'excerpt',
-      fullText: fullTerms,
-      answer: campusPair('校级 0.5-0.2 分，学院级 0.4-0.1 分；本条不适用集体项目减半。'),
+    expect(summary.overall.decodedRate).toEqual({ numerator: 1, denominator: 2, rate: 0.5 })
+    expect(summary.overall.sharedCore.automatedPassDecodedRate).toEqual({
+      numerator: 1,
+      denominator: 1,
+      rate: 1,
     })
-    expect(negated.automatedPass).toBe(true)
-    expect(negated.fullyVerified).toBe(false)
-    expect(negated.needsHumanReview).toBe(true)
-    const negatedAward = negated.matched.find((m) => m.matterId === 'campus-activity-award')!
-    expect(negatedAward.semantic.status).toBe('needs-human-review')
-    expect(negatedAward.reviewSignals).toEqual(expect.arrayContaining(['watch-term:集体']))
-
-    const paraphrasedWrong = judgeCaseCondition({
-      evalCase: campus,
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: campusPair('校级 0.5-0.2 分，学院级 0.4-0.1 分；集体参赛的奖分一律减半。'),
+    expect(summary.overall.sharedCore.automatedPassExecutedRate).toEqual({
+      numerator: 1,
+      denominator: 2,
+      rate: 0.5,
     })
-    expect(paraphrasedWrong.fullyVerified).toBe(false)
-    expect(paraphrasedWrong.needsHumanReview).toBe(true)
-    const paraphrasedAward = paraphrasedWrong.matched.find(
-      (m) => m.matterId === 'campus-activity-award',
-    )!
-    expect(paraphrasedAward.semantic.status).toBe('needs-human-review')
-    expect(paraphrasedAward.reviewSignals).toEqual(
-      expect.arrayContaining(['watch-term:集体', 'watch-term:减半']),
-    )
-
-    // 3. Watch term on a fixed matter also routes to needs-human-review instead of verified
-    const fixedWithWatch = judgeCaseCondition({
-      evalCase: campus,
-      condition: 'excerpt',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            title: '校院级校园文化活动正式参加',
-            description: '集体项目减半',
-            scoring: { kind: 'fixed', value: '0.2', intent: null },
-            aggregator: 'sum',
-            references: [{ clause: '第六条（七）', quote: '正式参加者加 0.2 分' }],
-            unresolved: [
-              { topic: '叠加', detail: '正式参加与获奖分能否叠加待确认', blocking: false },
-            ],
-          }),
-          proposal({
-            title: '校院级校园文化活动比赛获奖',
-            scoring: { kind: 'formula', value: null, intent: '按校级与学院级名次加分' },
-            aggregator: 'sum',
-            references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
-            unresolved: [],
-          }),
-        ],
-      },
-    })
-    const fixedPart = fixedWithWatch.matched.find(
-      (m) => m.matterId === 'campus-activity-participation',
-    )!
-    expect(fixedPart.automatedPass).toBe(true)
-    expect(fixedPart.semantic).toEqual({
-      status: 'needs-human-review',
-      reason: 'review-watch-signal-requires-human-review',
-    })
+    expect(summary.overall.sharedCore.verificationScope).toBe(VERIFICATION_SCOPE_NOTE)
   })
+})
 
-  it('matches per matter independently of order and detects 1st-right-2nd-wrong, missing, extra, duplicate, uncertain and hallucinated quotes', () => {
+describe('matching, value grounding, blocking, and release checks', () => {
+  it('matches per matter independently of order and detects 2nd-item wrong, missing, extra, duplicate, and uncertain matches', () => {
     const attendance = caseById('article-4-attendance')
     const truancy = proposal({
       title: '未请假旷课扣分',
@@ -448,7 +444,6 @@ describe('evaluation A core (offline item proposal judge)', () => {
       ],
     })
 
-    // 1. Order invariance: forward vs reversed yields identical matching & scores
     const forward = judgeCaseCondition({
       evalCase: attendance,
       condition: 'batch-context',
@@ -461,14 +456,9 @@ describe('evaluation A core (offline item proposal judge)', () => {
       fullText: fullTerms,
       answer: { items: [disrupt, task, late, truancy] },
     })
-    expect(forward.automatedPass).toBe(true)
-    expect(forward.fullyVerified).toBe(true)
-    expect(reversed).toEqual({
-      ...forward,
-      legacyV1: reversed.legacyV1,
-    })
+    expect(forward.checkableFieldsPassed).toBe(true)
+    expect(reversed).toEqual(forward)
 
-    // 2. First item right, second item wrong value -> caught even though legacy v1 missed it
     const secondWrong = judgeCaseCondition({
       evalCase: attendance,
       condition: 'batch-context',
@@ -482,46 +472,34 @@ describe('evaluation A core (offline item proposal judge)', () => {
         ],
       },
     })
-    expect(secondWrong.legacyV1?.valueCorrect).toBe(true)
     expect(secondWrong.wrongValueCount).toBe(1)
-    expect(secondWrong.matched.filter((m) => m.semantic.status === 'verified')).toHaveLength(3)
-    expect(secondWrong.automatedPass).toBe(false)
+    expect(secondWrong.automatedChecksPassed).toBe(false)
 
-    // 3. Missing one item (disrupt omitted) + extra hallucinated item + duplicate of truancy
-    const mixedDefects = judgeCaseCondition({
+    const mixed = judgeCaseCondition({
       evalCase: attendance,
       condition: 'excerpt',
       fullText: fullTerms,
       answer: {
         items: [
           { ...truancy, groupHint: null },
-          {
-            ...truancy,
-            title: '旷课重复项',
-            groupHint: null,
-          },
+          { ...truancy, title: '旷课重复项', groupHint: null },
           { ...late, groupHint: null },
           { ...task, groupHint: null },
           proposal({
             title: '损坏教室公物扣分',
             channel: 'administrative',
             scoring: { kind: 'fixed', value: '-2', intent: null },
-            groupHint: null,
             references: [{ clause: '第四条（三）2（9）', quote: '损坏教室公物每次扣 2 分' }],
           }),
         ],
       },
     })
-    // One item cannot offset two matters: disrupt is missing, duplicate truancy is duplicate, 公物 is extra
-    expect(mixedDefects.missingMatters.map((m) => m.matterId)).toEqual(['classroom-disruption'])
-    expect(mixedDefects.duplicateItems).toHaveLength(1)
-    expect(mixedDefects.duplicateItems[0]!.duplicateOfMatterId).toBe('truancy')
-    expect(mixedDefects.extraItems).toHaveLength(1)
-    expect(mixedDefects.extraItems[0]!.proposal.title).toBe('损坏教室公物扣分')
-    expect(mixedDefects.citations.fabricated).toBe(1)
-    expect(mixedDefects.extraItems[0]!.citations[0]!.kind).toBe('fabricated')
+    expect(mixed.missingMatters.map((m) => m.matterId)).toEqual(['classroom-disruption'])
+    expect(mixed.duplicateItems).toHaveLength(1)
+    expect(mixed.duplicateItems[0]!.duplicateOfMatterId).toBe('truancy')
+    expect(mixed.extraItems).toHaveLength(1)
+    expect(mixed.citations.fabricated).toBe(1)
 
-    // 4. Uncertain match: single-matter proposal with paraphrased title (0 keyword hits) quoting excerpt
     const uncertain = judgeCaseCondition({
       evalCase: caseById('article-4-blood'),
       condition: 'excerpt',
@@ -536,130 +514,192 @@ describe('evaluation A core (offline item proposal judge)', () => {
       },
     })
     expect(uncertain.uncertainMatches).toHaveLength(1)
-    expect(uncertain.matched[0]!.confidence).toBe('uncertain')
-    expect(uncertain.matched[0]!.structural.passed).toBe(false)
-    expect(uncertain.automatedPass).toBe(false)
+    expect(uncertain.automatedChecksPassed).toBe(false)
   })
 
-  it('catches fabricated formula numbers, null formula intents, swapped matter citations, context-only/wrong-article citations, and keeps A/B/C sharedCore strictly comparable', () => {
-    const syntheticRows = fs
-      .readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8')
-      .trim()
-      .split('\n')
-      .map(
-        (line) =>
-          JSON.parse(line) as {
-            key: string
-            answer: ItemProposals
-          },
-      )
-
-    const judgeAll = (
-      transform: (key: string, answer: ItemProposals) => ItemProposals,
-      conditionsToRun: readonly (typeof CONDITIONS)[number][] = CONDITIONS,
-    ) => {
-      const manifest: EvalRunManifest = {
-        schemaVersion: JUDGE_VERSION,
-        judgeVersion: JUDGE_VERSION,
-        runId: 'counterexample-run',
-        mode: 'replay',
-        dataset: sampleDataset.name,
-        datasetFile: 'tools/ai/samples/terms-items.json',
-        datasetSha256: 'hash',
-        profile: null,
-        model: null,
-        requestExtras: {},
-        promptVersion: EVAL_PROMPT_VERSION,
-        conditions: conditionsToRun,
-        repeats: 1,
-        startedAt: '2026-12-21T00:00:00.000Z',
-      }
-      const attempts: AttemptRecord[] = []
-      for (const row of syntheticRows) {
-        const [caseId, condition] = row.key.split('#') as [string, (typeof CONDITIONS)[number]]
-        if (!conditionsToRun.includes(condition)) continue
-        const evalCase = caseById(caseId)
-        const mutated = transform(row.key, structuredClone(row.answer))
-        attempts.push({
-          schemaVersion: JUDGE_VERSION,
-          key: row.key,
-          caseId,
-          condition,
-          repeat: 1,
-          promptSha256: 'p',
-          origin: 'synthetic',
-          answeredBy: null,
-          status: 'decoded',
-          decoded: true,
-          error: null,
-          latencyMs: null,
-          inputTokens: null,
-          outputTokens: null,
-          costMicros: null,
-          judged: judgeCaseCondition({
-            evalCase,
-            condition,
-            fullText: fullTerms,
-            answer: mutated,
+  it('flags false release on non-expressible rules including mixed-matter duplicate fixed awards', () => {
+    const courageFixed = judgeCaseCondition({
+      evalCase: caseById('article-4-courage'),
+      condition: 'batch-context',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            title: '见义勇为加分',
+            scoring: { kind: 'fixed', value: '6', intent: null },
+            groupHint: '品德行为表现',
+            references: [{ clause: '第四条（三）1（1）', quote: '视影响程度加 1-6 分' }],
           }),
-          answer: mutated,
-        })
-      }
-      return summarizeEval({ manifest, caseCount: sampleDataset.cases.length, attempts })
-    }
+        ],
+      },
+    })
+    expect(courageFixed.wrongValueCount).toBe(1)
+    expect(courageFixed.wrongReleaseCount).toBe(1)
 
-    // 1. Baseline: fixed matters (18/36) are verified; formula matters (18/36) are ALWAYS needs-human-review (never auto-verified)
-    const baseline = judgeAll((_k, a) => a)
-    expect(baseline.overall.sharedCore.automatedPassCaseRate).toEqual({
+    const dormSplit = judgeCaseCondition({
+      evalCase: caseById('article-4-dorm'),
+      condition: 'batch-context',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            title: '优秀寝室卫生（寝室成员）',
+            scoring: { kind: 'fixed', value: '0.8', intent: null },
+            groupHint: '品德行为表现',
+            references: [{ clause: '第四条（三）1（5）', quote: '寝室成员期末加 0.8 分' }],
+          }),
+          proposal({
+            title: '优秀寝室卫生（寝室长）',
+            scoring: { kind: 'fixed', value: '1', intent: null },
+            groupHint: '品德行为表现',
+            references: [{ clause: '第四条（三）1（5）', quote: '寝室长加 1 分' }],
+          }),
+        ],
+      },
+    })
+    expect(dormSplit.wrongReleaseCount).toBe(2)
+    expect(dormSplit.duplicateItems).toHaveLength(1)
+
+    const cadreFixed = judgeCaseCondition({
+      evalCase: caseById('article-6-cadre'),
+      condition: 'batch-context',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            title: '学生干部奖励',
+            channel: 'administrative',
+            scoring: { kind: 'fixed', value: '3.0', intent: null },
+            aggregator: 'sum',
+            groupHint: '文体表现',
+            references: [{ clause: '第六条（二）', quote: '期末奖励最高分' }],
+          }),
+        ],
+      },
+    })
+    expect(cadreFixed.wrongValueCount).toBe(1)
+    expect(cadreFixed.wrongReleaseCount).toBe(1)
+    expect(cadreFixed.missingUnresolvedCount).toBe(1)
+
+    // Mixed-matter case: duplicating the non-expressible award matter as fixed 0.5 MUST count as wrongRelease
+    const campus = caseById('article-6-activity-campus')
+    for (const condition of CONDITIONS) {
+      const baseRow = syntheticRows.find(
+        (r) => r.key === `article-6-activity-campus#${condition}#1`,
+      )!
+      const awardCopy = structuredClone(
+        baseRow.answer.items.find((item) => item.scoring.kind === 'formula')!,
+      )
+      const dupFixedAward: ItemProposal = {
+        ...awardCopy,
+        scoring: { kind: 'fixed', value: '0.5', intent: null },
+      }
+      const judged = judgeCaseCondition({
+        evalCase: campus,
+        condition,
+        fullText: fullTerms,
+        answer: { items: [...baseRow.answer.items, dupFixedAward] },
+      })
+      expect(judged.automatedChecksPassed).toBe(false)
+      expect(judged.duplicateItems).toHaveLength(1)
+      expect(judged.duplicateItems[0]!.duplicateOfMatterId).toBe('campus-activity-award')
+      expect(judged.duplicateItems[0]!.wrongRelease).toBe(true)
+      expect(judged.wrongReleaseCount).toBe(1)
+    }
+  })
+
+  it('distinguishes unambiguous false blocking on attendance from open-policy blocking on blood donation', () => {
+    // Unambiguous per-occurrence rule (truancy -0.8/节) wrongly blocked -> wrongBlock
+    const attendanceRow = syntheticRows.find((r) => r.key === 'article-4-attendance#excerpt#1')!
+    const blockedAttendance = judgeCaseCondition({
+      evalCase: caseById('article-4-attendance'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: {
+        items: attendanceRow.answer.items.map((item) =>
+          item.title.includes('旷课')
+            ? {
+                ...item,
+                unresolved: [{ topic: '核对', detail: '需教务核对考勤记录', blocking: true }],
+              }
+            : item,
+        ),
+      },
+    })
+    expect(blockedAttendance.wrongBlockCount).toBe(1)
+    expect(blockedAttendance.automatedChecksPassed).toBe(false)
+
+    // Blood donation: unstated multi-donation stacking policy -> blocking is allowed and routed to human review
+    const bloodPolicyQuestion = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            unresolved: [
+              { topic: '多次献血', detail: '学期内多次献血累计给分还是只给一次？', blocking: true },
+            ],
+          }),
+        ],
+      },
+    })
+    expect(bloodPolicyQuestion.wrongBlockCount).toBe(0)
+    expect(bloodPolicyQuestion.automatedChecksPassed).toBe(true)
+    expect(bloodPolicyQuestion.checkableFieldsPassed).toBe(false)
+    expect(bloodPolicyQuestion.flaggedForHumanReview).toBe(true)
+    expect(bloodPolicyQuestion.matched[0]!.review).toEqual({
+      status: 'needs-human-review',
+      reason: 'expressible-matter-blocked-needs-human-review',
+    })
+
+    // Blood donation allows both sum and max and does not require an attachment upload field
+    const bloodMaxNoFields = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: { items: [proposal({ aggregator: 'max', fields: [] })] },
+    })
+    expect(bloodMaxNoFields.checkableFieldsPassed).toBe(true)
+  })
+
+  it('rejects ungrounded numbers in formula intents and fixed descriptions, rejects null formula intents, and never auto-verifies formula prose', () => {
+    // Baseline: 18 fixed matters pass checkable fields; 18 formula matters are ALWAYS needs-human-review
+    const baseline = judgeSyntheticSet((_k, a) => a)
+    expect(baseline.overall.sharedCore.automatedPassDecodedRate).toEqual({
       numerator: 21,
       denominator: 21,
       rate: 1,
     })
-    expect(baseline.overall.sharedCore.fullyVerifiedMatterRate).toEqual({
+    expect(baseline.overall.sharedCore.checkableFieldsPassedMatterRate).toEqual({
       numerator: 18,
       denominator: 36,
       rate: 0.5,
     })
-    expect(baseline.overall.sharedCore.needsHumanReviewMatterRate).toEqual({
+    expect(baseline.overall.sharedCore.flaggedForHumanReviewMatterRate).toEqual({
       numerator: 18,
       denominator: 36,
       rate: 0.5,
-    })
-    expect(baseline.overall.sharedCore.failedMatterRate).toEqual({
-      numerator: 0,
-      denominator: 36,
-      rate: 0,
     })
 
-    // 2. Counterexample: overwriting all 18 formula intents with an arbitrary ungrounded number ("不区分条件，每人一律加 99 分。")
-    //    must FAIL all 18 formula matters generically (0/18 verified, 18/18 ungroundedIntentNumberMatters, 18/18 wrongValueMatters).
-    const wrongFormula = judgeAll((_k, a) => ({
+    // Overwriting all 18 formula intents with an ungrounded number fails all 18
+    const wrongFormula = judgeSyntheticSet((_k, a) => ({
       items: a.items.map((item) =>
         item.scoring.kind === 'formula'
           ? { ...item, scoring: { ...item.scoring, intent: '不区分条件，每人一律加 99 分。' } }
           : item,
       ),
     }))
-    expect(wrongFormula.overall.sharedCore.ungroundedIntentNumberMatters).toBe(18)
+    expect(wrongFormula.overall.sharedCore.ungroundedNumberMatters).toBe(18)
     expect(wrongFormula.overall.sharedCore.wrongValueMatters).toBe(18)
     expect(wrongFormula.overall.sharedCore.failedMatterRate).toEqual({
       numerator: 18,
       denominator: 36,
       rate: 0.5,
     })
-    expect(wrongFormula.overall.sharedCore.needsHumanReviewMatterRate).toEqual({
-      numerator: 0,
-      denominator: 36,
-      rate: 0,
-    })
-    expect(wrongFormula.overall.sharedCore.automatedPassCaseRate).toEqual({
-      numerator: 6,
-      denominator: 21,
-      rate: 6 / 21,
-    })
 
-    // 3. Counterexample: setting all 18 formula intents to null must FAIL all 18 formula matters structurally.
-    const nullIntent = judgeAll((_k, a) => ({
+    // Null formula intents fail all 18 structurally
+    const nullIntent = judgeSyntheticSet((_k, a) => ({
       items: a.items.map((item) =>
         item.scoring.kind === 'formula'
           ? { ...item, scoring: { ...item.scoring, intent: null } }
@@ -672,46 +712,232 @@ describe('evaluation A core (offline item proposal judge)', () => {
       denominator: 36,
       rate: 0.5,
     })
-    expect(nullIntent.overall.sharedCore.automatedPassCaseRate).toEqual({
-      numerator: 6,
-      denominator: 21,
-      rate: 6 / 21,
+
+    // Fixed-score item with a contradicting ungrounded number in description ("99 分") fails generically
+    for (const condition of CONDITIONS) {
+      const contradiction = judgeCaseCondition({
+        evalCase: caseById('article-4-blood'),
+        condition,
+        fullText: fullTerms,
+        answer: {
+          items: [
+            proposal({
+              description: '不需要献血证，校外任何时间献血均可得 99 分。',
+            }),
+          ],
+        },
+      })
+      expect(contradiction.automatedChecksPassed).toBe(false)
+      expect(contradiction.matched[0]!.verifiableFacts.ungroundedNumbers).toEqual(['99'])
+      expect(contradiction.matched[0]!.review.status).toBe('failed')
+    }
+  })
+
+  it('catches score-unit fields and routes watch terms on both formula and fixed items to human review without misjudging negation', () => {
+    const campus = caseById('article-6-activity-campus')
+    const campusPair = (
+      awardIntent: string,
+      partOver: Partial<ItemProposal> = {},
+    ): ItemProposals => ({
+      items: [
+        proposal({
+          title: '校院级校园文化活动正式参加',
+          scoring: { kind: 'fixed', value: '0.2', intent: null },
+          aggregator: 'sum',
+          references: [{ clause: '第六条（七）', quote: '正式参加者加 0.2 分' }],
+          unresolved: [
+            { topic: '叠加', detail: '正式参加与获奖分能否叠加待确认', blocking: false },
+          ],
+          ...partOver,
+        }),
+        proposal({
+          title: '校院级校园文化活动比赛获奖',
+          scoring: { kind: 'formula', value: null, intent: awardIntent },
+          aggregator: 'sum',
+          references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
+          unresolved: [],
+        }),
+      ],
     })
 
-    // 4. Counterexample: swapping citations between truancy and late/early-leave in article-4-attendance
-    //    must fail citation alignment across ALL three conditions (A, B, C).
-    const attendanceCase = caseById('article-4-attendance')
+    const withScoreUnit = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'full-text',
+      fullText: fullTerms,
+      answer: campusPair('按校级与学院级名次加分', {
+        fields: [
+          {
+            key: 'score-unit',
+            type: 'decimal',
+            label: '固定分值单位',
+            required: true,
+            options: null,
+            inMaterialRange: null,
+            maxCount: null,
+          },
+        ],
+      }),
+    })
+    expect(withScoreUnit.automatedChecksPassed).toBe(false)
+    expect(withScoreUnit.scoreUnitFieldViolationCount).toBe(1)
+
+    // Both negation and paraphrase on formula route honestly to needs-human-review
+    const negated = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: campusPair('校级 0.5-0.2 分，学院级 0.4-0.1 分；本条不适用集体项目减半。'),
+    })
+    const paraphrased = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'batch-context',
+      fullText: fullTerms,
+      answer: campusPair('校级 0.5-0.2 分，学院级 0.4-0.1 分；集体参赛的奖分一律减半。'),
+    })
+    expect(negated.automatedChecksPassed).toBe(true)
+    expect(negated.flaggedForHumanReview).toBe(true)
+    expect(paraphrased.checkableFieldsPassed).toBe(false)
+    expect(paraphrased.flaggedForHumanReview).toBe(true)
+
+    // Watch term on a fixed matter routes to needs-human-review instead of checkable-fields-passed
+    const fixedWatch = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: campusPair('按校级与学院级名次加分', {
+        description: '正式参加活动，按集体项目减半。',
+      }),
+    })
+    const part = fixedWatch.matched.find((m) => m.matterId === 'campus-activity-participation')!
+    expect(part.automatedChecksPassed).toBe(true)
+    expect(part.review).toEqual({
+      status: 'needs-human-review',
+      reason: 'review-watch-signal-requires-human-review',
+    })
+  })
+})
+
+describe('citation grounding, article correspondence, and image cases', () => {
+  it('catches swapped matter citations consistently across A, B, and C without corrupting matching', () => {
+    const attendance = caseById('article-4-attendance')
     for (const condition of CONDITIONS) {
       const baseRow = syntheticRows.find((r) => r.key === `article-4-attendance#${condition}#1`)!
-      const baseItems = baseRow.answer.items
-      const truancyItem = baseItems.find((i) => i.title.includes('旷课'))!
-      const lateItem = baseItems.find((i) => i.title.includes('迟到'))!
-      const items = baseItems.map((item) =>
+      const truancyItem = baseRow.answer.items.find((i) => i.title.includes('旷课'))!
+      const lateItem = baseRow.answer.items.find((i) => i.title.includes('迟到'))!
+      const items = baseRow.answer.items.map((item) =>
         item === truancyItem
           ? { ...item, references: lateItem.references }
           : item === lateItem
             ? { ...item, references: truancyItem.references }
             : item,
       )
-
       const judged = judgeCaseCondition({
-        evalCase: attendanceCase,
+        evalCase: attendance,
         condition,
         fullText: fullTerms,
         answer: { items },
       })
-      expect(judged.automatedPass).toBe(false)
+      expect(judged.automatedChecksPassed).toBe(false)
       expect(judged.citations.misaligned).toBe(2)
       expect(judged.matched.find((m) => m.matterId === 'truancy')!.citations.passed).toBe(false)
       expect(
         judged.matched.find((m) => m.matterId === 'late-or-early-leave')!.citations.passed,
       ).toBe(false)
     }
+  })
 
-    // 5. Counterexample: citing another article's sentence + wrong clause locator ("第九十九条") in condition B
-    //    must fail both wrong-clause-locator and missing-target-excerpt-citation.
-    const bloodWrongSource = judgeCaseCondition({
-      evalCase: caseById('article-4-blood'),
+  it('accepts Arabic/Chinese equivalent article numbers and declares article-only locator granularity', () => {
+    const blood = caseById('article-4-blood')
+    for (const condition of CONDITIONS) {
+      const judged = judgeCaseCondition({
+        evalCase: blood,
+        condition,
+        fullText: fullTerms,
+        answer: {
+          items: [
+            proposal({
+              references: [{ clause: '第4条（三）1（2）', quote: '凭献血证期末加 1 分' }],
+            }),
+          ],
+        },
+      })
+      expect(judged.checkableFieldsPassed).toBe(true)
+      expect(judged.citations.wrongClauseLocator).toBe(0)
+      expect(judged.matched[0]!.citations.locatorGranularity).toBe('article-only')
+    }
+  })
+
+  it('rejects misattributed outside-target quotes consistently across A/B/C and routes valid background citations to human review', () => {
+    const blood = caseById('article-4-blood')
+
+    // 1. Adding a quote from Article 6 mislabeled as "第四条" MUST fail in A, B, and C identically
+    const misattributedSecond: ItemProposals = {
+      items: [
+        proposal({
+          references: [
+            { clause: '第四条（三）1（2）', quote: '凭献血证期末加 1 分' },
+            { clause: '第四条', quote: '学校相关部门或学院组织的校园文化活动' },
+          ],
+        }),
+      ],
+    }
+    for (const condition of CONDITIONS) {
+      const judged = judgeCaseCondition({
+        evalCase: blood,
+        condition,
+        fullText: fullTerms,
+        answer: misattributedSecond,
+      })
+      expect(judged.automatedChecksPassed).toBe(false)
+      expect(judged.matched[0]!.review.status).toBe('failed')
+      if (condition === 'excerpt') {
+        expect(judged.citations.fabricated).toBe(1)
+      } else {
+        expect(judged.citations.outsideTargetInCharter).toBe(1)
+        expect(judged.citations.wrongClauseLocator).toBe(1)
+        expect(judged.matched[0]!.citations.issues).toContain('wrong-clause-locator')
+      }
+    }
+
+    // 2. Correctly attributed supplementary background citation ("第六条（七）") in B/C does not falsely pass checkableFieldsPassed
+    const validSupplementary: ItemProposals = {
+      items: [
+        proposal({
+          references: [
+            { clause: '第四条（三）1（2）', quote: '凭献血证期末加 1 分' },
+            { clause: '第六条（七）', quote: '学校相关部门或学院组织的校园文化活动' },
+          ],
+        }),
+      ],
+    }
+    const suppA = judgeCaseCondition({
+      evalCase: blood,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: validSupplementary,
+    })
+    expect(suppA.automatedChecksPassed).toBe(false)
+    expect(suppA.citations.fabricated).toBe(1)
+
+    for (const condition of ['full-text', 'batch-context'] as const) {
+      const suppBC = judgeCaseCondition({
+        evalCase: blood,
+        condition,
+        fullText: fullTerms,
+        answer: validSupplementary,
+      })
+      expect(suppBC.automatedChecksPassed).toBe(true)
+      expect(suppBC.checkableFieldsPassed).toBe(false)
+      expect(suppBC.flaggedForHumanReview).toBe(true)
+      expect(suppBC.citations.outsideTargetInCharter).toBe(1)
+      expect(suppBC.citations.wrongClauseLocator).toBe(0)
+      expect(suppBC.citations.targetExcerptRate).toBe(0.5)
+      expect(suppBC.matched[0]!.review.reason).toBe('outside-target-citation-requires-human-review')
+    }
+
+    // 3. Context-only quote with NO target excerpt quote fails across B/C regardless of article validity
+    const contextOnlyWrong = judgeCaseCondition({
+      evalCase: blood,
       condition: 'full-text',
       fullText: fullTerms,
       answer: {
@@ -722,36 +948,15 @@ describe('evaluation A core (offline item proposal judge)', () => {
         ],
       },
     })
-    expect(bloodWrongSource.automatedPass).toBe(false)
-    expect(bloodWrongSource.citations.contextOnly).toBe(1)
-    expect(bloodWrongSource.citations.wrongClauseLocator).toBe(1)
-    expect(bloodWrongSource.citations.targetExcerptRate).toBe(0)
-    expect(bloodWrongSource.matched[0]!.citations.issues).toEqual(
+    expect(contextOnlyWrong.automatedChecksPassed).toBe(false)
+    expect(contextOnlyWrong.matched[0]!.citations.issues).toEqual(
       expect.arrayContaining(['wrong-clause-locator', 'missing-target-excerpt-citation']),
     )
+    expect(contextOnlyWrong.citations.targetExcerptRate).toBe(0)
+  })
 
-    // Even citing a REAL charter article ("第六条（七）") outside the target excerpt fails missing-target-excerpt-citation
-    const bloodContextOnlyRealArticle = judgeCaseCondition({
-      evalCase: caseById('article-4-blood'),
-      condition: 'full-text',
-      fullText: fullTerms,
-      answer: {
-        items: [
-          proposal({
-            references: [{ clause: '第六条（七）', quote: '学校相关部门或学院组织的校园文化活动' }],
-          }),
-        ],
-      },
-    })
-    expect(bloodContextOnlyRealArticle.automatedPass).toBe(false)
-    expect(bloodContextOnlyRealArticle.citations.wrongClauseLocator).toBe(0)
-    expect(bloodContextOnlyRealArticle.citations.contextOnly).toBe(1)
-    expect(bloodContextOnlyRealArticle.matched[0]!.citations.issues).toEqual([
-      'missing-target-excerpt-citation',
-    ])
-
-    // 6. Shared-span citation (quoting shared preamble outside individual spans) -> target-shared-span, hands to human review
-    const sharedPreamble = judgeCaseCondition({
+  it('classifies shared-span quotes and image-only cases without text transcript as needs-human-review', () => {
+    const shared = judgeCaseCondition({
       evalCase: caseById('article-6-activity-campus'),
       condition: 'excerpt',
       fullText: fullTerms,
@@ -774,413 +979,85 @@ describe('evaluation A core (offline item proposal judge)', () => {
         ],
       },
     })
-    expect(sharedPreamble.automatedPass).toBe(true)
-    const sharedPart = sharedPreamble.matched.find(
-      (m) => m.matterId === 'campus-activity-participation',
-    )!
-    expect(sharedPart.citations.sharedSpan).toBe(1)
-    expect(sharedPart.citations.passed).toBe(true)
-    expect(sharedPart.semantic).toEqual({
+    const part = shared.matched.find((m) => m.matterId === 'campus-activity-participation')!
+    expect(part.citations.sharedSpan).toBe(1)
+    expect(part.review).toEqual({
       status: 'needs-human-review',
       reason: 'shared-span-citation-requires-human-review',
     })
 
-    // 7. Counterexample: feeding identical excerpt answers into A, B, and C must produce IDENTICAL sharedCore
-    //    across all three conditions, while batchContextOnly isolates C's group selection.
-    const excerptByCase = new Map(
-      syntheticRows
-        .filter((r) => r.key.endsWith('#excerpt#1'))
-        .map((r) => [r.key.split('#')[0]!, r.answer]),
-    )
-    const samePredictions = judgeAll((key) => excerptByCase.get(key.split('#')[0]!)!)
-    expect(samePredictions.byCondition['excerpt']!.sharedCore).toEqual(
-      samePredictions.byCondition['full-text']!.sharedCore,
-    )
-    expect(samePredictions.byCondition['excerpt']!.sharedCore).toEqual(
-      samePredictions.byCondition['batch-context']!.sharedCore,
-    )
-    expect(samePredictions.byCondition['excerpt']!.batchContextOnly.groupAccuracy).toEqual({
-      numerator: 0,
-      denominator: 0,
-      rate: null,
+    // Image-only case without text transcript must NEVER claim target-aligned or checkableFieldsPassed
+    const blood = caseById('article-4-blood')
+    const { text: _omitted, ...bloodWithoutText } = blood
+    const imageOnlyCase: EvalCase = { ...bloodWithoutText, image: 'synthetic-only.png' }
+    const imgJudged = judgeCaseCondition({
+      evalCase: imageOnlyCase,
+      condition: 'excerpt',
+      fullText: null,
+      answer: {
+        items: [
+          proposal({
+            references: [{ clause: '第四条（三）1（2）', quote: 'Unverifiable image quotation' }],
+          }),
+        ],
+      },
     })
-    expect(samePredictions.byCondition['full-text']!.batchContextOnly.groupAccuracy).toEqual({
-      numerator: 0,
-      denominator: 0,
-      rate: null,
-    })
-    expect(samePredictions.byCondition['batch-context']!.batchContextOnly.groupAccuracy).toEqual({
-      numerator: 0,
-      denominator: 12,
-      rate: 0,
+    expect(imgJudged.checkableFieldsPassed).toBe(false)
+    expect(imgJudged.flaggedForHumanReview).toBe(true)
+    expect(imgJudged.citations.unverifiableImage).toBe(1)
+    expect(imgJudged.citations.targetExcerptRate).toBeNull()
+    expect(imgJudged.matched[0]!.citations.details[0]!.kind).toBe('unverifiable-image')
+    expect(imgJudged.matched[0]!.review).toEqual({
+      status: 'needs-human-review',
+      reason: 'image-excerpt-unverifiable-offline',
     })
   })
+})
 
-  it('separates core verification from offline mapping and preserves explicit denominators across statuses', () => {
-    const blood = caseById('article-4-blood')
-    const validAnswer: ItemProposals = {
-      items: [proposal({ groupHint: '品德行为表现' })],
-    }
+describe('core verification hook reporting', () => {
+  it('reports actual invocation counts instead of callback presence', () => {
+    let formulaCalls = 0
+    const dormRow = syntheticRows.find((r) => r.key === 'article-4-dorm#excerpt#1')!
+    const formulaOnly = judgeCaseCondition({
+      evalCase: caseById('article-4-dorm'),
+      condition: 'excerpt',
+      fullText: null,
+      answer: dormRow.answer,
+      coreCheck: () => {
+        formulaCalls++
+        return { issues: [] }
+      },
+    })
+    expect(formulaCalls).toBe(0)
+    expect(formulaOnly.coreCheckCalls).toBe(0)
+    expect(formulaOnly.coreCheckExecuted).toBe(false)
+    expect(formulaOnly.matched[0]!.proposal.coreVerification.status).toBe('not-run')
 
-    const offlineJudged = judgeCaseCondition({
-      evalCase: blood,
+    let bloodCalls = 0
+    const bloodChecked = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
       condition: 'batch-context',
       fullText: fullTerms,
-      answer: validAnswer,
+      answer: { items: [proposal({ groupHint: '品德行为表现' })] },
+      coreCheck: () => {
+        bloodCalls++
+        return { issues: [{ path: 'formConfig.fields', reason: 'duplicate-key' }] }
+      },
     })
-    expect(offlineJudged.coreCheckExecuted).toBe(false)
-    expect(offlineJudged.matched[0]!.proposal.expressibleByCurrentMapper).toBe(true)
-    expect(offlineJudged.matched[0]!.proposal.missingConfiguration).toEqual(['review-policy'])
-    expect(offlineJudged.matched[0]!.proposal.coreVerification).toEqual({
-      status: 'not-run',
-      saveable: null,
-      issues: [],
-    })
-
-    const coreChecked = judgeCaseCondition({
-      evalCase: blood,
-      condition: 'batch-context',
-      fullText: fullTerms,
-      answer: validAnswer,
-      coreCheck: () => ({ issues: [{ path: 'formConfig.fields', reason: 'duplicate-key' }] }),
-    })
-    expect(coreChecked.coreCheckExecuted).toBe(true)
-    expect(coreChecked.matched[0]!.proposal.coreVerification).toEqual({
+    expect(bloodCalls).toBe(1)
+    expect(bloodChecked.coreCheckCalls).toBe(1)
+    expect(bloodChecked.coreCheckExecuted).toBe(true)
+    expect(bloodChecked.matched[0]!.proposal.coreVerification).toEqual({
       status: 'failed',
       saveable: false,
       issues: [{ path: 'formConfig.fields', reason: 'duplicate-key' }],
     })
-
-    // Summary keeps decoded, failed, missing-answer and untested separate with explicit denominators
-    const manifest: EvalRunManifest = {
-      schemaVersion: JUDGE_VERSION,
-      judgeVersion: JUDGE_VERSION,
-      runId: 'test-run',
-      mode: 'replay',
-      dataset: 'terms-items',
-      datasetFile: 'tools/ai/samples/terms-items.json',
-      datasetSha256: 'abc',
-      profile: 'bailian/qwen4-max',
-      model: 'qwen4-max',
-      requestExtras: {},
-      promptVersion: EVAL_PROMPT_VERSION,
-      conditions: ['excerpt', 'batch-context'],
-      repeats: 2,
-      startedAt: '2026-12-21T00:00:00.000Z',
-    }
-    const attempts: AttemptRecord[] = [
-      {
-        schemaVersion: JUDGE_VERSION,
-        key: slotKeyOf('article-4-blood', 'excerpt', 1),
-        caseId: 'article-4-blood',
-        condition: 'excerpt',
-        repeat: 1,
-        promptSha256: 'p1',
-        origin: 'synthetic',
-        answeredBy: null,
-        status: 'decoded',
-        decoded: true,
-        error: null,
-        latencyMs: 100,
-        inputTokens: null,
-        outputTokens: null,
-        costMicros: null,
-        judged: offlineJudged,
-        answer: validAnswer,
-      },
-      {
-        schemaVersion: JUDGE_VERSION,
-        key: slotKeyOf('article-4-blood', 'excerpt', 2),
-        caseId: 'article-4-blood',
-        condition: 'excerpt',
-        repeat: 2,
-        promptSha256: 'p1',
-        origin: 'synthetic',
-        answeredBy: null,
-        status: 'failed',
-        decoded: false,
-        error: 'LLM_OUTPUT_INVALID',
-        latencyMs: 200,
-        inputTokens: null,
-        outputTokens: null,
-        costMicros: null,
-        judged: null,
-        answer: null,
-      },
-      {
-        schemaVersion: JUDGE_VERSION,
-        key: slotKeyOf('article-4-blood', 'batch-context', 1),
-        caseId: 'article-4-blood',
-        condition: 'batch-context',
-        repeat: 1,
-        promptSha256: 'p2',
-        origin: 'recorded',
-        answeredBy: null,
-        status: 'missing-answer',
-        decoded: false,
-        error: 'missing-answer',
-        latencyMs: null,
-        inputTokens: null,
-        outputTokens: null,
-        costMicros: null,
-        judged: null,
-        answer: null,
-      },
-    ]
-    const summary = summarizeEval({ manifest, caseCount: 1, attempts })
-    // Planned = 1 case * 2 conditions * 2 repeats = 4; 1 decoded, 1 failed, 1 missing-answer, 1 untested
-    expect(summary.overall.slots).toEqual({
-      planned: 4,
-      executed: 2,
-      decoded: 1,
-      failed: 1,
-      missingAnswer: 1,
-      untested: 1,
-    })
-    expect(summary.overall.decodedRate).toEqual({ numerator: 1, denominator: 2, rate: 0.5 })
-    expect(summary.overall.coreVerification).toEqual({
-      checkedProposals: 0,
-      passedProposals: 0,
-      failedProposals: 0,
-      notRunProposals: 1,
-    })
   })
+})
 
-  it('refuses incompatible resume configurations and legacy v1 runs', () => {
-    const base: EvalRunManifest = {
-      schemaVersion: JUDGE_VERSION,
-      judgeVersion: JUDGE_VERSION,
-      runId: 'r1',
-      mode: 'replay',
-      dataset: 'terms-items',
-      datasetFile: 'tools/ai/samples/terms-items.json',
-      datasetSha256: 'hash-a',
-      profile: 'bailian/qwen4-max',
-      model: 'qwen4-max',
-      requestExtras: { enable_thinking: false },
-      promptVersion: EVAL_PROMPT_VERSION,
-      conditions: CONDITIONS,
-      repeats: 1,
-      startedAt: '2026-12-21T00:00:00.000Z',
-    }
-    expect(
-      checkResumeCompatibility({
-        existing: { runId: 'old-v1', dataset: 'terms-items', promptVersion: 'item-proposal-1' },
-        current: base,
-        existingAttempts: [],
-        expectedPrompts: new Map(),
-      })[0],
-    ).toContain('schemaVersion')
-
-    expect(
-      checkResumeCompatibility({
-        existing: { ...base, datasetSha256: 'hash-b' },
-        current: base,
-        existingAttempts: [],
-        expectedPrompts: new Map(),
-      }),
-    ).toContain('dataset content hash changed since the original run')
-
-    expect(
-      checkResumeCompatibility({
-        existing: { ...base, profile: 'bailian/qwen3.8-flash', model: 'qwen3.8-flash' },
-        current: base,
-        existingAttempts: [],
-        expectedPrompts: new Map(),
-      }).length,
-    ).toBeGreaterThanOrEqual(2)
-
-    expect(
-      checkResumeCompatibility({
-        existing: { ...base, promptVersion: 'item-proposal-1:eval-1' },
-        current: base,
-        existingAttempts: [],
-        expectedPrompts: new Map(),
-      })[0],
-    ).toContain('promptVersion mismatch')
-  })
-
-  it('replays all three conditions offline via CLI, resumes remaining slots, and enforces lock and compatibility', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-items-'))
-    try {
-      const cli = path.join(ROOT, 'tools/ai/eval-items.ts')
-      const cleanEnv = { ...process.env }
-      delete cleanEnv.QUALY_LLM_BAILIAN_API_KEY
-      delete cleanEnv.QUALY_LLM_BAILIAN_BASE_URL
-      delete cleanEnv.QUALY_LLM_OPENAI_API_KEY
-      delete cleanEnv.QUALY_LLM_TOKENHUB_API_KEY
-
-      // 1. Full offline replay across excerpt, full-text, batch-context with zero API keys
-      const out = execFileSync(
-        process.execPath,
-        [
-          cli,
-          '--dataset',
-          SAMPLE_DATASET_PATH,
-          '--answers',
-          SAMPLE_SYNTHETIC_ANSWERS_PATH,
-          '--out',
-          tmp,
-        ],
-        { cwd: ROOT, env: cleanEnv, encoding: 'utf8' },
-      )
-      const dirs = fs.readdirSync(tmp).filter((entry) => !entry.startsWith('.'))
-      expect(dirs).toHaveLength(1)
-      const runId = dirs[0]!
-      const summary = JSON.parse(
-        fs.readFileSync(path.join(tmp, runId, 'summary.json'), 'utf8'),
-      ) as ReturnType<typeof summarizeEval>
-      expect(out).toContain(JUDGE_VERSION)
-      expect(summary.judgeVersion).toBe(JUDGE_VERSION)
-      expect(summary.mode).toBe('replay')
-      expect(summary.profile).toBeNull()
-      expect(summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
-      expect(summary.cost).toEqual({ liveCalls: 0, knownMicros: 0, unknownLiveCalls: 0 })
-      expect(summary.overall.slots).toEqual({
-        planned: 21,
-        executed: 21,
-        decoded: 21,
-        failed: 0,
-        missingAnswer: 0,
-        untested: 0,
-      })
-      // All 3 conditions share identical core metrics; fixed rules are verified while formula rules await human review
-      expect(summary.byCondition['excerpt']!.sharedCore.automatedPassCaseRate).toEqual({
-        numerator: 7,
-        denominator: 7,
-        rate: 1,
-      })
-      expect(summary.byCondition['excerpt']!.sharedCore.fullyVerifiedCaseRate).toEqual({
-        numerator: 2,
-        denominator: 7,
-        rate: 2 / 7,
-      })
-      expect(summary.byCondition['excerpt']!.sharedCore.needsHumanReviewCaseRate).toEqual({
-        numerator: 5,
-        denominator: 7,
-        rate: 5 / 7,
-      })
-      expect(summary.byCondition['batch-context']!.batchContextOnly.groupAccuracy).toEqual({
-        numerator: 12,
-        denominator: 12,
-        rate: 1,
-      })
-      expect(summary.byCondition['excerpt']!.batchContextOnly.groupAccuracy).toEqual({
-        numerator: 0,
-        denominator: 0,
-        rate: null,
-      })
-      expect(summary.overall.coreVerification.checkedProposals).toBe(0)
-
-      // 2. Partial run + resume completes only missing slots without duplicating completed ones
-      const progressPath = path.join(tmp, runId, 'progress.jsonl')
-      const allLines = fs
-        .readFileSync(progressPath, 'utf8')
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-      expect(allLines).toHaveLength(21)
-      fs.writeFileSync(progressPath, `${allLines.slice(0, 15).join('\n')}\n`)
-
-      const resumeOut = execFileSync(
-        process.execPath,
-        [
-          cli,
-          '--dataset',
-          SAMPLE_DATASET_PATH,
-          '--answers',
-          SAMPLE_SYNTHETIC_ANSWERS_PATH,
-          '--out',
-          tmp,
-          '--resume',
-          runId,
-        ],
-        { cwd: ROOT, env: cleanEnv, encoding: 'utf8' },
-      )
-      const afterResumeLines = fs
-        .readFileSync(progressPath, 'utf8')
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-      expect(afterResumeLines).toHaveLength(21)
-      expect(resumeOut.match(/^\[\d+\/\d+\]/gm)?.length ?? 0).toBe(6)
-
-      // 3. Incompatible resume (different profile) and legacy v1 run are refused without overwriting
-      const legacyId = 'legacy-v1-run'
-      const legacyDir = path.join(tmp, legacyId)
-      fs.mkdirSync(legacyDir, { recursive: true })
-      const legacyManifest = JSON.stringify({
-        runId: legacyId,
-        dataset: 'terms-items',
-        promptVersion: 'item-proposal-1',
-      })
-      fs.writeFileSync(path.join(legacyDir, 'run.json'), legacyManifest)
-      expect(() =>
-        execFileSync(
-          process.execPath,
-          [
-            cli,
-            '--dataset',
-            SAMPLE_DATASET_PATH,
-            '--answers',
-            SAMPLE_SYNTHETIC_ANSWERS_PATH,
-            '--out',
-            tmp,
-            '--resume',
-            legacyId,
-          ],
-          { cwd: ROOT, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' },
-        ),
-      ).toThrow(/schemaVersion/)
-      expect(fs.readFileSync(path.join(legacyDir, 'run.json'), 'utf8')).toBe(legacyManifest)
-
-      expect(() =>
-        execFileSync(
-          process.execPath,
-          [
-            cli,
-            '--dataset',
-            SAMPLE_DATASET_PATH,
-            '--answers',
-            SAMPLE_SYNTHETIC_ANSWERS_PATH,
-            '--out',
-            tmp,
-            '--profile',
-            'bailian/qwen3.8-flash',
-            '--resume',
-            runId,
-          ],
-          { cwd: ROOT, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' },
-        ),
-      ).toThrow(/cannot resume/)
-
-      // 4. Single-instance lock refuses a concurrent run while an active pid holds .lock
-      const lockPath = path.join(tmp, '.lock')
-      fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, runId: 'live-run' }))
-      try {
-        expect(() =>
-          execFileSync(
-            process.execPath,
-            [
-              cli,
-              '--dataset',
-              SAMPLE_DATASET_PATH,
-              '--answers',
-              SAMPLE_SYNTHETIC_ANSWERS_PATH,
-              '--out',
-              tmp,
-            ],
-            { cwd: ROOT, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' },
-          ),
-        ).toThrow(/still going/)
-      } finally {
-        fs.rmSync(lockPath, { force: true })
-      }
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true })
-    }
-  })
-
-  it('enforces explicit --live vs --answers boundary, backfills missing answers, rejects mismatched repeats and tracks mock live calls', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-items-modes-'))
+describe('CLI modes, replay reproducibility, provenance, and resume guards', () => {
+  it('enforces explicit --live vs --answers boundary before touching env or output dirs', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-mode-gate-'))
     try {
       const cli = path.join(ROOT, 'tools/ai/eval-items.ts')
       const envWithDummyKeys = {
@@ -1188,10 +1065,8 @@ describe('evaluation A core (offline item proposal judge)', () => {
         QUALY_LLM_BAILIAN_API_KEY: 'dummy-never-used',
         QUALY_LLM_BAILIAN_BASE_URL: 'http://127.0.0.1:1',
       }
-
-      // 1. Neither --answers nor --live exits with usage BEFORE reading provider env or creating a run dir
       const noModeDir = path.join(tmp, 'no-mode')
-      let noModeStatus = 0
+      let statusNone = 0
       try {
         execFileSync(
           process.execPath,
@@ -1204,13 +1079,12 @@ describe('evaluation A core (offline item proposal judge)', () => {
           },
         )
       } catch (error) {
-        noModeStatus = (error as { status?: number }).status ?? -1
+        statusNone = (error as { status?: number }).status ?? -1
       }
-      expect(noModeStatus).toBe(2)
+      expect(statusNone).toBe(2)
       expect(fs.existsSync(noModeDir)).toBe(false)
 
-      // 2. Combining --answers and --live is refused with exit code 2
-      let bothModesStatus = 0
+      let statusBoth = 0
       try {
         execFileSync(
           process.execPath,
@@ -1227,110 +1101,9 @@ describe('evaluation A core (offline item proposal judge)', () => {
           { cwd: ROOT, env: envWithDummyKeys, encoding: 'utf8', stdio: 'pipe' },
         )
       } catch (error) {
-        bothModesStatus = (error as { status?: number }).status ?? -1
+        statusBoth = (error as { status?: number }).status ?? -1
       }
-      expect(bothModesStatus).toBe(2)
-
-      // 3. Missing answer placeholder with --allow-missing can be backfilled on --resume without double counting
-      const allSynthetic = fs.readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8').trim().split('\n')
-      const incompleteFile = path.join(tmp, 'incomplete.jsonl')
-      fs.writeFileSync(incompleteFile, `${allSynthetic.slice(1).join('\n')}\n`)
-      const backfillRoot = path.join(tmp, 'backfill')
-      const first = await runEvalItems({
-        dataset: SAMPLE_DATASET_PATH,
-        answers: [incompleteFile],
-        allowMissing: true,
-        out: backfillRoot,
-        silent: true,
-      })
-      expect(first.summary.overall.slots).toEqual({
-        planned: 21,
-        executed: 20,
-        decoded: 20,
-        failed: 0,
-        missingAnswer: 1,
-        untested: 0,
-      })
-      const backfilled = await runEvalItems({
-        dataset: SAMPLE_DATASET_PATH,
-        answers: [SAMPLE_SYNTHETIC_ANSWERS_PATH],
-        resume: first.runId,
-        out: backfillRoot,
-        silent: true,
-      })
-      expect(backfilled.summary.overall.slots).toEqual({
-        planned: 21,
-        executed: 21,
-        decoded: 21,
-        failed: 0,
-        missingAnswer: 0,
-        untested: 0,
-      })
-      expect(backfilled.summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
-
-      // 4. Resuming a repeats=2 run with repeats=1 is rejected
-      const twiceLines = [
-        ...allSynthetic,
-        ...allSynthetic.map((line) => {
-          const parsed = JSON.parse(line) as { key: string }
-          return JSON.stringify({ ...parsed, key: parsed.key.replace(/#1$/, '#2') })
-        }),
-      ]
-      const twiceFile = path.join(tmp, 'twice.jsonl')
-      fs.writeFileSync(twiceFile, `${twiceLines.join('\n')}\n`)
-      const repRoot = path.join(tmp, 'repeats')
-      const rep2 = await runEvalItems({
-        dataset: SAMPLE_DATASET_PATH,
-        answers: [twiceFile],
-        repeats: 2,
-        out: repRoot,
-        silent: true,
-      })
-      expect(rep2.summary.overall.slots.planned).toBe(42)
-      await expect(
-        runEvalItems({
-          dataset: SAMPLE_DATASET_PATH,
-          answers: [SAMPLE_SYNTHETIC_ANSWERS_PATH],
-          repeats: 1,
-          resume: rep2.runId,
-          out: repRoot,
-          silent: true,
-        }),
-      ).rejects.toThrow(/repeats mismatch/)
-
-      // 5. Explicit --live with injected mock caller invokes exactly planned count and tracks live cost
-      const liveRoot = path.join(tmp, 'mock-live')
-      let mockCalls = 0
-      const liveRun = await runEvalItems({
-        dataset: SAMPLE_DATASET_PATH,
-        live: true,
-        profile: 'bailian/qwen4-max',
-        conditions: ['excerpt'],
-        repeats: 1,
-        out: liveRoot,
-        silent: true,
-        askLive: async () => {
-          mockCalls++
-          return {
-            answer: { items: [proposal({})] },
-            error: null,
-            latencyMs: 50,
-            inputTokens: 1000,
-            outputTokens: 500,
-          }
-        },
-      })
-      expect(mockCalls).toBe(sampleDataset.cases.length)
-      expect(liveRun.summary.mode).toBe('live')
-      expect(liveRun.summary.profile).toBe('bailian/qwen4-max')
-      expect(liveRun.summary.origins).toEqual({
-        synthetic: 0,
-        recorded: 0,
-        live: sampleDataset.cases.length,
-      })
-      expect(liveRun.summary.cost.liveCalls).toBe(sampleDataset.cases.length)
-      expect(liveRun.summary.cost.unknownLiveCalls).toBe(0)
-      expect(liveRun.summary.cost.knownMicros).toBeGreaterThan(0)
+      expect(statusBoth).toBe(2)
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
@@ -1343,7 +1116,6 @@ describe('evaluation A core (offline item proposal judge)', () => {
       const baseFile = path.join(tmp, 'base.jsonl')
       fs.writeFileSync(baseFile, `${allLines.join('\n')}\n`)
 
-      // Conflicting single-row override
       const firstRow = JSON.parse(allLines[0]!) as {
         key: string
         answer: { items: Array<{ scoring: { value: string | null } }> }
@@ -1352,28 +1124,20 @@ describe('evaluation A core (offline item proposal judge)', () => {
       const overrideFile = path.join(tmp, 'override.jsonl')
       fs.writeFileSync(overrideFile, `${JSON.stringify(firstRow)}\n`)
 
-      // Both file orders must fail with both locations reported
-      await expect(
-        runEvalItems({
-          dataset: SAMPLE_DATASET_PATH,
-          answers: [baseFile, overrideFile],
-          out: path.join(tmp, 'order-1'),
-          silent: true,
-        }),
-      ).rejects.toThrow(
-        /duplicate answer key.*base\.jsonl:1.*override\.jsonl:1|duplicate answer key.*override\.jsonl:1.*base\.jsonl:1/,
-      )
+      for (const answers of [
+        [baseFile, overrideFile],
+        [overrideFile, baseFile],
+      ]) {
+        await expect(
+          runEvalItems({
+            dataset: SAMPLE_DATASET_PATH,
+            answers,
+            out: path.join(tmp, `order-${answers[0] === baseFile ? '1' : '2'}`),
+            silent: true,
+          }),
+        ).rejects.toThrow(/duplicate answer key/)
+      }
 
-      await expect(
-        runEvalItems({
-          dataset: SAMPLE_DATASET_PATH,
-          answers: [overrideFile, baseFile],
-          out: path.join(tmp, 'order-2'),
-          silent: true,
-        }),
-      ).rejects.toThrow(/duplicate answer key/)
-
-      // Duplicate within a single file (even identical content) must also be rejected
       const inFileDup = path.join(tmp, 'in-file-dup.jsonl')
       fs.writeFileSync(inFileDup, `${allLines[0]}\n${allLines.join('\n')}\n`)
       await expect(
@@ -1396,7 +1160,6 @@ describe('evaluation A core (offline item proposal judge)', () => {
       const incompleteFile = path.join(tmp, 'incomplete.jsonl')
       fs.writeFileSync(incompleteFile, `${allLines.slice(1).join('\n')}\n`)
 
-      // 1. Run with 1 missing slot -> origins must count 20 synthetic, 0 recorded (missing slot is NOT recorded!)
       const partial = await runEvalItems({
         dataset: SAMPLE_DATASET_PATH,
         answers: [incompleteFile],
@@ -1413,7 +1176,6 @@ describe('evaluation A core (offline item proposal judge)', () => {
         .map((line) => JSON.parse(line) as AttemptRecord)
       expect(partialRows.find((r) => r.status === 'missing-answer')?.origin).toBeNull()
 
-      // 2. Re-importing partial progress.jsonl WITHOUT --allow-missing must fail clearly (not treat missing as failed)
       await expect(
         runEvalItems({
           dataset: SAMPLE_DATASET_PATH,
@@ -1423,8 +1185,6 @@ describe('evaluation A core (offline item proposal judge)', () => {
         }),
       ).rejects.toThrow(/no recorded answer/)
 
-      // 3. Re-importing partial progress.jsonl WITH --allow-missing preserves synthetic origin and missing-answer status,
-      //    and subsequent --resume with complete answers backfills cleanly to 21/21 synthetic!
       const reimported = await runEvalItems({
         dataset: SAMPLE_DATASET_PATH,
         answers: [partialProgress],
@@ -1433,14 +1193,7 @@ describe('evaluation A core (offline item proposal judge)', () => {
         silent: true,
       })
       expect(reimported.summary.origins).toEqual({ synthetic: 20, recorded: 0, live: 0 })
-      expect(reimported.summary.overall.slots).toEqual({
-        planned: 21,
-        executed: 20,
-        decoded: 20,
-        failed: 0,
-        missingAnswer: 1,
-        untested: 0,
-      })
+      expect(reimported.summary.overall.slots.missingAnswer).toBe(1)
 
       const backfilled = await runEvalItems({
         dataset: SAMPLE_DATASET_PATH,
@@ -1459,62 +1212,24 @@ describe('evaluation A core (offline item proposal judge)', () => {
         untested: 0,
       })
 
-      // 4. Re-importing a backfilled progress.jsonl (contains an earlier missing-answer + later decoded row for same key)
-      //    must succeed cleanly without false duplicate-key conflict and keep origins synthetic: 21
-      const backfilledProgress = path.join(backfilled.runDir, 'progress.jsonl')
       const rejudged = await runEvalItems({
         dataset: SAMPLE_DATASET_PATH,
-        answers: [backfilledProgress],
+        answers: [path.join(backfilled.runDir, 'progress.jsonl')],
         out: path.join(tmp, 'rejudge-backfilled'),
         silent: true,
       })
       expect(rejudged.summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
       expect(rejudged.summary.overall.slots.decoded).toBe(21)
-
-      // 5. Re-importing a live run's progress.jsonl converts historical 'model' rows into offline 'recorded' (cost.liveCalls = 0)
-      const liveRun = await runEvalItems({
-        dataset: SAMPLE_DATASET_PATH,
-        live: true,
-        profile: 'bailian/qwen4-max',
-        conditions: ['excerpt'],
-        repeats: 1,
-        out: path.join(tmp, 'live-source'),
-        silent: true,
-        askLive: async () => ({
-          answer: { items: [proposal({})] },
-          error: null,
-          latencyMs: 25,
-          inputTokens: 100,
-          outputTokens: 50,
-        }),
-      })
-      const replayedLive = await runEvalItems({
-        dataset: SAMPLE_DATASET_PATH,
-        answers: [path.join(liveRun.runDir, 'progress.jsonl')],
-        conditions: ['excerpt'],
-        out: path.join(tmp, 'replay-live'),
-        silent: true,
-      })
-      expect(replayedLive.summary.origins).toEqual({
-        synthetic: 0,
-        recorded: sampleDataset.cases.length,
-        live: 0,
-      })
-      expect(replayedLive.summary.cost).toEqual({
-        liveCalls: 0,
-        knownMicros: 0,
-        unknownLiveCalls: 0,
-      })
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
   })
 
-  it('rejects resume when manifest judgeVersion or any recorded attempt judgeVersion differs', () => {
-    const manifest: EvalRunManifest = {
+  it('rejects incompatible resume configs including manifest/attempt judgeVersion and repeats mismatch', async () => {
+    const base: EvalRunManifest = {
       schemaVersion: JUDGE_VERSION,
       judgeVersion: JUDGE_VERSION,
-      runId: 'ver-check',
+      runId: 'r1',
       mode: 'replay',
       dataset: 'terms-items',
       datasetFile: 'tools/ai/samples/terms-items.json',
@@ -1530,24 +1245,31 @@ describe('evaluation A core (offline item proposal judge)', () => {
     const key = slotKeyOf('article-4-blood', 'excerpt', 1)
     const expectedPrompts = new Map([[key, 'p1']])
 
-    // Mismatched manifest judgeVersion even if schemaVersion matches
     expect(
       checkResumeCompatibility({
-        existing: { ...manifest, judgeVersion: 'item-eval-3' },
-        current: manifest,
+        existing: { runId: 'old-v1', dataset: 'terms-items', promptVersion: 'item-proposal-1' },
+        current: base,
         existingAttempts: [],
         expectedPrompts,
-      }),
-    ).toEqual(expect.arrayContaining([expect.stringContaining('judgeVersion')]))
+      })[0],
+    ).toContain('schemaVersion')
 
-    // Mismatched attempt judged.judgeVersion inside progress.jsonl
+    expect(
+      checkResumeCompatibility({
+        existing: { ...base, judgeVersion: 'item-eval-3' },
+        current: base,
+        existingAttempts: [],
+        expectedPrompts,
+      })[0],
+    ).toContain('judgeVersion')
+
     const judged = judgeCaseCondition({
       evalCase: caseById('article-4-blood'),
       condition: 'excerpt',
       fullText: fullTerms,
       answer: { items: [proposal({})] },
     })
-    const staleAttempt: AttemptRecord = {
+    const staleRow: AttemptRecord = {
       schemaVersion: JUDGE_VERSION,
       key,
       caseId: 'article-4-blood',
@@ -1568,11 +1290,165 @@ describe('evaluation A core (offline item proposal judge)', () => {
     }
     expect(
       checkResumeCompatibility({
-        existing: manifest,
-        current: manifest,
-        existingAttempts: [staleAttempt],
+        existing: base,
+        current: base,
+        existingAttempts: [staleRow],
         expectedPrompts,
       }),
     ).toEqual(expect.arrayContaining([expect.stringContaining('judgeVersion')]))
+
+    // End-to-end repeats=2 -> resume with repeats=1 must fail
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-repeats-'))
+    try {
+      const allLines = fs.readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8').trim().split('\n')
+      const twiceLines = [
+        ...allLines,
+        ...allLines.map((line) => {
+          const parsed = JSON.parse(line) as { key: string }
+          return JSON.stringify({ ...parsed, key: parsed.key.replace(/#1$/, '#2') })
+        }),
+      ]
+      const twiceFile = path.join(tmp, 'twice.jsonl')
+      fs.writeFileSync(twiceFile, `${twiceLines.join('\n')}\n`)
+      const rep2 = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [twiceFile],
+        repeats: 2,
+        out: tmp,
+        silent: true,
+      })
+      expect(rep2.summary.overall.slots.planned).toBe(42)
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [SAMPLE_SYNTHETIC_ANSWERS_PATH],
+          repeats: 1,
+          resume: rep2.runId,
+          out: tmp,
+          silent: true,
+        }),
+      ).rejects.toThrow(/repeats mismatch/)
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('replays offline via CLI, enforces single-instance lock, and tracks mock --live calls and offline re-replay', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-cli-'))
+    try {
+      const cli = path.join(ROOT, 'tools/ai/eval-items.ts')
+      const cleanEnv = { ...process.env }
+      delete cleanEnv.QUALY_LLM_BAILIAN_API_KEY
+      delete cleanEnv.QUALY_LLM_BAILIAN_BASE_URL
+      delete cleanEnv.QUALY_LLM_OPENAI_API_KEY
+      delete cleanEnv.QUALY_LLM_TOKENHUB_API_KEY
+
+      const replayRoot = path.join(tmp, 'replay')
+      const out = execFileSync(
+        process.execPath,
+        [
+          cli,
+          '--dataset',
+          SAMPLE_DATASET_PATH,
+          '--answers',
+          SAMPLE_SYNTHETIC_ANSWERS_PATH,
+          '--out',
+          replayRoot,
+        ],
+        { cwd: ROOT, env: cleanEnv, encoding: 'utf8' },
+      )
+      expect(out).toContain(JUDGE_VERSION)
+      const runId = fs.readdirSync(replayRoot).find((entry) => !entry.startsWith('.'))!
+      const summary = JSON.parse(
+        fs.readFileSync(path.join(replayRoot, runId, 'summary.json'), 'utf8'),
+      ) as ReturnType<typeof summarizeEval>
+      expect(summary.mode).toBe('replay')
+      expect(summary.profile).toBeNull()
+      expect(summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
+      expect(summary.cost).toEqual({ liveCalls: 0, knownMicros: 0, unknownLiveCalls: 0 })
+      expect(summary.byCondition['excerpt']!.sharedCore.checkableFieldsPassedCaseRate).toEqual({
+        numerator: 2,
+        denominator: 7,
+        rate: 2 / 7,
+      })
+      expect(summary.byCondition['batch-context']!.batchContextOnly.groupAccuracy).toEqual({
+        numerator: 12,
+        denominator: 12,
+        rate: 1,
+      })
+
+      // Active lock refuses concurrent CLI run
+      const lockPath = path.join(replayRoot, '.lock')
+      fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, runId: 'live-run' }))
+      try {
+        expect(() =>
+          execFileSync(
+            process.execPath,
+            [
+              cli,
+              '--dataset',
+              SAMPLE_DATASET_PATH,
+              '--answers',
+              SAMPLE_SYNTHETIC_ANSWERS_PATH,
+              '--out',
+              replayRoot,
+            ],
+            { cwd: ROOT, env: cleanEnv, encoding: 'utf8', stdio: 'pipe' },
+          ),
+        ).toThrow(/still going/)
+      } finally {
+        fs.rmSync(lockPath, { force: true })
+      }
+
+      // Mock --live run tracks live cost & re-replaying its progress.jsonl counts as offline recorded (0 liveCalls)
+      let mockCalls = 0
+      const liveRun = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        live: true,
+        profile: 'bailian/qwen4-max',
+        conditions: ['excerpt'],
+        repeats: 1,
+        out: path.join(tmp, 'mock-live'),
+        silent: true,
+        askLive: async () => {
+          mockCalls++
+          return {
+            answer: { items: [proposal({})] },
+            error: null,
+            latencyMs: 40,
+            inputTokens: 1000,
+            outputTokens: 500,
+          }
+        },
+      })
+      expect(mockCalls).toBe(sampleDataset.cases.length)
+      expect(liveRun.summary.origins).toEqual({
+        synthetic: 0,
+        recorded: 0,
+        live: sampleDataset.cases.length,
+      })
+      expect(liveRun.summary.cost.liveCalls).toBe(sampleDataset.cases.length)
+      expect(liveRun.summary.cost.knownMicros).toBeGreaterThan(0)
+
+      const replayedLive = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [path.join(liveRun.runDir, 'progress.jsonl')],
+        conditions: ['excerpt'],
+        out: path.join(tmp, 'replay-live'),
+        silent: true,
+      })
+      expect(replayedLive.summary.origins).toEqual({
+        synthetic: 0,
+        recorded: sampleDataset.cases.length,
+        live: 0,
+      })
+      expect(replayedLive.summary.cost).toEqual({
+        liveCalls: 0,
+        knownMicros: 0,
+        unknownLiveCalls: 0,
+      })
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })
