@@ -430,6 +430,9 @@ importers:
       '@qualy/plugin-assessment-formula':
         specifier: workspace:*
         version: link:packages/plugins/assessment/formula
+      '@qualy/plugin-assistant':
+        specifier: workspace:*
+        version: link:packages/plugins/infra/assistant
       '@qualy/plugin-audit':
         specifier: workspace:*
         version: link:packages/plugins/base/audit
@@ -2541,6 +2544,61 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.4
+
+  packages/plugins/infra/assistant:
+    dependencies:
+      '@mikro-orm/core':
+        specifier: 'catalog:'
+        version: 7.2.15
+      '@qualy/api-kit':
+        specifier: workspace:*
+        version: link:../../../core/api-kit
+      '@qualy/audit-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/audit
+      '@qualy/auth-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/auth
+      '@qualy/plugin-database':
+        specifier: workspace:*
+        version: link:../database
+      '@qualy/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../core/plugin-kit
+      '@qualy/plugin-llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@qualy/plugin-storage':
+        specifier: workspace:*
+        version: link:../storage
+      '@qualy/rbac-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/rbac
+      '@qualy/text':
+        specifier: workspace:*
+        version: link:../../../core/text
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+      kysely:
+        specifier: 'catalog:'
+        version: 0.29.9
+    devDependencies:
+      '@qualy/plugin-audit':
+        specifier: workspace:*
+        version: link:../../base/audit
+      '@qualy/plugin-auth':
+        specifier: workspace:*
+        version: link:../../base/auth
+      '@qualy/plugin-org':
+        specifier: workspace:*
+        version: link:../../base/org
+      '@qualy/plugin-rbac':
+        specifier: workspace:*
+        version: link:../../base/rbac
+      '@qualy/plugin-ui-registry':
+        specifier: workspace:*
+        version: link:../ui-registry
 
   packages/plugins/infra/captcha:
     dependencies:

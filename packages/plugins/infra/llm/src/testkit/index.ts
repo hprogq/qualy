@@ -291,3 +291,7 @@ export const fakeLlm = (
     },
   }
 }
+
+// Run the real feature gate and ledger against the scripted HTTP client.
+export { featureLayer } from '../server/features.ts'
+export { serviceLayer } from '../server/service.ts'

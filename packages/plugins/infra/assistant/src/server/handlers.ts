@@ -1,0 +1,53 @@
+import { Effect } from 'effect'
+import { HttpApiBuilder } from 'effect/http-api'
+import { Api } from '@qualy/api-kit/plugin'
+import { CurrentUser } from '@qualy/auth-contract/session'
+import { assistantApi } from '../api.ts'
+import { Assistant } from './index.ts'
+export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assistant', (h) =>
+  h
+    .handle('listConversations', ({ query }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).list(yield* CurrentUser, query)
+      }),
+    )
+    .handle('createConversation', ({ payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).create(yield* CurrentUser, payload.carryFrom)
+      }),
+    )
+    .handle('getConversation', ({ params, query }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).get(
+          yield* CurrentUser,
+          params.id,
+          Number(query.after ?? 0),
+        )
+      }),
+    )
+    .handle('sendMessage', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).send(yield* CurrentUser, params.id, payload)
+      }),
+    )
+    .handle('answerQuestions', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).send(yield* CurrentUser, params.id, payload)
+      }),
+    )
+    .handle('cancelTurn', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).cancel(yield* CurrentUser, params.id, payload.turnId)
+      }),
+    )
+    .handle('removeConversation', ({ params }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).cancel(yield* CurrentUser, params.id)
+      }),
+    )
+    .handle('reportProposal', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).report(yield* CurrentUser, params.id, payload)
+      }),
+    ),
+)

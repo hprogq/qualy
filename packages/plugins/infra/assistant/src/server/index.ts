@@ -1,0 +1,560 @@
+import { Cause, Option, Context, Effect, Fiber, Layer, Schedule, Schema, Stream } from 'effect'
+import { Prompt } from 'effect/ai'
+import { sql } from 'kysely'
+import { Audit } from '@qualy/audit-contract/effect'
+import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
+import { pageSize, cursorUnusable } from '@qualy/api-kit/schema'
+import { Plugin } from '@qualy/plugin-kit'
+import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
+import { Llm, LlmFeatures } from '@qualy/plugin-llm/server'
+import { Storage } from '@qualy/plugin-storage/server'
+import type { Principal } from '@qualy/rbac-contract'
+import { Rbac } from '@qualy/rbac-contract/effect'
+import { Operation } from '../actions.ts'
+import { USE } from '../permissions.ts'
+import { AssistantToolDeclarations, type BoundTool, type ToolResult } from '../plugin.ts'
+import type { Answer, Send, Work } from '../api.ts'
+import {
+  FEATURE,
+  db,
+  refuse,
+  owned,
+  latest,
+  history,
+  end,
+  interrupt,
+  purge,
+  type Conversation,
+  type Message,
+} from './db.ts'
+import {
+  registry,
+  readWork,
+  json,
+  blank,
+  answer,
+  encode,
+  record,
+  invalid,
+  resultPart,
+  toolMessage,
+  limit,
+  full,
+  type Planned,
+} from './dialogue.ts'
+const failureCode = (cause: Cause.Cause<unknown>) => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause))
+  return error && typeof error === 'object' && '_tag' in error && typeof error._tag === 'string'
+    ? error._tag
+    : 'interrupted'
+}
+const summary = (row: Conversation) => ({
+  id: row.id,
+  title: row.title,
+  revision: row.revision,
+  lastActiveAt: new Date(row.lastActiveAt).toISOString(),
+})
+const page = 'assistant.history'
+const store = (row: Conversation, work: Work, revision: number, title = row.title) =>
+  db.query((k) =>
+    k
+      .updateTable('AssistantConversation')
+      .set({ workRecord: work, revision, lastActiveAt: new Date(), title })
+      .where('tenantId', '=', row.tenantId)
+      .where('id', '=', row.id)
+      .execute(),
+  )
+const append = (
+  row: Conversation,
+  turnId: string,
+  sequence: number,
+  prompt: Prompt.Prompt,
+  result?: ToolResult,
+  status: string | null = null,
+) =>
+  db.query((k) =>
+    k
+      .insertInto('AssistantMessage')
+      .values({
+        tenantId: row.tenantId,
+        conversationId: row.id,
+        turnId,
+        sequence,
+        role: prompt.content[0]!.role,
+        parts: { ...encode(prompt) },
+        artifact: result?.artifact ?? null,
+        status,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow(),
+  )
+const file = (storage: Storage['Service'], as: Principal, attachmentId: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { meta, body } = yield* storage.read({ tenantId: as.tenantId, attachmentId }, (m) =>
+        m.ownerUserId === as.userId &&
+        m.status === 'staged' &&
+        m.size <= BigInt(limit) &&
+        m.declaredMime.startsWith('text/')
+          ? Effect.void
+          : Effect.fail(refuse('attachment')),
+      )
+      const chunks = yield* Stream.runCollect(
+        Stream.fromAsyncIterable(body, () => refuse('attachment')),
+      )
+      const text = yield* Effect.try({
+        try: () => new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)),
+        catch: () => refuse('attachment'),
+      })
+      if (!text.trim() || text.includes('\0')) return yield* refuse('attachment')
+      return {
+        text,
+        ref: { type: 'text', id: attachmentId, name: meta.filename, version: meta.integrityValue },
+      }
+    }),
+  ).pipe(Effect.mapError(() => refuse('attachment')))
+
+export const makeAssistant = Effect.fn('Assistant.make')(function* (
+  contributions: readonly BoundTool[],
+) {
+  const { tools, byName, prompt } = registry(contributions)
+  const model = yield* Llm
+  const features = yield* LlmFeatures
+  const rbac = yield* Rbac
+  const storage = yield* Storage
+  const audit = yield* Audit
+  const scope = yield* Effect.scope
+  const withDb = yield* withDatabase
+  const fibers = new Map<string, Fiber.Fiber<void>>()
+  const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
+    Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
+  const requireAccess = (as: Principal, lock = false) =>
+    Effect.gen(function* () {
+      yield* rbac.require(as, USE)
+      if (!(yield* features.check(as, FEATURE, lock))) return yield* refuse('unavailable')
+    })
+  const tx = <A, E>(as: Principal, task: Effect.Effect<A, E, Orm>) =>
+    safe(transaction(requireAccess(as, true).pipe(Effect.andThen(task))))
+  const log = (
+    as: Principal,
+    row: Conversation,
+    tool: string,
+    result: string,
+    object?: ToolResult['object'],
+  ) =>
+    audit.record(Operation, {
+      tenantId: as.tenantId,
+      actor: { kind: 'user', userId: as.userId },
+      target: { id: row.id },
+      details: { tool, objectId: object?.id ?? null, version: object?.version ?? null, result },
+    })
+  const active = Effect.fn('Assistant.active')(function* (
+    as: Principal,
+    id: string,
+    turnId: string,
+  ) {
+    const row = yield* owned(as, id)
+    const current = yield* latest(row)
+    if (current?.id !== turnId || current.status !== 'running') return yield* refuse('conflict')
+    return row
+  })
+  const step = Effect.fn('Assistant.step')(function* (as: Principal, id: string, turnId: string) {
+    const context = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        const messages = yield* history(row)
+        const work = readWork(row.workRecord)
+        const input = prompt(messages, work)
+        if (!input) return yield* full()
+        return { input, messages, work, revision: row.revision }
+      }),
+    )
+    const parts = yield* withDb(
+      model
+        .streamTurn({
+          as,
+          feature: FEATURE,
+          prompt: context.input,
+          tools,
+          maxOutputTokens: 8192,
+          run: { ref: 'assistant:' + id, budgetMicros: 2000000n },
+        })
+        .pipe(Stream.provideService(LlmFeatures, features), Stream.runCollect),
+    )
+    if (parts.at(-1)?.type !== 'finish') return yield* refuse('invalid')
+    // One completed part per message, never a row per delta. No tool runs
+    // until the gateway has settled the turn and accepted the reply.
+    const response = Prompt.fromResponseParts(parts)
+    const assistant = response.content[0]
+    if (assistant?.role !== 'assistant' || !assistant.content.length)
+      return yield* refuse('invalid')
+    const calls = assistant.content.filter((p) => p.type === 'tool-call')
+    if (
+      calls.length > 12 ||
+      calls.some((c) => !c.id || c.id.length > 256) ||
+      new Set(calls.map((c) => c.id)).size !== calls.length
+    )
+      return yield* refuse('invalid')
+    const asking = calls.some((c) => c.name === 'ask_user')
+    const planned: Planned[] = []
+    for (const call of calls) {
+      const tool = byName.get(call.name)
+      const prepared = !tool
+        ? invalid('unknown-tool')
+        : asking && tool.level !== 'question'
+          ? invalid('answer-required')
+          : yield* tool.run(call.params, {
+              principal: as,
+              conversationId: id,
+              turnId,
+              callId: call.id,
+            })
+      planned.push({ call, tool, prepared })
+    }
+    return yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        if (row.revision !== context.revision) return yield* refuse('conflict')
+        let sequence = row.revision,
+          work = context.work
+        yield* append(row, turnId, ++sequence, response)
+        for (const { call, tool, prepared } of planned) {
+          const outcome = 'commit' in prepared ? yield* prepared.commit : prepared
+          work = record(work, call.name, outcome, call.id, context.messages)
+          if (tool?.level === 'question' && !outcome.failure) continue
+          const status = tool?.level === 'proposal' && !outcome.failure ? 'pending' : null
+          const message = yield* append(
+            row,
+            turnId,
+            ++sequence,
+            toolMessage([resultPart(call.id, call.name, outcome)]),
+            outcome,
+            status,
+          )
+          if (tool && tool.level !== 'read' && tool.level !== 'question') {
+            yield* log(
+              as,
+              row,
+              call.name,
+              outcome.failure ? 'failed' : (status ?? 'succeeded'),
+              outcome.object,
+            )
+            if (outcome.object) {
+              work = {
+                ...work,
+                objects: [...work.objects, outcome.object],
+                progress: [
+                  ...work.progress,
+                  {
+                    tool: call.name,
+                    messageId: message.id,
+                    summary: outcome.summary ?? '',
+                    status,
+                  },
+                ],
+              }
+            }
+          }
+        }
+        yield* store(row, work, sequence)
+        const stop = work.pending.length > 0 || !calls.length
+        if (stop) yield* end(row, turnId, work.pending.length ? 'waiting' : 'completed')
+        return stop
+      }),
+    )
+  })
+  const loop = Effect.fn('Assistant.loop')(function* (as: Principal, id: string, turnId: string) {
+    for (let i = 0; i < 16; i++) if (yield* step(as, id, turnId)) return
+    return yield* full()
+  })
+  const launch = (as: Principal, id: string, turnId: string) =>
+    Effect.gen(function* () {
+      const fiber = yield* loop(as, id, turnId).pipe(
+        Effect.catchCause((cause) =>
+          safe(
+            db.query((k) =>
+              k
+                .updateTable('AssistantTurn')
+                .set({
+                  status: 'interrupted',
+                  finishedAt: new Date(),
+                  errorCode: failureCode(cause),
+                })
+                .where('tenantId', '=', as.tenantId)
+                .where('id', '=', turnId)
+                .where('status', '=', 'running')
+                .execute(),
+            ),
+          ).pipe(Effect.asVoid),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            fibers.delete(turnId)
+          }),
+        ),
+        Effect.forkIn(scope),
+      )
+      fibers.set(turnId, fiber)
+    })
+  const mark = Effect.fn('Assistant.mark')(function* (
+    as: Principal,
+    row: Conversation,
+    work: Work,
+    message: Message,
+    status: 'applied' | 'declined' | 'stale',
+  ) {
+    if (message.status !== 'pending') return yield* refuse('conflict')
+    const event = work.progress.find((p) => p.messageId === message.id)
+    if (!event) return yield* refuse('invalid')
+    yield* db.query((k) =>
+      k
+        .updateTable('AssistantMessage')
+        .set({ status })
+        .where('tenantId', '=', as.tenantId)
+        .where('id', '=', message.id)
+        .execute(),
+    )
+    yield* log(as, row, event.tool, status, work.objects[work.progress.indexOf(event)])
+    return { ...work, progress: work.progress.map((p) => (p === event ? { ...p, status } : p)) }
+  })
+  const send = Effect.fn('Assistant.send')(function* (
+    as: Principal,
+    id: string,
+    input: typeof Send.Type | typeof Answer.Type,
+  ) {
+    yield* requireAccess(as)
+    const attachment =
+      'attachmentId' in input && input.attachmentId
+        ? yield* file(storage, as, input.attachmentId)
+        : null
+    const receipt = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* owned(as, id)
+        const duplicate = yield* db.query((k) =>
+          k
+            .selectFrom('AssistantTurn')
+            .select('id')
+            .where('tenantId', '=', as.tenantId)
+            .where('conversationId', '=', id)
+            .where('idempotencyKey', '=', input.key)
+            .executeTakeFirst(),
+        )
+        if (duplicate) return { id: duplicate.id, start: false }
+        if (row.revision !== input.revision) return yield* refuse('conflict')
+        if ((yield* latest(row))?.status === 'running') return yield* refuse('busy')
+        let work = readWork(row.workRecord)
+        const messages = yield* history(row)
+        for (const msg of messages)
+          if (msg.status === 'pending' && msg.artifact) {
+            const event = work.progress.find((p) => p.messageId === msg.id)
+            const test = event && byName.get(event.tool)?.stale
+            if (test && (yield* test(msg.artifact, as)))
+              work = yield* mark(as, row, work, msg, 'stale')
+          }
+        let content: Prompt.Prompt,
+          title = row.title
+        if ('answers' in input) {
+          const reply = yield* answer(work, input)
+          content = reply.prompt
+          work = reply.work
+          yield* log(as, row, 'ask_user', 'answered')
+        } else {
+          if (work.pending.length || (!input.text.trim() && !attachment))
+            return yield* refuse('invalid')
+          const sources = [...(input.sources ?? []), ...(attachment ? [attachment.ref] : [])]
+          work = { ...work, sources: [...work.sources, ...sources] }
+          title ||= (input.text.trim() || attachment?.ref.name || '').slice(0, 100)
+          content = Prompt.make(
+            [
+              input.text,
+              ...(input.location || sources.length
+                ? [JSON.stringify({ location: input.location, sources })]
+                : []),
+              ...(attachment ? [attachment.text] : []),
+            ].join('\n'),
+          )
+        }
+        const turn = yield* db.query((k) =>
+          k
+            .insertInto('AssistantTurn')
+            .values({
+              tenantId: as.tenantId,
+              conversationId: id,
+              idempotencyKey: input.key,
+              status: 'running',
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow(),
+        )
+        yield* append(row, turn.id, row.revision + 1, content)
+        if (!prompt(yield* history(row), work)) return yield* full()
+        yield* store(row, work, row.revision + 1, title)
+        return { id: turn.id, start: true }
+      }),
+    )
+    if (receipt.start) yield* launch(as, id, receipt.id)
+    return { id: receipt.id }
+  })
+
+  const report = (
+    as: Principal,
+    id: string,
+    input: { messageId: string; status: 'applied' | 'declined' | 'stale' },
+  ) =>
+    tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* owned(as, id)
+        if ((yield* latest(row))?.status === 'running') return yield* refuse('busy')
+        const msg = (yield* history(row)).find((m) => m.id === input.messageId)
+        if (!msg) return yield* refuse('missing')
+        if (msg.status === input.status) return { id }
+        const work = readWork(row.workRecord)
+        const event = work.progress.find((p) => p.messageId === msg.id)
+        const test = event && byName.get(event.tool)?.stale
+        if (!msg.artifact || !test) return yield* refuse('invalid')
+        const stale = yield* test(msg.artifact, as)
+        if (input.status === 'stale' && !stale) return yield* refuse('conflict')
+        const updated = yield* mark(as, row, work, msg, stale ? 'stale' : input.status)
+        yield* store(row, updated, row.revision + 1)
+        return { id }
+      }),
+    )
+  const cancel = Effect.fn('Assistant.cancel')(function* (
+    as: Principal,
+    id: string,
+    turnId?: string,
+  ) {
+    const running = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* owned(as, id)
+        const current = yield* latest(row)
+        if (turnId && current?.id !== turnId) return yield* refuse('conflict')
+        if (!turnId) {
+          const deletedAt = new Date()
+          yield* db.query((k) =>
+            k
+              .updateTable('AssistantConversation')
+              .set({ deletedAt, lastActiveAt: deletedAt })
+              .where('tenantId', '=', as.tenantId)
+              .where('id', '=', id)
+              .execute(),
+          )
+        }
+        if (current?.status !== 'running') return
+        yield* end(row, current.id, 'interrupted')
+        return current.id
+      }),
+    )
+    const fiber = running && fibers.get(running)
+    if (fiber) yield* Fiber.interrupt(fiber)
+    return { id }
+  })
+  const create = (as: Principal, carryFrom?: string) =>
+    tx(
+      as,
+      Effect.gen(function* () {
+        const work = carryFrom ? readWork((yield* owned(as, carryFrom)).workRecord) : blank
+        // A pending call belongs to its original transcript.
+        return yield* db.query((k) =>
+          k
+            .insertInto('AssistantConversation')
+            .values({
+              tenantId: as.tenantId,
+              ownerId: as.userId,
+              workRecord: { ...work, pending: [] },
+              title: '',
+              lastActiveAt: new Date(),
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow(),
+        )
+      }),
+    )
+  const list = (
+    as: Principal,
+    query: { cursor?: string | undefined; limit?: string | undefined },
+  ) =>
+    tx(
+      as,
+      Effect.gen(function* () {
+        const size = pageSize(query.limit, 20),
+          cursor = readQueryCursor(query.cursor, page, ['timestamp', 'uuid'])
+        if (cursor === null) return yield* cursorUnusable()
+        const rows = yield* db.query((k) => {
+          let q = k
+            .selectFrom('AssistantConversation')
+            .selectAll()
+            .where('tenantId', '=', as.tenantId)
+            .where('ownerId', '=', as.userId)
+            .where('deletedAt', 'is', null)
+          if (cursor)
+            q = q.where(
+              sql<boolean>`(last_active_at,id)<(${cursor[0]}::timestamptz,${cursor[1]}::uuid)`,
+            )
+          return q
+            .orderBy('lastActiveAt', 'desc')
+            .orderBy('id', 'desc')
+            .limit(size + 1)
+            .execute()
+        })
+        const items = rows.slice(0, size).map(summary),
+          last = items.at(-1)
+        return {
+          items,
+          nextCursor:
+            rows.length > size && last
+              ? encodeQueryCursor(page, [last.lastActiveAt, last.id])
+              : null,
+        }
+      }),
+    )
+  const get = (as: Principal, id: string, after = 0) =>
+    tx(
+      as,
+      Effect.gen(function* () {
+        if (!Number.isSafeInteger(after) || after < 0) return yield* refuse('invalid')
+        const row = yield* owned(as, id),
+          messages = yield* history(row, after, 51)
+        return {
+          conversation: summary(row),
+          work: readWork(row.workRecord),
+          turn: (yield* latest(row)) ?? null,
+          next: messages.length > 50 ? messages[49]!.sequence : null,
+          messages: messages.slice(0, 50).map((m) => ({
+            ...m,
+            parts: json(m.parts),
+            artifact: json(m.artifact),
+            status: Schema.decodeUnknownSync(
+              Schema.NullOr(Schema.Literals(['pending', 'applied', 'declined', 'stale'])),
+            )(m.status),
+          })),
+        }
+      }),
+    )
+  yield* safe(interrupt())
+  yield* safe(purge).pipe(
+    Effect.catchCause(() => Effect.logWarning('Assistant retention sweep failed')),
+    Effect.repeat(Schedule.spaced('1 hour')),
+    Effect.forkScoped,
+  )
+  return { list, get, create, send, cancel, report }
+})
+export class Assistant extends Context.Service<
+  Assistant,
+  Effect.Success<ReturnType<typeof makeAssistant>>
+>()('@qualy/plugin-assistant/Assistant') {}
+export const provider = Plugin.provideExtension(AssistantToolDeclarations, {
+  compile: (items) =>
+    Layer.effect(
+      Assistant,
+      Effect.gen(function* () {
+        const groups = yield* Effect.forEach(items, (item) => item.value)
+        return yield* makeAssistant(groups.flat())
+      }),
+    ),
+})

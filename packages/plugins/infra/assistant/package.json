@@ -1,0 +1,46 @@
+{
+  "name": "@qualy/plugin-assistant",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./actions": "./src/actions.ts",
+    "./api": "./src/api.ts",
+    "./db": "./src/db/entities.ts",
+    "./errors": "./src/errors.ts",
+    "./package.json": "./package.json",
+    "./permissions": "./src/permissions.ts",
+    "./plugin": "./src/plugin.ts",
+    "./server": "./src/server/index.ts"
+  },
+  "dependencies": {
+    "@mikro-orm/core": "catalog:",
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/audit-contract": "workspace:*",
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/plugin-database": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/rbac-contract": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "effect": "catalog:",
+    "kysely": "catalog:",
+    "@qualy/plugin-storage": "workspace:*",
+    "@qualy/plugin-llm": "workspace:*"
+  },
+  "devDependencies": {
+    "@qualy/plugin-audit": "workspace:*",
+    "@qualy/plugin-rbac": "workspace:*",
+    "@qualy/plugin-auth": "workspace:*",
+    "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  }
+}

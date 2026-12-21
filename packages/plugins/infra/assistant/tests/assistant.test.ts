@@ -1,0 +1,443 @@
+import { randomUUID } from 'node:crypto'
+import { Schema, Effect, Layer, Redacted, Deferred } from 'effect'
+import { Chat, Prompt, Tool } from 'effect/ai'
+import { sql } from 'kysely'
+import { describe, it, expect } from 'vitest'
+import {
+  createTestContext,
+  databaseFor,
+  runSql,
+  postgresAvailable,
+} from '@qualy/plugin-database/testkit'
+import type { Principal } from '@qualy/rbac-contract'
+import { booted } from '@qualy/rbac-contract/testkit'
+import { compileCatalog } from '@qualy/rbac-contract/plugin'
+import { AuditActionCatalog } from '@qualy/audit-contract/effect'
+import { compileActionCatalog } from '@qualy/audit-contract/plugin'
+import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
+import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
+import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
+import { accessActions } from '@qualy/plugin-rbac/actions'
+import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
+import { entities as org } from '@qualy/plugin-org/db'
+import { entities as auth } from '@qualy/plugin-auth/db'
+import { entities as access } from '@qualy/plugin-rbac/db'
+import { entities as audit } from '@qualy/plugin-audit/db'
+import { entities as files } from '@qualy/plugin-storage/db'
+import { Storage, DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
+import { registryLayer } from '@qualy/plugin-storage/server/registry'
+import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
+import { backendLayer, memoryBackend } from '@qualy/plugin-storage/testkit'
+import { entities as llm } from '@qualy/plugin-llm/db'
+import { permissions as management } from '@qualy/plugin-llm/permissions'
+import { llmActions } from '@qualy/plugin-llm/actions'
+import { profileByCode } from '@qualy/plugin-llm/profiles'
+import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
+import { LlmPurposeCatalog, FeatureCatalog } from '@qualy/plugin-llm/plugin'
+import {
+  featureLayer,
+  serviceLayer,
+  scriptedProvider,
+  type ProviderReply,
+} from '@qualy/plugin-llm/testkit'
+import { assistantFeature } from '../src/index.ts'
+import { permissions } from '../src/permissions.ts'
+import { Operation } from '../src/actions.ts'
+import { entities } from '../src/db/entities.ts'
+import { Assistant, makeAssistant } from '../src/server/index.ts'
+import { decode } from '../src/server/dialogue.ts'
+import { purge, interrupt } from '../src/server/db.ts'
+import { AssistantTools } from '../src/plugin.ts'
+const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
+const rows = <T>(result: unknown) => (result as { rows: T[] }).rows
+
+/** two staff with identical rights and a user without them */
+const seed = (slug: string, name = slug) =>
+  Effect.gen(function* () {
+    const tenant = one<{ id: string }>(
+      yield* runSql(sql`insert into tenants (slug, name) values (${slug}, ${name}) returning id`),
+    ).id
+    const orgType = one<{ id: string }>(
+      yield* runSql(
+        sql`insert into org_types (tenant_id, name) values (${tenant}, 'U') returning id`,
+      ),
+    ).id
+    const root = one<{ id: string }>(
+      yield* runSql(sql`
+        insert into org_nodes (tenant_id, parent_id, org_type_id, name, path, depth)
+        values (${tenant}, null, ${orgType}, 'Root', 'r'::ltree, 0) returning id`),
+    ).id
+    const staff = one<{ id: string }>(
+      yield* runSql(sql`
+        insert into user_types (tenant_id, code, name, placement_mode)
+        values (${tenant}, 'staff', 'Staff', 'unrestricted') returning id`),
+    ).id
+    const user = (displayName: string) =>
+      runSql(sql`
+        insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
+        values (${tenant}, ${displayName}, ${staff}, ${root}) returning id`).pipe(
+        Effect.map((result) => one<{ id: string }>(result).id),
+      )
+    const admin = yield* user('林管理员')
+    const reader = yield* user('Reader')
+    const colleague = yield* user('Other staff')
+    const permission = one<{ id: string }>(
+      yield* runSql(sql`
+        insert into permissions (code, plugin, name, target_kind)
+        values ('llm.tenant.manage', 'llm', 'manage ai', 'tenant')
+        on conflict (code) do update set code = excluded.code returning id`),
+    ).id
+    const role = (kind: 'tenant' | 'org', code: string) =>
+      runSql(sql`
+        insert into roles (tenant_id, code, name, kind, status, permission_mode, anchor_mode)
+        values (${tenant}, ${code}, ${code}, ${kind}, 'active', 'explicit',
+          ${kind === 'org' ? 'unrestricted' : null}) returning id`).pipe(
+        Effect.map((result) => one<{ id: string }>(result).id),
+      )
+    const delegated = yield* role('tenant', 'ai')
+    const use = one<{ id: string }>(
+      yield* runSql(
+        sql`insert into permissions (code,plugin,name,target_kind) values ('assistant.use','assistant','assistant','tenant') on conflict (code) do update set code=excluded.code returning id`,
+      ),
+    ).id
+    yield* runSql(
+      sql`insert into role_permissions(tenant_id,role_id,permission_id)values(${tenant},${delegated},${use})`,
+    )
+    for (const id of [delegated]) {
+      yield* runSql(sql`
+        insert into role_permissions (tenant_id, role_id, permission_id)
+        values (${tenant}, ${id}, ${permission})`)
+    }
+    yield* runSql(sql`insert into role_grants (tenant_id, user_id, role_id)
+      values (${tenant}, ${admin}, ${delegated})`)
+    yield* runSql(sql`insert into role_grants (tenant_id, user_id, role_id)
+      values (${tenant}, ${colleague}, ${delegated})`)
+    const principal = (userId: string): Principal => ({
+      tenantId: tenant,
+      userId,
+      sessionId: userId,
+    })
+    return {
+      tenant,
+      admin: principal(admin),
+      reader: principal(reader),
+      colleague: principal(colleague),
+    }
+  })
+
+const feature = assistantFeature.code
+const details = { legalName: '示范大学', department: '教学部', contact: 'contact@example.test' }
+const start = Effect.gen(function* () {
+  const { admin, reader, colleague } = yield* seed('assistant')
+  const f = yield* LlmFeatures
+  const service = yield* Assistant
+  const locale = 'zh-CN'
+  const { digest } = yield* f.preview(admin, feature, details, locale)
+  const enable = f.change(admin, { code: feature, action: 'confirm', details, digest }, locale)
+  yield* enable
+  expect(yield* Effect.flip(service.list(admin, {}))).toMatchObject({ reason: 'unavailable' })
+  for (const as of [admin, colleague]) {
+    const info = yield* f.info(as, feature, locale)
+    yield* f.info(as, feature, locale, info.digest)
+  }
+  const { id } = yield* service.create(admin)
+  const read = service.get(admin, id)
+  const finished = Effect.gen(function* () {
+    for (let i = 0; i < 300; i++) {
+      const snapshot = yield* read
+      if (snapshot.turn?.status !== 'running') return snapshot
+      yield* Effect.sleep(10)
+    }
+    return yield* Effect.die(new Error('Assistant did not finish'))
+  })
+  return {
+    id,
+    admin,
+    reader,
+    colleague,
+    enable,
+    disable: f.change(admin, { code: feature, action: 'disable' }, locale),
+    service,
+    read,
+    finished,
+  }
+})
+const backend = memoryBackend()
+const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
+  const storage = storageOnlyLayer.pipe(
+    Layer.provideMerge(backendLayer(backend)),
+    Layer.provideMerge(registryLayer),
+    Layer.provideMerge(
+      Layer.succeed(StorageConfig, { defaultBackend: 'memory', limits: DEFAULT_LIMITS }),
+    ),
+  )
+  const base = booted(
+    rbacLayer.pipe(
+      Layer.provideMerge(
+        auditLayer.pipe(
+          Layer.provide(
+            Layer.succeed(
+              AuditActionCatalog,
+              compileActionCatalog([
+                { owner: 'llm', actions: llmActions },
+                { owner: 'rbac', actions: accessActions },
+                { owner: 'assistant', actions: [Operation] },
+              ]),
+            ),
+          ),
+        ),
+      ),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          databaseFor(url, {
+            entities: [...org, ...auth, ...access, ...audit, ...files, ...llm, ...entities],
+          }),
+          uiLayer,
+        ),
+      ),
+    ),
+    {
+      catalog: compileCatalog([
+        { owner: 'rbac', permissions: rbacPermissions },
+        { owner: 'llm', permissions: management },
+        { owner: 'assistant', permissions },
+      ]),
+    },
+  )
+  const gateway = Layer.mergeAll(featureLayer, serviceLayer).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        provider.layer,
+        Layer.succeed(FeatureCatalog, [assistantFeature]),
+        Layer.succeed(LlmPurposeCatalog, []),
+        Layer.succeed(LlmConfig, {
+          environment: 'development',
+          operator: undefined,
+          defaultProfile: profileByCode('bailian/qwen4-max')!,
+          purposeProfiles: new Map(),
+          providers: new Map<'bailian', { apiUrl: string; apiKey: Redacted.Redacted<string> }>([
+            ['bailian', { apiUrl: 'https://provider.test/v1', apiKey: Redacted.make('test') }],
+          ]),
+          budgets: { callMicros: 2000000n, tenantMicros: 100000000n, tenantWindowDays: 30 },
+          concurrency: 3,
+          timeoutMs: 30000,
+          queueTimeoutMs: 30000,
+        }),
+      ),
+    ),
+  )
+  const proposal = AssistantTools.define(
+    Tool.make('suggest', { parameters: Schema.Struct({}) }),
+    'proposal',
+    () =>
+      Effect.succeed({
+        value: 'suggested',
+        artifact: { base: 1 },
+        summary: 'summary',
+        object: { id: 'a', version: '1', type: 'test', name: 'Example' },
+      }),
+    { stale: () => Effect.succeed(false) },
+  )
+  return Layer.effect(Assistant, makeAssistant([proposal])).pipe(
+    Layer.provideMerge(Layer.merge(gateway, storage)),
+    Layer.provideMerge(base),
+  )
+}
+const run = async <E>(
+  provider: ReturnType<typeof scriptedProvider>,
+  work: Effect.Effect<void, E, Layer.Success<ReturnType<typeof setup>>>,
+) => {
+  const db = await createTestContext('assistant')
+  try {
+    await Effect.runPromise(work.pipe(Effect.provide(setup(db.url, provider))))
+  } finally {
+    await db.dispose()
+  }
+}
+const usage = { prompt: 300, completion: 60 }
+const message = { content: 'done', usage }
+const ask = (id: string) => ({
+  name: 'ask_user',
+  id,
+  params: { question: 'How many?', options: ['One', 'Two'], allowText: true },
+})
+const calls = (
+  ...calls: NonNullable<Extract<ProviderReply, { content: string }>['calls']>
+): ProviderReply => ({ content: '', calls, usage })
+const first = () => ({ key: randomUUID(), revision: 0, text: 'Count example' })
+describe.runIf(postgresAvailable)('assistant conversations', () => {
+  it('imports only owned text, repairs invalid parameters and retains the actual user decision', async () => {
+    const provider = scriptedProvider([
+      calls({ name: 'set_goal', id: 'bad', params: { goal: 3 } }),
+      calls(
+        { name: 'set_goal', id: 'goal', params: { goal: 'verify' } },
+        {
+          name: 'record_decision',
+          id: 'decision',
+          params: { statement: 'Award one', evidence: 'Award one' },
+        },
+      ),
+      message,
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, colleague, service, id, finished } = yield* start
+        const storage = yield* Storage,
+          tenantId = admin.tenantId,
+          ownerUserId = admin.userId
+        const bytes = Buffer.from('Award one')
+        const ticket = yield* storage.prepareUpload({
+          tenantId,
+          ownerUserId,
+          filename: 'rule.txt',
+          declaredMime: 'text/plain',
+          size: BigInt(bytes.length),
+        })
+        backend.put(`attachments/${tenantId}/${ticket.attachmentId}`, bytes)
+        yield* storage.completeUpload({
+          tenantId,
+          ownerUserId,
+          reservationId: ticket.reservationId,
+        })
+        const input = { ...first(), text: '', attachmentId: ticket.attachmentId }
+        expect(
+          yield* Effect.flip(service.send(colleague, (yield* service.create(colleague)).id, input)),
+        ).toMatchObject({ reason: 'attachment' })
+        yield* service.send(admin, id, input)
+        const result = yield* finished
+        expect(result.turn?.status).toBe('completed')
+        expect(result.work.sources[0]?.name).toBe('rule.txt')
+        expect(result.work.goal).toBe('verify')
+        expect(result.work.decisions[0]?.evidence).toBe('Award one')
+        expect(JSON.stringify(provider.requests[1]?.body)).toContain('invalid-parameters')
+      }),
+    )
+  })
+
+  it('resumes two identically titled questions after a switch cycle, preserves call IDs and answers once', async () => {
+    const provider = scriptedProvider([calls(ask('one'), ask('two')), message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, reader, colleague, service, id, read, finished, disable, enable } =
+          yield* start
+        expect(yield* Effect.flip(service.get(reader, id))).toMatchObject({ _tag: 'ACCESS_DENIED' })
+        expect(yield* Effect.flip(service.get(colleague, id))).toMatchObject({ reason: 'missing' })
+        const input = first()
+        const turn = yield* service.send(admin, id, input)
+        expect(yield* service.send(admin, id, input)).toEqual(turn)
+        const pending = yield* finished
+        expect(pending.turn).toMatchObject({ status: 'waiting' })
+        expect(pending.work.pending).toHaveLength(2)
+        yield* disable
+        expect(yield* Effect.flip(read)).toMatchObject({ reason: 'unavailable' })
+        yield* enable
+        expect((yield* read).work.pending).toEqual(pending.work.pending)
+        const request = {
+          revision: pending.conversation.revision,
+          key: randomUUID(),
+          answers: [
+            { callId: 'two', option: 1, text: 'confirm' },
+            { callId: 'one', option: 0 },
+          ],
+        }
+        expect(
+          yield* Effect.flip(service.send(admin, id, { ...request, answers: [] })),
+        ).toMatchObject({ reason: 'invalid' })
+        yield* service.send(admin, id, request)
+        const result = yield* finished
+        expect(result.turn).toMatchObject({ status: 'completed' })
+        expect(result.work.decisions).toHaveLength(2)
+        expect(result.work.pending).toEqual([])
+        expect(provider.requests[1]?.body['messages']).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              role: 'tool',
+              tool_call_id: 'two',
+              content: expect.stringContaining('Two'),
+            }),
+            expect.objectContaining({
+              role: 'tool',
+              tool_call_id: 'one',
+              content: expect.stringContaining('One'),
+            }),
+          ]),
+        )
+        const chat = yield* Chat.fromPrompt(
+          Prompt.fromMessages(result.messages.flatMap((m) => decode(m.parts).content)),
+        )
+        const exported = yield* chat.exportJson
+        expect(yield* (yield* Chat.fromJson(exported)).exportJson).toBe(exported)
+      }),
+    )
+  })
+  it('rejects excess context before admission, replays decisions, and isolates soft deletion from retention', async () => {
+    const provider = scriptedProvider([
+      calls({ name: 'suggest', id: 'q1', params: {} }),
+      message,
+      message,
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { service, admin, id, read, finished } = yield* start
+        expect(
+          yield* Effect.flip(service.send(admin, id, { ...first(), text: '测'.repeat(60000) })),
+        ).toMatchObject({ _tag: 'ASSISTANT_CONVERSATION_FULL' })
+        expect(provider.requests).toHaveLength(0)
+        yield* service.send(admin, id, first())
+        const r = yield* finished
+        expect(r.work.progress[0]?.status).toBe('pending')
+        const report = { messageId: r.work.progress[0]!.messageId, status: 'declined' as const }
+        yield* service.report(admin, id, report)
+        yield* service.report(admin, id, report)
+        expect(
+          yield* Effect.flip(service.report(admin, id, { ...report, status: 'applied' })),
+        ).toMatchObject({ reason: 'conflict' })
+        yield* service.send(admin, id, {
+          ...first(),
+          revision: (yield* read).conversation.revision,
+        })
+        yield* finished
+        expect(JSON.stringify(provider.requests[2]?.body)).toContain('declined')
+        const carried = yield* service.create(admin, id)
+        expect((yield* service.get(admin, carried.id)).work.objects).toHaveLength(1)
+        yield* service.cancel(admin, id)
+        expect(yield* Effect.flip(read)).toMatchObject({ reason: 'missing' })
+        yield* purge
+        expect(rows(yield* runSql(sql`select id from assistant_messages`)).length).toBeGreaterThan(
+          0,
+        )
+        yield* runSql(
+          sql`update assistant_conversations set last_active_at=now()-interval '4 years' where id=${id}`,
+        )
+        yield* purge
+        expect(rows(yield* runSql(sql`select id from assistant_messages`))).toHaveLength(0)
+        expect((yield* service.list(admin, {})).items).toHaveLength(1)
+      }),
+    )
+  })
+  it('drops in-flight work across disable and re-enable and interrupts orphan turns', async () => {
+    const gate = Deferred.makeUnsafe<void>()
+    const provider = scriptedProvider([message], { hold: () => Deferred.await(gate) })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { service, admin, id, read, disable, enable } = yield* start
+        yield* service.send(admin, id, first())
+        yield* provider.whenReceived(1)
+        yield* disable
+        yield* enable
+        yield* Deferred.succeed(gate, undefined)
+        yield* Effect.sleep(80)
+        const result = yield* read
+        expect(result.turn?.status).toBe('interrupted')
+        expect(result.messages).toHaveLength(1)
+        yield* runSql(sql`update assistant_turns set status='running'`)
+        yield* interrupt()
+        expect((yield* read).turn?.status).toBe('interrupted')
+      }),
+    )
+  })
+})

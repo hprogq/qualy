@@ -1,0 +1,49 @@
+import { Plugin } from '@qualy/plugin-kit'
+import { Db } from '@qualy/plugin-database/plugin'
+import { Access } from '@qualy/rbac-contract/plugin'
+import { Audit } from '@qualy/audit-contract/plugin'
+import { AiFeatures } from '@qualy/plugin-llm/plugin'
+import { text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
+import { permissions, USE } from './permissions.ts'
+import { entities, compositeForeignKeys } from './db/entities.ts'
+import { FEATURE, interrupt } from './server/db.ts'
+import { Api } from '@qualy/api-kit/plugin'
+import { assistantApi } from './api.ts'
+import { provider } from './server/index.ts'
+import { apiHandlers } from './server/handlers.ts'
+import { Operation } from './actions.ts'
+const m = messageRefs<typeof M>(import.meta.url)
+export const assistantFeature = {
+  code: FEATURE,
+  name: text(m.name),
+  permission: USE,
+  purpose: { id: 'assistant.scoring', label: text(m.purpose) },
+  data: [
+    { id: 'assistant.formulas', label: text(m.dataFormula) },
+    { id: 'assistant.materials', label: text(m.dataMaterials) },
+  ],
+  retention: [{ id: 'assistant.history', duration: 'P3Y', label: text(m.retention) }],
+  advice: text(m.advice),
+  onDisable: interrupt,
+}
+export default Plugin.define(
+  '@qualy/plugin-assistant',
+  {
+    dependsOn: [
+      '@qualy/plugin-audit',
+      '@qualy/plugin-database',
+      '@qualy/plugin-llm',
+      '@qualy/plugin-rbac',
+      '@qualy/plugin-storage',
+    ],
+  },
+  Db.entities([...entities], { compositeForeignKeys }),
+  Access.permissions('assistant', permissions),
+  Audit.actions('assistant', [Operation]),
+  AiFeatures.declare(assistantFeature),
+  provider,
+  Api.group(assistantApi, apiHandlers),
+)
+export { apiHandlers }

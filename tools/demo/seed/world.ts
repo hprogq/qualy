@@ -450,14 +450,19 @@ export const buildWorld = (input: {
     const ruleKeeper = yield* role(
       'assessment-rules',
       '综测规则维护',
-      ['assessment.formula.author', 'assessment.result.view-peers', 'assessment.ranking.view'],
+      [
+        'assistant.use',
+        'assessment.formula.author',
+        'assessment.result.view-peers',
+        'assessment.ranking.view',
+      ],
       [faculty, business],
       null,
     )
     const formulaAuthor = yield* role(
       'formula-author',
       '公式编写',
-      ['assessment.formula.author'],
+      ['assistant.use', 'assessment.formula.author'],
       [faculty, business],
       null,
     )
