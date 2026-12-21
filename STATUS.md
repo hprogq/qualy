@@ -18,6 +18,7 @@
 
 ## 当前功能范围
 
+- 公式 SDK 支持用 `q.decimal.fromString('0.2')` 直接声明固定小数分值。新编译的公式内嵌这项能力，编译产物的字节数和哈希基准已同步更新，已发布的产物保持不变。
 - 已完成：批次与阶段时间线、名册、题目配置（证据字段、认定、公式与沙箱）、参评人申报、行政录入、审核工作台与审核链、补件、复查与申诉轮的数据基础、附件交付（本地 / COS / EO）、批次实时通道、审计与遥测。
 - 未开始：公示（ScoreRun 冻结、两段式预检、PublicationRow 物化、预告与生效、撤回、S2 取代 S1、申诉锚定 S1）与归档。库中尚无 `score_runs`、`publications` 相关表；设计以 [assessment-design.md](docs/assessment-design.md) §17、§18 为准。
 - AI 辅助已完成第一部分：模型网关（结构化生成、调用台账与三级预算、台账保存三年）、机构启用开关与启用须知确认（「组织 › AI 辅助」）、批次「AI 拟题」（章程原文或表格截图 → 题目草稿 → 人工采用为草稿题目，只覆盖固定分值的题目）。规则见 [assessment-design.md](docs/assessment-design.md) §32.102–§32.107，实测见 [Effect AI 笔记](docs/notes/effect-ai.md)。

@@ -116,3 +116,9 @@ export const quantize = (a: Decimal, scale: number): Decimal => {
 }
 
 export const fromInteger = (value: number): Decimal => make(wholeNumber(value, 'fromInteger'), 0)
+
+export const fromString = (value: string): Decimal => {
+  const decimal = typeof value === 'string' ? decimalFromString(value) : null
+  if (decimal === null) throw new rangeError('fromString: invalid decimal')
+  return decimal
+}

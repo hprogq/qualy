@@ -536,9 +536,12 @@ q.decimal.abs(a)
 q.decimal.negate(a)
 q.decimal.quantize(a, scale)
 q.decimal.fromInteger(n)
+q.decimal.fromString('0.2')
 
 q.fail(message)
 ```
+
+`fromString` 按十进制文本精确构造分值，沿用参数的十进制格式和长度限制。固定分值直接写在公式中，无需让填表人提供分值单位。格式错误属于公式错误，不作为业务拒绝处理。
 
 `div` 第一版不要随便加。除法必须先明确输出 scale 和舍入策略，不能默认产生隐藏的数值语义。如果真实规则要求，再设计：
 

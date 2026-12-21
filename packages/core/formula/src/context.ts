@@ -9,6 +9,7 @@ import {
   add,
   compare,
   fromInteger,
+  fromString,
   max,
   min,
   mul,
@@ -32,6 +33,8 @@ export interface DecimalArithmetic {
   readonly negate: (a: Decimal) => Decimal
   readonly quantize: (a: Decimal, scale: number) => Decimal
   readonly fromInteger: (value: number) => Decimal
+  /** Exact decimal text, e.g. '0.2'. Exponents and whitespace are not accepted. */
+  readonly fromString: (value: string) => Decimal
 }
 
 export interface FormulaContext {
@@ -52,6 +55,7 @@ export const formulaContext: FormulaContext = Object.freeze({
     negate,
     quantize,
     fromInteger,
+    fromString,
   }),
   fail: (message: string): never => {
     throw new FormulaFailure(message)

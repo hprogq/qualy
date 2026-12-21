@@ -19,6 +19,16 @@ const dec = (value: string) => decimalFromString(value)!
 const show = (value: Parameters<typeof decimalToString>[0]) => decimalToString(value)
 
 describe('the decimal arithmetic', () => {
+  it('makes exact point values from decimal text without an input for the unit', () => {
+    const { add, fromString } = q.decimal
+    expect(show(add(fromString('0.2'), fromString('0.5')))).toBe('0.7')
+    expect(show(fromString('-0.000000000000000001'))).toBe('-0.000000000000000001')
+    expect(show(fromString('1.200'))).toBe('1.2')
+    for (const invalid of ['', ' 1', '1e-2', '3.', '0'.repeat(129), 0.1 as unknown as string]) {
+      expect(() => fromString(invalid)).toThrowError(RangeError)
+    }
+  })
+
   it('keeps whatever scale the operations produce', () => {
     expect(show(q.decimal.add(dec('0.1'), dec('0.2')))).toBe('0.3')
     expect(show(q.decimal.mul(dec('2.00'), dec('0.50')))).toBe('1')
