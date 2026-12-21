@@ -10,6 +10,7 @@ import {
   type FormulaFunctionNotFound,
 } from '@qualy/plugin-assessment-formula/plugin'
 import type { FormulaEditorExampleProposal } from '@qualy/plugin-assessment-formula/surfaces'
+import { choiceLabel, displayTitle, I18N, type InputSchema } from '@qualy/value-schema'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
@@ -244,6 +245,49 @@ const runView = (
   steps: steps.map((step) => ({ code: step.code, at: iso(new Date(step.at as Date)) })),
 })
 
+// A removed choice is still named in the old contract. Send only the
+// words for the value actually checked, including for unchanged fields.
+const namedChecks = (
+  verdict: EditVerdict,
+  before: object | undefined,
+  after: object,
+): EditVerdict => {
+  if (!verdict.inputChecks?.length) return verdict
+  const field = (schema: object | undefined, key: string) => {
+    const fields = (schema as InputSchema | undefined)?.properties
+    return fields && Object.hasOwn(fields, key) ? fields[key] : undefined
+  }
+  const inputChecks = verdict.inputChecks.map((check) => {
+    const { parameter, value } = check
+    const current = field(after, parameter)
+    const previous = field(before, parameter)
+    const schema = current ?? previous
+    if (!schema) return check
+    const option =
+      current && 'enum' in current && current.enum.includes(value)
+        ? current
+        : previous && 'enum' in previous && previous.enum.includes(value)
+          ? previous
+          : undefined
+    const locales = new Set([
+      'default',
+      ...Object.keys(schema[I18N] ?? {}),
+      ...Object.keys(option?.[I18N] ?? {}),
+    ])
+    const display = Object.fromEntries(
+      Array.from(locales, (locale) => [
+        locale,
+        {
+          name: displayTitle(schema, parameter, locale),
+          value: option ? choiceLabel(option, value, locale) : value,
+        },
+      ]),
+    )
+    return { ...check, display }
+  })
+  return { ...verdict, inputChecks }
+}
+
 /** a kept round as its reader sees it; a round kept in an older shape shows its source */
 const roundView = (
   row: FormulaRoundRow,
@@ -301,7 +345,11 @@ const roundView = (
               contractChanges: record.contractChanges,
               cases: record.cases,
               removed: record.removed,
-              verdict: record.verdict,
+              verdict: namedChecks(
+                record.verdict,
+                request?.version === 'edit-1' ? request.contract?.input : undefined,
+                record.contract.input,
+              ),
               problems: record.problems,
             }
   return {

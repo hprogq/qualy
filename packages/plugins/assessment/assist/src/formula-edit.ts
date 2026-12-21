@@ -1180,6 +1180,8 @@ const gotOf = (result: EvaluatedCase | undefined) =>
 export type InputCheckResult = EditAnswer['inputChecks'][number] & {
   readonly passed: boolean
   readonly accepted: boolean | null
+  /** Projected from the compiled schemas when a round is read. */
+  readonly display?: Readonly<Record<string, { readonly name: string; readonly value: string }>>
 }
 
 /** A repair may omit a probe. Recheck those examples on the new source

@@ -195,6 +195,12 @@ const editVerdict = Schema.Struct({
         value: Schema.String,
         valid: Schema.Boolean,
         accepted: Schema.NullOr(Schema.Boolean),
+        display: Schema.optional(
+          Schema.Record(
+            Schema.String,
+            Schema.Struct({ name: Schema.String, value: Schema.String }),
+          ),
+        ),
         passed: Schema.Boolean,
       }),
     ),

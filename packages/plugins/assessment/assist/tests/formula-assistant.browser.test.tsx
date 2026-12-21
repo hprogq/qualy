@@ -1055,6 +1055,17 @@ describe('the formula assistant in the formula’s editor', () => {
           passed: false,
         },
         { parameter: 'referenceCode', value: '3', valid: false, accepted: false, passed: true },
+        {
+          parameter: 'category',
+          value: 'competition',
+          valid: false,
+          accepted: false,
+          passed: true,
+          display: {
+            default: { name: 'Category', value: 'Competition' },
+            'zh-CN': { name: '成果类别', value: '学科竞赛' },
+          },
+        },
       ],
     }))
     await open(assist)
@@ -1071,11 +1082,17 @@ describe('the formula assistant in the formula’s editor', () => {
     )
     expect(attempts.element().hasAttribute('open')).toBe(true)
     const rows = page.getByTestId('assistant-input-check').elements()
-    expect(rows.map((row) => row.getAttribute('data-passed'))).toEqual(['true', 'false', 'true'])
+    expect(rows.map((row) => row.getAttribute('data-passed'))).toEqual([
+      'true',
+      'false',
+      'true',
+      'true',
+    ])
     expect(rows.map((row) => row.textContent)).toEqual([
       '认定编号「ABCDEF」应接受，实际接受',
       '认定编号「3eDA5P」应拒绝，实际接受',
       '认定编号「3」应拒绝，实际拒绝',
+      '成果类别「学科竞赛」应拒绝，实际拒绝',
     ])
     expect(attempts.element().textContent).not.toContain('未生成可用的建议')
   })

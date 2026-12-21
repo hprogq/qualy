@@ -59,32 +59,35 @@ function checks(round: Round) {
 
 function InputChecks({ round }: { readonly round: Round }) {
   const locale = useLocale()
-  return round.verdict?.inputChecks?.map(({ parameter, value, valid, accepted, passed }, index) => {
-    const field = round.contractChanges.find(
-      (one) => 'parameter' in one && one.parameter === parameter,
-    )
-    const title = field && 'titles' in field ? (field.titles[locale] ?? field.title) : null
-    const labels = {
-      name: title ?? parameter,
-      value,
-      expected: (valid ? m.formula_attemptAccept : m.formula_attemptReject)(),
-    }
-    return (
-      <span
-        key={index}
-        data-testid="assistant-input-check"
-        data-passed={passed}
-        {...stylex.props(!passed && styles.failed)}
-      >
-        {accepted === null
-          ? m.formula_attemptMissingParameter(labels)
-          : m.formula_attemptCheck({
-              ...labels,
-              actual: (accepted ? m.formula_attemptAccept : m.formula_attemptReject)(),
-            })}
-      </span>
-    )
-  })
+  return round.verdict?.inputChecks?.map(
+    ({ parameter, value, valid, accepted, passed, display }, index) => {
+      const field = round.contractChanges.find(
+        (one) => 'parameter' in one && one.parameter === parameter,
+      )
+      const title = field && 'titles' in field ? (field.titles[locale] ?? field.title) : null
+      const words = display?.[locale] ?? display?.['default']
+      const labels = {
+        name: words?.name ?? title ?? parameter,
+        value: words?.value ?? value,
+        expected: (valid ? m.formula_attemptAccept : m.formula_attemptReject)(),
+      }
+      return (
+        <span
+          key={index}
+          data-testid="assistant-input-check"
+          data-passed={passed}
+          {...stylex.props(!passed && styles.failed)}
+        >
+          {accepted === null
+            ? m.formula_attemptMissingParameter(labels)
+            : m.formula_attemptCheck({
+                ...labels,
+                actual: (accepted ? m.formula_attemptAccept : m.formula_attemptReject)(),
+              })}
+        </span>
+      )
+    },
+  )
 }
 
 /** One author's message can lead to several model calls. Only complete

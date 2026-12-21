@@ -672,6 +672,39 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('names a rejected choice from the contract it belonged to', async () => {
+    const source = formula(2, { options: "national: '国家级', province: '省级', city: '市级'" })
+    const t = await harness('assist-removed-option', () =>
+      answer(formula(2), {
+        inputChecks: [{ parameter: 'level', value: 'province', valid: false }],
+      }),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-removed-option')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '移除省级',
+              base: editor({ source }),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.rounds[0]!.verdict?.inputChecks?.[0]).toMatchObject({
+        passed: true,
+        accepted: false,
+        display: { default: { name: '竞赛级别', value: '省级' } },
+      })
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('moves the contract when asked, reads every change off the compilers, and migrates cases', async () => {
     const PROVINCE = "national: '国家级', province: '省级', city: '市级'"
     const PLACE = "place: Schema.integer({ minimum: 1, maximum: 8, title: '折算名次' })"
@@ -687,6 +720,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       index === 0
         ? answer(changed)
         : answer(changed, {
+            inputChecks: [{ parameter: 'level', value: 'province', valid: true }],
             caseChanges: [migrate(0, '1'), migrate(1, '2'), migrate(2, '3')],
             newCases: [
               {
@@ -723,6 +757,10 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       expect(t.prompt(1)).toContain('需要迁移')
       const last = result.rounds[1]!
       expect(last.verdict).toMatchObject({ ready: true, invalidCases: [] })
+      expect(last.verdict?.inputChecks?.[0]?.display?.['default']).toEqual({
+        name: '竞赛级别',
+        value: '省级',
+      })
       expect(last.contractChanges).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ kind: 'parameter-added', parameter: 'place' }),
