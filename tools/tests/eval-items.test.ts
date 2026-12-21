@@ -1290,7 +1290,7 @@ describe('CLI modes, replay reproducibility, provenance, and resume guards', () 
     }
     expect(
       checkResumeCompatibility({
-        existing: base,
+        existing: { ...base },
         current: base,
         existingAttempts: [staleRow],
         expectedPrompts,
