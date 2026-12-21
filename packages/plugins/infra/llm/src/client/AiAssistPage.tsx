@@ -39,6 +39,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@qualy/ui/dialog'
+import { FeatureSettings } from './FeatureSettings.tsx'
 import { llmApi } from './api.ts'
 import * as m from '#messages'
 
@@ -325,6 +326,8 @@ export default function AiAssistPage() {
   return (
     <Screen title={m.ai_title()} description={m.ai_hint()}>
       <div {...stylex.props(styles.page)} data-testid="ai-assist-page">
+        {view && <FeatureSettings prefill={view.prefill} />}
+        <h3 {...stylex.props(styles.heading)}>{m.feature_existing()}</h3>
         <AsyncSection
           pending={status.isPending}
           error={status.isError ? failures.of(status.error) : null}
