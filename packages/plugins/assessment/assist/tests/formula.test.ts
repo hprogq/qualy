@@ -64,6 +64,8 @@ const answer = (sourceTs: string, extra: Record<string, unknown> = {}): FakeAnsw
     asked: 'rule',
     summary: '按要求处理。',
     sourceTs,
+    edits: [],
+    inputChecks: [],
     caseChanges: [],
     newCases: [],
     pending: [],
@@ -147,6 +149,167 @@ const editor = (over: { source?: string; tests?: readonly unknown[] } = {}) => (
 const CHANGE = '市级改为每名递减 0.1 分'
 
 describe.runIf(postgresAvailable)('a formula changed for its author', () => {
+  it('repairs a permissive pattern against the latest long source, keeping rejection checks out of scoring', async () => {
+    const oldPattern = '^[A-Z]{2}-[0-9]{4}$'
+    const text = (pattern: string) =>
+      ' // retained example comment\n'.repeat(470) +
+      formula(2, {
+        rank:
+          "rank: Schema.integer({ minimum: 1, maximum: 6 }), referenceCode: Schema.text({ minLength: 6, maxLength: 7, pattern: '" +
+          pattern +
+          "' })",
+      })
+    const inputChecks = ['3EDA5P', '123456', 'ABCDEF', '3eDA5P', 'AB12345', 'a'].map(
+      (value, index) => ({ parameter: 'referenceCode', value, valid: index < 3 }),
+    )
+    const t = await harness('assist-edit-input-checks', (index) =>
+      answer('', {
+        edits: [
+          index === 0
+            ? { before: oldPattern, after: '[A-Z0-9]+' }
+            : { before: '[A-Z0-9]+', after: '^[A-Z0-9]{6}$' },
+        ],
+        inputChecks: index === 0 ? inputChecks : [],
+        caseChanges: [
+          {
+            case: 0,
+            kind: 'migrate',
+            input: [{ parameter: 'referenceCode', value: '3EDA5P' }],
+            expected: null,
+            reason: '更新编号',
+          },
+        ],
+      }),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-input-checks')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '认定编号为六位数字或大写字母，允许纯数字或纯字母',
+              base: editor({
+                source: text(oldPattern),
+                tests: [{ ...TESTS[0], input: { ...TESTS[0]!.input, referenceCode: 'CP-2026' } }],
+              }),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.run.steps.at(-1)?.code).toBe('end-ready')
+      expect(result.rounds).toHaveLength(2)
+      const [first, second] = result.rounds
+      expect(first!.source).toBe(text('[A-Z0-9]+'))
+      expect(first!.verdict?.inputChecks?.filter((c) => !c.passed).map((c) => c.value)).toEqual([
+        '3eDA5P',
+        'AB12345',
+      ])
+      expect(first!.problems.map((p) => p.kind)).toEqual(['input-checks'])
+      expect(t.prompt(1)).toContain('应拒绝，实际允许')
+      expect(t.prompt(1).match(/retained example comment/g)).toHaveLength(470)
+      expect(second!.source).toBe(text('^[A-Z0-9]{6}$'))
+      expect(second!.verdict?.inputChecks?.map((c) => c.passed)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+      ])
+      expect(second!.cases).toHaveLength(1)
+      expect(second!.cases[0]?.result?.passed).toBe(true)
+      expect(second!.examples).toHaveLength(1)
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it.each(['bad-anchor', 'invalid-output'])(
+    'asks once for a full answer after %s without creating a broken round',
+    async (kind) => {
+      const name = 'assist-edit-' + kind
+      const t = await harness(name, (index) =>
+        index === 0
+          ? kind === 'bad-anchor'
+            ? answer('', { edits: [{ before: 'city', after: 'unknown' }] })
+            : { invalid: 'partial output' }
+          : answer(formula(1), adjustThird),
+      )
+      try {
+        const result = ok(
+          await t.run(
+            Effect.gen(function* () {
+              const f = yield* authored(name)
+              const service = yield* FormulaAssistService
+              const started = yield* service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction: CHANGE,
+                base: editor(),
+              })
+              yield* (yield* ItemProposalWorker).drain
+              return yield* service.run(f.author, started.id)
+            }),
+          ),
+        )
+        expect(result.run.steps.map((s) => s.code)).toEqual([
+          'queued',
+          'generate',
+          'retry-full',
+          'generate',
+          'end-ready',
+        ])
+        expect(t.prompt(1)).toContain('交回完整模块')
+        expect(t.prompt(1)).not.toContain('partial output')
+        expect(result.rounds.map((r) => r.source)).toEqual([formula(1)])
+      } finally {
+        await t.db.dispose()
+      }
+    },
+    180_000,
+  )
+
+  it('keeps the last compiled candidate when both a repair and its full fallback fail', async () => {
+    const name = 'assist-edit-no-repair'
+    const t = await harness(name, (index) =>
+      index === 0 ? answer(formula(1)) : { invalid: 'incomplete' },
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored(name)
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(t.llm.requests).toHaveLength(FORMULA_MAX_GENERATIONS)
+      expect(result.run.errorCode).toBe('output-invalid')
+      expect(result.run.steps.map((s) => s.code)).toEqual([
+        'queued',
+        'generate',
+        'generate',
+        'retry-full',
+        'generate',
+        'end-interrupted',
+      ])
+      expect(result.rounds.map((r) => r.source)).toEqual([formula(1)])
+      expect(result.rounds[0]?.verdict?.ready).toBe(false)
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('does not take the old formula handed back for the change that was asked', async () => {
     const t = await harness('assist-edit-unchanged', () => answer(formula(2)))
     try {

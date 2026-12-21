@@ -188,6 +188,17 @@ const editVerdict = Schema.Struct({
   contractKept: Schema.NullOr(Schema.Boolean),
   changed: Schema.Boolean,
   examplesChanged: Schema.optional(Schema.Boolean),
+  inputChecks: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        parameter: Schema.String,
+        value: Schema.String,
+        valid: Schema.Boolean,
+        accepted: Schema.NullOr(Schema.Boolean),
+        passed: Schema.Boolean,
+      }),
+    ),
+  ),
   authorFailures: Schema.Array(named),
   invalidCases: Schema.Array(Schema.Struct({ name: Schema.String, problem: Schema.String })),
   modelDisagreements: Schema.Array(named),

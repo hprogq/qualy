@@ -2,11 +2,16 @@ import { Clock, Data, Duration, Effect, Schema } from 'effect'
 import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { Llm } from '@qualy/plugin-llm/server'
 import { FormulaCandidates, type EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
+import { normalizeAtomicSchema } from '@qualy/value-schema'
+import { validateValue } from '@qualy/value-schema/validate'
 import type { Principal } from '@qualy/rbac-contract'
 import { fixedContractOf, type CompileRefusalView } from '../formula-candidate.ts'
 import {
   EditAnswer,
   KeptAnswer,
+  ModelEdit,
+  completeSource,
+  readParameter,
   candidateCases,
   codeOf,
   contractChanges,
@@ -15,6 +20,7 @@ import {
   judgeEdit,
   kindsOf,
   repairProblems,
+  repairChecks,
   sourceMoved,
   type CandidateCase,
   type ContractChange,
@@ -117,7 +123,21 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
     }
   }
   const contract = { input: first.evaluation.inputSchema, output: first.evaluation.outputSchema }
-  const cases = candidateCases(request.cases, answer, kindsOf(contract.input))
+  const kinds = kindsOf(contract.input)
+  const cases = candidateCases(request.cases, answer, kinds)
+  const inputChecks = answer.inputChecks.map((check) => {
+    const { parameter, value } = check
+    const field = Object.hasOwn(contract.input.properties, parameter)
+      ? contract.input.properties[parameter]
+      : undefined
+    const parsed = readParameter(value, kinds[parameter])
+    const accepted =
+      field === undefined
+        ? null
+        : 'value' in parsed &&
+          validateValue(normalizeAtomicSchema(field), parsed.value).length === 0
+    return { ...check, accepted, passed: accepted === check.valid }
+  })
   const second = yield* evaluateWithRetries(
     source,
     cases.cases.map((one) => ({
@@ -179,6 +199,7 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
     examplesChanged: examplesMoved(request.cases, cases),
     cases,
     results,
+    inputChecks,
     originals,
   })
   const problems = repairProblems(request.intent, verdict, asked, answer.asked)
@@ -192,7 +213,9 @@ export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
       ...(cases.dropped === undefined ? {} : { dropped: cases.dropped }),
       verdict,
       problems,
-      asked: problems.some((one) => one.kind === 'model-cases-disagree'),
+      asked: problems.some(
+        (one) => one.kind === 'model-cases-disagree' || one.kind === 'input-checks',
+      ),
     } satisfies RoundRecord,
     error: null,
   }
@@ -397,11 +420,14 @@ export const makeFormulaWorker = Effect.gen(function* () {
         const kept = yield* usable(formulaRoundsOf(run.tenantId, { runId: run.id }))
         let generated = yield* usable(countSteps(run.id, 'generate'))
         let rounds = kept.length
+        let retryFull = recorded.includes('retry-full')
         let last:
           | {
               source: string
               problems: readonly EditProblem[]
-              answer?: Pick<EditAnswer, 'caseChanges' | 'newCases'>
+              answer?: Pick<EditAnswer, 'caseChanges' | 'newCases'> & {
+                readonly inputChecks?: EditAnswer['inputChecks'] | undefined
+              }
               /** what it came to, to tell the next answer that does nothing new */
               print?: string
             }
@@ -431,10 +457,13 @@ export const makeFormulaWorker = Effect.gen(function* () {
         for (;;) {
           if (generated >= FORMULA_MAX_GENERATIONS) return yield* end('budget', rounds)
           // archived, or no longer theirs, since the last answer: nothing more is sent
-          if (rounds > 0) {
+          if (generated > 0) {
             const unworkable = yield* stillWorkable(as)
             if (unworkable !== null) return yield* close('cancelled', 'cancelled', unworkable)
           }
+          const base = last?.source ?? task.source
+          const fullOnly =
+            retryFull || (task.intent === 'create' && last === undefined) || base.trim() === ''
           yield* step('generate')
           generated++
           const answered = yield* withDb(
@@ -443,16 +472,37 @@ export const makeFormulaWorker = Effect.gen(function* () {
               purpose: FORMULA_CANDIDATE,
               dataClass: 'tenant_content',
               generation: run.llmGeneration,
-              schema: EditAnswer,
+              schema: ModelEdit,
               objectName: 'formula_edit',
-              prompt: editPrompt(task, last),
+              prompt: editPrompt(task, last, fullOnly),
               maxOutputTokens,
               run: { ref: `assist-run:${run.id}`, budgetMicros: FORMULA_RUN_BUDGET_MICROS },
             }),
           ).pipe(Effect.result)
-          // a cut-off or malformed answer is no answer: half a source is never a candidate
-          if (answered._tag === 'Failure') return yield* noAnswer(answered.failure, rounds > 0)
-          const answer = answered.success.value
+          // A bad anchor or an undecodable response gets one full-source
+          // fallback within the same persistent call and cost budgets. Never
+          // try a partial result or send a provider failure back to the model.
+          if (answered._tag === 'Failure' && answered.failure._tag !== 'LLM_OUTPUT_INVALID')
+            return yield* noAnswer(answered.failure, rounds > 0)
+          const response = answered._tag === 'Success' ? answered.success.value : null
+          const sourceTs = response === null ? null : completeSource(base, response, fullOnly)
+          if (response === null || sourceTs === null) {
+            if (!fullOnly && generated < FORMULA_MAX_GENERATIONS) {
+              yield* step('retry-full')
+              retryFull = true
+              continue
+            }
+            return yield* close(
+              rounds > 0 ? 'end-interrupted' : 'no-answer',
+              rounds > 0 ? 'succeeded' : 'failed',
+              'output-invalid',
+            )
+          }
+          const answer: EditAnswer = {
+            ...response,
+            sourceTs,
+            inputChecks: repairChecks(last?.answer?.inputChecks, response.inputChecks),
+          }
           const outcome = yield* tried(request, answer, asked, as)
           rounds++
           const at = yield* nowDate

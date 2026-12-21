@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { Schema } from 'effect'
+import { OpenAiStructuredOutput } from 'effect/ai'
 import type { EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
 import {
   candidateCases,
   contractChanges,
+  completeSource,
+  ModelEdit,
   editPrompt,
   examplesMoved,
   judgeEdit,
@@ -884,6 +888,58 @@ describe('whether a source moved', () => {
   it('does not take two words glued together for the same', () => {
     expect(sourceMoved('return a', 'returna')).toBe(true)
     expect(sourceMoved('const STEP = 2', 'const STEP = 3')).toBe(true)
+  })
+})
+
+describe('literal edits of an existing formula', () => {
+  it('decodes a patch through the structured output codec used by the gateway', () => {
+    const response = {
+      asked: 'rule',
+      sourceTs: '',
+      edits: [{ before: 'name', after: 'title' }],
+      summary: '修正标题',
+      inputChecks: [{ parameter: 'number', value: 'abc', valid: false }],
+      caseChanges: [],
+      newCases: [],
+      excluded: [],
+      pending: [],
+    }
+    const { codec } = OpenAiStructuredOutput.toCodecOpenAI(ModelEdit)
+    expect(Schema.decodeSync(codec)(response)).toEqual(response)
+  })
+  const assemble = (before: string, edits: { before: string; after: string }[]) =>
+    completeSource(before, { edits, sourceTs: '' }, false)
+
+  it('resolves out of order against the same base, preserving whitespace and literal replacement text', () => {
+    const source = '// note\r\nold\r\nkeep\r\nnext'
+    expect(
+      assemble(source, [
+        { before: 'next', after: '$&' },
+        { before: 'old', after: 'next' },
+      ]),
+    ).toBe('// note\r\nnext\r\nkeep\r\n$&')
+    expect(assemble(source, [])).toBe(source)
+    expect(assemble(source, [{ before: 'old', after: '' }])).toBe(source.replace('old', ''))
+  })
+  it('discards the whole set on ambiguous, missing, overlapping or empty anchors', () => {
+    for (const before of ['aa', 'xxx', 'abc', 'bc', ' ', '']) {
+      expect(
+        assemble('aa aaaa abc ', [
+          { before: 'abc', after: 'new' },
+          { before, after: 'other' },
+        ]),
+      ).toBeNull()
+    }
+    expect(assemble('aaaa', [{ before: 'aaa', after: 'new' }])).toBeNull()
+    expect(assemble('abc', [{ before: 'abc', after: '' }])).toBeNull()
+    expect(assemble('x'.repeat(59999) + 'a', [{ before: 'a', after: 'abc' }])).toBeNull()
+  })
+  it('accepts a complete module or edits but never both or an edit during full fallback', () => {
+    const edits = [{ before: 'x', after: 'y' }]
+    expect(completeSource('x', { sourceTs: 'full', edits }, false)).toBeNull()
+    expect(completeSource('x', { sourceTs: '', edits }, true)).toBeNull()
+    expect(completeSource('x', { sourceTs: 'full', edits: [] }, true)).toBe('full')
+    expect(completeSource('x', { sourceTs: 'full', edits: [] }, false)).toBe('full')
   })
 })
 
