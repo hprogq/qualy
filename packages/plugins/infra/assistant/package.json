@@ -14,6 +14,7 @@
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
     "./plugin": "./src/plugin.ts",
+    "./testkit": "./src/testkit.ts",
     "./server": "./src/server/index.ts"
   },
   "dependencies": {

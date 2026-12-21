@@ -1,3 +1,5 @@
+import { AssistantTools } from '@qualy/plugin-assistant/plugin'
+import { formulaTools } from './server/formula-tools.ts'
 import { Layer } from 'effect'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
@@ -38,6 +40,7 @@ const plugin = Plugin.define(
     dependsOn: [
       '@qualy/plugin-assessment',
       '@qualy/plugin-assessment-formula',
+      '@qualy/plugin-assistant',
       '@qualy/plugin-audit',
       '@qualy/plugin-database',
       '@qualy/plugin-llm',
@@ -46,6 +49,7 @@ const plugin = Plugin.define(
     ],
   },
   Db.entities([...entities]),
+  AssistantTools.declare(formulaTools),
   LlmPurposes.declare('assessment-assist', purposes),
   Audit.actions('assist', assistActions),
   Ui.surfaces({

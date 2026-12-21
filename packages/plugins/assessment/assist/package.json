@@ -36,6 +36,7 @@
     "@qualy/auth-contract": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
+    "@qualy/plugin-assistant": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",
     "@qualy/plugin-llm": "workspace:*",

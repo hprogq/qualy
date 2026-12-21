@@ -45,10 +45,19 @@ import {
   Scoring,
   ScoringAuthoringPolicyCatalog,
   ScoringRuntimeCatalog,
+  type ScoringDefinitionCatalog,
   type ScoringDefinition,
 } from '@qualy/plugin-assessment/plugin'
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
+import {
+  entities as assistantEntities,
+  permissions as assistantPermissions,
+  Operation,
+} from '@qualy/plugin-assistant/testkit'
+import { entities as llmEntities } from '@qualy/plugin-llm/db'
+import { llmActions } from '@qualy/plugin-llm/actions'
+import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
 import type { FakeLlm } from '@qualy/plugin-llm/testkit'
 import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
 import { candidatesTestLayer } from '@qualy/plugin-assessment-formula/testkit'
@@ -63,6 +72,8 @@ export const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 export const rows = <T>(result: unknown) => (result as { rows: T[] }).rows
 
 const closure = [
+  ...assistantEntities,
+  ...llmEntities,
   ...orgEntities,
   ...authEntities,
   ...rbacEntities,
@@ -98,6 +109,8 @@ export const stackFor = (url: string, llm: FakeLlm) => {
                 { owner: 'assessment', actions: assessmentActions },
                 { owner: 'assessment-formula', actions: formulaActions },
                 { owner: 'assist', actions: assistActions },
+                { owner: 'assistant', actions: [Operation] },
+                { owner: 'llm', actions: llmActions },
               ]),
             ),
           ),
@@ -109,6 +122,8 @@ export const stackFor = (url: string, llm: FakeLlm) => {
       catalog: compileCatalog([
         { owner: 'rbac', permissions: rbacPermissions },
         { owner: 'assessment', permissions: assessmentPermissions },
+        { owner: 'assistant', permissions: assistantPermissions },
+        { owner: 'llm', permissions: llmPermissions },
         { owner: 'assessment-formula', permissions: formulaPermissions },
       ]),
     },
@@ -117,7 +132,7 @@ export const stackFor = (url: string, llm: FakeLlm) => {
     Layer.succeed(ItemTypeCatalog, new Map([[evidenceDriver.id, evidenceDriver]])),
     (Scoring.definitionProvider as unknown as ProvideExtension).compile(
       contributed(definitions),
-    ) as Layer.Layer<never>,
+    ) as Layer.Layer<ScoringDefinitionCatalog>,
   )
   const runtime = Layer.mergeAll(
     (scoringRuntimeProvider as unknown as ProvideExtension).compile(
@@ -153,6 +168,7 @@ export const stackFor = (url: string, llm: FakeLlm) => {
   )
   return serviceLayer.pipe(
     Layer.provideMerge(formula),
+    Layer.provideMerge(storage.pipe(Layer.provide(services))),
     Layer.provideMerge(faces),
     Layer.provideMerge(llm.layer),
     Layer.provideMerge(runtime),
