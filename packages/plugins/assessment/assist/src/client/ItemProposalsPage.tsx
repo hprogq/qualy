@@ -1,6 +1,6 @@
 'use client'
 import { assertNever, useLocale } from '@qualy/web-i18n'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -10,6 +10,7 @@ import {
   useApiMutation,
   useApiQuery,
   useLoadFailure,
+  usePageQueryState,
   usePageRouteParams,
 } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -18,8 +19,6 @@ import { AsyncSection, Field } from '@qualy/ui/admin'
 import { Card, CardEmpty, CardHead, CardHint, Screen, Status } from '@qualy/ui/screen'
 import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
-import { Input } from '@qualy/ui/input'
-import { NativeSelect } from '@qualy/ui/native-select'
 import { Textarea } from '@qualy/ui/textarea'
 import { toast } from '@qualy/ui/toast'
 import { assistApi } from './api.ts'
@@ -27,10 +26,10 @@ import * as m from '#messages'
 
 // Questions drafted from the rules, for whoever runs the round. A piece of
 // the rules goes in - pasted, or a picture of a table - and each question the
-// model saw comes back as a draft that says what it rests on, what it could
-// not settle, and whether the item editor would take it. Nothing becomes a
-// question until somebody adopts it, and an adopted draft is a draft
-// question in the editor, published there like any other.
+// model saw comes back as a draft that says what it rests on, what reviewers
+// verify per filing, and what open policy points remain. Adopting always hands
+// off into the full item editor, where review stages and final settings are
+// confirmed and saved in a single transaction as a draft question.
 
 const styles = stylex.create({
   page: {
@@ -49,6 +48,7 @@ const styles = stylex.create({
   row: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   actions: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   quiet: { margin: 0, fontSize: 13, color: tokens.mutedForeground },
+  sectionLabel: { margin: 0, fontSize: 12, fontWeight: 600, color: tokens.mutedForeground },
   text: { margin: 0, fontSize: 14, lineHeight: 1.7 },
   title: { margin: 0, fontSize: 15, fontWeight: 600 },
   list: { margin: 0, paddingInlineStart: 18, fontSize: 13, lineHeight: 1.7 },
@@ -79,14 +79,6 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   chosen: { backgroundColor: tokens.surfaceMuted },
-  grid: {
-    display: 'grid',
-    gap: 12,
-    gridTemplateColumns: {
-      default: 'repeat(3, minmax(0, 1fr))',
-      '@media (max-width: 899.98px)': 'minmax(0, 1fr)',
-    },
-  },
   candidate: {
     display: 'flex',
     flexDirection: 'column',
@@ -100,11 +92,6 @@ const styles = stylex.create({
 
 /** as much of a run read back as the polling needs */
 type Detail = { readonly run: { readonly status: string } }
-
-type Options = {
-  readonly groups: readonly { readonly id: string; readonly name: string }[]
-  readonly policySources: readonly { readonly id: string; readonly title: string }[]
-}
 
 type Proposal = {
   readonly title: string
@@ -128,6 +115,7 @@ type Proposal = {
   readonly aggregator: 'sum' | 'max'
   readonly groupHint: string | null
   readonly references: readonly { readonly clause: string; readonly quote: string }[]
+  readonly verificationHints?: readonly string[]
   readonly unresolved: readonly {
     readonly topic: string
     readonly detail: string
@@ -235,125 +223,14 @@ const readAsBase64 = (file: File) =>
 function CandidateCard({
   batchId,
   candidate,
-  options,
-  onChanged,
+  groupName,
 }: {
   batchId: string
   candidate: Candidate
-  options: Options
-  onChanged: () => void
+  groupName: string | null
 }) {
-  const api = useApi(assistApi)
   const p = candidate.proposal
-  const [title, setTitle] = useState(p.title)
-  const [value, setValue] = useState(p.scoring.value ?? '')
-  const [maxEntries, setMaxEntries] = useState(p.maxEntries === null ? '' : String(p.maxEntries))
-  const [aggregator, setAggregator] = useState(p.aggregator)
-  const [group, setGroup] = useState(candidate.scoreGroupId ?? '')
-  const [policy, setPolicy] = useState(candidate.policyItemId ?? '')
-  // one key per attempt to adopt, kept across retries so a lost answer is
-  // asked for again rather than adopted twice
-  const key = useRef<string | null>(null)
-  const edited =
-    title !== p.title ||
-    value !== (p.scoring.value ?? '') ||
-    maxEntries !== (p.maxEntries === null ? '' : String(p.maxEntries)) ||
-    aggregator !== p.aggregator ||
-    group !== (candidate.scoreGroupId ?? '') ||
-    policy !== (candidate.policyItemId ?? '')
-
-  const revise = useApiMutation({
-    mutationFn: () =>
-      api.assist.reviseItemCandidate({
-        params: { candidateId: candidate.id },
-        payload: {
-          expectedRevision: candidate.revision,
-          proposal: {
-            ...p,
-            title: title.trim() === '' ? p.title : title.trim(),
-            maxEntries: maxEntries === '' ? null : Math.max(1, Math.trunc(Number(maxEntries))),
-            aggregator,
-            scoring:
-              p.scoring.kind === 'fixed'
-                ? { ...p.scoring, value: value.trim() === '' ? null : value.trim() }
-                : p.scoring,
-          },
-          scoreGroupId: group === '' ? null : group,
-          policyItemId: policy === '' ? null : policy,
-        },
-      }),
-    onSuccess: () => toast.success(m.candidate_saved()),
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSIST_CANDIDATE_CHANGED':
-          toast.error(m.error_changed())
-          return
-        case 'ASSIST_CANDIDATE_NOT_FOUND':
-          toast.error(m.error_candidateGone())
-          return
-        case 'ASSESSMENT_BATCH_NOT_FOUND':
-          toast.error(m.error_candidateGone())
-          return
-        default:
-          assertNever(error)
-      }
-    },
-    onSettled: onChanged,
-  })
-
-  const adopt = useApiMutation({
-    mutationFn: () => {
-      key.current ??= crypto.randomUUID()
-      return api.assist.adoptItemCandidate({
-        params: { candidateId: candidate.id },
-        payload: { revision: candidate.revision, idempotencyKey: key.current },
-      })
-    },
-    onSuccess: (result) => {
-      key.current = null
-      if (result.itemState === 'openable') {
-        toast.success(m.candidate_adopted())
-      } else if (result.itemState === 'deleted') {
-        toast.info(m.candidate_adoptedDeleted())
-      } else {
-        toast.info(m.candidate_adoptedUnavailable())
-      }
-    },
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSIST_CANDIDATE_CHANGED':
-          key.current = null
-          toast.error(m.error_changed())
-          return
-        case 'ASSIST_CANDIDATE_ALREADY_ADOPTED':
-          key.current = null
-          toast.error(m.error_alreadyAdopted())
-          return
-        case 'ASSIST_IDEMPOTENCY_KEY_REUSED':
-          key.current = null
-          toast.error(m.error_idempotencyReused())
-          return
-        case 'ASSIST_CANDIDATE_NOT_ADOPTABLE':
-        case 'ASSESSMENT_ITEM_CONFIG_INVALID':
-          key.current = null
-          toast.error(m.error_notAdoptable())
-          return
-        case 'ASSIST_CANDIDATE_NOT_FOUND':
-        case 'ASSESSMENT_BATCH_NOT_FOUND':
-          toast.error(m.error_candidateGone())
-          return
-        case 'ASSIST_UNAVAILABLE':
-          toast.error(m.failure_switch())
-          return
-        case 'ASSESSMENT_BATCH_READ_ONLY':
-          toast.error(m.error_readOnly())
-          return
-        default:
-          assertNever(error)
-      }
-    },
-    onSettled: onChanged,
-  })
+  const verificationHints = p.verificationHints ?? []
 
   return (
     <div {...stylex.props(styles.candidate)} data-testid="assist-candidate">
@@ -371,6 +248,7 @@ function CandidateCard({
           {LEVEL[candidate.level]()}
         </Status>
         {candidate.revision > 1 && <Badge>{m.candidate_edited()}</Badge>}
+        {groupName !== null && <Badge>{groupName}</Badge>}
       </div>
       <p {...stylex.props(styles.text)}>
         {p.scoring.kind === 'fixed'
@@ -390,14 +268,28 @@ function CandidateCard({
           {reference.clause}　{reference.quote}
         </p>
       ))}
+      {verificationHints.length > 0 && (
+        <div data-testid="assist-verification-hints">
+          <p {...stylex.props(styles.sectionLabel)}>{m.candidate_verificationHintsTitle()}</p>
+          <ul {...stylex.props(styles.list)}>
+            {verificationHints.map((hint) => (
+              <li key={hint}>{hint}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {p.unresolved.length > 0 && (
-        <ul {...stylex.props(styles.list)} data-testid="assist-unresolved">
-          {p.unresolved.map((one) => (
-            <li key={one.topic}>
-              {one.blocking ? m.candidate_blocking({ topic: one.topic }) : one.topic}：{one.detail}
-            </li>
-          ))}
-        </ul>
+        <div data-testid="assist-unresolved">
+          <p {...stylex.props(styles.sectionLabel)}>{m.candidate_unresolvedTitle()}</p>
+          <ul {...stylex.props(styles.list)}>
+            {p.unresolved.map((one) => (
+              <li key={one.topic}>
+                {one.blocking ? m.candidate_blocking({ topic: one.topic }) : one.topic}：
+                {one.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {candidate.blockers.length > 0 && (
         <ul {...stylex.props(styles.list)} data-testid="assist-blockers">
@@ -411,9 +303,9 @@ function CandidateCard({
           {m.candidate_issues({ count: candidate.issues.length })}
         </p>
       )}
-      {candidate.adoption !== null ? (
-        <div {...stylex.props(styles.actions)}>
-          {candidate.adoption.itemState === 'openable' ? (
+      <div {...stylex.props(styles.actions)}>
+        {candidate.adoption !== null ? (
+          candidate.adoption.itemState === 'openable' ? (
             <PageLink
               page="assessment/batch-items"
               params={{ batchId }}
@@ -427,116 +319,24 @@ function CandidateCard({
                 ? m.candidate_adoptedDeleted()
                 : m.candidate_adoptedUnavailable()}
             </p>
-          )}
-        </div>
-      ) : (
-        <>
-          <div {...stylex.props(styles.grid)}>
-            <Field label={m.field_title()}>
-              {(id) => (
-                <Input
-                  id={id}
-                  value={title}
-                  maxLength={60}
-                  onChange={(event) => setTitle(event.currentTarget.value)}
-                />
-              )}
-            </Field>
-            {p.scoring.kind === 'fixed' && (
-              <Field label={m.field_value()}>
-                {(id) => (
-                  <Input
-                    id={id}
-                    value={value}
-                    inputMode="decimal"
-                    onChange={(event) => setValue(event.currentTarget.value)}
-                  />
-                )}
-              </Field>
-            )}
-            <Field label={m.field_maxEntries()} hint={m.field_maxEntriesHint()}>
-              {(id) => (
-                <Input
-                  id={id}
-                  value={maxEntries}
-                  inputMode="numeric"
-                  onChange={(event) => setMaxEntries(event.currentTarget.value.replace(/\D/g, ''))}
-                />
-              )}
-            </Field>
-            <Field label={m.field_aggregator()}>
-              {(id) => (
-                <NativeSelect
-                  id={id}
-                  value={aggregator}
-                  onChange={(event) => setAggregator(event.currentTarget.value as 'sum' | 'max')}
-                >
-                  <option value="sum">{m.candidate_sum()}</option>
-                  <option value="max">{m.candidate_max()}</option>
-                </NativeSelect>
-              )}
-            </Field>
-            <Field label={m.field_group()}>
-              {(id) => (
-                <NativeSelect
-                  id={id}
-                  value={group}
-                  onChange={(event) => setGroup(event.currentTarget.value)}
-                >
-                  <option value="">{m.field_choose()}</option>
-                  {options.groups.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {one.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-            </Field>
-            <Field label={m.field_policy()} hint={m.field_policyHint()}>
-              {(id) => (
-                <NativeSelect
-                  id={id}
-                  value={policy}
-                  onChange={(event) => setPolicy(event.currentTarget.value)}
-                >
-                  <option value="">{m.field_choose()}</option>
-                  {options.policySources.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {one.title}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-            </Field>
-          </div>
-          <div {...stylex.props(styles.actions)}>
-            <Button
-              variant="outline"
-              disabled={!edited || revise.isPending}
-              onClick={() => revise.mutate()}
-            >
-              {m.candidate_save()}
-            </Button>
-            <Button
-              disabled={
-                edited ||
-                adopt.isPending ||
-                candidate.level === 'blocked' ||
-                candidate.level === 'check-failed'
-              }
-              onClick={() => adopt.mutate()}
-            >
-              {m.candidate_adopt()}
-            </Button>
-          </div>
-        </>
-      )}
+          )
+        ) : candidate.blockers.length === 0 ? (
+          <PageLink
+            page="assessment/batch-items"
+            params={{ batchId }}
+            search={{ draftSource: `assist:${candidate.id}:${candidate.revision}` }}
+          >
+            {m.candidate_openInEditor()}
+          </PageLink>
+        ) : null}
+      </div>
     </div>
   )
 }
 
 export default function ItemProposalsPage() {
   const { batchId } = usePageRouteParams('batchId')
+  const [runParam, setRunParam] = usePageQueryState('run', '', { history: 'replace' })
   const query = useApiQuery(assistApi)
   const api = useApi(assistApi)
   const failures = useLoadFailure()
@@ -545,13 +345,13 @@ export default function ItemProposalsPage() {
   const [mode, setMode] = useState<'text' | 'image'>('text')
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(runParam === '' ? null : runParam)
 
   const list = useQuery(
     query.assist.listItemProposals.queryOptions({ params: { batchId }, query: {} }),
   )
   const runs = list.data?.items ?? []
-  const chosen = selected ?? runs[0]?.id ?? null
+  const chosen = selected ?? (runParam !== '' ? runParam : null) ?? runs[0]?.id ?? null
   const detail = useQuery({
     ...query.assist.getItemProposal.queryOptions({ params: { runId: chosen ?? '' } }),
     enabled: chosen !== null,
@@ -575,6 +375,7 @@ export default function ItemProposalsPage() {
       api.assist.startItemProposal({ params: { batchId }, payload }),
     onSuccess: (run) => {
       setSelected(run.id)
+      setRunParam(run.id)
       setText('')
       setFile(null)
     },
@@ -704,7 +505,10 @@ export default function ItemProposalsPage() {
                   key={run.id}
                   type="button"
                   {...stylex.props(styles.run, run.id === chosen && styles.chosen)}
-                  onClick={() => setSelected(run.id)}
+                  onClick={() => {
+                    setSelected(run.id)
+                    setRunParam(run.id)
+                  }}
                 >
                   <span>{date.format(new Date(run.createdAt))}</span>
                   <span>{STATUS[run.status]()}</span>
@@ -733,8 +537,10 @@ export default function ItemProposalsPage() {
                   key={`${candidate.id}:${candidate.revision}`}
                   batchId={batchId}
                   candidate={candidate}
-                  options={detail.data.options}
-                  onChanged={() => void refresh()}
+                  groupName={
+                    detail.data.options.groups.find((g) => g.id === candidate.scoreGroupId)?.name ??
+                    null
+                  }
                 />
               ))}
             </div>

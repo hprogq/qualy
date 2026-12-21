@@ -6,6 +6,7 @@ import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { LlmPurposes } from '@qualy/plugin-llm/plugin'
 import { WORKSPACE_SHELL, permissionOf, workspaceNavigation } from '@qualy/ui-contract'
+import { itemDraftSourceSlot, itemOriginSlot } from '@qualy/plugin-assessment/surfaces'
 import {
   formulaEditorPanelSlot,
   formulaEditorPanels,
@@ -98,6 +99,22 @@ const plugin = Plugin.define(
           group: 'assessment/batch-admin',
         },
         visibility: permissionOf('assessment.batch.manage'),
+      },
+    ],
+    slots: [
+      {
+        key: itemDraftSourceSlot.key,
+        id: 'assessment-assist/item-draft-source',
+        component: Ui.react('./client/ItemDraftSourceBridge'),
+        visibility: permissionOf('assessment.batch.manage'),
+        order: 10,
+      },
+      {
+        key: itemOriginSlot.key,
+        id: 'assessment-assist/item-origin',
+        component: Ui.react('./client/ItemOriginBanner'),
+        visibility: permissionOf('assessment.batch.manage'),
+        order: 10,
       },
     ],
   }),
