@@ -2572,5 +2572,8 @@
   "status_approvedDetail": "Approved at every review step; {settled}",
   "status_redeterminedDetail": "An administrator determined it again; {settled}",
   "status_directDetail": "This item takes effect on submission with no review; {settled}",
-  "status_recordedDetail": "Determined by staff; {settled}"
+  "status_recordedDetail": "Determined by staff; {settled}",
+  "term_scoreGroup": "Score group",
+  "term_recognition": "Recognition",
+  "term_reviewer": "Reviewer"
 }

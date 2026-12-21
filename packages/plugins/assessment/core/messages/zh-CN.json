@@ -2572,5 +2572,8 @@
   "status_approvedDetail": "已通过全部审核环节，{settled}",
   "status_redeterminedDetail": "管理员已重新认定，{settled}",
   "status_directDetail": "该项目提交即生效，无需审核，{settled}",
-  "status_recordedDetail": "由工作人员统一认定，{settled}"
+  "status_recordedDetail": "由工作人员统一认定，{settled}",
+  "term_scoreGroup": "计分组",
+  "term_recognition": "认定",
+  "term_reviewer": "审核人"
 }

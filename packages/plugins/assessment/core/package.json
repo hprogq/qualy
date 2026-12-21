@@ -81,6 +81,7 @@
     "./errors": "./src/errors.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
+    "./terms": "./src/terms.ts",
     "./plugin": "./src/plugin.ts",
     "./server/configuration-access": "./src/server/configuration-access.ts",
     "./server/item-candidates": "./src/server/item-candidates.ts",
