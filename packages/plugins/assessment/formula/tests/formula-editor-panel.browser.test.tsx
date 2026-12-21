@@ -567,6 +567,15 @@ describe('a proposal under review', () => {
     ])
     // none of the three is chosen for them
     expect([chosen('e0'), chosen('a0')]).toEqual([null, null])
+    // The pencil sits in the option at the same scale as the label.
+    const custom = row('e0').element().querySelector<HTMLInputElement>('input[value="custom"]')!
+    const label = custom.labels![0]!
+    const pencil = label.querySelector('svg')!.getBoundingClientRect()
+    const option = custom.getBoundingClientRect()
+    expect(pencil.width).toBeCloseTo(Number.parseFloat(getComputedStyle(label).fontSize))
+    expect(
+      Math.abs(pencil.top + pencil.height / 2 - (option.top + option.height / 2)),
+    ).toBeLessThan(1)
     // why the proposal says what it says is its own words, under its own name
     await expect
       .element(row('e0').getByTestId('formula-review-note'))
@@ -1088,6 +1097,13 @@ describe('a proposal under review', () => {
     // the two decisions stand at the foot, where saving and publishing stand otherwise
     await expect.element(page.getByTestId('formula-review-apply')).toBeVisible()
     await expect.element(page.getByTestId('formula-review-discard')).toBeVisible()
+    const equalWidths = () => {
+      const discard = page.getByTestId('formula-review-discard').element().getBoundingClientRect()
+      const apply = page.getByTestId('formula-review-apply').element().getBoundingClientRect()
+      expect(Math.abs(discard.width - apply.width)).toBeLessThan(1)
+    }
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    equalWidths()
     expect(page.getByTestId('formula-review-actions').elements()).toHaveLength(0)
     expect(page.getByTestId('formula-save').elements()).toHaveLength(0)
     // the try-run steps aside; the source tab is the proposal against the draft
@@ -1101,6 +1117,10 @@ describe('a proposal under review', () => {
     await bar().getByTestId('formula-review-see').click()
     await expect.element(row('e0')).toBeVisible()
     expect(page.getByTestId('formula-review-see').elements()).toHaveLength(0)
+    await takeEvery()
+    await tried('ready')
+    expect(page.getByTestId('formula-review-apply').element()).not.toBeDisabled()
+    equalWidths()
   })
 })
 

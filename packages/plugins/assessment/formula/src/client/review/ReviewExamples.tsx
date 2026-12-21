@@ -199,7 +199,8 @@ const styles = stylex.create({
   spinner: { width: 11, height: 11 },
   choice: { display: 'inline-flex', alignItems: 'center', justifySelf: 'end', gap: 4 },
   choiceCard: { display: 'flex', alignItems: 'center', gap: 6 },
-  pencil: { display: 'inline', marginInlineEnd: 3, verticalAlign: '-1px' },
+  customLabel: { display: 'flex', alignItems: 'center', gap: 3 },
+  pencil: { width: '1em', height: '1em' },
   tail: {
     display: 'flex',
     alignItems: 'center',
@@ -548,8 +549,10 @@ function Line({
           <ToggleGroupItem value="accepted">{m.review_take()}</ToggleGroupItem>
           <ToggleGroupItem value="rejected">{m.review_leave()}</ToggleGroupItem>
           <ToggleGroupItem value="custom" disabled={!editable}>
-            <PencilIcon aria-hidden size={11} {...stylex.props(styles.pencil)} />
-            {m.review_custom()}
+            <span {...stylex.props(styles.customLabel)}>
+              <PencilIcon aria-hidden {...stylex.props(styles.pencil)} />
+              {m.review_custom()}
+            </span>
           </ToggleGroupItem>
         </ToggleGroup>
       </span>

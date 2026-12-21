@@ -62,8 +62,16 @@ const styles = stylex.create({
   // a disabled button takes no pointer: the reason hangs on what holds it
   held: { display: 'inline-flex' },
   action: { display: 'inline-flex', flexShrink: 0 },
-  heldWide: { display: 'flex', minWidth: 0, flexGrow: 1, flexBasis: 0 },
-  wide: { flexGrow: 1, flexBasis: 0 },
+  phoneActions: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: 8,
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  heldWide: { display: 'flex', minWidth: 0 },
+  wide: { width: '100%', minWidth: 0, paddingInline: 8 },
+  phoneLabel: { whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.2 },
 })
 
 /** what of the proposal would go into the editor */
@@ -102,7 +110,11 @@ function Apply({
       className={wide ? stylex.props(styles.wide).className : undefined}
     >
       {wide ? null : <CheckIcon aria-hidden />}
-      {applyWords(scope)}
+      {wide ? (
+        <span {...stylex.props(styles.phoneLabel)}>{applyWords(scope)}</span>
+      ) : (
+        applyWords(scope)
+      )}
     </Button>
   )
   if (standing.appliable) return button
@@ -185,7 +197,7 @@ export function ReviewFloat({
 /** the two decisions at the foot of a phone, where saving and publishing stand otherwise */
 export function ReviewFoot({ standing, scope, onApply, onDiscard }: Decisions): ReactNode {
   return (
-    <>
+    <div {...stylex.props(styles.phoneActions)}>
       <Button
         variant="outline"
         size="lg"
@@ -196,6 +208,6 @@ export function ReviewFoot({ standing, scope, onApply, onDiscard }: Decisions): 
         {m.review_discard()}
       </Button>
       <Apply standing={standing} scope={scope} wide onApply={onApply} />
-    </>
+    </div>
   )
 }
