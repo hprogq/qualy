@@ -25,7 +25,7 @@ import {
 // 4. Separate comparable sharedCore metrics vs C-only batchContextOnly metrics,
 //    plus strict resume compatibility and missing-answer backfill folding.
 
-export const JUDGE_VERSION = 'item-eval-3'
+export const JUDGE_VERSION = 'item-eval-4'
 export const EVAL_PROMPT_VERSION = `${PROMPT_VERSION}:eval-3`
 
 export const CONDITIONS = ['excerpt', 'full-text', 'batch-context'] as const
@@ -1364,7 +1364,7 @@ export interface AttemptRecord {
   readonly condition: Condition
   readonly repeat: number
   readonly promptSha256: string
-  readonly origin: 'model' | 'recorded' | 'synthetic'
+  readonly origin: 'model' | 'recorded' | 'synthetic' | null
   readonly answeredBy: string | null
   readonly status: AttemptStatus
   readonly decoded: boolean
@@ -1717,6 +1717,12 @@ export const checkResumeCompatibility = (input: {
     )
     return issues
   }
+  if (existing.judgeVersion !== JUDGE_VERSION) {
+    issues.push(
+      `judgeVersion mismatch: existing "${String(existing.judgeVersion ?? 'missing')}", current "${JUDGE_VERSION}"`,
+    )
+    return issues
+  }
   if (existing.mode !== current.mode) {
     issues.push(
       `mode mismatch: existing run is "${String(existing.mode)}", current is "${current.mode}"`,
@@ -1765,6 +1771,16 @@ export const checkResumeCompatibility = (input: {
     issues.push(`recorded attempt ${key} appears more than once as a completed outcome`)
   }
   for (const row of existingAttempts) {
+    if (row.schemaVersion !== JUDGE_VERSION) {
+      issues.push(
+        `recorded attempt ${row.key} has schemaVersion "${String(row.schemaVersion)}"; expected "${JUDGE_VERSION}"`,
+      )
+    }
+    if (row.judged !== null && row.judged.judgeVersion !== JUDGE_VERSION) {
+      issues.push(
+        `recorded attempt ${row.key} has judgeVersion "${String(row.judged.judgeVersion)}"; expected "${JUDGE_VERSION}"`,
+      )
+    }
     const expectedHash = expectedPrompts.get(row.key)
     if (expectedHash !== undefined && row.promptSha256 !== expectedHash) {
       issues.push(`recorded attempt ${row.key} answered a different prompt hash`)
@@ -1776,6 +1792,8 @@ export const checkResumeCompatibility = (input: {
 export const RecordedAnswerRow = Schema.Struct({
   key: Schema.String.check(Schema.isMinLength(1)),
   synthetic: Schema.optional(Schema.Boolean),
+  origin: Schema.optional(Schema.NullOr(Schema.Literals(['model', 'recorded', 'synthetic']))),
+  status: Schema.optional(Schema.Literals(['decoded', 'failed', 'missing-answer'])),
   answeredBy: Schema.optional(Schema.NullOr(Schema.String)),
   promptSha256: Schema.optional(Schema.NullOr(Schema.String)),
   answer: Schema.NullOr(ItemProposals),

@@ -1335,4 +1335,244 @@ describe('evaluation A core (offline item proposal judge)', () => {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
   })
+
+  it('rejects duplicate answer keys within a file and across multiple --answers files regardless of order', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-dup-keys-'))
+    try {
+      const allLines = fs.readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8').trim().split('\n')
+      const baseFile = path.join(tmp, 'base.jsonl')
+      fs.writeFileSync(baseFile, `${allLines.join('\n')}\n`)
+
+      // Conflicting single-row override
+      const firstRow = JSON.parse(allLines[0]!) as {
+        key: string
+        answer: { items: Array<{ scoring: { value: string | null } }> }
+      }
+      firstRow.answer.items[0]!.scoring.value = '99'
+      const overrideFile = path.join(tmp, 'override.jsonl')
+      fs.writeFileSync(overrideFile, `${JSON.stringify(firstRow)}\n`)
+
+      // Both file orders must fail with both locations reported
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [baseFile, overrideFile],
+          out: path.join(tmp, 'order-1'),
+          silent: true,
+        }),
+      ).rejects.toThrow(
+        /duplicate answer key.*base\.jsonl:1.*override\.jsonl:1|duplicate answer key.*override\.jsonl:1.*base\.jsonl:1/,
+      )
+
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [overrideFile, baseFile],
+          out: path.join(tmp, 'order-2'),
+          silent: true,
+        }),
+      ).rejects.toThrow(/duplicate answer key/)
+
+      // Duplicate within a single file (even identical content) must also be rejected
+      const inFileDup = path.join(tmp, 'in-file-dup.jsonl')
+      fs.writeFileSync(inFileDup, `${allLines[0]}\n${allLines.join('\n')}\n`)
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [inFileDup],
+          out: path.join(tmp, 'order-3'),
+          silent: true,
+        }),
+      ).rejects.toThrow(/duplicate answer key.*in-file-dup\.jsonl:2.*in-file-dup\.jsonl:1/)
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps missing-answer origin null and preserves provenance & backfillability when re-importing progress.jsonl', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-eval-progress-reimport-'))
+    try {
+      const allLines = fs.readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8').trim().split('\n')
+      const incompleteFile = path.join(tmp, 'incomplete.jsonl')
+      fs.writeFileSync(incompleteFile, `${allLines.slice(1).join('\n')}\n`)
+
+      // 1. Run with 1 missing slot -> origins must count 20 synthetic, 0 recorded (missing slot is NOT recorded!)
+      const partial = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [incompleteFile],
+        allowMissing: true,
+        out: path.join(tmp, 'partial'),
+        silent: true,
+      })
+      expect(partial.summary.origins).toEqual({ synthetic: 20, recorded: 0, live: 0 })
+      const partialProgress = path.join(partial.runDir, 'progress.jsonl')
+      const partialRows = fs
+        .readFileSync(partialProgress, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as AttemptRecord)
+      expect(partialRows.find((r) => r.status === 'missing-answer')?.origin).toBeNull()
+
+      // 2. Re-importing partial progress.jsonl WITHOUT --allow-missing must fail clearly (not treat missing as failed)
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [partialProgress],
+          out: path.join(tmp, 'reimport-strict'),
+          silent: true,
+        }),
+      ).rejects.toThrow(/no recorded answer/)
+
+      // 3. Re-importing partial progress.jsonl WITH --allow-missing preserves synthetic origin and missing-answer status,
+      //    and subsequent --resume with complete answers backfills cleanly to 21/21 synthetic!
+      const reimported = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [partialProgress],
+        allowMissing: true,
+        out: path.join(tmp, 'reimport-allow'),
+        silent: true,
+      })
+      expect(reimported.summary.origins).toEqual({ synthetic: 20, recorded: 0, live: 0 })
+      expect(reimported.summary.overall.slots).toEqual({
+        planned: 21,
+        executed: 20,
+        decoded: 20,
+        failed: 0,
+        missingAnswer: 1,
+        untested: 0,
+      })
+
+      const backfilled = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [SAMPLE_SYNTHETIC_ANSWERS_PATH],
+        resume: reimported.runId,
+        out: path.join(tmp, 'reimport-allow'),
+        silent: true,
+      })
+      expect(backfilled.summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
+      expect(backfilled.summary.overall.slots).toEqual({
+        planned: 21,
+        executed: 21,
+        decoded: 21,
+        failed: 0,
+        missingAnswer: 0,
+        untested: 0,
+      })
+
+      // 4. Re-importing a backfilled progress.jsonl (contains an earlier missing-answer + later decoded row for same key)
+      //    must succeed cleanly without false duplicate-key conflict and keep origins synthetic: 21
+      const backfilledProgress = path.join(backfilled.runDir, 'progress.jsonl')
+      const rejudged = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [backfilledProgress],
+        out: path.join(tmp, 'rejudge-backfilled'),
+        silent: true,
+      })
+      expect(rejudged.summary.origins).toEqual({ synthetic: 21, recorded: 0, live: 0 })
+      expect(rejudged.summary.overall.slots.decoded).toBe(21)
+
+      // 5. Re-importing a live run's progress.jsonl converts historical 'model' rows into offline 'recorded' (cost.liveCalls = 0)
+      const liveRun = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        live: true,
+        profile: 'bailian/qwen4-max',
+        conditions: ['excerpt'],
+        repeats: 1,
+        out: path.join(tmp, 'live-source'),
+        silent: true,
+        askLive: async () => ({
+          answer: { items: [proposal({})] },
+          error: null,
+          latencyMs: 25,
+          inputTokens: 100,
+          outputTokens: 50,
+        }),
+      })
+      const replayedLive = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [path.join(liveRun.runDir, 'progress.jsonl')],
+        conditions: ['excerpt'],
+        out: path.join(tmp, 'replay-live'),
+        silent: true,
+      })
+      expect(replayedLive.summary.origins).toEqual({
+        synthetic: 0,
+        recorded: sampleDataset.cases.length,
+        live: 0,
+      })
+      expect(replayedLive.summary.cost).toEqual({
+        liveCalls: 0,
+        knownMicros: 0,
+        unknownLiveCalls: 0,
+      })
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects resume when manifest judgeVersion or any recorded attempt judgeVersion differs', () => {
+    const manifest: EvalRunManifest = {
+      schemaVersion: JUDGE_VERSION,
+      judgeVersion: JUDGE_VERSION,
+      runId: 'ver-check',
+      mode: 'replay',
+      dataset: 'terms-items',
+      datasetFile: 'tools/ai/samples/terms-items.json',
+      datasetSha256: 'hash-a',
+      profile: null,
+      model: null,
+      requestExtras: {},
+      promptVersion: EVAL_PROMPT_VERSION,
+      conditions: ['excerpt'],
+      repeats: 1,
+      startedAt: '2026-12-21T00:00:00.000Z',
+    }
+    const key = slotKeyOf('article-4-blood', 'excerpt', 1)
+    const expectedPrompts = new Map([[key, 'p1']])
+
+    // Mismatched manifest judgeVersion even if schemaVersion matches
+    expect(
+      checkResumeCompatibility({
+        existing: { ...manifest, judgeVersion: 'item-eval-3' },
+        current: manifest,
+        existingAttempts: [],
+        expectedPrompts,
+      }),
+    ).toEqual(expect.arrayContaining([expect.stringContaining('judgeVersion')]))
+
+    // Mismatched attempt judged.judgeVersion inside progress.jsonl
+    const judged = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: { items: [proposal({})] },
+    })
+    const staleAttempt: AttemptRecord = {
+      schemaVersion: JUDGE_VERSION,
+      key,
+      caseId: 'article-4-blood',
+      condition: 'excerpt',
+      repeat: 1,
+      promptSha256: 'p1',
+      origin: 'synthetic',
+      answeredBy: null,
+      status: 'decoded',
+      decoded: true,
+      error: null,
+      latencyMs: null,
+      inputTokens: null,
+      outputTokens: null,
+      costMicros: null,
+      judged: { ...judged, judgeVersion: 'item-eval-3' as typeof JUDGE_VERSION },
+      answer: { items: [proposal({})] },
+    }
+    expect(
+      checkResumeCompatibility({
+        existing: manifest,
+        current: manifest,
+        existingAttempts: [staleAttempt],
+        expectedPrompts,
+      }),
+    ).toEqual(expect.arrayContaining([expect.stringContaining('judgeVersion')]))
+  })
 })

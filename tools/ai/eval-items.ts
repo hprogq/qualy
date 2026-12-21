@@ -209,18 +209,32 @@ export const runEvalItems = async (
     throw new EvalUsageError(`--repeats must be a positive integer; got ${String(options.repeats)}`)
   }
 
-  // Load recorded/synthetic answers in replay mode.
+  // Load recorded/synthetic answers (or prior progress.jsonl) in replay mode.
+  // Duplicate non-missing keys are rejected with both source locations so input order never changes results.
   const recorded = new Map<string, RecordedAnswerRow>()
+  const seenAt = new Map<string, string>()
   for (const file of answerFiles) {
-    const lines = fs.readFileSync(path.resolve(file), 'utf8').split('\n')
-    for (const line of lines) {
+    const resolvedFile = path.resolve(file)
+    const lines = fs.readFileSync(resolvedFile, 'utf8').split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!
       if (line.trim() === '') continue
       const row = Schema.decodeUnknownSync(RecordedAnswerRow)(JSON.parse(line))
-      if (profile !== null && row.answeredBy != null && row.answeredBy !== profile.code) {
-        throw new Error(
-          `${row.key} in ${file} was answered by ${row.answeredBy}; replay it with --profile ${row.answeredBy}`,
+      // Preserve missing-answer placeholders from imported progress.jsonl as genuinely missing (never as failed)
+      if (row.status === 'missing-answer') continue
+      const location = `${file}:${i + 1}`
+      const previous = seenAt.get(row.key)
+      if (previous !== undefined) {
+        throw new EvalUsageError(
+          `duplicate answer key "${row.key}" at ${location} (previously defined at ${previous})`,
         )
       }
+      if (profile !== null && row.answeredBy != null && row.answeredBy !== profile.code) {
+        throw new Error(
+          `${row.key} in ${location} was answered by ${row.answeredBy}; replay it with --profile ${row.answeredBy}`,
+        )
+      }
+      seenAt.set(row.key, location)
       recorded.set(row.key, row)
     }
   }
@@ -449,7 +463,7 @@ export const runEvalItems = async (
                 )
               }
               attempt = makeAttempt({
-                origin: 'recorded',
+                origin: null,
                 answeredBy: null,
                 status: 'missing-answer',
                 error: 'missing-answer',
@@ -463,7 +477,8 @@ export const runEvalItems = async (
               if (kept.promptSha256 != null && kept.promptSha256 !== promptSha256) {
                 throw new Error(`the recorded answer for ${key} answered a different prompt`)
               }
-              const origin = kept.synthetic === true ? 'synthetic' : 'recorded'
+              const origin =
+                kept.origin === 'synthetic' || kept.synthetic === true ? 'synthetic' : 'recorded'
               attempt = makeAttempt({
                 origin,
                 answeredBy: kept.answeredBy ?? null,
