@@ -122,7 +122,7 @@ export const useReviewView = (input: {
   const tally = tallyOf(review)
   const changes = changesOf(review, locale)
   const findings = findingsOf(review)
-  const contract = 'contract' in review.trial ? review.trial.contract ?? null : null
+  const contract = 'contract' in review.trial ? (review.trial.contract ?? null) : null
 
   const see = (where: ReviewTab) => {
     setTab(where)

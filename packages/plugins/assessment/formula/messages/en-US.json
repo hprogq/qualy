@@ -519,7 +519,7 @@
   "review_trying": "Trying…",
   "review_retry": "Retry",
   "review_noExamples": "No examples",
-  "review_untouched": "{count} more examples are unchanged and pass.",
+  "review_untouched": "{count} unchanged examples",
   "review_untouchedShow": "Show",
   "review_untouchedHide": "Hide",
   "review_parametersSame": "No parameter changed",

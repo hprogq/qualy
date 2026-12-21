@@ -519,7 +519,7 @@
   "review_trying": "正在试算…",
   "review_retry": "重试",
   "review_noExamples": "没有示例",
-  "review_untouched": "另有 {count} 条示例没有变化，试算通过。",
+  "review_untouched": "另有 {count} 条示例未改动。",
   "review_untouchedShow": "展开",
   "review_untouchedHide": "收起",
   "review_parametersSame": "参数没有变化",
