@@ -3,6 +3,7 @@ import type { EvaluatedCase } from '@qualy/plugin-assessment-formula/plugin'
 import type {
   FormulaEditorExampleProposal,
   FormulaEditorReviewedExample,
+  FormulaEditorSettled,
   FormulaEditorTest,
 } from '@qualy/plugin-assessment-formula/surfaces'
 import { ExcludedRule, PendingItem, type CompileRefusalView } from './formula-candidate.ts'
@@ -123,7 +124,7 @@ export const KeptAnswer = Schema.Struct({
 /** a part of the rule the formula does not compute, and who settles it */
 export type ExcludedRuleView = typeof ExcludedRule.Type
 
-export const EDIT_PROMPT_VERSION = 'formula-edit-3'
+export const EDIT_PROMPT_VERSION = 'formula-edit-4'
 
 export type Intent = 'check' | 'change' | 'create'
 
@@ -149,6 +150,8 @@ export interface WorkCase {
   readonly root?: number | null | undefined
   /** the last candidate would have changed it, and the author kept it as it was */
   readonly declined?: boolean | undefined
+  /** what to keep if the author rejects a proposal carried across turns */
+  readonly authorVersion?: FormulaEditorTest | undefined
 }
 
 /** a parameter's kind, as a value written as text is read for it */
@@ -365,6 +368,8 @@ const tryLines = (
 
 /** what the author said of one question a candidate left them, with what it asked */
 export interface EditReply {
+  /** stable within an exchange, empty on replies kept before questions had ids */
+  readonly question: string
   readonly about: string
   /** how the candidate handled it then */
   readonly detail: string
@@ -393,7 +398,7 @@ export interface EditTask {
   readonly instruction: string | null
   /** the rule text the author gave */
   readonly rule: string | null
-  /** what the author answered to the questions of the round this one goes on from */
+  /** answers given this turn, including questions the author deferred */
   readonly replies: readonly EditReply[]
   readonly source: string
   readonly cases: readonly WorkCase[]
@@ -426,8 +431,8 @@ export const editPrompt = (
   },
 ) => {
   // what is answered now is said with this turn, not again among what stands
-  const answeredNow = new Set(task.replies.map((one) => one.about))
-  const standing = task.decisions.filter((one) => !answeredNow.has(one.about))
+  const answeredNow = new Set(task.replies.map((one) => one.question).filter(Boolean))
+  const standing = task.decisions.filter((one) => !answeredNow.has(one.question))
   const lines = [
     TASK[task.intent],
     ...(task.history.length === 0
@@ -455,7 +460,7 @@ export const editPrompt = (
     ...(task.instruction === null ? [] : ['', '作者的要求：', task.instruction]),
     ...(task.replies.length === 0
       ? []
-      : ['', '作者对上一轮待确认事项的答复：', ...task.replies.map(replyLine)]),
+      : ['', '作者本轮对待确认事项的答复：', ...task.replies.map(replyLine)]),
     ...(task.rule === null
       ? []
       : ['', '规则原文，位于两行「<<<」「>>>」之间：', '<<<', task.rule, '>>>']),
@@ -731,12 +736,14 @@ export const proposalExamples = (
 const settledAs = (
   original: FormulaEditorTest | undefined,
   given: WorkCase | undefined,
-): { readonly input: Readonly<Record<string, unknown>>; readonly expected: string } | undefined => {
-  if (original === undefined || given === undefined || given.origin !== 'author') return undefined
-  const expected = given.expected ?? ''
-  return same(original.input, given.input) && original.expected.trim() === expected
+): FormulaEditorSettled | undefined => {
+  const author = given?.origin === 'author' ? given : given?.authorVersion
+  if (original === undefined || author === undefined) return undefined
+  const expected = author.expected ?? ''
+  const renamed = original.name !== author.name
+  return !renamed && same(original.input, author.input) && original.expected.trim() === expected
     ? undefined
-    : { input: given.input, expected }
+    : { ...(renamed ? { name: author.name } : {}), input: author.input, expected }
 }
 
 /**

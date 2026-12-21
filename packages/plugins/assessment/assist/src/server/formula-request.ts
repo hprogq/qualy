@@ -5,6 +5,13 @@ import type { FormulaEditorReviewedExample } from '@qualy/plugin-assessment-form
 import { AssistFormulaInputInvalid } from '../errors.ts'
 import { fixedContractOf, schemasOf } from '../formula-candidate.ts'
 import { fitsContract, type Intent } from '../formula-edit.ts'
+import {
+  INSTRUCTION_MOST,
+  MAX_REPLIES,
+  REPLY_MOST,
+  RULE_MOST,
+  SOURCE_MOST,
+} from '../formula-limits.ts'
 import { evaluateWithRetries } from './formula-flow.ts'
 
 // What a formula run works from, settled when it is asked for.
@@ -21,11 +28,6 @@ import { evaluateWithRetries } from './formula-flow.ts'
 // kept beside it, with which of its examples each case is, so that a
 // candidate is always said, and applied, against what the editor held.
 
-export const INSTRUCTION_MOST = 2_000
-export const RULE_MOST = 20_000
-/** the most source a request sends a model: a formula, not a library */
-export const SOURCE_MOST = 60_000
-const REPLY_MOST = 1_000
 /** how many of an exchange's earlier turns the next one is told */
 export const HISTORY_MOST = 10
 
@@ -42,6 +44,8 @@ const StoredCase = Schema.Struct({
   /** which of the editor's examples it is, null for one a model added; absent on rows kept before it was */
   root: Schema.optional(Schema.NullOr(Schema.Number)),
   declined: Schema.optional(Schema.Boolean),
+  /** the author's last choice, while the model's next one is still pending */
+  authorVersion: Schema.optional(EditorTest),
 })
 
 /**
@@ -195,29 +199,37 @@ export interface EditStart {
       }
 }
 
-/** the exchange a request goes on, as far as the request needs it */
-export interface ConversationSoFar {
-  /** its earlier turns, oldest first */
-  readonly history: readonly Turn[]
-  /** what the author decided earlier in it, oldest first */
-  readonly decisions: readonly Reply[]
-  /** the source it began from */
-  readonly base: string
-  /** the rule text it was last given, which stands until another is */
-  readonly rule: string | null
-}
-
 /**
- * What the author decided and still holds: every answer in order, a later
- * one about the same thing in place of the earlier.
+ * A later reply replaces only the answer to that same question. Two
+ * questions can have the same title. Keep older, unnumbered replies apart.
  */
-export const decisionsOf = (earlier: readonly Reply[], now: readonly Reply[]): Reply[] => {
-  const held = new Map<string, Reply>()
-  for (const one of [...earlier, ...now]) {
-    held.delete(one.about)
-    held.set(one.about, one)
+const decisionsOf = (replies: readonly Reply[]): Reply[] => {
+  const held = new Map<string | Reply, Reply>()
+  for (const one of replies) {
+    const key = one.question || one
+    held.delete(key)
+    held.set(key, one)
   }
   return [...held.values()]
+}
+
+/** Read the retained turns in order once the writer owns the next turn. */
+export const inConversation = (edit: StoredEdit, earlier: readonly StoredEdit[]): StoredEdit => {
+  const first = earlier[0]
+  const history = [
+    ...(first?.earlier ?? []).map((instruction) => ({ instruction, replies: [] })),
+    ...earlier.map((one) => ({ instruction: one.instruction, replies: one.replies.map(replyOf) })),
+  ]
+  return {
+    ...edit,
+    history: history.slice(-HISTORY_MOST),
+    decisions: decisionsOf([
+      ...history.flatMap((turn) => turn.replies),
+      ...edit.replies.map(replyOf),
+    ]),
+    conversationBase: first?.conversationBase ?? first?.editorBase.source ?? edit.editorBase.source,
+    rule: edit.rule ?? earlier.findLast((one) => one.rule !== null)?.rule ?? null,
+  }
 }
 
 /** an earlier round a run goes on from, as its own run's owner may read it */
@@ -245,14 +257,12 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   readonly prior: PriorRound | null
   /** the author's answers, read against the questions they answer */
   readonly replies: readonly Reply[]
-  /** the exchange it goes on, if any */
-  readonly conversation: ConversationSoFar | null
 }) {
   const { start } = input
   const instruction = start.instruction?.trim() || null
   const rule = start.rule?.trim() || null
   const replies = input.replies
-  const onward = start.base.kind === 'round' || input.conversation !== null
+  const onward = start.base.kind === 'round' || start.conversation !== undefined
   // a request that goes on with an exchange says something new, in words or in answers
   if ((start.intent === 'change' || onward) && instruction === null && replies.length === 0) {
     return yield* invalid('instruction-missing')
@@ -264,8 +274,8 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   if (
     (instruction?.length ?? 0) > INSTRUCTION_MOST ||
     (rule?.length ?? 0) > RULE_MOST ||
-    replies.length > 10 ||
-    replies.some((one) => one.note.length + (one.choice?.length ?? 0) > REPLY_MOST)
+    replies.length > MAX_REPLIES ||
+    replies.some((one) => one.note.length > REPLY_MOST)
   ) {
     return yield* invalid('too-long')
   }
@@ -285,8 +295,6 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
             tests: start.base.tests,
             draftRevision: start.base.draftRevision,
           },
-          // the rule an exchange was given stands for every turn of it, unless another is
-          rule: rule ?? input.conversation?.rule ?? null,
           // where the source does not compile, the newest publication says what it takes
           fallback:
             input.latest === null
@@ -299,8 +307,6 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
           source: input.prior!.source,
           examples: start.base.examples ?? input.prior!.undecided,
           editorBase: input.prior!.request.editorBase,
-          // the rule the exchange began with still stands unless another is given
-          rule: rule ?? input.prior!.request.rule,
           fallback: input.prior!.request.contract,
           fallbackFrom: input.prior!.request.contractFrom ?? null,
           round: start.base.roundId,
@@ -315,16 +321,26 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   ) {
     return yield* invalid('examples-invalid')
   }
-  // a case with no expectation only shows what comes out
-  const cases = from.examples.map((one) => ({
-    name: one.name,
-    input: one.input,
-    expected: one.expected.trim() === '' ? null : one.expected.trim(),
-    // what the author has not settled is the model's, still to be decided
-    origin: one.settled ? ('author' as const) : ('model' as const),
-    root: one.index,
-    ...(one.declined === true ? { declined: true } : {}),
-  }))
+  // A follow-up is not a decision on a pending proposal. Keep the last
+  // value the author did settle on, even if it is several turns back.
+  const previous = new Map(input.prior?.request.cases.map((one) => [one.root, one]))
+  const cases = from.examples.map((one) => {
+    const before = one.settled || one.index === null ? undefined : previous.get(one.index)
+    const authorVersion =
+      before?.origin === 'author'
+        ? { name: before.name, input: before.input, expected: before.expected ?? '' }
+        : before?.authorVersion
+    return {
+      name: one.name,
+      input: one.input,
+      // a case with no expectation only shows what comes out
+      expected: one.expected.trim() === '' ? null : one.expected.trim(),
+      origin: one.settled ? ('author' as const) : ('model' as const),
+      root: one.index,
+      ...(one.declined === true ? { declined: true } : {}),
+      ...(authorVersion === undefined ? {} : { authorVersion }),
+    }
+  })
   const tried =
     from.source.trim() === ''
       ? null
@@ -349,10 +365,7 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
     version: 'edit-1' as const,
     intent: start.intent,
     instruction,
-    history: (input.conversation?.history ?? []).slice(-HISTORY_MOST),
-    decisions: decisionsOf(input.conversation?.decisions ?? [], replies),
-    conversationBase: input.conversation?.base ?? from.editorBase.source,
-    rule: from.rule,
+    rule,
     replies,
     source: from.source,
     cases: cases.map((one, index) => ({

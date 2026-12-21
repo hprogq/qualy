@@ -142,6 +142,20 @@ export const inputOf = (runId: string) =>
       .executeTakeFirst(),
   )
 
+/** Only formula text is needed for conversation views and follow-up context. */
+export const formulaInputsOf = (tenantId: string, runIds: readonly string[]) =>
+  runIds.length === 0
+    ? Effect.succeed([])
+    : db.query((k) =>
+        k
+          .selectFrom('AssistInput')
+          .select(['runId', 'text'])
+          .where('tenantId', '=', tenantId)
+          .where('kind', '=', 'formula')
+          .where('runId', 'in', runIds)
+          .execute(),
+      )
+
 /** the next step of a run, numbered after the last */
 export const addStep = (input: { tenantId: string; runId: string; code: string; at: Date }) =>
   db.query((k) =>
@@ -228,6 +242,19 @@ export const runsOf = (input: {
 /** the exchange a run is part of, in SQL: its first run's id */
 const conversationOf = sql<string>`coalesce(conversation_id, id)`
 
+/** Serialize appends on the oldest retained turn, even when the original one expired. */
+export const lockConversation = (first: RunRow) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistRun')
+      .select('id')
+      .where('tenantId', '=', first.tenantId)
+      .where('id', '=', first.id)
+      .where('createdByUserId', '=', first.createdByUserId)
+      .forUpdate()
+      .executeTakeFirst(),
+  )
+
 /**
  * One person's exchanges on a formula under one generation, the one most
  * lately added to first, after a cursor of when that was and which.
@@ -274,6 +301,9 @@ export const conversationsOf = (input: {
 /** the runs of some exchanges, oldest first; at most `limit` of the newest of each */
 export const runsOfConversations = (input: {
   tenantId: string
+  createdByUserId: string
+  generation: number
+  functionId?: string
   conversations: readonly string[]
   limit: number
 }) =>
@@ -282,8 +312,8 @@ export const runsOfConversations = (input: {
     : db
         .query((k) =>
           k
-            .selectFrom((inner) =>
-              inner
+            .selectFrom((inner) => {
+              let query = inner
                 .selectFrom('AssistRun')
                 .select([
                   ...runColumns,
@@ -292,9 +322,14 @@ export const runsOfConversations = (input: {
                   ),
                 ])
                 .where('tenantId', '=', input.tenantId)
+                .where('createdByUserId', '=', input.createdByUserId)
+                .where('llmGeneration', '=', input.generation)
+                .where('functionId', 'is not', null)
                 .where(conversationOf, 'in', input.conversations)
-                .as('runs'),
-            )
+              if (input.functionId !== undefined)
+                query = query.where('functionId', '=', input.functionId)
+              return query.as('runs')
+            })
             .selectAll()
             .where('newest', '<=', input.limit)
             .orderBy('createdAt')
@@ -473,10 +508,13 @@ export const insertFormulaRound = (input: {
       .execute(),
   )
 
-/** a run's rounds in order, or one round by its id */
+/** rounds in generation order within each run, or one round by its id */
 export const formulaRoundsOf = (
   tenantId: string,
-  by: { readonly runId: string } | { readonly roundId: string },
+  by:
+    | { readonly runId: string }
+    | { readonly roundId: string }
+    | { readonly runIds: readonly string[] },
 ) =>
   db
     .query((k) => {
@@ -493,11 +531,13 @@ export const formulaRoundsOf = (
           'createdAt',
         ])
         .where('tenantId', '=', tenantId)
-      return (
-        'runId' in by ? query.where('runId', '=', by.runId) : query.where('id', '=', by.roundId)
-      )
-        .orderBy('generation')
-        .execute()
+      const selected =
+        'runIds' in by
+          ? query.where('runId', 'in', by.runIds)
+          : 'runId' in by
+            ? query.where('runId', '=', by.runId)
+            : query.where('id', '=', by.roundId)
+      return selected.orderBy('generation').execute()
     })
     .pipe(
       Effect.map((rows) =>

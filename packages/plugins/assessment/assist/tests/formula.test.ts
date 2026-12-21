@@ -8,6 +8,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { holdRun, renewLease } from '../src/server/db.ts'
 import { ItemProposalWorker } from '../src/server/service.ts'
 import { FormulaAssistService } from '../src/server/formula-service.ts'
+import { CONVERSATION_MOST } from '../src/formula-limits.ts'
 import { FORMULA_MAX_GENERATIONS } from '../src/server/formula-worker.ts'
 import { FORMULA_CANDIDATE } from '../src/purposes.ts'
 import { FORMULA_IMPORT } from '../src/formula-contract.ts'
@@ -831,6 +832,72 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('keeps an earlier decision while the next change to that example still waits', async () => {
+    const t = await harness('assist-edit-waits', (index) => {
+      if (index === 0) return answer(formula(1), adjustThird)
+      if (index === 1)
+        return answer(formula(2), {
+          caseChanges: [
+            { case: 2, kind: 'adjust', input: [], expected: '0.6', reason: '按原规则递减' },
+          ],
+        })
+      return answer(formula(2), { asked: 'question' })
+    })
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-waits')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds.at(-1)!
+            const second = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '恢复原来的递减方式',
+              base: {
+                kind: 'round',
+                roundId: round.id,
+                examples: TESTS.map((one, index) => ({
+                  ...one,
+                  index,
+                  settled: true,
+                  ...(index === 2 ? { name: '第三名', expected: '0.8' } : {}),
+                })),
+              },
+            })
+            yield* worker.drain
+            const back = (yield* service.run(f.author, second.id)).rounds.at(-1)!
+            // The author asks why before accepting or rejecting the proposal to go back to 0.6.
+            const third = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '为什么是这个分值？',
+              base: { kind: 'round', roundId: back.id },
+            })
+            yield* worker.drain
+            return (yield* service.run(f.author, third.id)).rounds.at(-1)!
+          }),
+        ),
+      )
+      expect(result.examples).toMatchObject([
+        {
+          kind: 'change',
+          index: 2,
+          expected: '0.6',
+          was: { name: '第三名', expected: '0.8' },
+        },
+      ])
+      expect(result.examples?.[0]?.settled).not.toBe(true)
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('goes on with the examples as the author settled them, and never brings back what they left', async () => {
     const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
     const t = await harness('assist-edit-declined', (index) =>
@@ -1348,6 +1415,171 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
         },
       ])
       expect(result.elsewhere._tag).toBe('ASSIST_RUN_NOT_FOUND')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('keeps separate decisions for two questions about the same subject answered on different turns', async () => {
+    const t = await harness('assist-split-decisions', (index) =>
+      answer(formula(2), {
+        asked: 'question',
+        pending:
+          index === 0
+            ? [
+                {
+                  kind: 'assumption',
+                  about: '社会实践',
+                  detail: '按科研成果计分',
+                  options: ['按公益服务计分'],
+                },
+                {
+                  kind: 'assumption',
+                  about: '社会实践',
+                  detail: '不限制次数',
+                  options: ['最多两次'],
+                },
+              ]
+            : [],
+      }),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-split-decisions')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '社会实践怎么算？',
+              base: editor(),
+            })
+            yield* worker.drain
+            const round = (yield* service.run(f.author, first.id)).rounds[0]!
+            const question = `${round.id}:0`
+            const base = editor()
+            const respond = (
+              replies: { question: string; choice?: string; note?: string; keep?: boolean }[],
+            ) =>
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                conversation: first.id,
+                base,
+                replies,
+              })
+            const old = { question, choice: '按公益服务计分' }
+            yield* respond([old])
+            yield* worker.drain
+            yield* respond([{ question: `${round.id}:1`, choice: '最多两次', note: '仅限大一' }])
+            yield* worker.drain
+            yield* respond([{ question, keep: true, note: '采用原规则' }])
+            yield* worker.drain
+            yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              conversation: first.id,
+              base,
+              instruction: '重新说明计分方式',
+            })
+            yield* worker.drain
+            const invalid = []
+            for (const replies of [
+              [old, old],
+              [{ ...old, keep: true }],
+              [{ ...old, question: question + ':0' }],
+              [{ ...old, question: question + '0' }],
+              [{ ...old, question: '-'.repeat(36) + ':0' }],
+            ])
+              invalid.push(yield* Effect.flip(respond(replies)))
+            yield* respond([{ ...old, note: '评'.repeat(1000) }])
+            return invalid
+          }),
+        ),
+      )
+      for (const error of result) expect(error).toMatchObject({ reason: 'reply-invalid' })
+      const decisions = (index: number) => t.prompt(index).split('仍然有效的决定：').at(1)
+      expect(decisions(2)).toContain('改为「按公益服务计分」')
+      expect(decisions(4)).toContain('改为「最多两次」；仅限大一')
+      expect(decisions(4)).toContain('保持当时的处理；采用原规则')
+      expect(decisions(4)).not.toContain('改为「按公益服务计分」')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('opens and continues the retained turns even after the first run expired', async () => {
+    const t = await harness('assist-expired-first', () => answer(formula(2), { asked: 'question' }))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-expired-first')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const ask = (conversation?: string) =>
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction: '怎么算？',
+                base: editor(),
+                conversation,
+              })
+            const first = yield* ask()
+            const second = yield* ask(first.id)
+            yield* worker.drain
+            yield* runSql(
+              sql`update assist_runs set expires_at = now() - interval '1 day' where id = ${first.id}`,
+            )
+            yield* worker.sweep
+            const list = yield* service.conversations(f.author, f.functionId, {})
+            const whole = yield* service.conversation(f.author, first.id)
+            const other = yield* Effect.flip(service.conversation(f.other, first.id))
+            const third = yield* ask(first.id)
+            return { first, second, third, list, whole, other }
+          }),
+        ),
+      )
+      expect(result.list.items.map((one) => [one.id, one.runs])).toEqual([[result.first.id, 1]])
+      expect(result.whole.runs.map((one) => one.run.id)).toEqual([result.second.id])
+      expect(result.third.conversation).toBe(result.first.id)
+      expect(result.other._tag).toBe('ASSIST_RUN_NOT_FOUND')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('admits only one final turn when two requests fill the same exchange', async () => {
+    const t = await harness('assist-last-turn', () => answer(formula(2)))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-last-turn')
+            const service = yield* FormulaAssistService
+            const ask = (conversation?: string) =>
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction: '怎么算？',
+                base: editor({ source: '', tests: [] }),
+                conversation,
+              })
+            const first = yield* ask()
+            for (let i = 1; i < CONVERSATION_MOST - 1; i++) yield* ask(first.id)
+            const last = yield* Effect.all([ask(first.id), ask(first.id)], {
+              concurrency: 2,
+              mode: 'result',
+            })
+            const count = one<{ n: number }>(
+              yield* runSql(sql`select count(*)::int as n from assist_runs`),
+            ).n
+            return { last, count }
+          }),
+        ),
+      )
+      expect(result.count).toBe(CONVERSATION_MOST)
+      expect(result.last.map((item) => item._tag).sort()).toEqual(['Failure', 'Success'])
+      expect(result.last.find((item) => item._tag === 'Failure')?.failure).toMatchObject({
+        reason: 'conversation-too-long',
+      })
     } finally {
       await t.db.dispose()
     }

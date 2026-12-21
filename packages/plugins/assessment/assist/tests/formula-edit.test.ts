@@ -183,6 +183,32 @@ describe("a candidate's cases against the examples the editor held", () => {
     ])
   })
 
+  it('keeps a name the author gave an existing example even if nothing else changed', () => {
+    const renamed = first.map((one, index) =>
+      index === 1 ? { ...one, name: '前三名的末位' } : one,
+    )
+    const was = { ...base[1]!, name: '前三名的末位' }
+    expect(proposalExamples(base, renamed, candidateCases(renamed, noChanges, KINDS))).toEqual([
+      {
+        kind: 'change',
+        index: 1,
+        input: was.input,
+        expected: was.expected,
+        reason: null,
+        was,
+        settled: true,
+      },
+    ])
+    expect(
+      proposalExamples(base, renamed, candidateCases(renamed, firstAnswer, KINDS))?.[0],
+    ).toMatchObject({
+      kind: 'change',
+      index: 1,
+      expected: '0.8',
+      was,
+    })
+  })
+
   it('marks a change the author took as taken, until the model touches it again', () => {
     const taken: WorkCase[] = [
       { ...first[0]! },
@@ -857,7 +883,14 @@ describe('what the model is told', () => {
           history: [{ instruction: '只计算科研立项一行', replies: [] }],
           instruction: null,
           replies: [
-            { about: '第七名以后', detail: '', choice: null, kept: false, note: '递减到零为止' },
+            {
+              question: '',
+              about: '第七名以后',
+              detail: '',
+              choice: null,
+              kept: false,
+              note: '递减到零为止',
+            },
           ],
           cases: [
             { ...author('市级第三名', 3, '0.6'), declined: true },

@@ -21,6 +21,7 @@ import {
 } from './errors.ts'
 import { ItemProposal } from './proposal.ts'
 import { ExcludedRule, PendingItem } from './formula-candidate.ts'
+import { MAX_REPLIES, REPLY_MOST } from './formula-limits.ts'
 
 // Proposed questions and formula candidates, as definitions only. Paths are
 // frozen.
@@ -198,7 +199,11 @@ const editVerdict = Schema.Struct({
 })
 
 /** an example as its author settled it earlier in the exchange */
-const settledExample = Schema.Struct({ input: Json, expected: Schema.String })
+const settledExample = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  input: Json,
+  expected: Schema.String,
+})
 
 /** what a candidate would have become of one of the editor's examples, as the formula's editor reviews it */
 const exampleProposal = Schema.Union([
@@ -304,9 +309,9 @@ export const formulaStartPayload = Schema.Struct({
         question: Schema.String.check(Schema.isMaxLength(64)),
         choice: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
         keep: Schema.optional(Schema.Boolean),
-        note: Schema.optional(Schema.String.check(Schema.isMaxLength(1_000))),
+        note: Schema.optional(Schema.String.check(Schema.isMaxLength(REPLY_MOST))),
       }),
-    ).check(Schema.isMaxLength(10)),
+    ).check(Schema.isMaxLength(MAX_REPLIES)),
   ),
   /** the exchange a request from the editor goes on, where it goes on one */
   conversation: Schema.optional(uuidInput),

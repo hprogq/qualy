@@ -13,7 +13,7 @@ import type { FormulaEditorExampleProposal } from '@qualy/plugin-assessment-form
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
-import { cursorUnusable, pageSize, type BadRequest } from '@qualy/api-kit/schema'
+import { cursorUnusable, pageSize, uuidInput, type BadRequest } from '@qualy/api-kit/schema'
 import {
   AssistFormulaInputInvalid,
   AssistFormulaRoundNotFound,
@@ -21,6 +21,7 @@ import {
   AssistUnavailable,
 } from '../errors.ts'
 import { FormulaAnswer, type CompileRefusalView } from '../formula-candidate.ts'
+import { CONVERSATION_MOST } from '../formula-limits.ts'
 import {
   EDIT_PROMPT_VERSION,
   KeptAnswer,
@@ -38,10 +39,10 @@ import {
 import { FORMULA_CANDIDATE } from '../purposes.ts'
 import {
   encodeStored,
+  inConversation,
   prepareEdit,
   readRequest,
   replyOf,
-  type ConversationSoFar,
   type EditStart,
   type PriorRound,
   type Reply,
@@ -51,10 +52,11 @@ import { makeFormulaWorker, type RoundRecord } from './formula-worker.ts'
 import {
   addStep,
   conversationsOf,
+  formulaInputsOf,
   formulaRoundsOf,
-  inputOf,
   insertInput,
   insertRun,
+  lockConversation,
   runOf,
   runsOf,
   runsOfConversations,
@@ -161,9 +163,6 @@ export interface FormulaConversationView {
   readonly latest: FormulaRunView
 }
 
-/** how many runs one exchange may hold: a long one is begun again rather than sent whole */
-export const CONVERSATION_MOST = 20
-
 export class FormulaAssistService extends Context.Service<
   FormulaAssistService,
   {
@@ -223,6 +222,7 @@ const iso = (at: Date) => at.toISOString()
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 const decodeEdit = Schema.decodeUnknownOption(KeptAnswer)
 const decodeLegacy = Schema.decodeUnknownOption(FormulaAnswer)
+const isRoundId = Schema.is(uuidInput)
 
 const runView = (
   row: RunRow,
@@ -342,9 +342,13 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
   const availabilityOf = (tenantId: string) =>
     withDb(llm.availability({ tenantId, purpose: FORMULA_CANDIDATE, dataClass: 'tenant_content' }))
 
-  const requestOf = (runId: string) =>
-    Effect.map(usable(inputOf(runId)), (input) =>
-      input?.kind === 'formula' && input.text != null ? readRequest(input.text) : undefined,
+  const requestsFor = (tenantId: string, ids: readonly string[]) =>
+    Effect.map(
+      formulaInputsOf(tenantId, ids),
+      (inputs) =>
+        new Map(
+          inputs.map((row) => [row.runId, row.text === null ? undefined : readRequest(row.text)]),
+        ),
     )
 
   /** the run, if `as` started it, may still author its formula, and it is visible now */
@@ -394,10 +398,12 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
         }),
       )
       const kept = rows.slice(0, size)
-      const steps = yield* usable(stepsOf(kept.map((row) => row.id)))
+      const ids = kept.map((row) => row.id)
+      const requests = yield* usable(requestsFor(as.tenantId, ids))
+      const steps = yield* usable(stepsOf(ids))
       const views: FormulaRunView[] = []
       for (const row of kept) {
-        const request = yield* requestOf(row.id)
+        const request = requests.get(row.id)
         // a run with nothing left to read is not offered: opening it would find nothing
         if (request === undefined) continue
         views.push(
@@ -429,7 +435,7 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
           Effect.fail(new AssistFormulaRoundNotFound()),
         ),
       )
-      const request = yield* requestOf(run.id)
+      const request = (yield* usable(requestsFor(as.tenantId, [run.id]))).get(run.id)
       if (run.functionId !== functionId || request?.version !== 'edit-1') {
         return yield* new AssistFormulaRoundNotFound()
       }
@@ -446,49 +452,6 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       } satisfies PriorRound
     })
 
-  /** the runs of an exchange of the author's own on this formula, oldest first, if it is one */
-  const ownConversation = (as: Principal, functionId: string, conversationId: string) =>
-    Effect.gen(function* () {
-      // an exchange is its first run's: who may read that may go on with it
-      const first = yield* ownRun(as, conversationId).pipe(
-        Effect.catchTag('ASSIST_RUN_NOT_FOUND', () =>
-          Effect.fail(new AssistFormulaRoundNotFound()),
-        ),
-      )
-      if (first.functionId !== functionId || first.conversationId !== first.id) {
-        return yield* new AssistFormulaRoundNotFound()
-      }
-      const runs = yield* usable(
-        runsOfConversations({
-          tenantId: as.tenantId,
-          conversations: [conversationId],
-          limit: CONVERSATION_MOST,
-        }),
-      )
-      return runs.filter((run) => run.createdByUserId === as.userId)
-    })
-
-  /** an exchange as a request goes on with it: its turns, what was decided, where it began */
-  const soFar = (runs: readonly RunRow[]) =>
-    Effect.gen(function* () {
-      const requests: StoredEdit[] = []
-      for (const run of runs) {
-        const one = yield* requestOf(run.id)
-        if (one?.version === 'edit-1') requests.push(one)
-      }
-      const first = requests[0]
-      if (first === undefined) return null
-      return {
-        history: requests.map((one) => ({
-          instruction: one.instruction,
-          replies: one.replies.map(replyOf),
-        })),
-        decisions: requests.flatMap((one) => one.replies.map(replyOf)),
-        base: first.conversationBase ?? first.editorBase.source,
-        rule: requests.findLast((one) => one.rule !== null)?.rule ?? null,
-      } satisfies ConversationSoFar
-    })
-
   /**
    * The author's answers, each read against the question it answers: one a
    * candidate of this exchange asked, with a handling that question offered.
@@ -500,25 +463,31 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
   ) =>
     Effect.gen(function* () {
       const read: Reply[] = []
+      const seen = new Set<string>()
       for (const one of replies) {
-        const [roundId, at] = one.question.split(':')
+        const [roundId, at, extra] = one.question.split(':')
         const index = Number(at)
-        const [round] =
-          roundId === undefined || !/^[0-9a-f-]{36}$/i.test(roundId)
-            ? []
-            : yield* usable(formulaRoundsOf(as.tenantId, { roundId }))
+        const choice = one.choice?.trim() || null
+        if (
+          !isRoundId(roundId) ||
+          roundId !== roundId.toLowerCase() ||
+          !Number.isSafeInteger(index) ||
+          String(index) !== at ||
+          extra !== undefined ||
+          seen.has(one.question) ||
+          (one.keep === true && choice !== null)
+        ) {
+          return yield* new AssistFormulaInputInvalid({ reason: 'reply-invalid' })
+        }
+        seen.add(one.question)
+        const [round] = yield* usable(formulaRoundsOf(as.tenantId, { roundId }))
         const asked =
           round === undefined || !runs.some((run) => run.id === round.runId)
             ? undefined
             : decodeEdit(round.answer).pipe((kept) =>
                 kept._tag === 'Some' ? kept.value.pending[index] : undefined,
               )
-        const choice = one.choice?.trim() || null
-        if (
-          asked === undefined ||
-          !Number.isInteger(index) ||
-          (choice !== null && !(asked.options ?? []).includes(choice))
-        ) {
+        if (asked === undefined || (choice !== null && !(asked.options ?? []).includes(choice))) {
           return yield* new AssistFormulaInputInvalid({ reason: 'reply-invalid' })
         }
         const note = one.note?.trim() ?? ''
@@ -550,37 +519,73 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       // The exchange it goes on: the candidate's own, or the one a request
       // from the editor names. Its earlier turns go with it, so that what
       // the author asked and answered there is not asked again.
+      if (
+        prior !== null &&
+        request.conversation !== undefined &&
+        request.conversation !== prior.conversation
+      ) {
+        return yield* new AssistFormulaRoundNotFound()
+      }
       const conversationId = prior?.conversation ?? request.conversation ?? null
-      const runs =
-        conversationId === null ? [] : yield* ownConversation(as, functionId, conversationId)
+      const retained = runsOfConversations({
+        tenantId: as.tenantId,
+        functionId,
+        createdByUserId: as.userId,
+        generation: now.generation,
+        conversations: conversationId === null ? [] : [conversationId],
+        limit: CONVERSATION_MOST,
+      })
+      const runs = yield* usable(retained)
+      if (conversationId !== null && runs.length === 0)
+        return yield* new AssistFormulaRoundNotFound()
       if (runs.length >= CONVERSATION_MOST) {
         return yield* new AssistFormulaInputInvalid({ reason: 'conversation-too-long' })
       }
       const replies = yield* answersOf(as, runs, request.replies ?? [])
-      const conversation = conversationId === null ? null : yield* soFar(runs)
-      const stored = yield* prepareEdit({
+      const edit = yield* prepareEdit({
         as,
         start: request,
         latest: draft.latestVersion,
         prior,
         replies,
-        conversation,
       }).pipe(
         Effect.provideService(FormulaCandidates, candidates),
         Effect.catchTag('FormulaUnavailableNow', () =>
           Effect.fail(new FormulaCompileUnavailable()),
         ),
       )
-      const text = encodeStored(stored)
-      const at = new Date(yield* Clock.currentTimeMillis)
       const run = yield* usable(
         transaction(
           Effect.gen(function* () {
+            // Do not hold a row lock while the authoring compiler is working.
+            // The visible conversation may have changed in the meantime.
+            const earlier: StoredEdit[] = []
+            if (runs[0] !== undefined) {
+              if ((yield* lockConversation(runs[0])) === undefined)
+                return yield* new AssistFormulaRoundNotFound()
+              const current = yield* retained
+              if (current.length >= CONVERSATION_MOST) {
+                return yield* new AssistFormulaInputInvalid({ reason: 'conversation-too-long' })
+              }
+              if (runs.some((one, index) => current[index]?.id !== one.id)) {
+                return yield* new AssistFormulaRoundNotFound()
+              }
+              const requests = yield* requestsFor(
+                as.tenantId,
+                current.map((one) => one.id),
+              )
+              for (const one of current) {
+                const request = requests.get(one.id)
+                if (request?.version === 'edit-1') earlier.push(request)
+              }
+            }
+            const text = encodeStored(inConversation(edit, earlier))
+            const at = new Date(yield* Clock.currentTimeMillis)
             const row = yield* insertRun({
               tenantId: as.tenantId,
               scope: {
                 functionId,
-                baseDraftRevision: stored.editorBase.draftRevision,
+                baseDraftRevision: edit.editorBase.draftRevision,
                 conversationId: conversationId ?? undefined,
               },
               purpose: FORMULA_CANDIDATE,
@@ -605,42 +610,51 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
         ),
       )
       yield* Queue.offer(wake, undefined)
-      return runView(run, stored, [{ code: 'queued', at }])
+      return runView(run, edit, [{ code: 'queued', at: run.createdAt }])
+    })
+
+  /** All rows have already been authorized for a single author and formula. */
+  const detailsOf = (tenantId: string, rows: readonly RunRow[]) =>
+    Effect.gen(function* () {
+      const ids = rows.map((row) => row.id)
+      const requests = yield* usable(requestsFor(tenantId, ids))
+      const steps = yield* usable(stepsOf(ids))
+      const rounds = yield* usable(formulaRoundsOf(tenantId, { runIds: ids }))
+      const runs: FormulaRunDetail[] = []
+      for (const row of rows) {
+        const request = requests.get(row.id)
+        if (request === undefined) continue
+        const edit = request.version === 'edit-1' ? request : undefined
+        runs.push({
+          run: runView(
+            row,
+            request,
+            steps.filter((step) => step.runId === row.id),
+          ),
+          request: {
+            intent: request.intent,
+            instruction: request.instruction,
+            rule: request.rule,
+            replies: edit?.replies.map(replyOf) ?? [],
+            source: request.source,
+            cases: edit?.cases ?? [],
+            before: edit?.before ?? [],
+            editorBase: edit?.editorBase ?? null,
+          },
+          rounds: rounds
+            .filter((round) => round.runId === row.id)
+            .map((round) => roundView(round, request)),
+        })
+      }
+      if (runs.length === 0) return yield* new AssistRunNotFound()
+      return runs
     })
 
   const runDetail: FormulaAssistService['Service']['run'] = (as, runId) =>
     Effect.gen(function* () {
       const row = yield* ownRun(as, runId)
-      const request = yield* requestOf(row.id)
-      if (request === undefined) return yield* new AssistRunNotFound()
-      const steps = yield* usable(stepsOf([row.id]))
-      const rounds = yield* usable(formulaRoundsOf(as.tenantId, { runId: row.id }))
-      return {
-        run: runView(row, request, steps),
-        request:
-          request.version === 'edit-1'
-            ? {
-                intent: request.intent,
-                instruction: request.instruction,
-                rule: request.rule,
-                replies: request.replies.map(replyOf),
-                source: request.source,
-                cases: request.cases,
-                before: request.before,
-                editorBase: request.editorBase,
-              }
-            : {
-                intent: request.intent,
-                instruction: request.instruction,
-                rule: request.rule,
-                replies: [],
-                source: request.source,
-                cases: [],
-                before: [],
-                editorBase: null,
-              },
-        rounds: rounds.map((round) => roundView(round, request)),
-      }
+      const runs = yield* detailsOf(as.tenantId, [row])
+      return runs[0]!
     })
 
   const conversations: FormulaAssistService['Service']['conversations'] = (as, functionId, page) =>
@@ -667,35 +681,51 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       const runs = yield* usable(
         runsOfConversations({
           tenantId: as.tenantId,
+          functionId,
+          createdByUserId: as.userId,
+          generation: now.generation,
           conversations: kept.map((one) => one.conversation),
           limit: CONVERSATION_MOST,
         }),
       )
-      const steps = yield* usable(stepsOf(runs.map((row) => row.id)))
+      // The list only shows the two ends. Avoid fetching every turn of
+      // every exchange on the page, or reloading a one-turn request twice.
+      const grouped = new Map<string, { first: RunRow; latest: RunRow; count: number }>()
+      for (const row of runs) {
+        const prior = grouped.get(row.conversationId)
+        grouped.set(row.conversationId, {
+          first: prior?.first ?? row,
+          latest: row,
+          count: (prior?.count ?? 0) + 1,
+        })
+      }
+      const ids = [...grouped.values()].flatMap(({ first, latest }) =>
+        first === latest ? [first.id] : [first.id, latest.id],
+      )
+      const requests = yield* usable(requestsFor(as.tenantId, ids))
+      const steps = yield* usable(stepsOf(ids))
+      const view = (row: RunRow) => {
+        const request = requests.get(row.id)
+        return request === undefined
+          ? undefined
+          : runView(
+              row,
+              request,
+              steps.filter((step) => step.runId === row.id),
+            )
+      }
       const items: FormulaConversationView[] = []
       for (const one of kept) {
-        const mine = runs.filter((run) => run.conversationId === one.conversation)
-        const first = mine[0]
-        const latest = mine.at(-1)
-        if (first === undefined || latest === undefined) continue
-        const view = (row: RunRow) =>
-          Effect.map(requestOf(row.id), (request) =>
-            request === undefined
-              ? undefined
-              : runView(
-                  row,
-                  request,
-                  steps.filter((step) => step.runId === row.id),
-                ),
-          )
-        const firstView = yield* view(first)
-        const latestView = yield* view(latest)
+        const mine = grouped.get(one.conversation)
+        if (mine === undefined) continue
+        const firstView = view(mine.first)
+        const latestView = view(mine.latest)
         // an exchange with nothing left to read is not offered: opening it would find nothing
         if (firstView === undefined || latestView === undefined) continue
         items.push({
           id: one.conversation,
           lastAt: iso(one.lastAt),
-          runs: mine.length,
+          runs: mine.count,
           first: firstView,
           latest: latestView,
         })
@@ -716,24 +746,30 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
     conversationId,
   ) =>
     Effect.gen(function* () {
-      // whoever may read the run that began it may read the exchange
-      const first = yield* ownRun(as, conversationId)
-      if (first.conversationId !== first.id) return yield* new AssistRunNotFound()
+      // Each turn expires independently. The first run's id still identifies
+      // the exchange after that run itself has been cleared.
+      const now = yield* availabilityOf(as.tenantId)
+      if (now.state !== 'ready') return yield* new AssistRunNotFound()
       const rows = yield* usable(
         runsOfConversations({
           tenantId: as.tenantId,
+          createdByUserId: as.userId,
+          generation: now.generation,
           conversations: [conversationId],
           limit: CONVERSATION_MOST,
         }),
       )
-      const runs: FormulaRunDetail[] = []
-      for (const row of rows) {
-        if (row.createdByUserId !== as.userId || row.functionId !== first.functionId) continue
-        const detail = yield* runDetail(as, row.id).pipe(
-          Effect.catchTag('ASSIST_RUN_NOT_FOUND', () => Effect.succeed(undefined)),
-        )
-        if (detail !== undefined) runs.push(detail)
-      }
+      const first = rows[0]
+      if (first === undefined) return yield* new AssistRunNotFound()
+      // Recheck the formula's current author once, then read only that
+      // author's turns for the very same formula and provider generation.
+      const authorized = yield* ownRun(as, first.id)
+      const runs = yield* detailsOf(
+        as.tenantId,
+        rows.filter(
+          (row) => row.functionId === authorized.functionId && row.purpose === FORMULA_CANDIDATE,
+        ),
+      )
       return { runs }
     })
 
