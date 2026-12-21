@@ -11,7 +11,7 @@ import '../src/app.css'
 
 const show = (source: string) =>
   render(
-    <UiProvider>
+    <UiProvider scheme="light">
       <Markdown>{source}</Markdown>
     </UiProvider>,
   )
