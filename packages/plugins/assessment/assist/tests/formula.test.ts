@@ -1143,6 +1143,105 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('asks nothing more of a run whose worker was lost after it decided to stop', async () => {
+    const t = await harness('assist-edit-stopped', () => answer(formula(2)))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-stopped')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* worker.drain
+            // as though its worker was lost after it wrote why it stopped
+            yield* runSql(sql`
+              update assist_runs set status = 'queued', finished_at = null, expires_at = null
+              where id = ${started.id}`)
+            const asked = t.llm.requests.length
+            yield* worker.drain
+            const steps = rows<{ code: string }>(
+              yield* runSql(sql`
+                select code from assist_run_steps where run_id = ${started.id} order by seq`),
+            ).map((row) => row.code)
+            const status = one<{ status: string }>(
+              yield* runSql(sql`select status from assist_runs where id = ${started.id}`),
+            ).status
+            return { asked, steps, status }
+          }),
+        ),
+      )
+      expect(t.llm.requests).toHaveLength(result.asked)
+      expect(result.steps).toEqual(['queued', 'generate', 'generate', 'end-no-progress'])
+      expect(result.status).toBe('succeeded')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('sends nothing for a formula archived after its run was asked for', async () => {
+    const t = await harness('assist-edit-archived', () => answer(formula(1), adjustThird))
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-archived')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* runSql(sql`
+              update assessment_formula_functions set archived_at = now() where id = ${f.functionId}`)
+            yield* (yield* ItemProposalWorker).drain
+            return one<{ status: string; error_code: string }>(
+              yield* runSql(
+                sql`select status, error_code from assist_runs where id = ${started.id}`,
+              ),
+            )
+          }),
+        ),
+      )
+      expect(t.llm.requests).toHaveLength(0)
+      expect(result).toEqual({ status: 'cancelled', error_code: 'archived' })
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('keeps the candidate it has when the next answer cannot be had, and says it was interrupted', async () => {
+    const t = await harness('assist-edit-interrupted', (index) =>
+      index === 0 ? answer(formula(1)) : { failed: 'rate-limited' },
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-edit-interrupted')
+            const service = yield* FormulaAssistService
+            const started = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* (yield* ItemProposalWorker).drain
+            return yield* service.run(f.author, started.id)
+          }),
+        ),
+      )
+      expect(result.rounds).toHaveLength(1)
+      expect(result.run).toMatchObject({ status: 'succeeded', errorCode: 'rate-limited' })
+      expect(result.run.steps.at(-1)!.code).toBe('end-interrupted')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('lets go of what an earlier adoption kept, and lists nothing it cannot open', async () => {
     const t = await harness('assist-edit-legacy', () => answer(formula(1), adjustThird))
     try {

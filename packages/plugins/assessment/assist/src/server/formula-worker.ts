@@ -35,6 +35,7 @@ import {
   inputOf,
   insertFormulaRound,
   renewLease,
+  stepsOf,
   type RunRow,
 } from './db.ts'
 
@@ -260,29 +261,43 @@ export const makeFormulaWorker = Effect.gen(function* () {
         Effect.flatMap(nowDate, (at) =>
           held(addStep({ tenantId: run.tenantId, runId: run.id, code, at })),
         )
+      const finishing = (status: 'succeeded' | 'failed' | 'cancelled', errorCode: string | null) =>
+        Effect.flatMap(nowDate, (now) =>
+          finishRun({
+            runId: run.id,
+            leaseGeneration: run.leaseGeneration,
+            now,
+            status,
+            errorCode,
+            expiresAt: new Date(now.getTime() + RETENTION_DAYS * DAY),
+          }),
+        )
       const finish = (status: 'succeeded' | 'failed' | 'cancelled', errorCode: string | null) =>
+        usable(finishing(status, errorCode))
+      /**
+       * Why the run stopped, and the run stopped, in one transaction: a
+       * worker lost between the two would leave a run that says it stopped
+       * and is taken again - and asks the model again.
+       */
+      const close = (
+        code: string,
+        status: 'succeeded' | 'failed' | 'cancelled',
+        errorCode: string | null,
+      ) =>
         Effect.gen(function* () {
-          const now = yield* nowDate
-          yield* usable(
-            finishRun({
-              runId: run.id,
-              leaseGeneration: run.leaseGeneration,
-              now,
-              status,
-              errorCode,
-              expiresAt: new Date(now.getTime() + RETENTION_DAYS * DAY),
+          const at = yield* nowDate
+          yield* held(
+            Effect.gen(function* () {
+              yield* addStep({ tenantId: run.tenantId, runId: run.id, code, at })
+              yield* finishing(status, errorCode)
             }),
           )
         })
+      /** a run ended by the infrastructure with nothing to show failed; any other ended */
+      const endStatus = (reason: string, rounds: number) =>
+        reason === 'infrastructure' && rounds === 0 ? ('failed' as const) : ('succeeded' as const)
       const end = (reason: EditEnd, rounds: number, error: string | null = null) =>
-        Effect.gen(function* () {
-          yield* step(`end-${reason}`)
-          // a run ended by the infrastructure with nothing to show failed; any other ended
-          return yield* finish(
-            reason === 'infrastructure' && rounds === 0 ? 'failed' : 'succeeded',
-            error,
-          )
-        })
+        close(`end-${reason}`, endStatus(reason, rounds), error)
       /** a model that gave no answer: the run stops, and says why */
       const noAnswer = (failure: LlmFailure, kept: boolean) =>
         Effect.gen(function* () {
@@ -298,8 +313,20 @@ export const makeFormulaWorker = Effect.gen(function* () {
                 : failure._tag === 'LLM_OUTPUT_INVALID'
                   ? 'output-invalid'
                   : 'discarded'
-          yield* step(cancelled ? 'cancelled' : 'no-answer')
-          return yield* finish(cancelled ? 'cancelled' : kept ? 'succeeded' : 'failed', code)
+          // a run that had a candidate before this answer failed keeps it, and says it was interrupted
+          return yield* close(
+            cancelled ? 'cancelled' : kept ? 'end-interrupted' : 'no-answer',
+            cancelled ? 'cancelled' : kept ? 'succeeded' : 'failed',
+            code,
+          )
+        })
+      /** whether the formula may still be worked on for its author: theirs, and not archived */
+      const stillWorkable = (as: Principal) =>
+        Effect.gen(function* () {
+          const still = yield* Effect.result(candidates.readDraft(functionId, as))
+          if (still._tag === 'Failure') return 'access-lost' as const
+          if (still.success.archived) return 'archived' as const
+          return null
         })
 
       const work = Effect.gen(function* () {
@@ -314,8 +341,27 @@ export const makeFormulaWorker = Effect.gen(function* () {
           userId: run.createdByUserId,
           sessionId: 'assist-worker',
         }
-        const still = yield* Effect.result(candidates.readDraft(functionId, as))
-        if (still._tag === 'Failure') return yield* finish('cancelled', 'access-lost')
+        // what an earlier holder already decided stands: a run that says it
+        // stopped is finished, never asked again
+        const recorded = (yield* usable(stepsOf([run.id]))).map((one) => one.code)
+        const stopped = recorded.findLast(
+          (code) => code.startsWith('end-') || code === 'no-answer' || code === 'cancelled',
+        )
+        if (stopped !== undefined) {
+          const rounds = (yield* usable(formulaRoundsOf(run.tenantId, { runId: run.id }))).length
+          return yield* finish(
+            stopped === 'cancelled'
+              ? 'cancelled'
+              : stopped === 'no-answer'
+                ? rounds > 0
+                  ? 'succeeded'
+                  : 'failed'
+                : endStatus(stopped.slice(4), rounds),
+            null,
+          )
+        }
+        const unworkable = yield* stillWorkable(as)
+        if (unworkable !== null) return yield* close('cancelled', 'cancelled', unworkable)
         const route = yield* withDb(
           llm.availability({
             tenantId: run.tenantId,
@@ -365,6 +411,11 @@ export const makeFormulaWorker = Effect.gen(function* () {
         }
         for (;;) {
           if (generated >= FORMULA_MAX_GENERATIONS) return yield* end('budget', rounds)
+          // archived, or no longer theirs, since the last answer: nothing more is sent
+          if (rounds > 0) {
+            const unworkable = yield* stillWorkable(as)
+            if (unworkable !== null) return yield* close('cancelled', 'cancelled', unworkable)
+          }
           yield* step('generate')
           generated++
           const answered = yield* withDb(

@@ -118,6 +118,8 @@ interface Scripted {
   readonly contractKept?: boolean
   /** what the request asked for, as the model read it */
   readonly asked?: 'rule' | 'examples' | 'question'
+  /** the next answer could not be had, for this reason: the candidate stands */
+  readonly interrupted?: string
   /** what of the rule the model says the formula does not compute */
   readonly excluded?: readonly {
     readonly rule: string
@@ -183,7 +185,7 @@ const server = (script: (start: Start, index: number) => Scripted) => {
       from,
       createdAt: at(index),
       finishedAt: null as string | null,
-      errorCode: null,
+      errorCode: null as string | null,
       steps: [
         { code: 'queued', at: at(index) },
         { code: 'generate', at: at(index) },
@@ -206,7 +208,11 @@ const server = (script: (start: Start, index: number) => Scripted) => {
     const end = () => {
       run.status = 'succeeded'
       run.finishedAt = at(index)
-      run.steps.push({ code: 'end-ready', at: at(index) })
+      run.steps.push({
+        code: answer.interrupted === undefined ? 'end-ready' : 'end-interrupted',
+        at: at(index),
+      })
+      if (answer.interrupted !== undefined) run.errorCode = answer.interrupted
       detail.rounds = [
         {
           id: roundId(index),
@@ -893,6 +899,19 @@ describe('the formula assistant in the formula’s editor', () => {
       .element(page.getByTestId('assistant-end'))
       .toHaveTextContent('已回答，公式没有修改')
     expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
+  })
+
+  it('says a candidate was interrupted and keeps it up, rather than that the run failed', async () => {
+    const assist = server(() => ({ ...migrate, interrupted: 'rate-limited' }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('删除成果类别中的学科竞赛')
+    await vi.waitFor(() => expect(attribute('assistant-end', 'data-ending')).toBe('interrupted'))
+    await expect
+      .element(page.getByTestId('assistant-end'))
+      .toHaveTextContent('这次没能继续修改（当前请求较多，请稍后重试），下面保留了上一版建议。')
+    await barIs('pending')
   })
 
   it('answers what the model left with a press, and says what is still open before applying', async () => {

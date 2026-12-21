@@ -92,6 +92,7 @@ export const holdsProposal = (
 export type Ending =
   | 'ready'
   | 'answered'
+  | 'interrupted'
   | 'for-author'
   | 'budget'
   | 'no-progress'
@@ -104,6 +105,12 @@ export const endingOf = (detail: Detail): Ending | null => {
   if (running(run)) return null
   const round = detail.rounds.at(-1)
   const code = run.steps.findLast((step) => step.code.startsWith('end-'))?.code.slice(4)
+  // a candidate kept, and the next answer could not be had: the candidate stands
+  if (
+    round !== undefined &&
+    (code === 'interrupted' || (code === undefined && run.status === 'succeeded'))
+  )
+    return 'interrupted'
   if (round === undefined || code === undefined) return 'failed'
   // a check that found nothing to change says so, rather than that it made a proposal
   const untouched =
@@ -127,6 +134,8 @@ export const endingWords = (ending: Ending, errorCode: string | null): string =>
       return m.formula_endReady()
     case 'answered':
       return m.formula_endAnswered()
+    case 'interrupted':
+      return m.formula_endInterrupted({ reason: failureWords(errorCode) })
     case 'for-author':
       return m.formula_endForAuthor()
     case 'budget':
@@ -161,6 +170,8 @@ export const failureWords = (code: string | null): string => {
       return m.formula_noAnswer()
     case 'access-lost':
       return m.formula_errorGone()
+    case 'archived':
+      return m.formula_archived()
     default:
       return m.failure_other()
   }

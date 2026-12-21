@@ -158,5 +158,6 @@
   "formula_endAnswered": "Answered; the formula is unchanged",
   "formula_cautionUnknown": "The formula did not compile, so there are no parameters to compare against. Check yourself whether they changed.",
   "formula_noteDisputed": "The suggested code still gets {names} wrong; the model thinks the expected value is what is wrong. It is yours to decide.",
-  "formula_noteDropped": "{count} more suggested examples go past the limit of 50 and were not tried."
+  "formula_noteDropped": "{count} more suggested examples go past the limit of 50 and were not tried.",
+  "formula_endInterrupted": "The change could not go on ({reason}); the last suggestion is kept below."
 }
