@@ -44,7 +44,6 @@ import {
   abandonExhausted,
   expireUnmarked,
   addStep,
-  adoptionByKey,
   candidatesOf,
   claimRun,
   finishRun,
@@ -55,6 +54,7 @@ import {
   insertRevision,
   insertRun,
   liveGenerations,
+  lockCandidate,
   purgeExpired,
   runOf,
   runsOf,
@@ -457,7 +457,10 @@ export const make = Effect.gen(function* () {
   /** the candidate, visible to `as` and in a batch they manage */
   const candidateFor = (as: Principal, candidateId: string, lock = false) =>
     Effect.gen(function* () {
-      const [row] = yield* candidatesOf(as.tenantId, { candidateId }, { lock })
+      if (lock && !(yield* lockCandidate(as.tenantId, candidateId))) {
+        return yield* new AssistCandidateNotFound()
+      }
+      const [row] = yield* candidatesOf(as.tenantId, { candidateId })
       if (row === undefined) return yield* new AssistCandidateNotFound()
       const run = yield* runOf(as.tenantId, row.runId)
       if (run === undefined || !(yield* visible(as.tenantId, run))) {
@@ -503,15 +506,10 @@ export const make = Effect.gen(function* () {
       return yield* usable(
         transaction(
           Effect.gen(function* () {
-            // asked before: the same answer, whatever else changed since
-            const earlier = yield* adoptionByKey(as.tenantId, input.idempotencyKey)
-            if (earlier !== undefined && String(earlier.candidateId) === candidateId) {
-              return { itemId: String(earlier.itemId) }
-            }
             const now = yield* availabilityOf(as.tenantId)
             if (now.state !== 'ready') return yield* new AssistUnavailable({ state: now.state })
             const { row } = yield* candidateFor(as, candidateId, true)
-            // adopted by an earlier request under another key: that question it is
+            // already adopted under this or another key: return the created item
             if (row.adoptedItemId !== null) return { itemId: row.adoptedItemId }
             if (row.revision !== input.revision) {
               return yield* new AssistCandidateChanged({ revision: row.revision })

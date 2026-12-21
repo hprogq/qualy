@@ -668,11 +668,32 @@ export interface CandidateRow {
   readonly adoptedAt: Date | null
 }
 
+/**
+ * Locks the candidate row for the caller's transaction, scoped by tenant.
+ *
+ * Kept separate from `candidatesOf`: under PostgreSQL's Read Committed
+ * isolation, a single `SELECT ... FOR UPDATE OF c` that also joins the
+ * latest revision subquery and adoption row evaluates those joins against
+ * the pre-wait snapshot, so a waiter wakes up holding the lock with stale
+ * revision and adoption data. Lock first, then read in a second statement.
+ */
+export const lockCandidate = (tenantId: string, candidateId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssistCandidate')
+        .select('id')
+        .where('tenantId', '=', tenantId)
+        .where('id', '=', candidateId)
+        .forUpdate()
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
 /** candidates with their latest revision and adoption, by run or by id */
 export const candidatesOf = (
   tenantId: string,
   by: { readonly runId: string } | { readonly candidateId: string },
-  options: { readonly lock?: boolean } = {},
 ) =>
   db
     .query((k) => {
@@ -706,8 +727,7 @@ export const candidatesOf = (
         'runId' in by
           ? query.where('c.runId', '=', by.runId)
           : query.where('c.id', '=', by.candidateId)
-      query = query.orderBy('c.position')
-      return (options.lock === true ? query.forUpdate(['c']) : query).execute()
+      return query.orderBy('c.position').execute()
     })
     .pipe(
       Effect.map((rows) =>

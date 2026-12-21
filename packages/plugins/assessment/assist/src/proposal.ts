@@ -260,7 +260,9 @@ export const mapProposal = (
   const group = frame.groups.find((one) => one.id === placement.scoreGroupId)
   if (group === undefined) blockers.push('group-required')
   const source = frame.items.find((item) => item.id === placement.policyItemId)
-  if (source?.currentRevision == null) blockers.push('policy-required')
+  if (source === undefined || source.status === 'voided' || source.currentRevision === null) {
+    blockers.push('policy-required')
+  }
   if (blockers.length > 0) return { ok: false, blockers }
   return {
     ok: true,
