@@ -69,5 +69,22 @@
   "createName": "正在创建「{subject}」",
   "changeName": "正在修改「{subject}」",
   "limitFallback": "本轮已达到步数上限。请查看工作记录，回复“继续”即可接着处理。",
-  "retryReport": "重新告知助手核对结果"
+  "retryReport": "重新告知助手核对结果",
+  "asked": "助手的提问",
+  "stepSearch": "查找公式「{subject}」",
+  "stepBrowse": "浏览公式库",
+  "stepFound": "找到 {count} 个",
+  "stepNone": "没有找到",
+  "stepRead": "读取「{subject}」",
+  "stepReadAny": "读取公式",
+  "stepTrial": "试算 {count} 条示例",
+  "stepPassed": "全部通过",
+  "stepFailing": "{count} 条未通过",
+  "stepNotRun": "未能运行",
+  "stepFailed": "未完成",
+  "stepCreate": "新建草稿「{subject}」",
+  "stepPropose": "提出修改建议",
+  "stepOther": "完成一步操作",
+  "stepTimes": "{count} 次",
+  "asking": "有 {count} 个问题需要你回答"
 }

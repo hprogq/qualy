@@ -69,5 +69,22 @@
   "createName": "Creating {subject}",
   "changeName": "Preparing changes to {subject}",
   "limitFallback": "Step limit reached. Check your work record and reply “continue” to resume.",
-  "retryReport": "Resend review decision"
+  "retryReport": "Resend review decision",
+  "asked": "The assistant's questions",
+  "stepSearch": "Searched for {subject}",
+  "stepBrowse": "Browsed the formula library",
+  "stepFound": "{count, plural, one {# found} other {# found}}",
+  "stepNone": "Nothing found",
+  "stepRead": "Read {subject}",
+  "stepReadAny": "Read a formula",
+  "stepTrial": "{count, plural, one {Tested # example} other {Tested # examples}}",
+  "stepPassed": "All passed",
+  "stepFailing": "{count, plural, one {# failed} other {# failed}}",
+  "stepNotRun": "Could not run",
+  "stepFailed": "Not completed",
+  "stepCreate": "Created the draft {subject}",
+  "stepPropose": "Proposed a change",
+  "stepOther": "Took a step",
+  "stepTimes": "{count, plural, one {once} other {# times}}",
+  "asking": "{count, plural, one {# question needs your answer} other {# questions need your answer}}"
 }

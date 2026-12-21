@@ -41,6 +41,8 @@ import {
   SquareIcon,
   FunctionSquareIcon,
   CheckIcon,
+  CircleAlertIcon,
+  MessageCircleQuestionIcon,
   Trash2Icon,
 } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
@@ -48,6 +50,8 @@ import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import type { message, Work, Answer } from '../api.ts'
 import { client } from './api.ts'
 import * as m from '#messages'
+
+const BAR_BOTTOM = 88
 
 const s = stylex.create({
   panel: {
@@ -66,14 +70,20 @@ const s = stylex.create({
     lineHeight: 1.7,
     overflowWrap: 'anywhere',
   },
+  // As tall as the shell's top bar beside it, so the two rules under them
+  // run as one line across the window. The title starts on the column the
+  // conversation starts on; the last key's glyph ends where it ends.
   head: {
-    height: 52,
+    height: 56,
     borderBottomStyle: 'solid',
     borderBottomWidth: 1,
     borderBottomColor: t.border,
-    paddingInline: 10,
+    paddingLeft: 16,
+    paddingRight: 8,
+    gap: 2,
     flexShrink: 0,
   },
+  headPhone: { paddingLeft: 4 },
   row: { display: 'flex', alignItems: 'center', gap: 7 },
   grow: { flexGrow: 1, minWidth: 0 },
   title: { fontSize: 14, fontWeight: 600 },
@@ -123,8 +133,8 @@ const s = stylex.create({
   actions: { display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
   composer: {
     flexShrink: 0,
-    paddingInline: 10,
-    paddingBottom: 14,
+    paddingInline: 16,
+    paddingBottom: 16,
     maxHeight: '60%',
     overflowY: 'auto',
   },
@@ -176,10 +186,16 @@ const s = stylex.create({
     borderStyle: 'solid',
     borderColor: t.mutedForeground,
   },
+  // It floats over the page, which keeps all its room: high enough to clear
+  // the keys a page keeps at its foot, and moved up or down with a drag when
+  // it still covers something.
   bar: {
     position: 'fixed',
-    bottom: 'calc(12px + env(safe-area-inset-bottom))',
-    insetInline: 12,
+    bottom: `calc(${BAR_BOTTOM}px + env(safe-area-inset-bottom))`,
+    left: '50%',
+    width: 'min(420px, calc(100vw - 32px))',
+    touchAction: 'none',
+    userSelect: 'none',
     zIndex: 109,
     minHeight: 52,
     paddingLeft: 16,
@@ -254,7 +270,7 @@ const s = stylex.create({
   pill: { fontSize: 13, color: t.mutedForeground, paddingBlock: 5, marginTop: 12 },
   trackRow: { paddingInline: 4 },
   tool: { fontSize: 14, color: t.mutedForeground, marginBlock: 14 },
-  question: { padding: 12, margin: 0, boxShadow: t.elevation1 },
+  ask: { padding: 12, margin: 0, boxShadow: t.elevation1 },
   link: {
     cursor: 'pointer',
     backgroundColor: 'transparent',
@@ -265,6 +281,45 @@ const s = stylex.create({
     fontSize: 13,
     ':hover': { textDecoration: 'underline' },
   },
+  // the title is a key to the history: its ground shows on hover, reaching
+  // past the text so the text itself stays on the column
+  heading: {
+    minWidth: 0,
+    height: 34,
+    paddingInline: 8,
+    marginLeft: -8,
+    gap: 4,
+    borderRadius: 8,
+    borderWidth: 0,
+    cursor: 'pointer',
+    color: t.foreground,
+    backgroundColor: { default: 'transparent', ':hover': t.hoverSurface },
+  },
+  step: {
+    minHeight: 26,
+    gap: 8,
+    fontSize: 13,
+    color: t.surfaceMutedForeground,
+  },
+  stepIcon: { flexShrink: 0, color: t.mutedForeground },
+  stepFailed: { color: t.warningForeground },
+  outcome: { flexShrink: 0, color: t.mutedForeground },
+  steps: { marginBlock: 10 },
+  asked: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+    marginBlock: 12,
+    paddingBlock: 10,
+    paddingInline: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: t.border,
+  },
+  pair: { display: 'flex', flexDirection: 'column', gap: 2 },
+  question: { fontSize: 13, color: t.mutedForeground, lineHeight: 1.5 },
+  reply: { whiteSpace: 'pre-wrap', lineHeight: 1.6 },
   lead: { fontSize: 17, fontWeight: 600, margin: 0 },
   icon: {
     padding: 12,
@@ -365,29 +420,7 @@ export default function Panel() {
   return (
     <>
       {phone && !state.open && state.activity && (
-        <button
-          data-testid="assistant-bar"
-          data-state={state.activity}
-          type="button"
-          {...stylex.props(s.row, s.bar, waiting && s.amber)}
-          onClick={() => updateAssistant({ open: true })}
-        >
-          {waiting ? (
-            <span {...stylex.props(s.dot)} />
-          ) : state.activity === 'running' ? (
-            <Spinner />
-          ) : (
-            <CheckIcon size={17} {...stylex.props(s.success)} />
-          )}
-          <span {...stylex.props(s.grow, s.clip)}>{state.progress}</span>
-          {waiting ? (
-            <span {...stylex.props(s.answer)}>
-              {state.activity === 'questions' ? m.answerNow() : m.reviewNow()}
-            </span>
-          ) : (
-            <ChevronUpIcon size={18} />
-          )}
-        </button>
+        <MiniBar activity={state.activity} progress={state.progress} waiting={waiting} />
       )}
       <aside
         style={{ width: phone ? '100%' : overlay ? 400 : width }}
@@ -458,6 +491,76 @@ export default function Panel() {
   )
 }
 
+// What the conversation is doing, afloat over whatever page the reader went
+// to. A tap opens the conversation; a drag moves the bar up or down, for a
+// page whose own keys sit where it floats, and the place is kept for the visit.
+function MiniBar({
+  activity,
+  progress,
+  waiting,
+}: {
+  activity: string
+  progress: string | undefined
+  waiting: boolean
+}) {
+  const place = 'assistant-bar-offset'
+  const [offset, setOffset] = useState(() => {
+    try {
+      return Number(sessionStorage.getItem(place)) || 0
+    } catch {
+      return 0
+    }
+  })
+  const drag = useRef<{ y: number; from: number; moved: boolean } | null>(null)
+  const within = (n: number) =>
+    Math.round(Math.max(-(window.innerHeight - BAR_BOTTOM - 52 - 16), Math.min(BAR_BOTTOM - 12, n)))
+  return (
+    <button
+      data-testid="assistant-bar"
+      data-state={activity}
+      type="button"
+      style={{ transform: `translate(-50%, ${offset}px)` }}
+      {...stylex.props(s.row, s.bar, waiting && s.amber)}
+      onPointerDown={(e) => {
+        drag.current = { y: e.clientY, from: offset, moved: false }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+        if (Math.abs(e.clientY - d.y) > 6) d.moved = true
+        if (d.moved) setOffset(within(d.from + e.clientY - d.y))
+      }}
+      onPointerUp={() => {
+        try {
+          sessionStorage.setItem(place, String(offset))
+        } catch {}
+      }}
+      onClick={() => {
+        const moved = drag.current?.moved
+        drag.current = null
+        if (!moved) updateAssistant({ open: true })
+      }}
+    >
+      {waiting ? (
+        <span {...stylex.props(s.dot)} />
+      ) : activity === 'running' ? (
+        <Spinner />
+      ) : (
+        <CheckIcon size={17} {...stylex.props(s.success)} />
+      )}
+      <span {...stylex.props(s.grow, s.clip)}>{progress}</span>
+      {waiting ? (
+        <span {...stylex.props(s.answer)}>
+          {activity === 'questions' ? m.answerNow() : m.reviewNow()}
+        </span>
+      ) : (
+        <ChevronUpIcon size={18} />
+      )}
+    </button>
+  )
+}
+
 function stepText(step?: { tool: string; subject: string; count: number } | null) {
   if (!step) return m.sending()
   const { subject, count } = step
@@ -478,89 +581,283 @@ function stepText(step?: { tool: string; subject: string; count: number } | null
 }
 type Part = {
   type: string
+  id?: string
   text?: string
   name?: string
-  result?: { choice?: string; note?: string }
+  params?: unknown
+  result?: unknown
   isFailure?: boolean
 }
-function Words({
-  item,
+// A message's parts, whichever way the prompt encoding wrote them: what the
+// reader typed is stored as one string, everything else as a list of parts.
+const partsOf = (item: Message): Part[] =>
+  (item.parts as { content: { content: string | Part[] }[] }).content.flatMap((x) =>
+    typeof x.content === 'string' ? [{ type: 'text', text: x.content }] : x.content,
+  )
+const record = (v: unknown) =>
+  v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+const words = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+// the assistant's notes to itself, which the work record already keeps
+const unseen = new Set(['set_goal', 'record_decision'])
+
+type Step = { label: string; outcome: string | null; failed: boolean }
+function failure(value: Record<string, unknown>, ran: boolean) {
+  if (value.error === 'tests-failed' && Array.isArray(value.details))
+    return m.stepFailing({
+      count: value.details.filter((r) => record(r).passed !== true).length,
+    })
+  if (value.error === 'stale') return m.stale()
+  return ran ? m.stepNotRun() : m.stepFailed()
+}
+// One line for one call, in the reader's words: what was done to what, and
+// how it came out. A call this panel has no words for is still a step.
+function describe(call: Part, result: Part): Step {
+  const params = record(call.params)
+  const value = record(result.result)
+  const failed = !!result.isFailure
+  const tests = Array.isArray(params.tests) ? params.tests.length : 0
+  switch (call.name) {
+    case 'search_formulas': {
+      const query = words(params.query)
+      const total =
+        typeof value.total === 'number'
+          ? value.total
+          : Array.isArray(value.items)
+            ? value.items.length
+            : 0
+      return {
+        label: query ? m.stepSearch({ subject: query }) : m.stepBrowse(),
+        outcome: failed ? m.stepFailed() : total ? m.stepFound({ count: total }) : m.stepNone(),
+        failed,
+      }
+    }
+    case 'read_formula': {
+      const name = words(value.name)
+      return {
+        label: name ? m.stepRead({ subject: name }) : m.stepReadAny(),
+        outcome: failed ? m.stepFailed() : null,
+        failed,
+      }
+    }
+    case 'trial_formula':
+      return {
+        label: m.stepTrial({ count: tests }),
+        outcome: failed ? failure(value, true) : m.stepPassed(),
+        failed,
+      }
+    case 'create_formula_draft':
+      return {
+        label: m.stepCreate({ subject: words(params.name) }),
+        outcome: failed ? failure(value, true) : null,
+        failed,
+      }
+    case 'propose_formula_change':
+      return {
+        label: m.stepPropose(),
+        outcome: failed ? failure(value, true) : null,
+        failed,
+      }
+    default:
+      return { label: m.stepOther(), outcome: failed ? m.stepFailed() : null, failed }
+  }
+}
+
+type Pair = { question: string; answer: string }
+type Entry =
+  | { kind: 'user'; key: string; text: string; attachment: string | null }
+  | { kind: 'text'; key: string; text: string }
+  | { kind: 'steps'; key: string; steps: (Step & { times: number })[] }
+  | { kind: 'asked'; key: string; pairs: Pair[] }
+  | { kind: 'card'; key: string; item: Message }
+
+// The conversation as the reader follows it. A question and the answer it
+// got are one entry, since the answer alone reads as something the reader
+// never wrote; a run of calls is one block, and the same call coming out
+// the same way again is counted rather than repeated.
+function entries(messages: readonly Message[], work: Work): Entry[] {
+  const results = new Map<string, Part>()
+  for (const item of messages)
+    for (const part of partsOf(item))
+      if (part.type === 'tool-result' && part.id) results.set(part.id, part)
+  const out: Entry[] = []
+  for (const item of messages) {
+    if (item.role === 'user') {
+      const display = item.artifact as { text: string; attachment: string | null } | null
+      const typed = partsOf(item)
+        .map((p) => (p.type === 'text' ? (p.text ?? '') : ''))
+        .join('')
+      out.push({
+        kind: 'user',
+        key: item.id,
+        text: display?.text ?? typed,
+        attachment: display?.attachment ?? null,
+      })
+      continue
+    }
+    partsOf(item).forEach((part, i) => {
+      const key = `${item.id}:${i}`
+      const last = out.at(-1)
+      if (part.type === 'text' && part.text?.trim()) {
+        out.push({ kind: 'text', key, text: part.text })
+        return
+      }
+      if (part.type !== 'tool-call' || !part.id || unseen.has(part.name ?? '')) return
+      const result = results.get(part.id)
+      if (!result) return
+      if (part.name === 'ask_user') {
+        if (result.isFailure) return
+        const value = record(result.result)
+        const pair = {
+          question: words(record(part.params).question),
+          answer: [words(value.choice), words(value.note)].filter(Boolean).join('\n'),
+        }
+        if (last?.kind === 'asked') last.pairs.push(pair)
+        else out.push({ kind: 'asked', key, pairs: [pair] })
+        return
+      }
+      const step = describe(part, result)
+      if (last?.kind !== 'steps') {
+        out.push({ kind: 'steps', key, steps: [{ ...step, times: 1 }] })
+        return
+      }
+      const before = last.steps.at(-1)!
+      if (
+        before.label === step.label &&
+        before.outcome === step.outcome &&
+        before.failed === step.failed
+      )
+        before.times++
+      else last.steps.push({ ...step, times: 1 })
+    })
+    if (work.progress.some((p) => p.messageId === item.id))
+      out.push({ kind: 'card', key: `${item.id}:card`, item })
+  }
+  return out
+}
+
+function Asked({ pairs }: { pairs: readonly Pair[] }) {
+  return (
+    <div
+      data-testid="assistant-asked"
+      role="group"
+      aria-label={m.asked()}
+      {...stylex.props(s.asked)}
+    >
+      {pairs.map((p, i) => (
+        <div key={i} {...stylex.props(s.pair)}>
+          <span {...stylex.props(s.question)}>{p.question}</span>
+          <span {...stylex.props(s.reply)}>{p.answer}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Timeline({
+  messages,
   work,
   review,
 }: {
-  item: Message
+  messages: readonly Message[]
   work: Work
   review: (id: string) => void
 }) {
-  const progress = work.progress.find((p) => p.messageId === item.id)
-  const parts = (item.parts as { content: { content: Part[] }[] }).content.flatMap((x) => x.content)
-  const decided = item.status && item.status !== 'pending'
-  const display =
-    item.role === 'user'
-      ? (item.artifact as { text: string; attachment: string | null } | null)
-      : null
-  return (
-    <>
-      {parts.map((part, i) => {
-        if (part.type === 'text' && part.text)
-          return item.role === 'user' ? (
-            <div key={i} {...stylex.props(s.bubble)}>
-              {display?.text ?? part.text}
-              {display?.attachment && (
-                <span {...stylex.props(s.row)}>
-                  <PaperclipIcon size={13} />
-                  {display.attachment}
-                </span>
-              )}
-            </div>
-          ) : (
-            <Markdown key={i} xstyle={s.text}>
-              {part.text}
-            </Markdown>
-          )
-        if (part.type !== 'tool-result' || part.name !== 'ask_user' || part.isFailure) return null
+  return entries(messages, work).map((entry) => {
+    switch (entry.kind) {
+      case 'user':
         return (
-          <div key={i} {...stylex.props(s.bubble)}>
-            {[part.result?.choice, part.result?.note].filter(Boolean).join(' ')}
+          <div key={entry.key} {...stylex.props(s.bubble)}>
+            {entry.text}
+            {entry.attachment && (
+              <span {...stylex.props(s.row)}>
+                <PaperclipIcon size={13} />
+                {entry.attachment}
+              </span>
+            )}
           </div>
         )
-      })}
-      {progress?.object && (
-        <div {...stylex.props(s.box)} data-testid="assistant-card">
-          <div {...stylex.props(s.row)}>
-            <span {...stylex.props(s.fx)}>
-              <FunctionSquareIcon size={18} />
-            </span>
-            <span {...stylex.props(s.grow, s.label)}>{progress.object.name}</span>
-            <span
-              {...stylex.props(
-                s.badge,
-                (!item.status || item.status === 'applied') && s.green,
-                item.status === 'pending' && s.amber,
-              )}
-            >
-              {item.status === 'applied'
-                ? m.revision({ version: progress.object.version })
-                : item.status === 'declined'
-                  ? m.declined()
-                  : item.status === 'stale'
-                    ? m.stale()
-                    : item.status === 'pending'
-                      ? m.pending()
-                      : m.created()}
-            </span>
+      case 'text':
+        return (
+          <Markdown key={entry.key} xstyle={s.text}>
+            {entry.text}
+          </Markdown>
+        )
+      case 'asked':
+        return <Asked key={entry.key} pairs={entry.pairs} />
+      case 'steps':
+        return (
+          <div key={entry.key} {...stylex.props(s.steps)}>
+            {entry.steps.map((step, i) => (
+              <div
+                key={i}
+                data-testid="assistant-step"
+                data-failed={step.failed}
+                {...stylex.props(s.row, s.step)}
+              >
+                {step.failed ? (
+                  <CircleAlertIcon
+                    size={14}
+                    aria-hidden
+                    {...stylex.props(s.stepIcon, s.stepFailed)}
+                  />
+                ) : (
+                  <CheckIcon size={14} aria-hidden {...stylex.props(s.stepIcon)} />
+                )}
+                <span {...stylex.props(s.clip)}>{step.label}</span>
+                {step.outcome && <span {...stylex.props(s.outcome)}>{step.outcome}</span>}
+                {step.times > 1 && (
+                  <span {...stylex.props(s.outcome)}>{m.stepTimes({ count: step.times })}</span>
+                )}
+              </div>
+            ))}
           </div>
-          <UiSlot
-            token={changeActions}
-            context={{
-              object: progress.object,
-              artifact: item.artifact,
-              status: item.status,
-              review: () => review(item.id),
-            }}
-          />
+        )
+      case 'card':
+        return <Card key={entry.key} item={entry.item} work={work} review={review} />
+    }
+  })
+}
+
+function Card({ item, work, review }: { item: Message; work: Work; review: (id: string) => void }) {
+  const progress = work.progress.find((p) => p.messageId === item.id)
+  const decided = item.status && item.status !== 'pending'
+  if (!progress?.object) return null
+  return (
+    <>
+      <div {...stylex.props(s.box)} data-testid="assistant-card">
+        <div {...stylex.props(s.row)}>
+          <span {...stylex.props(s.fx)}>
+            <FunctionSquareIcon size={18} />
+          </span>
+          <span {...stylex.props(s.grow, s.label)}>{progress.object.name}</span>
+          <span
+            {...stylex.props(
+              s.badge,
+              (!item.status || item.status === 'applied') && s.green,
+              item.status === 'pending' && s.amber,
+            )}
+          >
+            {item.status === 'applied'
+              ? m.revision({ version: progress.object.version })
+              : item.status === 'declined'
+                ? m.declined()
+                : item.status === 'stale'
+                  ? m.stale()
+                  : item.status === 'pending'
+                    ? m.pending()
+                    : m.created()}
+          </span>
         </div>
-      )}
+        <UiSlot
+          token={changeActions}
+          context={{
+            object: progress.object,
+            artifact: item.artifact,
+            status: item.status,
+            review: () => review(item.id),
+          }}
+        />
+      </div>
       {decided && (
         <div data-testid="assistant-decision" {...stylex.props(s.row, s.bubble, s.pill)}>
           {item.status === 'applied' && <CheckIcon size={14} {...stylex.props(s.success)} />}
@@ -608,7 +905,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const [listing, list] = useState(false)
   const [work, showWork] = useState(false)
   const [index, move] = useState(0)
-  const [outbox, queue] = useState<{ revision: number; text: string } | null>(null)
+  const [outbox, queue] = useState<{ revision: number; text: string; pairs?: Pair[] } | null>(null)
 
   const [text, edit] = useState('')
   const [refs, refer] = useState<NonNullable<typeof state.request>['sources']>([])
@@ -857,30 +1154,34 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const submit = () => {
     if (locked || !valid || busy.current) return
     busy.current = true
-    queue({
-      revision,
-      text: pending.length
-        ? pending
-            .map((p) => {
+    queue(
+      pending.length
+        ? {
+            revision,
+            text: '',
+            pairs: pending.map((p) => {
               const r = answers[p.callId]!
-              return r.option === undefined ? r.text : p.options[r.option]
-            })
-            .join('\n')
-        : text || file?.name || '',
-    })
+              return {
+                question: p.question,
+                answer: (r.option === undefined ? r.text : p.options[r.option]) ?? '',
+              }
+            }),
+          }
+        : { revision, text: text || file?.name || '' },
+    )
     send.mutate()
   }
   const limit = full || view?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
   return (
     <>
-      <div {...stylex.props(s.row, s.head)}>
+      <div {...stylex.props(s.row, s.head, phone && s.headPhone)}>
         {phone && icon(m.minimize(), <ChevronLeftIcon size={20} />, close)}
         <button
           type="button"
           aria-label={m.history()}
           title={heading}
           aria-expanded={listing}
-          {...stylex.props(s.row, s.link, s.title, s.grow)}
+          {...stylex.props(s.row, s.heading, s.title)}
           onClick={() => {
             list(!listing)
             showWork(false)
@@ -889,6 +1190,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           <span {...stylex.props(s.clip)}>{heading}</span>
           <ChevronDownIcon size={14} />
         </button>
+        <span {...stylex.props(s.grow)} />
         {icon(m.newChat(), <PlusIcon size={18} />, () => switchTo(''), send.isPending)}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -995,9 +1297,18 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
             ) : (
               view && (
                 <>
-                  {view.messages.map((x) => (
-                    <Words key={x.id} item={x} work={view.work} review={review} />
-                  ))}
+                  <Timeline messages={view.messages} work={view.work} review={review} />
+                  {/* the questions wait below, so the thread says they were asked */}
+                  {pending.length > 0 && !processing && (
+                    <div data-testid="assistant-asking" {...stylex.props(s.row, s.step, s.steps)}>
+                      <MessageCircleQuestionIcon
+                        size={14}
+                        aria-hidden
+                        {...stylex.props(s.stepIcon, s.stepFailed)}
+                      />
+                      <span>{m.asking({ count: pending.length })}</span>
+                    </div>
+                  )}
 
                   {view.turn?.stepLimit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
                   {view.turn?.status === 'interrupted' && !limit && (
@@ -1016,7 +1327,12 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                 </>
               )
             )}
-            {posting && <div {...stylex.props(s.bubble)}>{outbox.text}</div>}
+            {posting &&
+              (outbox.pairs ? (
+                <Asked pairs={outbox.pairs} />
+              ) : (
+                <div {...stylex.props(s.bubble)}>{outbox.text}</div>
+              ))}
             {undelivered?.id === id && reviewing && (
               <Button
                 size="sm"
@@ -1036,7 +1352,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           </div>
           <div key={position} {...stylex.props(s.composer)}>
             {question && !processing ? (
-              <div {...stylex.props(s.box, s.stack, s.question)} data-testid="assistant-questions">
+              <div {...stylex.props(s.box, s.stack, s.ask)} data-testid="assistant-questions">
                 <div {...stylex.props(s.row, s.trackRow)}>
                   {pending.map((p, i) => (
                     <span key={p.callId} {...stylex.props(s.track, i <= position && s.filled)} />

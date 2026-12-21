@@ -16,12 +16,22 @@ describe('docked assistant', () => {
       phase = 0
     const request =
       '课堂考勤按旷课次数扣分，迟到或早退三次折算一次旷课。第 5 次起每次扣 1 分，最多扣 6 分。'
+    // the server's own encoding: what the reader typed is one string,
+    // everything else a list of parts
     const words = (role: string, text: string) => ({
       id: role,
       role,
-      parts: { content: [{ content: [{ type: 'text', text }] }] },
+      parts: { content: [{ content: role === 'user' ? text : [{ type: 'text', text }] }] },
       status: null,
     })
+    const parts = (id: string, role: string, content: object[]) => ({
+      id,
+      role,
+      status: null,
+      parts: { content: [{ content }] },
+    })
+    const failing = { error: 'tests-failed', details: [{ passed: false }, { passed: true }] }
+    const trial = { tests: [{}, {}] }
     const object = { type: 'formula', name: '课堂考勤扣分', id, version: '1' }
     const start = vi.fn(() =>
       Effect.sync(() => {
@@ -95,6 +105,78 @@ describe('docked assistant', () => {
             ...(stage === 2 ? [words('assistant', '写公式前，有两处计分规则需要你确认。')] : []),
             ...(stage === 3
               ? [
+                  parts('calls', 'assistant', [
+                    {
+                      type: 'tool-call',
+                      id: 's',
+                      name: 'search_formulas',
+                      params: { query: '考勤' },
+                    },
+                    {
+                      type: 'tool-call',
+                      id: 'q',
+                      name: 'ask_user',
+                      params: { question: '迟到和早退怎样计数？' },
+                    },
+                    {
+                      type: 'tool-call',
+                      id: 'q2',
+                      name: 'ask_user',
+                      params: { question: '不足三次如何处理？' },
+                    },
+                    { type: 'tool-call', id: 'g', name: 'set_goal', params: { goal: 'Score' } },
+                  ]),
+                  parts('results', 'tool', [
+                    {
+                      type: 'tool-result',
+                      id: 's',
+                      name: 'search_formulas',
+                      result: { items: [], total: 0 },
+                    },
+                    {
+                      type: 'tool-result',
+                      id: 'q',
+                      name: 'ask_user',
+                      result: { choice: '合并计数', note: null },
+                    },
+                    {
+                      type: 'tool-result',
+                      id: 'q2',
+                      name: 'ask_user',
+                      result: { choice: null, note: 'custom' },
+                    },
+                    { type: 'tool-result', id: 'g', name: 'set_goal', result: { goal: 'Score' } },
+                  ]),
+                  parts('t1', 'assistant', [
+                    { type: 'tool-call', id: 't1', name: 'trial_formula', params: trial },
+                  ]),
+                  parts('r1', 'tool', [
+                    {
+                      type: 'tool-result',
+                      id: 't1',
+                      name: 'trial_formula',
+                      result: failing,
+                      isFailure: true,
+                    },
+                  ]),
+                  parts('t2', 'assistant', [
+                    { type: 'tool-call', id: 't2', name: 'trial_formula', params: trial },
+                    {
+                      type: 'tool-call',
+                      id: 'c',
+                      name: 'create_formula_draft',
+                      params: { name: '课堂考勤扣分', tests: [] },
+                    },
+                  ]),
+                  parts('r2', 'tool', [
+                    {
+                      type: 'tool-result',
+                      id: 't2',
+                      name: 'trial_formula',
+                      result: failing,
+                      isFailure: true,
+                    },
+                  ]),
                   {
                     id,
                     role: 'tool',
@@ -105,6 +187,7 @@ describe('docked assistant', () => {
                           content: [
                             {
                               type: 'tool-result',
+                              id: 'c',
                               name: 'create_formula_draft',
                               result: { passed: 2 },
                             },
@@ -179,6 +262,9 @@ describe('docked assistant', () => {
 
     await bar.click()
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
+    await expect
+      .element(page.getByTestId('assistant-asking'))
+      .toHaveTextContent('有 2 个问题需要你回答')
     dispose()
     expect(upload).toHaveBeenCalledOnce()
     expect(sendMessage).toHaveBeenCalledWith(
@@ -231,7 +317,20 @@ describe('docked assistant', () => {
     )
     expect(card.element().textContent).not.toContain('Do not use as UI text')
 
-    await expect.element(page.getByTestId('assistant-step')).not.toBeInTheDocument()
+    // every call shows as a line, the same failure twice as one; the notes
+    // the assistant keeps for itself do not
+    const steps = page.getByTestId('assistant-step')
+    await expect.element(steps.nth(0)).toHaveTextContent('查找公式「考勤」没有找到')
+    await expect.element(steps.nth(1)).toHaveTextContent('试算 2 条示例1 条未通过2 次')
+    await expect.element(steps.nth(1)).toHaveAttribute('data-failed', 'true')
+    await expect.element(steps.nth(2)).toHaveTextContent('新建草稿「课堂考勤扣分」')
+    expect(steps.elements()).toHaveLength(3)
+    // each answer stands under the question it answers, not as a message of the reader's
+    const asked = page.getByTestId('assistant-asked')
+    await expect
+      .element(asked)
+      .toHaveTextContent('迟到和早退怎样计数？合并计数不足三次如何处理？custom')
+    expect(page.getByText(request, { exact: true }).elements()).toHaveLength(1)
     await button('收起对话').click()
     await expect.element(bar).toHaveAttribute('data-state', 'done')
 

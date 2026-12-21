@@ -788,11 +788,13 @@ describe('the formula assistant in the formula’s editor', () => {
         await page.getByTestId('assistant-panel').getByRole('button', { name: '收起对话' }).click()
         const bar = page.getByTestId('assistant-bar')
         await expect.element(bar).toHaveAttribute('data-state', 'review')
-        await vi.waitFor(() =>
-          expect(apply.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-            bar.element().getBoundingClientRect().top,
-          ),
-        )
+        // the bar floats over the page without taking its room, clear of the
+        // keys the page keeps at its foot
+        await vi.waitFor(() => {
+          const key = apply.element().getBoundingClientRect()
+          const over = bar.element().getBoundingClientRect()
+          expect(key.bottom <= over.top || key.top >= over.bottom).toBe(true)
+        })
         await page.viewport(1550, 900)
         updateAssistant({ open: true })
         await apply.click()
