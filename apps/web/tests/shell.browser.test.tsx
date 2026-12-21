@@ -1384,9 +1384,13 @@ describe('a screen that fills the room', () => {
   // shift sideways from one to the next - is an empty band beside one.
   function Filling() {
     const [holding, setHolding] = useState(true)
+    const [focus, setFocus] = useState(false)
     return (
       <div data-testid="filling" data-holding={holding}>
-        {holding && <ScreenFill />}
+        {holding && <ScreenFill hideNavigation={focus} />}
+        <button type="button" onClick={() => setFocus(!focus)}>
+          toggle navigation
+        </button>
         <button type="button" onClick={() => setHolding(false)}>
           let go
         </button>
@@ -1433,6 +1437,42 @@ describe('a screen that fills the room', () => {
     await expect.poll(gutterOf).toBe(0)
     await page.getByRole('button', { name: 'let go' }).click()
     await expect.poll(gutterOf).toBeGreaterThan(0)
+  })
+
+  it('gives a workbench the navigation bar’s room only on request and never on phones', async () => {
+    await page.viewport(1280, 800)
+    await filling(<AppShell />, '/organization/users', '/organization/users', manifest())
+    const screen = page.getByTestId('filling')
+    await expect.element(screen).toBeVisible()
+    const head = document.querySelector<HTMLElement>('[data-shell-head]')!
+    const main = page.getByRole('main').element()
+    const check = async (hidden: boolean, sections = false) => {
+      await vi.waitFor(() => {
+        const height = head.getBoundingClientRect().height
+        if (hidden) expect(height).toBe(0)
+        else expect(height).toBeGreaterThan(0)
+        expect(Number.parseFloat(getComputedStyle(main).scrollPaddingTop)).toBeCloseTo(height, 0)
+        const top = screen.element().getBoundingClientRect().top
+        if (sections) expect(top).toBeGreaterThan(height)
+        else expect(top).toBeCloseTo(height, 0)
+      })
+      if (sections) await expect.element(page.getByRole('link', { name: '角色管理' })).toBeVisible()
+    }
+    const toggle = page.getByRole('button', { name: 'toggle navigation' })
+    await check(false)
+    await toggle.click()
+    await check(true)
+    await page.viewport(390, 844)
+    await check(false, true)
+    await page.viewport(900, 700)
+    await check(true)
+    await toggle.click()
+    await check(false, true)
+    await toggle.click()
+    await check(true)
+    await page.getByRole('button', { name: 'let go' }).click()
+    await expect.element(page.getByRole('link', { name: 'Qualy' })).toBeVisible()
+    await page.viewport(1280, 800)
   })
 
   it('has the strip gone before the first frame a workbench is opened in can be drawn', async () => {

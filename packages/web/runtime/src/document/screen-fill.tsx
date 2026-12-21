@@ -69,10 +69,24 @@ export function useScreenFillClaimed(): boolean {
  * out to the height it is given and scrolls inside, at the widths where it
  * is a workbench rather than a page.
  */
-export function ScreenFill({ from = 'always' }: { from?: ScreenFillFrom }) {
+export function ScreenFill({
+  from = 'always',
+  hideNavigation = false,
+}: {
+  from?: ScreenFillFrom
+  /** Ask the app shell for the navigation bar's room on tablet and desktop.
+   *  The workbench must supply its own way back. Phone navigation stays. */
+  hideNavigation?: boolean
+}) {
   const phone = useIsBelow(768)
   useClaimScreenFill(from === 'always' || !phone)
-  return <span hidden {...{ [SCREEN_FILL]: from }} />
+  return (
+    <span
+      hidden
+      {...{ [SCREEN_FILL]: from }}
+      data-screen-fill-hide-navigation={hideNavigation ? '' : undefined}
+    />
+  )
 }
 
 function useClaimScreenFill(holding: boolean): void {

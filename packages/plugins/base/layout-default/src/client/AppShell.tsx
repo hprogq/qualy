@@ -74,7 +74,14 @@ const styles = stylex.create({
     // furniture about. `none` would take the bounce with it. The axis is
     // named because nothing here wants a say in a sideways edge swipe.
     overscrollBehaviorY: 'contain',
-    scrollPaddingTop: { default: shell.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
+    scrollPaddingTop: {
+      default: shell.topBarHeight,
+      [breakpoints.phone]: shell.phoneTopBarHeight,
+      [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
+        default: 0,
+        [breakpoints.phone]: shell.phoneTopBarHeight,
+      },
+    },
     // the page's room, for what a page sizes to it in its html, before any
     // script could measure it (StickyFill)
     containerType: 'size',
@@ -89,6 +96,17 @@ const styles = stylex.create({
       [breakpoints.phone]: 'auto',
       [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
       [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
+    },
+  },
+  // A workbench with its own way back can use the whole height. The
+  // floating bar and its spacer stand down together, from the first paint.
+  navigation: {
+    display: {
+      default: 'block',
+      [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
+        default: 'none',
+        [breakpoints.phone]: 'block',
+      },
     },
   },
   head: {
@@ -206,6 +224,10 @@ const styles = stylex.create({
     display: {
       default: 'flex',
       [breakpoints.desktop]: 'none',
+      [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
+        default: null,
+        [breakpoints.tablet]: 'none',
+      },
       [stylex.when.ancestor(':has([data-band-foot])')]: 'none',
     },
     flexShrink: 0,
@@ -324,7 +346,7 @@ function Shell() {
         ref={head}
         data-shell-head=""
         data-scrolled={scrolled ? '' : undefined}
-        {...stylex.props(styles.head, styles.gutter)}
+        {...stylex.props(styles.head, styles.navigation, styles.gutter)}
       >
         <div {...stylex.props(styles.headContent)}>
           <TopBar
@@ -349,7 +371,7 @@ function Shell() {
         ref={main}
         {...stylex.props(styles.main, bottomBar ? styles.footRoom : styles.safeRoom, styles.gutter)}
       >
-        <div aria-hidden {...stylex.props(styles.headRoom)} />
+        <div aria-hidden {...stylex.props(styles.headRoom, styles.navigation)} />
         <div ref={sentinel} aria-hidden {...stylex.props(styles.sentinel)} />
         <div {...stylex.props(styles.frame)}>
           {beside && (
