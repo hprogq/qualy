@@ -7,6 +7,7 @@
 - `STATUS.md` 是当前工作、阻塞和已部署版本的短快照，不是会话日志。
 - `docs/architecture` 说明当前系统形状；`docs/domain` 指向有效业务规则；`docs/development` 说明日常工作方式。
 - `docs/adr` 保存已经作出的决策；`docs/notes` 保存窄证据；`docs/upstream` 保存可独立提交的上游问题。
+- `docs/plans` 保存进行中的计划和交给开发工具的任务说明；完成后按更新规则第 3 条改写或归档。
 - `docs/archive` 保存仍有追溯价值、但不再指导当前开发的历史方案。
 
 ## 更新规则
