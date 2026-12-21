@@ -22,7 +22,7 @@ import {
   AssistRunNotFound,
   AssistUnavailable,
 } from './errors.ts'
-import { ItemProposal } from './proposal.ts'
+import { ConfirmedItemSummary, ItemProposal } from './proposal.ts'
 import { ExcludedRule, PendingItem } from './formula-candidate.ts'
 import { MAX_REPLIES, REPLY_MOST } from './formula-limits.ts'
 
@@ -71,6 +71,7 @@ const candidateView = Schema.Struct({
       revision: Schema.Number,
       adoptedAt: Schema.String,
       itemState: adoptionItemState,
+      confirmed: Schema.NullOr(ConfirmedItemSummary),
     }),
   ),
 })
@@ -91,7 +92,8 @@ const itemProvenanceView = Schema.Struct({
   adoptedAt: Schema.String,
   createdMeta: Schema.NullOr(createdMetaView),
   modelProposal: ItemProposal,
-  confirmedProposal: ItemProposal,
+  /** exact creation-time human confirmation summary; null when unavailable on legacy records */
+  confirmed: Schema.NullOr(ConfirmedItemSummary),
 })
 
 const availability = Schema.Union([

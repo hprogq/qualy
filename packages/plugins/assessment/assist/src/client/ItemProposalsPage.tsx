@@ -21,6 +21,7 @@ import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
 import { Textarea } from '@qualy/ui/textarea'
 import { toast } from '@qualy/ui/toast'
+import type { ConfirmedItemSummary } from '../proposal.ts'
 import { assistApi } from './api.ts'
 import * as m from '#messages'
 
@@ -142,6 +143,7 @@ type Candidate = {
   readonly adoption: {
     readonly itemId: string
     readonly itemState: 'openable' | 'deleted' | 'unavailable'
+    readonly confirmed: ConfirmedItemSummary | null
   } | null
 }
 
@@ -223,19 +225,23 @@ const readAsBase64 = (file: File) =>
 function CandidateCard({
   batchId,
   candidate,
-  groupName,
+  groups,
 }: {
   batchId: string
   candidate: Candidate
-  groupName: string | null
+  groups: readonly { readonly id: string; readonly name: string }[]
 }) {
   const p = candidate.proposal
+  const confirmed = candidate.adoption?.confirmed ?? null
+  const displayTitle = confirmed?.title ?? p.title
+  const groupId = confirmed?.scoreGroupId ?? candidate.scoreGroupId
+  const groupName = groups.find((g) => g.id === groupId)?.name ?? null
   const verificationHints = p.verificationHints ?? []
 
   return (
     <div {...stylex.props(styles.candidate)} data-testid="assist-candidate">
       <div {...stylex.props(styles.row)}>
-        <h3 {...stylex.props(styles.title)}>{p.title}</h3>
+        <h3 {...stylex.props(styles.title)}>{displayTitle}</h3>
         <Status
           tone={
             candidate.level === 'adoptable' || candidate.level === 'adopted'
@@ -250,18 +256,63 @@ function CandidateCard({
         {candidate.revision > 1 && <Badge>{m.candidate_edited()}</Badge>}
         {groupName !== null && <Badge>{groupName}</Badge>}
       </div>
-      <p {...stylex.props(styles.text)}>
-        {p.scoring.kind === 'fixed'
-          ? m.candidate_fixed({ value: p.scoring.value ?? '—' })
-          : m.candidate_formula({ intent: p.scoring.intent ?? '' })}
-        {'　'}
-        {(p.aggregator === 'max' ? m.candidate_max : m.candidate_sum)()}
-        {p.maxEntries !== null && `　${m.candidate_maxEntries({ count: p.maxEntries })}`}
-      </p>
-      {p.fields.length > 0 && (
-        <p {...stylex.props(styles.quiet)}>
-          {m.candidate_fields({ fields: p.fields.map((field) => field.label).join('、') })}
-        </p>
+      {confirmed !== null ? (
+        <>
+          <p {...stylex.props(styles.text)} data-testid="assist-confirmed-summary">
+            {confirmed.scoring.kind === 'fixed'
+              ? m.candidate_fixed({ value: confirmed.scoring.value })
+              : m.candidate_otherScoring({ ref: confirmed.scoring.calculatorRef })}
+            {'　'}
+            {confirmed.aggregation.kind === 'max'
+              ? m.candidate_max()
+              : confirmed.aggregation.kind === 'top-n-sum'
+                ? m.candidate_topN({ count: confirmed.aggregation.n })
+                : confirmed.aggregation.kind === 'sum'
+                  ? m.candidate_sum()
+                  : confirmed.aggregation.aggregatorRef}
+            {confirmed.maxEntries !== null &&
+              `　${m.candidate_maxEntries({ count: confirmed.maxEntries })}`}
+          </p>
+          {confirmed.fields.length > 0 && (
+            <p {...stylex.props(styles.quiet)}>
+              {m.candidate_fields({
+                fields: confirmed.fields
+                  .map((field) =>
+                    field.required
+                      ? field.label
+                      : m.candidate_optionalField({ label: field.label }),
+                  )
+                  .join('、'),
+              })}
+            </p>
+          )}
+          {confirmed.title !== p.title && (
+            <p {...stylex.props(styles.quiet)}>
+              {m.candidate_modelOriginalTitle({ title: p.title })}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          {candidate.adoption !== null && (
+            <p {...stylex.props(styles.quiet)} data-testid="assist-legacy-summary-unavailable">
+              {m.candidate_confirmedUnavailable()}
+            </p>
+          )}
+          <p {...stylex.props(styles.text)}>
+            {p.scoring.kind === 'fixed'
+              ? m.candidate_fixed({ value: p.scoring.value ?? '—' })
+              : m.candidate_formula({ intent: p.scoring.intent ?? '' })}
+            {'　'}
+            {(p.aggregator === 'max' ? m.candidate_max : m.candidate_sum)()}
+            {p.maxEntries !== null && `　${m.candidate_maxEntries({ count: p.maxEntries })}`}
+          </p>
+          {p.fields.length > 0 && (
+            <p {...stylex.props(styles.quiet)}>
+              {m.candidate_fields({ fields: p.fields.map((field) => field.label).join('、') })}
+            </p>
+          )}
+        </>
       )}
       {p.references.map((reference) => (
         <p key={reference.clause + reference.quote} {...stylex.props(styles.quote)}>
@@ -537,10 +588,7 @@ export default function ItemProposalsPage() {
                   key={`${candidate.id}:${candidate.revision}`}
                   batchId={batchId}
                   candidate={candidate}
-                  groupName={
-                    detail.data.options.groups.find((g) => g.id === candidate.scoreGroupId)?.name ??
-                    null
-                  }
+                  groups={detail.data.options.groups}
                 />
               ))}
             </div>

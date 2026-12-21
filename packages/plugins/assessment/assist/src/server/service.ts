@@ -33,6 +33,8 @@ import {
   AssistUnavailable,
 } from '../errors.ts'
 import {
+  ConfirmedItemSummary,
+  ConfirmedRevisionPayload,
   ItemProposal,
   ModelItemProposals,
   PROMPT_VERSION,
@@ -134,6 +136,7 @@ export interface CandidateView {
     readonly revision: number
     readonly adoptedAt: string
     readonly itemState: AdoptionItemState
+    readonly confirmed: ConfirmedItemSummary | null
   } | null
 }
 
@@ -153,7 +156,7 @@ export interface ItemProvenanceView {
   readonly adoptedAt: string
   readonly createdMeta: CreatedMeta | null
   readonly modelProposal: ItemProposal
-  readonly confirmedProposal: ItemProposal
+  readonly confirmed: ConfirmedItemSummary | null
 }
 
 export interface AdoptItemResult {
@@ -296,6 +299,21 @@ const runView = (row: RunRow, steps: readonly { code: string; at: unknown }[]): 
 })
 
 const decodeProposal = Schema.decodeUnknownSync(ItemProposal)
+const decodeConfirmedSummary = Schema.decodeUnknownOption(ConfirmedItemSummary)
+const decodeConfirmedRevision = Schema.decodeUnknownOption(ConfirmedRevisionPayload)
+
+const extractConfirmedSummary = (
+  revisionPayload: unknown,
+  createdMeta: Record<string, unknown> | null,
+): ConfirmedItemSummary | null => {
+  const fromRev = decodeConfirmedRevision(revisionPayload)
+  if (fromRev._tag === 'Some') return fromRev.value.confirmed
+  if (createdMeta !== null && 'confirmed' in createdMeta) {
+    const fromMeta = decodeConfirmedSummary(createdMeta.confirmed)
+    if (fromMeta._tag === 'Some') return fromMeta.value
+  }
+  return null
+}
 
 const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_key, held: unknown) =>
@@ -321,54 +339,102 @@ const submissionDigestOf = (baseRevision: number, item: CreateItemInput): string
     )
     .digest('hex')
 
-const confirmedProposalFrom = (base: ItemProposal, item: CreateItemInput): ItemProposal => {
-  const trimmed = item.title.trim()
-  const title = trimmed.length > 0 && trimmed.length <= 60 ? trimmed : base.title
-  const maxEntries =
-    item.maxEntries == null
-      ? null
-      : item.maxEntries >= 1 && item.maxEntries <= 50
-        ? item.maxEntries
-        : base.maxEntries
-  const scoringConfig = item.config.scoringConfig as
+/**
+ * Projects the real newly created item revision (and creation metadata) into a
+ * lossless human-confirmed summary. Never falls back to model v1 values.
+ */
+const confirmedSummaryFromCreated = (
+  created: ItemView,
+  input: CreateItemInput,
+): ConfirmedItemSummary => {
+  const rev = created.currentRevision
+  const entryChannels = (rev?.entryChannels ?? input.config.entryChannels).filter(
+    (ch): ch is 'participant' | 'administrative' => ch === 'participant' || ch === 'administrative',
+  )
+  const rawFields = (
+    (rev?.formConfig ?? input.config.formConfig) as { fields?: unknown } | null | undefined
+  )?.fields
+  const fields = Array.isArray(rawFields)
+    ? rawFields.flatMap((raw) => {
+        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return []
+        const rec = raw as Record<string, unknown>
+        if (typeof rec.key !== 'string' || typeof rec.type !== 'string') return []
+        return [
+          {
+            key: rec.key,
+            type: rec.type,
+            label: typeof rec.label === 'string' ? rec.label : rec.key,
+            required: rec.required === true,
+          },
+        ]
+      })
+    : []
+  const scoringConfig = (rev?.scoringConfig ?? input.config.scoringConfig) as
     | {
-        calculator?: { ref?: string; config?: { value?: unknown } }
-        aggregator?: { ref?: string }
+        calculator?: { ref?: unknown; config?: { value?: unknown } }
+        aggregator?: { ref?: unknown; config?: { n?: unknown } }
       }
+    | null
     | undefined
-  const aggregatorRef = scoringConfig?.aggregator?.ref
-  const aggregator: 'sum' | 'max' =
-    aggregatorRef === 'max@1' ? 'max' : aggregatorRef === 'sum@1' ? 'sum' : base.aggregator
-  const channel: 'participant' | 'administrative' =
-    item.config.entryChannels.length === 1 && item.config.entryChannels[0] === 'administrative'
-      ? 'administrative'
-      : 'participant'
-  const rawValue =
-    scoringConfig?.calculator?.ref === 'fixed@1' &&
-    typeof scoringConfig.calculator.config?.value === 'string' &&
-    /^-?\d{1,3}(?:\.\d{1,2})?$/.test(scoringConfig.calculator.config.value)
-      ? scoringConfig.calculator.config.value
-      : null
-  const scoring =
-    rawValue !== null ? { kind: 'fixed' as const, value: rawValue, intent: null } : base.scoring
-  const displayDesc = (item.config.displayConfig as { description?: unknown } | undefined)
-    ?.description
+  const calcRef =
+    typeof scoringConfig?.calculator?.ref === 'string' ? scoringConfig.calculator.ref : 'unknown'
+  const scoring: ConfirmedItemSummary['scoring'] =
+    calcRef === 'fixed@1' && typeof scoringConfig?.calculator?.config?.value === 'string'
+      ? { kind: 'fixed', value: scoringConfig.calculator.config.value }
+      : { kind: 'other', calculatorRef: calcRef }
+  const aggRef =
+    typeof scoringConfig?.aggregator?.ref === 'string' ? scoringConfig.aggregator.ref : 'unknown'
+  const aggregation: ConfirmedItemSummary['aggregation'] =
+    aggRef === 'sum@1'
+      ? { kind: 'sum' }
+      : aggRef === 'max@1'
+        ? { kind: 'max' }
+        : aggRef === 'top-n-sum@1' && typeof scoringConfig?.aggregator?.config?.n === 'number'
+          ? { kind: 'top-n-sum', n: scoringConfig.aggregator.config.n }
+          : { kind: 'other', aggregatorRef: aggRef }
+  const rawPolicy = (rev?.reviewPolicy ?? input.config.reviewPolicy) as
+    | {
+        mode?: unknown
+        normal?: { stages?: unknown[] }
+        escalation?: { stages?: unknown[] }
+        stages?: unknown[]
+      }
+    | null
+    | undefined
+  const reviewMode: 'review' | 'none' = rawPolicy?.mode === 'none' ? 'none' : 'review'
+  const reviewStageCount =
+    reviewMode === 'none'
+      ? 0
+      : Array.isArray(rawPolicy?.normal?.stages)
+        ? rawPolicy.normal.stages.length
+        : Array.isArray(rawPolicy?.stages)
+          ? rawPolicy.stages.length
+          : 0
+  const escalationStageCount =
+    reviewMode === 'none'
+      ? 0
+      : Array.isArray(rawPolicy?.escalation?.stages)
+        ? rawPolicy.escalation.stages.length
+        : 0
+  const displayDesc = (
+    (rev?.displayConfig ?? input.config.displayConfig) as { description?: unknown } | undefined
+  )?.description
   const description =
-    typeof displayDesc === 'string' &&
-    displayDesc.trim().length > 0 &&
-    displayDesc.trim().length <= 500
-      ? displayDesc.trim()
-      : displayDesc === '' || displayDesc === undefined
-        ? null
-        : base.description
+    typeof displayDesc === 'string' && displayDesc.trim().length > 0 ? displayDesc.trim() : null
   return {
-    ...base,
-    title,
+    version: 1,
+    title: created.title,
     description,
-    channel,
-    maxEntries,
+    scoreGroupId: created.scoreGroupId,
+    itemType: created.itemType,
+    entryChannels,
+    maxEntries: created.maxEntries,
+    fields,
     scoring,
-    aggregator,
+    aggregation,
+    reviewStageCount,
+    escalationStageCount,
+    reviewMode,
   }
 }
 
@@ -454,7 +520,14 @@ export const make = Effect.gen(function* () {
   /** what one candidate is, judged for unified editor handoff on behalf of `as` */
   const judge = (_as: Principal, frame: Frame, row: CandidateRow): Effect.Effect<CandidateView> =>
     Effect.sync(() => {
-      const proposal = decodeProposal(row.proposal)
+      const confirmed =
+        row.adoptedItemId === null
+          ? null
+          : extractConfirmedSummary(row.proposal, row.adoptedCreatedMeta)
+      const isConfirmedEnvelope = decodeConfirmedRevision(row.proposal)._tag === 'Some'
+      const proposal = decodeProposal(
+        isConfirmedEnvelope && row.baseProposal !== null ? row.baseProposal : row.proposal,
+      )
       const base = {
         id: row.id,
         revision: row.revision,
@@ -474,6 +547,7 @@ export const make = Effect.gen(function* () {
                 itemState: frame.items.some((one) => one.id === row.adoptedItemId)
                   ? ('openable' as const)
                   : ('deleted' as const),
+                confirmed,
               },
       }
       if (row.adoptedItemId !== null) {
@@ -678,9 +752,11 @@ export const make = Effect.gen(function* () {
       const confirmedRow =
         revisions.find((r) => Number(r.revision) === Number(found.adoptedRevision)) ??
         revisions.at(-1)
-      if (modelRow === undefined || confirmedRow === undefined) {
+      if (modelRow === undefined) {
         return { provenance: null }
       }
+      const createdMetaRaw = found.createdMeta ?? null
+      const confirmed = extractConfirmedSummary(confirmedRow?.proposal ?? null, createdMetaRaw)
       return {
         provenance: {
           runId: String(found.runId),
@@ -689,9 +765,9 @@ export const make = Effect.gen(function* () {
           adoptedRevision: Number(found.adoptedRevision),
           itemRevisionId: found.itemRevisionId ?? null,
           adoptedAt: iso(new Date(found.adoptedAt)),
-          createdMeta: parseCreatedMeta(found.createdMeta ?? null),
+          createdMeta: parseCreatedMeta(createdMetaRaw),
           modelProposal: decodeProposal(modelRow.proposal),
-          confirmedProposal: decodeProposal(confirmedRow.proposal),
+          confirmed,
         },
       }
     })
@@ -757,26 +833,30 @@ export const make = Effect.gen(function* () {
               return yield* new AssistCandidateNotAdoptable({ blockers: [...blockers] })
             }
 
+            const created = yield* items.create(as.tenantId, row.batchId, input.item, as)
+            const confirmed = confirmedSummaryFromCreated(created.item, input.item)
             const finalRevision = row.revision + 1
-            const confirmedProposal = confirmedProposalFrom(baseProposal, input.item)
             yield* insertRevision({
               tenantId: as.tenantId,
               candidateId: row.id,
               revision: finalRevision,
-              proposal: Schema.encodeSync(ItemProposal)(confirmedProposal),
-              scoreGroupId: input.item.scoreGroupId,
+              proposal: Schema.encodeSync(ConfirmedRevisionPayload)({
+                _format: 'confirmed-v1',
+                confirmed,
+              }),
+              scoreGroupId: created.item.scoreGroupId,
               policyItemId: null,
               author: 'person',
               createdByUserId: as.userId,
               at,
             })
 
-            const created = yield* items.create(as.tenantId, row.batchId, input.item, as)
             const createdMeta = {
-              title: input.item.title.trim(),
-              scoreGroupId: input.item.scoreGroupId,
-              maxEntries: input.item.maxEntries ?? null,
-              itemType: input.item.itemType,
+              title: created.item.title,
+              scoreGroupId: created.item.scoreGroupId,
+              maxEntries: created.item.maxEntries,
+              itemType: created.item.itemType,
+              confirmed: Schema.encodeSync(ConfirmedItemSummary)(confirmed),
             }
             yield* insertAdoption({
               tenantId: as.tenantId,

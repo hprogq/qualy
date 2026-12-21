@@ -660,6 +660,8 @@ export interface CandidateRow {
   readonly position: number
   readonly revision: number
   readonly proposal: unknown
+  /** the pre-adoption ItemProposal (v1 or baseRevision), when the latest revision holds a confirmed-v1 summary */
+  readonly baseProposal: unknown
   readonly scoreGroupId: string | null
   readonly policyItemId: string | null
   readonly author: string
@@ -712,6 +714,11 @@ export const candidatesOf = (
             ),
         )
         .leftJoin('AssistAdoption as a', 'a.candidateId', 'c.id')
+        .leftJoin('AssistCandidateRevision as base_r', (join) =>
+          join
+            .onRef('base_r.candidateId', '=', 'c.id')
+            .on(sql<boolean>`base_r.revision = coalesce(a.base_revision, 1)`),
+        )
         .select([
           'c.id',
           'c.runId',
@@ -719,6 +726,7 @@ export const candidatesOf = (
           'c.position',
           'r.revision',
           'r.proposal',
+          'base_r.proposal as baseProposal',
           'r.scoreGroupId',
           'r.policyItemId',
           'r.author',
@@ -746,6 +754,7 @@ export const candidatesOf = (
           position: Number(row.position),
           revision: Number(row.revision),
           proposal: row.proposal,
+          baseProposal: row.baseProposal ?? null,
           scoreGroupId: row.scoreGroupId ?? null,
           policyItemId: row.policyItemId ?? null,
           author: row.author,

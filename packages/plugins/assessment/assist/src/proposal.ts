@@ -96,6 +96,64 @@ export const ItemProposals = Schema.Struct({
 })
 export type ItemProposals = typeof ItemProposals.Type
 
+export const ConfirmedFieldSummary = Schema.Struct({
+  key: Schema.String,
+  type: Schema.String,
+  label: Schema.String,
+  required: Schema.Boolean,
+})
+export type ConfirmedFieldSummary = typeof ConfirmedFieldSummary.Type
+
+export const ConfirmedScoringSummary = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('fixed'),
+    value: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('other'),
+    calculatorRef: Schema.String,
+  }),
+])
+export type ConfirmedScoringSummary = typeof ConfirmedScoringSummary.Type
+
+export const ConfirmedAggregationSummary = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal('sum') }),
+  Schema.Struct({ kind: Schema.Literal('max') }),
+  Schema.Struct({ kind: Schema.Literal('top-n-sum'), n: Schema.Number }),
+  Schema.Struct({ kind: Schema.Literal('other'), aggregatorRef: Schema.String }),
+])
+export type ConfirmedAggregationSummary = typeof ConfirmedAggregationSummary.Type
+
+/**
+ * Lossless summary of the real question configuration confirmed and created at
+ * adoption time. Distinct from `ItemProposal` so richer editor configurations
+ * (long titles, maxEntries > 50, top-n-sum, dual channels, edited/deleted
+ * fields, non-fixed calculators) are never truncated or reverted to model v1.
+ */
+export const ConfirmedItemSummary = Schema.Struct({
+  version: Schema.Literal(1),
+  title: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  scoreGroupId: Schema.String,
+  itemType: Schema.String,
+  entryChannels: Schema.Array(Schema.Literals(['participant', 'administrative'])),
+  maxEntries: Schema.NullOr(Schema.Number),
+  fields: Schema.Array(ConfirmedFieldSummary),
+  scoring: ConfirmedScoringSummary,
+  aggregation: ConfirmedAggregationSummary,
+  reviewStageCount: Schema.Number,
+  escalationStageCount: Schema.Number,
+  reviewMode: Schema.Literals(['review', 'none']),
+})
+export type ConfirmedItemSummary = typeof ConfirmedItemSummary.Type
+
+/** revision payload stored on person-confirmed adoption revisions */
+export const ConfirmedRevisionPayload = Schema.Struct({
+  _format: Schema.Literal('confirmed-v1'),
+  confirmed: ConfirmedItemSummary,
+})
+export type ConfirmedRevisionPayload = typeof ConfirmedRevisionPayload.Type
+
 /** the prompt's version: a new wording is a new version, recorded with every run */
 export const PROMPT_VERSION = 'item-proposal-2'
 

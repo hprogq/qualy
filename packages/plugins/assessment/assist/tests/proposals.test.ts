@@ -1968,7 +1968,14 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         adoptedRevision: 2,
         itemRevisionId: result.created.currentRevision!.id,
         modelProposal: { title: '无偿献血', verificationHints: ['核对献血证原件'] },
-        confirmedProposal: { title: '无偿献血（献血证加 1 分）' },
+        confirmed: {
+          version: 1,
+          title: '无偿献血（献血证加 1 分）',
+          scoreGroupId: result.f.moralGroupId,
+          maxEntries: 1,
+          scoring: { kind: 'fixed', value: '1' },
+          aggregation: { kind: 'sum' },
+        },
       })
       expect(result.bystanderProv).toMatchObject({ _tag: 'ACCESS_DENIED' })
       expect(result.provWhenOff).toEqual({ provenance: null })
@@ -2247,6 +2254,164 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
         baseRevision: null,
         itemRevisionId: null,
         createdMeta: null,
+        confirmed: null,
+      })
+      expect(result.view.candidates[0]!.adoption?.confirmed).toBeNull()
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('records lossless confirmed summaries for edited fields, long titles, high maxEntries, top-n-sum, dual channels, later v2 item edits and draft deletion', async () => {
+    const { db, run } = await harness('assist-confirmed-fidelity')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-confirmed-fidelity', { empty: true })
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const cand = detail.candidates[0]!
+
+            const longTitle = '献'.repeat(61)
+            const editedFields = [
+              {
+                key: 'donated-on',
+                type: 'date',
+                label: '献血日期',
+                required: true,
+                inMaterialRange: true,
+              },
+              {
+                key: 'certificate-no',
+                type: 'text',
+                label: '献血证编号',
+                required: false,
+                maxLength: 200,
+              },
+            ]
+            const dualChannelPolicy = {
+              normal: reviewPolicy.normal,
+              escalation: {
+                stages: [
+                  {
+                    id: 'e1',
+                    selector: {
+                      kind: 'roleAt',
+                      nodeTypeId: '01920000-0000-7000-8000-0000000000d1',
+                      roleIds: ['01920000-0000-7000-8000-0000000000d3'],
+                    },
+                    quorum: { type: 'any' },
+                  },
+                ],
+              },
+            }
+            const adopted = yield* service.adopt(f.admin, cand.id, {
+              revision: 1,
+              idempotencyKey: randomUUID(),
+              item: {
+                itemType: 'evidence',
+                title: longTitle,
+                scoreGroupId: f.sportsGroupId,
+                maxEntries: 60,
+                config: {
+                  entryChannels: ['participant', 'administrative'],
+                  formConfig: { fields: editedFields },
+                  scoringConfig: {
+                    calculator: { ref: 'fixed@1', config: { value: '1.5' } },
+                    aggregator: { ref: 'top-n-sum@1', config: { n: 2 } },
+                  },
+                  reviewPolicy: dualChannelPolicy,
+                  displayConfig: { description: '人工确认补充说明' },
+                },
+              },
+            })
+            const v1Item = yield* assessment.getItem(f.t, adopted.itemId, f.admin)
+            const provAtV1 = yield* service.provenance(f.admin, f.batchId, adopted.itemId)
+
+            // Update item to v2 in normal editor: provenance MUST still trace v1 revision and v1 confirmed summary!
+            yield* assessment.updateItem(
+              f.t,
+              adopted.itemId,
+              {
+                expectedRevisionId: v1Item.currentRevision!.id,
+                title: '后续改成第 2 版标题',
+                maxEntries: 3,
+                config: {
+                  entryChannels: ['participant'],
+                  formConfig: { fields: [] },
+                  scoringConfig: {
+                    calculator: { ref: 'fixed@1', config: { value: '5' } },
+                    aggregator: { ref: 'max@1', config: {} },
+                  },
+                  reviewPolicy,
+                },
+              },
+              f.admin,
+            )
+            const provAfterV2Edit = yield* service.provenance(f.admin, f.batchId, adopted.itemId)
+            const runViewBeforeDelete = yield* service.run(f.admin, detail.run.id)
+
+            // Delete the draft question: adoption record retains confirmed summary & marks itemState deleted
+            yield* assessment.deleteItem(f.t, adopted.itemId, f.admin)
+            const runViewAfterDelete = yield* service.run(f.admin, detail.run.id)
+
+            return {
+              f,
+              longTitle,
+              v1RevId: v1Item.currentRevision!.id,
+              provAtV1,
+              provAfterV2Edit,
+              runViewBeforeDelete,
+              runViewAfterDelete,
+            }
+          }),
+        ),
+      )
+
+      const expectedConfirmed = {
+        version: 1,
+        title: result.longTitle,
+        description: '人工确认补充说明',
+        scoreGroupId: result.f.sportsGroupId,
+        itemType: 'evidence',
+        entryChannels: ['participant', 'administrative'],
+        maxEntries: 60,
+        fields: [
+          { key: 'donated-on', type: 'date', label: '献血日期', required: true },
+          { key: 'certificate-no', type: 'text', label: '献血证编号', required: false },
+        ],
+        scoring: { kind: 'fixed', value: '1.5' },
+        aggregation: { kind: 'top-n-sum', n: 2 },
+        reviewStageCount: 1,
+        escalationStageCount: 1,
+        reviewMode: 'review',
+      }
+      expect(result.provAtV1.provenance).toMatchObject({
+        itemRevisionId: result.v1RevId,
+        modelProposal: {
+          title: '无偿献血',
+          maxEntries: 1,
+          aggregator: 'sum',
+        },
+        confirmed: expectedConfirmed,
+      })
+      // Later v2 edit on the item never rewrites adoption-time v1 provenance
+      expect(result.provAfterV2Edit.provenance).toMatchObject({
+        itemRevisionId: result.v1RevId,
+        confirmed: expectedConfirmed,
+      })
+      expect(result.runViewBeforeDelete.candidates[0]!.adoption?.confirmed).toEqual(
+        expectedConfirmed,
+      )
+      // Model v1 proposal on candidate view remains untouched for comparison
+      expect(result.runViewBeforeDelete.candidates[0]!.proposal.title).toBe('无偿献血')
+      expect(result.runViewBeforeDelete.candidates[0]!.proposal.fields).toHaveLength(3)
+      // Deleting the draft keeps confirmed summary while marking itemState deleted
+      expect(result.runViewAfterDelete.candidates[0]!.adoption).toMatchObject({
+        itemState: 'deleted',
+        confirmed: expectedConfirmed,
       })
     } finally {
       await db.dispose()
