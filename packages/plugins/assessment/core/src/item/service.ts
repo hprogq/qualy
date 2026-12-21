@@ -180,6 +180,13 @@ export interface CreateItemInput {
   readonly maxEntries: number | null
   readonly sortOrder?: number
   readonly config: ItemConfigInput
+  /**
+   * Optional batch item whose reviewPolicy is dynamically borrowed at creation
+   * time (used by AI candidate adoption under §32.107(2)). Re-verified under
+   * the batch lock so a concurrent void cannot slip between preview and save;
+   * omitted for explicit review policies and user-confirmed snapshots.
+   */
+  readonly borrowedPolicyItemId?: string | undefined
 }
 
 export interface UpdateItemInput {
@@ -1495,7 +1502,24 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
                 issues: [{ path: 'batch', reason: 'too-many-items' }],
               })
             }
-            const heavy = weightIssues(input.config)
+            let submittedConfig = input.config
+            if (input.borrowedPolicyItemId !== undefined) {
+              const source = yield* itemOf(tenantId, input.borrowedPolicyItemId)
+              const sourceRevision =
+                source === null ||
+                source.batchId !== batchId ||
+                source.status === 'voided' ||
+                source.currentRevisionId === null
+                  ? null
+                  : yield* revisionOf(tenantId, source.currentRevisionId)
+              if (sourceRevision === null) {
+                return yield* new ItemConfigInvalid({
+                  issues: [{ path: 'reviewPolicy', reason: 'policy-source-unavailable' }],
+                })
+              }
+              submittedConfig = { ...input.config, reviewPolicy: sourceRevision.reviewPolicy }
+            }
+            const heavy = weightIssues(submittedConfig)
             if (heavy.length > 0) return yield* new ItemConfigInvalid({ issues: heavy })
             const batch = yield* oneBatch(tenantId, batchId)
             const groups = yield* groupsOf(tenantId, batchId)
@@ -1519,13 +1543,13 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
             // are minted at creation, not at some later edit
             const normalized = yield* normalizeScoringAuthoring({
               current: null,
-              submitted: input.config.scoringConfig,
+              submitted: submittedConfig.scoringConfig,
               mint: mintRecognitionIds,
             })
             if ('issues' in normalized) {
               return yield* new ItemConfigInvalid({ issues: normalized.issues })
             }
-            const config = { ...input.config, scoringConfig: normalized.config }
+            const config = { ...submittedConfig, scoringConfig: normalized.config }
             const appended = yield* appendRevision({
               tenantId,
               item,

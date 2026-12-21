@@ -1293,4 +1293,126 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       await db.dispose()
     }
   })
+
+  it('rejects adopting when the borrowed policy source is voided concurrently while waiting on the batch lock', async () => {
+    const { db, run } = await harness('assist-concurrent-void-adopt')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-concurrent-void-adopt')
+            const adminB = yield* secondAdmin(f.t, f.admin.userId)
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+
+            yield* assessment.setItemStatus(f.t, f.existingItemId, { status: 'active' }, f.admin)
+            const plan = yield* assessment.getPlan(f.t, f.batchId, f.admin)
+            yield* assessment.schedulePhase(
+              f.t,
+              f.batchId,
+              plan[0]!.id,
+              Date.now() + 3_600_000,
+              f.admin,
+            )
+            yield* assessment.advancePhase(
+              f.t,
+              f.batchId,
+              { to: plan[0]!.id, force: true, reason: 'enter phase for concurrent void test' },
+              f.admin,
+            )
+
+            const voidedInTx = yield* Deferred.make<{ pid: number }>()
+            const allowCommit = yield* Deferred.make<void>()
+
+            const fiberA = yield* Effect.forkChild(
+              transaction(
+                Effect.gen(function* () {
+                  const pid = one<{ pid: number }>(
+                    yield* runSql(sql`select pg_backend_pid() as pid`),
+                  ).pid
+                  yield* assessment.setItemStatus(
+                    f.t,
+                    f.existingItemId,
+                    { status: 'voided', reason: 'source withdrawn during adopt' },
+                    f.admin,
+                  )
+                  yield* Deferred.succeed(voidedInTx, { pid })
+                  yield* Deferred.await(allowCommit).pipe(Effect.timeout(Duration.seconds(10)))
+                }),
+              ),
+            )
+
+            const { pid: pidA } = yield* Deferred.await(voidedInTx).pipe(
+              Effect.timeout(Duration.seconds(10)),
+            )
+            const fiberB = yield* Effect.forkChild(
+              Effect.exit(
+                service.adopt(adminB, candidate.id, {
+                  revision: candidate.revision,
+                  idempotencyKey: randomUUID(),
+                }),
+              ),
+            )
+
+            let blockedQuery: string | null = null
+            try {
+              const deadline = Date.now() + 5_000
+              while (Date.now() < deadline) {
+                const waiting = yield* Effect.promise(() =>
+                  db.query<{ query: string }>(
+                    `select query from pg_stat_activity
+                     where datname = current_database()
+                       and wait_event_type = 'Lock'
+                       and $1 = any(pg_blocking_pids(pid))`,
+                    [pidA],
+                  ),
+                )
+                if (waiting.rows.length > 0) {
+                  blockedQuery = waiting.rows[0]!.query
+                  break
+                }
+                yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 20)))
+              }
+            } finally {
+              yield* Deferred.succeed(allowCommit, undefined)
+            }
+
+            yield* Fiber.join(fiberA)
+            const exitB = yield* Fiber.join(fiberB)
+            const items = yield* assessment.listItems(f.t, f.batchId, f.admin)
+            const adoptions = rows(
+              yield* runSql(
+                sql`select item_id from assist_adoptions where candidate_id = ${candidate.id}`,
+              ),
+            )
+            const audits = rows(
+              yield* runSql(
+                sql`select action_code from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt'`,
+              ),
+            )
+            return { blockedQuery, exitB, items, adoptions, audits }
+          }),
+        ),
+      )
+
+      expect(result.blockedQuery).toContain('assessment_batches')
+      expect(Exit.isFailure(result.exitB)).toBe(true)
+      const failure = Exit.isFailure(result.exitB)
+        ? result.exitB.cause.reasons.find((reason) => reason._tag === 'Fail')?.error
+        : undefined
+      expect(failure).toMatchObject({
+        _tag: 'ASSIST_CANDIDATE_NOT_ADOPTABLE',
+        blockers: ['policy-required'],
+      })
+      expect(
+        result.items.items.map((item) => ({ title: item.title, status: item.status })),
+      ).toEqual([{ title: '退役复学', status: 'voided' }])
+      expect(result.adoptions).toEqual([])
+      expect(result.audits).toEqual([])
+    } finally {
+      await db.dispose()
+    }
+  })
 })

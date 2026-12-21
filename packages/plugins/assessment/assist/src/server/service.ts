@@ -528,7 +528,27 @@ export const make = Effect.gen(function* () {
             if (!mapped.ok) {
               return yield* new AssistCandidateNotAdoptable({ blockers: [...mapped.blockers] })
             }
-            const created = yield* items.create(as.tenantId, row.batchId, mapped.input, as)
+            const created = yield* items
+              .create(
+                as.tenantId,
+                row.batchId,
+                {
+                  ...mapped.input,
+                  ...(row.policyItemId === null ? {} : { borrowedPolicyItemId: row.policyItemId }),
+                },
+                as,
+              )
+              .pipe(
+                Effect.mapError((error) =>
+                  error._tag === 'ASSESSMENT_ITEM_CONFIG_INVALID' &&
+                  error.issues.some(
+                    (issue) =>
+                      issue.path === 'reviewPolicy' && issue.reason === 'policy-source-unavailable',
+                  )
+                    ? new AssistCandidateNotAdoptable({ blockers: ['policy-required'] })
+                    : error,
+                ),
+              )
             yield* insertAdoption({
               tenantId: as.tenantId,
               candidateId,
