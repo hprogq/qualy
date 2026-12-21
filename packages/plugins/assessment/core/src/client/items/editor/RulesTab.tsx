@@ -1,20 +1,18 @@
 import { ReviewRouteTest } from './ReviewRouteTest.tsx'
 import { useLocale } from '@qualy/web-i18n'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode } from 'react'
 import { useQueries } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, ChevronRightIcon, PlusIcon } from 'lucide-react'
 import { useApiQuery } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
-import { NativeSelect } from '@qualy/ui/native-select'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { MAX_STAGES_PER_ROUTE } from '../../../api.ts'
 import { assessmentApi } from '../../api.ts'
 
-import { amountOf, trimAmount, unitsOf, type ItemDto } from '../../entry/model.ts'
+import { amountOf, trimAmount, unitsOf } from '../../entry/model.ts'
 import { type ItemOptions } from '../options.ts'
 import { type Placement } from '../paper.ts'
 import { type StageDraft } from '../StageSheet.tsx'
@@ -134,21 +132,6 @@ const styles = stylex.create({
     textWrap: 'pretty',
   },
   note: { margin: 0, fontSize: 13, color: tokens.mutedForeground },
-  copyRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 10,
-    paddingInline: 14,
-    paddingBlock: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    backgroundColor: tokens.surfaceInset,
-  },
-  copyLabel: { fontSize: 12.5, fontWeight: 500, color: tokens.mutedForeground },
-  copySelect: { minWidth: 180, flexGrow: 1, maxWidth: 320 },
   // ---- the chain -------------------------------------------------------
   chain: {
     display: 'flex',
@@ -385,8 +368,6 @@ export function RulesTab({
   placement,
   method,
   problems,
-  copyableItems,
-  onCopyRoute,
   onPatch,
   onOpenStage,
   onAddStage,
@@ -397,15 +378,11 @@ export function RulesTab({
   placement: Placement
   method: { ref: string; label: string | null }
   problems: readonly EditorProblem[]
-  copyableItems?: readonly ItemDto[]
-  onCopyRoute?: (source: ItemDto) => void
   onPatch: (next: Partial<Draft>) => void
   onOpenStage: (key: string) => void
   /** a new step, composed in its panel before it joins the chain at `at` */
   onAddStage: (chain: 'normal' | 'escalation', at?: number) => void
 }) {
-  const [copySourceId, setCopySourceId] = useState('')
-  const [previousStages, setPreviousStages] = useState<readonly StageDraft[] | null>(null)
   const normal = draft.stages.filter((one) => one.chain === 'normal')
   const escalation = draft.stages.filter((one) => one.chain === 'escalation')
   const countsProblem = problems.find((one) => one.block === 'counts')
@@ -433,51 +410,6 @@ export function RulesTab({
 
       {draft.mode === 'review' ? (
         <>
-          {copyableItems !== undefined && copyableItems.length > 0 && onCopyRoute !== undefined && (
-            <div {...stylex.props(styles.copyRow)} data-testid="copy-review-route">
-              <span {...stylex.props(styles.copyLabel)}>{m.items_copyRouteLabel()}</span>
-              <div {...stylex.props(styles.copySelect)}>
-                <NativeSelect
-                  aria-label={m.items_copyRouteLabel()}
-                  value={copySourceId}
-                  onChange={(event) => setCopySourceId(event.currentTarget.value)}
-                >
-                  <option value="">{m.items_copyRouteChoose()}</option>
-                  {copyableItems.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {one.title}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={copySourceId === ''}
-                onClick={() => {
-                  const found = copyableItems.find((one) => one.id === copySourceId)
-                  if (found === undefined) return
-                  setPreviousStages(draft.stages.length > 0 ? draft.stages : null)
-                  onCopyRoute(found)
-                }}
-              >
-                {m.items_copyRouteApply()}
-              </Button>
-              {previousStages !== null && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-testid="copy-route-undo"
-                  onClick={() => {
-                    onPatch({ stages: [...previousStages] })
-                    setPreviousStages(null)
-                  }}
-                >
-                  {m.items_copyRouteUndo()}
-                </Button>
-              )}
-            </div>
-          )}
           <StepChain
             batchId={batchId}
             chain="normal"

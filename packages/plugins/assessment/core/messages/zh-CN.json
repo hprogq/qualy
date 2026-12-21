@@ -2410,12 +2410,6 @@
   "items_failLooseTitle": "保存失败，{count} 处设置未被接受",
   "items_failLooseHint": "请刷新后重试。若问题持续，请联系管理员。",
   "items_failRetry": "重试",
-  "items_openExisting": "查看已有题目",
-  "items_copyRouteLabel": "从已有题目复制审核流程（复制后可继续修改）",
-  "items_copyRouteChoose": "选择已有题目",
-  "items_copyRouteApply": "复制审核流程",
-  "items_draftSourceErrorTitle": "无法打开该题目草稿",
-  "items_draftSourceBack": "返回题目列表",
   "items_optionsEmptyTitle": "还没有选项",
   "items_optionsEmptyHint": "请至少添加一个选项。",
   "items_narrowedCount": "{kept}/{total}",
@@ -2578,10 +2572,5 @@
   "status_approvedDetail": "已通过全部审核环节，{settled}",
   "status_redeterminedDetail": "管理员已重新认定，{settled}",
   "status_directDetail": "该项目提交即生效，无需审核，{settled}",
-  "status_recordedDetail": "由工作人员统一认定，{settled}",
-  "items_chooseGroup": "请选择计分组",
-  "items_copyRouteUndo": "撤销复制",
-  "items_policyBlock": "待确定政策",
-  "items_problemPolicyDecisionRequired": "请先通过上方配置明确政策选择",
-  "items_problemPolicyDecisionUnsupported": "该项涉及暂不支持自动配置的政策，无法直接保存"
+  "status_recordedDetail": "由工作人员统一认定，{settled}"
 }

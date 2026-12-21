@@ -141,8 +141,6 @@ const PROBLEM_LABEL: Record<string, Message> = {
   'folding-refused': m.items_problemFoldingRefused,
   'max-entries-invalid': m.items_problemMaxEntries,
   'top-n-invalid': m.items_problemTopN,
-  'policy-decision-required': m.items_problemPolicyDecisionRequired,
-  'policy-decision-unsupported': m.items_problemPolicyDecisionUnsupported,
 }
 
 /**
@@ -158,7 +156,6 @@ export const problemWords = (problem: EditorProblem): string =>
 /** where in a tab a problem is, as the heading that block is drawn under */
 export const BLOCK_LABEL: Record<EditorBlock, Message> = {
   basics: m.items_tabBasics,
-  policy: m.items_policyBlock,
   mode: m.items_mode,
   channels: m.items_channels,
   method: m.items_scoringMethod,

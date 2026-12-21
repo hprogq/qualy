@@ -7,7 +7,6 @@ import {
   useList,
 } from '@qualy/web-i18n'
 import {
-  UiSlot,
   useApiMutation,
   useApi,
   useApiQuery,
@@ -37,15 +36,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { useSettled } from '@qualy/ui/use-settled'
 import { AtWidth } from '@qualy/ui/at-width'
-import {
-  calculatorAuthoringOptions,
-  itemDraftSourceSlot,
-  itemOriginSlot,
-  type ExternalDraftPatch,
-  type ExternalDraftSeed,
-  type ExternalPolicyDecision,
-  type ExternalSessionConflict,
-} from '../../../surfaces.ts'
+import { calculatorAuthoringOptions } from '../../../surfaces.ts'
 import { assessmentApi } from '../../api.ts'
 
 import { dayKeyOf, useBatchZone } from '../../batch/zone.ts'
@@ -72,11 +63,8 @@ import {
   admittedSchemaOf,
   blankField,
   blankStage,
-  channelsOf,
   configOf,
-  copyReviewRouteFromItem,
   describedRefinement,
-  draftFromExternalSeed,
   draftOf,
   fieldFromSchema,
   fieldSchemaOf,
@@ -364,58 +352,7 @@ const plainOf = (item: ItemDto | null): Plain | null =>
 type Refused =
   | { kind: 'conflict' | 'voided' | 'read-only' | 'denied' | 'gone' | 'full' | 'scoring' }
   | { kind: 'incompatible' | 'other'; words: string }
-  | {
-      kind: 'external-conflict'
-      words: string
-      existingItemId: string | null
-      existingItemOpenable: boolean
-    }
   | { kind: 'loose'; reasons: readonly string[] }
-
-const noop = () => {}
-
-/** checks whether an explicit external policy decision still matches the live editor draft */
-const decisionMatchesLiveDraft = (decision: ExternalPolicyDecision, draft: Draft): boolean => {
-  switch (decision.kind) {
-    case 'entry-policy': {
-      const entries = maxEntriesOf(draft)
-      switch (decision.choice) {
-        case 'single-entry':
-          return entries === 1
-        case 'multi-max':
-          return (entries === null || entries > 1) && draft.folding === 'max'
-        case 'multi-sum':
-          return (entries === null || entries > 1) && draft.folding === 'sum'
-        case 'multi-top-n': {
-          const n = Number(draft.topN)
-          return (
-            (entries === null || entries > 1) &&
-            draft.folding === 'top-n' &&
-            Number.isInteger(n) &&
-            n >= 1
-          )
-        }
-      }
-    }
-    case 'score-group':
-      return draft.scoreGroupId !== '' && decision.scoreGroupId === draft.scoreGroupId
-    case 'entry-channel': {
-      const want = [...new Set(decision.channels)].sort().join(',')
-      const got = [...new Set(channelsOf(draft))].sort().join(',')
-      return want.length > 0 && want === got
-    }
-    case 'fixed-score': {
-      if (draft.scoring.language === 'v1') {
-        return draft.fixedValue.trim() === decision.value.trim()
-      }
-      if (draft.scoring.language === 'v2' && draft.scoring.calculator.ref === 'fixed@1') {
-        const val = (draft.scoring.calculator.config as { value?: unknown } | null)?.value
-        return typeof val === 'string' && val.trim() === decision.value.trim()
-      }
-      return false
-    }
-  }
-}
 
 export function ItemEditor({
   batchId,
@@ -432,10 +369,6 @@ export function ItemEditor({
   onHold,
   onDirty,
   panelHeld,
-  externalSeed,
-  externalSessionConflict,
-  copyableItems,
-  onOpenExistingItem,
   onCancel,
   onReload,
   onSaved,
@@ -469,14 +402,6 @@ export function ItemEditor({
    * moved on: the address no longer says which one it was.
    */
   panelHeld?: string | undefined
-  /** optional seed from another plugin (e.g. AI item draft) saved atomically through the editor */
-  externalSeed?: ExternalDraftSeed | undefined
-  /** non-destructive conflict noticed by the external draft bridge after editing started */
-  externalSessionConflict?: ExternalSessionConflict | null | undefined
-  /** existing questions whose review route can be copied as an editable snapshot */
-  copyableItems?: readonly ItemDto[] | undefined
-  /** navigate to an already-existing question (for example on an external adoption conflict) */
-  onOpenExistingItem?: ((itemId: string) => void) | undefined
   onCancel: () => void
   /** read the question again, because somebody else has changed it */
   onReload?: (() => Promise<unknown>) | undefined
@@ -503,9 +428,6 @@ export function ItemEditor({
   const [origin, setOrigin] = useState(() => plainOf(item))
   const [draft, setDraft] = useState<Draft>(() => {
     if (held !== undefined) return held
-    if (item === null && externalSeed !== undefined) {
-      return draftFromExternalSeed(externalSeed, groups, options)
-    }
     const seeded = draftOf(item, groups, options)
     return defaultGroupId === undefined ? seeded : { ...seeded, scoreGroupId: defaultGroupId }
   })
@@ -537,71 +459,13 @@ export function ItemEditor({
   const [dismissed, setDismissed] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [reloading, setReloading] = useState(false)
-  const [savingExternal, setSavingExternal] = useState(false)
   const [askingReason, setAskingReason] = useState(false)
   const askedOnce = useLingering(askingReason ? true : null) === true
   const [impact, setImpact] = useState<ChangeImpact | null>(null)
   const [draftReason, setDraftReason] = useState<string | null>(null)
   const lingeringImpact = useLingering(impact)
-  const [policyDecisions, setPolicyDecisions] = useState<
-    Readonly<Record<string, ExternalPolicyDecision>>
-  >({})
 
-  const activePolicyDecisions = useMemo(() => {
-    const valid: Record<string, ExternalPolicyDecision> = {}
-    for (const [id, decision] of Object.entries(policyDecisions)) {
-      if (decisionMatchesLiveDraft(decision, draft)) valid[id] = decision
-    }
-    return valid
-  }, [policyDecisions, draft])
-
-  const applyPolicyDecision = (
-    decision: ExternalPolicyDecision,
-    draftPatch: ExternalDraftPatch,
-  ) => {
-    setDraft((previous) => {
-      const next: Draft = { ...previous, ...draftPatch }
-      if (
-        draftPatch.fixedValue !== undefined &&
-        next.scoring.language === 'v2' &&
-        next.scoring.calculator.ref === 'fixed@1'
-      ) {
-        return {
-          ...next,
-          scoring: {
-            ...next.scoring,
-            calculator: { ref: 'fixed@1', config: { value: draftPatch.fixedValue } },
-            touched: true,
-          },
-        }
-      }
-      return next
-    })
-    setPolicyDecisions((previous) => ({ ...previous, [decision.questionId]: decision }))
-  }
-
-  const patch = (next: Partial<Draft>) => {
-    setDraft((previous) => ({ ...previous, ...next }))
-    if (
-      next.scoreGroupId !== undefined &&
-      next.scoreGroupId !== '' &&
-      externalSeed?.policyQuestions !== undefined
-    ) {
-      const groupQuestions = externalSeed.policyQuestions.filter(
-        (q) => q.expressible && q.kind === 'score-group',
-      )
-      if (groupQuestions.length > 0) {
-        const chosenGroup = next.scoreGroupId
-        setPolicyDecisions((previous) => {
-          const updated = { ...previous }
-          for (const q of groupQuestions) {
-            updated[q.id] = { questionId: q.id, kind: 'score-group', scoreGroupId: chosenGroup }
-          }
-          return updated
-        })
-      }
-    }
-  }
+  const patch = (next: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...next }))
   const patchScoring = (
     next: (
       scoring: Extract<ScoringDraft, { language: 'v2' }>,
@@ -844,53 +708,8 @@ export function ItemEditor({
           },
         ]
   })
-  const policyProblems = useMemo((): readonly EditorProblem[] => {
-    if (item !== null || externalSeed === undefined) return []
-    return (externalSeed.policyQuestions ?? []).flatMap((question): EditorProblem[] => {
-      if (!question.expressible) {
-        return [
-          {
-            area: 'basics',
-            block: 'policy',
-            code: 'policy-decision-unsupported',
-            subject: question.topic,
-            tone: 'error',
-          },
-        ]
-      }
-      if (activePolicyDecisions[question.id] === undefined) {
-        return [
-          {
-            area: 'basics',
-            block: 'policy',
-            code: 'policy-decision-required',
-            subject: question.topic,
-            tone: 'pending',
-          },
-        ]
-      }
-      return []
-    })
-  }, [item, externalSeed, activePolicyDecisions])
-  const problems = mergedProblems(
-    mergedProblems(mergedProblems(local, server.placed), staffingProblems),
-    policyProblems,
-  )
+  const problems = mergedProblems(mergedProblems(local, server.placed), staffingProblems)
   const wrong = problems.some((one) => one.tone === 'error')
-  const effectiveRefused: Refused | null =
-    refused ??
-    (externalSessionConflict != null
-      ? {
-          kind: 'external-conflict',
-          words: externalSessionConflict.message,
-          existingItemId: externalSessionConflict.existingItemId ?? null,
-          existingItemOpenable: externalSessionConflict.existingItemOpenable === true,
-        }
-      : null)
-  const candidateInvalidated =
-    item === null &&
-    externalSeed !== undefined &&
-    (effectiveRefused?.kind === 'external-conflict' || externalSessionConflict != null)
   const toneOf = (one: EditorArea): 'ok' | 'pending' | 'error' => {
     const here = problems.filter((candidate) => candidate.area === one)
     return here.some((candidate) => candidate.tone === 'error')
@@ -910,6 +729,9 @@ export function ItemEditor({
     [item, groups, options, contract, locale],
   )
   const dirty = wasSaid !== null && stated(draft, item, contract, locale) !== wasSaid
+  useEffect(() => {
+    onDirty?.(dirty)
+  }, [dirty, onDirty])
   // a new question as it first opened, so leaving it can tell written from
   // blank; one resumed from earlier is measured against a fresh page
   const [opening] = useState<Draft>(() => {
@@ -919,12 +741,7 @@ export function ItemEditor({
   })
   const composedHere =
     item === null &&
-    (stated(draft, null, contract, locale) !== stated(opening, null, contract, locale) ||
-      Object.keys(activePolicyDecisions).length > 0)
-  const externalDirty = item === null && externalSeed !== undefined && composedHere
-  useEffect(() => {
-    onDirty?.(dirty || externalDirty)
-  }, [dirty, externalDirty, onDirty])
+    stated(draft, null, contract, locale) !== stated(opening, null, contract, locale)
   const [leaving, setLeaving] = useState(false)
   const leave = () => {
     if (dirty || composedHere) setLeaving(true)
@@ -1278,15 +1095,6 @@ export function ItemEditor({
 
   // ---- going to what is unfinished ---------------------------------------
   const jumpTo = (target: EditorProblem) => {
-    if (target.block === 'policy') {
-      requestAnimationFrame(() => {
-        const found = document.querySelector('[data-testid="assist-policy-decisions"]')
-        found?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-        const control = found?.querySelector<HTMLElement>('button, input, [role="combobox"]')
-        control?.focus({ preventScroll: true })
-      })
-      return
-    }
     setPanelParam(target.area)
     const entity = target.entity
     if (entity?.kind === 'recognition') setSheet({ kind: 'recognition', handle: entity.handle })
@@ -1532,83 +1340,7 @@ export function ItemEditor({
       }
     },
   })
-  const isSaving = save.isPending || savingExternal
-
-  const runExternalSave = async (): Promise<boolean> => {
-    if (externalSeed === undefined || candidateInvalidated) return false
-    setSavingExternal(true)
-    setRefused(null)
-    setDismissed(false)
-    try {
-      const config = configOf(draft, null, contract, locale)
-      const maxEntries = maxEntriesOf(draft)
-      const itemType = itemTypeOf(draft, null)
-      const outcome = await externalSeed.saveDraft({
-        itemType,
-        title: draft.title.trim(),
-        scoreGroupId: draft.scoreGroupId,
-        maxEntries,
-        config,
-        policyDecisions: Object.values(activePolicyDecisions),
-      })
-      if (outcome.ok) {
-        calculatorDrafts.current = { itemId: outcome.itemId, methods: new Map() }
-        toast.success(m.items_saved())
-        setRefusal(null)
-        setFailed(false)
-        onDirty?.(false)
-        const going = leaveAfter.current
-        leaveAfter.current = null
-        if (going !== null) {
-          void onReload?.()
-          bypass(() => void navigate(going))
-        } else if (leavingNow.current) {
-          void onReload?.()
-        } else {
-          onSaved(outcome.itemId)
-        }
-        return true
-      }
-      leaveAfter.current = null
-      if (outcome.kind === 'config-invalid') {
-        const read = problemsFromIssues({ draft, contract, locale, issues: outcome.issues })
-        if (read.placed.length > 0) {
-          setRefusal({ at: checkKey, when: Date.now(), issues: outcome.issues })
-          setFailed(true)
-          void checkQuery.refetch()
-          const first = read.placed[0]
-          if (first !== undefined) setPanelParam(first.area)
-        }
-        if (read.loose.length > 0) {
-          setRefused({
-            kind: 'loose',
-            reasons: read.loose.map((one) => `${one.path}: ${one.reason}`),
-          })
-        }
-        return false
-      }
-      if (outcome.kind === 'conflict') {
-        setRefused({
-          kind: 'external-conflict',
-          words: outcome.message,
-          existingItemId: outcome.existingItemId ?? null,
-          existingItemOpenable: outcome.existingItemOpenable === true,
-        })
-        return false
-      }
-      setRefused({ kind: 'other', words: outcome.message })
-      return false
-    } catch (error) {
-      leaveAfter.current = null
-      setRefused({ kind: 'other', words: formatError(error) })
-      return false
-    } finally {
-      setSavingExternal(false)
-    }
-  }
-
   const onSave = () => {
-    if (candidateInvalidated) return
     setAttempted(true)
     const first = problems[0]
     if (first !== undefined) {
@@ -1616,10 +1348,6 @@ export function ItemEditor({
       return
     }
     setRefused(null)
-    if (item === null && externalSeed !== undefined) {
-      void runExternalSave()
-      return
-    }
     if (needsReason) setAskingReason(true)
     else save.mutate({ reason: null })
   }
@@ -1641,7 +1369,6 @@ export function ItemEditor({
       return leaves
     },
     onSave: async () => {
-      if (candidateInvalidated) return false
       setAttempted(true)
       const first = problems[0]
       if (first !== undefined) {
@@ -1656,9 +1383,6 @@ export function ItemEditor({
       }
       leavingNow.current = true
       try {
-        if (item === null && externalSeed !== undefined) {
-          return await runExternalSave()
-        }
         await save.mutateAsync({ reason: null })
         return true
       } catch {
@@ -1716,13 +1440,7 @@ export function ItemEditor({
       setReloading(false)
     }
   }
-  const retry = () => {
-    if (item === null && externalSeed !== undefined) {
-      void runExternalSave()
-      return
-    }
-    save.mutate({ reason: draftReason })
-  }
+  const retry = () => save.mutate({ reason: draftReason })
 
   // ---- what the band says --------------------------------------------------
   const revision = item?.currentRevision ?? null
@@ -2036,10 +1754,10 @@ export function ItemEditor({
                   <span {...stylex.props(styles.wideOnly)}>{m.items_preview()}</span>
                 </Button>
                 <Button
-                  disabled={isSaving || reloading || wrong || candidateInvalidated}
+                  disabled={save.isPending || reloading || wrong}
                   onClick={onSave}
                   data-testid="item-save"
-                  data-blocked={wrong || candidateInvalidated}
+                  data-blocked={wrong}
                 >
                   {m.entry_save()}
                 </Button>
@@ -2068,90 +1786,43 @@ export function ItemEditor({
         <AtWidth from={1200}>{navigation(true)}</AtWidth>
         <AtWidth below={1200}>{navigation(false)}</AtWidth>
         <div {...stylex.props(styles.panel)} data-testid="item-editor-panel">
-          {item === null && externalSeed !== undefined && (
-            <UiSlot
-              token={itemDraftSourceSlot}
-              context={{
-                batchId,
-                sourceKey: externalSeed.sourceKey,
-                phase: 'banner',
-                onReady: noop,
-                onError: noop,
-                onClose: onCancel,
-                groups,
-                liveDraft: {
-                  scoreGroupId: draft.scoreGroupId,
-                  maxEntries: draft.maxEntries,
-                  folding: draft.folding,
-                  topN: draft.topN,
-                  participant: draft.participant,
-                  administrative: draft.administrative,
-                  fixedValue: draft.fixedValue,
-                },
-                policyDecisions: Object.values(activePolicyDecisions),
-                onApplyPolicyDecision: applyPolicyDecision,
-                disabled: isSaving || candidateInvalidated,
-              }}
-            />
-          )}
-          {item !== null && (
-            <UiSlot token={itemOriginSlot} context={{ batchId, itemId: item.id }} />
-          )}
           {failed && !dismissed && (
             <FailureList problems={problems} onGo={jumpTo} onDismiss={() => setDismissed(true)} />
           )}
-          {effectiveRefused !== null && (
+          {refused !== null && (
             <FailureNotice
-              kind={
-                effectiveRefused.kind === 'external-conflict' ? 'conflict' : effectiveRefused.kind
-              }
+              kind={refused.kind}
               title={
-                effectiveRefused.kind === 'loose'
-                  ? m.items_failLooseTitle({ count: effectiveRefused.reasons.length })
-                  : effectiveRefused.kind === 'external-conflict'
-                    ? m.items_failConflictTitle()
-                    : REFUSED_TITLE[effectiveRefused.kind]()
+                refused.kind === 'loose'
+                  ? m.items_failLooseTitle({ count: refused.reasons.length })
+                  : REFUSED_TITLE[refused.kind]()
               }
               hint={
-                effectiveRefused.kind === 'incompatible' ||
-                effectiveRefused.kind === 'other' ||
-                effectiveRefused.kind === 'external-conflict'
-                  ? effectiveRefused.words
-                  : REFUSED_HINT[effectiveRefused.kind]()
+                refused.kind === 'incompatible' || refused.kind === 'other'
+                  ? refused.words
+                  : REFUSED_HINT[refused.kind]()
               }
-              reasons={effectiveRefused.kind === 'loose' ? effectiveRefused.reasons : undefined}
+              reasons={refused.kind === 'loose' ? refused.reasons : undefined}
               actions={
-                effectiveRefused.kind === 'conflict' ? (
+                refused.kind === 'conflict' ? (
                   <>
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={reloading || isSaving}
+                      disabled={reloading || save.isPending}
                       onClick={() => void reload()}
                     >
                       {m.items_failReload()}
                     </Button>
                     <Button
                       size="sm"
-                      disabled={reloading || isSaving || wrong}
+                      disabled={reloading || save.isPending || wrong}
                       onClick={() => void overwrite()}
                     >
                       {m.items_failOverwrite()}
                     </Button>
                   </>
-                ) : effectiveRefused.kind === 'external-conflict' ? (
-                  effectiveRefused.existingItemOpenable &&
-                  effectiveRefused.existingItemId !== null &&
-                  onOpenExistingItem !== undefined ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onOpenExistingItem(effectiveRefused.existingItemId!)}
-                    >
-                      {m.items_openExisting()}
-                    </Button>
-                  ) : undefined
-                ) : effectiveRefused.kind === 'loose' && item !== null ? (
+                ) : refused.kind === 'loose' && item !== null ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -2160,8 +1831,13 @@ export function ItemEditor({
                   >
                     {m.items_failReload()}
                   </Button>
-                ) : effectiveRefused.kind === 'scoring' || effectiveRefused.kind === 'other' ? (
-                  <Button variant="outline" size="sm" disabled={isSaving || wrong} onClick={retry}>
+                ) : refused.kind === 'scoring' || refused.kind === 'other' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={save.isPending || wrong}
+                    onClick={retry}
+                  >
                     {m.items_failRetry()}
                   </Button>
                 ) : undefined
@@ -2218,10 +1894,6 @@ export function ItemEditor({
               placement={placement}
               method={{ ref: chosenCalculator.ref, label: methodLabel }}
               problems={problems}
-              copyableItems={copyableItems}
-              onCopyRoute={(source) =>
-                setDraft((previous) => copyReviewRouteFromItem(previous, source, options))
-              }
               onPatch={patch}
               onOpenStage={(key) => setSheet({ kind: 'stage', key })}
               onAddStage={addStage}

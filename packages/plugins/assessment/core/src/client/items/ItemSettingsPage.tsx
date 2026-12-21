@@ -6,7 +6,6 @@ import { assertNever, formatPlatformFailure as formatError } from '@qualy/web-i1
 import { Effect } from 'effect'
 
 import {
-  UiSlot,
   useApiMutation,
   useRunApi,
   useApi,
@@ -30,16 +29,10 @@ import { Drill, type DrillMove } from '@qualy/ui/reveal'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { toast } from '@qualy/ui/toast'
-import {
-  itemDraftSourceSlot,
-  type ExternalDraftSeed,
-  type ExternalSessionConflict,
-} from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 
 import { BatchScreen, BatchBand } from '../batch/BatchScreen.tsx'
 import { ItemEditor } from './editor/ItemEditor.tsx'
-import { FailureNotice } from './editor/SaveFailure.tsx'
 import { GroupEditor } from './GroupEditor.tsx'
 import { PaperStart } from './PaperStart.tsx'
 import { StructureTable } from './StructureTable.tsx'
@@ -51,7 +44,7 @@ import {
   type TreeGroup,
   type TreeSelection,
 } from './paper.ts'
-import { hasCopyableReviewRoute, type Draft as QuestionDraft } from './editor/model.ts'
+import { type Draft as QuestionDraft } from './editor/model.ts'
 import { ReasonDialog } from './ReasonDialog.tsx'
 import { ReviewGapNotice } from './ReviewGapNotice.tsx'
 import { VoidQuestionDialog } from './VoidQuestionDialog.tsx'
@@ -375,7 +368,6 @@ export default function ItemSettingsPage() {
   // anything had been open.
   const [question] = usePageQueryState('question', '', { history: 'push' })
   const [group] = usePageQueryState('group', '', { history: 'push' })
-  const [draftSource] = usePageQueryState('draftSource', '', { history: 'push' })
   // which tab of the open question is showing; read here only to be put
   // back (see the hold below)
   const [panel] = usePageQueryState('panel', '', { history: 'replace' })
@@ -385,12 +377,12 @@ export default function ItemSettingsPage() {
   const address = usePageQueryUpdate()
   const composing = question.startsWith(DRAFT) ? question.slice(DRAFT.length) : null
   const setQuestion = (itemId: string) =>
-    address({ question: itemId, group: '', draftSource: '' }, { history: 'push' })
+    address({ question: itemId, group: '' }, { history: 'push' })
   const setComposing = (localId: string | null, groupId?: string) =>
     address(
       localId === null
-        ? { question: '', group: '', draftSource: '' }
-        : { question: `${DRAFT}${localId}`, group: groupId ?? group, draftSource: '' },
+        ? { question: '', group: '' }
+        : { question: `${DRAFT}${localId}`, group: groupId ?? group },
       { history: 'push' },
     )
 
@@ -407,15 +399,12 @@ export default function ItemSettingsPage() {
   // back button left has none - read from there, the question on hold fell
   // back to its first tab, and staying came back to a different one.
   const [unsaved, setUnsaved] = useState(false)
-  const [kept, setKept] = useState({ question, composing, draftSource, panel })
-  const moved =
-    kept.question !== question || kept.composing !== composing || kept.draftSource !== draftSource
-  const holding =
-    moved && unsaved && kept.composing === null && (kept.question !== '' || kept.draftSource !== '')
-  if (moved && !holding) setKept({ question, composing, draftSource, panel })
+  const [kept, setKept] = useState({ question, composing, panel })
+  const moved = kept.question !== question || kept.composing !== composing
+  const holding = moved && unsaved && kept.composing === null && kept.question !== ''
+  if (moved && !holding) setKept({ question, composing, panel })
   else if (!moved && kept.panel !== panel) setKept({ ...kept, panel })
   const shown = holding ? kept.question : question
-  const shownDraftSource = holding ? kept.draftSource : draftSource
   // Staying puts the question back in the address once: the dialog answers
   // a cancel twice, and a second entry in the history would take the next
   // back press nowhere.
@@ -426,15 +415,7 @@ export default function ItemSettingsPage() {
   const stay = () => {
     if (restoring.current) return
     restoring.current = true
-    address(
-      {
-        question: kept.question,
-        group: '',
-        draftSource: kept.draftSource,
-        panel: kept.panel,
-      },
-      { history: 'push' },
-    )
+    address({ question: kept.question, group: '', panel: kept.panel }, { history: 'push' })
   }
   // the dialog answers a confirm with a cancel as it closes; that one must
   // not put the discarded question back in the address
@@ -452,7 +433,7 @@ export default function ItemSettingsPage() {
       // the round's notes belong to the structure: an address naming a
       // question drops them at once, so the outline of the question stands
       // where the question will
-      notes={shown === '' && shownDraftSource === ''}
+      notes={shown === ''}
     >
       {(batch) => (
         <Editor
@@ -465,7 +446,6 @@ export default function ItemSettingsPage() {
           onQuestion={setQuestion}
           composing={holding ? kept.composing : composing}
           composingGroup={group}
-          draftSource={shownDraftSource}
           onComposing={setComposing}
           unsaved={unsaved}
           onUnsaved={setUnsaved}
@@ -489,7 +469,6 @@ function Editor({
   onQuestion,
   composing: composingId,
   composingGroup,
-  draftSource,
   onComposing,
   unsaved,
   onUnsaved,
@@ -512,8 +491,6 @@ function Editor({
   composing: string | null
   /** which group the composition in the address belongs to */
   composingGroup: string
-  /** external draft source key from `?draftSource=` when composing from another plugin */
-  draftSource: string
   onComposing: (localId: string | null, groupId?: string) => void
   /**
    * Whether the open question holds edits the round has not been told
@@ -548,22 +525,6 @@ function Editor({
   // here, so the tree shows what is waiting rather than swallowing the press.
   const [drafts, setDrafts] = useState<readonly TreeDraft[]>([])
   const [held, setHeld] = useState<Readonly<Record<string, QuestionDraft>>>({})
-  const [externalSession, setExternalSession] = useState<
-    | {
-        readonly sourceKey: string
-        readonly kind: 'ready'
-        readonly seed: ExternalDraftSeed
-        readonly conflict: ExternalSessionConflict | null
-      }
-    | {
-        readonly sourceKey: string
-        readonly kind: 'load-error'
-        readonly message: string
-        readonly existingItemId?: string | null
-        readonly existingItemOpenable?: boolean
-      }
-    | null
-  >(null)
   const [voiding, setVoiding] = useState<ItemDto | null>(null)
   // deleting leaves no record behind, so it is asked for out loud
   const [deleting, setDeleting] = useState<ItemDto | null>(null)
@@ -591,44 +552,6 @@ function Editor({
     }
   }, [pathname])
 
-  const activeExternalSession =
-    draftSource !== '' && externalSession?.sourceKey === draftSource ? externalSession : null
-  const activeExternalSeed =
-    activeExternalSession?.kind === 'ready' ? activeExternalSession.seed : null
-  const activeExternalError =
-    activeExternalSession?.kind === 'load-error' ? activeExternalSession : null
-  const activeExternalConflict =
-    activeExternalSession?.kind === 'ready' ? activeExternalSession.conflict : null
-
-  const handleExternalReady = useCallback((seed: ExternalDraftSeed) => {
-    setExternalSession((current) => {
-      if (current?.sourceKey === seed.sourceKey && current.kind === 'ready') return current
-      return { sourceKey: seed.sourceKey, kind: 'ready', seed, conflict: null }
-    })
-  }, [])
-  const handleExternalError = useCallback(
-    (error: {
-      readonly message: string
-      readonly existingItemId?: string | null
-      readonly existingItemOpenable?: boolean
-    }) => {
-      setExternalSession((current) => {
-        if (current?.sourceKey === draftSource && current.kind === 'ready') return current
-        return { sourceKey: draftSource, kind: 'load-error', ...error }
-      })
-    },
-    [draftSource],
-  )
-  const handleExternalSessionConflict = useCallback(
-    (conflict: ExternalSessionConflict) => {
-      setExternalSession((current) => {
-        if (current?.sourceKey !== draftSource || current.kind !== 'ready') return current
-        return { ...current, conflict }
-      })
-    },
-    [draftSource],
-  )
-
   const selection: TreeSelection | null =
     composingId !== null
       ? { kind: 'draft', localId: composingId }
@@ -636,13 +559,7 @@ function Editor({
         ? { kind: 'item', id: question }
         : null
   const drillKey =
-    composingId !== null
-      ? `draft:${composingId}`
-      : question !== ''
-        ? `item:${question}`
-        : draftSource !== ''
-          ? `draft:external:${draftSource}`
-          : STRUCTURE
+    composingId !== null ? `draft:${composingId}` : question !== '' ? `item:${question}` : STRUCTURE
 
   // A reload arrives with the address naming a composition this session has
   // never held, so the row is made again from what the address says. What
@@ -973,18 +890,7 @@ function Editor({
     [hold, composingId],
   )
 
-  const validExternalGroupId =
-    activeExternalSeed?.scoreGroupId != null &&
-    allGroups.some((one) => one.id === activeExternalSeed.scoreGroupId)
-      ? activeExternalSeed.scoreGroupId
-      : null
-  const openGroupId = selectedItem?.scoreGroupId ?? writing?.groupId ?? validExternalGroupId ?? null
-  const copyableItems =
-    options.data === undefined
-      ? []
-      : allItems.filter(
-          (one) => one.id !== selectedItem?.id && hasCopyableReviewRoute(one, options.data),
-        )
+  const openGroupId = selectedItem?.scoreGroupId ?? writing?.groupId ?? null
 
   /** a saved question, opened where the reader already is */
   const opened = async (itemId: string) => {
@@ -1008,64 +914,6 @@ function Editor({
     if (writing !== null) closeDraft(writing.localId)
   }
 
-  const showingExternal = selection === null && draftSource !== ''
-  const externalArea = !showingExternal ? null : activeExternalError !== null ? (
-    <>
-      <BatchBand state="open">
-        <PageHeader
-          variant="banner"
-          title={m.items_draftSourceErrorTitle()}
-          description={m.items_hint()}
-        />
-      </BatchBand>
-      <PageContainer xstyle={styles.structureInset}>
-        <FailureNotice
-          kind="other"
-          title={m.items_draftSourceErrorTitle()}
-          hint={activeExternalError.message}
-          actions={
-            <>
-              {activeExternalError.existingItemOpenable === true &&
-                activeExternalError.existingItemId != null && (
-                  <Button size="sm" onClick={() => onQuestion(activeExternalError.existingItemId!)}>
-                    {m.items_openExisting()}
-                  </Button>
-                )}
-              <Button variant="outline" size="sm" onClick={close}>
-                {m.items_draftSourceBack()}
-              </Button>
-            </>
-          }
-        />
-      </PageContainer>
-    </>
-  ) : activeExternalSeed === null || options.data === undefined ? (
-    <QuestionSkeleton />
-  ) : (
-    <ItemEditor
-      key={`external:${activeExternalSeed.sourceKey}`}
-      batchId={batchId}
-      batchStatus={batchStatus}
-      materialRange={materialRange}
-      participantCount={participantCount}
-      item={null}
-      groups={allGroups.map((one) => ({ id: one.id, name: one.name }))}
-      trail={trailOf(allGroups, openGroupId)}
-      placement={placementOf(allGroups, allItems, openGroupId, paper?.id ?? null)}
-      paper={everyQuestion}
-      options={options.data}
-      externalSeed={activeExternalSeed}
-      externalSessionConflict={activeExternalConflict}
-      copyableItems={copyableItems}
-      onOpenExistingItem={(itemId) => onQuestion(itemId)}
-      onDirty={onUnsaved}
-      panelHeld={heldPanel}
-      onCancel={close}
-      onReload={refresh}
-      onSaved={(itemId) => void opened(itemId)}
-    />
-  )
-
   const editorArea =
     (selectedItem !== null || writing !== null) && options.data !== undefined ? (
       <ItemEditor
@@ -1081,7 +929,6 @@ function Editor({
         paper={everyQuestion}
         defaultGroupId={writing?.groupId}
         options={options.data}
-        copyableItems={copyableItems}
         held={writing === null ? undefined : held[writing.localId]}
         onHold={onHold}
         onDirty={onUnsaved}
@@ -1161,41 +1008,23 @@ function Editor({
         if (items.isError) void items.refetch()
         if (options.isError) void options.refetch()
       }}
-      skeleton={
-        question === '' && draftSource === '' ? <StructureSkeleton /> : <QuestionSkeleton />
-      }
+      skeleton={question === '' ? <StructureSkeleton /> : <QuestionSkeleton />}
       xstyle={unread === null ? styles.grow : styles.failure}
     >
-      {showingExternal && (
-        <UiSlot
-          token={itemDraftSourceSlot}
-          context={{
-            batchId,
-            sourceKey: draftSource,
-            phase: 'load',
-            onReady: handleExternalReady,
-            onError: handleExternalError,
-            onSessionConflict: handleExternalSessionConflict,
-            onClose: close,
-          }}
-        />
-      )}
       <div {...stylex.props(styles.grow, styles.editorColumn)}>
         <Drill move={move} drillKey={drillKey} className={stylex.props(styles.grow).className}>
-          {selection === null && !showingExternal ? (
+          {selection === null ? (
             <>
               <BatchBand>
                 <PageHeader variant="banner" title={m.items_tab()} description={m.items_hint()} />
               </BatchBand>
               <PageContainer xstyle={styles.structureInset}>{structure}</PageContainer>
             </>
-          ) : showingExternal ? (
-            externalArea
           ) : (
             editorArea
           )}
         </Drill>
-        {selection === null && !showingExternal && batchStatus !== 'archived' && (
+        {selection === null && batchStatus !== 'archived' && (
           <ReviewGapNotice
             batchId={batchId}
             groups={alerts.data?.groups ?? []}
