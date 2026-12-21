@@ -124,7 +124,7 @@ export const KeptAnswer = Schema.Struct({
 /** a part of the rule the formula does not compute, and who settles it */
 export type ExcludedRuleView = typeof ExcludedRule.Type
 
-export const EDIT_PROMPT_VERSION = 'formula-edit-4'
+export const EDIT_PROMPT_VERSION = 'formula-edit-5'
 
 export type Intent = 'check' | 'change' | 'create'
 
@@ -384,6 +384,7 @@ export interface EditReply {
 export interface EditTurn {
   readonly instruction: string | null
   readonly replies: readonly EditReply[]
+  readonly assistant?: string | undefined
 }
 
 export interface EditTask {
@@ -439,10 +440,11 @@ export const editPrompt = (
       ? []
       : [
           '',
-          '本次对话此前的往来，按时间先后（现有源码应当已经体现；后面的话可能更正前面的，以后面为准）：',
+          '本次对话此前的往来，按时间先后。助手的回答仅供理解指代，不代表作者已同意。以作者最新要求和现有源码为准：',
           ...task.history.flatMap((turn, index) => [
             `第 ${index + 1} 轮　作者：${turn.instruction ?? '（只答复了待确认事项）'}`,
             ...turn.replies.map(replyLine),
+            ...(turn.assistant === undefined ? [] : [`助手：${turn.assistant}`]),
           ]),
         ]),
     ...(standing.length === 0

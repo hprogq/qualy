@@ -79,6 +79,7 @@ export const replyOf = (kept: Reply | typeof LegacyReply.Type): Reply =>
 const Turn = Schema.Struct({
   instruction: Schema.NullOr(Schema.String),
   replies: Schema.Array(Reply),
+  assistant: Schema.optional(Schema.String),
 })
 export type Turn = typeof Turn.Type
 
@@ -214,11 +215,26 @@ const decisionsOf = (replies: readonly Reply[]): Reply[] => {
 }
 
 /** Read the retained turns in order once the writer owns the next turn. */
-export const inConversation = (edit: StoredEdit, earlier: readonly StoredEdit[]): StoredEdit => {
-  const first = earlier[0]
+export const inConversation = (
+  edit: StoredEdit,
+  earlier: readonly { request: StoredEdit; summary: string | null }[],
+): StoredEdit => {
+  const first = earlier[0]?.request
   const history = [
     ...(first?.earlier ?? []).map((instruction) => ({ instruction, replies: [] })),
-    ...earlier.map((one) => ({ instruction: one.instruction, replies: one.replies.map(replyOf) })),
+    ...earlier.map(({ request, summary }, index) => {
+      // Leave room for references to a recent list of options. At most
+      // 3,000 characters of assistant text accompany the author's turns.
+      const limit = index === earlier.length - 1 ? 1_200 : 200
+      const text = Array.from(summary?.trim() ?? '')
+      const assistant =
+        text.length > limit ? text.slice(0, limit - 1).join('') + '…' : text.join('')
+      return {
+        instruction: request.instruction,
+        replies: request.replies.map(replyOf),
+        ...(assistant === '' ? {} : { assistant }),
+      }
+    }),
   ]
   return {
     ...edit,
@@ -228,7 +244,7 @@ export const inConversation = (edit: StoredEdit, earlier: readonly StoredEdit[])
       ...edit.replies.map(replyOf),
     ]),
     conversationBase: first?.conversationBase ?? first?.editorBase.source ?? edit.editorBase.source,
-    rule: edit.rule ?? earlier.findLast((one) => one.rule !== null)?.rule ?? null,
+    rule: edit.rule ?? earlier.findLast((one) => one.request.rule !== null)?.request.rule ?? null,
   }
 }
 

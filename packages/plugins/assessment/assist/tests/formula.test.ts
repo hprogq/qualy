@@ -1420,6 +1420,53 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     }
   }, 180_000)
 
+  it('remembers what the assistant suggested while carrying only the current rule forward from the editor', async () => {
+    const oldRule = '旧条文要求按名次折算'
+    const revised = '新条文规定上限为五分'
+    const options = '第一种取最高分，第二种累加后封顶。'
+    const t = await harness('assist-answer-context', (index) =>
+      answer(formula(2), {
+        asked: 'question',
+        summary: index === 0 ? options + '例'.repeat(1200) + '末尾' : '可以按第二种计算。',
+      }),
+    )
+    try {
+      ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-answer-context')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const ask = (instruction: string, conversation?: string, rule?: string) =>
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction,
+                conversation,
+                rule,
+                base: editor(),
+              })
+            const first = yield* ask('上限可以怎么算？', undefined, oldRule)
+            yield* worker.drain
+            yield* ask('第二种是否符合新条文？', first.id, revised)
+            yield* worker.drain
+            yield* ask('举个例子', first.id)
+            yield* worker.drain
+          }),
+        ),
+      )
+      expect(t.prompt(1)).toContain(`助手：${options}`)
+      expect(t.prompt(1)).not.toContain('末尾')
+      expect(t.prompt(2)).toContain('助手：可以按第二种计算。')
+      for (const index of [1, 2]) {
+        expect(t.prompt(index)).not.toContain(oldRule)
+        expect(t.prompt(index).split(revised)).toHaveLength(2)
+        expect(t.prompt(index)).not.toContain('仍然有效的决定：')
+      }
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
   it('keeps separate decisions for two questions about the same subject answered on different turns', async () => {
     const t = await harness('assist-split-decisions', (index) =>
       answer(formula(2), {

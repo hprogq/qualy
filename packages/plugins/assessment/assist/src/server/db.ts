@@ -508,6 +508,20 @@ export const insertFormulaRound = (input: {
       .execute(),
   )
 
+/** Only the last answer shown to the author, without the source or repair attempts. */
+export const formulaSummariesOf = (tenantId: string, runIds: readonly string[]) =>
+  db.query((k) =>
+    k
+      .selectFrom('AssistFormulaRound')
+      .distinctOn('runId')
+      .select(['runId', sql<string | null>`answer ->> 'summary'`.as('summary')])
+      .where('tenantId', '=', tenantId)
+      .where('runId', 'in', runIds)
+      .orderBy('runId')
+      .orderBy('generation', 'desc')
+      .execute(),
+  )
+
 /** rounds in generation order within each run, or one round by its id */
 export const formulaRoundsOf = (
   tenantId: string,

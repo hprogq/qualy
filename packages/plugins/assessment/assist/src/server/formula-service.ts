@@ -39,6 +39,7 @@ import {
 import { FORMULA_CANDIDATE } from '../purposes.ts'
 import {
   encodeStored,
+  HISTORY_MOST,
   inConversation,
   prepareEdit,
   readRequest,
@@ -54,6 +55,7 @@ import {
   conversationsOf,
   formulaInputsOf,
   formulaRoundsOf,
+  formulaSummariesOf,
   insertInput,
   insertRun,
   lockConversation,
@@ -559,7 +561,7 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
           Effect.gen(function* () {
             // Do not hold a row lock while the authoring compiler is working.
             // The visible conversation may have changed in the meantime.
-            const earlier: StoredEdit[] = []
+            const earlier: { request: StoredEdit; summary: string | null }[] = []
             if (runs[0] !== undefined) {
               if ((yield* lockConversation(runs[0])) === undefined)
                 return yield* new AssistFormulaRoundNotFound()
@@ -570,13 +572,16 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
               if (runs.some((one, index) => current[index]?.id !== one.id)) {
                 return yield* new AssistFormulaRoundNotFound()
               }
-              const requests = yield* requestsFor(
-                as.tenantId,
-                current.map((one) => one.id),
-              )
+              const ids = current.map((one) => one.id)
+              const requests = yield* requestsFor(as.tenantId, ids)
+              const summaries = yield* formulaSummariesOf(as.tenantId, ids.slice(-HISTORY_MOST))
               for (const one of current) {
                 const request = requests.get(one.id)
-                if (request?.version === 'edit-1') earlier.push(request)
+                if (request?.version === 'edit-1')
+                  earlier.push({
+                    request,
+                    summary: summaries.find((row) => row.runId === one.id)?.summary ?? null,
+                  })
               }
             }
             const text = encodeStored(inConversation(edit, earlier))
