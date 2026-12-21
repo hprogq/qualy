@@ -71,6 +71,13 @@ const answer = (sourceTs: string, extra: Record<string, unknown> = {}): FakeAnsw
   },
 })
 
+/** a question an answer leaves, with one other way it could go */
+const seventhAndOn = (option: string) => ({
+  pending: [
+    { kind: 'assumption', about: '第七名以后', detail: '暂按零分处理。', options: [option] },
+  ],
+})
+
 const adjustThird = {
   caseChanges: [
     { case: 2, kind: 'adjust', input: [], expected: '0.8', reason: '市级每名改为递减 0.1 分' },
@@ -723,7 +730,9 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
   }, 180_000)
 
   it('goes on from a candidate nobody saved, with what the author answered', async () => {
-    const t = await harness('assist-edit-follow', () => answer(formula(1), adjustThird))
+    const t = await harness('assist-edit-follow', () =>
+      answer(formula(1), { ...adjustThird, ...seventhAndOn('递减到零为止') }),
+    )
     try {
       const result = ok(
         await t.run(
@@ -747,7 +756,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
             )
             const second = yield* service.start(f.author, f.functionId, {
               intent: 'change',
-              replies: [{ about: '第七名以后', answer: '递减到零为止' }],
+              replies: [{ question: `${round.id}:0`, choice: '递减到零为止' }],
               base: { kind: 'round', roundId: round.id },
             })
             yield* worker.drain
@@ -761,7 +770,9 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       expect(result.second.request.cases[2]).toMatchObject({ expected: '0.8', origin: 'model' })
       // the chain still answers to what the editor held when it began
       expect(result.second.request.editorBase?.source).toBe(formula(2))
-      expect(t.prompt(1)).toContain('第七名以后：递减到零为止')
+      expect(t.prompt(1)).toContain(
+        '关于「第七名以后」（当时的处理：暂按零分处理。）：改为「递减到零为止」',
+      )
       expect(t.prompt(1)).toContain('const STEP = { national: 2, city: 1 } as const')
     } finally {
       await t.db.dispose()
@@ -772,7 +783,9 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
     // the first answer re-prices the third place; the second leaves every case alone
     const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
     const t = await harness('assist-edit-undecided', (index) =>
-      index === 0 ? answer(formula(1), adjustThird) : answer(noted),
+      index === 0
+        ? answer(formula(1), { ...adjustThird, ...seventhAndOn('递减到零为止') })
+        : answer(noted),
     )
     try {
       const result = ok(
@@ -791,7 +804,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
             // a question answered, and not a word about the examples
             const second = yield* service.start(f.author, f.functionId, {
               intent: 'change',
-              replies: [{ about: '第七名以后', answer: '递减到零为止' }],
+              replies: [{ question: `${round.id}:0`, choice: '递减到零为止' }],
               base: { kind: 'round', roundId: round.id },
             })
             yield* worker.drain
@@ -877,7 +890,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
   it('goes on from a formula written from a sentence with nothing but an answer', async () => {
     const noted = formula(1).replace('// 第一名的分值', '// 第一名的分值（已核对）')
     const t = await harness('assist-edit-create-on', (index) =>
-      index === 0 ? answer(formula(1)) : answer(noted),
+      index === 0 ? answer(formula(1), seventhAndOn('不计分')) : answer(noted),
     )
     try {
       const result = ok(
@@ -895,7 +908,7 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
             const round = (yield* service.run(f.author, first.id)).rounds.at(-1)!
             const second = yield* service.start(f.author, f.functionId, {
               intent: 'create',
-              replies: [{ about: '第七名以后', answer: '不计分' }],
+              replies: [{ question: `${round.id}:0`, choice: '不计分' }],
               base: { kind: 'round', roundId: round.id },
             })
             yield* worker.drain
@@ -911,8 +924,10 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       )
       expect(result.second.run.status).toBe('succeeded')
       // what the exchange began with is told again, as what the source already carries
-      expect(t.prompt(1)).toMatch(/现有源码应当已经体现的要求[^"]*按名次计算学术竞赛得分/)
-      expect(t.prompt(1)).toContain('第七名以后：不计分')
+      expect(t.prompt(1)).toMatch(/本次对话此前的往来[^"]*按名次计算学术竞赛得分/)
+      expect(t.prompt(1)).toContain(
+        '关于「第七名以后」（当时的处理：暂按零分处理。）：改为「不计分」',
+      )
       // going on still has to say something
       expect(result.said).toMatchObject({ reason: 'instruction-missing' })
     } finally {
@@ -1237,6 +1252,149 @@ describe.runIf(postgresAvailable)('a formula changed for its author', () => {
       expect(result.rounds).toHaveLength(1)
       expect(result.run).toMatchObject({ status: 'succeeded', errorCode: 'rate-limited' })
       expect(result.run.steps.at(-1)!.code).toBe('end-interrupted')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('goes on with an exchange from the editor, and holds what was answered in it to the turns after', async () => {
+    // the editor's examples once the first candidate went in
+    const applied = TESTS.map((one) =>
+      one.name === '市级第三名' ? { ...one, expected: '0.8' } : one,
+    )
+    const t = await harness('assist-conversation', (index) =>
+      index === 0
+        ? answer(formula(1), { ...adjustThird, ...seventhAndOn('递减到零为止') })
+        : answer(formula(1).replace('// 第一名的分值', `// 第 ${index + 1} 轮`)),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-conversation')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const first = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: CHANGE,
+              base: editor(),
+            })
+            yield* worker.drain
+            const asked = (yield* service.run(f.author, first.id)).rounds[0]!
+            // the candidate went into the editor; the exchange goes on from there
+            const second = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '名次上限改为五',
+              conversation: first.id,
+              replies: [{ question: `${asked.id}:0`, choice: '递减到零为止', note: '只限新生' }],
+              base: editor({ source: formula(1), tests: applied }),
+            })
+            yield* worker.drain
+            const secondRound = (yield* service.run(f.author, second.id)).rounds[0]!
+            // and on again from the second's candidate, saying nothing of the question
+            const third = yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '名次上限改为四',
+              base: { kind: 'round', roundId: secondRound.id },
+            })
+            yield* worker.drain
+            const wrong = yield* Effect.flip(
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                conversation: first.id,
+                replies: [{ question: `${secondRound.id}:3`, note: '不存在的问题' }],
+                base: editor({ source: formula(1), tests: applied }),
+              }),
+            )
+            const list = yield* service.conversations(f.author, f.functionId, {})
+            const whole = yield* service.conversation(f.author, first.id)
+            const elsewhere = yield* Effect.flip(service.conversation(f.other, first.id))
+            return { first, second, third, wrong, list, whole, elsewhere }
+          }),
+        ),
+      )
+      expect([result.second.conversation, result.third.conversation]).toEqual([
+        result.first.id,
+        result.first.id,
+      ])
+      // the second turn is told the first, and the answer with what it answered
+      expect(t.prompt(1)).toContain(`第 1 轮　作者：${CHANGE}`)
+      expect(t.prompt(1)).toContain(
+        '关于「第七名以后」（当时的处理：暂按零分处理。）：改为「递减到零为止」；只限新生',
+      )
+      // the third still holds it, though nothing was said of it there
+      expect(t.prompt(2)).toContain('作者在本次对话中已确认、仍然有效的决定')
+      expect(t.prompt(2)).toContain('改为「递减到零为止」；只限新生')
+      expect(t.prompt(2)).toContain('第 2 轮　作者：名次上限改为五')
+      // and is told what the exchange changed so far, against what it began from
+      expect(t.prompt(2)).toContain('- const STEP = { national: 2, city: 2 } as const')
+      expect(t.prompt(2)).toContain('+ const STEP = { national: 2, city: 1 } as const')
+      expect(result.wrong).toMatchObject({ reason: 'reply-invalid' })
+      expect(result.list.items.map((one) => [one.id, one.runs])).toEqual([[result.first.id, 3]])
+      expect(result.list.items[0]!.first.instruction).toBe(CHANGE)
+      expect(result.whole.runs.map((one) => one.run.id)).toEqual([
+        result.first.id,
+        result.second.id,
+        result.third.id,
+      ])
+      expect(result.whole.runs[1]!.request.replies).toEqual([
+        {
+          question: expect.stringMatching(/:0$/),
+          about: '第七名以后',
+          detail: '暂按零分处理。',
+          choice: '递减到零为止',
+          kept: false,
+          note: '只限新生',
+        },
+      ])
+      expect(result.elsewhere._tag).toBe('ASSIST_RUN_NOT_FOUND')
+    } finally {
+      await t.db.dispose()
+    }
+  }, 180_000)
+
+  it('lists the exchanges the one last added to first, a page at a time', async () => {
+    const t = await harness('assist-conversations', (index) =>
+      answer(formula(1).replace('// 第一名的分值', `// 第 ${index + 1} 次`)),
+    )
+    try {
+      const result = ok(
+        await t.run(
+          Effect.gen(function* () {
+            const f = yield* authored('assist-conversations')
+            const service = yield* FormulaAssistService
+            const worker = yield* ItemProposalWorker
+            const begin = (instruction: string) =>
+              service.start(f.author, f.functionId, {
+                intent: 'change',
+                instruction,
+                base: editor(),
+              })
+            const older = yield* begin('第一次对话')
+            yield* worker.drain
+            const newer = yield* begin('第二次对话')
+            yield* worker.drain
+            // the older one goes on: it is the one last added to
+            const round = (yield* service.run(f.author, older.id)).rounds[0]!
+            yield* service.start(f.author, f.functionId, {
+              intent: 'change',
+              instruction: '接着第一次',
+              base: { kind: 'round', roundId: round.id },
+            })
+            yield* worker.drain
+            const page = yield* service.conversations(f.author, f.functionId, { limit: '1' })
+            const next = yield* service.conversations(f.author, f.functionId, {
+              limit: '1',
+              cursor: page.nextCursor!,
+            })
+            return { older, newer, page, next }
+          }),
+        ),
+      )
+      expect(result.page.items.map((one) => one.id)).toEqual([result.older.id])
+      expect(result.page.items[0]!.latest.instruction).toBe('接着第一次')
+      expect(result.next.items.map((one) => one.id)).toEqual([result.newer.id])
+      expect(result.next.nextCursor).toBeNull()
     } finally {
       await t.db.dispose()
     }

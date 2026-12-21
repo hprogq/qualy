@@ -27,6 +27,7 @@ import {
   holdsProposal,
   proposalOf,
   refOf,
+  replyWords,
   repliesOf,
   running,
   unansweredOf,
@@ -368,6 +369,8 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
               archived: m.formula_archived,
               'too-many-cases': m.formula_errorTooManyCases,
               'examples-invalid': m.formula_errorExamples,
+              'reply-invalid': m.formula_errorReply,
+              'conversation-too-long': m.formula_errorConversationLong,
             }[error.reason](),
           )
           return
@@ -490,12 +493,18 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opening, live])
 
-  const fresh = (intent: Start['intent'], asked: Asked, replies: Start['replies'] = []) =>
+  const fresh = (
+    intent: Start['intent'],
+    asked: Asked,
+    replies: Start['replies'] = [],
+    conversation?: string,
+  ) =>
     start.mutate({
       intent,
       ...(asked.instruction.trim() === '' ? {} : { instruction: asked.instruction }),
       ...(asked.rule.trim() === '' ? {} : { rule: asked.rule }),
       ...(replies.length === 0 ? {} : { replies }),
+      ...(conversation === undefined ? {} : { conversation }),
       base: {
         kind: 'editor',
         source: context.current.source,
@@ -527,9 +536,9 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
   /** what the author answered: onto the proposal while it is up, onto the editor once it is in it */
   const answer = () => {
     if (round === undefined) return
-    const replies = repliesOf(round.pending, answers)
+    const replies = repliesOf(round.id, round.pending, answers)
     if (reviewing) onward('', replies)
-    else fresh('change', { instruction: '', rule: '' }, replies)
+    else fresh('change', { instruction: '', rule: '' }, replies, data?.run.conversation)
   }
 
   const head = (
@@ -611,9 +620,9 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                       ? m.formula_askedCreate()
                       : m.formula_askedOnward())}
               </span>
-              {data.request.replies.map((one) => (
-                <span key={one.about} {...stylex.props(styles.askedNote)}>
-                  {m.formula_askedReply(one)}
+              {data.request.replies.map((one, index) => (
+                <span key={index} {...stylex.props(styles.askedNote)}>
+                  {m.formula_askedReply({ about: one.about, answer: replyWords(one) })}
                 </span>
               ))}
               {data.request.rule === null ? null : (
@@ -699,10 +708,10 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                         : m.formula_questionsHeld()
                   }
                   sending={busy}
-                  onAnswer={(about, next) =>
+                  onAnswer={(index, next) =>
                     setAnswered((now) => ({
                       ...now,
-                      [round.id]: { ...now[round.id], [about]: next },
+                      [round.id]: { ...now[round.id], [index]: next },
                     }))
                   }
                   onSend={answer}

@@ -40,19 +40,24 @@ import {
   encodeStored,
   prepareEdit,
   readRequest,
+  replyOf,
+  type ConversationSoFar,
   type EditStart,
   type PriorRound,
+  type Reply,
   type StoredEdit,
 } from './formula-request.ts'
 import { makeFormulaWorker, type RoundRecord } from './formula-worker.ts'
 import {
   addStep,
+  conversationsOf,
   formulaRoundsOf,
   inputOf,
   insertInput,
   insertRun,
   runOf,
   runsOf,
+  runsOfConversations,
   stepsOf,
   type FormulaRoundRow,
   type RunRow,
@@ -72,10 +77,13 @@ import {
 // somebody else's rights over a batch or the whole tenant reach none of it.
 
 const PAGE_QUERY = 'assist-formula-runs'
+const CONVERSATION_QUERY = 'assist-formula-conversations'
 
 export interface FormulaRunView {
   readonly id: string
   readonly functionId: string
+  /** the exchange it goes on: the id of the run that began it */
+  readonly conversation: string
   readonly status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   readonly intent: Intent
   readonly instruction: string | null
@@ -130,7 +138,7 @@ export interface FormulaRunDetail {
     readonly intent: Intent
     readonly instruction: string | null
     readonly rule: string | null
-    readonly replies: readonly { readonly about: string; readonly answer: string }[]
+    readonly replies: readonly Reply[]
     readonly source: string
     readonly cases: readonly WorkCase[]
     readonly before: readonly (EvaluatedCase | null)[]
@@ -143,6 +151,18 @@ export interface FormulaRunDetail {
 export type FormulaAvailability =
   | { readonly state: 'ready' }
   | { readonly state: 'tenant-disabled' | 'needs-confirmation' | 'unconfigured' }
+
+/** one exchange as a list shows it: when it was last added to, how it began, where it stands */
+export interface FormulaConversationView {
+  readonly id: string
+  readonly lastAt: string
+  readonly runs: number
+  readonly first: FormulaRunView
+  readonly latest: FormulaRunView
+}
+
+/** how many runs one exchange may hold: a long one is begun again rather than sent whole */
+export const CONVERSATION_MOST = 20
 
 export class FormulaAssistService extends Context.Service<
   FormulaAssistService,
@@ -177,6 +197,25 @@ export class FormulaAssistService extends Context.Service<
       as: Principal,
       runId: string,
     ) => Effect.Effect<FormulaRunDetail, AssistRunNotFound | AccessDenied>
+    readonly conversations: (
+      as: Principal,
+      functionId: string,
+      page: { readonly cursor?: string | undefined; readonly limit?: string | undefined },
+    ) => Effect.Effect<
+      {
+        readonly availability: FormulaAvailability
+        readonly items: readonly FormulaConversationView[]
+        readonly nextCursor: string | null
+      },
+      AccessDenied | FormulaFunctionNotFound | BadRequest
+    >
+    readonly conversation: (
+      as: Principal,
+      conversationId: string,
+    ) => Effect.Effect<
+      { readonly runs: readonly FormulaRunDetail[] },
+      AssistRunNotFound | AccessDenied
+    >
   }
 >()('@qualy/plugin-assessment-assist/FormulaAssistService') {}
 
@@ -192,6 +231,7 @@ const runView = (
 ): FormulaRunView => ({
   id: row.id,
   functionId: row.functionId!,
+  conversation: row.conversationId,
   status: row.status as FormulaRunView['status'],
   intent: request?.intent ?? 'check',
   instruction: request?.instruction ?? null,
@@ -398,7 +438,103 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       const undecided = undecidedExamples(request.cases, compiled ? record : null)
       // kept before a case said which example it was: there is nothing to go on from
       if (undecided === null) return yield* new AssistFormulaRoundNotFound()
-      return { source: row.source, undecided, request } satisfies PriorRound
+      return {
+        source: row.source,
+        undecided,
+        request,
+        conversation: run.conversationId,
+      } satisfies PriorRound
+    })
+
+  /** the runs of an exchange of the author's own on this formula, oldest first, if it is one */
+  const ownConversation = (as: Principal, functionId: string, conversationId: string) =>
+    Effect.gen(function* () {
+      // an exchange is its first run's: who may read that may go on with it
+      const first = yield* ownRun(as, conversationId).pipe(
+        Effect.catchTag('ASSIST_RUN_NOT_FOUND', () =>
+          Effect.fail(new AssistFormulaRoundNotFound()),
+        ),
+      )
+      if (first.functionId !== functionId || first.conversationId !== first.id) {
+        return yield* new AssistFormulaRoundNotFound()
+      }
+      const runs = yield* usable(
+        runsOfConversations({
+          tenantId: as.tenantId,
+          conversations: [conversationId],
+          limit: CONVERSATION_MOST,
+        }),
+      )
+      return runs.filter((run) => run.createdByUserId === as.userId)
+    })
+
+  /** an exchange as a request goes on with it: its turns, what was decided, where it began */
+  const soFar = (runs: readonly RunRow[]) =>
+    Effect.gen(function* () {
+      const requests: StoredEdit[] = []
+      for (const run of runs) {
+        const one = yield* requestOf(run.id)
+        if (one?.version === 'edit-1') requests.push(one)
+      }
+      const first = requests[0]
+      if (first === undefined) return null
+      return {
+        history: requests.map((one) => ({
+          instruction: one.instruction,
+          replies: one.replies.map(replyOf),
+        })),
+        decisions: requests.flatMap((one) => one.replies.map(replyOf)),
+        base: first.conversationBase ?? first.editorBase.source,
+        rule: requests.findLast((one) => one.rule !== null)?.rule ?? null,
+      } satisfies ConversationSoFar
+    })
+
+  /**
+   * The author's answers, each read against the question it answers: one a
+   * candidate of this exchange asked, with a handling that question offered.
+   */
+  const answersOf = (
+    as: Principal,
+    runs: readonly RunRow[],
+    replies: NonNullable<EditStart['replies']>,
+  ) =>
+    Effect.gen(function* () {
+      const read: Reply[] = []
+      for (const one of replies) {
+        const [roundId, at] = one.question.split(':')
+        const index = Number(at)
+        const [round] =
+          roundId === undefined || !/^[0-9a-f-]{36}$/i.test(roundId)
+            ? []
+            : yield* usable(formulaRoundsOf(as.tenantId, { roundId }))
+        const asked =
+          round === undefined || !runs.some((run) => run.id === round.runId)
+            ? undefined
+            : decodeEdit(round.answer).pipe((kept) =>
+                kept._tag === 'Some' ? kept.value.pending[index] : undefined,
+              )
+        const choice = one.choice?.trim() || null
+        if (
+          asked === undefined ||
+          !Number.isInteger(index) ||
+          (choice !== null && !(asked.options ?? []).includes(choice))
+        ) {
+          return yield* new AssistFormulaInputInvalid({ reason: 'reply-invalid' })
+        }
+        const note = one.note?.trim() ?? ''
+        const kept = one.keep === true && choice === null
+        // a question picked nothing of and said nothing about is not answered
+        if (!kept && choice === null && note === '') continue
+        read.push({
+          question: one.question,
+          about: asked.about,
+          detail: asked.detail,
+          choice,
+          kept,
+          note,
+        })
+      }
+      return read
     })
 
   const start: FormulaAssistService['Service']['start'] = (as, functionId, request) =>
@@ -411,11 +547,24 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
         request.base.kind === 'round'
           ? yield* priorRound(as, functionId, request.base.roundId)
           : null
+      // The exchange it goes on: the candidate's own, or the one a request
+      // from the editor names. Its earlier turns go with it, so that what
+      // the author asked and answered there is not asked again.
+      const conversationId = prior?.conversation ?? request.conversation ?? null
+      const runs =
+        conversationId === null ? [] : yield* ownConversation(as, functionId, conversationId)
+      if (runs.length >= CONVERSATION_MOST) {
+        return yield* new AssistFormulaInputInvalid({ reason: 'conversation-too-long' })
+      }
+      const replies = yield* answersOf(as, runs, request.replies ?? [])
+      const conversation = conversationId === null ? null : yield* soFar(runs)
       const stored = yield* prepareEdit({
         as,
         start: request,
         latest: draft.latestVersion,
         prior,
+        replies,
+        conversation,
       }).pipe(
         Effect.provideService(FormulaCandidates, candidates),
         Effect.catchTag('FormulaUnavailableNow', () =>
@@ -429,7 +578,11 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
           Effect.gen(function* () {
             const row = yield* insertRun({
               tenantId: as.tenantId,
-              scope: { functionId, baseDraftRevision: stored.editorBase.draftRevision },
+              scope: {
+                functionId,
+                baseDraftRevision: stored.editorBase.draftRevision,
+                conversationId: conversationId ?? undefined,
+              },
               purpose: FORMULA_CANDIDATE,
               promptVersion: EDIT_PROMPT_VERSION,
               llmGeneration: now.generation,
@@ -470,7 +623,7 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
                 intent: request.intent,
                 instruction: request.instruction,
                 rule: request.rule,
-                replies: request.replies,
+                replies: request.replies.map(replyOf),
                 source: request.source,
                 cases: request.cases,
                 before: request.before,
@@ -490,8 +643,108 @@ export const makeFormulaAssist = Effect.fn('FormulaAssist.make')(function* (
       }
     })
 
+  const conversations: FormulaAssistService['Service']['conversations'] = (as, functionId, page) =>
+    Effect.gen(function* () {
+      yield* candidates.readDraft(functionId, as)
+      const now = yield* availabilityOf(as.tenantId)
+      if (now.state !== 'ready') {
+        return { availability: { state: now.state }, items: [], nextCursor: null }
+      }
+      const size = pageSize(page.limit, 20)
+      const after = readQueryCursor(page.cursor, CONVERSATION_QUERY, ['timestamp', 'uuid'])
+      if (after === null) return yield* cursorUnusable()
+      const rows = yield* usable(
+        conversationsOf({
+          tenantId: as.tenantId,
+          functionId,
+          createdByUserId: as.userId,
+          generation: now.generation,
+          after: after as readonly [string, string] | undefined,
+          limit: size,
+        }),
+      )
+      const kept = rows.slice(0, size)
+      const runs = yield* usable(
+        runsOfConversations({
+          tenantId: as.tenantId,
+          conversations: kept.map((one) => one.conversation),
+          limit: CONVERSATION_MOST,
+        }),
+      )
+      const steps = yield* usable(stepsOf(runs.map((row) => row.id)))
+      const items: FormulaConversationView[] = []
+      for (const one of kept) {
+        const mine = runs.filter((run) => run.conversationId === one.conversation)
+        const first = mine[0]
+        const latest = mine.at(-1)
+        if (first === undefined || latest === undefined) continue
+        const view = (row: RunRow) =>
+          Effect.map(requestOf(row.id), (request) =>
+            request === undefined
+              ? undefined
+              : runView(
+                  row,
+                  request,
+                  steps.filter((step) => step.runId === row.id),
+                ),
+          )
+        const firstView = yield* view(first)
+        const latestView = yield* view(latest)
+        // an exchange with nothing left to read is not offered: opening it would find nothing
+        if (firstView === undefined || latestView === undefined) continue
+        items.push({
+          id: one.conversation,
+          lastAt: iso(one.lastAt),
+          runs: mine.length,
+          first: firstView,
+          latest: latestView,
+        })
+      }
+      const last = kept.at(-1)
+      return {
+        availability: { state: 'ready' },
+        items,
+        nextCursor:
+          rows.length > size && last !== undefined
+            ? encodeQueryCursor(CONVERSATION_QUERY, [iso(last.lastAt), last.conversation])
+            : null,
+      }
+    })
+
+  const conversationDetail: FormulaAssistService['Service']['conversation'] = (
+    as,
+    conversationId,
+  ) =>
+    Effect.gen(function* () {
+      // whoever may read the run that began it may read the exchange
+      const first = yield* ownRun(as, conversationId)
+      if (first.conversationId !== first.id) return yield* new AssistRunNotFound()
+      const rows = yield* usable(
+        runsOfConversations({
+          tenantId: as.tenantId,
+          conversations: [conversationId],
+          limit: CONVERSATION_MOST,
+        }),
+      )
+      const runs: FormulaRunDetail[] = []
+      for (const row of rows) {
+        if (row.createdByUserId !== as.userId || row.functionId !== first.functionId) continue
+        const detail = yield* runDetail(as, row.id).pipe(
+          Effect.catchTag('ASSIST_RUN_NOT_FOUND', () => Effect.succeed(undefined)),
+        )
+        if (detail !== undefined) runs.push(detail)
+      }
+      return { runs }
+    })
+
   return {
-    service: FormulaAssistService.of({ overview, start, run: runDetail }),
+    service: FormulaAssistService.of({
+      overview,
+      start,
+      run: runDetail,
+      conversations,
+      conversation: conversationDetail,
+    }),
     process,
   }
 })

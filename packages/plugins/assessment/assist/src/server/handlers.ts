@@ -81,5 +81,24 @@ export const assistApiHandlers = HttpApiBuilder.group(local, 'assist', (handlers
       Effect.fn('assist.getFormulaCandidate.handler')(function* ({ params }) {
         return yield* (yield* FormulaAssistService).run(yield* CurrentUser, params.runId)
       }),
+    )
+    .handle(
+      'listFormulaConversations',
+      Effect.fn('assist.listFormulaConversations.handler')(function* ({ params, query }) {
+        return yield* (yield* FormulaAssistService).conversations(
+          yield* CurrentUser,
+          params.functionId,
+          query,
+        )
+      }),
+    )
+    .handle(
+      'getFormulaConversation',
+      Effect.fn('assist.getFormulaConversation.handler')(function* ({ params }) {
+        return yield* (yield* FormulaAssistService).conversation(
+          yield* CurrentUser,
+          params.conversationId,
+        )
+      }),
     ),
 )

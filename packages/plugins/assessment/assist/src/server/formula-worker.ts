@@ -25,7 +25,8 @@ import {
 } from '../formula-edit.ts'
 import { FORMULA_CANDIDATE } from '../purposes.ts'
 import { evaluateWithRetries } from './formula-flow.ts'
-import { keepsContract, readRequest, type StoredEdit } from './formula-request.ts'
+import { keepsContract, readRequest, replyOf, type StoredEdit } from './formula-request.ts'
+import { changedLines } from '../line-diff.ts'
 import {
   addStep,
   countSteps,
@@ -205,17 +206,35 @@ const progressOf = (
   record: RoundRecord,
 ) => JSON.stringify([codeOf(answer.sourceTs), answer.caseChanges, answer.newCases, record.problems])
 
+/** the most changes so far a request carries, in characters; the rest is left out */
+const CHANGES_MOST = 12_000
+
 /** the task a request asks of the model */
-const taskOf = (request: StoredEdit): EditTask => ({
-  intent: request.intent,
-  earlier: request.earlier ?? [],
-  instruction: request.instruction,
-  rule: request.rule,
-  replies: request.replies,
-  source: request.source,
-  cases: request.cases,
-  before: request.before,
-})
+export const taskOf = (request: StoredEdit): EditTask => {
+  const base = request.conversationBase
+  const changes =
+    base === undefined || base === null || base.trim() === ''
+      ? null
+      : changedLines(base, request.source)
+  return {
+    intent: request.intent,
+    // a request kept before turns were: its earlier instructions, as turns
+    history:
+      request.history ??
+      (request.earlier ?? []).map((instruction) => ({ instruction, replies: [] })),
+    decisions: request.decisions ?? [],
+    changes:
+      changes === null || changes.length <= CHANGES_MOST
+        ? changes
+        : `${changes.slice(0, CHANGES_MOST)}\n…`,
+    instruction: request.instruction,
+    rule: request.rule,
+    replies: request.replies.map(replyOf),
+    source: request.source,
+    cases: request.cases,
+    before: request.before,
+  }
+}
 
 export const makeFormulaWorker = Effect.gen(function* () {
   const withDb = yield* withDatabase

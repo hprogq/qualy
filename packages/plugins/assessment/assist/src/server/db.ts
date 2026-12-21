@@ -19,6 +19,8 @@ export interface RunRow {
   /** set for a formula run only: the formula, and the draft revision it read */
   readonly functionId: string | null
   readonly baseDraftRevision: number | null
+  /** the exchange it goes on: the first run's id; its own id for a run that began one */
+  readonly conversationId: string
   readonly status: string
   readonly llmGeneration: number
   readonly createdByUserId: string
@@ -36,6 +38,7 @@ const runColumns = [
   'batchId',
   'functionId',
   'baseDraftRevision',
+  'conversationId',
   'status',
   'llmGeneration',
   'createdByUserId',
@@ -53,6 +56,7 @@ const asRun = (row: Record<string, unknown>): RunRow => ({
   batchId: row['batchId'] == null ? null : String(row['batchId']),
   functionId: row['functionId'] == null ? null : String(row['functionId']),
   baseDraftRevision: row['baseDraftRevision'] == null ? null : Number(row['baseDraftRevision']),
+  conversationId: String(row['conversationId'] ?? row['id']),
   status: String(row['status']),
   llmGeneration: Number(row['llmGeneration']),
   createdByUserId: String(row['createdByUserId']),
@@ -67,7 +71,12 @@ export const insertRun = (input: {
   tenantId: string
   scope:
     | { readonly batchId: string }
-    | { readonly functionId: string; readonly baseDraftRevision: number }
+    | {
+        readonly functionId: string
+        readonly baseDraftRevision: number
+        /** the exchange it goes on; absent for a run that begins one */
+        readonly conversationId?: string | undefined
+      }
   purpose: string
   promptVersion: string
   llmGeneration: number
@@ -85,6 +94,7 @@ export const insertRun = (input: {
             : {
                 functionId: input.scope.functionId,
                 baseDraftRevision: input.scope.baseDraftRevision,
+                conversationId: input.scope.conversationId ?? null,
               }),
           purpose: input.purpose,
           promptVersion: input.promptVersion,
@@ -214,6 +224,84 @@ export const runsOf = (input: {
         .execute()
     })
     .pipe(Effect.map((rows) => rows.map(asRun)))
+
+/** the exchange a run is part of, in SQL: its first run's id */
+const conversationOf = sql<string>`coalesce(conversation_id, id)`
+
+/**
+ * One person's exchanges on a formula under one generation, the one most
+ * lately added to first, after a cursor of when that was and which.
+ */
+export const conversationsOf = (input: {
+  tenantId: string
+  functionId: string
+  createdByUserId: string
+  generation: number
+  after: readonly [string, string] | undefined
+  limit: number
+}) =>
+  db
+    .query((k) => {
+      let query = k
+        .selectFrom('AssistRun')
+        .select([conversationOf.as('conversation'), sql<Date>`max(created_at)`.as('lastAt')])
+        .where('tenantId', '=', input.tenantId)
+        .where('functionId', '=', input.functionId)
+        .where('createdByUserId', '=', input.createdByUserId)
+        .where('llmGeneration', '=', input.generation)
+        .groupBy(conversationOf)
+      if (input.after !== undefined) {
+        const [at, id] = input.after
+        query = query.having(
+          sql<boolean>`(max(created_at), ${conversationOf}) < (${new Date(at)}::timestamptz, ${id}::uuid)`,
+        )
+      }
+      return query
+        .orderBy(sql`max(created_at)`, 'desc')
+        .orderBy(conversationOf, 'desc')
+        .limit(input.limit + 1)
+        .execute()
+    })
+    .pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          conversation: String(row.conversation),
+          lastAt: new Date(row.lastAt),
+        })),
+      ),
+    )
+
+/** the runs of some exchanges, oldest first; at most `limit` of the newest of each */
+export const runsOfConversations = (input: {
+  tenantId: string
+  conversations: readonly string[]
+  limit: number
+}) =>
+  input.conversations.length === 0
+    ? Effect.succeed([] as RunRow[])
+    : db
+        .query((k) =>
+          k
+            .selectFrom((inner) =>
+              inner
+                .selectFrom('AssistRun')
+                .select([
+                  ...runColumns,
+                  sql<number>`row_number() over (partition by ${conversationOf} order by created_at desc, id desc)`.as(
+                    'newest',
+                  ),
+                ])
+                .where('tenantId', '=', input.tenantId)
+                .where(conversationOf, 'in', input.conversations)
+                .as('runs'),
+            )
+            .selectAll()
+            .where('newest', '<=', input.limit)
+            .orderBy('createdAt')
+            .orderBy('id')
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => rows.map((row) => asRun(row as Record<string, unknown>))))
 
 /**
  * Takes the oldest run nobody holds: queued, or running under a lease that

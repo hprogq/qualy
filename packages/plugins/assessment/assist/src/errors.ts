@@ -76,6 +76,10 @@ export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaI
       'too-many-cases',
       /** the examples a request goes on from do not name the editor's own */
       'examples-invalid',
+      /** an answer to a question no candidate of the exchange asked, or with a handling it did not offer */
+      'reply-invalid',
+      /** the exchange has run as long as one may: a new one is begun */
+      'conversation-too-long',
     ]),
   },
   { httpApiStatus: 409, identifier: 'AssistFormulaInputInvalid' },

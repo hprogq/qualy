@@ -43,3 +43,28 @@ export const lineDiff = (before: string, after: string): readonly DiffLine[] | n
   while (j < b.length) lines.push({ kind: 'added', text: b[j++]! })
   return lines
 }
+
+/**
+ * What changed from one text to another, as the lines that changed and a
+ * few on either side: `-` for a line taken out, `+` for one put in, a space
+ * for one kept; `…` where kept lines are left out between. Null where the
+ * two are the same, or too long to compare.
+ */
+export const changedLines = (before: string, after: string, context = 2): string | null => {
+  const lines = lineDiff(before, after)
+  if (lines === null || lines.every((line) => line.kind === 'same')) return null
+  const near = lines.map((_, index) =>
+    lines
+      .slice(Math.max(0, index - context), index + context + 1)
+      .some((line) => line.kind !== 'same'),
+  )
+  const out: string[] = []
+  lines.forEach((line, index) => {
+    if (!near[index]) {
+      if (out.at(-1) !== '…') out.push('…')
+      return
+    }
+    out.push(`${line.kind === 'removed' ? '-' : line.kind === 'added' ? '+' : ' '} ${line.text}`)
+  })
+  return out.join('\n')
+}

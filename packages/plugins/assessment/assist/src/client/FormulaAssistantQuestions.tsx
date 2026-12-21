@@ -106,24 +106,24 @@ export function FormulaAssistantQuestions({
   /** why they cannot be answered now, in words; null when they can */
   readonly held: string | null
   readonly sending: boolean
-  readonly onAnswer: (about: string, answer: Answer) => void
+  readonly onAnswer: (index: number, answer: Answer) => void
   /** goes on from the candidate with what was answered */
   readonly onSend: () => void
 }) {
   if (questions.length === 0) return null
-  const open = questions.filter((one) => answers[one.about] === undefined).length
-  const replies = repliesOf(questions, answers)
+  const open = questions.filter((_, index) => answers[index] === undefined).length
+  const replies = repliesOf('', questions, answers)
   return (
     <section {...stylex.props(styles.list)} data-testid="assistant-questions" data-open={open}>
       <h3 {...stylex.props(styles.heading)}>
         {m.formula_questions()}
         {open === 0 ? null : <span {...stylex.props(styles.count)}>{open}</span>}
       </h3>
-      {questions.map((one) => {
-        const answer = answers[one.about]
+      {questions.map((one, index) => {
+        const answer = answers[index]
         return (
           <div
-            key={one.about}
+            key={index}
             data-testid="assistant-question"
             data-answered={answer?.kind ?? ''}
             {...stylex.props(styles.question)}
@@ -149,7 +149,7 @@ export function FormulaAssistantQuestions({
                 <div {...stylex.props(styles.ways)}>
                   <Way
                     chosen={answer?.kind === 'keep'}
-                    onChoose={() => onAnswer(one.about, { kind: 'keep' })}
+                    onChoose={() => onAnswer(index, { kind: 'keep' })}
                   >
                     {m.formula_keepAsIs()}
                   </Way>
@@ -157,7 +157,7 @@ export function FormulaAssistantQuestions({
                     <Way
                       key={option}
                       chosen={answer?.kind === 'option' && answer.text === option}
-                      onChoose={() => onAnswer(one.about, { kind: 'option', text: option })}
+                      onChoose={() => onAnswer(index, { kind: 'option', text: option })}
                     >
                       {option}
                     </Way>
@@ -165,7 +165,7 @@ export function FormulaAssistantQuestions({
                   <Way
                     chosen={answer?.kind === 'other'}
                     onChoose={() =>
-                      onAnswer(one.about, {
+                      onAnswer(index, {
                         kind: 'other',
                         text: answer?.kind === 'other' ? answer.text : '',
                       })
@@ -182,7 +182,7 @@ export function FormulaAssistantQuestions({
                     maxLength={500}
                     value={answer.text}
                     onChange={(event) =>
-                      onAnswer(one.about, { kind: 'other', text: event.currentTarget.value })
+                      onAnswer(index, { kind: 'other', text: event.currentTarget.value })
                     }
                   />
                 ) : null}

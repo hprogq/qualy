@@ -82,6 +82,8 @@ const proposalInput = Schema.Union([
 const formulaRunView = Schema.Struct({
   id: Schema.String,
   functionId: Schema.String,
+  /** the exchange it goes on: the id of the run that began it */
+  conversation: Schema.String,
   status: Schema.Literals(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
   intent: Schema.Literals(['check', 'change', 'create']),
   instruction: Schema.NullOr(Schema.String),
@@ -195,6 +197,9 @@ const editVerdict = Schema.Struct({
   ready: Schema.Boolean,
 })
 
+/** an example as its author settled it earlier in the exchange */
+const settledExample = Schema.Struct({ input: Json, expected: Schema.String })
+
 /** what a candidate would have become of one of the editor's examples, as the formula's editor reviews it */
 const exampleProposal = Schema.Union([
   Schema.Struct({
@@ -204,12 +209,14 @@ const exampleProposal = Schema.Union([
     expected: Schema.optional(Schema.String),
     reason: Schema.NullOr(Schema.String),
     settled: Schema.optional(Schema.Boolean),
+    was: Schema.optional(settledExample),
   }),
   Schema.Struct({
     kind: Schema.Literal('remove'),
     index: Schema.Number,
     reason: Schema.NullOr(Schema.String),
     settled: Schema.optional(Schema.Boolean),
+    was: Schema.optional(settledExample),
   }),
   Schema.Struct({
     kind: Schema.Literal('add'),
@@ -273,19 +280,36 @@ const formulaAvailability = Schema.Union([
   }),
 ])
 
+/** what the author said of one question a candidate left them */
+const reply = Schema.Struct({
+  question: Schema.String,
+  about: Schema.String,
+  detail: Schema.String,
+  /** one of the other handlings it offered */
+  choice: Schema.NullOr(Schema.String),
+  /** the handling may stand */
+  kept: Schema.Boolean,
+  note: Schema.String,
+})
+
 /** what starting a formula run asks for */
 export const formulaStartPayload = Schema.Struct({
   intent: Schema.Literals(['check', 'change', 'create']),
   instruction: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
   rule: Schema.optional(Schema.String.check(Schema.isMaxLength(40_000))),
+  /** the questions of the exchange the author answers, each by the round that asked it and its place there */
   replies: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        about: Schema.String.check(Schema.isMaxLength(300)),
-        answer: Schema.String.check(Schema.isMaxLength(1_000)),
+        question: Schema.String.check(Schema.isMaxLength(64)),
+        choice: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+        keep: Schema.optional(Schema.Boolean),
+        note: Schema.optional(Schema.String.check(Schema.isMaxLength(1_000))),
       }),
     ).check(Schema.isMaxLength(10)),
   ),
+  /** the exchange a request from the editor goes on, where it goes on one */
+  conversation: Schema.optional(uuidInput),
   base: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal('editor'),
@@ -311,7 +335,7 @@ export const formulaCandidateDetail = Schema.Struct({
     intent: Schema.Literals(['check', 'change', 'create']),
     instruction: Schema.NullOr(Schema.String),
     rule: Schema.NullOr(Schema.String),
-    replies: Schema.Array(Schema.Struct({ about: Schema.String, answer: Schema.String })),
+    replies: Schema.Array(reply),
     source: Schema.String,
     cases: Schema.Array(workCase),
     before: Schema.Array(Schema.NullOr(caseResult)),
@@ -444,6 +468,37 @@ export const assistApiGroup = HttpApiGroup.make('assist')
     HttpApiEndpoint.get('getFormulaCandidate', '/assist/formula-candidates/:runId', {
       params: Schema.Struct({ runId: uuidInput }),
       success: formulaCandidateDetail,
+      error: [AssistRunNotFound, AccessDenied, BadRequest],
+    }).middleware(Authenticated),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      'listFormulaConversations',
+      '/assist/formula-functions/:functionId/conversations',
+      {
+        params: Schema.Struct({ functionId: uuidInput }),
+        query: Schema.Struct(pageQuery),
+        success: Schema.Struct({
+          availability: formulaAvailability,
+          items: Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              lastAt: Schema.String,
+              runs: Schema.Number,
+              first: formulaRunView,
+              latest: formulaRunView,
+            }),
+          ),
+          nextCursor: Schema.NullOr(Schema.String),
+        }),
+        error: [FormulaFunctionNotFound, AccessDenied, BadRequest],
+      },
+    ).middleware(Authenticated),
+  )
+  .add(
+    HttpApiEndpoint.get('getFormulaConversation', '/assist/formula-conversations/:conversationId', {
+      params: Schema.Struct({ conversationId: uuidInput }),
+      success: Schema.Struct({ runs: Schema.Array(formulaCandidateDetail) }),
       error: [AssistRunNotFound, AccessDenied, BadRequest],
     }).middleware(Authenticated),
   )

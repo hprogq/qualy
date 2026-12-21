@@ -26,8 +26,8 @@ export const RULE_MOST = 20_000
 /** the most source a request sends a model: a formula, not a library */
 export const SOURCE_MOST = 60_000
 const REPLY_MOST = 1_000
-/** how many of an exchange's earlier requests the next one is told */
-const EARLIER_MOST = 5
+/** how many of an exchange's earlier turns the next one is told */
+export const HISTORY_MOST = 10
 
 const Json = Schema.Record(Schema.String, Schema.Unknown)
 
@@ -44,15 +44,55 @@ const StoredCase = Schema.Struct({
   declined: Schema.optional(Schema.Boolean),
 })
 
+/**
+ * What the author said of one question a candidate left: by the question,
+ * with what it asked and how the candidate handled it, kept so that the
+ * answer reads on its own however long the exchange runs. `kept`: the
+ * handling may stand; `choice`: one of the other handlings it offered;
+ * `note`: anything said besides, or instead.
+ */
+const Reply = Schema.Struct({
+  /** the round that asked it and where it stood among that round's questions */
+  question: Schema.String,
+  about: Schema.String,
+  detail: Schema.String,
+  choice: Schema.NullOr(Schema.String),
+  kept: Schema.Boolean,
+  note: Schema.String,
+})
+export type Reply = typeof Reply.Type
+
+/** an answer kept before questions were answered by themselves: a topic and words */
+const LegacyReply = Schema.Struct({ about: Schema.String, answer: Schema.String })
+
+/** a reply as it was kept, in either shape, read as one */
+export const replyOf = (kept: Reply | typeof LegacyReply.Type): Reply =>
+  'question' in kept
+    ? kept
+    : { question: '', about: kept.about, detail: '', choice: null, kept: false, note: kept.answer }
+
+/** one earlier turn of an exchange: what the author asked, and what they answered */
+const Turn = Schema.Struct({
+  instruction: Schema.NullOr(Schema.String),
+  replies: Schema.Array(Reply),
+})
+export type Turn = typeof Turn.Type
+
 /** a run's request, as its temporary input keeps it */
 export const StoredEdit = Schema.Struct({
   version: Schema.Literal('edit-1'),
   intent: Schema.Literals(['check', 'change', 'create']),
   instruction: Schema.NullOr(Schema.String),
-  /** what was asked earlier in the same exchange, oldest first; absent on rows kept before it was */
+  /** what was asked earlier in the same exchange, oldest first; kept on rows before turns were */
   earlier: Schema.optional(Schema.Array(Schema.String)),
+  /** the exchange's earlier turns, oldest first, the last few of them */
+  history: Schema.optional(Schema.Array(Turn)),
+  /** what the author decided in the exchange and still holds, this turn's answers included */
+  decisions: Schema.optional(Schema.Array(Reply)),
+  /** the source the exchange began from, to say what it has changed so far */
+  conversationBase: Schema.optional(Schema.NullOr(Schema.String)),
   rule: Schema.NullOr(Schema.String),
-  replies: Schema.Array(Schema.Struct({ about: Schema.String, answer: Schema.String })),
+  replies: Schema.Array(Schema.Union([Reply, LegacyReply])),
   source: Schema.String,
   cases: Schema.Array(StoredCase),
   /** each case's result on the source, where it compiled */
@@ -117,12 +157,25 @@ export const readRequest = (text: string): StoredEdit | Legacy | undefined => {
   }
 }
 
+/** what the author said of one question, as a request carries it */
+export interface ReplyStart {
+  /** the round that asked it, and where it stood among its questions: `roundId:index` */
+  readonly question: string
+  /** one of the other handlings the question offered */
+  readonly choice?: string | undefined
+  /** the candidate's handling may stand */
+  readonly keep?: boolean | undefined
+  readonly note?: string | undefined
+}
+
 /** what the author asks for, from where */
 export interface EditStart {
   readonly intent: Intent
   readonly instruction?: string | undefined
   readonly rule?: string | undefined
-  readonly replies?: readonly { readonly about: string; readonly answer: string }[] | undefined
+  readonly replies?: readonly ReplyStart[] | undefined
+  /** the exchange a request from the editor goes on, where it goes on one */
+  readonly conversation?: string | undefined
   readonly base:
     | {
         readonly kind: 'editor'
@@ -142,12 +195,39 @@ export interface EditStart {
       }
 }
 
+/** the exchange a request goes on, as far as the request needs it */
+export interface ConversationSoFar {
+  /** its earlier turns, oldest first */
+  readonly history: readonly Turn[]
+  /** what the author decided earlier in it, oldest first */
+  readonly decisions: readonly Reply[]
+  /** the source it began from */
+  readonly base: string
+  /** the rule text it was last given, which stands until another is */
+  readonly rule: string | null
+}
+
+/**
+ * What the author decided and still holds: every answer in order, a later
+ * one about the same thing in place of the earlier.
+ */
+export const decisionsOf = (earlier: readonly Reply[], now: readonly Reply[]): Reply[] => {
+  const held = new Map<string, Reply>()
+  for (const one of [...earlier, ...now]) {
+    held.delete(one.about)
+    held.set(one.about, one)
+  }
+  return [...held.values()]
+}
+
 /** an earlier round a run goes on from, as its own run's owner may read it */
 export interface PriorRound {
   readonly source: string
   /** its examples with nothing decided about them */
   readonly undecided: readonly FormulaEditorReviewedExample[]
   readonly request: StoredEdit
+  /** the exchange its run goes on */
+  readonly conversation: string
 }
 
 const invalid = (reason: AssistFormulaInputInvalid['reason']) =>
@@ -163,15 +243,17 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
   readonly start: EditStart
   readonly latest: { readonly inputSchema: object; readonly outputSchema: object } | null
   readonly prior: PriorRound | null
+  /** the author's answers, read against the questions they answer */
+  readonly replies: readonly Reply[]
+  /** the exchange it goes on, if any */
+  readonly conversation: ConversationSoFar | null
 }) {
   const { start } = input
   const instruction = start.instruction?.trim() || null
   const rule = start.rule?.trim() || null
-  const replies = (start.replies ?? [])
-    .map((one) => ({ about: one.about.trim(), answer: one.answer.trim() }))
-    .filter((one) => one.answer !== '')
-  const onward = start.base.kind === 'round'
-  // a request that goes on from a candidate says something new, in words or in answers
+  const replies = input.replies
+  const onward = start.base.kind === 'round' || input.conversation !== null
+  // a request that goes on with an exchange says something new, in words or in answers
   if ((start.intent === 'change' || onward) && instruction === null && replies.length === 0) {
     return yield* invalid('instruction-missing')
   }
@@ -183,7 +265,7 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
     (instruction?.length ?? 0) > INSTRUCTION_MOST ||
     (rule?.length ?? 0) > RULE_MOST ||
     replies.length > 10 ||
-    replies.some((one) => one.answer.length + one.about.length > REPLY_MOST)
+    replies.some((one) => one.note.length + (one.choice?.length ?? 0) > REPLY_MOST)
   ) {
     return yield* invalid('too-long')
   }
@@ -203,8 +285,8 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
             tests: start.base.tests,
             draftRevision: start.base.draftRevision,
           },
-          rule,
-          earlier: [],
+          // the rule an exchange was given stands for every turn of it, unless another is
+          rule: rule ?? input.conversation?.rule ?? null,
           // where the source does not compile, the newest publication says what it takes
           fallback:
             input.latest === null
@@ -219,12 +301,6 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
           editorBase: input.prior!.request.editorBase,
           // the rule the exchange began with still stands unless another is given
           rule: rule ?? input.prior!.request.rule,
-          earlier: [
-            ...(input.prior!.request.earlier ?? []),
-            ...(input.prior!.request.instruction === null
-              ? []
-              : [input.prior!.request.instruction]),
-          ].slice(-EARLIER_MOST),
           fallback: input.prior!.request.contract,
           fallbackFrom: input.prior!.request.contractFrom ?? null,
           round: start.base.roundId,
@@ -273,7 +349,9 @@ export const prepareEdit = Effect.fn('FormulaRequest.prepare')(function* (input:
     version: 'edit-1' as const,
     intent: start.intent,
     instruction,
-    earlier: from.earlier,
+    history: (input.conversation?.history ?? []).slice(-HISTORY_MOST),
+    decisions: decisionsOf(input.conversation?.decisions ?? [], replies),
+    conversationBase: input.conversation?.base ?? from.editorBase.source,
     rule: from.rule,
     replies,
     source: from.source,

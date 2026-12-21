@@ -189,8 +189,11 @@ describe("a candidate's cases against the examples the editor held", () => {
       { ...first[1]!, expected: '0.8' },
       { ...first[2]! },
     ]
+    const third = base[1]!.input
+    // the author's word, as they settled it: rejecting anything said of it later keeps it
+    const was = { input: third, expected: '0.8' }
     expect(proposalExamples(base, taken, candidateCases(taken, noChanges, KINDS))).toEqual([
-      { kind: 'change', index: 1, expected: '0.8', reason: null, settled: true },
+      { kind: 'change', index: 1, input: third, expected: '0.8', reason: null, was, settled: true },
     ])
     const again = candidateCases(
       taken,
@@ -201,7 +204,36 @@ describe("a candidate's cases against the examples the editor held", () => {
       KINDS,
     )
     expect(proposalExamples(base, taken, again)).toEqual([
-      { kind: 'change', index: 1, expected: '0.7', reason: '重新核算' },
+      { kind: 'change', index: 1, input: third, expected: '0.7', reason: '重新核算', was },
+    ])
+  })
+
+  it('says a candidate that puts an example back as the editor has it over the author’s word', () => {
+    // the author took 0.8 for the third place; the next candidate makes it 0.6 again
+    const taken: WorkCase[] = [
+      { ...first[0]! },
+      { ...first[1]!, expected: '0.8' },
+      { ...first[2]! },
+    ]
+    const back = candidateCases(
+      taken,
+      {
+        caseChanges: [
+          { case: 1, kind: 'adjust', input: [], expected: '0.6', reason: '恢复原规则' },
+        ],
+        newCases: [],
+      },
+      KINDS,
+    )
+    expect(proposalExamples(base, taken, back)).toEqual([
+      {
+        kind: 'change',
+        index: 1,
+        input: base[1]!.input,
+        expected: '0.6',
+        reason: '恢复原规则',
+        was: { input: base[1]!.input, expected: '0.8' },
+      },
     ])
   })
 
@@ -806,7 +838,9 @@ describe('whether a source moved', () => {
 describe('what the model is told', () => {
   const task = (intent: EditTask['intent'], over: Partial<EditTask> = {}): EditTask => ({
     intent,
-    earlier: [],
+    history: [],
+    decisions: [],
+    changes: null,
     instruction: intent === 'change' ? '市级改为每名递减 0.1 分' : null,
     rule: null,
     replies: [],
@@ -820,9 +854,11 @@ describe('what the model is told', () => {
     const text = JSON.stringify(
       editPrompt(
         task('change', {
-          earlier: ['只计算科研立项一行'],
+          history: [{ instruction: '只计算科研立项一行', replies: [] }],
           instruction: null,
-          replies: [{ about: '第七名以后', answer: '递减到零为止' }],
+          replies: [
+            { about: '第七名以后', detail: '', choice: null, kept: false, note: '递减到零为止' },
+          ],
           cases: [
             { ...author('市级第三名', 3, '0.6'), declined: true },
             { ...author('市级第六名', 6, '0.5'), origin: 'model' },
@@ -831,8 +867,8 @@ describe('what the model is told', () => {
         }),
       ),
     )
-    expect(text).toContain('只计算科研立项一行')
-    expect(text).toContain('第七名以后：递减到零为止')
+    expect(text).toContain('第 1 轮　作者：只计算科研立项一行')
+    expect(text).toContain('关于「第七名以后」：递减到零为止')
     // the example the author kept is said to stay; the one still waiting is said to be the model's
     expect(text).toMatch(/编号 0「市级第三名」[^\n]*作者没有采用/)
     expect(text).toMatch(/编号 1「市级第六名」[^\n]*作者尚未确认/)

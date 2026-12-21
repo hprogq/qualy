@@ -192,19 +192,48 @@ export type Answer =
   | { readonly kind: 'option'; readonly text: string }
   | { readonly kind: 'other'; readonly text: string }
 
-export type Answers = Readonly<Record<string, Answer>>
+/**
+ * What the author said of a round's questions, by where each stood among
+ * them: a question is itself, whatever words it shares with another.
+ */
+export type Answers = Readonly<Record<number, Answer>>
 
-/** the answers that say something to do: what goes back to the model */
-export const repliesOf = (questions: readonly Question[], answers: Answers) =>
-  questions.flatMap((one) => {
-    const answer = answers[one.about]
-    const text = answer === undefined || answer.kind === 'keep' ? '' : answer.text.trim()
-    return text === '' ? [] : [{ about: one.about, answer: text }]
+/** how a question is named to the server: the round that asked it, and its place there */
+export const questionOf = (roundId: string, index: number) => `${roundId}:${index}`
+
+/** one answer as a request carries it */
+export interface ReplySent {
+  readonly question: string
+  readonly choice?: string
+  readonly keep?: boolean
+  readonly note?: string
+}
+
+/** the answers that say something: what goes back to the model, each by its question */
+export const repliesOf = (
+  roundId: string,
+  questions: readonly Question[],
+  answers: Answers,
+): ReplySent[] =>
+  questions.flatMap((_, index): ReplySent[] => {
+    const answer = answers[index]
+    if (answer === undefined) return []
+    const question = questionOf(roundId, index)
+    if (answer.kind === 'keep') return [{ question, keep: true }]
+    const text = answer.text.trim()
+    if (text === '') return []
+    return [answer.kind === 'option' ? { question, choice: text } : { question, note: text }]
   })
 
 /** how many questions the author has said nothing about */
 export const unansweredOf = (questions: readonly Question[], answers: Answers) =>
-  questions.filter((one) => {
-    const answer = answers[one.about]
+  questions.filter((_, index) => {
+    const answer = answers[index]
     return answer === undefined || (answer.kind === 'other' && answer.text.trim() === '')
   }).length
+
+/** what the author said of a question, in one line, for what they asked */
+export const replyWords = (reply: Detail['request']['replies'][number]) =>
+  [reply.kept ? m.formula_keepAsIs() : reply.choice, reply.note === '' ? null : reply.note]
+    .filter((part): part is string => part !== null)
+    .join('；')

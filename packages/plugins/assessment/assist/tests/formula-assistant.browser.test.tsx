@@ -145,7 +145,8 @@ interface Start {
   readonly intent: 'check' | 'change' | 'create'
   readonly instruction?: string
   readonly rule?: string
-  readonly replies?: readonly { about: string; answer: string }[]
+  readonly replies?: readonly { question: string; choice?: string; keep?: boolean; note?: string }[]
+  readonly conversation?: string
   readonly base:
     | { kind: 'editor'; source: string; tests: readonly FormulaEditorTest[]; draftRevision: number }
     | { kind: 'round'; roundId: string; examples?: readonly unknown[] }
@@ -176,9 +177,33 @@ const server = (script: (start: Start, index: number) => Scripted) => {
               (one['rounds'] as { id: string }[]).some((round) => round.id === from),
             )!['request'] as { editorBase: Start['base'] }
           )['editorBase']
+    // the exchange it goes on: its candidate's, the one named, or its own
+    const from_ = asked.base.kind === 'round' ? asked.base.roundId : null
+    const onRun =
+      from_ === null
+        ? undefined
+        : [...details.values()].find((one) =>
+            (one['rounds'] as { id: string }[]).some((round) => round.id === from_),
+          )
+    const conversation =
+      (onRun?.['run'] as { conversation?: string } | undefined)?.conversation ??
+      asked.conversation ??
+      runId(index)
+    // an answer read against the question it answers, wherever in the exchange that was asked
+    const pendingOf = (question: string) => {
+      const [round, at] = question.split(':')
+      for (const one of details.values()) {
+        const found = (one['rounds'] as { id: string; pending: Scripted['pending'] }[]).find(
+          (candidate) => candidate.id === round,
+        )
+        if (found !== undefined) return found.pending?.[Number(at)]
+      }
+      return undefined
+    }
     const run = {
       id: runId(index),
       functionId: FN_ID,
+      conversation,
       status: 'running',
       intent: asked.intent,
       instruction: asked.instruction ?? null,
@@ -197,7 +222,14 @@ const server = (script: (start: Start, index: number) => Scripted) => {
         intent: asked.intent,
         instruction: asked.instruction ?? null,
         rule: asked.rule ?? null,
-        replies: asked.replies ?? [],
+        replies: (asked.replies ?? []).map((one) => ({
+          question: one.question,
+          about: pendingOf(one.question)?.about ?? '',
+          detail: pendingOf(one.question)?.detail ?? '',
+          choice: one.choice ?? null,
+          kept: one.keep === true,
+          note: one.note ?? '',
+        })),
         source: '',
         cases: [],
         before: [],
@@ -914,6 +946,36 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('pending')
   })
 
+  it('answers two questions about the same thing each as itself', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      pending: [
+        {
+          kind: 'assumption',
+          about: '社会实践',
+          detail: '暂按科研成果计分。',
+          options: ['按公益服务计分'],
+        },
+        { kind: 'assumption', about: '社会实践', detail: '暂不设上限。', options: ['最多 2 次'] },
+      ],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('加一个社会实践类别')
+    await barIs('pending')
+    await way(0, 1).click()
+    // the first is answered, and only the first
+    await vi.waitFor(() => expect(attribute('assistant-questions', 'data-open')).toBe('1'))
+    await way(1, 1).click()
+    await page.getByTestId('assistant-answer').click()
+    await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
+    expect(assist.starts[1]!.replies).toEqual([
+      { question: `${roundId(0)}:0`, choice: '按公益服务计分' },
+      { question: `${roundId(0)}:1`, choice: '最多 2 次' },
+    ])
+  })
+
   it('answers what the model left with a press, and says what is still open before applying', async () => {
     const asking: Scripted = {
       ...migrate,
@@ -949,8 +1011,11 @@ describe('the formula assistant in the formula’s editor', () => {
     await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
     expect(assist.starts[1]).toEqual({
       intent: 'change',
-      // only the answer that asks for something else goes back
-      replies: [{ about: '社会实践的计分', answer: '按公益服务计分' }],
+      // each answer by its question: the one that stands, and the one that asks for something else
+      replies: [
+        { question: `${roundId(0)}:0`, choice: '按公益服务计分' },
+        { question: `${roundId(0)}:1`, keep: true },
+      ],
       base: {
         kind: 'round',
         roundId: roundId(0),
@@ -1251,7 +1316,9 @@ describe('the formula assistant in the formula’s editor', () => {
     await vi.waitFor(() => expect(assist.starts).toHaveLength(2))
     expect(assist.starts[1]).toEqual({
       intent: 'change',
-      replies: [{ about: '编号中的 X', answer: '也允许字母' }],
+      replies: [{ question: `${roundId(0)}:0`, choice: '也允许字母' }],
+      // the exchange goes on, from what the editor holds now
+      conversation: runId(0),
       base: { kind: 'editor', source: AFTER, tests: [SAMPLE], draftRevision: 3 },
     })
   })

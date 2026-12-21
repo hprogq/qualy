@@ -363,16 +363,38 @@ const tryLines = (
   ),
 ]
 
+/** what the author said of one question a candidate left them, with what it asked */
+export interface EditReply {
+  readonly about: string
+  /** how the candidate handled it then */
+  readonly detail: string
+  /** one of the other handlings it offered, where the author picked one */
+  readonly choice: string | null
+  /** the handling may stand */
+  readonly kept: boolean
+  readonly note: string
+}
+
+/** one earlier turn of an exchange */
+export interface EditTurn {
+  readonly instruction: string | null
+  readonly replies: readonly EditReply[]
+}
+
 export interface EditTask {
   readonly intent: Intent
-  /** what the author asked for earlier in the same exchange, which the source already carries */
-  readonly earlier: readonly string[]
+  /** the exchange's earlier turns, oldest first: what the source should already carry */
+  readonly history: readonly EditTurn[]
+  /** what the author decided earlier in the exchange and still holds */
+  readonly decisions: readonly EditReply[]
+  /** what the exchange changed in the formula so far, as changed lines; null where nothing */
+  readonly changes: string | null
   /** what the author asked, in their words; required to change */
   readonly instruction: string | null
   /** the rule text the author gave */
   readonly rule: string | null
   /** what the author answered to the questions of the round this one goes on from */
-  readonly replies: readonly { readonly about: string; readonly answer: string }[]
+  readonly replies: readonly EditReply[]
   readonly source: string
   readonly cases: readonly WorkCase[]
   /** each case's result on the source, where it compiled */
@@ -384,6 +406,16 @@ export interface EditTask {
  * formula and cases, with the last candidate and what was wrong with it, so
  * the cases keep their numbers from one round to the next.
  */
+const replyLine = (one: EditReply) => {
+  const said = [
+    one.kept ? '保持当时的处理' : one.choice === null ? null : `改为「${one.choice}」`,
+    one.note.trim() === '' ? null : one.note.trim(),
+  ]
+    .filter((part) => part !== null)
+    .join('；')
+  return `- 关于「${one.about}」${one.detail.trim() === '' ? '' : `（当时的处理：${clip(one.detail, 200)}）`}：${said}`
+}
+
 export const editPrompt = (
   task: EditTask,
   repair?: {
@@ -393,23 +425,37 @@ export const editPrompt = (
     readonly answer?: Pick<EditAnswer, 'caseChanges' | 'newCases'>
   },
 ) => {
+  // what is answered now is said with this turn, not again among what stands
+  const answeredNow = new Set(task.replies.map((one) => one.about))
+  const standing = task.decisions.filter((one) => !answeredNow.has(one.about))
   const lines = [
     TASK[task.intent],
-    ...(task.earlier.length === 0
+    ...(task.history.length === 0
       ? []
       : [
           '',
-          '作者此前提出、现有源码应当已经体现的要求：',
-          ...task.earlier.map((one) => `- ${one}`),
+          '本次对话此前的往来，按时间先后（现有源码应当已经体现；后面的话可能更正前面的，以后面为准）：',
+          ...task.history.flatMap((turn, index) => [
+            `第 ${index + 1} 轮　作者：${turn.instruction ?? '（只答复了待确认事项）'}`,
+            ...turn.replies.map(replyLine),
+          ]),
+        ]),
+    ...(standing.length === 0
+      ? []
+      : ['', '作者在本次对话中已确认、仍然有效的决定：', ...standing.map(replyLine)]),
+    ...(task.changes === null
+      ? []
+      : [
+          '',
+          '本次对话开始以来，公式相对开始时的修改（- 为删去的行，+ 为加上的行，… 为省略的未改部分），位于两行「<<<」「>>>」之间：',
+          '<<<',
+          task.changes,
+          '>>>',
         ]),
     ...(task.instruction === null ? [] : ['', '作者的要求：', task.instruction]),
     ...(task.replies.length === 0
       ? []
-      : [
-          '',
-          '作者对上一轮待确认事项的答复：',
-          ...task.replies.map((one) => `- ${one.about}：${one.answer}`),
-        ]),
+      : ['', '作者对上一轮待确认事项的答复：', ...task.replies.map(replyLine)]),
     ...(task.rule === null
       ? []
       : ['', '规则原文，位于两行「<<<」「>>>」之间：', '<<<', task.rule, '>>>']),
@@ -619,9 +665,25 @@ export const proposalExamples = (
     const original = base[root]
     if (original === undefined) return null
     seen.add(root)
+    // What the author settled this example on earlier in the exchange, where
+    // that is not what the editor holds: rejecting what the candidate says
+    // of it keeps that, and a candidate that puts it back as the editor has
+    // it is changing the author's word, so it is said - not lost because it
+    // matches the editor again.
+    const was = settledAs(original, one.from === null ? undefined : cases[one.from])
     const moved = !same(original.input, one.input)
     const repriced = original.expected.trim() !== expected
-    if (moved || repriced) {
+    if (was !== undefined) {
+      examples.push({
+        kind: 'change',
+        index: root,
+        input: one.input,
+        expected,
+        reason: one.origin === 'author' ? null : one.reason,
+        was,
+        ...settled,
+      })
+    } else if (moved || repriced) {
       examples.push({
         kind: 'change',
         index: root,
@@ -637,7 +699,13 @@ export const proposalExamples = (
     if (was?.root === undefined) return null
     if (was.root !== null) {
       seen.add(was.root)
-      examples.push({ kind: 'remove', index: was.root, reason: gone.reason.trim() || null })
+      const settledOn = settledAs(base[was.root], was)
+      examples.push({
+        kind: 'remove',
+        index: was.root,
+        reason: gone.reason.trim() || null,
+        ...(settledOn === undefined ? {} : { was: settledOn }),
+      })
     } else if (was.origin === 'author') {
       // one a model added and the author took: it is theirs, and stays until they say
       examples.push({
@@ -654,6 +722,21 @@ export const proposalExamples = (
     if (!seen.has(index)) examples.push({ kind: 'remove', index, reason: null, settled: true })
   })
   return examples
+}
+
+/**
+ * What the author settled an example of the editor's on, where it is not
+ * what the editor holds: the case as the run was given it, theirs.
+ */
+const settledAs = (
+  original: FormulaEditorTest | undefined,
+  given: WorkCase | undefined,
+): { readonly input: Readonly<Record<string, unknown>>; readonly expected: string } | undefined => {
+  if (original === undefined || given === undefined || given.origin !== 'author') return undefined
+  const expected = given.expected ?? ''
+  return same(original.input, given.input) && original.expected.trim() === expected
+    ? undefined
+    : { input: given.input, expected }
 }
 
 /**

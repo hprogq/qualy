@@ -28,6 +28,12 @@ export const AssistRun = defineEntity({
     /** the formula a formula run is for, and the draft revision it read */
     functionId: p.uuid().nullable(),
     baseDraftRevision: p.integer().nullable(),
+    /**
+     * The exchange a formula run goes on: the id of the run that began it.
+     * Null for a run that begins one, and for runs kept before exchanges
+     * were told apart - each of those is an exchange of its own.
+     */
+    conversationId: p.uuid().nullable(),
     /** the gateway purpose the run calls for */
     purpose: p.string().length(63),
     /** the prompt wording, so an answer can be read against what was asked */
@@ -65,6 +71,11 @@ export const AssistRun = defineEntity({
       name: 'idx_assist_runs_function_created',
       expression:
         'create index idx_assist_runs_function_created on assist_runs (tenant_id, function_id, created_at desc, id desc) where function_id is not null',
+    },
+    {
+      name: 'idx_assist_runs_conversation',
+      expression:
+        'create index idx_assist_runs_conversation on assist_runs (tenant_id, conversation_id, created_at) where conversation_id is not null',
     },
     {
       name: 'idx_assist_runs_batch_created',

@@ -159,5 +159,7 @@
   "formula_cautionUnknown": "原公式无法编译，没有可以对照的参数，请自己核对参数是否改变。",
   "formula_noteDisputed": "建议的代码仍算不对 {names}，模型认为是示例的应得有误，请你决定。",
   "formula_noteDropped": "另有 {count} 条建议新增的示例超出 50 条上限，没有纳入试算。",
-  "formula_endInterrupted": "这次没能继续修改（{reason}），下面保留了上一版建议。"
+  "formula_endInterrupted": "这次没能继续修改（{reason}），下面保留了上一版建议。",
+  "formula_errorReply": "回答的问题已不在这次对话中，请刷新后再试",
+  "formula_errorConversationLong": "这次对话已经很长了，请新建一个对话继续"
 }

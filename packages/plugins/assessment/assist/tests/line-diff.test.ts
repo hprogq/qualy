@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIFF_MOST_LINES, lineDiff } from '../src/client/line-diff.ts'
+import { DIFF_MOST_LINES, lineDiff } from '../src/line-diff.ts'
 
 describe('two sources compared line by line', () => {
   it('keeps what both have and marks what changed', () => {
