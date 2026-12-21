@@ -4,6 +4,7 @@ import {
   ItemProposals,
   PROMPT_VERSION,
   SYSTEM_PROMPT,
+  editorBlockersOf,
   mapProposal,
   type Blocker,
   type Frame,
@@ -416,12 +417,6 @@ const intervalsOverlap = (aStart: number, aEnd: number, bStart: number, bEnd: nu
 
 // --- per-proposal metadata, matching, and 4-layer verdict ---
 
-const INTRINSIC_BLOCKERS = new Set<Blocker>([
-  'needs-formula',
-  'value-missing',
-  'unresolved-blocking',
-])
-
 export type MissingConfig = 'score-group' | 'review-policy'
 
 export type CoreVerification =
@@ -472,6 +467,7 @@ export interface EvaluatedProposalMeta {
   readonly channel: 'participant' | 'administrative'
   readonly groupHint: string | null
   readonly intrinsicBlockers: readonly Blocker[]
+  readonly prefillableInFixedEditor: boolean
   readonly expressibleByCurrentMapper: boolean
   readonly missingConfiguration: readonly MissingConfig[]
   readonly inventedGroupWhenNoneProvided: boolean
@@ -744,15 +740,14 @@ const evaluateProposalMeta = (input: {
   const matchedGroupId =
     frameWithoutFakeRoute.groups.find((group) => group.name === proposal.groupHint)?.id ?? null
 
-  const mappedActual = mapProposal(proposal, frameWithoutFakeRoute, {
-    scoreGroupId: matchedGroupId,
-    policyItemId: null,
-  })
-  const blockers = mappedActual.ok ? [] : mappedActual.blockers
-  const intrinsicBlockers = blockers.filter((b) => INTRINSIC_BLOCKERS.has(b))
+  const editorBlockers = editorBlockersOf(proposal)
+  const intrinsicBlockers: Blocker[] = [...editorBlockers]
+  if (proposal.unresolved.some((one) => one.blocking)) {
+    intrinsicBlockers.push('unresolved-blocking')
+  }
   const missingConfiguration: MissingConfig[] = []
-  if (blockers.includes('group-required')) missingConfiguration.push('score-group')
-  if (blockers.includes('policy-required')) missingConfiguration.push('review-policy')
+  if (matchedGroupId === null) missingConfiguration.push('score-group')
+  if (proposal.channel === 'participant') missingConfiguration.push('review-policy')
 
   let coreVerification: CoreVerification = { status: 'not-run', saveable: null, issues: [] }
   if (coreCheck !== undefined && intrinsicBlockers.length === 0) {
@@ -796,6 +791,7 @@ const evaluateProposalMeta = (input: {
     channel: proposal.channel,
     groupHint: proposal.groupHint,
     intrinsicBlockers,
+    prefillableInFixedEditor: editorBlockers.length === 0,
     expressibleByCurrentMapper: intrinsicBlockers.length === 0,
     missingConfiguration,
     inventedGroupWhenNoneProvided: groupsProvided.length === 0 && proposal.groupHint !== null,

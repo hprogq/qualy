@@ -32,7 +32,7 @@ import { FetchHttpClient } from 'effect/http'
 import * as OpenAiClient from '@effect/ai-openai-compat/OpenAiClient'
 import * as OpenAiLanguageModel from '@effect/ai-openai-compat/OpenAiLanguageModel'
 import { profileByCode, type ModelProfile } from '@qualy/plugin-llm/profiles'
-import { ItemProposals } from '@qualy/plugin-assessment-assist/proposal'
+import { ItemProposals, ModelItemProposals } from '@qualy/plugin-assessment-assist/proposal'
 import {
   CONDITIONS,
   EVAL_PROMPT_VERSION,
@@ -108,7 +108,7 @@ const defaultLiveCaller = (apiKey: string, apiUrl: string): LiveCaller => {
         }).pipe(Effect.provideService(OpenAiClient.OpenAiClient, client))
         return yield* LanguageModel.generateObject({
           prompt: messages,
-          schema: ItemProposals,
+          schema: ModelItemProposals,
           objectName: 'item_proposals',
         }).pipe(
           OpenAiLanguageModel.withConfigOverride({ max_output_tokens: 8000 }),

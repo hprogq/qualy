@@ -5,7 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import type { ItemProposal, ItemProposals } from '@qualy/plugin-assessment-assist/proposal'
+import { OpenAiStructuredOutput } from 'effect/ai'
+import {
+  ItemProposals,
+  ModelItemProposals,
+  type ItemProposal,
+} from '@qualy/plugin-assessment-assist/proposal'
 import {
   CONDITIONS,
   EVAL_PROMPT_VERSION,
@@ -1530,5 +1535,49 @@ describe('CLI modes, replay reproducibility, provenance, and resume guards', () 
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
+  })
+
+  it('uses the same strict ModelItemProposals schema in live eval as production while keeping legacy replay compatible', () => {
+    const evalSrc = fs.readFileSync(path.join(ROOT, 'tools/ai/eval-items.ts'), 'utf8')
+    const prodSrc = fs.readFileSync(
+      path.join(ROOT, 'packages/plugins/assessment/assist/src/server/service.ts'),
+      'utf8',
+    )
+    const liveSchema = evalSrc.match(
+      /generateObject\(\{[^}]*?schema:\s*(\w+)\s*,\s*objectName:\s*'item_proposals'/,
+    )?.[1]
+    const prodSchema = prodSrc.match(
+      /generateObject\(\{[^}]*?schema:\s*(\w+)\s*,\s*objectName:\s*'item_proposals'/,
+    )?.[1]
+    expect(liveSchema).toBe('ModelItemProposals')
+    expect(prodSchema).toBe('ModelItemProposals')
+
+    const { codec } = OpenAiStructuredOutput.toCodecOpenAI(ModelItemProposals)
+    const decodeStrict = Schema.decodeUnknownSync(codec)
+    const decodeLegacy = Schema.decodeUnknownSync(ItemProposals)
+    const baseItem = proposal({})
+    expect(() => decodeStrict({ items: [{ ...baseItem, verificationHints: null }] })).toThrow()
+    expect(decodeStrict({ items: [{ ...baseItem, verificationHints: [] }] })).toBeTruthy()
+    // Historical records without verificationHints still decode on offline replay
+    expect(decodeLegacy({ items: [baseItem] })).toBeTruthy()
+
+    // A fixed-score candidate with a blocking unresolved policy is prefillable in the editor,
+    // NOT directly adoptable without resolving the policy
+    const pending = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'excerpt',
+      fullText: null,
+      answer: {
+        items: [
+          proposal({
+            verificationHints: ['核验献血证'],
+            unresolved: [{ topic: '多次献血', detail: '能否累计计分？', blocking: true }],
+          }),
+        ],
+      },
+    })
+    expect(pending.matched[0]!.proposal.prefillableInFixedEditor).toBe(true)
+    expect(pending.matched[0]!.proposal.intrinsicBlockers).toEqual(['unresolved-blocking'])
+    expect(pending.matched[0]!.proposal.expressibleByCurrentMapper).toBe(false)
   })
 })
