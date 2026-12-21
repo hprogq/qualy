@@ -65,6 +65,8 @@ export const FROZEN_ROUTES = [
   'POST /assist/batches/{batchId}/item-proposals',
   'GET /assist/item-proposals/{runId}',
   'PUT /assist/item-candidates/{candidateId}',
+  'GET /assist/item-candidates/{candidateId}',
+  'GET /assist/batches/{batchId}/items/{itemId}/provenance',
   'POST /assist/item-candidates/{candidateId}/adopt',
   'GET /assist/formula-functions/{functionId}/candidates',
   'POST /assist/formula-functions/{functionId}/candidates',
