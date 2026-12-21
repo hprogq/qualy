@@ -4,7 +4,7 @@ import ItemOriginBanner from '../src/client/ItemOriginBanner.tsx'
 import ItemProposalsPage from '../src/client/ItemProposalsPage.tsx'
 import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { useNavigate } from 'react-router'
+import { usePageQueryUpdate } from '@qualy/web-runtime'
 import { useQueryClient } from '@tanstack/react-query'
 import { Effect } from 'effect'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -224,7 +224,7 @@ const OTHER_CAND_ID = '01930000-0000-7000-8000-000000000198'
 
 function TestNavControls() {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const updateQuery = usePageQueryUpdate()
   return (
     <div>
       <button
@@ -238,15 +238,17 @@ function TestNavControls() {
         type="button"
         data-testid="switch-other-draft-source"
         onClick={() =>
-          void navigate(
-            `/assessment/batches/${BATCH_ID}/items?draftSource=${encodeURIComponent(`assist:${OTHER_CAND_ID}:1`)}`,
-          )
+          updateQuery({ draftSource: `assist:${OTHER_CAND_ID}:1` }, { history: 'push' })
         }
       >
         switch-draft
       </button>
-      <button type="button" data-testid="trigger-browser-back" onClick={() => void navigate(-1)}>
-        browser-back
+      <button
+        type="button"
+        data-testid="trigger-return-structure"
+        onClick={() => updateQuery({ draftSource: '', question: '' }, { history: 'push' })}
+      >
+        return-structure
       </button>
     </div>
   )
@@ -703,7 +705,7 @@ describe('cross-plugin AI item drafting editor flow', () => {
         attempts += 1
         if (attempts === 1) {
           // Transient non-use-case platform failure (must keep the SAME idempotencyKey!)
-          return Effect.fail(new Error('temporary network outage'))
+          return Effect.fail({ _tag: 'INTERNAL_ERROR' as const })
         }
         const created = buildCreatedItem(req)
         storedItems.push(created)
@@ -838,9 +840,9 @@ describe('cross-plugin AI item drafting editor flow', () => {
       .toHaveValue('第二道候选题目')
     expect(addressNow()).toContain(`draftSource=${encodeURIComponent(`assist:${OTHER_CAND_ID}:1`)}`)
 
-    // Browser Back after editing candidate 2 also prompts before discarding
+    // Address move back to structure after editing candidate 2 also prompts before discarding
     await page.getByRole('textbox', { name: '项目名称' }).fill('候选二的未保存修改')
-    await page.getByTestId('trigger-browser-back').click()
+    await page.getByTestId('trigger-return-structure').click()
     await expect.element(page.getByRole('button', { name: '取消' })).toBeVisible()
     await page.getByRole('button', { name: '取消' }).click()
     await expect
