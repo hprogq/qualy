@@ -30,7 +30,11 @@ import { Drill, type DrillMove } from '@qualy/ui/reveal'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { toast } from '@qualy/ui/toast'
-import { itemDraftSourceSlot, type ExternalDraftSeed } from '../../surfaces.ts'
+import {
+  itemDraftSourceSlot,
+  type ExternalDraftSeed,
+  type ExternalSessionConflict,
+} from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 
 import { BatchScreen, BatchBand } from '../batch/BatchScreen.tsx'
@@ -47,7 +51,7 @@ import {
   type TreeGroup,
   type TreeSelection,
 } from './paper.ts'
-import { type Draft as QuestionDraft } from './editor/model.ts'
+import { hasCopyableReviewRoute, type Draft as QuestionDraft } from './editor/model.ts'
 import { ReasonDialog } from './ReasonDialog.tsx'
 import { ReviewGapNotice } from './ReviewGapNotice.tsx'
 import { VoidQuestionDialog } from './VoidQuestionDialog.tsx'
@@ -403,12 +407,15 @@ export default function ItemSettingsPage() {
   // back button left has none - read from there, the question on hold fell
   // back to its first tab, and staying came back to a different one.
   const [unsaved, setUnsaved] = useState(false)
-  const [kept, setKept] = useState({ question, composing, panel })
-  const moved = kept.question !== question || kept.composing !== composing
-  const holding = moved && unsaved && kept.composing === null && kept.question !== ''
-  if (moved && !holding) setKept({ question, composing, panel })
+  const [kept, setKept] = useState({ question, composing, draftSource, panel })
+  const moved =
+    kept.question !== question || kept.composing !== composing || kept.draftSource !== draftSource
+  const holding =
+    moved && unsaved && kept.composing === null && (kept.question !== '' || kept.draftSource !== '')
+  if (moved && !holding) setKept({ question, composing, draftSource, panel })
   else if (!moved && kept.panel !== panel) setKept({ ...kept, panel })
   const shown = holding ? kept.question : question
+  const shownDraftSource = holding ? kept.draftSource : draftSource
   // Staying puts the question back in the address once: the dialog answers
   // a cancel twice, and a second entry in the history would take the next
   // back press nowhere.
@@ -419,7 +426,15 @@ export default function ItemSettingsPage() {
   const stay = () => {
     if (restoring.current) return
     restoring.current = true
-    address({ question: kept.question, group: '', panel: kept.panel }, { history: 'push' })
+    address(
+      {
+        question: kept.question,
+        group: '',
+        draftSource: kept.draftSource,
+        panel: kept.panel,
+      },
+      { history: 'push' },
+    )
   }
   // the dialog answers a confirm with a cancel as it closes; that one must
   // not put the discarded question back in the address
@@ -437,7 +452,7 @@ export default function ItemSettingsPage() {
       // the round's notes belong to the structure: an address naming a
       // question drops them at once, so the outline of the question stands
       // where the question will
-      notes={shown === '' && draftSource === ''}
+      notes={shown === '' && shownDraftSource === ''}
     >
       {(batch) => (
         <Editor
@@ -450,7 +465,7 @@ export default function ItemSettingsPage() {
           onQuestion={setQuestion}
           composing={holding ? kept.composing : composing}
           composingGroup={group}
-          draftSource={holding ? '' : draftSource}
+          draftSource={shownDraftSource}
           onComposing={setComposing}
           unsaved={unsaved}
           onUnsaved={setUnsaved}
@@ -533,13 +548,22 @@ function Editor({
   // here, so the tree shows what is waiting rather than swallowing the press.
   const [drafts, setDrafts] = useState<readonly TreeDraft[]>([])
   const [held, setHeld] = useState<Readonly<Record<string, QuestionDraft>>>({})
-  const [externalSeed, setExternalSeed] = useState<ExternalDraftSeed | null>(null)
-  const [externalError, setExternalError] = useState<{
-    readonly sourceKey: string
-    readonly message: string
-    readonly existingItemId?: string | null
-    readonly existingItemOpenable?: boolean
-  } | null>(null)
+  const [externalSession, setExternalSession] = useState<
+    | {
+        readonly sourceKey: string
+        readonly kind: 'ready'
+        readonly seed: ExternalDraftSeed
+        readonly conflict: ExternalSessionConflict | null
+      }
+    | {
+        readonly sourceKey: string
+        readonly kind: 'load-error'
+        readonly message: string
+        readonly existingItemId?: string | null
+        readonly existingItemOpenable?: boolean
+      }
+    | null
+  >(null)
   const [voiding, setVoiding] = useState<ItemDto | null>(null)
   // deleting leaves no record behind, so it is asked for out loud
   const [deleting, setDeleting] = useState<ItemDto | null>(null)
@@ -567,13 +591,20 @@ function Editor({
     }
   }, [pathname])
 
+  const activeExternalSession =
+    draftSource !== '' && externalSession?.sourceKey === draftSource ? externalSession : null
   const activeExternalSeed =
-    draftSource !== '' && externalSeed?.sourceKey === draftSource ? externalSeed : null
+    activeExternalSession?.kind === 'ready' ? activeExternalSession.seed : null
   const activeExternalError =
-    draftSource !== '' && externalError?.sourceKey === draftSource ? externalError : null
+    activeExternalSession?.kind === 'load-error' ? activeExternalSession : null
+  const activeExternalConflict =
+    activeExternalSession?.kind === 'ready' ? activeExternalSession.conflict : null
+
   const handleExternalReady = useCallback((seed: ExternalDraftSeed) => {
-    setExternalError((current) => (current?.sourceKey === seed.sourceKey ? null : current))
-    setExternalSeed((current) => (current?.sourceKey === seed.sourceKey ? current : seed))
+    setExternalSession((current) => {
+      if (current?.sourceKey === seed.sourceKey && current.kind === 'ready') return current
+      return { sourceKey: seed.sourceKey, kind: 'ready', seed, conflict: null }
+    })
   }, [])
   const handleExternalError = useCallback(
     (error: {
@@ -581,7 +612,19 @@ function Editor({
       readonly existingItemId?: string | null
       readonly existingItemOpenable?: boolean
     }) => {
-      setExternalError({ sourceKey: draftSource, ...error })
+      setExternalSession((current) => {
+        if (current?.sourceKey === draftSource && current.kind === 'ready') return current
+        return { sourceKey: draftSource, kind: 'load-error', ...error }
+      })
+    },
+    [draftSource],
+  )
+  const handleExternalSessionConflict = useCallback(
+    (conflict: ExternalSessionConflict) => {
+      setExternalSession((current) => {
+        if (current?.sourceKey !== draftSource || current.kind !== 'ready') return current
+        return { ...current, conflict }
+      })
     },
     [draftSource],
   )
@@ -930,11 +973,18 @@ function Editor({
     [hold, composingId],
   )
 
-  const openGroupId =
-    selectedItem?.scoreGroupId ?? writing?.groupId ?? activeExternalSeed?.scoreGroupId ?? null
-  const copyableItems = allItems.filter(
-    (one) => one.status !== 'voided' && one.currentRevision !== null && one.id !== selectedItem?.id,
-  )
+  const validExternalGroupId =
+    activeExternalSeed?.scoreGroupId != null &&
+    allGroups.some((one) => one.id === activeExternalSeed.scoreGroupId)
+      ? activeExternalSeed.scoreGroupId
+      : null
+  const openGroupId = selectedItem?.scoreGroupId ?? writing?.groupId ?? validExternalGroupId ?? null
+  const copyableItems =
+    options.data === undefined
+      ? []
+      : allItems.filter(
+          (one) => one.id !== selectedItem?.id && hasCopyableReviewRoute(one, options.data),
+        )
 
   /** a saved question, opened where the reader already is */
   const opened = async (itemId: string) => {
@@ -1005,6 +1055,7 @@ function Editor({
       paper={everyQuestion}
       options={options.data}
       externalSeed={activeExternalSeed}
+      externalSessionConflict={activeExternalConflict}
       copyableItems={copyableItems}
       onOpenExistingItem={(itemId) => onQuestion(itemId)}
       onDirty={onUnsaved}
@@ -1124,6 +1175,7 @@ function Editor({
             phase: 'load',
             onReady: handleExternalReady,
             onError: handleExternalError,
+            onSessionConflict: handleExternalSessionConflict,
             onClose: close,
           }}
         />

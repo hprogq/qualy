@@ -481,7 +481,7 @@ const fieldFromExternal = (field: ExternalDraftField): FieldDraft => {
   }
 }
 
-/** builds an unsaved editor Draft from an external seed; review stages start empty until explicitly configured or copied */
+/** builds an unsaved editor Draft from an external seed; unmatched scoreGroupId stays empty rather than defaulting to groups[0] */
 export const draftFromExternalSeed = (
   seed: ExternalDraftSeed,
   groups: readonly { id: string }[],
@@ -491,7 +491,7 @@ export const draftFromExternalSeed = (
   const validGroup =
     seed.scoreGroupId !== null && groups.some((one) => one.id === seed.scoreGroupId)
       ? seed.scoreGroupId
-      : (groups[0]?.id ?? '')
+      : ''
   return {
     ...base,
     title: seed.title,
@@ -509,12 +509,21 @@ export const draftFromExternalSeed = (
   }
 }
 
+/** whether an existing item carries at least one normal review stage that can be copied */
+export const hasCopyableReviewRoute = (item: ItemDto, options: ItemOptions): boolean => {
+  if (item.status === 'voided' || item.currentRevision === null) return false
+  const policy = item.currentRevision.reviewPolicy as { mode?: unknown } | null | undefined
+  if (policy?.mode === 'none') return false
+  return stagesOf(policy, options).some((stage) => stage.chain === 'normal')
+}
+
 /** copies an existing item's review route as an editable static snapshot with freshly minted stage keys */
 export const copyReviewRouteFromItem = (
   current: Draft,
   source: ItemDto,
   options: ItemOptions,
 ): Draft => {
+  if (!hasCopyableReviewRoute(source, options)) return current
   const copied = stagesOf(source.currentRevision?.reviewPolicy, options).map((stage) => ({
     ...stage,
     key: nextStageId(),
@@ -1271,6 +1280,7 @@ export interface EditorProblem {
 
 export type EditorBlock =
   | 'basics'
+  | 'policy'
   | 'mode'
   | 'channels'
   | 'method'

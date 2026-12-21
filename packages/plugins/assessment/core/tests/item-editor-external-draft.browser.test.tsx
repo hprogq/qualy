@@ -116,7 +116,10 @@ const existingItem = () => ({
   createdAt: '2026-02-01T00:00:00.000Z',
 })
 
-const makeSlots = (saveDraft: (payload: unknown) => Promise<ExternalDraftSaveResult>) => {
+const makeSlots = (
+  saveDraft: (payload: unknown) => Promise<ExternalDraftSaveResult>,
+  seedOver: Partial<{ scoreGroupId: string | null }> = {},
+) => {
   const DraftSourceStub = ({ context }: { context: ItemDraftSourceContext }) => {
     const { sourceKey, phase, onReady } = context
     useEffect(() => {
@@ -125,7 +128,7 @@ const makeSlots = (saveDraft: (payload: unknown) => Promise<ExternalDraftSaveRes
         sourceKey,
         title: '无偿献血',
         description: null,
-        scoreGroupId: MORAL_GROUP_ID,
+        scoreGroupId: 'scoreGroupId' in seedOver ? (seedOver.scoreGroupId ?? null) : MORAL_GROUP_ID,
         channel: 'participant',
         maxEntries: 1,
         aggregator: 'sum',
@@ -369,9 +372,10 @@ describe('item editor external draft handoff', () => {
     await page.getByRole('button', { name: '复制审核流程' }).click()
     await expect.element(page.getByTestId('chain-normal')).toHaveAttribute('data-steps', '1')
 
-    // Attempt save -> conflict returned: editor stays put, shows conflict + open existing button, keeps unsaved title!
+    // Attempt save -> conflict returned: editor stays put, disables save, keeps unsaved title!
     await page.getByTestId('item-save').click()
     await expect.element(page.getByTestId('save-refused')).toBeVisible()
+    await expect.element(page.getByTestId('item-save')).toBeDisabled()
     await expect.element(page.getByText('另一位管理员已使用其他配置采用了该草稿')).toBeVisible()
     await expect.element(page.getByRole('button', { name: '查看已有题目' })).toBeVisible()
 
@@ -379,5 +383,109 @@ describe('item editor external draft handoff', () => {
     await expect
       .element(page.getByRole('textbox', { name: '项目名称' }))
       .toHaveValue('无偿献血（我的未保存版本）')
+  })
+
+  it('refuses silent root-group fallback when scoreGroupId is null, filters mode:none items from copy-route, and supports undo after overwriting stages', async () => {
+    const existing = existingItem()
+    const directItem = {
+      ...existing,
+      id: '66666666-6666-4666-8666-666666666667',
+      title: '免审直出项目',
+      currentRevision: {
+        ...existing.currentRevision,
+        reviewPolicy: { mode: 'none' },
+      },
+    }
+    const saveDraft = vi.fn(async (): Promise<ExternalDraftSaveResult> => ({
+      ok: true,
+      itemId: CREATED_ITEM_ID,
+      item: existing,
+    }))
+    const { DraftSourceStub, OriginStub } = makeSlots(saveDraft, { scoreGroupId: null })
+
+    await renderScreen({
+      client: fakeClient({
+        app: {
+          getManifest: () =>
+            Effect.succeed({
+              ...emptyManifest(),
+              pages: [
+                {
+                  id: 'assessment/batch-items',
+                  path: '/assessment/batches/:batchId/items',
+                  layout: 'admin',
+                },
+              ],
+              slots: {
+                'assessment/item-draft-source': [{ id: 'stub/draft-source', order: 10 }],
+                'assessment/item-origin': [{ id: 'stub/item-origin', order: 10 }],
+              },
+            }),
+        },
+        assessment: {
+          getBatch: () => Effect.succeed({ batch: batch() }),
+          listBatches: () => Effect.succeed({ items: [batch()], nextCursor: null }),
+          listScoreGroups: () => Effect.succeed({ groups, version: 2 }),
+          listItems: () =>
+            Effect.succeed({ items: [existing, directItem], capabilities: { canManage: true } }),
+          itemOptions: () => Effect.succeed(options),
+          reviewAlerts: () =>
+            Effect.succeed({
+              groups: [],
+              blocked: [],
+              unreachable: { routes: [], cannotSubmit: 0, cannotAppeal: 0 },
+            }),
+          reviewCoverage: () => Effect.succeed({ nodes: [{ nodeId: 'n1', reviewers: 2 }] }),
+          listUnreachableParticipants: () =>
+            Effect.succeed({ items: [], total: 0, page: 1, pageSize: 10 }),
+          checkItem: () => Effect.succeed({ issues: [], standing: [] }),
+        },
+      }),
+      registry: {
+        slots: {
+          'assessment/item-draft-source': {
+            'stub/draft-source': DraftSourceStub as never,
+          },
+          'assessment/item-origin': {
+            'stub/item-origin': OriginStub as never,
+          },
+        },
+      },
+      routes: [{ path: '/assessment/batches/:batchId/items', element: <ItemSettingsPage /> }],
+      route: `/assessment/batches/${BATCH_ID}/items?draftSource=assist:blood-nogroup:1`,
+    })
+
+    // 1. Score group is NOT silently defaulted to 综合素质测评; Rules tab filters out mode:none item
+    await expect.element(page.getByTestId('item-editor')).toBeVisible()
+    await page.getByRole('tab', { name: '记录与审核' }).click()
+    const copySelect = page.getByTestId('copy-review-route').getByRole('combobox')
+    await expect.element(copySelect).toBeVisible()
+    expect(copySelect.element().textContent).toContain('退役复学')
+    expect(copySelect.element().textContent).not.toContain('免审直出项目')
+
+    // 2. Add manual stage, then copy existing route over it, then undo copy to restore manual stage
+    await page.getByTestId('chain-normal').getByRole('button', { name: '添加审核步骤' }).click()
+    await page.getByRole('textbox', { name: '步骤名称' }).fill('手工初审')
+    await page.getByRole('checkbox', { name: '班委' }).click()
+    await page.getByTestId('stage-apply').click()
+    await expect
+      .element(page.getByTestId('chain-step').filter({ hasText: '手工初审' }))
+      .toBeVisible()
+
+    await copySelect.selectOptions(EXISTING_ITEM_ID)
+    await page.getByRole('button', { name: '复制审核流程' }).click()
+    await expect
+      .element(page.getByTestId('chain-step').filter({ hasText: '班委初审' }))
+      .toBeVisible()
+    await expect.element(page.getByTestId('copy-route-undo')).toBeVisible()
+    await page.getByTestId('copy-route-undo').click()
+    await expect
+      .element(page.getByTestId('chain-step').filter({ hasText: '手工初审' }))
+      .toBeVisible()
+
+    // 3. Clicking Save WITHOUT picking a score group MUST NOT submit — jumps back to basics with group alert
+    await page.getByTestId('item-save').click()
+    expect(saveDraft).not.toHaveBeenCalled()
+    await expect.element(page.getByTestId('basics-problem')).toBeVisible()
   })
 })

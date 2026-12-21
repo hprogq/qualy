@@ -214,6 +214,7 @@ export function BasicsTab({
                 id={id}
                 xstyle={styles.fullWidth}
                 value={draft.scoreGroupId}
+                placeholder={m.items_chooseGroup()}
                 invalid={groupProblem !== undefined}
                 options={groups.map((group) => ({ value: group.id, label: group.name }))}
                 onChange={(next) => onPatch({ scoreGroupId: next })}

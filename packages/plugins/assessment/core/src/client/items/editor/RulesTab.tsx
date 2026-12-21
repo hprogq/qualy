@@ -405,6 +405,7 @@ export function RulesTab({
   onAddStage: (chain: 'normal' | 'escalation', at?: number) => void
 }) {
   const [copySourceId, setCopySourceId] = useState('')
+  const [previousStages, setPreviousStages] = useState<readonly StageDraft[] | null>(null)
   const normal = draft.stages.filter((one) => one.chain === 'normal')
   const escalation = draft.stages.filter((one) => one.chain === 'escalation')
   const countsProblem = problems.find((one) => one.block === 'counts')
@@ -455,11 +456,26 @@ export function RulesTab({
                 disabled={copySourceId === ''}
                 onClick={() => {
                   const found = copyableItems.find((one) => one.id === copySourceId)
-                  if (found !== undefined) onCopyRoute(found)
+                  if (found === undefined) return
+                  setPreviousStages(draft.stages.length > 0 ? draft.stages : null)
+                  onCopyRoute(found)
                 }}
               >
                 {m.items_copyRouteApply()}
               </Button>
+              {previousStages !== null && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="copy-route-undo"
+                  onClick={() => {
+                    onPatch({ stages: [...previousStages] })
+                    setPreviousStages(null)
+                  }}
+                >
+                  {m.items_copyRouteUndo()}
+                </Button>
+              )}
             </div>
           )}
           <StepChain

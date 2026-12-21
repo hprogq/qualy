@@ -2578,5 +2578,10 @@
   "status_approvedDetail": "Approved at every review step; {settled}",
   "status_redeterminedDetail": "An administrator determined it again; {settled}",
   "status_directDetail": "This item takes effect on submission with no review; {settled}",
-  "status_recordedDetail": "Determined by staff; {settled}"
+  "status_recordedDetail": "Determined by staff; {settled}",
+  "items_chooseGroup": "Choose a score group",
+  "items_copyRouteUndo": "Undo copy",
+  "items_policyBlock": "Pending policy",
+  "items_problemPolicyDecisionRequired": "Choose a concrete configuration above to settle this policy",
+  "items_problemPolicyDecisionUnsupported": "This policy cannot be configured automatically yet"
 }

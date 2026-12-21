@@ -139,6 +139,65 @@ export interface ExternalDraftField {
   readonly maxCount: number | null
 }
 
+export type ExternalPolicyQuestionKind =
+  | 'entry-policy'
+  | 'score-group'
+  | 'entry-channel'
+  | 'fixed-score'
+  | 'unsupported'
+
+/** a blocking unresolved policy question tied to a concrete editor control */
+export interface ExternalPolicyQuestion {
+  readonly id: string
+  readonly topic: string
+  readonly detail: string
+  readonly kind: ExternalPolicyQuestionKind
+  readonly expressible: boolean
+}
+
+/** explicit administrator decision bound to a concrete item configuration */
+export type ExternalPolicyDecision =
+  | {
+      readonly questionId: string
+      readonly kind: 'entry-policy'
+      readonly choice: 'single-entry' | 'multi-max' | 'multi-sum' | 'multi-top-n'
+    }
+  | {
+      readonly questionId: string
+      readonly kind: 'score-group'
+      readonly scoreGroupId: string
+    }
+  | {
+      readonly questionId: string
+      readonly kind: 'entry-channel'
+      readonly channels: readonly ('participant' | 'administrative')[]
+    }
+  | {
+      readonly questionId: string
+      readonly kind: 'fixed-score'
+      readonly value: string
+    }
+
+/** live subset of editor draft state relevant to external policy controls */
+export interface ExternalDraftLiveState {
+  readonly scoreGroupId: string
+  readonly maxEntries: string
+  readonly folding: 'sum' | 'max' | 'top-n'
+  readonly topN: string
+  readonly participant: boolean
+  readonly administrative: boolean
+  readonly fixedValue: string
+}
+
+export type ExternalDraftPatch = Partial<ExternalDraftLiveState>
+
+/** non-destructive conflict reported after an external editing session has already started */
+export interface ExternalSessionConflict {
+  readonly message: string
+  readonly existingItemId?: string | null
+  readonly existingItemOpenable?: boolean
+}
+
 /** outcome returned by an external draft source's atomic save callback */
 export type ExternalDraftSaveResult =
   | { readonly ok: true; readonly itemId: string; readonly item: unknown }
@@ -167,6 +226,7 @@ export interface ExternalDraftSeed {
   readonly aggregator: 'sum' | 'max'
   readonly fixedValue: string | null
   readonly fields: readonly ExternalDraftField[]
+  readonly policyQuestions?: readonly ExternalPolicyQuestion[]
   readonly saveDraft: (payload: {
     readonly itemType: string
     readonly title: string
@@ -179,13 +239,14 @@ export interface ExternalDraftSeed {
       readonly reviewPolicy: unknown
       readonly displayConfig?: unknown
     }
+    readonly policyDecisions?: readonly ExternalPolicyDecision[]
   }) => Promise<ExternalDraftSaveResult>
 }
 
 /**
  * Where another plugin feeds an unsaved question draft into the item editor
  * (for example, an AI-drafted candidate opened for full review and saving)
- * and renders its read-only context card above the editor tabs.
+ * and renders its context card above the editor tabs.
  */
 export const itemDraftSourceSlot = defineUiSlot({
   key: 'assessment/item-draft-source',
@@ -195,7 +256,7 @@ export const itemDraftSourceSlot = defineUiSlot({
 export interface ItemDraftSourceContext {
   readonly batchId: string
   readonly sourceKey: string
-  /** `load` resolves the seed and owns its save callback; `banner` renders read-only context inside the editor */
+  /** `load` resolves the seed and owns its save callback; `banner` renders context and policy controls inside the editor */
   readonly phase: 'load' | 'banner'
   readonly onReady: (seed: ExternalDraftSeed) => void
   readonly onError: (error: {
@@ -203,7 +264,18 @@ export interface ItemDraftSourceContext {
     readonly existingItemId?: string | null
     readonly existingItemOpenable?: boolean
   }) => void
+  /** called when a background refresh detects adoption or revision drift AFTER the editing session is live */
+  readonly onSessionConflict?: (conflict: ExternalSessionConflict) => void
   readonly onClose: () => void
+  /** banner-phase live editor context for config-bound policy decision controls */
+  readonly groups?: readonly { readonly id: string; readonly name: string }[]
+  readonly liveDraft?: ExternalDraftLiveState
+  readonly policyDecisions?: readonly ExternalPolicyDecision[]
+  readonly onApplyPolicyDecision?: (
+    decision: ExternalPolicyDecision,
+    patch: ExternalDraftPatch,
+  ) => void
+  readonly disabled?: boolean
 }
 
 /**

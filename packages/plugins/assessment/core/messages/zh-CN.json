@@ -2578,5 +2578,10 @@
   "status_approvedDetail": "已通过全部审核环节，{settled}",
   "status_redeterminedDetail": "管理员已重新认定，{settled}",
   "status_directDetail": "该项目提交即生效，无需审核，{settled}",
-  "status_recordedDetail": "由工作人员统一认定，{settled}"
+  "status_recordedDetail": "由工作人员统一认定，{settled}",
+  "items_chooseGroup": "请选择计分组",
+  "items_copyRouteUndo": "撤销复制",
+  "items_policyBlock": "待确定政策",
+  "items_problemPolicyDecisionRequired": "请先通过上方配置明确政策选择",
+  "items_problemPolicyDecisionUnsupported": "该项涉及暂不支持自动配置的政策，无法直接保存"
 }
