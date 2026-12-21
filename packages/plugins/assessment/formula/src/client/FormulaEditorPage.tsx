@@ -53,6 +53,7 @@ import { downloadText, fileNameOf } from '@qualy/ui/download'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -763,19 +764,25 @@ function Hinted({
   )
 }
 
-// A workbench at every width: it takes the room under the application's bars
-// and scrolls inside, said in its html so the shell is laid out for it from
-// the first frame.
+// Give the workbench the full height from the first paint. The editor has
+// its own way back, and navigation can be restored without leaving a draft.
 export default function FormulaEditorPage() {
+  const [navigation, setNavigation] = useState(false)
   return (
     <>
-      <ScreenFill />
-      <FormulaEditor />
+      <ScreenFill hideNavigation={!navigation} />
+      <FormulaEditor navigation={navigation} onNavigation={setNavigation} />
     </>
   )
 }
 
-function FormulaEditor() {
+function FormulaEditor({
+  navigation,
+  onNavigation,
+}: {
+  navigation: boolean
+  onNavigation: (shown: boolean) => void
+}) {
   const { functionId } = usePageRouteParams('functionId')
   const api = useApi(formulaApi)
   const run = useRunApi()
@@ -2949,31 +2956,42 @@ function FormulaEditor() {
   )
 
   const sideValue = panels.some((panel) => panel.id === side) ? side : 'try'
-  const layoutMenu =
-    panels.length === 0 ? null : (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            data-testid="formula-layout"
-            title={m.workbench_layout()}
-            aria-label={m.workbench_layout()}
-          >
-            <PanelsTopLeftIcon aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuRadioGroup value={placement} onValueChange={changePlacement}>
-            <DropdownMenuRadioItem value="auto">{m.workbench_layoutAuto()}</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="side">{m.workbench_layoutSide()}</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="bottom">
-              {m.workbench_layoutBottom()}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    )
+  const layoutMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-testid="formula-layout"
+          title={m.workbench_layout()}
+          aria-label={m.workbench_layout()}
+        >
+          <PanelsTopLeftIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {panels.length > 0 ? (
+          <>
+            <DropdownMenuRadioGroup value={placement} onValueChange={changePlacement}>
+              <DropdownMenuRadioItem value="auto">{m.workbench_layoutAuto()}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="side">{m.workbench_layoutSide()}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="bottom">
+                {m.workbench_layoutBottom()}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <DropdownMenuCheckboxItem
+          checked={navigation}
+          onCheckedChange={onNavigation}
+          data-testid="formula-navigation"
+        >
+          {m.workbench_showNavigation()}
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 
   /** what a neighbour's panel is given: the editor's content, and its few ways in */
   const panelContext = (panel: string): FormulaEditorPanelContext => ({

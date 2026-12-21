@@ -495,6 +495,13 @@ describe('a proposal under review', () => {
         expect(rowState('a0').choice).toBe('accepted')
       }
       await check('side')
+      const hidden = () => document.querySelector('[data-screen-fill-hide-navigation]') !== null
+      expect(hidden()).toBe(true)
+      await page.getByTestId('formula-layout').click()
+      await page.getByTestId('formula-navigation').click()
+      await vi.waitFor(() => expect(hidden()).toBe(false))
+      await userEvent.keyboard('{Escape}')
+      await check('side')
       await page.viewport(1280, 800)
       await check('bottom')
       const edge = document.querySelector<HTMLElement>(

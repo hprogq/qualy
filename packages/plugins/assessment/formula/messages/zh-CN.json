@@ -415,6 +415,7 @@
   "editor_draftMatchesRelease": "草稿与最新发布一致",
   "editor_draftUnpublished": "草稿有尚未发布的修改",
   "workbench_layout": "工作区布局",
+  "workbench_showNavigation": "显示顶部导航",
   "workbench_layoutAuto": "自动适应宽度",
   "workbench_layoutSide": "优先展开右栏",
   "workbench_layoutBottom": "示例横跨底部",

@@ -415,6 +415,7 @@
   "editor_draftMatchesRelease": "Same as the latest release",
   "editor_draftUnpublished": "Draft has unpublished changes",
   "workbench_layout": "Workspace layout",
+  "workbench_showNavigation": "Show main navigation",
   "workbench_layoutAuto": "Fit to width",
   "workbench_layoutSide": "Prefer full-height sidebar",
   "workbench_layoutBottom": "Full-width examples",
