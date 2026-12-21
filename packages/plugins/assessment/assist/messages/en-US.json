@@ -99,7 +99,7 @@
   "formula_archived": "An archived formula cannot be changed",
   "formula_progressLost": "Unable to load progress",
   "formula_noResend": "Reloading will not send another request to the model.",
-  "formula_busy": "Making a proposal; you can go on once it is done",
+  "formula_busy": "Preparing a suggestion…",
   "formula_askedCheck": "Check this formula",
   "formula_askedCreate": "Write the formula from the rule text",
   "formula_askedOnward": "Change it further",

@@ -99,7 +99,7 @@
   "formula_archived": "已归档的公式不能修改",
   "formula_progressLost": "暂时无法读取进度",
   "formula_noResend": "重新加载不会再次发送请求给模型。",
-  "formula_busy": "正在生成建议，完成后可以继续",
+  "formula_busy": "正在生成建议…",
   "formula_askedCheck": "检查当前公式",
   "formula_askedCreate": "根据规则原文生成公式",
   "formula_askedOnward": "继续修改",

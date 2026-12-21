@@ -113,7 +113,7 @@ export function FormulaAssistantHistory({
       </Button>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="xs" disabled={disabled} data-testid="assistant-history">
+          <Button variant="ghost" size="sm" disabled={disabled} data-testid="assistant-history">
             <HistoryIcon aria-hidden />
             {m.formula_history()}
           </Button>

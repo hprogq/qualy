@@ -77,7 +77,8 @@ const styles = stylex.create({
   spring: { flexGrow: 1 },
   quick: { display: 'flex', flexWrap: 'wrap', gap: 6 },
   hint: { margin: 0, fontSize: 11, lineHeight: 1.5, color: tokens.mutedForeground },
-  warn: { color: tokens.warningForeground },
+  blocked: { '::placeholder': { color: tokens.warningForeground } },
+  warning: { color: tokens.warningForeground, paddingInline: 12, paddingTop: 8 },
 })
 
 export interface Asked {
@@ -120,6 +121,31 @@ export function FormulaAssistantComposer({
       : (said || asked.rule.trim() ? m.formula_sendTogether : m.formula_sendAnswers)({ count })
   return (
     <div {...stylex.props(styles.frame)} data-testid="assistant-composer">
+      {onward || count > 0 ? null : (
+        <div {...stylex.props(styles.quick)}>
+          <Button
+            variant="outline"
+            size="xs"
+            data-testid="assistant-check"
+            disabled={disabled}
+            onClick={() => onSend('check')}
+          >
+            {m.formula_check()}
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
+            data-testid="assistant-create"
+            disabled={disabled}
+            onClick={() => {
+              if (!said && asked.rule.trim() === '') attach()
+              else onSend('create')
+            }}
+          >
+            {m.formula_create()}
+          </Button>
+        </div>
+      )}
       {first ? (
         <p data-testid="assistant-first-notice" {...stylex.props(styles.hint)}>
           {m.formula_sendHint()}
@@ -128,21 +154,34 @@ export function FormulaAssistantComposer({
       <div
         data-testid="assistant-base"
         data-base={onward ? 'proposal' : 'editor'}
-        {...stylex.props(styles.box, disabled && styles.boxOff)}
+        data-off={off === null ? undefined : true}
+        {...stylex.props(styles.box, off === null && disabled && styles.boxOff)}
       >
+        {off && asked.instruction !== '' ? (
+          <p role="status" {...stylex.props(styles.hint, styles.warning)}>
+            {off}
+          </p>
+        ) : null}
         <textarea
           rows={1}
+          aria-description={off ?? undefined}
           aria-label={m.formula_panel()}
           placeholder={
-            questions
+            off ??
+            working ??
+            (questions
               ? m.formula_generalNote()
-              : (first ? m.formula_askPlaceholder : m.formula_onwardPlaceholder)()
+              : (first ? m.formula_askPlaceholder : m.formula_onwardPlaceholder)())
           }
           maxLength={INSTRUCTION_MOST}
           value={asked.instruction}
           disabled={disabled}
           onChange={(event) => onEdit({ instruction: event.currentTarget.value })}
-          {...stylex.props(styles.text, !first && styles.textOnward)}
+          {...stylex.props(
+            styles.text,
+            !first && styles.textOnward,
+            off !== null && styles.blocked,
+          )}
         />
         {asked.attached ? (
           <textarea
@@ -194,40 +233,6 @@ export function FormulaAssistantComposer({
           </Button>
         </div>
       </div>
-      {onward || count > 0 ? null : (
-        <div {...stylex.props(styles.quick)}>
-          <Button
-            variant="outline"
-            size="xs"
-            data-testid="assistant-check"
-            disabled={disabled}
-            onClick={() => onSend('check')}
-          >
-            {m.formula_check()}
-          </Button>
-          <Button
-            variant="outline"
-            size="xs"
-            data-testid="assistant-create"
-            disabled={disabled}
-            onClick={() => {
-              if (!said && asked.rule.trim() === '') attach()
-              else onSend('create')
-            }}
-          >
-            {m.formula_create()}
-          </Button>
-        </div>
-      )}
-      {off || working ? (
-        <p
-          data-testid="assistant-hint"
-          data-off={off === null ? undefined : true}
-          {...stylex.props(styles.hint, off !== null && styles.warn)}
-        >
-          {off ?? working}
-        </p>
-      ) : null}
     </div>
   )
 }

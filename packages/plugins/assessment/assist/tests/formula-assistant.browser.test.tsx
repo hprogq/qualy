@@ -730,7 +730,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('moved')
     expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
     // nothing made from it could go in either: the box says so, and takes nothing
-    expect(attribute('assistant-hint', 'data-off')).toBe('true')
+    expect(attribute('assistant-base', 'data-off')).toBe('true')
     expect(
       page.getByTestId('assistant-composer').getByRole('textbox').first().element(),
     ).toBeDisabled()
@@ -738,7 +738,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await page.getByTestId('formula-review-discard').click()
     await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
     expect(model.getValue()).toBe(`// 我的\n${BEFORE}`)
-    await vi.waitFor(() => expect(attribute('assistant-hint', 'data-off')).toBeNull())
+    await vi.waitFor(() => expect(attribute('assistant-base', 'data-off')).toBeNull())
     expect(attribute('assistant-base', 'data-base')).toBe('editor')
   })
 
@@ -907,7 +907,7 @@ describe('the formula assistant in the formula’s editor', () => {
     await draftModel()
     await openPanel()
     // whatever came back would leave it behind, so nothing is asked until it is put right
-    await vi.waitFor(() => expect(attribute('assistant-hint', 'data-off')).toBe('true'))
+    await vi.waitFor(() => expect(attribute('assistant-base', 'data-off')).toBe('true'))
     expect(page.getByTestId('assistant-check').element()).toBeDisabled()
     expect(
       page.getByTestId('assistant-composer').getByRole('textbox').first().element(),
@@ -931,10 +931,10 @@ describe('the formula assistant in the formula’s editor', () => {
     await expect.element(page.getByTestId('formula-case-unfinished')).toBeVisible()
     await page.getByRole('button', { name: '完成' }).click()
     await openPanel()
-    await vi.waitFor(() => expect(attribute('assistant-hint', 'data-off')).toBe('true'))
+    await vi.waitFor(() => expect(attribute('assistant-base', 'data-off')).toBe('true'))
     await expect
-      .element(page.getByTestId('assistant-hint'))
-      .toHaveTextContent('有 1 条示例还没填完，填好或撤销修改后再提问')
+      .element(page.getByTestId('assistant-base').getByRole('textbox').first())
+      .toHaveAttribute('placeholder', '有 1 条示例还没填完，填好或撤销修改后再提问')
     expect(page.getByTestId('assistant-send').element()).toBeDisabled()
   })
 
@@ -1459,6 +1459,18 @@ describe('the formula assistant in the formula’s editor', () => {
     await openPanel()
     // still being made: nothing to read yet, and nothing more to ask meanwhile
     await expect.element(page.getByTestId('assistant-asked')).toBeVisible()
+    const composer = page.getByTestId('assistant-composer')
+    expect(composer.element().lastElementChild).toBe(page.getByTestId('assistant-base').element())
+    await expect
+      .element(composer.getByRole('textbox').first())
+      .toHaveAttribute('placeholder', '正在生成建议…')
+    const icons = ['assistant-privacy', 'assistant-new', 'assistant-history'].map((key) => {
+      const box = page.getByTestId(key).element().querySelector('svg')!.getBoundingClientRect()
+      return { width: box.width, height: box.height, center: box.top + box.height / 2 }
+    })
+    expect(icons[0]!.width).toBeGreaterThan(0)
+    expect(icons[1]).toEqual(icons[0])
+    expect(icons[2]).toEqual(icons[0])
     expect(page.getByTestId('assistant-end').elements()).toHaveLength(0)
     expect(page.getByTestId('assistant-check').element()).toBeDisabled()
     assist.release()
