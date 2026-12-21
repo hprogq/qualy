@@ -513,15 +513,15 @@ export const make = Effect.gen(function* () {
             const now = yield* availabilityOf(as.tenantId)
             if (now.state !== 'ready') return yield* new AssistUnavailable({ state: now.state })
             const { row } = yield* candidateFor(as, candidateId, true)
-            // already adopted under this or another key: return the created item
+            // foreign key bound to another candidate always conflicts, even if this candidate was adopted
+            const reused = yield* adoptionByKey(as.tenantId, input.idempotencyKey)
+            if (reused !== undefined && String(reused.candidateId) !== String(row.id)) {
+              return yield* new AssistIdempotencyKeyReused()
+            }
+            // already adopted under this or an unbound key: return the created item
             if (row.adoptedItemId !== null) return { itemId: row.adoptedItemId }
             if (row.revision !== input.revision) {
               return yield* new AssistCandidateChanged({ revision: row.revision })
-            }
-            // key already bound to another candidate: refuse before creating a draft
-            const reused = yield* adoptionByKey(as.tenantId, input.idempotencyKey)
-            if (reused !== undefined && String(reused.candidateId) !== candidateId) {
-              return yield* new AssistIdempotencyKeyReused()
             }
             const frame = yield* frameOf(as.tenantId, row.batchId, as)
             const mapped = mapProposal(decodeProposal(row.proposal), frame, row)

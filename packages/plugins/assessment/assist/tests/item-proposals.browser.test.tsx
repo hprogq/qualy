@@ -152,4 +152,36 @@ describe('the drafting screen', () => {
     await expect.element(page.getByText('本机构尚未启用 AI 辅助，请联系机构管理员')).toBeVisible()
     await expect.element(page.getByRole('button', { name: '生成草稿' })).not.toBeInTheDocument()
   })
+
+  it('rotates the idempotency key on manual retry after a 409 key conflict without auto-submitting', async () => {
+    const calls: Array<{
+      readonly params: { readonly candidateId: string }
+      readonly payload: { readonly revision: number; readonly idempotencyKey: string }
+    }> = []
+    await screen({
+      adoptItemCandidate: (request: {
+        readonly params: { readonly candidateId: string }
+        readonly payload: { readonly revision: number; readonly idempotencyKey: string }
+      }) => {
+        calls.push(request)
+        return calls.length === 1
+          ? Effect.fail({ _tag: 'ASSIST_IDEMPOTENCY_KEY_REUSED' as const })
+          : Effect.succeed({ itemId: '01930000-0000-7000-8000-000000000009' })
+      },
+    })
+    await expect.element(page.getByTestId('assist-candidate')).toBeVisible()
+    const adopt = page.getByRole('button', { name: '采用为草稿题目' })
+    await adopt.click()
+    await expect.element(adopt).toBeEnabled()
+    expect(calls).toHaveLength(1)
+
+    await adopt.click()
+    await expect.poll(() => calls.length).toBe(2)
+    for (const call of calls) {
+      expect(call.params.candidateId).toBe(CANDIDATE_ID)
+      expect(call.payload.revision).toBe(1)
+      expect(call.payload.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i)
+    }
+    expect(calls[1]!.payload.idempotencyKey).not.toBe(calls[0]!.payload.idempotencyKey)
+  })
 })

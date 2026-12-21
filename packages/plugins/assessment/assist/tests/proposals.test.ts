@@ -1415,4 +1415,101 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       await db.dispose()
     }
   })
+
+  it('rejects a foreign idempotency key even after the target candidate is already adopted, while keeping own-key, fresh-key, uppercase-UUID and auth guarantees', async () => {
+    const { db, run } = await harness('assist-idempotency-precedence')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-idempotency-precedence')
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+            const candA = (yield* propose(f.admin, f.batchId, ARTICLE_4)).candidates[0]!
+            const candB = (yield* propose(f.admin, f.batchId, ARTICLE_4)).candidates[0]!
+            const keyA = randomUUID()
+            const keyB = randomUUID()
+            const keyFresh = randomUUID()
+
+            // Adopt A with keyA; unadopted B with keyA must fail with ASSIST_IDEMPOTENCY_KEY_REUSED
+            const first = yield* service.adopt(f.admin, candA.id, {
+              revision: candA.revision,
+              idempotencyKey: keyA,
+            })
+            const unadoptedBWithKeyA = yield* Effect.flip(
+              service.adopt(f.admin, candB.id, { revision: candB.revision, idempotencyKey: keyA }),
+            )
+
+            // Adopt B with keyB; now BOTH A and B are adopted
+            const second = yield* service.adopt(f.admin, candB.id, {
+              revision: candB.revision,
+              idempotencyKey: keyB,
+            })
+
+            // Retrying already-adopted B with keyA (bound to A) must STILL fail with ASSIST_IDEMPOTENCY_KEY_REUSED
+            const adoptedBWithKeyA = yield* Effect.exit(
+              service.adopt(f.admin, candB.id, { revision: candB.revision, idempotencyKey: keyA }),
+            )
+
+            // Retrying already-adopted B with own keyB, uppercase candidateId, and an unbound fresh key must all return B's itemId
+            const retryOwnKey = yield* service.adopt(f.admin, candB.id, {
+              revision: candB.revision,
+              idempotencyKey: keyB,
+            })
+            const retryUppercaseId = yield* service.adopt(f.admin, candB.id.toUpperCase(), {
+              revision: candB.revision,
+              idempotencyKey: keyB,
+            })
+            const retryFreshKey = yield* service.adopt(f.admin, candB.id, {
+              revision: candB.revision,
+              idempotencyKey: keyFresh,
+            })
+
+            // Non-manager using keyA on B must still hit auth/visibility check BEFORE key conflict
+            const nonManagerWithKeyA = yield* Effect.flip(
+              service.adopt(f.bystander, candB.id, {
+                revision: candB.revision,
+                idempotencyKey: keyA,
+              }),
+            )
+
+            const items = yield* assessment.listItems(f.t, f.batchId, f.admin)
+            const adoptions = rows<{ candidate_id: string; item_id: string }>(
+              yield* runSql(
+                sql`select candidate_id, item_id from assist_adoptions where tenant_id = ${f.t}`,
+              ),
+            )
+            return {
+              first,
+              second,
+              unadoptedBWithKeyA,
+              adoptedBWithKeyA,
+              retryOwnKey,
+              retryUppercaseId,
+              retryFreshKey,
+              nonManagerWithKeyA,
+              items,
+              adoptions,
+            }
+          }),
+        ),
+      )
+
+      expect(result.first.itemId).not.toBe(result.second.itemId)
+      expect(result.unadoptedBWithKeyA._tag).toBe('ASSIST_IDEMPOTENCY_KEY_REUSED')
+      expect(Exit.isFailure(result.adoptedBWithKeyA)).toBe(true)
+      const conflict = Exit.isFailure(result.adoptedBWithKeyA)
+        ? result.adoptedBWithKeyA.cause.reasons.find((reason) => reason._tag === 'Fail')?.error
+        : undefined
+      expect(conflict).toMatchObject({ _tag: 'ASSIST_IDEMPOTENCY_KEY_REUSED' })
+      expect(result.retryOwnKey.itemId).toBe(result.second.itemId)
+      expect(result.retryUppercaseId.itemId).toBe(result.second.itemId)
+      expect(result.retryFreshKey.itemId).toBe(result.second.itemId)
+      expect(result.nonManagerWithKeyA._tag).toBe('ACCESS_DENIED')
+      expect(result.items.items).toHaveLength(3)
+      expect(result.adoptions).toHaveLength(2)
+    } finally {
+      await db.dispose()
+    }
+  })
 })
