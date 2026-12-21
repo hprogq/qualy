@@ -76,6 +76,11 @@ const screen = (assist: Record<string, unknown>) =>
                 path: '/assessment/batches/:batchId/item-proposals',
                 layout: 'admin',
               },
+              {
+                id: 'assessment/batch-items',
+                path: '/assessment/batches/:batchId/items',
+                layout: 'admin',
+              },
             ],
           }),
       },
@@ -102,7 +107,12 @@ const screen = (assist: Record<string, unknown>) =>
 describe('the drafting screen', () => {
   it('sends the pasted rules, and adopts the revision it shows under one key', async () => {
     const start = vi.fn(() => Effect.succeed(run))
-    const adopt = vi.fn(() => Effect.succeed({ itemId: '01930000-0000-7000-8000-000000000009' }))
+    const adopt = vi.fn(() =>
+      Effect.succeed({
+        itemId: '01930000-0000-7000-8000-000000000009',
+        itemState: 'openable' as const,
+      }),
+    )
     await screen({ startItemProposal: start, adoptItemCandidate: adopt })
     await page.getByRole('textbox', { name: '粘贴原文' }).fill('凭献血证期末加 1 分')
     await page.getByRole('button', { name: '生成草稿' }).click()
@@ -166,7 +176,10 @@ describe('the drafting screen', () => {
         calls.push(request)
         return calls.length === 1
           ? Effect.fail({ _tag: 'ASSIST_IDEMPOTENCY_KEY_REUSED' as const })
-          : Effect.succeed({ itemId: '01930000-0000-7000-8000-000000000009' })
+          : Effect.succeed({
+              itemId: '01930000-0000-7000-8000-000000000009',
+              itemState: 'openable' as const,
+            })
       },
     })
     await expect.element(page.getByTestId('assist-candidate')).toBeVisible()
@@ -183,5 +196,51 @@ describe('the drafting screen', () => {
       expect(call.payload.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i)
     }
     expect(calls[1]!.payload.idempotencyKey).not.toBe(calls[0]!.payload.idempotencyKey)
+  })
+
+  it('shows deleted or unavailable adopted states without rendering a broken link, while keeping openable links active', async () => {
+    await screen({
+      getItemProposal: () =>
+        Effect.succeed(
+          detail([
+            candidate({
+              id: '01930000-0000-7000-8000-000000000011',
+              level: 'adopted',
+              adoption: {
+                itemId: '01930000-0000-7000-8000-000000000021',
+                revision: 1,
+                adoptedAt: '2026-12-21T08:00:00.000Z',
+                itemState: 'deleted',
+              },
+            }),
+            candidate({
+              id: '01930000-0000-7000-8000-000000000012',
+              level: 'adopted',
+              adoption: {
+                itemId: '01930000-0000-7000-8000-000000000022',
+                revision: 1,
+                adoptedAt: '2026-12-21T08:00:00.000Z',
+                itemState: 'unavailable',
+              },
+            }),
+            candidate({
+              id: '01930000-0000-7000-8000-000000000013',
+              level: 'adopted',
+              adoption: {
+                itemId: '01930000-0000-7000-8000-000000000023',
+                revision: 1,
+                adoptedAt: '2026-12-21T08:00:00.000Z',
+                itemState: 'openable',
+              },
+            }),
+          ]),
+        ),
+    })
+
+    await expect.element(page.getByText('原草稿题目已删除')).toBeVisible()
+    await expect.element(page.getByText('无法打开已采用的题目')).toBeVisible()
+    // Exactly one link exists (for the openable item only)
+    const links = page.getByRole('link', { name: '前往题目设置' })
+    await expect.element(links).toBeVisible()
   })
 })

@@ -150,7 +150,10 @@ type Candidate = {
     | 'policy-required'
   )[]
   readonly issues: readonly { readonly path: string; readonly reason: string }[]
-  readonly adoption: { readonly itemId: string } | null
+  readonly adoption: {
+    readonly itemId: string
+    readonly itemState: 'openable' | 'deleted' | 'unavailable'
+  } | null
 }
 
 const STEP = {
@@ -304,9 +307,15 @@ function CandidateCard({
         payload: { revision: candidate.revision, idempotencyKey: key.current },
       })
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       key.current = null
-      toast.success(m.candidate_adopted())
+      if (result.itemState === 'openable') {
+        toast.success(m.candidate_adopted())
+      } else if (result.itemState === 'deleted') {
+        toast.info(m.candidate_adoptedDeleted())
+      } else {
+        toast.info(m.candidate_adoptedUnavailable())
+      }
     },
     onError: (error) => {
       switch (error._tag) {
@@ -398,13 +407,21 @@ function CandidateCard({
       )}
       {candidate.adoption !== null ? (
         <div {...stylex.props(styles.actions)}>
-          <PageLink
-            page="assessment/batch-items"
-            params={{ batchId }}
-            search={{ question: candidate.adoption.itemId }}
-          >
-            {m.candidate_open()}
-          </PageLink>
+          {candidate.adoption.itemState === 'openable' ? (
+            <PageLink
+              page="assessment/batch-items"
+              params={{ batchId }}
+              search={{ question: candidate.adoption.itemId }}
+            >
+              {m.candidate_open()}
+            </PageLink>
+          ) : (
+            <p {...stylex.props(styles.quiet)} data-testid="assist-adopted-unavailable">
+              {candidate.adoption.itemState === 'deleted'
+                ? m.candidate_adoptedDeleted()
+                : m.candidate_adoptedUnavailable()}
+            </p>
+          )}
         </div>
       ) : (
         <>

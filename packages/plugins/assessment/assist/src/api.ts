@@ -48,6 +48,8 @@ const blocker = Schema.Literals([
   'policy-required',
 ])
 
+const adoptionItemState = Schema.Literals(['openable', 'deleted', 'unavailable'])
+
 const candidateView = Schema.Struct({
   id: Schema.String,
   revision: Schema.Number,
@@ -59,7 +61,12 @@ const candidateView = Schema.Struct({
   blockers: Schema.Array(blocker),
   issues: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
   adoption: Schema.NullOr(
-    Schema.Struct({ itemId: Schema.String, revision: Schema.Number, adoptedAt: Schema.String }),
+    Schema.Struct({
+      itemId: Schema.String,
+      revision: Schema.Number,
+      adoptedAt: Schema.String,
+      itemState: adoptionItemState,
+    }),
   ),
 })
 
@@ -439,7 +446,7 @@ export const assistApiGroup = HttpApiGroup.make('assist')
         revision: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
         idempotencyKey: uuidInput,
       }),
-      success: Schema.Struct({ itemId: Schema.String }),
+      success: Schema.Struct({ itemId: Schema.String, itemState: adoptionItemState }),
       error: [
         AssistCandidateNotFound,
         AssistCandidateChanged,

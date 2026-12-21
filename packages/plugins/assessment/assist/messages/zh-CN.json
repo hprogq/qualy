@@ -66,6 +66,8 @@
   "candidate_adopt": "采用为草稿题目",
   "candidate_saved": "已保存",
   "candidate_adopted": "已采用为草稿题目",
+  "candidate_adoptedDeleted": "原草稿题目已删除",
+  "candidate_adoptedUnavailable": "无法打开已采用的题目",
   "field_title": "题目名称",
   "field_value": "分值",
   "field_maxEntries": "最多申报次数",

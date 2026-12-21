@@ -66,6 +66,8 @@
   "candidate_adopt": "Adopt as draft question",
   "candidate_saved": "Saved",
   "candidate_adopted": "Adopted as a draft question",
+  "candidate_adoptedDeleted": "The adopted draft question was deleted",
+  "candidate_adoptedUnavailable": "The adopted question cannot be opened",
   "field_title": "Question",
   "field_value": "Score",
   "field_maxEntries": "Most entries",

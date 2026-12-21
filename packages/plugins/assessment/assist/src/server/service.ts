@@ -111,6 +111,8 @@ export type Level =
   | 'adoptable'
   | 'adopted'
 
+export type AdoptionItemState = 'openable' | 'deleted' | 'unavailable'
+
 export interface CandidateView {
   readonly id: string
   readonly revision: number
@@ -125,6 +127,7 @@ export interface CandidateView {
     readonly itemId: string
     readonly revision: number
     readonly adoptedAt: string
+    readonly itemState: AdoptionItemState
   } | null
 }
 
@@ -209,7 +212,7 @@ export class ItemProposalService extends Context.Service<
       candidateId: string,
       input: { readonly revision: number; readonly idempotencyKey: string },
     ) => Effect.Effect<
-      { readonly itemId: string },
+      { readonly itemId: string; readonly itemState: AdoptionItemState },
       | AssistCandidateNotFound
       | AssistCandidateChanged
       | AssistCandidateNotAdoptable
@@ -311,6 +314,9 @@ export const make = Effect.gen(function* () {
                 itemId: row.adoptedItemId,
                 revision: row.adoptedRevision!,
                 adoptedAt: iso(row.adoptedAt!),
+                itemState: frame.items.some((one) => one.id === row.adoptedItemId)
+                  ? ('openable' as const)
+                  : ('deleted' as const),
               },
       }
       if (row.adoptedItemId !== null) {
@@ -518,8 +524,16 @@ export const make = Effect.gen(function* () {
             if (reused !== undefined && String(reused.candidateId) !== String(row.id)) {
               return yield* new AssistIdempotencyKeyReused()
             }
-            // already adopted under this or an unbound key: return the created item
-            if (row.adoptedItemId !== null) return { itemId: row.adoptedItemId }
+            // already adopted under this or an unbound key: preserve historical id and report current availability
+            if (row.adoptedItemId !== null) {
+              const currentFrame = yield* frameOf(as.tenantId, row.batchId, as)
+              return {
+                itemId: row.adoptedItemId,
+                itemState: currentFrame.items.some((one) => one.id === row.adoptedItemId)
+                  ? ('openable' as const)
+                  : ('deleted' as const),
+              }
+            }
             if (row.revision !== input.revision) {
               return yield* new AssistCandidateChanged({ revision: row.revision })
             }
@@ -568,7 +582,7 @@ export const make = Effect.gen(function* () {
               target: { id: candidateId },
               details: { itemId: created.itemId, revision: row.revision, runId: row.runId },
             })
-            return { itemId: created.itemId }
+            return { itemId: created.itemId, itemState: 'openable' as const }
           }),
         ),
       )

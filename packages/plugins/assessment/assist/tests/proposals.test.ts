@@ -1713,4 +1713,76 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       await db.dispose()
     }
   })
+
+  it('keeps adoption provenance without rebuilding a second draft and marks itemState deleted after the draft is deleted', async () => {
+    const { db, run } = await harness('assist-deleted-draft-state')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-deleted-draft-state')
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+            const detail = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candidate = detail.candidates[0]!
+            const key = randomUUID()
+
+            const adopted = yield* service.adopt(f.admin, candidate.id, {
+              revision: candidate.revision,
+              idempotencyKey: key,
+            })
+            const beforeDeleteView = yield* service.run(f.admin, detail.run.id)
+
+            // Legally delete the unpublished draft question
+            yield* assessment.deleteItem(f.t, adopted.itemId, f.admin)
+
+            const afterDeleteView = yield* service.run(f.admin, detail.run.id)
+            const retrySameKey = yield* service.adopt(f.admin, candidate.id, {
+              revision: candidate.revision,
+              idempotencyKey: key,
+            })
+            const retryFreshKey = yield* service.adopt(f.admin, candidate.id, {
+              revision: candidate.revision,
+              idempotencyKey: randomUUID(),
+            })
+            const counts = one<{ adoptions: number; items: number; revisions: number }>(
+              yield* runSql(sql`select
+                (select count(*)::int from assist_adoptions where candidate_id = ${candidate.id}) as adoptions,
+                (select count(*)::int from assessment_items where id = ${adopted.itemId}) as items,
+                (select count(*)::int from assessment_item_revisions where item_id = ${adopted.itemId}) as revisions`),
+            )
+            return {
+              adopted,
+              beforeDeleteAdoption: beforeDeleteView.candidates[0]!.adoption,
+              afterDeleteAdoption: afterDeleteView.candidates[0]!.adoption,
+              retrySameKey,
+              retryFreshKey,
+              counts,
+            }
+          }),
+        ),
+      )
+
+      expect(result.adopted.itemState).toBe('openable')
+      expect(result.beforeDeleteAdoption).toMatchObject({
+        itemId: result.adopted.itemId,
+        itemState: 'openable',
+      })
+      expect(result.afterDeleteAdoption).toMatchObject({
+        itemId: result.adopted.itemId,
+        itemState: 'deleted',
+      })
+      expect(result.retrySameKey).toEqual({
+        itemId: result.adopted.itemId,
+        itemState: 'deleted',
+      })
+      expect(result.retryFreshKey).toEqual({
+        itemId: result.adopted.itemId,
+        itemState: 'deleted',
+      })
+      expect(result.counts).toEqual({ adoptions: 1, items: 0, revisions: 0 })
+    } finally {
+      await db.dispose()
+    }
+  })
 })
