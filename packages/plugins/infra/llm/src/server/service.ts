@@ -208,6 +208,20 @@ const issueOf = (error: AiError.AiError): string => {
 const outputInvalid = (error: AiError.AiError) =>
   error.reason._tag === 'StructuredOutputError' || error.reason._tag === 'InvalidOutputError'
 
+// The decoder reports both malformed JSON and a rejected field with the
+// same tag. Retain only the category, never the text or a parser message.
+const outputCode = (error: AiError.AiError) => {
+  const reason = error.reason
+  if (reason._tag !== 'StructuredOutputError') return reason._tag
+  if (!reason.responseText.trim()) return 'output-empty'
+  try {
+    JSON.parse(reason.responseText)
+    return 'output-schema-mismatch'
+  } catch {
+    return 'output-malformed-json'
+  }
+}
+
 /** how a model is reached: one language model per profile whose provider is configured */
 const buildModels = (settings: LlmSettings) =>
   Effect.gen(function* () {
@@ -528,7 +542,7 @@ export const make = Effect.fn('Llm.make')(function* () {
             yield* settle(callId, 'invalid_output', {
               ...fields,
               withoutUsage: 'reservation',
-              errorCode: failure.reason._tag,
+              errorCode: outputCode(failure),
             }).pipe(Effect.orDie)
             return yield* Effect.fail(new LlmOutputInvalid({ callId, issue: issueOf(failure) }))
           }

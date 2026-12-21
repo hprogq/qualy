@@ -292,8 +292,33 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     const issue = (error as { issue: string }).issue
     expect(issue).toContain('category')
     expect(issue).not.toContain('secret-answer-text')
-    expect(rows[0]).toMatchObject({ status: 'invalid_output', usageKnown: true, outputTokens: 100 })
+    expect(rows[0]).toMatchObject({
+      status: 'invalid_output',
+      errorCode: 'output-schema-mismatch',
+      usageKnown: true,
+      outputTokens: 100,
+    })
     expect(BigInt(String(rows[0]!.costMicros))).toBeGreaterThan(0n)
+  })
+
+  it.each([
+    ['{"title":"unfinished private reply', 'output-malformed-json'],
+    ['', 'output-empty'],
+  ])('records only a category for unreadable output (%s)', async (content, code) => {
+    const tenantId = randomUUID()
+    const { exit } = await run(
+      [{ content, usage: { prompt: 800, completion: 100 } }],
+      Effect.gen(function* () {
+        yield* enable(tenantId)
+        const error = yield* Effect.flip(ask(tenantId))
+        return { error, rows: yield* ledger(tenantId) }
+      }),
+    )
+    const { error, rows } = ok(exit)
+    expect(error).toMatchObject({ _tag: 'LLM_OUTPUT_INVALID' })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ status: 'invalid_output', errorCode: code })
+    expect(inspect(rows)).not.toContain('unfinished private reply')
   })
 
   it('charges an answer that came without usage at its reservation', async () => {
