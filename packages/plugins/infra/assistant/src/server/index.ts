@@ -139,6 +139,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   const audit = yield* Audit
   const scope = yield* Effect.scope
   const withDb = yield* withDatabase
+  const steps = new Map<string, { tool: string; subject: string; count: number }>()
   const fibers = new Map<string, Fiber.Fiber<void>>()
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
@@ -217,18 +218,33 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       return yield* refuse('invalid')
     const asking = calls.some((c) => c.name === 'ask_user')
     const planned: Planned[] = []
+    let proposing = false
     for (const call of calls) {
       const tool = byName.get(call.name)
+      if (tool && (tool.level === 'read' || tool.level === 'draft' || tool.level === 'proposal')) {
+        const args = call.params as Record<string, unknown> | null
+        const target = context.work.objects.find((o) => o.id === args?.['functionId'])
+        const name = target?.name ?? args?.['name'] ?? args?.['query']
+        steps.set(turnId, {
+          tool: call.name,
+          subject: typeof name === 'string' ? name.slice(0, 90) : '',
+          count: Array.isArray(args?.['tests']) ? args['tests'].length : 0,
+        })
+      }
       const prepared = !tool
         ? invalid('unknown-tool')
         : asking && tool.level !== 'question'
           ? invalid('answer-required')
-          : yield* tool.run(call.params, {
-              principal: as,
-              conversationId: id,
-              turnId,
-              callId: call.id,
-            })
+          : tool.level === 'proposal' && proposing
+            ? invalid('one-proposal-at-a-time')
+            : yield* tool.run(call.params, {
+                principal: as,
+                conversationId: id,
+                turnId,
+                callId: call.id,
+              })
+      if (tool?.level === 'proposal' && ('commit' in prepared || !prepared.failure))
+        proposing = true
       planned.push({ call, tool, prepared })
     }
     return yield* tx(
@@ -239,11 +255,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         let sequence = row.revision,
           work = context.work
         yield* append(row, turnId, ++sequence, response)
+        let review = false
         for (const { call, tool, prepared } of planned) {
           const outcome = 'commit' in prepared ? yield* prepared.commit : prepared
           work = record(work, call.name, outcome, call.id, context.messages)
           if (tool?.level === 'question' && !outcome.failure) continue
           const status = tool?.level === 'proposal' && !outcome.failure ? 'pending' : null
+          if (status === 'pending') review = true
           const message = yield* append(
             row,
             turnId,
@@ -279,6 +297,11 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           }
         }
         yield* store(row, work, sequence)
+        steps.delete(turnId)
+        if (review) {
+          yield* end(row, turnId, 'review')
+          return true
+        }
         const stop = work.pending.length > 0 || !calls.length
         if (stop) yield* end(row, turnId, work.pending.length ? 'waiting' : 'completed')
         return stop
@@ -292,7 +315,15 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     turnId: string,
     locale: SupportedLocale,
   ) {
-    for (let i = 0; i < 16; i++) if (yield* step(as, id, turnId, locale)) return
+    const used = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        return (yield* history(row)).filter((m) => m.turnId === turnId && m.role === 'assistant')
+          .length
+      }),
+    )
+    for (let i = used; i < 16; i++) if (yield* step(as, id, turnId, locale)) return
     const context = yield* tx(
       as,
       Effect.gen(function* () {
@@ -352,7 +383,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   })
   const launch = (as: Principal, id: string, turnId: string, locale: SupportedLocale) =>
     Effect.gen(function* () {
-      const fiber = yield* loop(as, id, turnId, locale).pipe(
+      const fiber: Fiber.Fiber<void> = yield* loop(as, id, turnId, locale).pipe(
         Effect.catchCause((cause) =>
           safe(
             db.query((k) =>
@@ -372,7 +403,10 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         ),
         Effect.ensuring(
           Effect.sync(() => {
-            fibers.delete(turnId)
+            if (fibers.get(turnId) === fiber) {
+              fibers.delete(turnId)
+              steps.delete(turnId)
+            }
           }),
         ),
         Effect.forkIn(scope),
@@ -385,6 +419,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     work: Work,
     message: Message,
     status: 'applied' | 'declined' | 'stale',
+    version?: string,
   ) {
     if (message.status !== 'pending') return yield* refuse('conflict')
     const event = work.progress.find((p) => p.messageId === message.id)
@@ -397,8 +432,22 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         .where('id', '=', message.id)
         .execute(),
     )
-    yield* log(as, row, event.tool, status, event.object)
-    return { ...work, progress: work.progress.map((p) => (p === event ? { ...p, status } : p)) }
+    const object = version && event.object ? { ...event.object, version } : event.object
+    yield* log(as, row, event.tool, status, object)
+    return {
+      ...work,
+      objects: work.objects.map((o) =>
+        object &&
+        o.id === object.id &&
+        o.type === object.type &&
+        o.version === event.object?.version
+          ? object
+          : o,
+      ),
+      progress: work.progress.map((p) =>
+        p === event ? { ...p, status, ...(object ? { object } : {}) } : p,
+      ),
+    }
   })
   const send = Effect.fn('Assistant.send')(function* (
     as: Principal,
@@ -426,7 +475,9 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         )
         if (duplicate) return { id: duplicate.id, start: false }
         if (row.revision !== input.revision) return yield* refuse('conflict')
-        if ((yield* latest(row))?.status === 'running') return yield* refuse('busy')
+        const current = yield* latest(row)
+        if (current?.status === 'running' || current?.status === 'review')
+          return yield* refuse('busy')
         let work = readWork(row.workRecord)
         const messages = yield* history(row)
         for (const msg of messages)
@@ -481,30 +532,51 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     return { id: receipt.id }
   })
 
-  const report = (
+  const report = Effect.fn('Assistant.report')(function* (
     as: Principal,
     id: string,
     input: { messageId: string; status: 'applied' | 'declined' | 'stale' },
-  ) =>
-    tx(
+    locale: SupportedLocale = 'zh-CN',
+  ) {
+    const resume = yield* tx(
       as,
       Effect.gen(function* () {
         const row = yield* owned(as, id)
-        if ((yield* latest(row))?.status === 'running') return yield* refuse('busy')
+        const current = yield* latest(row)
         const msg = (yield* history(row)).find((m) => m.id === input.messageId)
         if (!msg) return yield* refuse('missing')
-        if (msg.status === input.status) return { id }
+        if (msg.status === input.status) return
+        if (msg.status !== 'pending') return yield* refuse('conflict')
+        if (current?.status === 'running') return yield* refuse('busy')
         const work = readWork(row.workRecord)
         const event = work.progress.find((p) => p.messageId === msg.id)
-        const test = event && byName.get(event.tool)?.stale
-        if (!msg.artifact || !test) return yield* refuse('invalid')
-        const stale = yield* test(msg.artifact, as)
-        if (input.status === 'stale' && !stale) return yield* refuse('conflict')
-        const updated = yield* mark(as, row, work, msg, stale ? 'stale' : input.status)
+        const tool = event && byName.get(event.tool)
+        if (!msg.artifact || !tool?.stale) return yield* refuse('invalid')
+        let version: string | undefined
+        if (input.status === 'applied' && tool.saved) {
+          const saved = yield* tool.saved(msg.artifact, as, id)
+          if (!saved) return yield* refuse('conflict')
+          version = saved
+        } else if (input.status === 'stale' && !(yield* tool.stale(msg.artifact, as)))
+          return yield* refuse('conflict')
+        const updated = yield* mark(as, row, work, msg, input.status, version)
         yield* store(row, updated, row.revision + 1)
-        return { id }
+        if (current?.id !== msg.turnId || current.status !== 'review') return
+        const run = input.status !== 'declined'
+        yield* db.query((k) =>
+          k
+            .updateTable('AssistantTurn')
+            .set({ status: run ? 'running' : 'completed', finishedAt: run ? null : new Date() })
+            .where('tenantId', '=', as.tenantId)
+            .where('id', '=', current.id)
+            .execute(),
+        )
+        if (run) return current.id
       }),
     )
+    if (resume) yield* launch(as, id, resume, locale)
+    return { id }
+  })
   const cancel = Effect.fn('Assistant.cancel')(function* (
     as: Principal,
     id: string,
@@ -610,6 +682,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
               ? {
                   ...t,
                   status: t.status === 'completed-limit' ? 'completed' : t.status,
+                  current: t.status === 'running' ? (steps.get(t.id) ?? null) : null,
                   stepLimit: t.status === 'completed-limit',
                 }
               : null,

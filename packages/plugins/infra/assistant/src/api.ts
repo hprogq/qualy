@@ -74,6 +74,7 @@ export const message = S.Struct({
 })
 const turn = S.Struct({
   stepLimit: S.Boolean,
+  current: S.NullOr(S.Struct({ tool: S.String, subject: S.String, count: S.Number })),
   id: uuid,
   status: S.String,
   errorCode: S.NullOr(S.String),

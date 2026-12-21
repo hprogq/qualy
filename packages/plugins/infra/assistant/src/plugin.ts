@@ -27,6 +27,11 @@ export interface BoundTool {
   instructions?: string
   terms?: Readonly<Record<string, Text>>
   run: (input: unknown, context: ToolContext) => Effect.Effect<Prepared>
+  saved?: (
+    artifact: Record<string, unknown>,
+    as: Principal,
+    conversation: string,
+  ) => Effect.Effect<string | null>
   stale?: (artifact: Record<string, unknown>, as: Principal) => Effect.Effect<boolean>
 }
 export const AssistantToolDeclarations = ExtensionPoint.make<
@@ -39,7 +44,7 @@ export const AssistantTools = {
     tool: Tool.Any & { readonly parametersSchema: Schema.Codec<A, I> },
     level: ToolLevel,
     handler: (args: A, context: ToolContext) => Effect.Effect<Prepared>,
-    options: Pick<BoundTool, 'instructions' | 'terms' | 'stale'> = {},
+    options: Pick<BoundTool, 'instructions' | 'terms' | 'stale' | 'saved'> = {},
   ): BoundTool => ({
     tool,
     level,

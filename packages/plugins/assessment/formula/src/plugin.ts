@@ -121,6 +121,13 @@ export class FormulaCandidates extends Context.Service<
       DraftPreview & { readonly results: readonly EvaluatedCase[] },
       AccessDenied | DraftRefusal | FormulaTestsTooLarge | FormulaAuthoringBusy
     >
+    readonly savedFrom: (
+      functionId: string,
+      revision: number,
+      ref: string,
+      source: string,
+      as: Principal,
+    ) => Effect.Effect<boolean>
     readonly readDraft: (
       functionId: string,
       as: Principal,

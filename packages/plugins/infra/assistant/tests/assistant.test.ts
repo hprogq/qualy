@@ -438,10 +438,13 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         expect(provider.requests).toHaveLength(0)
         yield* service.send(admin, id, first())
         const r = yield* finished
+        expect(r.turn?.status).toBe('review')
         expect(r.work.progress[0]?.status).toBe('pending')
         const report = { messageId: r.work.progress[0]!.messageId, status: 'declined' as const }
         yield* service.report(admin, id, report)
         yield* service.report(admin, id, report)
+        expect((yield* read).turn?.status).toBe('completed')
+        expect(provider.requests).toHaveLength(1)
         expect(
           yield* Effect.flip(service.report(admin, id, { ...report, status: 'applied' })),
         ).toMatchObject({ reason: 'conflict' })
@@ -450,7 +453,8 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
           revision: (yield* read).conversation.revision,
         })
         yield* finished
-        expect(JSON.stringify(provider.requests[2]?.body)).toContain('declined')
+        expect(provider.requests).toHaveLength(2)
+        expect(JSON.stringify(provider.requests[1]?.body)).toContain('declined')
         const carried = yield* service.create(admin, id)
         expect((yield* service.get(admin, carried.id)).work.objects).toHaveLength(1)
         yield* service.cancel(admin, id)

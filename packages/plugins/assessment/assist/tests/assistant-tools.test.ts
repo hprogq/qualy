@@ -14,6 +14,7 @@ import {
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import { FeatureCatalog, LlmPurposeCatalog } from '@qualy/plugin-llm/plugin'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
+import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
 import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
 import { seed, stackFor, rows } from './support/stack.ts'
 import { formulaTools } from '../src/server/formula-tools.ts'
@@ -143,7 +144,8 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
             done,
           )
           const proposed = yield* send
-          expect(proposed.turn).toMatchObject({ status: 'completed' })
+          expect(proposed.turn).toMatchObject({ status: 'review' })
+          expect(provider.requests).toHaveLength(script.length - 1)
           expect(proposed.work.progress.at(-1)?.status).toBe('pending')
           const messageId = proposed.work.progress.at(-1)!.messageId
           expect(proposed.messages.find((m) => m.id === messageId)?.artifact).toMatchObject({
@@ -154,16 +156,44 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
             },
           })
           expect(yield* library.readDraft(functionId, as)).toEqual(before)
-          yield* api.report(as, id, { messageId, status: 'applied' })
-          script.push(call('propose_formula_change', proposal), done)
-          const again = yield* send
-          expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('applied')
-          expect(again.work.progress.at(-1)?.status).toBe('pending')
-          yield* runSql(
-            sql`update assessment_formula_functions set draft_revision=2 where id=${functionId} and tenant_id=${t}`,
+          const report = { messageId, status: 'applied' as const }
+          expect(yield* Effect.flip(api.report(as, id, report))).toMatchObject({
+            reason: 'conflict',
+          })
+          const drafts = yield* FormulaLibrary
+          yield* drafts.updateDraft(
+            t,
+            functionId,
+            {
+              expectedDraftRevision: 1,
+              draftSourceTs: changed.source,
+              draftTests: changed.tests,
+              candidate: { ref: 'assistant:' + id, edited: false },
+            },
+            as,
           )
-          script.push(done)
-          const end = yield* send
+          yield* api.report(as, id, report)
+          yield* api.report(as, id, report)
+          const resumed = yield* wait
+          expect(resumed.turn).toMatchObject({ status: 'completed', id: proposed.turn?.id })
+          expect(resumed.work.progress.at(-1)?.object?.version).toBe('2')
+          expect(JSON.stringify(provider.requests.at(-1)?.body['messages'])).toContain('applied')
+          script.push(
+            call('propose_formula_change', { ...proposal, baseRevision: 2, source, tests }),
+            done,
+          )
+          const again = yield* send
+          const event = again.work.progress.at(-1)!
+          expect(event.status).toBe('pending')
+          yield* drafts.updateDraft(
+            t,
+            functionId,
+            { expectedDraftRevision: 2, draftSourceTs: '// newer\n' + changed.source },
+            as,
+          )
+          yield* api.report(as, id, { messageId: event.messageId, status: 'stale' })
+          const end = yield* wait
+          expect(end.turn).toMatchObject({ status: 'completed', id: again.turn?.id })
           expect(end.work.progress.at(-1)?.status).toBe('stale')
           expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('stale')
           const records = rows(
@@ -173,7 +203,7 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
           )
           expect(
             rows(yield* runSql(sql`select distinct run_ref from llm_calls where tenant_id=${t}`)),
-          ).toHaveLength(5)
+          ).toHaveLength(4)
           expect(records.length).toBeGreaterThanOrEqual(6)
           expect(JSON.stringify(records)).not.toContain('fromInteger')
           expect(

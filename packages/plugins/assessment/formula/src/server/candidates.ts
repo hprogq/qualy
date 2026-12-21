@@ -36,6 +36,14 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
         })),
       ),
     evaluate: (sourceTs, cases, as) => library.evaluateCandidate(sourceTs, cases, as),
+    savedFrom: (id, revision, ref, source, as) =>
+      library.getDraftRevision(as.tenantId, id, revision, as).pipe(
+        Effect.match({
+          onFailure: () => false,
+          onSuccess: (r) =>
+            r.savedBy === as.userId && r.candidate?.ref === ref && r.sourceTs === source,
+        }),
+      ),
     readDraft: (functionId, as) =>
       Effect.gen(function* () {
         const { function: draft } = yield* library.getFunction(as.tenantId, functionId, as)

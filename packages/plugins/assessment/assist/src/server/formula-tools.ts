@@ -210,6 +210,18 @@ export const formulaTools = Effect.gen(function* () {
         }
       }),
       {
+        saved: (artifact, as, id) => {
+          const { functionId, baseRevision, proposal } = S.decodeUnknownSync(
+            S.Struct({
+              functionId: uuidInput,
+              baseRevision: revision,
+              proposal: S.Struct({ source }),
+            }),
+          )(artifact)
+          return library
+            .savedFrom(functionId, baseRevision + 1, 'assistant:' + id, proposal.source, as)
+            .pipe(Effect.map((ok) => (ok ? String(baseRevision + 1) : null)))
+        },
         stale: (artifact, as) =>
           library.readDraft(S.decodeUnknownSync(uuidInput)(artifact['functionId']), as).pipe(
             Effect.match({
