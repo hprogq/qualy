@@ -128,7 +128,7 @@ import { TryRunPanel, TryStatusNote, type TryStatus } from './TryRunPanel.tsx'
 import { TryRecordsDrawer } from './TryRecordsDrawer.tsx'
 import { sourceMark, useTryRecords, type TryRecord } from './try-records.ts'
 import { NewExampleDialog } from './NewExampleDialog.tsx'
-import { LazyFormulaCodeEditor } from './lazy-editors.ts'
+import { LazyFormulaCodeEditor, loadEditorSession } from './lazy-editors.ts'
 import { holdEditorLease } from './editor-lease.ts'
 import {
   draftFingerprint,
@@ -3352,7 +3352,7 @@ function FormulaEditor() {
   /** takes the caret to a place in the source the compiler named */
   const jumpTo = (line: number, column: number) => {
     setPhoneTab('source')
-    void import('./editor-session.ts').then(({ revealInSession }) => {
+    void loadEditorSession().then(({ revealInSession }) => {
       revealInSession(draftSessionKey(editorLease), line, column)
     })
   }
@@ -3360,7 +3360,7 @@ function FormulaEditor() {
   /** a refused parameter has no line, so its name is where to start looking */
   const jumpToWord = (word: string) => {
     setPhoneTab('source')
-    void import('./editor-session.ts').then(({ revealWordInSession }) => {
+    void loadEditorSession().then(({ revealWordInSession }) => {
       revealWordInSession(draftSessionKey(editorLease), word)
     })
   }
