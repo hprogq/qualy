@@ -30,13 +30,14 @@ export interface ReviewRow {
   readonly kind: 'keep' | 'change' | 'remove' | 'add'
   /** which of the base's examples it is; null for one the proposal adds */
   readonly index: number | null
+  readonly addedFrom?: number
   readonly original: FormulaEditorTest | null
   /** the example as the proposal would have it; null where it would drop it */
   readonly proposed: FormulaEditorTest | null
   /**
    * What rejecting what the proposal says of it leaves: what the author
    * settled the example on earlier in the exchange, or else the example as
-   * the editor holds it. Null for one the proposal adds.
+   * the editor holds it. Null only for a fresh addition.
    */
   readonly kept: FormulaEditorTest | null
   readonly reason: string | null
@@ -50,7 +51,7 @@ export interface ReviewRow {
  * same, so it is no choice, only theirs to rewrite.
  */
 export const decidedEarlier = (row: ReviewRow): boolean =>
-  row.settled && row.kind === 'change' && sameJson(row.proposed, row.kept)
+  row.settled && (row.kind === 'add' || (row.kind === 'change' && sameJson(row.proposed, row.kept)))
 
 export interface ReviewChoices {
   /** by row, for the rows the proposal says something about */
@@ -103,13 +104,21 @@ export const rowsOf = (proposal: FormulaEditorProposal): readonly ReviewRow[] =>
   let added = 0
   for (const one of proposal.examples) {
     if (one.kind !== 'add') continue
+    const proposed = { name: one.name, input: one.input, expected: one.expected }
+    const kept =
+      one.was === undefined
+        ? one.settled
+          ? proposed
+          : null
+        : { name: one.was.name ?? one.name, input: one.was.input, expected: one.was.expected }
     rows.push({
       key: `a${added++}`,
-      kind: 'add',
+      kind: one.was === undefined ? 'add' : 'change',
+      ...(one.addedFrom === undefined ? {} : { addedFrom: one.addedFrom }),
       index: null,
       original: null,
-      proposed: { name: one.name, input: one.input, expected: one.expected },
-      kept: null,
+      proposed,
+      kept,
       reason: one.reason,
       settled: one.settled === true,
     })
@@ -135,6 +144,7 @@ export const openingChoices = (rows: readonly ReviewRow[]): ReviewChoices => ({
 export const choiceOf = (row: ReviewRow, choices: ReviewChoices): Decision | null => {
   const own = row.key in choices.edits
   if (row.kind === 'keep') return own ? 'custom' : null
+  if (decidedEarlier(row)) return own ? 'custom' : 'accepted'
   const decision = choices.decisions[row.key] ?? 'pending'
   // a custom choice with nothing written for it has not been made
   return decision === 'custom' && !own ? 'pending' : decision
@@ -197,6 +207,9 @@ export const reviewedExamples = (
       {
         ...test,
         index: row.index,
+        ...(choice === 'pending' && row.addedFrom !== undefined
+          ? { addedFrom: row.addedFrom }
+          : {}),
         // a removal that waits leaves the example the author's, as it was
         settled: row.kind === 'remove' || choice !== 'pending',
         ...(row.kind === 'change' && choice === 'rejected' ? { declined: true } : {}),

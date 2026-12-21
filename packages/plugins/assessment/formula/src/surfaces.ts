@@ -93,6 +93,9 @@ export type FormulaEditorExampleProposal =
       readonly expected: string
       readonly reason: string | null
       readonly settled?: boolean
+      readonly was?: FormulaEditorSettled
+      /** Identifies a prior addition while a change to it still waits. */
+      readonly addedFrom?: number
     }
 
 /** an example as its author settled it earlier in an exchange */
@@ -127,6 +130,8 @@ export interface FormulaEditorProposal {
 export interface FormulaEditorReviewedExample extends FormulaEditorTest {
   /** which of the base's examples it is, or null for one the proposal adds */
   readonly index: number | null
+  /** The proposal's reference to a previously settled addition, only while undecided. */
+  readonly addedFrom?: number
   /**
    * The author's word: kept as it was, accepted from the proposal, or
    * written by them. False while what the proposal says of it still waits

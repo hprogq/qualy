@@ -294,12 +294,12 @@ function Line({
     ? shown === null
       ? 'dropped'
       : 'edited'
-    : row.kind === 'add' || row.kind === 'remove'
-      ? row.kind
-      : row.kind === 'keep'
-        ? null
-        : decided
-          ? 'decided'
+    : decided
+      ? 'decided'
+      : row.kind === 'add' || row.kind === 'remove'
+        ? row.kind
+        : row.kind === 'keep'
+          ? null
           : putBack
             ? 'putBack'
             : moved.length > 0 && repriced

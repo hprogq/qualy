@@ -567,6 +567,27 @@ describe('a proposal under review', () => {
     expect([chosen('e0'), chosen('a0')]).toEqual([null, 'accepted'])
   })
 
+  it('lets the author edit, remove and restore a previously accepted addition without voting again', async () => {
+    await ready()
+    stand.next = () =>
+      proposal({ examples: [{ kind: 'add', ...ADDED, reason: null, settled: true }] })
+    await propose()
+    await tried('ready')
+    expect(row('a0').getByRole('radio').elements()).toHaveLength(0)
+    await row('a0').getByTestId('formula-review-edit').click()
+    await page.getByTestId('formula-example-remove').click()
+    await vi.waitFor(() => expect(rowState('a0').choice).toBe('custom'))
+    await row('a0').getByTestId('formula-review-revert').click()
+    await tried('ready')
+    await vi.waitFor(() =>
+      expect(stand.context?.reviewing?.examples.at(-1)).toEqual({
+        ...ADDED,
+        index: null,
+        settled: true,
+      }),
+    )
+  })
+
   it('tries again what the author chose, and puts exactly that into the editor', async () => {
     const wrote = wroteNothing()
     const model = await ready(wrote)

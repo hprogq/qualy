@@ -357,9 +357,8 @@ export const useReviewView = (input: {
           }
           setEditing(null)
         }}
-        // an example the editor holds may also be taken out; one the proposal
-        // would add is simply not accepted
-        {...(editing === null || editing.row.original === null
+        // Only a fresh addition is rejected instead of removed.
+        {...(editing === null || editing.row.kept === null
           ? {}
           : {
               onRemove: () => {

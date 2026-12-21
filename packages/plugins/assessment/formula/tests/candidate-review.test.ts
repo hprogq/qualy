@@ -89,6 +89,29 @@ describe("a proposal's examples under review", () => {
     ])
   })
 
+  it('rejects only the new price of an addition the author already accepted', () => {
+    const revised = { ...added, expected: '0.8' }
+    const rows = rowsOf({
+      ...proposal,
+      base: { source: 'before', tests: [] },
+      examples: [{ kind: 'add', ...revised, reason: null, was: added, addedFrom: 0 }],
+    })
+    expect(rows[0]).toMatchObject({ kind: 'change', original: null, index: null, kept: added })
+    const waiting = openingChoices(rows)
+    expect(reviewedExamples(rows, waiting)).toEqual([
+      { ...revised, index: null, settled: false, addedFrom: 0 },
+    ])
+    expect(appliedTests(rows, waiting)).toEqual([added])
+    const rejected = choose({ a0: 'rejected' })
+    expect(reviewedExamples(rows, rejected)).toEqual([
+      { ...added, index: null, settled: true, declined: true },
+    ])
+    expect(appliedTests(rows, rejected)).toEqual([added])
+    expect(reviewedExamples(rows, choose({ a0: 'accepted' }))).toEqual([
+      { ...revised, index: null, settled: true },
+    ])
+  })
+
   it('takes exactly what the author accepted', () => {
     const choices = choose({ e0: 'rejected', e1: 'accepted', e2: 'accepted', a0: 'rejected' })
     expect(pendingOf(rows, choices)).toBe(0)
