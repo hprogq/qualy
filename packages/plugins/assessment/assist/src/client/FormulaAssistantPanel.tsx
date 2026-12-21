@@ -18,6 +18,7 @@ import type {
 import { assistApi } from './api.ts'
 import { CONVERSATION_MOST, MAX_REPLIES } from '../formula-limits.ts'
 import type { formulaStartPayload } from '../api.ts'
+import { FormulaAssistantAttempts } from './FormulaAssistantAttempts.tsx'
 import { FormulaAssistantComposer, type Asked } from './FormulaAssistantComposer.tsx'
 import { FormulaAssistantHistory } from './FormulaAssistantHistory.tsx'
 import { FormulaAssistantQuestions } from './FormulaAssistantQuestions.tsx'
@@ -34,6 +35,7 @@ import {
   questionsOf,
   type Answers,
   type Detail,
+  type Ending,
 } from './formula-assistant.ts'
 import * as m from '#messages'
 
@@ -101,6 +103,7 @@ const styles = stylex.create({
   status: { display: 'flex', alignItems: 'center', gap: 8, margin: 0, lineHeight: 1.55 },
   quiet: { color: tokens.mutedForeground },
   bad: { color: tokens.danger },
+  warning: { color: tokens.warningForeground },
   spinner: { width: 13, height: 13, flexShrink: 0 },
   summary: { margin: 0, lineHeight: 1.65, overflowWrap: 'anywhere' },
   // what the model says it did is for reading: a few lines of it, and the rest on request
@@ -291,8 +294,40 @@ function Author({
   )
 }
 
-function EarlierTurn({ data, previous }: { data: Detail; previous: Detail | undefined }) {
+function AnswerResult({
+  data,
+  ending,
+  earlier = false,
+}: {
+  readonly data: Detail
+  readonly ending: Ending
+  readonly earlier?: boolean
+}) {
   const round = data.rounds.at(-1)
+  const failed = ending === 'failed' || ending === 'infrastructure'
+  const ordinary = ending === 'ready' || ending === 'answered' || ending === 'unchanged'
+  return (
+    <>
+      {earlier && ordinary && round?.summary ? null : (
+        <p
+          data-testid={earlier ? undefined : 'assistant-end'}
+          data-ending={ending}
+          {...stylex.props(
+            styles.status,
+            failed ? styles.bad : ending === 'interrupted' ? styles.warning : styles.quiet,
+          )}
+        >
+          {endingWords(ending, data.run.errorCode)}
+        </p>
+      )}
+      <FormulaAssistantAttempts key={data.run.id} data={data} ending={ending} />
+      {round?.summary ? <Summary key={round.id} words={round.summary} /> : null}
+      {round === undefined ? null : <RoundNotes round={round} />}
+    </>
+  )
+}
+
+function EarlierTurn({ data, previous }: { data: Detail; previous: Detail | undefined }) {
   const ending = endingOf(data)
   return (
     <div {...stylex.props(styles.turn)} data-testid="assistant-turn">
@@ -301,11 +336,7 @@ function EarlierTurn({ data, previous }: { data: Detail; previous: Detail | unde
         <SparklesIcon size={13} aria-hidden />
         {m.formula_panel()}
       </span>
-      {round?.summary ? (
-        <Summary words={round.summary} />
-      ) : ending === null ? null : (
-        <span {...stylex.props(styles.quiet)}>{endingWords(ending, data.run.errorCode)}</span>
-      )}
+      {ending === null ? null : <AnswerResult data={data} ending={ending} earlier />}
     </div>
   )
 }
@@ -771,26 +802,13 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                     <Spinner aria-hidden xstyle={styles.spinner} />
                     {data.run.status === 'queued'
                       ? m.formula_queued()
-                      : m.formula_working({ number: Math.max(1, generation) })}
+                      : generation < 2
+                        ? m.formula_busy()
+                        : m.formula_working({ number: generation })}
                   </p>
                 ) : (
-                  <p
-                    data-testid="assistant-end"
-                    data-ending={ending}
-                    {...stylex.props(
-                      styles.status,
-                      ending === 'failed' || ending === 'infrastructure'
-                        ? styles.bad
-                        : styles.quiet,
-                    )}
-                  >
-                    {endingWords(ending, data.run.errorCode)}
-                  </p>
+                  <AnswerResult data={data} ending={ending} />
                 )}
-                {round === undefined || round.summary === null ? null : (
-                  <Summary key={round.id} words={round.summary} />
-                )}
-                {round === undefined ? null : <RoundNotes round={round} />}
                 {/* while the candidate is up, the workbench itself says so */}
                 {round === undefined ||
                 ending === null ||
@@ -828,7 +846,7 @@ function Assistant({ context }: { context: FormulaEditorPanelContext }) {
                     )}
                   </div>
                 )}
-                {round === undefined || round.excluded.length === 0 ? null : (
+                {ending === null || round === undefined || round.excluded.length === 0 ? null : (
                   <details {...stylex.props(styles.excluded)}>
                     <summary {...stylex.props(styles.excludedHead)}>
                       {m.formula_excluded({ count: round.excluded.length })}

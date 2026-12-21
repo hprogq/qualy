@@ -11,7 +11,7 @@ import { lazy } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import FormulaAssistantPanel from '../src/client/FormulaAssistantPanel.tsx'
-import { PANEL_ID, refOf } from '../src/client/formula-assistant.ts'
+import { PANEL_ID, refOf, type Round } from '../src/client/formula-assistant.ts'
 import { FORMULA_IMPORT } from '../src/formula-contract.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
@@ -120,6 +120,10 @@ interface Scripted {
   readonly asked?: 'rule' | 'examples' | 'question'
   /** the next answer could not be had, for this reason: the candidate stands */
   readonly interrupted?: string
+  /** earlier attempts in this same request */
+  readonly refused?: string
+  readonly retriedFull?: boolean
+  readonly inputChecks?: NonNullable<Round['verdict']>['inputChecks']
   /** what of the rule the model says the formula does not compute */
   readonly excluded?: readonly {
     readonly rule: string
@@ -240,6 +244,11 @@ const server = (script: (start: Start, index: number) => Scripted) => {
     const end = () => {
       run.status = 'succeeded'
       run.finishedAt = at(index)
+      if (answer.refused) run.steps.push({ code: 'generate', at: at(index) })
+      if (answer.retriedFull) {
+        run.steps.push({ code: 'retry-full', at: at(index) }, { code: 'generate', at: at(index) })
+      }
+      if (answer.interrupted) run.steps.push({ code: 'generate', at: at(index) })
       run.steps.push({
         code: answer.interrupted === undefined ? 'end-ready' : 'end-interrupted',
         at: at(index),
@@ -248,15 +257,25 @@ const server = (script: (start: Start, index: number) => Scripted) => {
       detail.rounds = [
         {
           id: roundId(index),
-          generation: 1,
+          generation: answer.refused ? 2 : 1,
           source: answer.source,
           summary: answer.summary ?? '按要求处理。',
           stage: 'compiled',
           refusal: null,
-          contractChanges: [],
+          contractChanges: answer.inputChecks
+            ? [
+                {
+                  kind: 'parameter-changed',
+                  parameter: 'referenceCode',
+                  title: 'Reference code',
+                  titles: { 'zh-CN': '认定编号' },
+                  fields: [],
+                },
+              ]
+            : [],
           cases: [],
           removed: [],
-          verdict: null,
+          verdict: answer.inputChecks ? { inputChecks: answer.inputChecks } : null,
           problems: [],
           pending: answer.pending ?? [],
           excluded: answer.excluded ?? [],
@@ -268,6 +287,19 @@ const server = (script: (start: Start, index: number) => Scripted) => {
           dropped: [],
         },
       ]
+      if (answer.refused) {
+        detail.rounds.unshift({
+          ...(detail.rounds[0] as object),
+          id: uuid(4, index),
+          generation: 1,
+          source: 'const invalid = ',
+          stage: 'refused',
+          summary: answer.refused,
+          refusal: { tag: 'ASSESSMENT_FORMULA_CONTRACT_INVALID', issues: [] },
+          verdict: null,
+          examples: null,
+        })
+      }
     }
     if (ended) end()
     else held.set(run.id, end)
@@ -956,8 +988,16 @@ describe('the formula assistant in the formula’s editor', () => {
     expect(page.getByTestId('formula-review-bar').elements()).toHaveLength(0)
   })
 
-  it('says a candidate was interrupted and keeps it up, rather than that the run failed', async () => {
-    const assist = server(() => ({ ...migrate, interrupted: 'rate-limited' }))
+  it('keeps the last complete proposal and its earlier attempts together, even in history', async () => {
+    const assist = server((_, index) =>
+      index
+        ? { source: LATER }
+        : {
+            ...migrate,
+            refused: '将编号格式改为六位。',
+            interrupted: 'rate-limited',
+          },
+    )
     await open(assist)
     await draftModel()
     await openPanel()
@@ -965,8 +1005,98 @@ describe('the formula assistant in the formula’s editor', () => {
     await vi.waitFor(() => expect(attribute('assistant-end', 'data-ending')).toBe('interrupted'))
     await expect
       .element(page.getByTestId('assistant-end'))
-      .toHaveTextContent('这次没能继续修改（当前请求较多，请稍后重试），下面保留了上一版建议。')
+      .toHaveTextContent('自动调整中断，已保留本次生成的建议。当前请求较多，请稍后重试。')
     await barIs('pending')
+    const attempts = page.getByTestId('assistant-attempts')
+    const inspect = async () => {
+      const summary = attempts.element().querySelector('summary')!
+      expect(summary.textContent).toContain('共 3 次')
+      expect(attempts.element().hasAttribute('open')).toBe(false)
+      await page.elementLocator(summary).click()
+      await expect.element(attempts.getByRole('list')).toBeVisible()
+      expect(
+        attempts
+          .getByRole('listitem')
+          .elements()
+          .map((item) => item.textContent),
+      ).toEqual([
+        '第 1 版参数或输出设置不符合要求。将编号格式改为六位。',
+        '第 2 版（本次结果）',
+        '另有 1 次未生成可用的建议当前请求较多，请稍后重试',
+      ])
+      expect(attempts.element().textContent).not.toContain('const invalid')
+      expect(attempts.element().textContent).not.toContain(migrate.summary!)
+    }
+    await inspect()
+    expect(proposedSource()).toEqual([AFTER])
+    await takeEvery()
+    await barIs('ready')
+    await say('再调整创业类别')
+    await expect.element(page.getByTestId('assistant-turn')).toBeVisible()
+    await inspect()
+    expect(
+      page.getByTestId('assistant-turn').element().querySelector('[data-ending]')?.textContent,
+    ).toBe('自动调整中断，已保留本次生成的建议。当前请求较多，请稍后重试。')
+    expect(attempts.elements()).toHaveLength(1)
+  })
+
+  it('explains a retry with the full source and shows actual input checks against the expected format', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      refused: '修改编号。',
+      retriedFull: true,
+      inputChecks: [
+        { parameter: 'referenceCode', value: 'ABCDEF', valid: true, accepted: true, passed: true },
+        {
+          parameter: 'referenceCode',
+          value: '3eDA5P',
+          valid: false,
+          accepted: true,
+          passed: false,
+        },
+        { parameter: 'referenceCode', value: '3', valid: false, accepted: false, passed: true },
+      ],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('只允许六位大写字母或数字')
+    await barIs('pending')
+    const attempts = page.getByTestId('assistant-attempts')
+    await expect
+      .element(attempts.getByRole('listitem').last())
+      .toHaveTextContent('第 2 次生成的内容无法使用，已请模型重新提供完整代码。')
+    expect(attempts.element().querySelector('summary')?.textContent).toBe(
+      '查看生成记录（共 3 次），有 1 项输入检查未通过',
+    )
+    expect(attempts.element().hasAttribute('open')).toBe(true)
+    const rows = page.getByTestId('assistant-input-check').elements()
+    expect(rows.map((row) => row.getAttribute('data-passed'))).toEqual(['true', 'false', 'true'])
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '认定编号「ABCDEF」应接受，实际接受',
+      '认定编号「3eDA5P」应拒绝，实际接受',
+      '认定编号「3」应拒绝，实际拒绝',
+    ])
+    expect(attempts.element().textContent).not.toContain('未生成可用的建议')
+  })
+
+  it('flags a missing input even on a single attempt, without implying a retry', async () => {
+    const assist = server(() => ({
+      ...migrate,
+      inputChecks: [
+        { parameter: 'code', value: 'ABCDEF', valid: true, accepted: null, passed: false },
+      ],
+    }))
+    await open(assist)
+    await draftModel()
+    await openPanel()
+    await say('检查认定编号')
+    await barIs('pending')
+    await expect.element(page.getByTestId('assistant-input-check')).toBeVisible()
+    await expect
+      .element(page.getByTestId('assistant-input-check'))
+      .toHaveTextContent('code「ABCDEF」应接受，但找不到参数')
+    expect(page.getByTestId('assistant-attempts').element().textContent).not.toContain('第 1 版')
   })
 
   it('sends choices, individual notes and the message together, retaining unanswered questions across turns', async () => {
