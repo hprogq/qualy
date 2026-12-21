@@ -76,6 +76,7 @@
   "field_policyHint": "沿用所选题目的审核流程",
   "field_choose": "请选择",
   "error_changed": "该草稿刚被修改，请刷新后重试",
+  "error_idempotencyReused": "该采用请求标识已用于其他草稿，请重试",
   "error_candidateGone": "该草稿已不存在",
   "error_notAdoptable": "该草稿暂不能采用",
   "error_readOnly": "本批次已不能修改题目",

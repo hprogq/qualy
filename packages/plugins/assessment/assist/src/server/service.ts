@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { Clock, Context, Duration, Effect, Layer, Queue, Schedule, Schema } from 'effect'
 import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
+import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import { Llm, type GenerateObjectResult } from '@qualy/plugin-llm/server'
 import {
   AssessmentConfigurationAccess,
@@ -23,6 +24,7 @@ import {
   AssistCandidateChanged,
   AssistCandidateNotAdoptable,
   AssistCandidateNotFound,
+  AssistIdempotencyKeyReused,
   AssistInputInvalid,
   AssistRunNotFound,
   AssistUnavailable,
@@ -44,6 +46,7 @@ import {
   abandonExhausted,
   expireUnmarked,
   addStep,
+  adoptionByKey,
   candidatesOf,
   claimRun,
   finishRun,
@@ -210,6 +213,7 @@ export class ItemProposalService extends Context.Service<
       | AssistCandidateNotFound
       | AssistCandidateChanged
       | AssistCandidateNotAdoptable
+      | AssistIdempotencyKeyReused
       | AssistUnavailable
       | BatchNotFound
       | BatchReadOnly
@@ -514,6 +518,11 @@ export const make = Effect.gen(function* () {
             if (row.revision !== input.revision) {
               return yield* new AssistCandidateChanged({ revision: row.revision })
             }
+            // key already bound to another candidate: refuse before creating a draft
+            const reused = yield* adoptionByKey(as.tenantId, input.idempotencyKey)
+            if (reused !== undefined && String(reused.candidateId) !== candidateId) {
+              return yield* new AssistIdempotencyKeyReused()
+            }
             const frame = yield* frameOf(as.tenantId, row.batchId, as)
             const mapped = mapProposal(decodeProposal(row.proposal), frame, row)
             if (!mapped.ok) {
@@ -528,7 +537,11 @@ export const make = Effect.gen(function* () {
               itemId: created.itemId,
               adoptedByUserId: as.userId,
               at,
-            })
+            }).pipe(
+              translateConstraints({
+                uq_assist_adoptions_key: () => new AssistIdempotencyKeyReused(),
+              }),
+            )
             yield* audit.record(CandidateAdopted, {
               tenantId: as.tenantId,
               actor: { kind: 'user', userId: as.userId },

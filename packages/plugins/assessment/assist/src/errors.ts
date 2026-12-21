@@ -60,6 +60,13 @@ export class AssistCandidateNotAdoptable extends Schema.TaggedError<AssistCandid
   { httpApiStatus: 409, identifier: 'AssistCandidateNotAdoptable' },
 ) {}
 
+/** this idempotency key was already used to adopt a different candidate */
+export class AssistIdempotencyKeyReused extends Schema.TaggedError<AssistIdempotencyKeyReused>()(
+  'ASSIST_IDEMPOTENCY_KEY_REUSED',
+  {},
+  { httpApiStatus: 409, identifier: 'AssistIdempotencyKeyReused' },
+) {}
+
 /** what a formula request cannot be made from */
 export class AssistFormulaInputInvalid extends Schema.TaggedError<AssistFormulaInputInvalid>()(
   'ASSIST_FORMULA_INPUT_INVALID',

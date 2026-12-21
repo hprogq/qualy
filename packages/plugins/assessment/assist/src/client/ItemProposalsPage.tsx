@@ -314,6 +314,10 @@ function CandidateCard({
           key.current = null
           toast.error(m.error_changed())
           return
+        case 'ASSIST_IDEMPOTENCY_KEY_REUSED':
+          key.current = null
+          toast.error(m.error_idempotencyReused())
+          return
         case 'ASSIST_CANDIDATE_NOT_ADOPTABLE':
         case 'ASSESSMENT_ITEM_CONFIG_INVALID':
           key.current = null

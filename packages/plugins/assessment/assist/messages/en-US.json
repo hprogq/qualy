@@ -76,6 +76,7 @@
   "field_policyHint": "Uses the chosen question's review route",
   "field_choose": "Choose",
   "error_changed": "This draft was just changed. Refresh and try again",
+  "error_idempotencyReused": "This adopt request key was already used for another draft. Try again",
   "error_candidateGone": "This draft no longer exists",
   "error_notAdoptable": "This draft cannot be adopted yet",
   "error_readOnly": "Questions in this batch can no longer be changed",

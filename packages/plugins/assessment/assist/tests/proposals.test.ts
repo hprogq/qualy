@@ -1139,4 +1139,158 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       await db.dispose()
     }
   })
+
+  it('rejects reusing an idempotency key across two distinct candidates sequentially and concurrently', async () => {
+    const { db, run } = await harness('assist-idempotency-reuse')
+    try {
+      const result = ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('assist-idempotency-reuse')
+            const adminB = yield* secondAdmin(f.t, f.admin.userId)
+            const service = yield* ItemProposalService
+            const assessment = yield* Assessment
+
+            // Sequential cross-candidate reuse
+            const runA = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const runB = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candA = runA.candidates[0]!
+            const candB = runB.candidates[0]!
+            const seqKey = randomUUID()
+            const adoptedA = yield* service.adopt(f.admin, candA.id, {
+              revision: 1,
+              idempotencyKey: seqKey,
+            })
+            const seqBystander = yield* Effect.flip(
+              service.adopt(f.bystander, candB.id, {
+                revision: 1,
+                idempotencyKey: seqKey,
+              }),
+            )
+            const seqReuse = yield* Effect.exit(
+              service.adopt(f.admin, candB.id, {
+                revision: 1,
+                idempotencyKey: seqKey,
+              }),
+            )
+            const retryA = yield* service.adopt(f.admin, candA.id, {
+              revision: 1,
+              idempotencyKey: seqKey,
+            })
+
+            // Concurrent cross-candidate reuse on the same idempotency key
+            const runC = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const runD = yield* propose(f.admin, f.batchId, ARTICLE_4)
+            const candC = runC.candidates[0]!
+            const candD = runD.candidates[0]!
+            const concKey = randomUUID()
+            const insertedInTx = yield* Deferred.make<{ pid: number }>()
+            const allowCommit = yield* Deferred.make<void>()
+
+            const fiberC = yield* Effect.forkChild(
+              transaction(
+                Effect.gen(function* () {
+                  const pid = one<{ pid: number }>(
+                    yield* runSql(sql`select pg_backend_pid() as pid`),
+                  ).pid
+                  const adopted = yield* service.adopt(f.admin, candC.id, {
+                    revision: 1,
+                    idempotencyKey: concKey,
+                  })
+                  yield* Deferred.succeed(insertedInTx, { pid })
+                  yield* Deferred.await(allowCommit).pipe(Effect.timeout(Duration.seconds(10)))
+                  return adopted
+                }),
+              ),
+            )
+
+            const { pid: pidC } = yield* Deferred.await(insertedInTx).pipe(
+              Effect.timeout(Duration.seconds(10)),
+            )
+            const fiberD = yield* Effect.forkChild(
+              Effect.exit(
+                service.adopt(adminB, candD.id, {
+                  revision: 1,
+                  idempotencyKey: concKey,
+                }),
+              ),
+            )
+
+            let waited = false
+            try {
+              const deadline = Date.now() + 5_000
+              while (Date.now() < deadline) {
+                const found = yield* Effect.promise(() =>
+                  db.query<{ pid: number }>(
+                    `select pid from pg_stat_activity
+                     where datname = current_database()
+                       and wait_event_type = 'Lock'
+                       and $1 = any(pg_blocking_pids(pid))`,
+                    [pidC],
+                  ),
+                )
+                if (found.rows.length > 0) {
+                  waited = true
+                  break
+                }
+                yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 20)))
+              }
+            } finally {
+              yield* Deferred.succeed(allowCommit, undefined)
+            }
+
+            const adoptedC = yield* Fiber.join(fiberC)
+            const concReuse = yield* Fiber.join(fiberD)
+            const allItems = yield* assessment.listItems(f.t, f.batchId, f.admin)
+            const adoptions = rows<{ candidate_id: string; item_id: string }>(
+              yield* runSql(
+                sql`select candidate_id, item_id from assist_adoptions where tenant_id = ${f.t}`,
+              ),
+            )
+            const audits = rows<{ target_id: string }>(
+              yield* runSql(
+                sql`select target_id from audit_events where tenant_id = ${f.t} and action_code = 'assist.item-candidate.adopt'`,
+              ),
+            )
+            return {
+              candA,
+              candC,
+              adoptedA,
+              seqBystander,
+              seqReuse,
+              retryA,
+              waited,
+              adoptedC,
+              concReuse,
+              allItems,
+              adoptions,
+              audits,
+            }
+          }),
+        ),
+      )
+
+      expect(result.seqBystander).toMatchObject({ _tag: 'ACCESS_DENIED' })
+      expect(result.retryA.itemId).toBe(result.adoptedA.itemId)
+      expect(result.waited).toBe(true)
+
+      for (const exit of [result.seqReuse, result.concReuse]) {
+        expect(Exit.isFailure(exit)).toBe(true)
+        const failure = Exit.isFailure(exit)
+          ? exit.cause.reasons.find((reason) => reason._tag === 'Fail')?.error
+          : undefined
+        expect(failure).toMatchObject({ _tag: 'ASSIST_IDEMPOTENCY_KEY_REUSED' })
+      }
+
+      // Only the initial existing item + candA + candC exist (candB and candD rolled back cleanly)
+      expect(result.allItems.items).toHaveLength(3)
+      expect(result.adoptions).toHaveLength(2)
+      expect(result.adoptions.map((one) => one.candidate_id).sort()).toEqual(
+        [result.candA.id, result.candC.id].sort(),
+      )
+      expect(result.audits).toHaveLength(2)
+    } finally {
+      await db.dispose()
+    }
+  })
 })
