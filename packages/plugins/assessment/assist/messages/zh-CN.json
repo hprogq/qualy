@@ -126,5 +126,13 @@
   "formula_notSending": "暂不发送",
   "formula_general": "整体补充",
   "formula_needsView": "还有未发送的答复。打开建议后可以继续编辑。",
-  "formula_restart": "重新加载"
+  "formula_restart": "重新加载",
+  "cardOpen": "打开公式",
+  "cardCompare": "打开对比",
+  "cardUndo": "撤销新建",
+  "cardArchive": "要归档刚创建的私有公式草稿吗？",
+  "cardArchived": "草稿已归档",
+  "cardError": "无法归档，请先核对当前草稿。",
+  "cardBusy": "请先处理当前修改建议。",
+  "cardTitle": "助手修改建议"
 }

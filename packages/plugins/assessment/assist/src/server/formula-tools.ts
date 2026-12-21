@@ -1,3 +1,5 @@
+import { assessmentTerms } from '@qualy/plugin-assessment/terms'
+import { formulaTerms } from '@qualy/plugin-assessment-formula/terms'
 import { randomUUID } from 'node:crypto'
 import { Effect, Schema as S } from 'effect'
 import { Tool } from 'effect/ai'
@@ -10,18 +12,21 @@ import {
 } from '@qualy/plugin-assessment-formula/plugin'
 import type { FormulaEditorProposal } from '@qualy/plugin-assessment-formula/surfaces'
 import type { Principal } from '@qualy/rbac-contract'
-import {
-  FORMULA_INPUT_RULES,
-  FORMULA_WRITING_RULES,
-  proposalExamples,
-  type CandidateCase,
-} from '../formula-edit.ts'
+import { proposalExamples, type CandidateCase } from '../formula-edit.ts'
+import { FORMULA_IMPORT } from '../formula-contract.ts'
 import { refusalView } from '../formula-candidate.ts'
 
-const instructions = `查找本人的公式库后再决定复用、新建或修改。先用 ask_user 问清会影响计分的歧义，等作者回答。
-${FORMULA_WRITING_RULES}
-${FORMULA_INPUT_RULES}资格不明确时先提问。只在用户要求新建时创建草稿。已有公式使用 read_formula 读取最新草稿，再按修订号提出建议。
-tests 提供完整示例列表，保留仍适用的原示例名称，expected 用十进制字符串。工具报错后修正再试，不得声称已经应用或发布。`
+const instructions = `For scoring requests, search the user's formula library first. Read a relevant draft before deciding whether to reuse or change it. When given an explicit reference, use its ID. Resolve scoring ambiguities with ask_user BEFORE creating or proposing anything. Ask distinct questions together, with mutually exclusive choices and room for a custom answer. Answers to ask_user are recorded automatically. Never call record_decision for them. Keep questions short. Never invent policy. Do not ask the user to reconfirm explicit rules.
+Each formula computes one recognized entry. Explain evidence, reviewer checks, aggregation and group caps separately. Collect only facts that affect the score. Prefer the user's spreadsheet columns. Avoid redundant switches and fixed input units. All inputs are required.
+Supply one complete TypeScript module:
+${FORMULA_IMPORT}
+export default defineFormula({
+ input: Schema.input({count: Schema.integer({minimum: 1, title: 'Count'})}),
+ output: Schema.scoreAmount({maxScale: 2}),
+ run: (input,q) => q.decimal.mulInteger(q.decimal.fromString('0.2'),input.count),
+})
+Inputs: Schema.choice({school:'School',college:'College'}, {title:'Level'}) (returns the key string, e.g. input.level === 'school', never an object; pass a string map, not an array), integer({minimum,maximum,title}), decimal({minimum:'0',maximum:'10',maxScale:2,title}), boolean({title}), text({minLength,maxLength,pattern,title}) and date({title}) on Schema. Use the user's language for titles and labels. Patterns use RE2 without lookaround or backreferences. Inside run, Schema.decimal inputs are ALREADY Decimal: use input.hours directly, never fromString(input.hours). Only test JSON represents decimals as strings. Integer inputs are numbers. Compare decimals via q.decimal.compare(a,b) returning -1/0/1. Use q.decimal.fromString with exact decimal strings for constants, fromInteger, add, sub, mul, mulInteger, compare, min, max, abs, negate and quantize. Use q.fail('reason') for rejected inputs. No external imports, type escapes or assertions except as const. Preserve unrelated source exactly.
+Both write tools compile and run tests before saving. Use them directly for requested writes. Do not call a separate trial for the same source. Never retry identical rejected code. Supply complete tests with name, input object and expected decimal string. Include boundaries and unchanged prior examples. Do not change expectations to mask failures. Fix errors using the structured diagnostics. Only create if asked. For edits use propose_formula_change with the read revision, explain changes and example impacts, and wait for the author to apply. Once successful, answer briefly without repeating code or internal attempts.`
 const source = boundedText(262144).check(S.isMinLength(1))
 const tests = S.Array(
   S.Struct({
@@ -97,7 +102,7 @@ export const formulaTools = Effect.gen(function* () {
       }),
       'read',
       ({ query, page }, ctx) => resolve(library.search(query, page ?? 1, ctx.principal), value),
-      { instructions },
+      { instructions, terms: { ...assessmentTerms, ...formulaTerms } },
     ),
     AssistantTools.define(
       Tool.make('read_formula', {
@@ -130,7 +135,7 @@ export const formulaTools = Effect.gen(function* () {
     AssistantTools.define(
       Tool.make('create_formula_draft', {
         description:
-          '仅在用户要求新建时使用。新建一份本人的私有公式草稿，不发布。提供完整源码和至少一个示例。',
+          'Use only when the user requests creation. Save one private unpublished draft with complete source and at least one example after passing trials.',
         parameters: S.Struct({ name: trimmedName(255), source, tests }),
       }),
       'draft',

@@ -126,5 +126,13 @@
   "formula_notSending": "Not included",
   "formula_general": "Other instructions",
   "formula_needsView": "Open the proposal to finish your unsent replies.",
-  "formula_restart": "Reload"
+  "formula_restart": "Reload",
+  "cardOpen": "Open formula",
+  "cardCompare": "Open comparison",
+  "cardUndo": "Undo creation",
+  "cardArchive": "Archive this new private formula draft?",
+  "cardArchived": "Draft archived",
+  "cardError": "Could not archive. Check the current draft.",
+  "cardBusy": "Finish reviewing the current proposal first.",
+  "cardTitle": "Suggested changes"
 }

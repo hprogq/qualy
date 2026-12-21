@@ -10,6 +10,8 @@ import { Effect } from 'effect'
 import { lazy } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { updateAssistant } from '@qualy/web-runtime'
+import { Review } from '../src/client/Change.tsx'
 import FormulaAssistantPanel from '../src/client/FormulaAssistantPanel.tsx'
 import { PANEL_ID, refOf, type Round } from '../src/client/formula-assistant.ts'
 import { FORMULA_IMPORT } from '../src/formula-contract.ts'
@@ -412,6 +414,7 @@ const open = (
           slots: {
             'assessment-formula/editor-panel': [
               { id: 'assessment-assist/formula-assistant-panel', order: 10 },
+              { id: 'assessment-assist/review', order: 20 },
             ],
           },
         },
@@ -482,6 +485,7 @@ const open = (
     registry: {
       slots: {
         'assessment-formula/editor-panel': {
+          'assessment-assist/review': lazy(() => Promise.resolve({ default: Review })) as never,
           'assessment-assist/formula-assistant-panel': lazy(() =>
             Promise.resolve({ default: FormulaAssistantPanel }),
           ) as never,
@@ -593,6 +597,38 @@ afterEach(async () => {
 })
 
 describe('the formula assistant in the formula’s editor', () => {
+  it.each(['applied', 'declined', 'stale'])(
+    'reports %s from the dock through the editor slot',
+    async (status) => {
+      await open(server(() => migrate))
+      await draftModel()
+      const report = vi.fn()
+      updateAssistant({
+        review: {
+          object: { id: FN_ID, type: 'formula', name: draft.name, version: '3' },
+          artifact: {
+            baseRevision: status === 'stale' ? 2 : 3,
+            proposal: {
+              base: { source: BEFORE, tests: [SAMPLE] },
+              ref: 'assistant:42',
+              source: '// change\n' + BEFORE,
+              examples: [],
+            },
+          },
+          report,
+        },
+      })
+      if (status !== 'stale') {
+        const action = page.getByTestId(
+          status === 'applied' ? 'formula-review-apply' : 'formula-review-discard',
+        )
+        await expect.element(action).toBeEnabled()
+        await action.click()
+      }
+      await vi.waitFor(() => expect(report).toHaveBeenCalledWith(status))
+      expect(report).toHaveBeenCalledTimes(1)
+    },
+  )
   it('asks from what the editor holds, and puts the candidate up for review by itself', async () => {
     const assist = server(() => migrate)
     await open(assist)

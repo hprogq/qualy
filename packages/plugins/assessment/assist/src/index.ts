@@ -7,7 +7,7 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { LlmPurposes } from '@qualy/plugin-llm/plugin'
-import { permissionOf } from '@qualy/ui-contract'
+import { changeActions, permissionOf } from '@qualy/ui-contract'
 import {
   formulaEditorPanelSlot,
   formulaEditorPanels,
@@ -68,6 +68,20 @@ const plugin = Plugin.define(
       },
     ],
     slots: [
+      {
+        key: changeActions.key,
+        id: 'assessment-assist/change-actions',
+        component: Ui.react('./client/Change'),
+        visibility: permissionOf('assessment.formula.author'),
+        order: 10,
+      },
+      {
+        key: formulaEditorPanelSlot.key,
+        id: 'assessment-assist/review',
+        component: Ui.react('./client/Change', 'Review'),
+        visibility: permissionOf('assessment.formula.author'),
+        order: 20,
+      },
       {
         key: formulaEditorPanelSlot.key,
         id: 'assessment-assist/formula-assistant-panel',
