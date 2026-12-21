@@ -581,7 +581,7 @@
   "review_kindPutBack": "改回原值",
   "review_takeRest": "接受其余（{count}）",
   "review_leaveRest": "拒绝其余（{count}）",
-  "askCheck": "让助手检查这个公式",
+  "askCheck": "让助手检查",
   "checkSavedOnly": "保存草稿后即可检查",
   "checkPrompt": "请检查所附计分公式的草稿并试算示例，说明发现的问题。",
   "compareDraft": "与修改前草稿比较代码",

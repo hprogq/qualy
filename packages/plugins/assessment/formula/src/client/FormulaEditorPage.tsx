@@ -89,6 +89,7 @@ import {
   PlusIcon,
   SaveIcon,
   SigmaIcon,
+  SparklesIcon,
   Undo2Icon,
   UploadIcon,
 } from 'lucide-react'
@@ -181,11 +182,6 @@ type RestoreFrom =
   | { readonly kind: 'draft-revision'; readonly revisionNo: number }
 
 const styles = stylex.create({
-  dockSpace: {
-    display: { default: 'none', [breakpoints.phone]: 'block' },
-    flexShrink: 0,
-    height: 'calc(72px + env(safe-area-inset-bottom))',
-  },
   frame: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
   // the formula's name, as a title: what it is called is a fact about the
   // formula rather than a field of the draft, and the press beside it opens
@@ -748,12 +744,10 @@ function Hinted({
 // its own way back, and navigation can be restored without leaving a draft.
 export default function FormulaEditorPage() {
   const [navigation, setNavigation] = useState(false)
-  const { activity, open } = useAssistant()
   return (
     <>
       <ScreenFill hideNavigation={!navigation} />
       <FormulaEditor navigation={navigation} onNavigation={setNavigation} />
-      {!open && activity && <div aria-hidden {...stylex.props(styles.dockSpace)} />}
     </>
   )
 }
@@ -3059,19 +3053,24 @@ function FormulaEditor({
 
   const checkWithAssistant =
     available && !archived && !isBlankSource(fn.draftSourceTs) && !review ? (
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={dirty()}
-        title={dirty() ? m.checkSavedOnly() : m.askCheck()}
-        onClick={() =>
-          openAssistant(m.checkPrompt(), [
-            { type: 'formula', id: functionId, name: fn.name, version: String(fn.draftRevision) },
-          ])
-        }
-      >
-        {m.askCheck()}
-      </Button>
+      // an icon beside the layout and version keys: the assistant's own mark,
+      // named by its hint, since a sentence-long key outweighed saving
+      <Hinted hint={dirty() ? m.checkSavedOnly() : m.askCheck()}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-testid="formula-ask-check"
+          aria-label={m.askCheck()}
+          disabled={dirty()}
+          onClick={() =>
+            openAssistant(m.checkPrompt(), [
+              { type: 'formula', id: functionId, name: fn.name, version: String(fn.draftRevision) },
+            ])
+          }
+        >
+          <SparklesIcon aria-hidden />
+        </Button>
+      </Hinted>
     ) : null
   const publication =
     fn.latestVersionNo === null
