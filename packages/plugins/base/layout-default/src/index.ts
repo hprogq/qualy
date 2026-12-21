@@ -9,6 +9,7 @@ import {
   drawerAccount,
   drawerIdentity,
   drawerSignOut,
+  appDock,
   headerActions,
   sidebarUser,
   USER_DETAIL_SHELL,
@@ -27,7 +28,7 @@ import {
 // bar's two, and for the rail shells the drawer's three - mounted ahead of
 // being opened - with the strip above the rail and the live badges in it.
 
-const TOP_BAR = [headerActions, sidebarUser]
+const TOP_BAR = [headerActions, sidebarUser, appDock]
 const RAIL = [...TOP_BAR, drawerIdentity, drawerAccount, drawerSignOut]
 
 const plugin = Plugin.define(

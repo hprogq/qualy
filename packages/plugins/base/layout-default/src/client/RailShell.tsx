@@ -1,3 +1,4 @@
+import { Dock } from './Dock.tsx'
 import { styles } from './rail-shell.styles.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
 import { type ReactNode } from 'react'
@@ -341,7 +342,9 @@ export function RailShell(props: RailShellProps) {
                 around a record the sections stand inside the page's own
                 measure and there is no column to take. */}
             <ScreenAsideScope offered={props.banner !== true}>
-              <CapableRailShell {...props} />
+              <Dock>
+                <CapableRailShell {...props} />
+              </Dock>
             </ScreenAsideScope>
           </ScreenFootScope>
         </ScreenFillScope>

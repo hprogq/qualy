@@ -113,3 +113,4 @@ export {
 export { PluginSurface, UiSlot, useUiCollection } from './surfaces/surfaces.tsx'
 
 export { prepareDocumentEntrance } from './document/entrance.ts'
+export * from './document/assistant.ts'

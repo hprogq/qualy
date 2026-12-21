@@ -1,3 +1,4 @@
+import { Dock } from './Dock.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
@@ -409,7 +410,9 @@ export default function AppShell() {
   return (
     <PageTitleScope>
       <ScreenFillScope>
-        <Shell />
+        <Dock>
+          <Shell />
+        </Dock>
       </ScreenFillScope>
     </PageTitleScope>
   )

@@ -81,6 +81,8 @@ export interface UiCollectionToken<TContribution, TResolved = Rendered<TContribu
 /** Plugins augment this map for the slots whose context they own. */
 export interface UiSlotContextTypes {
   'app-shell/header-actions': undefined
+  'app-shell/dock': undefined
+  'assistant/change-actions': ChangeContext
   'app-shell/user-menu': undefined
   'app-shell/drawer-identity': undefined
   'app-shell/drawer-account': undefined
@@ -755,3 +757,12 @@ export interface OrgNodePickerViewContext extends OrgNodePickerContext {
    */
   orgTypes?: readonly { id: string; name: string }[]
 }
+
+export interface ChangeContext {
+  object: { id: string; type: string; name: string; version: string }
+  artifact: unknown
+  status: string | null
+  review: () => void
+}
+export const changeActions = defineUiSlot({ key: 'assistant/change-actions', cardinality: 'many' })
+export const appDock = defineUiSlot({ key: 'app-shell/dock', cardinality: 'many' })
