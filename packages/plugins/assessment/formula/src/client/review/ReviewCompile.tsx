@@ -76,7 +76,7 @@ export function ReviewCompile({
   ) => void
 }) {
   const trial = review.trial
-  if (trial.state === 'running') {
+  if (trial.state === 'running' && trial.contract === undefined) {
     return (
       <div role="status" {...stylex.props(w.verdictBlock)}>
         <Spinner aria-hidden xstyle={w.verdictSpinner} />
@@ -84,7 +84,7 @@ export function ReviewCompile({
       </div>
     )
   }
-  if (trial.state === 'done') {
+  if (trial.state === 'done' || trial.state === 'running') {
     return (
       <div {...stylex.props(w.verdictBlock)} data-testid="formula-review-compiled">
         <CircleCheckIcon size={30} aria-hidden {...stylex.props(w.verdictGood)} />

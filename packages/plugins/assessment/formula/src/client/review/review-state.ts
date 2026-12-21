@@ -71,15 +71,18 @@ export const findingsOf = (review: CandidateReview): number => {
 }
 
 /** what a review's proposal changes in the contract, once both sides are known */
-export const changesOf = (review: CandidateReview, locale: string): ContractChanges | null =>
-  review.trial.state !== 'done' || review.base === undefined
+export const changesOf = (review: CandidateReview, locale: string): ContractChanges | null => {
+  const contract = 'contract' in review.trial ? review.trial.contract : undefined
+  return contract === undefined || review.base === undefined
     ? null
-    : contractChanges(review.base, review.trial.contract, locale)
+    : contractChanges(review.base, contract, locale)
+}
 
 /** where a review stands: the first thing between the proposal and the editor */
 export interface ReviewStanding {
   readonly state:
     | 'busy'
+    | 'held'
     | 'moved'
     | 'trying'
     | 'unavailable'
@@ -108,6 +111,9 @@ export const standingOf = (
   // author wrote since, unseen, so it does not go in whatever else is true.
   if (editor.moved) {
     return { state: 'moved', tone: 'warn', words: m.review_moved(), appliable: false }
+  }
+  if (review.proposal.applyHeld !== undefined) {
+    return { state: 'held', tone: 'warn', words: review.proposal.applyHeld, appliable: false }
   }
   if (trial.state === 'running') {
     return { state: 'trying', tone: 'working', words: m.review_trying(), appliable: false }

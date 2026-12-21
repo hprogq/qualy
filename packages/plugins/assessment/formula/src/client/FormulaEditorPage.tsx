@@ -1573,6 +1573,8 @@ function FormulaEditor() {
       if (
         now.review?.proposal.ref !== review.proposal.ref ||
         now.review.proposal.busy !== undefined ||
+        now.review.proposal.applyHeld !== undefined ||
+        now.review.choices !== review.choices ||
         now.moved
       )
         return

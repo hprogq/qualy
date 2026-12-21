@@ -556,7 +556,7 @@ describe('a proposal under review', () => {
     // their own: the form opens on what the proposal would make of it, the name as it is
     await choose('e0', 'custom')
     await vi.waitFor(() => expect(fields()).toHaveLength(4))
-    expect(fields()[0]!.readOnly).toBe(true)
+    expect(fields()[0]!.readOnly).toBe(false)
     expect(fields().map((one) => one.value)).toEqual(['seed', '2', '1', '4'])
     // left without confirming, nothing is chosen
     await page.getByRole('button', { name: '取消' }).click()
@@ -565,6 +565,7 @@ describe('a proposal under review', () => {
     // the new input kept, and what it should come to written by the author
     await choose('e0', 'custom')
     await vi.waitFor(() => expect(fields()).toHaveLength(4))
+    await userEvent.fill(fields()[0]!, 'Third place')
     await userEvent.fill(fields()[3]!, '3')
     await page.getByTestId('formula-example-add-confirm').click()
     await tried('ready')
@@ -574,7 +575,7 @@ describe('a proposal under review', () => {
     expect(wrote.tried.at(-1)).toEqual({ source: PROPOSED, inputs: [MOVED.input] })
     // it is their word on the example, not something they turned down
     expect(stand.context?.reviewing?.examples).toEqual([
-      { ...MOVED, expected: '3', index: 0, settled: true },
+      { ...MOVED, name: 'Third place', expected: '3', index: 0, settled: true },
     ])
 
     // another choice does not lose what they wrote: chosen again, it is there
@@ -583,10 +584,10 @@ describe('a proposal under review', () => {
     await choose('e0', 'custom')
     await vi.waitFor(() => expect(rowState('e0').choice).toBe('custom'))
     expect(fields()).toHaveLength(0)
-    // and it is rewritten from the line
-    await row('e0').getByTestId('formula-review-edit').click()
+    // a second press on the same choice edits it again
+    await choose('e0', 'custom')
     await vi.waitFor(() =>
-      expect(fields().map((one) => one.value)).toEqual(['seed', '2', '1', '3']),
+      expect(fields().map((one) => one.value)).toEqual(['Third place', '2', '1', '3']),
     )
     await page.getByRole('button', { name: '取消' }).click()
 
@@ -595,7 +596,9 @@ describe('a proposal under review', () => {
     await vi.waitFor(() => expect(model.getValue()).toBe(PROPOSED))
     await page.getByTestId('formula-save').click()
     await vi.waitFor(() => expect(wrote.saves).toHaveLength(1))
-    expect(wrote.saves[0]).toMatchObject({ draftTests: [{ ...MOVED, expected: '3' }] })
+    expect(wrote.saves[0]).toMatchObject({
+      draftTests: [{ ...MOVED, name: 'Third place', expected: '3' }],
+    })
   })
 
   it('names a change that only rewrites text to fit the parameters, and accepts or rejects all of them at one press', async () => {
@@ -653,6 +656,9 @@ describe('a proposal under review', () => {
     ])
     await page.getByTestId('formula-review-leave-all').click()
     await vi.waitFor(() => expect(choices()).toEqual(['rejected', 'rejected', 'custom']))
+    // A different set of examples needs new results, not a new parameter comparison.
+    expect(rowState('e0').verdict).toBe('working')
+    expect(kinds()).toEqual(['format', 'format', 'edited'])
     // nothing waits: neither press has anything left to take
     expect(page.getByTestId('formula-review-take-all').element()).toBeDisabled()
     expect(page.getByTestId('formula-review-leave-all').element()).toBeDisabled()
@@ -857,6 +863,29 @@ describe('a proposal under review', () => {
     await page.getByTestId('test-propose').click()
     await tried('pending')
     expect(rowState('a0').choice).toBe('accepted')
+  })
+
+  it('holds only application while a reply is pending, even during confirmation', async () => {
+    const model = await ready()
+    const cautions = ['参数有变化']
+    const held = proposal({ applyHeld: 'Unsent reply', cautions })
+    stand.next = () => held
+    await propose()
+    await tried('held')
+    await expect.element(bar()).toHaveTextContent('建议Unsent reply')
+    await takeEvery()
+    await vi.waitFor(() => expect(rowState('e0').choice).toBe('accepted'))
+    expect(page.getByTestId('formula-review-apply').element()).toBeDisabled()
+    stand.context!.review(proposal({ cautions }))
+    await tried('ready')
+    await page.getByTestId('formula-review-apply').click()
+    await expect.element(page.getByTestId('confirm-accept')).toBeVisible()
+    stand.context!.review(held)
+    await tried('held')
+    await page.getByTestId('confirm-accept').click()
+    await vi.waitFor(() => expect(page.getByTestId('confirm-accept').elements()).toHaveLength(0))
+    expect(model.getValue()).toBe(SAVED)
+    expect(rowState('e0').choice).toBe('accepted')
   })
 
   it('does not go in over what the author wrote after it was asked for', async () => {

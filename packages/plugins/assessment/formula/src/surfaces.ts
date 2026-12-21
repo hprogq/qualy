@@ -97,6 +97,7 @@ export type FormulaEditorExampleProposal =
 
 /** an example as its author settled it earlier in an exchange */
 export interface FormulaEditorSettled {
+  readonly name?: string
   readonly input: Readonly<Record<string, unknown>>
   readonly expected: string
 }
@@ -118,6 +119,8 @@ export interface FormulaEditorProposal {
    * its words. The review then takes no decision and cannot be applied.
    */
   readonly busy?: string
+  /** Why applying must wait, without locking decisions on the examples. */
+  readonly applyHeld?: string
 }
 
 /** one example of a proposal under review, as the author has settled it so far */

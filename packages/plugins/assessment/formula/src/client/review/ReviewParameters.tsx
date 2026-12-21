@@ -72,7 +72,8 @@ export function ReviewParameters({
 }) {
   const locale = useLocale()
   const trial = review.trial
-  if (trial.state === 'running' || (trial.state === 'done' && review.base === undefined)) {
+  const contract = 'contract' in trial ? trial.contract : undefined
+  if ((trial.state === 'running' && !contract) || (contract && review.base === undefined)) {
     return (
       <div role="status" {...stylex.props(w.verdictBlock)}>
         <Spinner aria-hidden xstyle={w.verdictSpinner} />
@@ -80,7 +81,7 @@ export function ReviewParameters({
       </div>
     )
   }
-  if (trial.state !== 'done') {
+  if (contract === undefined) {
     return (
       <div {...stylex.props(w.verdictBlock)}>
         <span {...stylex.props(w.verdictQuiet)}>{m.review_parametersUnknown()}</span>
@@ -92,14 +93,11 @@ export function ReviewParameters({
     return (
       <div {...stylex.props(w.panelScroll)}>
         <p {...stylex.props(w.note)}>{m.review_parametersWhole()}</p>
-        <ContractTable
-          inputSchema={trial.contract.inputSchema}
-          outputSchema={trial.contract.outputSchema}
-        />
+        <ContractTable inputSchema={contract.inputSchema} outputSchema={contract.outputSchema} />
       </div>
     )
   }
-  const changes = contractChanges(review.base, trial.contract, locale)
+  const changes = contractChanges(review.base, contract, locale)
   if (changes.parameters.length === 0 && !changes.reordered) {
     return (
       <div {...stylex.props(w.verdictBlock)} data-testid="formula-review-parameters-same">

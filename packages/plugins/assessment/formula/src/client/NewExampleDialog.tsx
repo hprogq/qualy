@@ -43,7 +43,6 @@ export function NewExampleDialog({
   initial,
   expectedProblem,
   words: said,
-  nameFixed = false,
   onClose,
   onAdd,
   onRemove,
@@ -57,8 +56,6 @@ export function NewExampleDialog({
   }
   /** what the dialog and its confirming press are called, when it is not adding a new example */
   readonly words?: { readonly title: string; readonly confirm: string }
-  /** the example keeps the name it has */
-  readonly nameFixed?: boolean
   /** the structure a form is drawn from; without one the input is typed as JSON */
   readonly contract: {
     readonly inputSchema: NormalizedInputSchema
@@ -159,7 +156,6 @@ export function NewExampleDialog({
             <Input
               id={id}
               value={name}
-              readOnly={nameFixed}
               maxLength={100}
               placeholder={m.examples_namePlaceholder()}
               onChange={(event) => setName(event.target.value)}

@@ -69,17 +69,14 @@ const styles = stylex.create({
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.divider,
   },
-  // a line that waits for the author wears a dot in its margin, beside its name
+  named: { display: 'inline-flex', minWidth: 0, gap: 6, alignItems: 'center' },
   waitingDot: {
-    position: 'absolute',
-    top: 16,
-    left: 5,
+    flexShrink: 0,
     width: 6,
     height: 6,
     borderRadius: '9999px',
     backgroundColor: tokens.warning,
   },
-  waitingDotCard: { top: 19 },
   // what a line proposed, once the author left it: still readable, set back
   left: { opacity: 0.5 },
   card: {
@@ -198,9 +195,7 @@ const styles = stylex.create({
   spinner: { width: 11, height: 11 },
   choice: { display: 'inline-flex', alignItems: 'center', justifySelf: 'end', gap: 4 },
   choiceCard: { display: 'flex', alignItems: 'center', gap: 6 },
-  // the room the way to rewrite a line takes, kept on every line of a desk's
-  // table so the three choices stand in one column whether it is there or not
-  editSlot: { display: 'inline-flex', width: 24, flexShrink: 0, justifyContent: 'center' },
+  pencil: { display: 'inline', marginInlineEnd: 3, verticalAlign: '-1px' },
   tail: {
     display: 'flex',
     alignItems: 'center',
@@ -401,7 +396,7 @@ function Line({
         data-change="expected"
         {...stylex.props(styles.number, narrow ? styles.numberLine : styles.numberStack)}
       >
-        <span {...stylex.props(styles.was)}>{expectedOf(row.original)}</span>
+        <span {...stylex.props(styles.was)}>{expectedOf(before)}</span>
         {narrow ? <ArrowRightIcon size={11} aria-hidden {...stylex.props(styles.arrow)} /> : null}
         <span {...stylex.props(styles.now)}>{expectedOf(told)}</span>
       </span>
@@ -471,9 +466,9 @@ function Line({
       </span>
     )
 
-  const name = (row.original ?? row.proposed)?.name ?? ''
+  const name = (shown ?? before ?? row.proposed)?.name ?? ''
   // an example is rewritten against the proposed parameters, once those are known
-  const editable = !review.locked && review.trial.state === 'done'
+  const editable = !review.locked && schemas.after !== null
   const edit = (
     <Button
       variant="ghost"
@@ -520,7 +515,20 @@ function Line({
         )}
       </span>
     ) : (
-      <span {...stylex.props(narrow ? styles.choiceCard : styles.choice)}>
+      <span
+        {...stylex.props(narrow ? styles.choiceCard : styles.choice)}
+        // A radio already selected emits no change. A second press edits
+        // that choice, with the same hit area for keyboard and pointer.
+        onClickCapture={(event) => {
+          if (
+            editable &&
+            custom &&
+            event.target instanceof HTMLInputElement &&
+            event.target.value === 'custom'
+          )
+            onEdit(row)
+        }}
+      >
         <ToggleGroup
           size="xs"
           aria-label={m.review_choiceOf({ name: name === '' ? m.examples_unnamed() : name })}
@@ -536,24 +544,24 @@ function Line({
           <ToggleGroupItem value="accepted">{m.review_take()}</ToggleGroupItem>
           <ToggleGroupItem value="rejected">{m.review_leave()}</ToggleGroupItem>
           <ToggleGroupItem value="custom" disabled={!editable}>
+            <PencilIcon aria-hidden size={11} {...stylex.props(styles.pencil)} />
             {m.review_custom()}
           </ToggleGroupItem>
         </ToggleGroup>
-        {narrow ? (
-          custom ? (
-            edit
-          ) : null
-        ) : (
-          <span {...stylex.props(styles.editSlot)}>{custom ? edit : null}</span>
-        )}
       </span>
     )
 
   const named = (
-    <span
-      {...stylex.props(styles.name, name === '' && styles.unnamed, shown === null && styles.gone)}
-    >
-      {name === '' ? m.examples_unnamed() : name}
+    <span {...stylex.props(styles.named)}>
+      <span
+        title={name}
+        {...stylex.props(styles.name, name === '' && styles.unnamed, shown === null && styles.gone)}
+      >
+        {name === '' ? m.examples_unnamed() : name}
+      </span>
+      {waiting ? (
+        <span role="img" aria-label={m.review_waiting()} {...stylex.props(styles.waitingDot)} />
+      ) : null}
     </span>
   )
   const chip =
@@ -576,19 +584,10 @@ function Line({
     'data-choice': choice ?? undefined,
     'data-key': row.key,
   }
-  const waitingDot = (card: boolean) =>
-    waiting ? (
-      <span
-        role="img"
-        aria-label={m.review_waiting()}
-        {...stylex.props(styles.waitingDot, card && styles.waitingDotCard)}
-      />
-    ) : null
 
   if (narrow)
     return (
       <div {...marks} {...stylex.props(styles.card)}>
-        {waitingDot(true)}
         <div {...stylex.props(styles.cardLine)}>
           {named}
           {chip}
@@ -607,7 +606,6 @@ function Line({
     )
   return (
     <div {...marks} {...stylex.props(styles.columns, styles.row)}>
-      {waitingDot(false)}
       <span {...stylex.props(styles.nameCell)}>
         {named}
         {chip}
@@ -639,7 +637,7 @@ export function ReviewExamples({
   const rows = all ? review.rows : review.rows.filter((row) => !settled.includes(row))
   const schemas = {
     before: review.base?.inputSchema ?? null,
-    after: review.trial.state === 'done' ? review.trial.contract.inputSchema : null,
+    after: 'contract' in review.trial ? review.trial.contract?.inputSchema ?? null : null,
   }
   if (review.rows.length === 0)
     return (

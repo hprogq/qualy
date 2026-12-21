@@ -103,27 +103,33 @@ export const useReviewView = (input: {
   const { review, narrow } = input
   const locale = useLocale()
   const [tab, setTab] = useState<ReviewTab>('examples')
-  const [reveal, setReveal] = useState<{ readonly place: Place; readonly at: number }>()
+  const [reveal, setReveal] = useState<{
+    readonly ref: string
+    readonly place: Place
+    readonly at: number
+  }>()
   // the row its author is writing themselves, and what the form opens on
-  const [editing, setEditing] = useState<{
+  const [edited, setEditing] = useState<{
+    readonly ref: string
     readonly row: ReviewRow
     readonly from: FormulaEditorTest
   } | null>(null)
   if (review === null) return null
+  const editing = edited?.ref === review.proposal.ref ? edited : null
 
   const standing = standingOf(review, input)
   const scope = scopeOf(review)
   const tally = tallyOf(review)
   const changes = changesOf(review, locale)
   const findings = findingsOf(review)
-  const contract = review.trial.state === 'done' ? review.trial.contract : null
+  const contract = 'contract' in review.trial ? review.trial.contract ?? null : null
 
   const see = (where: ReviewTab) => {
     setTab(where)
     input.onPhoneTab(where)
   }
   const show = (place: Place) => {
-    setReveal({ place, at: Date.now() })
+    setReveal({ ref: review.proposal.ref, place, at: Date.now() })
     input.onPhoneTab('source')
   }
 
@@ -144,7 +150,7 @@ export const useReviewView = (input: {
         badge={
           <span {...stylex.props(w.standing, w.standingProposal)}>{review.proposal.title}</span>
         }
-        {...(reveal === undefined ? {} : { reveal })}
+        {...(reveal?.ref !== review.proposal.ref ? {} : { reveal })}
       />
     </Suspense>
   )
@@ -162,10 +168,10 @@ export const useReviewView = (input: {
               ? 'good'
               : 'quiet'
   const compileTone: Tone =
-    review.trial.state === 'running'
-      ? 'working'
-      : review.trial.state === 'done'
-        ? 'good'
+    contract !== null
+      ? 'good'
+      : review.trial.state === 'running'
+        ? 'working'
         : review.trial.state === 'refused'
           ? 'bad'
           : 'warn'
@@ -211,8 +217,8 @@ export const useReviewView = (input: {
       // an example the proposed parameters take, whatever the line shows
       // now - and on the example as it was where the proposal has none.
       onEdit={(row) => {
-        const from = review.choices.edits[row.key] ?? row.proposed ?? row.original
-        if (from !== null) setEditing({ row, from })
+        const from = review.choices.edits[row.key] ?? row.proposed ?? row.kept
+        if (from !== null) setEditing({ ref: review.proposal.ref, row, from })
       }}
     />
   )
@@ -339,13 +345,12 @@ export const useReviewView = (input: {
               },
             })}
         words={{ title: m.review_editExample(), confirm: m.review_editConfirm() }}
-        nameFixed
         expectedProblem={expectedProblem}
         onClose={() => setEditing(null)}
         onAdd={(example) => {
           if (editing !== null) {
             review.edit(editing.row.key, {
-              name: editing.from.name,
+              name: example.name,
               input: JSON.parse(example.inputText) as Record<string, unknown>,
               expected: example.expected,
             })

@@ -85,12 +85,12 @@ export const rowsOf = (proposal: FormulaEditorProposal): readonly ReviewRow[] =>
     const kept =
       one.was === undefined
         ? original
-        : { name: original.name, input: one.was.input, expected: one.was.expected }
+        : { name: one.was.name ?? original.name, input: one.was.input, expected: one.was.expected }
     if (one.kind === 'remove') {
       return { ...base, kind: 'remove', proposed: null, kept, reason: one.reason }
     }
     const proposed = {
-      name: original.name,
+      name: kept.name,
       input: one.input ?? original.input,
       expected: one.expected ?? original.expected,
     }
@@ -234,14 +234,14 @@ export const inputChanges = (
  * option standing in, another amount - are the ones read closely.
  */
 export const isFormatMove = (row: ReviewRow, schema: NormalizedInputSchema | null): boolean => {
-  if (schema === null || row.kind !== 'change' || row.original === null || row.proposed === null)
+  if (schema === null || row.kind !== 'change' || row.kept === null || row.proposed === null)
     return false
-  if (row.proposed.expected !== row.original.expected) return false
-  const moved = inputChanges(row.original.input, row.proposed.input)
+  if (row.proposed.expected !== row.kept.expected) return false
+  const moved = inputChanges(row.kept.input, row.proposed.input)
   if (moved.length === 0 || validateValue(schema, row.proposed.input).length > 0) return false
   // the parameters whose value the example held no longer fits
   const unfit = new Set(
-    validateValue(schema, row.original.input).map((issue) => issue.path.split('/')[1]),
+    validateValue(schema, row.kept.input).map((issue) => issue.path.split('/')[1]),
   )
   return moved.every((one) => {
     const parameter = schema.properties[one.parameter]

@@ -36,7 +36,7 @@ export interface CaseResult {
 
 export type Trial =
   /** asked, not answered yet */
-  | { readonly state: 'running' }
+  | { readonly state: 'running'; readonly contract?: Contract }
   | {
       readonly state: 'done'
       readonly contract: Contract
@@ -124,9 +124,11 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
     readonly choices: ReviewChoices
   } | null>(null)
   // what the last trial answered, and which examples it was asked about
-  const [answer, setAnswer] = useState<{ readonly asked: string; readonly trial: Trial } | null>(
-    null,
-  )
+  const [answer, setAnswer] = useState<{
+    readonly source: string
+    readonly asked: string
+    readonly trial: Trial
+  } | null>(null)
   const [base, setBase] = useState<{
     readonly source: string
     readonly contract: Contract | null
@@ -190,6 +192,7 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
         (outcome) => {
           if (!live) return
           setAnswer({
+            source,
             asked,
             trial: {
               state: 'done',
@@ -206,6 +209,7 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
             tag.startsWith('ASSESSMENT_FORMULA_') &&
             !UNAVAILABLE.has(tag)
           setAnswer({
+            source,
             asked,
             trial: refused ? { state: 'refused', cause } : { state: 'unavailable' },
           })
@@ -260,7 +264,13 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
           choices: held.choices,
           pending: pendingOf(held.rows, held.choices),
           trial:
-            answer !== null && answer.asked === tried.asked ? answer.trial : { state: 'running' },
+            answer !== null && answer.asked === tried.asked
+              ? answer.trial
+              : // Only the example results expire on a decision. Their labels
+                // and the parameter comparison depend on the source alone.
+                answer !== null && answer.source === source && answer.trial.state === 'done'
+                ? { state: 'running', contract: answer.trial.contract }
+                : { state: 'running' },
           base: base?.source === held.proposal.base.source ? base.contract : undefined,
           locked: held.proposal.busy !== undefined,
           decide: (key, decision) =>
