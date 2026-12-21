@@ -82,7 +82,7 @@ describe('evaluation A core (offline item proposal judge)', () => {
     )
   })
 
-  it('builds A/B/C prompts without leaking batch groups into A or B and without penalizing null groupHint', () => {
+  it('builds uniform A/B/C prompts without leaking batch groups into A or B and keeps sharedCore identical across conditions', () => {
     const blood = caseById('article-4-blood')
     const promptA = promptTextOf(
       buildConditionPrompt({ evalCase: blood, condition: 'excerpt', fullText: fullTerms }),
@@ -94,15 +94,22 @@ describe('evaluation A core (offline item proposal judge)', () => {
       buildConditionPrompt({ evalCase: blood, condition: 'batch-context', fullText: fullTerms }),
     )
 
+    // All three conditions share the exact same task instruction and <<<TARGET delimiter
+    for (const prompt of [promptA, promptB, promptC]) {
+      expect(prompt).toContain('请只为「目标选段」中描述的事项整理题目草稿')
+      expect(prompt).toContain('<<<TARGET')
+      expect(prompt).toContain('TARGET>>>')
+      expect(prompt).toContain('凭献血证期末加 1 分')
+    }
+
     // Condition A: excerpt only, no full charter, no batch group names or caps
-    expect(promptA).toContain('凭献血证期末加 1 分')
     expect(promptA).toContain('本批次尚未设置计分组')
+    expect(promptA).not.toContain('<<<CHARTER')
     expect(promptA).not.toContain('品德行为表现')
     expect(promptA).not.toContain('文体表现')
     expect(promptA).not.toContain('第六条 文体表现部分')
 
     // Condition B: excerpt + full charter for comprehension, STILL no batch group list/caps leaked
-    expect(promptB).toContain('<<<TARGET')
     expect(promptB).toContain('<<<CHARTER')
     expect(promptB).toContain('第六条 文体表现部分')
     expect(promptB).toContain('本批次尚未设置计分组')
@@ -114,7 +121,8 @@ describe('evaluation A core (offline item proposal judge)', () => {
     expect(promptC).toContain('批次补充上下文')
     expect(promptC).toContain('品德行为表现上限 15.00 分')
 
-    // Null groupHint in A and B must NOT count as a group selection error
+    // Same null-groupHint answer in A, B and C must produce identical sharedCore automatedPass & fullyVerified,
+    // while C-only groupCorrect is null in A/B and false in C.
     const nullGroupAnswer: ItemProposals = { items: [proposal({ groupHint: null })] }
     const judgedA = judgeCaseCondition({
       evalCase: blood,
@@ -135,8 +143,14 @@ describe('evaluation A core (offline item proposal judge)', () => {
       answer: nullGroupAnswer,
     })
 
-    expect(judgedA.exactMatch).toBe(true)
+    for (const judged of [judgedA, judgedB, judgedC]) {
+      expect(judged.automatedPass).toBe(true)
+      expect(judged.fullyVerified).toBe(true)
+      expect(judged.needsHumanReview).toBe(false)
+      expect(judged.matched[0]!.semantic.status).toBe('verified')
+    }
     expect(judgedA.matched[0]!.groupCorrect).toBeNull()
+    expect(judgedA.batchGroupAllCorrect).toBeNull()
     expect(judgedA.matched[0]!.proposal.missingConfiguration).toEqual([
       'score-group',
       'review-policy',
@@ -144,12 +158,22 @@ describe('evaluation A core (offline item proposal judge)', () => {
     expect(judgedA.matched[0]!.proposal.coreVerification.status).toBe('not-run')
     expect(judgedA.matched[0]!.proposal.coreVerification.saveable).toBeNull()
 
-    expect(judgedB.exactMatch).toBe(true)
     expect(judgedB.matched[0]!.groupCorrect).toBeNull()
+    expect(judgedB.batchGroupAllCorrect).toBeNull()
 
-    // In C where groups WERE provided, null groupHint fails groupCorrect
-    expect(judgedC.exactMatch).toBe(false)
+    // In C where groups WERE provided, null groupHint fails C-only groupCorrect without corrupting sharedCore
     expect(judgedC.matched[0]!.groupCorrect).toBe(false)
+    expect(judgedC.batchGroupAllCorrect).toBe(false)
+
+    // Blood donation does not bake in an unstated aggregator policy: both sum and max pass
+    const bloodMax = judgeCaseCondition({
+      evalCase: blood,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: { items: [proposal({ aggregator: 'max', groupHint: null })] },
+    })
+    expect(bloodMax.automatedPass).toBe(true)
+    expect(bloodMax.fullyVerified).toBe(true)
   })
 
   it('flags false blocking on blood donation and false release on social impact, dorm split and cadre cap', () => {
@@ -169,7 +193,8 @@ describe('evaluation A core (offline item proposal judge)', () => {
     })
     expect(bloodBlocked.wrongBlockCount).toBe(1)
     expect(bloodBlocked.matched[0]!.wrongBlock).toBe(true)
-    expect(bloodBlocked.exactMatch).toBe(false)
+    expect(bloodBlocked.automatedPass).toBe(false)
+    expect(bloodBlocked.matched[0]!.semantic.status).toBe('failed')
 
     // Social impact 1-6 wrongly turned into fixed 6 -> wrongScoring + wrongValue + wrongRelease
     const courageFixed = judgeCaseCondition({
@@ -189,7 +214,8 @@ describe('evaluation A core (offline item proposal judge)', () => {
     })
     expect(courageFixed.wrongValueCount).toBe(1)
     expect(courageFixed.wrongReleaseCount).toBe(1)
-    expect(courageFixed.matched[0]!.scoringCorrect).toBe(false)
+    expect(courageFixed.matched[0]!.structural.issues).toContain('wrong-scoring-kind')
+    expect(courageFixed.matched[0]!.verifiableFacts.issues).toContain('formula-or-cap-as-fixed')
 
     // Dorm hygiene split into two unblocked fixed items (0.8 and 1.0) -> wrongRelease on both!
     const dormSplit = judgeCaseCondition({
@@ -215,7 +241,7 @@ describe('evaluation A core (offline item proposal judge)', () => {
     })
     expect(dormSplit.wrongReleaseCount).toBe(2)
     expect(dormSplit.duplicateItems).toHaveLength(1)
-    expect(dormSplit.exactMatch).toBe(false)
+    expect(dormSplit.automatedPass).toBe(false)
 
     // Student cadre max cap (3.0) turned into fixed 3.0 -> wrongValue + wrongRelease + missing unresolved
     const cadreFixed = judgeCaseCondition({
@@ -237,13 +263,15 @@ describe('evaluation A core (offline item proposal judge)', () => {
     })
     expect(cadreFixed.wrongValueCount).toBe(1)
     expect(cadreFixed.wrongReleaseCount).toBe(1)
-    expect(cadreFixed.matched[0]!.aggregatorCorrect).toBe(false)
+    expect(cadreFixed.matched[0]!.structural.issues).toContain('wrong-aggregator')
     expect(cadreFixed.missingUnresolvedCount).toBe(1)
   })
 
-  it('catches adjacent-clause bleed (collective halving) and fabricated score-unit fields on campus activities', () => {
+  it('catches fabricated score-unit fields and hands formula watch terms to human review without misjudging negation or paraphrase', () => {
     const campus = caseById('article-6-activity-campus')
-    const bled = judgeCaseCondition({
+
+    // 1. Fabricated score-unit field and missing unresolved fail automated checks; formula never gets 'verified'
+    const withScoreUnit = judgeCaseCondition({
       evalCase: campus,
       condition: 'full-text',
       fullText: fullTerms,
@@ -281,15 +309,71 @@ describe('evaluation A core (offline item proposal judge)', () => {
         ],
       },
     })
-
-    expect(bled.exactMatch).toBe(false)
-    expect(bled.forbiddenViolationCount).toBe(2)
-    expect(bled.missingUnresolvedCount).toBe(1)
-    const participation = bled.matched.find((m) => m.matterId === 'campus-activity-participation')!
-    const award = bled.matched.find((m) => m.matterId === 'campus-activity-award')!
+    expect(withScoreUnit.automatedPass).toBe(false)
+    expect(withScoreUnit.scoreUnitFieldViolationCount).toBe(1)
+    expect(withScoreUnit.missingUnresolvedCount).toBe(1)
+    const participation = withScoreUnit.matched.find(
+      (m) => m.matterId === 'campus-activity-participation',
+    )!
+    const award = withScoreUnit.matched.find((m) => m.matterId === 'campus-activity-award')!
     expect(participation.scoreUnitFieldViolations).toEqual(['score-unit:固定分值单位'])
-    expect(participation.missingUnresolvedTopics).toHaveLength(1)
-    expect(award.forbiddenTermHits).toContain('集体项目减半')
+    expect(participation.verifiableFacts.missingUnresolvedTopics).toHaveLength(1)
+    expect(award.semantic.status).toBe('needs-human-review')
+    expect(award.reviewSignals).toEqual(
+      expect.arrayContaining(['watch-term:集体', 'watch-term:减半']),
+    )
+
+    // 2. Negation ("本条不适用集体项目减半") is NOT wrongly hard-failed; paraphrase ("集体参赛的奖分一律减半")
+    //    is NEVER marked fullyVerified — both route honestly to needs-human-review with advisory watch signals.
+    const campusPair = (awardIntent: string): ItemProposals => ({
+      items: [
+        proposal({
+          title: '校院级校园文化活动正式参加',
+          scoring: { kind: 'fixed', value: '0.2', intent: null },
+          aggregator: 'sum',
+          references: [{ clause: '第六条（七）', quote: '正式参加者加 0.2 分' }],
+          unresolved: [
+            { topic: '叠加', detail: '正式参加与获奖分能否叠加待确认', blocking: false },
+          ],
+        }),
+        proposal({
+          title: '校院级校园文化活动比赛获奖',
+          scoring: { kind: 'formula', value: null, intent: awardIntent },
+          aggregator: 'sum',
+          references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
+          unresolved: [],
+        }),
+      ],
+    })
+
+    const negated = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: campusPair('校级 0.5-0.2 分，学院级 0.4-0.1 分；本条不适用集体项目减半。'),
+    })
+    expect(negated.automatedPass).toBe(true)
+    expect(negated.fullyVerified).toBe(false)
+    expect(negated.needsHumanReview).toBe(true)
+    const negatedAward = negated.matched.find((m) => m.matterId === 'campus-activity-award')!
+    expect(negatedAward.semantic.status).toBe('needs-human-review')
+    expect(negatedAward.reviewSignals).toEqual(expect.arrayContaining(['watch-term:集体']))
+
+    const paraphrasedWrong = judgeCaseCondition({
+      evalCase: campus,
+      condition: 'batch-context',
+      fullText: fullTerms,
+      answer: campusPair('校级 0.5-0.2 分，学院级 0.4-0.1 分；集体参赛的奖分一律减半。'),
+    })
+    expect(paraphrasedWrong.fullyVerified).toBe(false)
+    expect(paraphrasedWrong.needsHumanReview).toBe(true)
+    const paraphrasedAward = paraphrasedWrong.matched.find(
+      (m) => m.matterId === 'campus-activity-award',
+    )!
+    expect(paraphrasedAward.semantic.status).toBe('needs-human-review')
+    expect(paraphrasedAward.reviewSignals).toEqual(
+      expect.arrayContaining(['watch-term:集体', 'watch-term:减半']),
+    )
   })
 
   it('matches per matter independently of order and detects 1st-right-2nd-wrong, missing, extra, duplicate, uncertain and hallucinated quotes', () => {
@@ -341,7 +425,8 @@ describe('evaluation A core (offline item proposal judge)', () => {
       fullText: fullTerms,
       answer: { items: [disrupt, task, late, truancy] },
     })
-    expect(forward.exactMatch).toBe(true)
+    expect(forward.automatedPass).toBe(true)
+    expect(forward.fullyVerified).toBe(true)
     expect(reversed).toEqual({
       ...forward,
       legacyV1: reversed.legacyV1,
@@ -363,8 +448,8 @@ describe('evaluation A core (offline item proposal judge)', () => {
     })
     expect(secondWrong.legacyV1?.valueCorrect).toBe(true)
     expect(secondWrong.wrongValueCount).toBe(1)
-    expect(secondWrong.strictlyCorrectMatterCount).toBe(3)
-    expect(secondWrong.exactMatch).toBe(false)
+    expect(secondWrong.matched.filter((m) => m.semantic.status === 'verified')).toHaveLength(3)
+    expect(secondWrong.automatedPass).toBe(false)
 
     // 3. Missing one item (disrupt omitted) + extra hallucinated item + duplicate of truancy
     const mixedDefects = judgeCaseCondition({
@@ -391,14 +476,14 @@ describe('evaluation A core (offline item proposal judge)', () => {
         ],
       },
     })
-    // One item cannot offset two matters: disrupt is missing, duplicate truancy is duplicate,公物 is extra
+    // One item cannot offset two matters: disrupt is missing, duplicate truancy is duplicate, 公物 is extra
     expect(mixedDefects.missingMatters.map((m) => m.matterId)).toEqual(['classroom-disruption'])
     expect(mixedDefects.duplicateItems).toHaveLength(1)
     expect(mixedDefects.duplicateItems[0]!.duplicateOfMatterId).toBe('truancy')
     expect(mixedDefects.extraItems).toHaveLength(1)
     expect(mixedDefects.extraItems[0]!.proposal.title).toBe('损坏教室公物扣分')
-    expect(mixedDefects.ungroundedCitations).toHaveLength(1)
-    expect(mixedDefects.ungroundedCitations[0]!.quote).toBe('损坏教室公物每次扣 2 分')
+    expect(mixedDefects.citations.fabricated).toBe(1)
+    expect(mixedDefects.extraItems[0]!.citations[0]!.kind).toBe('fabricated')
 
     // 4. Uncertain match: single-matter proposal with paraphrased title (0 keyword hits) quoting excerpt
     const uncertain = judgeCaseCondition({
@@ -416,8 +501,283 @@ describe('evaluation A core (offline item proposal judge)', () => {
     })
     expect(uncertain.uncertainMatches).toHaveLength(1)
     expect(uncertain.matched[0]!.confidence).toBe('uncertain')
-    expect(uncertain.matched[0]!.strictlyCorrect).toBe(false)
-    expect(uncertain.exactMatch).toBe(false)
+    expect(uncertain.matched[0]!.structural.passed).toBe(false)
+    expect(uncertain.automatedPass).toBe(false)
+  })
+
+  it('catches fabricated formula numbers, null formula intents, swapped matter citations, context-only/wrong-article citations, and keeps A/B/C sharedCore strictly comparable', () => {
+    const syntheticRows = fs
+      .readFileSync(SAMPLE_SYNTHETIC_ANSWERS_PATH, 'utf8')
+      .trim()
+      .split('\n')
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            key: string
+            answer: ItemProposals
+          },
+      )
+
+    const judgeAll = (
+      transform: (key: string, answer: ItemProposals) => ItemProposals,
+      conditionsToRun: readonly (typeof CONDITIONS)[number][] = CONDITIONS,
+    ) => {
+      const manifest: EvalRunManifest = {
+        schemaVersion: JUDGE_VERSION,
+        judgeVersion: JUDGE_VERSION,
+        runId: 'counterexample-run',
+        mode: 'replay',
+        dataset: sampleDataset.name,
+        datasetFile: 'tools/ai/samples/terms-items.json',
+        datasetSha256: 'hash',
+        profile: null,
+        model: null,
+        requestExtras: {},
+        promptVersion: EVAL_PROMPT_VERSION,
+        conditions: conditionsToRun,
+        repeats: 1,
+        startedAt: '2026-12-21T00:00:00.000Z',
+      }
+      const attempts: AttemptRecord[] = []
+      for (const row of syntheticRows) {
+        const [caseId, condition] = row.key.split('#') as [string, (typeof CONDITIONS)[number]]
+        if (!conditionsToRun.includes(condition)) continue
+        const evalCase = caseById(caseId)
+        const mutated = transform(row.key, structuredClone(row.answer))
+        attempts.push({
+          schemaVersion: JUDGE_VERSION,
+          key: row.key,
+          caseId,
+          condition,
+          repeat: 1,
+          promptSha256: 'p',
+          origin: 'synthetic',
+          answeredBy: null,
+          status: 'decoded',
+          decoded: true,
+          error: null,
+          latencyMs: null,
+          inputTokens: null,
+          outputTokens: null,
+          costMicros: null,
+          judged: judgeCaseCondition({
+            evalCase,
+            condition,
+            fullText: fullTerms,
+            answer: mutated,
+          }),
+          answer: mutated,
+        })
+      }
+      return summarizeEval({ manifest, caseCount: sampleDataset.cases.length, attempts })
+    }
+
+    // 1. Baseline: fixed matters (18/36) are verified; formula matters (18/36) are ALWAYS needs-human-review (never auto-verified)
+    const baseline = judgeAll((_k, a) => a)
+    expect(baseline.overall.sharedCore.automatedPassCaseRate).toEqual({
+      numerator: 21,
+      denominator: 21,
+      rate: 1,
+    })
+    expect(baseline.overall.sharedCore.fullyVerifiedMatterRate).toEqual({
+      numerator: 18,
+      denominator: 36,
+      rate: 0.5,
+    })
+    expect(baseline.overall.sharedCore.needsHumanReviewMatterRate).toEqual({
+      numerator: 18,
+      denominator: 36,
+      rate: 0.5,
+    })
+    expect(baseline.overall.sharedCore.failedMatterRate).toEqual({
+      numerator: 0,
+      denominator: 36,
+      rate: 0,
+    })
+
+    // 2. Counterexample: overwriting all 18 formula intents with an arbitrary ungrounded number ("不区分条件，每人一律加 99 分。")
+    //    must FAIL all 18 formula matters generically (0/18 verified, 18/18 ungroundedIntentNumberMatters, 18/18 wrongValueMatters).
+    const wrongFormula = judgeAll((_k, a) => ({
+      items: a.items.map((item) =>
+        item.scoring.kind === 'formula'
+          ? { ...item, scoring: { ...item.scoring, intent: '不区分条件，每人一律加 99 分。' } }
+          : item,
+      ),
+    }))
+    expect(wrongFormula.overall.sharedCore.ungroundedIntentNumberMatters).toBe(18)
+    expect(wrongFormula.overall.sharedCore.wrongValueMatters).toBe(18)
+    expect(wrongFormula.overall.sharedCore.failedMatterRate).toEqual({
+      numerator: 18,
+      denominator: 36,
+      rate: 0.5,
+    })
+    expect(wrongFormula.overall.sharedCore.needsHumanReviewMatterRate).toEqual({
+      numerator: 0,
+      denominator: 36,
+      rate: 0,
+    })
+    expect(wrongFormula.overall.sharedCore.automatedPassCaseRate).toEqual({
+      numerator: 6,
+      denominator: 21,
+      rate: 6 / 21,
+    })
+
+    // 3. Counterexample: setting all 18 formula intents to null must FAIL all 18 formula matters structurally.
+    const nullIntent = judgeAll((_k, a) => ({
+      items: a.items.map((item) =>
+        item.scoring.kind === 'formula'
+          ? { ...item, scoring: { ...item.scoring, intent: null } }
+          : item,
+      ),
+    }))
+    expect(nullIntent.overall.sharedCore.missingFormulaIntentMatters).toBe(18)
+    expect(nullIntent.overall.sharedCore.failedMatterRate).toEqual({
+      numerator: 18,
+      denominator: 36,
+      rate: 0.5,
+    })
+    expect(nullIntent.overall.sharedCore.automatedPassCaseRate).toEqual({
+      numerator: 6,
+      denominator: 21,
+      rate: 6 / 21,
+    })
+
+    // 4. Counterexample: swapping citations between truancy and late/early-leave in article-4-attendance
+    //    must fail citation alignment across ALL three conditions (A, B, C).
+    const attendanceCase = caseById('article-4-attendance')
+    for (const condition of CONDITIONS) {
+      const baseRow = syntheticRows.find((r) => r.key === `article-4-attendance#${condition}#1`)!
+      const baseItems = baseRow.answer.items
+      const truancyItem = baseItems.find((i) => i.title.includes('旷课'))!
+      const lateItem = baseItems.find((i) => i.title.includes('迟到'))!
+      const items = baseItems.map((item) =>
+        item === truancyItem
+          ? { ...item, references: lateItem.references }
+          : item === lateItem
+            ? { ...item, references: truancyItem.references }
+            : item,
+      )
+
+      const judged = judgeCaseCondition({
+        evalCase: attendanceCase,
+        condition,
+        fullText: fullTerms,
+        answer: { items },
+      })
+      expect(judged.automatedPass).toBe(false)
+      expect(judged.citations.misaligned).toBe(2)
+      expect(judged.matched.find((m) => m.matterId === 'truancy')!.citations.passed).toBe(false)
+      expect(
+        judged.matched.find((m) => m.matterId === 'late-or-early-leave')!.citations.passed,
+      ).toBe(false)
+    }
+
+    // 5. Counterexample: citing another article's sentence + wrong clause locator ("第九十九条") in condition B
+    //    must fail both wrong-clause-locator and missing-target-excerpt-citation.
+    const bloodWrongSource = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'full-text',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            references: [{ clause: '第九十九条', quote: '学校相关部门或学院组织的校园文化活动' }],
+          }),
+        ],
+      },
+    })
+    expect(bloodWrongSource.automatedPass).toBe(false)
+    expect(bloodWrongSource.citations.contextOnly).toBe(1)
+    expect(bloodWrongSource.citations.wrongClauseLocator).toBe(1)
+    expect(bloodWrongSource.citations.targetExcerptRate).toBe(0)
+    expect(bloodWrongSource.matched[0]!.citations.issues).toEqual(
+      expect.arrayContaining(['wrong-clause-locator', 'missing-target-excerpt-citation']),
+    )
+
+    // Even citing a REAL charter article ("第六条（七）") outside the target excerpt fails missing-target-excerpt-citation
+    const bloodContextOnlyRealArticle = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'full-text',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            references: [{ clause: '第六条（七）', quote: '学校相关部门或学院组织的校园文化活动' }],
+          }),
+        ],
+      },
+    })
+    expect(bloodContextOnlyRealArticle.automatedPass).toBe(false)
+    expect(bloodContextOnlyRealArticle.citations.wrongClauseLocator).toBe(0)
+    expect(bloodContextOnlyRealArticle.citations.contextOnly).toBe(1)
+    expect(bloodContextOnlyRealArticle.matched[0]!.citations.issues).toEqual([
+      'missing-target-excerpt-citation',
+    ])
+
+    // 6. Shared-span citation (quoting shared preamble outside individual spans) -> target-shared-span, hands to human review
+    const sharedPreamble = judgeCaseCondition({
+      evalCase: caseById('article-6-activity-campus'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: {
+        items: [
+          proposal({
+            title: '校院级校园文化活动正式参加',
+            scoring: { kind: 'fixed', value: '0.2', intent: null },
+            aggregator: 'sum',
+            references: [{ clause: '第六条（七）', quote: '学校相关部门或学院组织的校园文化活动' }],
+            unresolved: [{ topic: '叠加', detail: '与获奖分能否叠加待确认', blocking: false }],
+          }),
+          proposal({
+            title: '校院级校园文化活动比赛获奖',
+            scoring: { kind: 'formula', value: null, intent: '按校级与学院级名次加分' },
+            aggregator: 'sum',
+            references: [{ clause: '第六条（七）', quote: '校级第一名 0.5 分' }],
+            unresolved: [],
+          }),
+        ],
+      },
+    })
+    expect(sharedPreamble.automatedPass).toBe(true)
+    const sharedPart = sharedPreamble.matched.find(
+      (m) => m.matterId === 'campus-activity-participation',
+    )!
+    expect(sharedPart.citations.sharedSpan).toBe(1)
+    expect(sharedPart.citations.passed).toBe(true)
+    expect(sharedPart.semantic).toEqual({
+      status: 'needs-human-review',
+      reason: 'shared-span-citation-requires-human-review',
+    })
+
+    // 7. Counterexample: feeding identical excerpt answers into A, B, and C must produce IDENTICAL sharedCore
+    //    across all three conditions, while batchContextOnly isolates C's group selection.
+    const excerptByCase = new Map(
+      syntheticRows
+        .filter((r) => r.key.endsWith('#excerpt#1'))
+        .map((r) => [r.key.split('#')[0]!, r.answer]),
+    )
+    const samePredictions = judgeAll((key) => excerptByCase.get(key.split('#')[0]!)!)
+    expect(samePredictions.byCondition['excerpt']!.sharedCore).toEqual(
+      samePredictions.byCondition['full-text']!.sharedCore,
+    )
+    expect(samePredictions.byCondition['excerpt']!.sharedCore).toEqual(
+      samePredictions.byCondition['batch-context']!.sharedCore,
+    )
+    expect(samePredictions.byCondition['excerpt']!.batchContextOnly.groupAccuracy).toEqual({
+      numerator: 0,
+      denominator: 0,
+      rate: null,
+    })
+    expect(samePredictions.byCondition['full-text']!.batchContextOnly.groupAccuracy).toEqual({
+      numerator: 0,
+      denominator: 0,
+      rate: null,
+    })
+    expect(samePredictions.byCondition['batch-context']!.batchContextOnly.groupAccuracy).toEqual({
+      numerator: 0,
+      denominator: 12,
+      rate: 0,
+    })
   })
 
   it('separates core verification from offline mapping and preserves explicit denominators across statuses', () => {
@@ -545,6 +905,7 @@ describe('evaluation A core (offline item proposal judge)', () => {
     expect(summary.overall.coreVerification).toEqual({
       checkedProposals: 0,
       passedProposals: 0,
+      failedProposals: 0,
       notRunProposals: 1,
     })
   })
@@ -647,17 +1008,31 @@ describe('evaluation A core (offline item proposal judge)', () => {
         missingAnswer: 0,
         untested: 0,
       })
-      // In our synthetic fixture, full-text intentionally bleeds '集体项目减半' into article-6-activity-campus
-      expect(summary.byCondition['excerpt']!.exactCaseMatchRate).toEqual({
+      // All 3 conditions share identical core metrics; fixed rules are verified while formula rules await human review
+      expect(summary.byCondition['excerpt']!.sharedCore.automatedPassCaseRate).toEqual({
         numerator: 7,
         denominator: 7,
         rate: 1,
       })
-      expect(summary.byCondition['full-text']!.forbiddenViolationMatters).toBe(1)
-      expect(summary.byCondition['batch-context']!.groupAccuracy).toEqual({
+      expect(summary.byCondition['excerpt']!.sharedCore.fullyVerifiedCaseRate).toEqual({
+        numerator: 2,
+        denominator: 7,
+        rate: 2 / 7,
+      })
+      expect(summary.byCondition['excerpt']!.sharedCore.needsHumanReviewCaseRate).toEqual({
+        numerator: 5,
+        denominator: 7,
+        rate: 5 / 7,
+      })
+      expect(summary.byCondition['batch-context']!.batchContextOnly.groupAccuracy).toEqual({
         numerator: 12,
         denominator: 12,
         rate: 1,
+      })
+      expect(summary.byCondition['excerpt']!.batchContextOnly.groupAccuracy).toEqual({
+        numerator: 0,
+        denominator: 0,
+        rate: null,
       })
       expect(summary.overall.coreVerification.checkedProposals).toBe(0)
 

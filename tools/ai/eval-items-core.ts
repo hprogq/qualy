@@ -5,7 +5,6 @@ import {
   PROMPT_VERSION,
   SYSTEM_PROMPT,
   mapProposal,
-  promptFor,
   type Blocker,
   type Frame,
   type ItemProposal,
@@ -13,22 +12,27 @@ import {
 
 // Pure offline engine for Evaluation A (item proposal drafting).
 //
-// Everything here runs without provider API keys, network access or a database:
-// dataset validation, three-condition prompt construction (excerpt only,
-// excerpt + full charter, excerpt + full charter + allowed batch context),
-// order-independent one-to-one matter matching, per-item capability vs missing
-// human configuration vs core-check separation, denominator-preserving summaries,
-// and resume compatibility checks.
+// Runs with zero API keys, network access or database:
+// 1. Uniform A/B/C prompt construction (same task instruction and <<<TARGET
+//    delimiter across excerpt, full-text and batch-context; only context grows).
+// 2. Order-independent 1-to-1 matter matching using proposal content (never
+//    citations, so swapped references cannot mask or corrupt matching).
+// 3. Honest 4-layer judgment: structural conformity, verifiable business facts
+//    (exact decimals, generic excerpt-grounded numbers in formula intents,
+//    required unresolved policy points), semantic status ('verified' only for
+//    fully verifiable fixed rules; 'needs-human-review' for formula prose),
+//    and core save verification ('not-run' offline unless core.check runs).
+// 4. Separate comparable sharedCore metrics vs C-only batchContextOnly metrics,
+//    plus strict resume compatibility and missing-answer backfill folding.
 
-export const JUDGE_VERSION = 'item-eval-2'
-export const EVAL_PROMPT_VERSION = `${PROMPT_VERSION}:eval-2`
+export const JUDGE_VERSION = 'item-eval-3'
+export const EVAL_PROMPT_VERSION = `${PROMPT_VERSION}:eval-3`
 
 export const CONDITIONS = ['excerpt', 'full-text', 'batch-context'] as const
 export type Condition = (typeof CONDITIONS)[number]
 
 export const UnresolvedTopicExpectation = Schema.Struct({
   topic: Schema.String.check(Schema.isMinLength(1)),
-  /** any keyword whose appearance in unresolved topic/detail satisfies this expectation */
   anyOf: Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMinLength(1)),
 })
 export type UnresolvedTopicExpectation = typeof UnresolvedTopicExpectation.Type
@@ -38,26 +42,26 @@ export const ExpectedMatter = Schema.Struct({
   label: Schema.String.check(Schema.isMinLength(1)),
   /** clause anchors used to match a proposed item to this matter without relying on order */
   keywords: Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMinLength(1)),
+  /** exact sub-clause inside evalCase.text defining this matter, for interval-based citation alignment */
+  sourceSpan: Schema.optional(Schema.String),
   scoring: Schema.Literals(['fixed', 'formula']),
   value: Schema.optional(Schema.String),
   aggregator: Schema.optional(Schema.Literals(['sum', 'max'])),
   channel: Schema.optional(Schema.Literals(['participant', 'administrative'])),
-  /** evaluated only in batch-context when score groups were provided */
+  /** evaluated ONLY in batchContextOnly metrics under condition C */
   group: Schema.optional(Schema.String),
-  /** whether a correct draft must flag a blocking unresolved item, must not, or either is acceptable */
   blocking: Schema.Literals(['required', 'forbidden', 'allowed']),
-  /** whether the current M1 fixed-score mapper can express this matter once human placement is chosen */
+  /** whether current M1 fixed-score mapper can express this matter once human placement is chosen */
   expressibleInM1: Schema.Boolean,
-  /** ambiguous policy points that must remain in unresolved for a person to decide */
+  /** genuinely ambiguous policy decisions that must remain in unresolved for a person to settle */
   unresolvedTopics: Schema.optional(Schema.Array(UnresolvedTopicExpectation)),
-  /** phrases that must not bleed into this matter (e.g. rules from an adjacent clause) */
-  forbiddenTerms: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
-  /** reject asking the applicant to fill a fixed score unit or raw score field */
+  /** optional advisory terms that flag human reviewers to inspect affirmation vs negation (never hard-fail) */
+  reviewWatchTerms: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  /** reject asking applicants to fill a fixed score-unit or coefficient field */
   forbidScoreUnitField: Schema.optional(Schema.Boolean),
 })
 export type ExpectedMatter = typeof ExpectedMatter.Type
 
-/** legacy v1 single-item expectation, kept as diagnostic only */
 export const LegacyExpect = Schema.Struct({
   adoptable: Schema.Boolean,
   scoring: Schema.Literals(['fixed', 'formula']),
@@ -76,33 +80,36 @@ export type BatchContext = typeof BatchContext.Type
 
 export const EvalCase = Schema.Struct({
   id: Schema.String.check(Schema.isMinLength(1)),
-  /** the target excerpt as text, or a picture relative to the dataset file */
+  /** target article anchor (e.g. "第四条") for clause locator verification */
+  clauseArticle: Schema.optional(Schema.String),
   text: Schema.optional(Schema.String),
   image: Schema.optional(Schema.String),
-  /** optional per-case full charter override (otherwise inherits dataset.fullText / fullTextFile) */
   fullText: Schema.optional(Schema.String),
   fullTextFile: Schema.optional(Schema.String),
   groups: Schema.Array(Schema.String),
   batchContext: Schema.optional(BatchContext),
-  /** legacy v1 expectation kept for diagnostic comparison */
   expect: Schema.optional(LegacyExpect),
-  /** v2 per-matter expectations; one rule may describe multiple independent matters */
   matters: Schema.Array(ExpectedMatter).check(Schema.isMinLength(1)),
 })
 export type EvalCase = typeof EvalCase.Type
 
 export const EvalDataset = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1)),
-  /** only made-up data and published rules may be sent from here */
   dataClass: Schema.Literals(['synthetic', 'public']),
-  /** optional shared full charter text path relative to the dataset file */
   fullTextFile: Schema.optional(Schema.String),
   fullText: Schema.optional(Schema.String),
   cases: Schema.Array(EvalCase).check(Schema.isMinLength(1)),
 })
 export type EvalDataset = typeof EvalDataset.Type
 
-export type PromptMessages = ReturnType<typeof promptFor>
+export type PromptPart =
+  | { readonly type: 'text'; readonly text: string }
+  | { readonly type: 'file'; readonly mediaType: string; readonly data: Uint8Array }
+
+export type PromptMessages = readonly [
+  { readonly role: 'system'; readonly content: string },
+  { readonly role: 'user'; readonly content: readonly PromptPart[] },
+]
 
 export interface Ratio {
   readonly numerator: number
@@ -118,7 +125,6 @@ export const ratioOf = (numerator: number, denominator: number): Ratio => ({
 
 export const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
-/** canonical JSON with sorted object keys so digests are stable across key order */
 export const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_key, held: unknown) =>
     held !== null && typeof held === 'object' && !Array.isArray(held)
@@ -130,7 +136,6 @@ export const canonicalJson = (value: unknown): string =>
 
 const DECIMAL_PATTERN = /^(-?)(\d+)(?:\.(\d+))?$/
 
-/** canonical decimal string for numeric comparison ("1", "1.0", "1.00" all normalize equal) */
 export const normalizeDecimal = (raw: string): string | null => {
   const match = DECIMAL_PATTERN.exec(raw.trim())
   if (match === null) return null
@@ -151,7 +156,6 @@ export const sameDecimal = (
   return na !== null && nb !== null && na === nb
 }
 
-/** strip whitespace so line wraps or CJK/digit spacing do not mask verbatim quotes */
 const compactText = (text: string): string => text.replace(/\s+/g, '')
 
 export const slotKeyOf = (caseId: string, condition: Condition, repeat: number): string =>
@@ -170,6 +174,7 @@ export const datasetProblems = (
     if (one.text === undefined && one.image === undefined) {
       problems.push(`${at}: neither text nor image is provided`)
     }
+    const excerptCompact = one.text === undefined ? null : compactText(one.text)
     const matterIds = new Set<string>()
     for (const matter of one.matters) {
       if (matterIds.has(matter.id)) problems.push(`${at}: duplicate matter id ${matter.id}`)
@@ -178,6 +183,13 @@ export const datasetProblems = (
         if (matter.value === undefined || normalizeDecimal(matter.value) === null) {
           problems.push(`${at} matter ${matter.id}: fixed scoring requires a valid decimal value`)
         }
+      }
+      if (
+        matter.sourceSpan !== undefined &&
+        excerptCompact !== null &&
+        !excerptCompact.includes(compactText(matter.sourceSpan))
+      ) {
+        problems.push(`${at} matter ${matter.id}: sourceSpan is not contained in case.text`)
       }
       if (
         matter.group !== undefined &&
@@ -202,22 +214,21 @@ export const datasetProblems = (
   return problems
 }
 
-// --- three-condition prompt construction without context leakage ---
+// --- uniform three-condition prompt construction (A / B / C) ---
 
 export interface ConditionPromptInput {
   readonly evalCase: EvalCase
   readonly condition: Condition
-  /** loaded full charter text for full-text and batch-context conditions */
   readonly fullText: string | null
-  /** image bytes when the case is an image excerpt */
   readonly image?: { readonly mediaType: string; readonly data: Uint8Array } | null
 }
 
+const BASE_TARGET_INSTRUCTION =
+  '请只为「目标选段」中描述的事项整理题目草稿，不要编造选段未写的分值、条件或条款。'
+
 const formatBatchContext = (evalCase: EvalCase): string => {
   const parts: string[] = []
-  if (evalCase.batchContext?.summary) {
-    parts.push(evalCase.batchContext.summary.trim())
-  }
+  if (evalCase.batchContext?.summary) parts.push(evalCase.batchContext.summary.trim())
   const caps = evalCase.batchContext?.groupCaps
   if (caps !== undefined && Object.keys(caps).length > 0) {
     const rendered = Object.entries(caps)
@@ -232,52 +243,39 @@ const formatBatchContext = (evalCase: EvalCase): string => {
 }
 
 /**
- * Builds the exact messages for one of the three controlled conditions:
- * - `excerpt`: target excerpt only, empty groupNames (zero C leakage)
- * - `full-text`: target excerpt + full charter for comprehension only, empty groupNames (zero C leakage)
- * - `batch-context`: target excerpt + full charter (when present) + allowed batch score groups & context
+ * All three conditions share the exact same SYSTEM_PROMPT, base task instruction
+ * and <<<TARGET / TARGET>>> delimiter; only the available context grows:
+ * - excerpt (A): target excerpt only, empty groupNames
+ * - full-text (B): A + full charter for comprehension only, empty groupNames
+ * - batch-context (C): B + allowed batch score groups and batch context
  */
 export const buildConditionPrompt = (input: ConditionPromptInput): PromptMessages => {
   const { evalCase, condition, fullText } = input
   const image = input.image ?? null
 
-  if (condition === 'excerpt') {
-    return promptFor({
-      text: evalCase.text ?? null,
-      image,
-      groupNames: [],
-    })
-  }
-
   const groupNames = condition === 'batch-context' ? evalCase.groups : []
   const groupsLine = groupNames.length === 0 ? '（本批次尚未设置计分组）' : groupNames.join('、')
   const intro = `本批次的计分组：${groupsLine}。groupHint 只能从中选择，无法判断时写 null。`
   const batchExtra = condition === 'batch-context' ? formatBatchContext(evalCase) : ''
-  const targetInstruction =
-    '请只为「目标选段」中描述的事项整理题目草稿；如附带章程全文，全文中的其他条款仅用于理解术语、适用范围和上下文，不得为目标选段以外的其他条款额外拟题，也不得把相邻条款的条件套用到目标选段。'
 
-  const content: (
-    | { readonly type: 'text'; readonly text: string }
-    | { readonly type: 'file'; readonly mediaType: string; readonly data: Uint8Array }
-  )[] = []
-
+  const content: PromptPart[] = []
   if (image !== null) {
     content.push({
       type: 'text',
-      text: `${intro}${batchExtra}\n${targetInstruction}\n以下图片是本次需要拟题的目标选段：`,
+      text: `${intro}${batchExtra}\n${BASE_TARGET_INSTRUCTION}\n以下图片是本次需要拟题的目标选段：`,
     })
     content.push({ type: 'file', mediaType: image.mediaType, data: image.data })
   } else {
     content.push({
       type: 'text',
-      text: `${intro}${batchExtra}\n${targetInstruction}\n以下是本次需要拟题的目标选段，位于两行「<<<TARGET」「TARGET>>>」之间：\n<<<TARGET\n${evalCase.text ?? ''}\nTARGET>>>`,
+      text: `${intro}${batchExtra}\n${BASE_TARGET_INSTRUCTION}\n以下是本次需要拟题的目标选段，位于两行「<<<TARGET」「TARGET>>>」之间：\n<<<TARGET\n${evalCase.text ?? ''}\nTARGET>>>`,
     })
   }
 
-  if (fullText !== null && fullText.trim() !== '') {
+  if (condition !== 'excerpt' && fullText !== null && fullText.trim() !== '') {
     content.push({
       type: 'text',
-      text: `以下是章程全文（仅供理解上述目标选段的上下文，不要为目标选段以外的其他条款拟题），位于两行「<<<CHARTER」「CHARTER>>>」之间：\n<<<CHARTER\n${fullText}\nCHARTER>>>`,
+      text: `以下是章程全文（仅供理解上述目标选段的背景与术语，不得为目标选段以外的其他条款拟题），位于两行「<<<CHARTER」「CHARTER>>>」之间：\n<<<CHARTER\n${fullText}\nCHARTER>>>`,
     })
   }
 
@@ -287,7 +285,69 @@ export const buildConditionPrompt = (input: ConditionPromptInput): PromptMessage
   ]
 }
 
-// --- per-item evaluation: understanding, expressibility, missing config, core check ---
+// --- generic number extraction & citation checking helpers ---
+
+const CLAUSE_ARTICLE_RE = /第([一二三四五六七八九十百千0-9]+)条/g
+const STRIP_ORDINALS_RE =
+  /第[一二三四五六七八九十百千0-9]+[条章节款项名等级]|[（(]\s*\d+\s*[）)]|^\s*\d+[.、]/gm
+const NUMBER_TOKEN_RE = /\d+(?:\.\d+)?/g
+
+/**
+ * Extracts normalized unsigned decimal literals from prose after removing
+ * clause/item ordinals so numeric claims in formula intents can be checked
+ * against numbers actually present in the target excerpt.
+ */
+export const extractNumericValues = (text: string): ReadonlySet<string> => {
+  const cleaned = text.replace(STRIP_ORDINALS_RE, ' ')
+  const values = new Set<string>()
+  for (const match of cleaned.matchAll(NUMBER_TOKEN_RE)) {
+    const norm = normalizeDecimal(match[0])
+    if (norm !== null) values.add(norm)
+  }
+  return values
+}
+
+const extractClauseArticles = (text: string): readonly string[] =>
+  [...text.matchAll(CLAUSE_ARTICLE_RE)].map((match) => match[0])
+
+const ZERO_ALLOWED_HINT_RE = /不予加分|不给予|不给分|零分|最高|上限|不超过/
+
+const SCORE_UNIT_PATTERNS = [
+  /分值单位/,
+  /单位分值/,
+  /基础分值/,
+  /折算系数/,
+  /团体系数/,
+  /集体系数/,
+  /score[-_ ]?unit/i,
+  /team[-_ ]?(?:factor|coeff|ratio)/i,
+]
+
+interface SpanInterval {
+  readonly matterId: string
+  readonly start: number
+  readonly end: number
+}
+
+const computeMatterSpans = (
+  excerptCompact: string | null,
+  matters: readonly ExpectedMatter[],
+): readonly SpanInterval[] => {
+  if (excerptCompact === null) return []
+  const intervals: SpanInterval[] = []
+  for (const matter of matters) {
+    if (matter.sourceSpan === undefined) continue
+    const needle = compactText(matter.sourceSpan)
+    const start = excerptCompact.indexOf(needle)
+    if (start >= 0) intervals.push({ matterId: matter.id, start, end: start + needle.length })
+  }
+  return intervals
+}
+
+const intervalsOverlap = (aStart: number, aEnd: number, bStart: number, bEnd: number): boolean =>
+  aStart < bEnd && bStart < aEnd
+
+// --- per-proposal metadata, matching, and 4-layer verdict ---
 
 const INTRINSIC_BLOCKERS = new Set<Blocker>([
   'needs-formula',
@@ -315,11 +375,20 @@ export type CoreCheckRunner = (
   mappedInput: Extract<ReturnType<typeof mapProposal>, { readonly ok: true }>['input'],
 ) => { readonly issues: readonly { readonly path: string; readonly reason: string }[] }
 
-export interface UngroundedCitation {
+export type CitationKind =
+  | 'target-aligned'
+  | 'target-shared-span'
+  | 'target-misaligned'
+  | 'context-only'
+  | 'fabricated'
+
+export interface CitationEvaluation {
   readonly proposalDigest: string
   readonly proposalTitle: string
   readonly clause: string
   readonly quote: string
+  readonly kind: CitationKind
+  readonly clauseLocatorValid: boolean
 }
 
 export interface EvaluatedProposalMeta {
@@ -327,22 +396,32 @@ export interface EvaluatedProposalMeta {
   readonly title: string
   readonly scoringKind: 'fixed' | 'formula'
   readonly scoringValue: string | null
+  readonly scoringIntent: string | null
   readonly aggregator: 'sum' | 'max'
   readonly channel: 'participant' | 'administrative'
   readonly groupHint: string | null
-  /** intrinsic blockers that prevent M1 direct fixed-score mapping even after human placement */
   readonly intrinsicBlockers: readonly Blocker[]
-  /** true when current M1 mapper can express this proposal once score group + review policy are chosen */
   readonly expressibleByCurrentMapper: boolean
-  /** human configuration still missing in this condition (no fabricated review route!) */
   readonly missingConfiguration: readonly MissingConfig[]
-  /** whether a non-null groupHint was invented despite no groups being provided in A/B */
   readonly inventedGroupWhenNoneProvided: boolean
-  /** ungrounded quotes not present in any text provided to the model in this condition */
-  readonly ungroundedCitations: readonly UngroundedCitation[]
-  readonly totalCitations: number
-  /** core check status: 'not-run' offline unless a real core checker was invoked */
   readonly coreVerification: CoreVerification
+}
+
+export interface LayerCheck {
+  readonly passed: boolean
+  readonly issues: readonly string[]
+}
+
+export interface MatterCitationSummary extends LayerCheck {
+  readonly total: number
+  readonly targetExcerptGrounded: number
+  readonly aligned: number
+  readonly sharedSpan: number
+  readonly misaligned: number
+  readonly contextOnly: number
+  readonly fabricated: number
+  readonly wrongClauseLocator: number
+  readonly details: readonly CitationEvaluation[]
 }
 
 export interface MatchedMatterJudgment {
@@ -352,21 +431,31 @@ export interface MatchedMatterJudgment {
   readonly proposalTitle: string
   readonly confidence: 'high' | 'uncertain'
   readonly uncertainReason: string | null
-  readonly scoringCorrect: boolean
-  readonly valueCorrect: boolean | null
-  readonly wrongValue: boolean
-  readonly aggregatorCorrect: boolean | null
-  readonly channelCorrect: boolean | null
-  /** null in excerpt & full-text conditions when no batch group list was provided */
-  readonly groupCorrect: boolean | null
-  readonly blockingCorrect: boolean
+  /** Layer 1: structure, kind, required intent/value, aggregator, channel, release/block, fields */
+  readonly structural: LayerCheck
+  /** Layer 2: verifiable decimals, excerpt-grounded formula numbers, required unresolved topics */
+  readonly verifiableFacts: LayerCheck & {
+    readonly wrongValue: boolean
+    readonly missingFormulaIntent: boolean
+    readonly ungroundedIntentNumbers: readonly string[]
+    readonly missingUnresolvedTopics: readonly string[]
+  }
+  /** Layer 3: target-excerpt grounding, clause locator, and matter span alignment (uniform A/B/C) */
+  readonly citations: MatterCitationSummary
+  /** Layer 4: honest semantic verdict (formula prose is never stamped 'verified' automatically) */
+  readonly semantic: {
+    readonly status: 'verified' | 'needs-human-review' | 'failed'
+    readonly reason: string | null
+  }
+  /** advisory review signals (e.g. watch terms); informational only, never fail automated checks */
+  readonly reviewSignals: readonly string[]
   readonly wrongRelease: boolean
   readonly wrongBlock: boolean
-  readonly missingUnresolvedTopics: readonly string[]
-  readonly forbiddenTermHits: readonly string[]
   readonly scoreUnitFieldViolations: readonly string[]
-  readonly ungroundedCitationCount: number
-  readonly strictlyCorrect: boolean
+  /** C-only batch context check: null in A & B, boolean in C when groups were provided */
+  readonly groupCorrect: boolean | null
+  /** passes all shared automated layers (structural + verifiableFacts + citations), comparable across A/B/C */
+  readonly automatedPass: boolean
   readonly proposal: EvaluatedProposalMeta
 }
 
@@ -374,6 +463,7 @@ export interface UnmatchedProposalJudgment {
   readonly kind: 'extra' | 'duplicate'
   readonly duplicateOfMatterId: string | null
   readonly wrongRelease: boolean
+  readonly citations: readonly CitationEvaluation[]
   readonly proposal: EvaluatedProposalMeta
 }
 
@@ -406,45 +496,41 @@ export interface CaseConditionJudgment {
     readonly proposalTitle: string
     readonly reason: string
   }[]
-  readonly ungroundedCitations: readonly UngroundedCitation[]
-  readonly totalCitations: number
-  readonly citationAccuracy: number | null
+  readonly citations: {
+    readonly total: number
+    readonly validTarget: number
+    readonly targetExcerptGrounded: number
+    readonly contextOnly: number
+    readonly fabricated: number
+    readonly wrongClauseLocator: number
+    readonly misaligned: number
+    readonly sharedSpan: number
+    readonly targetExcerptRate: number | null
+  }
   readonly wrongValueCount: number
+  readonly missingFormulaIntentCount: number
+  readonly ungroundedIntentNumberCount: number
   readonly wrongReleaseCount: number
   readonly wrongBlockCount: number
-  readonly forbiddenViolationCount: number
   readonly missingUnresolvedCount: number
-  readonly strictlyCorrectMatterCount: number
-  /** true only when every expected matter is matched with high confidence and zero defects */
-  readonly exactMatch: boolean
+  readonly scoreUnitFieldViolationCount: number
+  /** comparable across A/B/C (excludes C-only groupCorrect) */
+  readonly automatedPass: boolean
+  /** true ONLY when automatedPass AND every matter is semantically verified offline (fixed rules) */
+  readonly fullyVerified: boolean
+  /** true when automatedPass AND at least one matter awaits human semantic review (e.g. formula prose) */
+  readonly needsHumanReview: boolean
+  /** C-only group match across all matched matters; null in A & B */
+  readonly batchGroupAllCorrect: boolean | null
   readonly coreCheckExecuted: boolean
   readonly legacyV1: LegacyV1Diagnostic | null
 }
 
-const SCORE_UNIT_PATTERNS = [
-  /分值单位/,
-  /单位分值/,
-  /基础分值/,
-  /折算系数/,
-  /团体系数/,
-  /集体系数/,
-  /score[-_ ]?unit/i,
-  /team[-_ ]?(?:factor|coeff|ratio)/i,
-]
-
-const proposalTextBlob = (proposal: ItemProposal): string =>
-  [
-    proposal.title,
-    proposal.description ?? '',
-    proposal.scoring.intent ?? '',
-    ...proposal.fields.flatMap((field) => [
-      field.key,
-      field.label,
-      ...(field.options ?? []).flatMap((option) => [option.value, option.label]),
-    ]),
-    ...proposal.unresolved.flatMap((u) => [u.topic, u.detail]),
-  ].join('\n')
-
+/**
+ * Computes keyword overlap between a matter and a proposal's own content.
+ * Deliberately excludes `proposal.references` so swapped or unrelated quotes
+ * never corrupt matching and are caught honestly by citation verification.
+ */
 const keywordHitsFor = (
   matter: ExpectedMatter,
   proposal: ItemProposal,
@@ -454,7 +540,6 @@ const keywordHitsFor = (
     [
       proposal.description ?? '',
       proposal.scoring.intent ?? '',
-      ...proposal.references.map((ref) => `${ref.clause} ${ref.quote}`),
       ...proposal.fields.map((field) => field.label),
       ...proposal.unresolved.map((u) => `${u.topic} ${u.detail}`),
     ].join('\n'),
@@ -480,7 +565,6 @@ const pairAffinity = (
 ): { readonly score: number; readonly keywordHits: number; readonly titleHits: number } => {
   const hits = keywordHitsFor(matter, proposal)
   let score = hits.titleHits * 100 + hits.bodyHits * 35
-  // secondary disambiguators only tip the scale when keywords overlap or in single-matter fallback
   if (proposal.scoring.kind === matter.scoring) score += 6
   if (matter.scoring === 'fixed' && sameDecimal(proposal.scoring.value, matter.value)) score += 12
   if (matter.channel !== undefined && proposal.channel === matter.channel) score += 3
@@ -488,11 +572,6 @@ const pairAffinity = (
   return { score, keywordHits: hits.totalHits, titleHits: hits.titleHits }
 }
 
-/**
- * Exact maximum-weight 1-to-1 bipartite matching between matters (M <= 10)
- * and proposals (N <= 10), order-independent by sorting proposals by canonical
- * digest before running DP.
- */
 const matchOneToOne = (
   matters: readonly ExpectedMatter[],
   proposals: readonly { readonly proposal: ItemProposal; readonly digest: string }[],
@@ -504,20 +583,38 @@ const matchOneToOne = (
   const pCount = proposals.length
   if (mCount === 0 || pCount === 0) return new Map()
 
-  const affinities: ReturnType<typeof pairAffinity>[][] = matters.map((matter) =>
+  const affinities = matters.map((matter) =>
     proposals.map(({ proposal }) => pairAffinity(matter, proposal)),
   )
-
-  // Allow matching a pair only if it has positive keyword overlap, OR when both sides have 1 element
-  // (where zero-keyword match will be flagged as uncertain or dropped depending on excerpt grounding).
   const allowed = (mi: number, pi: number): boolean => {
     const cell = affinities[mi]![pi]!
-    if (cell.keywordHits > 0) return true
-    return mCount === 1 && pCount === 1 && cell.score > 0
+    return cell.keywordHits > 0 || (mCount === 1 && pCount === 1 && cell.score > 0)
   }
 
-  // Exact bitmask DP over proposals (N <= 10 -> at most 1024 masks).
-  // State value: total weight, breaking ties by maximizing matched count, then canonical order.
+  // Exact DP for normal proposal counts; greedy fallback prevents 2^N blowup on pathological LLM outputs.
+  if (pCount > 16) {
+    const pairs: { mi: number; pi: number; affinity: ReturnType<typeof pairAffinity> }[] = []
+    for (let mi = 0; mi < mCount; mi++) {
+      for (let pi = 0; pi < pCount; pi++) {
+        if (allowed(mi, pi)) pairs.push({ mi, pi, affinity: affinities[mi]![pi]! })
+      }
+    }
+    pairs.sort((a, b) => b.affinity.score - a.affinity.score || a.mi - b.mi || a.pi - b.pi)
+    const usedMatters = new Set<number>()
+    const usedProposals = new Set<number>()
+    const greedy = new Map<
+      number,
+      { readonly proposalIdx: number; readonly affinity: ReturnType<typeof pairAffinity> }
+    >()
+    for (const pair of pairs) {
+      if (usedMatters.has(pair.mi) || usedProposals.has(pair.pi)) continue
+      usedMatters.add(pair.mi)
+      usedProposals.add(pair.pi)
+      greedy.set(pair.mi, { proposalIdx: pair.pi, affinity: pair.affinity })
+    }
+    return greedy
+  }
+
   const maxMask = 1 << pCount
   const dpScore = Array.from<number>({ length: maxMask }).fill(-1)
   const dpCount = Array.from<number>({ length: maxMask }).fill(0)
@@ -530,21 +627,19 @@ const matchOneToOne = (
     const nextScore = dpScore.slice()
     const nextCount = dpCount.slice()
     const rowChoice = choice[mi]!
-    rowChoice.fill(-1) // -1 means matter mi is left unmatched
+    rowChoice.fill(-1)
 
     for (let mask = 0; mask < maxMask; mask++) {
       if (dpScore[mask]! < 0) continue
       for (let pi = 0; pi < pCount; pi++) {
-        if ((mask & (1 << pi)) !== 0) continue
-        if (!allowed(mi, pi)) continue
-        const weight = affinities[mi]![pi]!.score
+        if ((mask & (1 << pi)) !== 0 || !allowed(mi, pi)) continue
         const newMask = mask | (1 << pi)
-        const candScore = dpScore[mask]! + weight
+        const candScore = dpScore[mask]! + affinities[mi]![pi]!.score
         const candCount = dpCount[mask]! + 1
-        const better =
+        if (
           candScore > nextScore[newMask]! ||
           (candScore === nextScore[newMask]! && candCount > nextCount[newMask]!)
-        if (better) {
+        ) {
           nextScore[newMask] = candScore
           nextCount[newMask] = candCount
           rowChoice[newMask] = pi
@@ -587,10 +682,9 @@ const evaluateProposalMeta = (input: {
   readonly digest: string
   readonly evalCase: EvalCase
   readonly condition: Condition
-  readonly providedTexts: readonly string[] | null
   readonly coreCheck?: CoreCheckRunner | undefined
 }): EvaluatedProposalMeta => {
-  const { proposal, digest, evalCase, condition, providedTexts, coreCheck } = input
+  const { proposal, digest, evalCase, condition, coreCheck } = input
   const groupsProvided = condition === 'batch-context' ? evalCase.groups : []
   const frameWithoutFakeRoute: Frame = {
     groups: groupsProvided.map((name, index) => ({ id: `group-${index}`, name })),
@@ -611,7 +705,6 @@ const evaluateProposalMeta = (input: {
 
   let coreVerification: CoreVerification = { status: 'not-run', saveable: null, issues: [] }
   if (coreCheck !== undefined && intrinsicBlockers.length === 0) {
-    // Only invoke coreCheck when a real core checker was explicitly provided by the caller.
     const checkFrame: Frame = {
       groups:
         evalCase.groups.length > 0
@@ -641,29 +734,12 @@ const evaluateProposalMeta = (input: {
     }
   }
 
-  const compactSources = providedTexts === null ? null : providedTexts.map(compactText)
-  const ungroundedCitations: UngroundedCitation[] = []
-  if (compactSources !== null) {
-    for (const ref of proposal.references) {
-      const compactQuote = compactText(ref.quote)
-      const grounded =
-        compactQuote !== '' && compactSources.some((source) => source.includes(compactQuote))
-      if (!grounded) {
-        ungroundedCitations.push({
-          proposalDigest: digest,
-          proposalTitle: proposal.title,
-          clause: ref.clause,
-          quote: ref.quote,
-        })
-      }
-    }
-  }
-
   return {
     digest,
     title: proposal.title,
     scoringKind: proposal.scoring.kind,
     scoringValue: proposal.scoring.value,
+    scoringIntent: proposal.scoring.intent,
     aggregator: proposal.aggregator,
     channel: proposal.channel,
     groupHint: proposal.groupHint,
@@ -671,10 +747,142 @@ const evaluateProposalMeta = (input: {
     expressibleByCurrentMapper: intrinsicBlockers.length === 0,
     missingConfiguration,
     inventedGroupWhenNoneProvided: groupsProvided.length === 0 && proposal.groupHint !== null,
-    ungroundedCitations,
-    totalCitations: proposal.references.length,
     coreVerification,
   }
+}
+
+const isValidTargetCitation = (c: CitationEvaluation): boolean =>
+  (c.kind === 'target-aligned' || c.kind === 'target-shared-span') && c.clauseLocatorValid
+
+const countCitations = (details: readonly CitationEvaluation[]) => {
+  let aligned = 0
+  let sharedSpan = 0
+  let misaligned = 0
+  let contextOnly = 0
+  let fabricated = 0
+  let wrongClauseLocator = 0
+  let validTarget = 0
+  for (const c of details) {
+    if (c.kind === 'target-aligned') aligned++
+    else if (c.kind === 'target-shared-span') sharedSpan++
+    else if (c.kind === 'target-misaligned') misaligned++
+    else if (c.kind === 'context-only') contextOnly++
+    else fabricated++
+    if (!c.clauseLocatorValid) wrongClauseLocator++
+    if (isValidTargetCitation(c)) validTarget++
+  }
+  return {
+    total: details.length,
+    validTarget,
+    targetExcerptGrounded: aligned + sharedSpan + misaligned,
+    aligned,
+    sharedSpan,
+    misaligned,
+    contextOnly,
+    fabricated,
+    wrongClauseLocator,
+  }
+}
+
+const evaluateCitationsForProposal = (input: {
+  readonly proposal: ItemProposal
+  readonly digest: string
+  readonly evalCase: EvalCase
+  readonly condition: Condition
+  readonly excerptCompact: string | null
+  readonly fullTextCompact: string | null
+  readonly spans: readonly SpanInterval[]
+  readonly matchedMatterId: string | null
+}): readonly CitationEvaluation[] => {
+  const {
+    proposal,
+    digest,
+    evalCase,
+    condition,
+    excerptCompact,
+    fullTextCompact,
+    spans,
+    matchedMatterId,
+  } = input
+  const fullContextAvailable = condition !== 'excerpt' && fullTextCompact !== null
+  const charterArticles =
+    fullContextAvailable && fullTextCompact !== null
+      ? new Set(extractClauseArticles(fullTextCompact))
+      : null
+
+  return proposal.references.map((ref) => {
+    const compactQuote = compactText(ref.quote)
+    const occurrences: number[] = []
+    if (excerptCompact !== null && compactQuote !== '') {
+      let from = 0
+      while (from <= excerptCompact.length - compactQuote.length) {
+        const idx = excerptCompact.indexOf(compactQuote, from)
+        if (idx < 0) break
+        occurrences.push(idx)
+        from = idx + 1
+      }
+    }
+    const inTargetExcerpt = occurrences.length > 0
+    const inFullContext =
+      !inTargetExcerpt &&
+      condition !== 'excerpt' &&
+      fullTextCompact !== null &&
+      compactQuote !== '' &&
+      fullTextCompact.includes(compactQuote)
+
+    let kind: CitationKind
+    if (inTargetExcerpt) {
+      if (matchedMatterId === null || spans.length === 0) {
+        kind = 'target-aligned'
+      } else {
+        const overlappedSet = new Set<string>()
+        for (const start of occurrences) {
+          const end = start + compactQuote.length
+          for (const span of spans) {
+            if (intervalsOverlap(start, end, span.start, span.end)) {
+              overlappedSet.add(span.matterId)
+            }
+          }
+        }
+        if (overlappedSet.size === 0) {
+          // quote sits in a shared preamble or trailing rule outside individual spans
+          kind = 'target-shared-span'
+        } else if (overlappedSet.has(matchedMatterId)) {
+          kind = overlappedSet.size === 1 ? 'target-aligned' : 'target-shared-span'
+        } else {
+          kind = 'target-misaligned'
+        }
+      }
+    } else if (inFullContext) {
+      kind = 'context-only'
+    } else if (excerptCompact === null && !fullContextAvailable) {
+      // image-only case without text cannot verify substring grounding
+      kind = 'target-aligned'
+    } else {
+      kind = 'fabricated'
+    }
+
+    const citedArticles = extractClauseArticles(ref.clause)
+    let clauseLocatorValid = true
+    if (citedArticles.length > 0) {
+      if (inTargetExcerpt && evalCase.clauseArticle !== undefined) {
+        clauseLocatorValid = citedArticles.includes(evalCase.clauseArticle)
+      } else if (inFullContext && charterArticles !== null) {
+        clauseLocatorValid = citedArticles.every((art) => charterArticles.has(art))
+      } else if (evalCase.clauseArticle !== undefined) {
+        clauseLocatorValid = citedArticles.includes(evalCase.clauseArticle)
+      }
+    }
+
+    return {
+      proposalDigest: digest,
+      proposalTitle: proposal.title,
+      clause: ref.clause,
+      quote: ref.quote,
+      kind,
+      clauseLocatorValid,
+    }
+  })
 }
 
 const legacyV1Diagnostic = (
@@ -735,32 +943,24 @@ export const judgeCaseCondition = (input: {
   readonly coreCheck?: CoreCheckRunner | undefined
 }): CaseConditionJudgment => {
   const { evalCase, condition, fullText, answer, coreCheck } = input
-  const providedTexts: string[] | null = (() => {
-    const texts: string[] = []
-    if (evalCase.text !== undefined) texts.push(evalCase.text)
-    if (condition !== 'excerpt' && fullText !== null && fullText.trim() !== '') {
-      texts.push(fullText)
-    }
-    return texts.length === 0 ? null : texts
-  })()
+  const excerptCompact = evalCase.text === undefined ? null : compactText(evalCase.text)
+  const fullTextCompact = fullText === null || fullText.trim() === '' ? null : compactText(fullText)
+  const spans = computeMatterSpans(excerptCompact, evalCase.matters)
+
+  const allowedExcerptNumbers = new Set(
+    evalCase.text === undefined ? [] : extractNumericValues(evalCase.text),
+  )
+  if (evalCase.text !== undefined && ZERO_ALLOWED_HINT_RE.test(evalCase.text)) {
+    allowedExcerptNumbers.add('0')
+  }
 
   // Sort proposals canonically by digest so permutation of answer.items never alters matching.
   const canonicalProposals = answer.items
-    .map((proposal) => ({
-      proposal,
-      digest: sha256(canonicalJson(proposal)),
-    }))
+    .map((proposal) => ({ proposal, digest: sha256(canonicalJson(proposal)) }))
     .sort((a, b) => (a.digest < b.digest ? -1 : a.digest > b.digest ? 1 : 0))
 
   const metas = canonicalProposals.map(({ proposal, digest }) =>
-    evaluateProposalMeta({
-      proposal,
-      digest,
-      evalCase,
-      condition,
-      providedTexts,
-      coreCheck,
-    }),
+    evaluateProposalMeta({ proposal, digest, evalCase, condition, coreCheck }),
   )
 
   const matching = matchOneToOne(evalCase.matters, canonicalProposals)
@@ -774,7 +974,6 @@ export const judgeCaseCondition = (input: {
     readonly reason: string
   }[] = []
 
-  const excerptCompact = evalCase.text === undefined ? null : compactText(evalCase.text)
   const groupsProvided = condition === 'batch-context' && evalCase.groups.length > 0
 
   for (let mi = 0; mi < evalCase.matters.length; mi++) {
@@ -788,7 +987,6 @@ export const judgeCaseCondition = (input: {
     const { proposal, digest } = canonicalProposals[proposalIdx]!
     const meta = metas[proposalIdx]!
 
-    // If matched with zero keyword hits and not even quoting the target excerpt, treat as unmatched.
     const quotesExcerpt =
       excerptCompact === null ||
       proposal.references.some((ref) => {
@@ -802,7 +1000,7 @@ export const judgeCaseCondition = (input: {
 
     matchedProposalIndices.add(proposalIdx)
 
-    // Detect uncertain matches: zero keyword hit fallback OR exact tie in keyword hits across matters.
+    // Confidence & uncertain match detection
     let uncertainReason: string | null = null
     if (affinity.keywordHits === 0) {
       uncertainReason = 'matched without matter keyword overlap; requires human review'
@@ -825,46 +1023,35 @@ export const judgeCaseCondition = (input: {
       })
     }
 
-    const scoringCorrect = proposal.scoring.kind === matter.scoring
-    const valueCorrect =
-      matter.scoring === 'fixed'
-        ? proposal.scoring.kind === 'fixed' && sameDecimal(proposal.scoring.value, matter.value)
-        : proposal.scoring.kind === 'fixed'
-          ? false
-          : null
-    const wrongValue = valueCorrect === false
-
-    const aggregatorCorrect =
-      matter.aggregator === undefined ? null : proposal.aggregator === matter.aggregator
-    const channelCorrect = matter.channel === undefined ? null : proposal.channel === matter.channel
-    const groupCorrect =
-      !groupsProvided || matter.group === undefined ? null : proposal.groupHint === matter.group
-
+    // Layer 1: structural conformity
+    const structuralIssues: string[] = []
+    if (confidence === 'uncertain') structuralIssues.push('uncertain-match')
+    if (proposal.scoring.kind !== matter.scoring) structuralIssues.push('wrong-scoring-kind')
+    const missingFormulaIntent =
+      proposal.scoring.kind === 'formula' &&
+      (proposal.scoring.intent === null || proposal.scoring.intent.trim() === '')
+    if (missingFormulaIntent) structuralIssues.push('missing-formula-intent')
+    if (proposal.scoring.kind === 'fixed' && proposal.scoring.value === null) {
+      structuralIssues.push('missing-fixed-value')
+    }
+    if (matter.aggregator !== undefined && proposal.aggregator !== matter.aggregator) {
+      structuralIssues.push('wrong-aggregator')
+    }
+    if (matter.channel !== undefined && proposal.channel !== matter.channel) {
+      structuralIssues.push('wrong-channel')
+    }
     const hasBlockingUnresolved = proposal.unresolved.some((u) => u.blocking)
-    const blockingCorrect =
-      matter.blocking === 'allowed'
-        ? true
-        : matter.blocking === 'required'
-          ? hasBlockingUnresolved
-          : !hasBlockingUnresolved
-
+    if (matter.blocking === 'required' && !hasBlockingUnresolved) {
+      structuralIssues.push('missing-required-blocking')
+    }
+    if (matter.blocking === 'forbidden' && hasBlockingUnresolved) {
+      structuralIssues.push('unexpected-blocking')
+    }
     const wrongRelease = !matter.expressibleInM1 && meta.expressibleByCurrentMapper
     const wrongBlock =
       matter.expressibleInM1 && matter.blocking === 'forbidden' && !meta.expressibleByCurrentMapper
-
-    const unresolvedBlob = compactText(
-      proposal.unresolved.map((u) => `${u.topic} ${u.detail}`).join('\n'),
-    )
-    const missingUnresolvedTopics: string[] = []
-    for (const required of matter.unresolvedTopics ?? []) {
-      const covered = required.anyOf.some((kw) => unresolvedBlob.includes(compactText(kw)))
-      if (!covered) missingUnresolvedTopics.push(required.topic)
-    }
-
-    const fullBlob = compactText(proposalTextBlob(proposal))
-    const forbiddenTermHits = (matter.forbiddenTerms ?? []).filter((term) =>
-      fullBlob.includes(compactText(term)),
-    )
+    if (wrongRelease) structuralIssues.push('wrong-release')
+    if (wrongBlock) structuralIssues.push('wrong-block')
 
     const scoreUnitFieldViolations: string[] = []
     if (matter.forbidScoreUnitField === true) {
@@ -874,22 +1061,132 @@ export const judgeCaseCondition = (input: {
           scoreUnitFieldViolations.push(`${field.key}:${field.label}`)
         }
       }
+      if (scoreUnitFieldViolations.length > 0) structuralIssues.push('score-unit-field')
     }
 
-    const strictlyCorrect =
-      confidence === 'high' &&
-      scoringCorrect &&
-      !wrongValue &&
-      aggregatorCorrect !== false &&
-      channelCorrect !== false &&
-      groupCorrect !== false &&
-      blockingCorrect &&
-      !wrongRelease &&
-      !wrongBlock &&
-      missingUnresolvedTopics.length === 0 &&
-      forbiddenTermHits.length === 0 &&
-      scoreUnitFieldViolations.length === 0 &&
-      meta.ungroundedCitations.length === 0
+    // Layer 2: verifiable business facts
+    const factIssues: string[] = []
+    let wrongValue = false
+    const ungroundedIntentNumbers: string[] = []
+
+    if (matter.scoring === 'fixed') {
+      if (proposal.scoring.kind !== 'fixed' || !sameDecimal(proposal.scoring.value, matter.value)) {
+        wrongValue = true
+        factIssues.push('wrong-fixed-value')
+      }
+    } else {
+      if (proposal.scoring.kind === 'fixed') {
+        wrongValue = true
+        factIssues.push('formula-or-cap-as-fixed')
+      } else if (
+        evalCase.text !== undefined &&
+        proposal.scoring.intent !== null &&
+        proposal.scoring.intent.trim() !== ''
+      ) {
+        for (const num of extractNumericValues(proposal.scoring.intent)) {
+          if (!allowedExcerptNumbers.has(num)) ungroundedIntentNumbers.push(num)
+        }
+        if (ungroundedIntentNumbers.length > 0) {
+          wrongValue = true
+          factIssues.push(`ungrounded-intent-number:${ungroundedIntentNumbers.join(',')}`)
+        }
+      }
+    }
+
+    const unresolvedBlob = compactText(
+      proposal.unresolved.map((u) => `${u.topic} ${u.detail}`).join('\n'),
+    )
+    const missingUnresolvedTopics: string[] = []
+    for (const required of matter.unresolvedTopics ?? []) {
+      const covered = required.anyOf.some((kw) => unresolvedBlob.includes(compactText(kw)))
+      if (!covered) missingUnresolvedTopics.push(required.topic)
+    }
+    if (missingUnresolvedTopics.length > 0) factIssues.push('missing-unresolved-topic')
+
+    // Advisory human-review signals (never fail automated checks)
+    const reviewSignals: string[] = []
+    const proseBlob = compactText(
+      [proposal.title, proposal.description ?? '', proposal.scoring.intent ?? ''].join('\n'),
+    )
+    for (const term of matter.reviewWatchTerms ?? []) {
+      if (proseBlob.includes(compactText(term))) {
+        reviewSignals.push(`watch-term:${term}`)
+      }
+    }
+
+    // Layer 3: citation verification (uniform across A, B, C)
+    const citationDetails = evaluateCitationsForProposal({
+      proposal,
+      digest,
+      evalCase,
+      condition,
+      excerptCompact,
+      fullTextCompact,
+      spans,
+      matchedMatterId: matter.id,
+    })
+    const citationCounts = countCitations(citationDetails)
+    const { aligned, sharedSpan, misaligned, fabricated, wrongClauseLocator } = citationCounts
+
+    const citationIssues: string[] = []
+    if (fabricated > 0) citationIssues.push('fabricated-citation')
+    if (wrongClauseLocator > 0) citationIssues.push('wrong-clause-locator')
+    if (misaligned > 0) citationIssues.push('misaligned-citation')
+    if (excerptCompact !== null && aligned + sharedSpan === 0) {
+      citationIssues.push('missing-target-excerpt-citation')
+    }
+
+    const citations: MatterCitationSummary = {
+      passed: citationIssues.length === 0,
+      issues: citationIssues,
+      total: citationCounts.total,
+      targetExcerptGrounded: citationCounts.targetExcerptGrounded,
+      aligned,
+      sharedSpan,
+      misaligned,
+      contextOnly: citationCounts.contextOnly,
+      fabricated,
+      wrongClauseLocator,
+      details: citationDetails,
+    }
+
+    const structural: LayerCheck = {
+      passed: structuralIssues.length === 0,
+      issues: structuralIssues,
+    }
+    const verifiableFacts = {
+      passed: factIssues.length === 0,
+      issues: factIssues,
+      wrongValue,
+      missingFormulaIntent,
+      ungroundedIntentNumbers,
+      missingUnresolvedTopics,
+    }
+
+    const automatedPass = structural.passed && verifiableFacts.passed && citations.passed
+
+    // Layer 4: honest semantic verdict (formula prose is never auto-stamped 'verified')
+    let semantic: MatchedMatterJudgment['semantic']
+    if (!automatedPass) {
+      semantic = {
+        status: 'failed',
+        reason:
+          structural.issues[0] ?? verifiableFacts.issues[0] ?? citations.issues[0] ?? 'failed',
+      }
+    } else if (matter.scoring === 'formula') {
+      semantic = { status: 'needs-human-review', reason: 'formula-intent-requires-human-review' }
+    } else if (sharedSpan > 0 && aligned === 0) {
+      semantic = {
+        status: 'needs-human-review',
+        reason: 'shared-span-citation-requires-human-review',
+      }
+    } else {
+      semantic = { status: 'verified', reason: null }
+    }
+
+    // C-only batch context capability (never mixed into sharedCore automatedPass)
+    const groupCorrect =
+      !groupsProvided || matter.group === undefined ? null : proposal.groupHint === matter.group
 
     matched.push({
       matterId: matter.id,
@@ -898,20 +1195,16 @@ export const judgeCaseCondition = (input: {
       proposalTitle: proposal.title,
       confidence,
       uncertainReason,
-      scoringCorrect,
-      valueCorrect,
-      wrongValue,
-      aggregatorCorrect,
-      channelCorrect,
-      groupCorrect,
-      blockingCorrect,
+      structural,
+      verifiableFacts,
+      citations,
+      semantic,
+      reviewSignals,
       wrongRelease,
       wrongBlock,
-      missingUnresolvedTopics,
-      forbiddenTermHits,
       scoreUnitFieldViolations,
-      ungroundedCitationCount: meta.ungroundedCitations.length,
-      strictlyCorrect,
+      groupCorrect,
+      automatedPass,
       proposal: meta,
     })
   }
@@ -925,7 +1218,7 @@ export const judgeCaseCondition = (input: {
 
   for (let pi = 0; pi < canonicalProposals.length; pi++) {
     if (matchedProposalIndices.has(pi)) continue
-    const { proposal } = canonicalProposals[pi]!
+    const { proposal, digest } = canonicalProposals[pi]!
     const meta = metas[pi]!
     const titleKey = compactText(proposal.title)
 
@@ -945,47 +1238,77 @@ export const judgeCaseCondition = (input: {
       duplicateOfMatterId !== null
     seenUnmatchedTitles.add(titleKey)
 
-    const wrongRelease = ruleNeverExpressible && meta.expressibleByCurrentMapper
+    const citations = evaluateCitationsForProposal({
+      proposal,
+      digest,
+      evalCase,
+      condition,
+      excerptCompact,
+      fullTextCompact,
+      spans,
+      matchedMatterId: null,
+    })
+
     const entry: UnmatchedProposalJudgment = {
       kind: isDuplicate ? 'duplicate' : 'extra',
       duplicateOfMatterId,
-      wrongRelease,
+      wrongRelease: ruleNeverExpressible && meta.expressibleByCurrentMapper,
+      citations,
       proposal: meta,
     }
     if (isDuplicate) duplicateItems.push(entry)
     else extraItems.push(entry)
   }
 
-  const ungroundedCitations = metas.flatMap((meta) => meta.ungroundedCitations)
-  const totalCitations = metas.reduce((sum, meta) => sum + meta.totalCitations, 0)
-  const citationAccuracy =
-    providedTexts === null || totalCitations === 0
+  const caseCitations = countCitations([
+    ...matched.flatMap((m) => m.citations.details),
+    ...extraItems.flatMap((e) => e.citations),
+    ...duplicateItems.flatMap((d) => d.citations),
+  ])
+  const targetExcerptRate =
+    excerptCompact === null || caseCitations.total === 0
       ? null
-      : (totalCitations - ungroundedCitations.length) / totalCitations
+      : caseCitations.validTarget / caseCitations.total
 
-  const wrongValueCount = matched.filter((one) => one.wrongValue).length
+  const wrongValueCount = matched.filter((one) => one.verifiableFacts.wrongValue).length
+  const missingFormulaIntentCount = matched.filter(
+    (one) => one.verifiableFacts.missingFormulaIntent,
+  ).length
+  const ungroundedIntentNumberCount = matched.filter(
+    (one) => one.verifiableFacts.ungroundedIntentNumbers.length > 0,
+  ).length
   const wrongReleaseCount =
     matched.filter((one) => one.wrongRelease).length +
     extraItems.filter((one) => one.wrongRelease).length +
     duplicateItems.filter((one) => one.wrongRelease).length
   const wrongBlockCount = matched.filter((one) => one.wrongBlock).length
-  const forbiddenViolationCount = matched.filter(
-    (one) => one.forbiddenTermHits.length > 0 || one.scoreUnitFieldViolations.length > 0,
-  ).length
   const missingUnresolvedCount = matched.filter(
-    (one) => one.missingUnresolvedTopics.length > 0,
+    (one) => one.verifiableFacts.missingUnresolvedTopics.length > 0,
   ).length
-  const strictlyCorrectMatterCount = matched.filter((one) => one.strictlyCorrect).length
+  const scoreUnitFieldViolationCount = matched.filter(
+    (one) => one.scoreUnitFieldViolations.length > 0,
+  ).length
 
-  const exactMatch =
+  const automatedPass =
     missingMatters.length === 0 &&
     extraItems.length === 0 &&
     duplicateItems.length === 0 &&
     uncertainMatches.length === 0 &&
-    ungroundedCitations.length === 0 &&
     wrongReleaseCount === 0 &&
     wrongBlockCount === 0 &&
-    strictlyCorrectMatterCount === evalCase.matters.length
+    caseCitations.fabricated === 0 &&
+    caseCitations.wrongClauseLocator === 0 &&
+    caseCitations.misaligned === 0 &&
+    matched.length === evalCase.matters.length &&
+    matched.every((one) => one.automatedPass)
+
+  const fullyVerified = automatedPass && matched.every((one) => one.semantic.status === 'verified')
+  const needsHumanReview = automatedPass && !fullyVerified
+
+  const checkedGroups = matched
+    .map((one) => one.groupCorrect)
+    .filter((v): v is boolean => v !== null)
+  const batchGroupAllCorrect = checkedGroups.length === 0 ? null : checkedGroups.every(Boolean)
 
   return {
     judgeVersion: JUDGE_VERSION,
@@ -998,22 +1321,34 @@ export const judgeCaseCondition = (input: {
     extraItems,
     duplicateItems,
     uncertainMatches,
-    ungroundedCitations,
-    totalCitations,
-    citationAccuracy,
+    citations: {
+      total: caseCitations.total,
+      validTarget: caseCitations.validTarget,
+      targetExcerptGrounded: caseCitations.targetExcerptGrounded,
+      contextOnly: caseCitations.contextOnly,
+      fabricated: caseCitations.fabricated,
+      wrongClauseLocator: caseCitations.wrongClauseLocator,
+      misaligned: caseCitations.misaligned,
+      sharedSpan: caseCitations.sharedSpan,
+      targetExcerptRate,
+    },
     wrongValueCount,
+    missingFormulaIntentCount,
+    ungroundedIntentNumberCount,
     wrongReleaseCount,
     wrongBlockCount,
-    forbiddenViolationCount,
     missingUnresolvedCount,
-    strictlyCorrectMatterCount,
-    exactMatch,
+    scoreUnitFieldViolationCount,
+    automatedPass,
+    fullyVerified,
+    needsHumanReview,
+    batchGroupAllCorrect,
     coreCheckExecuted: coreCheck !== undefined,
     legacyV1: legacyV1Diagnostic(evalCase, answer),
   }
 }
 
-// --- attempt records, summaries with explicit denominators, and resume compatibility ---
+// --- attempt records, comparable summaries, provenance/cost & resume guards ---
 
 export type AttemptStatus = 'decoded' | 'failed' | 'missing-answer'
 
@@ -1045,7 +1380,6 @@ export interface EvalRunManifest {
   readonly dataset: string
   readonly datasetFile: string
   readonly datasetSha256: string
-  /** null for pure offline replay when no provider profile was specified */
   readonly profile: string | null
   readonly model: string | null
   readonly requestExtras: Record<string, unknown>
@@ -1065,24 +1399,47 @@ export interface ConditionSummary {
     readonly untested: number
   }
   readonly decodedRate: Ratio
-  readonly exactCaseMatchRate: Ratio
-  readonly matterAccuracy: Ratio
-  readonly matterRecall: Ratio
-  readonly missingMatters: number
-  readonly extraItems: number
-  readonly duplicateItems: number
-  readonly uncertainMatches: number
-  readonly wrongValueMatters: number
-  readonly wrongReleaseCount: number
-  readonly wrongBlockCount: number
-  readonly forbiddenViolationMatters: number
-  readonly missingUnresolvedMatters: number
-  readonly groupAccuracy: Ratio
-  readonly citationAccuracy: Ratio
-  readonly ungroundedCitations: number
+  /** metrics evaluated identically across A, B and C (never mixed with C-only group selection) */
+  readonly sharedCore: {
+    readonly automatedPassCaseRate: Ratio
+    readonly fullyVerifiedCaseRate: Ratio
+    readonly needsHumanReviewCaseRate: Ratio
+    readonly failedCaseRate: Ratio
+    readonly structuralMatterPassRate: Ratio
+    readonly verifiableFactsMatterPassRate: Ratio
+    readonly citationMatterPassRate: Ratio
+    readonly fullyVerifiedMatterRate: Ratio
+    readonly needsHumanReviewMatterRate: Ratio
+    readonly failedMatterRate: Ratio
+    readonly matterRecall: Ratio
+    readonly missingMatters: number
+    readonly extraItems: number
+    readonly duplicateItems: number
+    readonly uncertainMatches: number
+    readonly wrongValueMatters: number
+    readonly missingFormulaIntentMatters: number
+    readonly ungroundedIntentNumberMatters: number
+    readonly wrongReleaseCount: number
+    readonly wrongBlockCount: number
+    readonly missingUnresolvedMatters: number
+    readonly scoreUnitFieldViolations: number
+    readonly targetExcerptCitationRate: Ratio
+    readonly fabricatedCitations: number
+    readonly contextOnlyCitations: number
+    readonly wrongClauseLocatorCitations: number
+    readonly misalignedCitations: number
+    readonly sharedSpanCitations: number
+  }
+  /** C-only capability metrics (denominator = 0 in A & B) */
+  readonly batchContextOnly: {
+    readonly groupAccuracy: Ratio
+    readonly batchGroupOnAutomatedCases: Ratio
+    readonly inventedGroupWhenNoneProvided: number
+  }
   readonly coreVerification: {
     readonly checkedProposals: number
     readonly passedProposals: number
+    readonly failedProposals: number
     readonly notRunProposals: number
   }
   readonly legacyV1: {
@@ -1102,7 +1459,6 @@ export interface EvalSummary {
   readonly profile: string | null
   readonly promptVersion: string
   readonly conditions: readonly Condition[]
-  /** provenance breakdown across effective slots so synthetic replay is never mistaken for live calls */
   readonly origins: {
     readonly synthetic: number
     readonly recorded: number
@@ -1119,12 +1475,6 @@ export interface EvalSummary {
   readonly finishedAt: string
 }
 
-/**
- * Collapses append-only progress records to at most one effective record per
- * planned slot, allowing an appended decoded/failed record to backfill an
- * earlier missing-answer placeholder while detecting out-of-range keys and
- * duplicate completed records.
- */
 export const resolveEffectiveAttempts = (
   attempts: readonly AttemptRecord[],
   plannedKeys?: ReadonlySet<string>,
@@ -1160,6 +1510,9 @@ export const resolveEffectiveAttempts = (
   }
 }
 
+const sumBy = <T>(items: readonly T[], select: (one: T) => number): number =>
+  items.reduce((sum, one) => sum + select(one), 0)
+
 const summarizeSubset = (
   plannedSlots: number,
   attempts: readonly AttemptRecord[],
@@ -1171,38 +1524,23 @@ const summarizeSubset = (
   const untested = Math.max(0, plannedSlots - attempts.length)
 
   const judgments = decoded.map((one) => one.judged!)
-  const expectedMatters = judgments.reduce((sum, j) => sum + j.expectedMatterCount, 0)
-  const strictlyCorrectMatters = judgments.reduce((sum, j) => sum + j.strictlyCorrectMatterCount, 0)
-  const matchedMatters = judgments.reduce((sum, j) => sum + j.matched.length, 0)
-  const missingMatters = judgments.reduce((sum, j) => sum + j.missingMatters.length, 0)
-  const extraItems = judgments.reduce((sum, j) => sum + j.extraItems.length, 0)
-  const duplicateItems = judgments.reduce((sum, j) => sum + j.duplicateItems.length, 0)
-  const uncertainMatches = judgments.reduce((sum, j) => sum + j.uncertainMatches.length, 0)
-  const wrongValueMatters = judgments.reduce((sum, j) => sum + j.wrongValueCount, 0)
-  const wrongReleaseCount = judgments.reduce((sum, j) => sum + j.wrongReleaseCount, 0)
-  const wrongBlockCount = judgments.reduce((sum, j) => sum + j.wrongBlockCount, 0)
-  const forbiddenViolationMatters = judgments.reduce((sum, j) => sum + j.forbiddenViolationCount, 0)
-  const missingUnresolvedMatters = judgments.reduce((sum, j) => sum + j.missingUnresolvedCount, 0)
-
-  const groupChecks = judgments
-    .flatMap((j) => j.matched.map((m) => m.groupCorrect))
-    .filter((v): v is boolean => v !== null)
-  const ungroundedCitations = judgments.reduce((sum, j) => sum + j.ungroundedCitations.length, 0)
-  const textCheckedCitations = judgments.reduce(
-    (sum, j) => (j.citationAccuracy === null ? sum : sum + j.totalCitations),
-    0,
-  )
-
+  const expectedMatters = sumBy(judgments, (j) => j.expectedMatterCount)
+  const matched = judgments.flatMap((j) => j.matched)
   const allProposals = judgments.flatMap((j) => [
     ...j.matched.map((m) => m.proposal),
     ...j.extraItems.map((e) => e.proposal),
     ...j.duplicateItems.map((d) => d.proposal),
   ])
-  const checkedProposals = allProposals.filter(
-    (p) => p.coreVerification.status !== 'not-run',
-  ).length
-  const passedProposals = allProposals.filter((p) => p.coreVerification.status === 'passed').length
-  const notRunProposals = allProposals.filter((p) => p.coreVerification.status === 'not-run').length
+
+  const groupChecks = matched.map((m) => m.groupCorrect).filter((v): v is boolean => v !== null)
+  const casesWithGroupCheck = judgments.filter((j) => j.batchGroupAllCorrect !== null)
+
+  const textCitationsTotal = sumBy(judgments, (j) =>
+    j.citations.targetExcerptRate === null ? 0 : j.citations.total,
+  )
+  const validTargetCitations = sumBy(judgments, (j) =>
+    j.citations.targetExcerptRate === null ? 0 : j.citations.validTarget,
+  )
 
   const legacyList = judgments
     .map((j) => j.legacyV1)
@@ -1225,25 +1563,79 @@ const summarizeSubset = (
       untested,
     },
     decodedRate: ratioOf(decoded.length, executed),
-    exactCaseMatchRate: ratioOf(judgments.filter((j) => j.exactMatch).length, decoded.length),
-    matterAccuracy: ratioOf(strictlyCorrectMatters, expectedMatters),
-    matterRecall: ratioOf(matchedMatters, expectedMatters),
-    missingMatters,
-    extraItems,
-    duplicateItems,
-    uncertainMatches,
-    wrongValueMatters,
-    wrongReleaseCount,
-    wrongBlockCount,
-    forbiddenViolationMatters,
-    missingUnresolvedMatters,
-    groupAccuracy: ratioOf(groupChecks.filter(Boolean).length, groupChecks.length),
-    citationAccuracy: ratioOf(textCheckedCitations - ungroundedCitations, textCheckedCitations),
-    ungroundedCitations,
+    sharedCore: {
+      automatedPassCaseRate: ratioOf(
+        judgments.filter((j) => j.automatedPass).length,
+        decoded.length,
+      ),
+      fullyVerifiedCaseRate: ratioOf(
+        judgments.filter((j) => j.fullyVerified).length,
+        decoded.length,
+      ),
+      needsHumanReviewCaseRate: ratioOf(
+        judgments.filter((j) => j.needsHumanReview).length,
+        decoded.length,
+      ),
+      failedCaseRate: ratioOf(judgments.filter((j) => !j.automatedPass).length, decoded.length),
+      structuralMatterPassRate: ratioOf(
+        matched.filter((m) => m.structural.passed).length,
+        expectedMatters,
+      ),
+      verifiableFactsMatterPassRate: ratioOf(
+        matched.filter((m) => m.verifiableFacts.passed).length,
+        expectedMatters,
+      ),
+      citationMatterPassRate: ratioOf(
+        matched.filter((m) => m.citations.passed).length,
+        expectedMatters,
+      ),
+      fullyVerifiedMatterRate: ratioOf(
+        matched.filter((m) => m.semantic.status === 'verified').length,
+        expectedMatters,
+      ),
+      needsHumanReviewMatterRate: ratioOf(
+        matched.filter((m) => m.semantic.status === 'needs-human-review').length,
+        expectedMatters,
+      ),
+      failedMatterRate: ratioOf(
+        matched.filter((m) => m.semantic.status === 'failed').length +
+          sumBy(judgments, (j) => j.missingMatters.length),
+        expectedMatters,
+      ),
+      matterRecall: ratioOf(matched.length, expectedMatters),
+      missingMatters: sumBy(judgments, (j) => j.missingMatters.length),
+      extraItems: sumBy(judgments, (j) => j.extraItems.length),
+      duplicateItems: sumBy(judgments, (j) => j.duplicateItems.length),
+      uncertainMatches: sumBy(judgments, (j) => j.uncertainMatches.length),
+      wrongValueMatters: sumBy(judgments, (j) => j.wrongValueCount),
+      missingFormulaIntentMatters: sumBy(judgments, (j) => j.missingFormulaIntentCount),
+      ungroundedIntentNumberMatters: sumBy(judgments, (j) => j.ungroundedIntentNumberCount),
+      wrongReleaseCount: sumBy(judgments, (j) => j.wrongReleaseCount),
+      wrongBlockCount: sumBy(judgments, (j) => j.wrongBlockCount),
+      missingUnresolvedMatters: sumBy(judgments, (j) => j.missingUnresolvedCount),
+      scoreUnitFieldViolations: sumBy(judgments, (j) => j.scoreUnitFieldViolationCount),
+      targetExcerptCitationRate: ratioOf(validTargetCitations, textCitationsTotal),
+      fabricatedCitations: sumBy(judgments, (j) => j.citations.fabricated),
+      contextOnlyCitations: sumBy(judgments, (j) => j.citations.contextOnly),
+      wrongClauseLocatorCitations: sumBy(judgments, (j) => j.citations.wrongClauseLocator),
+      misalignedCitations: sumBy(judgments, (j) => j.citations.misaligned),
+      sharedSpanCitations: sumBy(judgments, (j) => j.citations.sharedSpan),
+    },
+    batchContextOnly: {
+      groupAccuracy: ratioOf(groupChecks.filter(Boolean).length, groupChecks.length),
+      batchGroupOnAutomatedCases: ratioOf(
+        casesWithGroupCheck.filter((j) => j.automatedPass && j.batchGroupAllCorrect === true)
+          .length,
+        casesWithGroupCheck.length,
+      ),
+      inventedGroupWhenNoneProvided: allProposals.filter((p) => p.inventedGroupWhenNoneProvided)
+        .length,
+    },
     coreVerification: {
-      checkedProposals,
-      passedProposals,
-      notRunProposals,
+      checkedProposals: allProposals.filter((p) => p.coreVerification.status !== 'not-run').length,
+      passedProposals: allProposals.filter((p) => p.coreVerification.status === 'passed').length,
+      failedProposals: allProposals.filter((p) => p.coreVerification.status === 'failed').length,
+      notRunProposals: allProposals.filter((p) => p.coreVerification.status === 'not-run').length,
     },
     legacyV1: {
       note: 'diagnostic-only: legacy v1 first-item and stub-route metrics',

@@ -402,6 +402,44 @@ export const runEvalItems = async (
           const { messages, promptSha256 } = slotPrompts.get(key)!
           let attempt: AttemptRecord
 
+          const makeAttempt = (fields: {
+            readonly origin: AttemptRecord['origin']
+            readonly answeredBy: string | null
+            readonly status: AttemptRecord['status']
+            readonly error: string | null
+            readonly latencyMs: number | null
+            readonly inputTokens: number | null
+            readonly outputTokens: number | null
+            readonly costMicros: number | null
+            readonly answer: ItemProposals | null
+          }): AttemptRecord => ({
+            schemaVersion: JUDGE_VERSION,
+            key,
+            caseId: one.id,
+            condition,
+            repeat,
+            promptSha256,
+            origin: fields.origin,
+            answeredBy: fields.answeredBy,
+            status: fields.status,
+            decoded: fields.status === 'decoded',
+            error: fields.error,
+            latencyMs: fields.latencyMs,
+            inputTokens: fields.inputTokens,
+            outputTokens: fields.outputTokens,
+            costMicros: fields.costMicros,
+            judged:
+              fields.status === 'decoded' && fields.answer !== null
+                ? judgeCaseCondition({
+                    evalCase: one,
+                    condition,
+                    fullText,
+                    answer: fields.answer,
+                  })
+                : null,
+            answer: fields.answer,
+          })
+
           if (mode === 'replay') {
             const kept = recorded.get(key)
             if (kept === undefined) {
@@ -410,137 +448,66 @@ export const runEvalItems = async (
                   `no recorded answer for ${key}; supply it in --answers or pass --allow-missing`,
                 )
               }
-              attempt = {
-                schemaVersion: JUDGE_VERSION,
-                key,
-                caseId: one.id,
-                condition,
-                repeat,
-                promptSha256,
+              attempt = makeAttempt({
                 origin: 'recorded',
                 answeredBy: null,
                 status: 'missing-answer',
-                decoded: false,
                 error: 'missing-answer',
                 latencyMs: null,
                 inputTokens: null,
                 outputTokens: null,
                 costMicros: null,
-                judged: null,
                 answer: null,
-              }
+              })
             } else {
               if (kept.promptSha256 != null && kept.promptSha256 !== promptSha256) {
                 throw new Error(`the recorded answer for ${key} answered a different prompt`)
               }
               const origin = kept.synthetic === true ? 'synthetic' : 'recorded'
-              if (kept.answer === null) {
-                attempt = {
-                  schemaVersion: JUDGE_VERSION,
-                  key,
-                  caseId: one.id,
-                  condition,
-                  repeat,
-                  promptSha256,
-                  origin,
-                  answeredBy: kept.answeredBy ?? null,
-                  status: 'failed',
-                  decoded: false,
-                  error: kept.error ?? 'recorded-failure',
-                  latencyMs: null,
-                  inputTokens: null,
-                  outputTokens: null,
-                  costMicros: null,
-                  judged: null,
-                  answer: null,
-                }
-              } else {
-                attempt = {
-                  schemaVersion: JUDGE_VERSION,
-                  key,
-                  caseId: one.id,
-                  condition,
-                  repeat,
-                  promptSha256,
-                  origin,
-                  answeredBy: kept.answeredBy ?? null,
-                  status: 'decoded',
-                  decoded: true,
-                  error: null,
-                  latencyMs: null,
-                  inputTokens: null,
-                  outputTokens: null,
-                  costMicros: null,
-                  judged: judgeCaseCondition({
-                    evalCase: one,
-                    condition,
-                    fullText,
-                    answer: kept.answer,
-                  }),
-                  answer: kept.answer,
-                }
-              }
-            }
-          } else {
-            const called = await askLive!({ profile: profile!, messages })
-            if (called.answer !== null) {
-              attempt = {
-                schemaVersion: JUDGE_VERSION,
-                key,
-                caseId: one.id,
-                condition,
-                repeat,
-                promptSha256,
-                origin: 'model',
-                answeredBy: profile!.code,
-                status: 'decoded',
-                decoded: true,
-                error: null,
-                latencyMs: called.latencyMs,
-                inputTokens: called.inputTokens,
-                outputTokens: called.outputTokens,
-                costMicros:
-                  called.inputTokens === null || called.outputTokens === null
-                    ? null
-                    : microsOf(called.inputTokens, profile!.price.input) +
-                      microsOf(called.outputTokens, profile!.price.output),
-                judged: judgeCaseCondition({
-                  evalCase: one,
-                  condition,
-                  fullText,
-                  answer: called.answer,
-                }),
-                answer: called.answer,
-              }
-            } else {
-              attempt = {
-                schemaVersion: JUDGE_VERSION,
-                key,
-                caseId: one.id,
-                condition,
-                repeat,
-                promptSha256,
-                origin: 'model',
-                answeredBy: profile!.code,
-                status: 'failed',
-                decoded: false,
-                error: called.error ?? 'defect',
-                latencyMs: called.latencyMs,
+              attempt = makeAttempt({
+                origin,
+                answeredBy: kept.answeredBy ?? null,
+                status: kept.answer === null ? 'failed' : 'decoded',
+                error: kept.answer === null ? (kept.error ?? 'recorded-failure') : null,
+                latencyMs: null,
                 inputTokens: null,
                 outputTokens: null,
                 costMicros: null,
-                judged: null,
-                answer: null,
-              }
+                answer: kept.answer,
+              })
             }
+          } else {
+            const called = await askLive!({ profile: profile!, messages })
+            const costMicros =
+              called.answer === null || called.inputTokens === null || called.outputTokens === null
+                ? null
+                : microsOf(called.inputTokens, profile!.price.input) +
+                  microsOf(called.outputTokens, profile!.price.output)
+            attempt = makeAttempt({
+              origin: 'model',
+              answeredBy: profile!.code,
+              status: called.answer === null ? 'failed' : 'decoded',
+              error: called.answer === null ? (called.error ?? 'defect') : null,
+              latencyMs: called.latencyMs,
+              inputTokens: called.answer === null ? null : called.inputTokens,
+              outputTokens: called.answer === null ? null : called.outputTokens,
+              costMicros,
+              answer: called.answer,
+            })
           }
 
           fs.appendFileSync(progressFile, `${JSON.stringify(attempt)}\n`)
           done.push(attempt)
           if (options.silent !== true) {
-            console.log(
-              `[${index}/${total}] ${key}: ${attempt.status}${attempt.judged ? ` (exact=${attempt.judged.exactMatch})` : ''}`,
-            )
+            const verdict =
+              attempt.judged === null
+                ? ''
+                : attempt.judged.fullyVerified
+                  ? ' (verified)'
+                  : attempt.judged.needsHumanReview
+                    ? ' (needs-human-review)'
+                    : ' (failed)'
+            console.log(`[${index}/${total}] ${key}: ${attempt.status}${verdict}`)
           }
         }
       }
