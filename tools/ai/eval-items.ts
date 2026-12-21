@@ -58,7 +58,7 @@ import {
 
 export const USAGE =
   'usage: eval-items --dataset <file> (--answers <file.jsonl>... | --live [--profile p])' +
-  ' [--repeats n] [--conditions excerpt,full-text,batch-context] [--out dir] [--resume id] [--allow-missing]'
+  ' [--repeats n] [--conditions excerpt,full-text,batch-context] [--out dir] [--resume id] [--allow-missing] [--allow-subset]'
 
 export interface LiveCallResult {
   readonly answer: ItemProposals | null
@@ -83,6 +83,7 @@ export interface EvalCliOptions {
   readonly answers?: readonly string[] | undefined
   readonly live?: boolean | undefined
   readonly allowMissing?: boolean | undefined
+  readonly allowSubset?: boolean | undefined
   readonly askLive?: LiveCaller | undefined
   readonly silent?: boolean | undefined
 }
@@ -284,6 +285,13 @@ export const runEvalItems = async (
     }
   }
   const plannedKeys = new Set(expectedPromptHashes.keys())
+  const unconsumedKeys =
+    mode === 'replay' ? [...recorded.keys()].filter((key) => !plannedKeys.has(key)) : []
+  if (unconsumedKeys.length > 0 && options.allowSubset !== true) {
+    throw new EvalUsageError(
+      `${unconsumedKeys.length} answer key(s) in --answers are outside the current run plan (e.g. ${unconsumedKeys.slice(0, 3).join(', ')}); pass matching --repeats/--conditions or --allow-subset`,
+    )
+  }
 
   const datasetSha256 = sha256(
     canonicalJson({
@@ -533,6 +541,7 @@ export const runEvalItems = async (
       caseCount: dataset.cases.length,
       attempts: done,
       plannedKeys,
+      ...(unconsumedKeys.length > 0 ? { unconsumedAnswerKeys: unconsumedKeys.length } : {}),
     })
     fs.writeFileSync(path.join(runDir, 'summary.json'), JSON.stringify(summary, null, 2))
     if (options.silent !== true) {
@@ -561,6 +570,7 @@ if (isMain) {
       answers: { type: 'string', multiple: true },
       live: { type: 'boolean', default: false },
       'allow-missing': { type: 'boolean', default: false },
+      'allow-subset': { type: 'boolean', default: false },
     },
   })
 
@@ -586,6 +596,7 @@ if (isMain) {
       answers: values.answers,
       live: values.live,
       allowMissing: values['allow-missing'],
+      allowSubset: values['allow-subset'],
     })
   } catch (error) {
     if (error instanceof EvalUsageError) {

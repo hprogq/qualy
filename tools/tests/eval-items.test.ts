@@ -171,8 +171,9 @@ describe('dataset validation, numeric extraction, and article normalization', ()
     expect([...extractNumericValues('（5）平均分 90 分及以上加 0.8 分')]).toEqual(['90', '0.8'])
     expect([...extractNumericValues('第 4 条（2）加 1 分')]).toEqual(['1'])
 
-    // Parenthesized numbers mid-phrase (not clause markers) are preserved
+    // Parenthesized numbers mid-phrase (with or without leading space) are preserved
     expect([...extractNumericValues('每人加（99）分')]).toEqual(['99'])
+    expect([...extractNumericValues('每人加 （99）分')]).toEqual(['99'])
   })
 
   it('evaluates leading-decimal dorm intents accurately across all three conditions', () => {
@@ -202,7 +203,7 @@ describe('dataset validation, numeric extraction, and article normalization', ()
         answer: makeDormAnswer('0.8 分给寝室成员，1 分给寝室长，前提是学期平均分在 90 分及以上。'),
       })
       expect(validLeading.automatedChecksPassed).toBe(true)
-      expect(validLeading.matched[0]!.verifiableFacts.ungroundedNumbers).toEqual([])
+      expect(validLeading.matched[0]!.verifiableFacts.ungroundedIntentNumbers).toEqual([])
       expect(validLeading.matched[0]!.review.status).toBe('needs-human-review')
 
       const bogusLeading = judgeCaseCondition({
@@ -212,7 +213,7 @@ describe('dataset validation, numeric extraction, and article normalization', ()
         answer: makeDormAnswer('99.1 分给寝室成员，1 分给寝室长，前提是学期平均分在 90 分及以上。'),
       })
       expect(bogusLeading.automatedChecksPassed).toBe(false)
-      expect(bogusLeading.matched[0]!.verifiableFacts.ungroundedNumbers).toEqual(['99.1'])
+      expect(bogusLeading.matched[0]!.verifiableFacts.ungroundedIntentNumbers).toEqual(['99.1'])
       expect(bogusLeading.matched[0]!.verifiableFacts.wrongValue).toBe(true)
     }
   })
@@ -690,7 +691,7 @@ describe('matching, value grounding, blocking, and release checks', () => {
           : item,
       ),
     }))
-    expect(wrongFormula.overall.sharedCore.ungroundedNumberMatters).toBe(18)
+    expect(wrongFormula.overall.sharedCore.ungroundedIntentNumberMatters).toBe(18)
     expect(wrongFormula.overall.sharedCore.wrongValueMatters).toBe(18)
     expect(wrongFormula.overall.sharedCore.failedMatterRate).toEqual({
       numerator: 18,
@@ -713,7 +714,8 @@ describe('matching, value grounding, blocking, and release checks', () => {
       rate: 0.5,
     })
 
-    // Fixed-score item with a contradicting ungrounded number in description ("99 分") fails generically
+    // Fixed-score description numbers are separated from structural wrongValue:
+    // 1. Contradiction prose ("99 分") never passes checkableFieldsPassed and flags ['99'] for review
     for (const condition of CONDITIONS) {
       const contradiction = judgeCaseCondition({
         evalCase: caseById('article-4-blood'),
@@ -727,10 +729,56 @@ describe('matching, value grounding, blocking, and release checks', () => {
           ],
         },
       })
-      expect(contradiction.automatedChecksPassed).toBe(false)
-      expect(contradiction.matched[0]!.verifiableFacts.ungroundedNumbers).toEqual(['99'])
-      expect(contradiction.matched[0]!.review.status).toBe('failed')
+      expect(contradiction.checkableFieldsPassed).toBe(false)
+      expect(contradiction.flaggedForHumanReview).toBe(true)
+      expect(contradiction.wrongValueCount).toBe(0)
+      expect(contradiction.matched[0]!.verifiableFacts.ungroundedDescriptionNumbers).toEqual(['99'])
+      expect(contradiction.matched[0]!.review.status).toBe('needs-human-review')
     }
+
+    // 2. Converting Chinese "两学时" to Arabic "2学时" on fixed -0.8 truancy is NOT misclassified as wrongValue
+    const attendanceRow = syntheticRows.find((r) => r.key === 'article-4-attendance#excerpt#1')!
+    const arabicHours = judgeCaseCondition({
+      evalCase: caseById('article-4-attendance'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: {
+        items: attendanceRow.answer.items.map((item) =>
+          item.title.includes('旷课')
+            ? { ...item, description: '未请假旷课一节（2学时）扣0.8分。' }
+            : item,
+        ),
+      },
+    })
+    expect(arabicHours.wrongValueCount).toBe(0)
+    expect(arabicHours.automatedChecksPassed).toBe(true)
+    expect(arabicHours.flaggedForHumanReview).toBe(true)
+    expect(
+      arabicHours.matched.find((m) => m.matterId === 'truancy')!.verifiableFacts
+        .ungroundedDescriptionNumbers,
+    ).toEqual(['2'])
+
+    // 3. C-group batchContext cap ("15 分") is recognized as a grounded batch fact in C, but flagged in A/B
+    const bloodCapDesc = {
+      items: [proposal({ description: '凭献血证加 1 分，品德行为表现组总上限 15 分。' })],
+    }
+    const capInC = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'batch-context',
+      fullText: fullTerms,
+      answer: bloodCapDesc,
+    })
+    expect(capInC.checkableFieldsPassed).toBe(true)
+    expect(capInC.matched[0]!.verifiableFacts.ungroundedDescriptionNumbers).toEqual([])
+
+    const capInA = judgeCaseCondition({
+      evalCase: caseById('article-4-blood'),
+      condition: 'excerpt',
+      fullText: fullTerms,
+      answer: bloodCapDesc,
+    })
+    expect(capInA.checkableFieldsPassed).toBe(false)
+    expect(capInA.matched[0]!.verifiableFacts.ungroundedDescriptionNumbers).toEqual(['15'])
   })
 
   it('catches score-unit fields and routes watch terms on both formula and fixed items to human review without misjudging negation', () => {
@@ -1328,6 +1376,38 @@ describe('CLI modes, replay reproducibility, provenance, and resume guards', () 
           silent: true,
         }),
       ).rejects.toThrow(/repeats mismatch/)
+
+      // Re-importing a repeats=2 progress.jsonl without --repeats 2 must refuse unconsumed keys unless --allow-subset
+      const rep2Progress = path.join(rep2.runDir, 'progress.jsonl')
+      await expect(
+        runEvalItems({
+          dataset: SAMPLE_DATASET_PATH,
+          answers: [rep2Progress],
+          out: path.join(tmp, 'implicit-drop'),
+          silent: true,
+        }),
+      ).rejects.toThrow(/21 answer key\(s\).*outside the current run plan/)
+
+      const explicitAll = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [rep2Progress],
+        repeats: 2,
+        out: path.join(tmp, 'explicit-all'),
+        silent: true,
+      })
+      expect(explicitAll.summary.overall.slots.planned).toBe(42)
+      expect(explicitAll.summary.unconsumedAnswerKeys).toBeUndefined()
+
+      const explicitSubset = await runEvalItems({
+        dataset: SAMPLE_DATASET_PATH,
+        answers: [rep2Progress],
+        repeats: 1,
+        allowSubset: true,
+        out: path.join(tmp, 'explicit-subset'),
+        silent: true,
+      })
+      expect(explicitSubset.summary.overall.slots.planned).toBe(21)
+      expect(explicitSubset.summary.unconsumedAnswerKeys).toBe(21)
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }

@@ -17,7 +17,7 @@ import {
 // semantics, eligibility conditions, and unstated institutional policies always
 // require human review — metrics are named to never promise more than that.
 
-export const JUDGE_VERSION = 'item-eval-5'
+export const JUDGE_VERSION = 'item-eval-6'
 export const EVAL_PROMPT_VERSION = `${PROMPT_VERSION}:eval-3`
 
 export const CONDITIONS = ['excerpt', 'full-text', 'batch-context'] as const
@@ -277,7 +277,7 @@ export const buildConditionPrompt = (input: ConditionPromptInput): PromptMessage
 
 const CLAUSE_ARTICLE_RE = /第\s*([零〇一二三四五六七八九十百千0-9]+)\s*条/g
 const ARTICLE_ORDINAL_RE = /第\s*[零〇一二三四五六七八九十百千0-9]+\s*[条章节款项名等级]/g
-const ITEM_ORDINAL_RE = /(?:^|[；;。\n\s])[（(]\s*\d{1,2}\s*[）)]|^\s*\d+(?:\.(?!\d)|、)/gm
+const ITEM_ORDINAL_RE = /(?:^|[；;。\n])\s*[（(]\s*\d{1,2}\s*[）)]|^\s*\d+(?:\.(?!\d)|、)/gm
 const NUMBER_TOKEN_RE = /\d+(?:\.\d+)?/g
 
 const CN_DIGITS: Readonly<Record<string, number>> = {
@@ -368,7 +368,7 @@ const parseCharterArticleSections = (fullText: string | null): readonly CharterA
  * clause/item ordinals without corrupting decimals at line start (e.g. "0.8 分", "99.1 分").
  */
 export const extractNumericValues = (text: string): ReadonlySet<string> => {
-  const cleaned = text.replace(ARTICLE_ORDINAL_RE, ' ').replace(ITEM_ORDINAL_RE, ' ')
+  const cleaned = text.replace(ARTICLE_ORDINAL_RE, '').replace(ITEM_ORDINAL_RE, ' ')
   const values = new Set<string>()
   for (const match of cleaned.matchAll(NUMBER_TOKEN_RE)) {
     const norm = normalizeDecimal(match[0])
@@ -508,11 +508,12 @@ export interface MatchedMatterJudgment {
   readonly uncertainReason: string | null
   /** Layer 1: structure, kind, required intent/value, aggregator, channel, release/block, fields */
   readonly structural: LayerCheck
-  /** Layer 2: exact fixed decimals, excerpt-grounded numbers in prose, required unresolved topics */
+  /** Layer 2: exact fixed decimals, excerpt-grounded formula intent numbers, prose number flags, required unresolved topics */
   readonly verifiableFacts: LayerCheck & {
     readonly wrongValue: boolean
     readonly missingFormulaIntent: boolean
-    readonly ungroundedNumbers: readonly string[]
+    readonly ungroundedIntentNumbers: readonly string[]
+    readonly ungroundedDescriptionNumbers: readonly string[]
     readonly missingUnresolvedTopics: readonly string[]
   }
   /** Layer 3: target-excerpt span alignment & article-level locator (uniform A/B/C) */
@@ -576,7 +577,8 @@ export interface CaseConditionJudgment {
   }
   readonly wrongValueCount: number
   readonly missingFormulaIntentCount: number
-  readonly ungroundedNumberCount: number
+  readonly ungroundedIntentNumberCount: number
+  readonly proseNumberReviewCount: number
   readonly wrongReleaseCount: number
   readonly wrongBlockCount: number
   readonly missingUnresolvedCount: number
@@ -985,6 +987,18 @@ export const judgeCaseCondition = (input: {
   if (evalCase.text !== undefined && ZERO_ALLOWED_HINT_RE.test(evalCase.text)) {
     allowedExcerptNumbers.add('0')
   }
+  const allowedBatchContextNumbers = new Set<string>()
+  if (condition === 'batch-context' && evalCase.batchContext !== undefined) {
+    if (evalCase.batchContext.summary) {
+      for (const num of extractNumericValues(evalCase.batchContext.summary)) {
+        allowedBatchContextNumbers.add(num)
+      }
+    }
+    for (const cap of Object.values(evalCase.batchContext.groupCaps ?? {})) {
+      const norm = normalizeDecimal(cap)
+      if (norm !== null) allowedBatchContextNumbers.add(norm)
+    }
+  }
 
   // Sort proposals canonically by digest so permutation of answer.items never alters matching.
   const canonicalProposals = answer.items
@@ -1106,10 +1120,14 @@ export const judgeCaseCondition = (input: {
       if (scoreUnitFieldViolations.length > 0) structuralIssues.push('score-unit-field')
     }
 
-    // Layer 2: verifiable business facts (checkable decimals, excerpt-grounded prose numbers, required unresolved)
+    // Layer 2: verifiable business facts
+    // - Structured fixed value mismatch & ungrounded numbers in formula scoring.intent fail verifiableFacts (wrongValue).
+    // - Ungrounded numbers in free-text title/description (excluding condition-C batchContext facts) are flagged
+    //   for human review rather than conflated with structured score errors (e.g. "两学时" -> "2学时").
     const factIssues: string[] = []
     let wrongValue = false
-    const ungroundedNumbers: string[] = []
+    const ungroundedIntentNumbers: string[] = []
+    const ungroundedDescriptionNumbers: string[] = []
 
     if (matter.scoring === 'fixed') {
       if (proposal.scoring.kind !== 'fixed' || !sameDecimal(proposal.scoring.value, matter.value)) {
@@ -1119,20 +1137,28 @@ export const judgeCaseCondition = (input: {
     } else if (proposal.scoring.kind === 'fixed') {
       wrongValue = true
       factIssues.push('formula-or-cap-as-fixed')
+    } else if (
+      evalCase.text !== undefined &&
+      proposal.scoring.intent !== null &&
+      proposal.scoring.intent.trim() !== ''
+    ) {
+      for (const num of extractNumericValues(proposal.scoring.intent)) {
+        if (!allowedExcerptNumbers.has(num) && !allowedBatchContextNumbers.has(num)) {
+          ungroundedIntentNumbers.push(num)
+        }
+      }
+      if (ungroundedIntentNumbers.length > 0) {
+        wrongValue = true
+        factIssues.push(`ungrounded-intent-number:${ungroundedIntentNumbers.join(',')}`)
+      }
     }
 
     if (evalCase.text !== undefined) {
-      const proseForNumbers = [
-        proposal.title,
-        proposal.description ?? '',
-        proposal.scoring.intent ?? '',
-      ].join('\n')
-      for (const num of extractNumericValues(proseForNumbers)) {
-        if (!allowedExcerptNumbers.has(num)) ungroundedNumbers.push(num)
-      }
-      if (ungroundedNumbers.length > 0) {
-        wrongValue = true
-        factIssues.push(`ungrounded-prose-number:${ungroundedNumbers.join(',')}`)
+      const descProse = [proposal.title, proposal.description ?? ''].join('\n')
+      for (const num of extractNumericValues(descProse)) {
+        if (!allowedExcerptNumbers.has(num) && !allowedBatchContextNumbers.has(num)) {
+          ungroundedDescriptionNumbers.push(num)
+        }
       }
     }
 
@@ -1213,7 +1239,8 @@ export const judgeCaseCondition = (input: {
       issues: factIssues,
       wrongValue,
       missingFormulaIntent,
-      ungroundedNumbers,
+      ungroundedIntentNumbers,
+      ungroundedDescriptionNumbers,
       missingUnresolvedTopics,
     }
 
@@ -1245,6 +1272,11 @@ export const judgeCaseCondition = (input: {
       review = {
         status: 'needs-human-review',
         reason: 'expressible-matter-blocked-needs-human-review',
+      }
+    } else if (ungroundedDescriptionNumbers.length > 0) {
+      review = {
+        status: 'needs-human-review',
+        reason: `ungrounded-description-number:${ungroundedDescriptionNumbers.join(',')}`,
       }
     } else if (reviewSignals.length > 0) {
       review = {
@@ -1354,8 +1386,11 @@ export const judgeCaseCondition = (input: {
   const missingFormulaIntentCount = matched.filter(
     (one) => one.verifiableFacts.missingFormulaIntent,
   ).length
-  const ungroundedNumberCount = matched.filter(
-    (one) => one.verifiableFacts.ungroundedNumbers.length > 0,
+  const ungroundedIntentNumberCount = matched.filter(
+    (one) => one.verifiableFacts.ungroundedIntentNumbers.length > 0,
+  ).length
+  const proseNumberReviewCount = matched.filter(
+    (one) => one.verifiableFacts.ungroundedDescriptionNumbers.length > 0,
   ).length
   const wrongReleaseCount =
     matched.filter((one) => one.wrongRelease).length +
@@ -1416,7 +1451,8 @@ export const judgeCaseCondition = (input: {
     },
     wrongValueCount,
     missingFormulaIntentCount,
-    ungroundedNumberCount,
+    ungroundedIntentNumberCount,
+    proseNumberReviewCount,
     wrongReleaseCount,
     wrongBlockCount,
     missingUnresolvedCount,
@@ -1504,7 +1540,8 @@ export interface ConditionSummary {
     readonly uncertainMatches: number
     readonly wrongValueMatters: number
     readonly missingFormulaIntentMatters: number
-    readonly ungroundedNumberMatters: number
+    readonly ungroundedIntentNumberMatters: number
+    readonly proseNumberReviewMatters: number
     readonly wrongReleaseCount: number
     readonly wrongBlockCount: number
     readonly missingUnresolvedMatters: number
@@ -1556,6 +1593,7 @@ export interface EvalSummary {
     readonly knownMicros: number
     readonly unknownLiveCalls: number
   }
+  readonly unconsumedAnswerKeys?: number | undefined
   readonly finishedAt: string
 }
 
@@ -1686,7 +1724,8 @@ const summarizeSubset = (
       uncertainMatches: sumBy(judgments, (j) => j.uncertainMatches.length),
       wrongValueMatters: sumBy(judgments, (j) => j.wrongValueCount),
       missingFormulaIntentMatters: sumBy(judgments, (j) => j.missingFormulaIntentCount),
-      ungroundedNumberMatters: sumBy(judgments, (j) => j.ungroundedNumberCount),
+      ungroundedIntentNumberMatters: sumBy(judgments, (j) => j.ungroundedIntentNumberCount),
+      proseNumberReviewMatters: sumBy(judgments, (j) => j.proseNumberReviewCount),
       wrongReleaseCount: sumBy(judgments, (j) => j.wrongReleaseCount),
       wrongBlockCount: sumBy(judgments, (j) => j.wrongBlockCount),
       missingUnresolvedMatters: sumBy(judgments, (j) => j.missingUnresolvedCount),
@@ -1728,6 +1767,7 @@ export const summarizeEval = (input: {
   readonly caseCount: number
   readonly attempts: readonly AttemptRecord[]
   readonly plannedKeys?: ReadonlySet<string>
+  readonly unconsumedAnswerKeys?: number | undefined
   readonly finishedAt?: string
 }): EvalSummary => {
   const { manifest, caseCount } = input
@@ -1768,6 +1808,9 @@ export const summarizeEval = (input: {
       knownMicros: liveAttempts.reduce<number>((sum, one) => sum + (one.costMicros ?? 0), 0),
       unknownLiveCalls: liveAttempts.filter((one) => one.costMicros === null).length,
     },
+    ...(input.unconsumedAnswerKeys === undefined
+      ? {}
+      : { unconsumedAnswerKeys: input.unconsumedAnswerKeys }),
     finishedAt: input.finishedAt ?? new Date().toISOString(),
   }
 }
