@@ -181,6 +181,11 @@ type RestoreFrom =
   | { readonly kind: 'draft-revision'; readonly revisionNo: number }
 
 const styles = stylex.create({
+  dockSpace: {
+    display: { default: 'none', [breakpoints.phone]: 'block' },
+    flexShrink: 0,
+    height: 'calc(72px + env(safe-area-inset-bottom))',
+  },
   frame: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
   // the formula's name, as a title: what it is called is a fact about the
   // formula rather than a field of the draft, and the press beside it opens
@@ -743,10 +748,12 @@ function Hinted({
 // its own way back, and navigation can be restored without leaving a draft.
 export default function FormulaEditorPage() {
   const [navigation, setNavigation] = useState(false)
+  const { activity, open } = useAssistant()
   return (
     <>
       <ScreenFill hideNavigation={!navigation} />
       <FormulaEditor navigation={navigation} onNavigation={setNavigation} />
+      {!open && activity && <div aria-hidden {...stylex.props(styles.dockSpace)} />}
     </>
   )
 }
@@ -2327,11 +2334,11 @@ function FormulaEditor({
     mark: everyPanel.find((panel) => panel.id === reviewBy)?.icon,
     moved: reviewMoved,
     archived: fn?.status === 'archived',
-    saving: save.isPending,
+    saving: !!review?.proposal.saveFrom && save.isPending,
     stale: reviewStale,
     onApply: applyReview,
     onDiscard: () => {
-      if (save.isPending) return
+      if (review?.proposal.saveFrom && save.isPending) return
       review?.proposal.onDecision?.(reviewStale ? 'stale' : 'declined')
       openReview(null)
     },

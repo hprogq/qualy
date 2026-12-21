@@ -14,7 +14,15 @@ describe('docked assistant', () => {
     const dispose = registerUploadDriver({ driver: 'test-text', upload })
     let seen = false,
       phase = 0
-    const object = { type: 'formula', name: 'My draft', id, version: '1' }
+    const request =
+      '课堂考勤按旷课次数扣分，迟到或早退三次折算一次旷课。第 5 次起每次扣 1 分，最多扣 6 分。'
+    const words = (role: string, text: string) => ({
+      id: role,
+      role,
+      parts: { content: [{ content: [{ type: 'text', text }] }] },
+      status: null,
+    })
+    const object = { type: 'formula', name: '课堂考勤扣分', id, version: '1' }
     const start = vi.fn(() =>
       Effect.sync(() => {
         seen = true
@@ -36,12 +44,13 @@ describe('docked assistant', () => {
     const getConversation = () =>
       Effect.sync(() => {
         const stage = phase
-        if (phase === 1) phase = 2
+
         return {
-          conversation: { title: 'Session', id, revision: stage },
+          conversation: { title: '课堂考勤扣分', id, revision: stage },
           next: null,
           turn: {
             id,
+            current: stage === 1 ? { tool: 'trial_formula', count: 10, subject: '' } : null,
             status: ['completed', 'running', 'waiting', 'completed'][stage],
             stepLimit: false,
             errorCode: null,
@@ -53,7 +62,20 @@ describe('docked assistant', () => {
             objects: [],
             pending:
               stage === 2
-                ? [{ callId: 'q', question: 'Which?', options: ['A', 'B'], allowText: true }]
+                ? [
+                    {
+                      callId: 'q',
+                      question: '迟到和早退怎样计数？',
+                      options: ['合并计数', '分别计数'],
+                      allowText: true,
+                    },
+                    {
+                      callId: 'q2',
+                      question: '不足三次如何处理？',
+                      options: ['忽略', '折算'],
+                      allowText: true,
+                    },
+                  ]
                 : [],
             progress:
               stage === 3
@@ -68,8 +90,10 @@ describe('docked assistant', () => {
                   ]
                 : [],
           },
-          messages:
-            stage === 3
+          messages: [
+            ...(stage ? [words('user', request)] : []),
+            ...(stage === 2 ? [words('assistant', '写公式前，有两处计分规则需要你确认。')] : []),
+            ...(stage === 3
               ? [
                   {
                     id,
@@ -91,7 +115,9 @@ describe('docked assistant', () => {
                     artifact: { trial: { passed: 2 } },
                   },
                 ]
-              : [],
+              : []),
+            ...(stage === 3 ? [words('assistant', '已新建私有草稿，10 条示例全部通过。')] : []),
+          ],
         }
       })
     await renderScreen({
@@ -111,7 +137,7 @@ describe('docked assistant', () => {
           answerQuestions,
           getConversation,
           listConversations: () =>
-            Effect.succeed({ items: [{ id, title: 'Session' }], nextCursor: null }),
+            Effect.succeed({ items: [{ id, title: '课堂考勤扣分' }], nextCursor: null }),
         },
       }),
       children: (
@@ -128,8 +154,8 @@ describe('docked assistant', () => {
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ payload: { code: 'assistant.conversation', digest: 'v' } }),
     )
-    openAssistant('Check', [object])
-    await expect.element(page.getByTestId('assistant-input')).toHaveValue('Check')
+    openAssistant(request, [object])
+    await expect.element(page.getByTestId('assistant-input')).toHaveValue(request)
     const attachment = new File(['test material'], 'rules.txt', { type: 'text/plain' })
     const files = new DataTransfer()
     files.items.add(attachment)
@@ -137,31 +163,83 @@ describe('docked assistant', () => {
     chooser.files = files.files
     chooser.dispatchEvent(new Event('change', { bubbles: true }))
     await expect.element(page.getByText('rules.txt')).toBeVisible()
+    await page.viewport(390, 820)
     await page.getByTestId('assistant-send').click()
+    await expect.element(page.getByText(request, { exact: true })).toBeVisible()
+    const bar = page.getByTestId('assistant-bar')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect
+      .element(page.getByTestId('assistant-current'))
+      .toHaveTextContent('正在试算 10 条示例')
+    await button('收起对话').click()
+    await expect.element(bar).toHaveAttribute('data-state', 'running')
+    phase = 2
+
+    await expect.element(bar).toHaveAttribute('data-state', 'questions')
+
+    await bar.click()
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
     dispose()
     expect(upload).toHaveBeenCalledOnce()
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        payload: expect.objectContaining({ sources: [object], text: 'Check', attachmentId: id }),
+        payload: expect.objectContaining({ sources: [object], text: request, attachmentId: id }),
       }),
     )
-    const answer = page.getByRole('button', { name: '提交回答并继续' })
-    await expect.element(answer).toBeDisabled()
-    await page.getByRole('textbox', { name: 'Which?' }).fill('custom')
-    await answer.click()
+    await expect.element(button('下一题')).toBeDisabled()
+    await page.getByText('合并计数').click()
+
+    await page.viewport(1500, 900)
+    const handle = page.getByRole('separator', { name: '调整助手宽度' })
+    await expect.element(handle).toBeVisible()
+    const dock = page.getByTestId('assistant-panel')
+    const edge = handle.element()
+    for (const [dir, w] of [
+      ['ArrowLeft', 640],
+      ['ArrowRight', 360],
+    ] as const) {
+      for (let i = 0; i < 20; i++) {
+        edge.dispatchEvent(new KeyboardEvent('keydown', { key: dir, bubbles: true }))
+        await Promise.resolve()
+      }
+      await vi.waitFor(() => expect(dock.element().getBoundingClientRect().width).toBe(w))
+    }
+    await vi.waitFor(() => expect(localStorage.getItem('assistant-width')).toBe('360'))
+    await page.viewport(960, 820)
+    await vi.waitFor(() => expect(getComputedStyle(dock.element()).position).toBe('fixed'))
+    localStorage.removeItem('assistant-width')
+
+    await page.viewport(390, 820)
+    await button('下一题').click()
+    await expect.element(button('提交')).toBeDisabled()
+    await page.getByRole('textbox', { name: '不足三次如何处理？' }).fill('custom')
+    await button('上一题').click()
+    await expect.element(page.getByRole('radio', { name: '合并计数' })).toBeChecked()
+    await button('下一题').click()
+    await button('提交').click()
     const card = page.getByTestId('assistant-card')
-    await expect.element(card.getByText('My draft', { exact: true })).toBeVisible()
+    await expect.element(card.getByText('课堂考勤扣分', { exact: true })).toBeVisible()
     expect(answerQuestions).toHaveBeenCalledWith(
       expect.objectContaining({
-        payload: expect.objectContaining({ answers: [{ callId: 'q', text: 'custom' }] }),
+        payload: expect.objectContaining({
+          answers: [
+            { callId: 'q', option: 0 },
+            { callId: 'q2', text: 'custom' },
+          ],
+        }),
       }),
     )
     expect(card.element().textContent).not.toContain('Do not use as UI text')
-    await expect.element(page.getByTestId('assistant-step')).not.toHaveAttribute('open')
+
+    await expect.element(page.getByTestId('assistant-step')).not.toBeInTheDocument()
+    await button('收起对话').click()
+    await expect.element(bar).toHaveAttribute('data-state', 'done')
+
+    await bar.click()
+    await page.viewport(1500, 900)
     await page.getByRole('button', { name: '新对话' }).click()
     await page.getByRole('button', { name: '对话历史' }).click()
-    await page.getByRole('button', { name: 'Session' }).click()
+    await page.getByRole('button', { name: '课堂考勤扣分' }).click()
     await expect.element(card).toBeVisible()
     updateAssistant({ open: false })
   })

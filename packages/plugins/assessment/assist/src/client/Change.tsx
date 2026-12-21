@@ -1,4 +1,6 @@
 'use client'
+import * as stylex from '@stylexjs/stylex'
+import { useIsBelow } from '@qualy/ui/use-mobile'
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Api } from '@qualy/api-kit/local'
@@ -21,11 +23,16 @@ import {
 import { useQuery } from '@qualy/web-runtime/query'
 import * as m from '#messages'
 
+const styles = stylex.create({
+  actions: { display: 'flex', gap: 8, marginTop: 12 },
+  button: { flex: '1 1 0', minWidth: 0 },
+})
 const client = Api.local(formulaApiGroup)
 export default function Change({ context }: { context: ChangeContext }) {
   return context.object.type === 'formula' ? <Actions {...context} /> : null
 }
 function Actions({ object, status, review }: ChangeContext) {
+  const phone = useIsBelow(768)
   const navigate = usePageNavigate()
   const api = useApi(client).assessmentFormula
   const cache = useQueryClient()
@@ -56,33 +63,41 @@ function Actions({ object, status, review }: ChangeContext) {
       review()
     }
   }, [here, status, visible, review])
+  const undoable =
+    status === null &&
+    draft?.status === 'active' &&
+    draft.latestVersionNo === null &&
+    String(draft.draftRevision) === object.version
+  if (here && !undoable) return null
   const open = () => {
     if (status === 'pending') review()
-    else if (window.matchMedia('(max-width: 960px)').matches) updateAssistant({ open: false })
+    else if (window.matchMedia('(max-width: 1199px)').matches) updateAssistant({ open: false })
     navigate('assessment-formula/editor', { params })
   }
   return (
-    <div>
+    <div {...stylex.props(styles.actions)}>
       {!here && (
-        <Button size="sm" variant="outline" onClick={open}>
+        <Button
+          size={phone ? 'lg' : 'sm'}
+          className={stylex.props(styles.button).className}
+          onClick={open}
+        >
           {status === 'pending' ? m.cardCompare() : m.cardOpen()}
         </Button>
       )}
-      {status === null &&
-        draft?.status === 'active' &&
-        draft.latestVersionNo === null &&
-        String(draft.draftRevision) === object.version && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={archive.isPending}
-            onClick={() => {
-              if (window.confirm(m.cardArchive())) archive.mutate()
-            }}
-          >
-            {m.cardUndo()}
-          </Button>
-        )}
+      {undoable && (
+        <Button
+          size={phone ? 'lg' : 'sm'}
+          className={stylex.props(styles.button).className}
+          variant="outline"
+          disabled={archive.isPending}
+          onClick={() => {
+            if (window.confirm(m.cardArchive())) archive.mutate()
+          }}
+        >
+          {m.cardUndo()}
+        </Button>
+      )}
       {draft?.status === 'archived' && m.cardArchived()}
     </div>
   )

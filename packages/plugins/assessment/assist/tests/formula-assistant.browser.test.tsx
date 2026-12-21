@@ -11,7 +11,8 @@ import { lazy } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { updateAssistant } from '@qualy/web-runtime'
-import { Review } from '../src/client/Change.tsx'
+import Panel from '@qualy/plugin-assistant/client/Panel'
+import Change, { Review } from '../src/client/Change.tsx'
 import FormulaAssistantPanel from '../src/client/FormulaAssistantPanel.tsx'
 import { PANEL_ID, refOf, type Round } from '../src/client/formula-assistant.ts'
 import { FORMULA_IMPORT } from '../src/formula-contract.ts'
@@ -399,10 +400,19 @@ const open = (
   assist: ReturnType<typeof server>,
   wrote: Wrote = { saves: [], tried: [] },
   served: typeof draft = draft,
+  session?: Record<string, unknown>,
 ) => {
   let now = { ...served, id: FN_ID }
   return renderScreen({
     client: fakeClient({
+      ...(session
+        ? {
+            assistant: session,
+            llmFeatures: {
+              notice: () => Effect.succeed({ seen: true, conditions: [], digest: 'v' }),
+            },
+          }
+        : {}),
       app: {
         getManifest: {
           ...emptyManifest(),
@@ -412,6 +422,7 @@ const open = (
             ],
           },
           slots: {
+            'assistant/change-actions': [{ id: 'assessment-assist/change-actions', order: 10 }],
             'assessment-formula/editor-panel': [
               { id: 'assessment-assist/formula-assistant-panel', order: 10 },
               { id: 'assessment-assist/review', order: 20 },
@@ -484,6 +495,11 @@ const open = (
     }),
     registry: {
       slots: {
+        'assistant/change-actions': {
+          'assessment-assist/change-actions': lazy(() =>
+            Promise.resolve({ default: Change }),
+          ) as never,
+        },
         'assessment-formula/editor-panel': {
           'assessment-assist/review': lazy(() => Promise.resolve({ default: Review })) as never,
           'assessment-assist/formula-assistant-panel': lazy(() =>
@@ -496,8 +512,19 @@ const open = (
     path: '/assessment/formulas/:functionId',
     // The host supplies a full-height flex column in the application.
     children: (
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
-        <FormulaEditorPage />
+      <div style={{ display: 'flex', height: '100dvh' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100dvh',
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          <FormulaEditorPage />
+        </div>
+        {session && <Panel />}
       </div>
     ),
   })
@@ -597,6 +624,197 @@ afterEach(async () => {
 })
 
 describe('the formula assistant in the formula’s editor', () => {
+  it('opens the new draft or undoes it on a phone away from its formula', async () => {
+    const request = '迟到早退合并计数，第 5 次起每次扣 1 分，最多扣 6 分。'
+    const title = '课堂考勤扣分'
+    const object = { type: 'formula', name: title, id: uuid(3, 999), version: '3' }
+    const words = (role: string, text: string) => ({
+      id: role,
+      role,
+      parts: { content: [{ content: [{ type: 'text', text }] }] },
+      status: null,
+    })
+    const getConversation = () =>
+      Effect.succeed({
+        conversation: { id: AUTHOR, title, revision: 3 },
+        next: null,
+        turn: { id: AUTHOR, status: 'completed' },
+        work: {
+          goal: request,
+          sources: [],
+          pending: [],
+          decisions: [],
+          objects: [object],
+          progress: [{ messageId: 'created', status: null, object }],
+        },
+        messages: [
+          words('user', request),
+          words('assistant', '已新建私有草稿，10 条示例全部通过。'),
+          { id: 'created', role: 'tool', parts: { content: [] }, status: null, artifact: {} },
+        ],
+      })
+    await open(
+      server(() => migrate),
+      undefined,
+      draft,
+      {
+        listConversations: () => Effect.succeed({ items: [], nextCursor: null }),
+        getConversation,
+        createConversation: () => Effect.succeed({ id: AUTHOR }),
+        sendMessage: () => Effect.succeed({ id: AUTHOR }),
+      },
+    )
+    await draftModel()
+    await page.viewport(390, 820)
+    const panel = page.getByTestId('assistant-panel')
+    await expect.element(panel).toBeInTheDocument()
+    updateAssistant({ open: true })
+    await panel.getByTestId('assistant-input').fill(request)
+    await panel.getByTestId('assistant-send').click()
+    await expect.element(panel.getByRole('button', { name: '撤销新建' })).toBeVisible()
+    await expect.element(panel.getByRole('button', { name: '打开', exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: '收起对话' }).click()
+    await expect.element(page.getByTestId('assistant-bar')).toHaveAttribute('data-state', 'done')
+    updateAssistant({ open: false })
+    await page.getByTestId('assistant-bar').click()
+    await panel.getByRole('button', { name: '新对话' }).click()
+  })
+  it.each(['applied', 'declined'])(
+    'continues only a saved change from the unified dock: %s',
+    async (decision) => {
+      await page.viewport(1550, 900)
+      const wrote: Wrote = { saves: [], tried: [] }
+      const title = '竞赛与科研成果计分'
+      const request = '把科研成果的基础分改为原来的两倍，其他类别保持不变。'
+      const proposed =
+        BEFORE +
+        "// 科研成果按双倍基础分计分\nconst score = (category: string, base: number) =>\n  category === 'research' ? base * 2 : base\n"
+      formula = {
+        ...usual,
+        actualOf: (input) =>
+          String(Number(input['base']) * (input['category'] === 'research' ? 2 : 1)),
+      }
+      const object = { type: 'formula', name: title, id: FN_ID, version: '3' }
+      let status = 'pending'
+      const transcript = (role: string, text: string) => ({
+        id: role,
+        role,
+        parts: { content: [{ content: [{ type: 'text', text }] }] },
+        status: null,
+      })
+      const getConversation = () =>
+        Effect.sync(() => ({
+          conversation: { id: AUTHOR, title, revision: status === 'pending' ? 3 : 4 },
+          next: null,
+          turn: {
+            id: AUTHOR,
+            status:
+              status === 'pending' ? 'review' : status === 'applied' ? 'running' : 'completed',
+            current: { tool: 'trial_formula', count: 2, subject: title },
+          },
+          work: {
+            goal: request,
+            sources: [],
+            pending: [],
+            decisions: [],
+            objects: [object],
+            progress: [
+              {
+                messageId: 'review',
+                status,
+                object: { ...object, version: status === 'applied' ? '4' : '3' },
+              },
+            ],
+          },
+          messages: [
+            transcript('user', request),
+            transcript('assistant', '科研成果改为按双倍基础分计分，新增一条示例。'),
+            {
+              id: 'review',
+              role: 'tool',
+              status,
+              parts: { content: [] },
+              artifact: {
+                baseRevision: 3,
+                proposal: {
+                  ref: 'assistant:42',
+                  base: { source: BEFORE, tests: [SAMPLE] },
+                  source: proposed,
+                  examples: [
+                    {
+                      kind: 'add',
+                      name: '科研成果基础分翻倍',
+                      input: { category: 'research', base: '2' },
+                      expected: '4',
+                      reason: null,
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        }))
+      const reportProposal = vi.fn(({ payload }: { payload: { status: string } }) =>
+        Effect.sync(() => {
+          expect(wrote.saves).toHaveLength(decision === 'applied' ? 1 : 0)
+          status = payload.status
+          return { id: AUTHOR }
+        }),
+      )
+      await open(
+        server(() => migrate),
+        wrote,
+        { ...draft, name: title },
+        {
+          listConversations: () => Effect.succeed({ items: [], nextCursor: null }),
+          getConversation,
+          reportProposal,
+          createConversation: () => Effect.succeed({ id: AUTHOR }),
+          sendMessage: () => Effect.succeed({ id: AUTHOR }),
+        },
+      )
+      await draftModel()
+      await expect.element(page.getByTestId('assistant-panel')).toBeInTheDocument()
+      updateAssistant({ open: true })
+      await page.getByTestId('assistant-input').fill(request)
+      await page.getByTestId('assistant-panel').getByTestId('assistant-send').click()
+      const apply = page.getByTestId('formula-review-apply')
+      await expect.element(apply).toBeEnabled()
+      await expect
+        .element(page.getByTestId('assistant-card').getByRole('button'))
+        .not.toBeInTheDocument()
+      if (decision === 'applied') {
+        await page.viewport(390, 820)
+        await page.getByTestId('assistant-panel').getByRole('button', { name: '收起对话' }).click()
+        const bar = page.getByTestId('assistant-bar')
+        await expect.element(bar).toHaveAttribute('data-state', 'review')
+        await vi.waitFor(() =>
+          expect(apply.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+            bar.element().getBoundingClientRect().top,
+          ),
+        )
+        await page.viewport(1550, 900)
+        updateAssistant({ open: true })
+        await apply.click()
+        await expect.element(page.getByTestId('assistant-current')).toBeVisible()
+
+        expect(wrote.saves[0]).toMatchObject({
+          candidate: { ref: 'assistant:' + AUTHOR },
+          draftSourceTs: proposed,
+          draftTests: [SAMPLE, { expected: '4' }],
+        })
+      } else {
+        await page.getByTestId('formula-review-reject').click()
+        await expect.element(page.getByTestId('formula-review-reject')).toHaveTextContent('恢复')
+        await page.getByTestId('formula-review-discard').click()
+        await expect.element(page.getByTestId('assistant-decision')).toBeVisible()
+        await expect.element(page.getByTestId('assistant-current')).not.toBeInTheDocument()
+      }
+      expect(status).toBe(decision)
+      expect(reportProposal).toHaveBeenCalledOnce()
+      updateAssistant({ open: false })
+    },
+  )
   it.each(['applied', 'declined', 'stale'])(
     'reports %s from the dock through the editor slot',
     async (status) => {
@@ -635,6 +853,7 @@ describe('the formula assistant in the formula’s editor', () => {
         const redo = page.getByTestId('formula-review-redo')
         await expect.element(redo).toBeVisible()
         expect(report).not.toHaveBeenCalled()
+
         await expect.element(page.getByTestId('formula-review-apply')).not.toBeInTheDocument()
         await redo.click()
       } else {

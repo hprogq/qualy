@@ -492,6 +492,7 @@ function Line({
       <Button
         size="xs"
         variant="ghost"
+        className={stylex.props(styles.choice).className}
         data-testid="formula-review-reject"
         disabled={review.locked}
         onClick={() => review.decide(row.key, rejected ? 'accepted' : 'rejected')}

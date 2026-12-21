@@ -182,11 +182,7 @@ export function record(
   }
   if (name === 'ask_user') {
     const question = S.decodeUnknownSync(Question)(result.value)
-    if (!question.allowText && !question.options.length) {
-      Object.assign(result, invalid('options-required'))
-      return work
-    }
-    return { ...work, pending: [...work.pending, { ...question, callId: id }] }
+    return { ...work, pending: [...work.pending, { ...question, allowText: true, callId: id }] }
   }
   return work
 }

@@ -522,7 +522,14 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             .returning('id')
             .executeTakeFirstOrThrow(),
         )
-        yield* append(row, turn.id, row.revision + 1, content)
+        const display =
+          'text' in input && (input.location || input.sources?.length || attachment)
+            ? {
+                value: null,
+                artifact: { text: input.text, attachment: attachment?.ref.name ?? null },
+              }
+            : undefined
+        yield* append(row, turn.id, row.revision + 1, content, display)
         if (!prompt(yield* history(row), work, locale)) return yield* full()
         yield* store(row, work, row.revision + 1, title)
         return { id: turn.id, start: true }

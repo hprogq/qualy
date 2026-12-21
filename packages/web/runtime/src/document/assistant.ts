@@ -13,6 +13,8 @@ interface Selection {
   report: (status: 'applied' | 'declined' | 'stale') => void
 }
 interface State {
+  activity?: 'running' | 'questions' | 'review' | 'done' | 'interrupted' | undefined
+  progress?: string | undefined
   available: boolean
   open: boolean
   location?: AssistantReference | undefined
