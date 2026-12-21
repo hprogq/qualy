@@ -33,10 +33,22 @@ const models = () =>
 
 beforeEach(() => {
   document.documentElement.dataset['locale'] = 'en-US'
-  localStorage.removeItem('qualy.formula-workbench.diff')
+  // Other browser files use real editors on this origin in parallel.
+  // A folding choice here must not change the first view in another file.
+  const key = 'qualy.formula-workbench.diff'
+  let stored: string | null = null
+  const get = Storage.prototype.getItem
+  const set = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, name) {
+    return name === key ? stored : get.call(this, name)
+  })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
+    if (name === key) stored = value
+    else set.call(this, name, value)
+  })
 })
 afterEach(() => {
-  localStorage.removeItem('qualy.formula-workbench.diff')
+  vi.restoreAllMocks()
 })
 
 describe('reviewing a proposed formula', () => {
@@ -107,5 +119,21 @@ describe('reviewing a proposed formula', () => {
     await screen.rerender(view('two', 900, modified))
     await expect.element(part('viewer')).toBeVisible()
     await expect.element(part('count')).toHaveTextContent('+1−1')
+  })
+
+  it('offers all source views by keyboard without overflowing a phone-width comparison', async () => {
+    await render(view('narrow', 350))
+    await expect.element(part('viewer')).toBeVisible()
+    const trigger = part('mode').element() as HTMLElement
+    const bar = trigger.parentElement!
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth)
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(part('modified')).toBeVisible()
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    await expect.element(part('modified')).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(part('full')).toBeVisible()
+    await vi.waitFor(() => expect(fullSource()).toBe(proposed))
   })
 })
