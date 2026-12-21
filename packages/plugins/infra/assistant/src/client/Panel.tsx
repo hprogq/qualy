@@ -17,6 +17,7 @@ import { changeActions } from '@qualy/ui-contract'
 import { upload } from '@qualy/plugin-storage/client'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { Markdown } from '@qualy/ui/markdown'
 import { toast } from '@qualy/ui/toast'
 import { RadioGroup, RadioGroupItem } from '@qualy/ui/radio-group'
 import {
@@ -99,7 +100,7 @@ const s = stylex.create({
     maxHeight: 260,
     overflowY: 'auto',
   },
-  text: { whiteSpace: 'pre-wrap', marginBlock: 12 },
+  text: { marginBlock: 12 },
   hint: { fontSize: 12, color: t.mutedForeground, whiteSpace: 'pre-wrap' },
   box: {
     borderWidth: 1,
@@ -307,10 +308,14 @@ function Words({
     <>
       {parts.map((part, i) => {
         if (part.type === 'text' && part.text)
-          return (
-            <div key={i} {...stylex.props(item.role === 'user' ? s.bubble : s.text)}>
+          return item.role === 'user' ? (
+            <div key={i} {...stylex.props(s.bubble)}>
               {part.text}
             </div>
+          ) : (
+            <Markdown key={i} xstyle={s.text}>
+              {part.text}
+            </Markdown>
           )
         if (part.type !== 'tool-result') return null
         if (part.name === 'ask_user')
