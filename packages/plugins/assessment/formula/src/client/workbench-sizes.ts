@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useHydrating } from '@qualy/web-runtime'
 
 // How big the workbench's regions are, as the person last dragged them.
 //
@@ -15,7 +16,9 @@ export interface WorkbenchSizes {
   readonly panelHeight: number
 }
 
-export const DEFAULT_WORKBENCH_SIZES: WorkbenchSizes = {
+type StoredSizes = WorkbenchSizes & { readonly panelPinned?: boolean }
+
+export const DEFAULT_WORKBENCH_SIZES: StoredSizes = {
   tryWidth: 460,
   panelHeight: 300,
 }
@@ -30,7 +33,9 @@ const placementOf = (value: string | null): WorkbenchPlacement =>
   value === 'side' || value === 'bottom' ? value : 'auto'
 
 export const useWorkbenchPlacement = () => {
+  const hydrating = useHydrating()
   const [placement, setPlacement] = useState((): WorkbenchPlacement => {
+    if (typeof window === 'undefined') return 'auto'
     try {
       return placementOf(localStorage.getItem(LAYOUT_KEY))
     } catch {
@@ -46,12 +51,11 @@ export const useWorkbenchPlacement = () => {
       // kept for this visit only
     }
   }
-  return { placement, changePlacement }
+  return { placement: hydrating ? ('auto' as const) : placement, changePlacement }
 }
 
-type StoredSizes = WorkbenchSizes & { readonly panelPinned?: boolean }
-
 const read = (): StoredSizes => {
+  if (typeof window === 'undefined') return DEFAULT_WORKBENCH_SIZES
   try {
     const raw = localStorage.getItem(KEY)
     if (raw === null) return DEFAULT_WORKBENCH_SIZES
@@ -86,6 +90,7 @@ const write = (sizes: WorkbenchSizes): void => {
 
 /** the sizes, a way to change one while dragging, and a way to keep what was settled on */
 export const useWorkbenchSizes = () => {
+  const hydrating = useHydrating()
   const [sizes, setSizes] = useState(read)
   const resize = useCallback(
     (key: keyof WorkbenchSizes, value: number, settle: boolean, reset = false) =>
@@ -100,5 +105,7 @@ export const useWorkbenchSizes = () => {
       }),
     [],
   )
-  return { sizes, resize }
+  // The server paints the default split. Restore this browser's split only
+  // after React has taken over those nodes, or immediately on client navigation.
+  return { sizes: hydrating ? DEFAULT_WORKBENCH_SIZES : sizes, resize }
 }

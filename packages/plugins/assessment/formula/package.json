@@ -95,7 +95,9 @@
     "@qualy/testkit": "workspace:*",
     "@qualy/tsconfig": "workspace:*",
     "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "@types/ws": "^8.18.2",
+    "react-dom": "catalog:",
     "ws": "8.23.3"
   },
   "peerDependencies": {

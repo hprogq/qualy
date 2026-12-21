@@ -1,4 +1,9 @@
 import FormulaEditorPage from '../src/client/FormulaEditorPage.tsx'
+import { WorkbenchSkeleton } from '../src/client/WorkbenchLayout.tsx'
+import { DEFAULT_WORKBENCH_SIZES } from '../src/client/workbench-sizes.ts'
+import { UiProvider } from '@qualy/ui/provider'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { MINIMAL_EXAMPLE } from '../src/client/starter-source.ts'
 import {
   draftFingerprint,
@@ -204,6 +209,44 @@ afterEach(async () => {
 })
 
 describe('the formula workbench', () => {
+  it('hydrates the server outline before restoring the saved panel height and column width', async () => {
+    const key = 'qualy.formula-workbench.sizes'
+    const previous = localStorage.getItem(key)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const errors: unknown[] = []
+    // React reports attribute mismatches to the console without calling onRecoverableError.
+    const consoleError = vi.spyOn(console, 'error')
+    let root: ReturnType<typeof hydrateRoot> | undefined
+    try {
+      const outline = (
+        <UiProvider scheme="light">
+          <WorkbenchSkeleton narrow={false} />
+        </UiProvider>
+      )
+      localStorage.removeItem(key)
+      host.innerHTML = renderToString(outline)
+      const frame = host.querySelector<HTMLElement>('[data-testid="formula-workbench-waiting"]')!
+      const column = frame.querySelector('section')!
+      const panel = frame.lastElementChild as HTMLElement
+      expect(column.style.width).toBe(`${DEFAULT_WORKBENCH_SIZES.tryWidth}px`)
+      expect(panel.style.height).toBe(`${DEFAULT_WORKBENCH_SIZES.panelHeight}px`)
+
+      localStorage.setItem(key, JSON.stringify({ tryWidth: 408, panelHeight: 224 }))
+      root = hydrateRoot(host, outline, { onRecoverableError: (error) => errors.push(error) })
+      await expect.poll(() => [column.style.width, panel.style.height]).toEqual(['408px', '224px'])
+      expect(host.contains(frame)).toBe(true)
+      expect(errors).toEqual([])
+      expect(consoleError).not.toHaveBeenCalled()
+    } finally {
+      root?.unmount()
+      consoleError.mockRestore()
+      host.remove()
+      if (previous === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, previous)
+    }
+  })
+
   it('keeps the buffer and its undo history across a phone’s tabs', async () => {
     await page.viewport(390, 844)
     const view = await open()
