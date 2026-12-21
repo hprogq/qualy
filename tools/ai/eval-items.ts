@@ -1,19 +1,25 @@
 // Evaluation A: how well a model turns pieces of the rules into question
-// drafts, measured on a dataset the caller names.
+// drafts, measured per expected matter across three controlled context
+// conditions:
+//   - excerpt: target excerpt only (no charter full text, no batch groups)
+//   - full-text: target excerpt + full charter for comprehension only (no batch groups)
+//   - batch-context: target excerpt + full charter + allowed batch score groups/context
 //
+// Offline replay with synthetic or recorded answers (no API keys or network):
+//   node tools/ai/eval-items.ts \
+//     --dataset tools/ai/samples/terms-items.json \
+//     --answers tools/ai/samples/terms-items.synthetic-answers.jsonl \
+//     --out /tmp/qualy-eval-a
+//
+// Live provider run (requires explicit authorization and provider env vars):
 //   node --env-file-if-exists=.env tools/ai/eval-items.ts \
-//     --dataset tools/ai/samples/terms-items.json --profile bailian/qwen4-max --repeats 3
+//     --dataset tools/ai/samples/terms-items.json --profile bailian/qwen4-max --repeats 3 --live
 //
-// It asks the provider directly, with the same schema, instructions and
-// request fields assist sends, and judges each answer the way assist would
-// before anybody adopts it. Nothing here goes through the gateway or the
-// ledger: it is a developer's tool for made-up data and published rules,
-// and it refuses a dataset that declares anything else.
-//
-// Every run has an id and writes each finished call to its progress file as
-// it goes, so a run that stopped can be resumed (`--resume <id>`) without
-// repeating - and paying for - what it already did. A lock file keeps a
-// second run from starting while one is alive.
+// Nothing here goes through the gateway or the ledger: this is a developer's
+// tool for synthetic data and published rules, and it refuses a dataset that
+// declares anything else. Every run has an id, writes each completed slot to
+// progress.jsonl, checks full compatibility on `--resume <id>`, and guards
+// against concurrent runs with an atomic lock file.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,79 +31,166 @@ import { FetchHttpClient } from 'effect/http'
 import * as OpenAiClient from '@effect/ai-openai-compat/OpenAiClient'
 import * as OpenAiLanguageModel from '@effect/ai-openai-compat/OpenAiLanguageModel'
 import { profileByCode, type ModelProfile } from '@qualy/plugin-llm/profiles'
+import { ItemProposals } from '@qualy/plugin-assessment-assist/proposal'
 import {
-  ItemProposals,
-  PROMPT_VERSION,
-  mapProposal,
-  promptFor,
-  type Frame,
-  type ItemProposal,
-} from '@qualy/plugin-assessment-assist/proposal'
-
-const Case = Schema.Struct({
-  id: Schema.String,
-  /** the rules as text, or a picture of them, relative to the dataset file */
-  text: Schema.optional(Schema.String),
-  image: Schema.optional(Schema.String),
-  groups: Schema.Array(Schema.String),
-  expect: Schema.Struct({
-    /** whether a correct draft of this rule can be adopted as it stands */
-    adoptable: Schema.Boolean,
-    scoring: Schema.Literals(['fixed', 'formula']),
-    value: Schema.optional(Schema.String),
-    aggregator: Schema.optional(Schema.Literals(['sum', 'max'])),
-    /** whether a correct draft flags something only a person can settle */
-    blocking: Schema.Boolean,
-    group: Schema.optional(Schema.String),
-  }),
-})
-
-const Dataset = Schema.Struct({
-  name: Schema.String,
-  /** what the cases are: only made-up data and published rules may be sent from here */
-  dataClass: Schema.Literals(['synthetic', 'public']),
-  cases: Schema.Array(Case),
-})
-type Dataset = typeof Dataset.Type
-type Case = typeof Case.Type
+  CONDITIONS,
+  EVAL_PROMPT_VERSION,
+  EvalDataset,
+  JUDGE_VERSION,
+  RecordedAnswerRow,
+  buildConditionPrompt,
+  canonicalJson,
+  checkResumeCompatibility,
+  datasetProblems,
+  judgeCaseCondition,
+  sha256,
+  slotKeyOf,
+  summarizeEval,
+  type AttemptRecord,
+  type Condition,
+  type EvalCase,
+  type EvalRunManifest,
+  type PromptMessages,
+} from './eval-items-core.ts'
 
 const { values } = parseArgs({
   options: {
     dataset: { type: 'string' },
     profile: { type: 'string', default: 'bailian/qwen4-max' },
     repeats: { type: 'string', default: '1' },
+    conditions: { type: 'string', default: CONDITIONS.join(',') },
     out: { type: 'string', default: 'data/ai-eval' },
     resume: { type: 'string' },
+    answers: { type: 'string', multiple: true },
+    live: { type: 'boolean', default: false },
+    'allow-missing': { type: 'boolean', default: false },
   },
 })
 
 if (values.dataset === undefined) {
-  console.error('usage: eval-items --dataset <file> [--profile p] [--repeats n] [--resume id]')
+  console.error(
+    'usage: eval-items --dataset <file> [--profile p] [--repeats n] [--conditions excerpt,full-text,batch-context] [--answers file.jsonl]... [--resume id] [--live]',
+  )
   process.exit(2)
 }
 
 const profile = profileByCode(values.profile)
 if (profile === undefined) throw new Error(`unknown profile ${values.profile}`)
+
+const conditions = values.conditions
+  .split(',')
+  .map((one) => one.trim())
+  .filter((one) => one !== '') as Condition[]
+if (
+  conditions.length === 0 ||
+  conditions.some((one) => !(CONDITIONS as readonly string[]).includes(one))
+) {
+  throw new Error(
+    `invalid --conditions "${values.conditions}"; expected comma-separated subset of ${CONDITIONS.join(', ')}`,
+  )
+}
+const uniqueConditions = [...new Set(conditions)]
+
 const datasetFile = path.resolve(values.dataset)
-const dataset: Dataset = Schema.decodeUnknownSync(Dataset)(
-  JSON.parse(fs.readFileSync(datasetFile, 'utf8')),
-)
+const datasetRaw = fs.readFileSync(datasetFile, 'utf8')
+const dataset: EvalDataset = Schema.decodeUnknownSync(EvalDataset)(JSON.parse(datasetRaw))
 if (!profile.dataClasses.includes(dataset.dataClass)) {
   throw new Error(`${profile.code} may not receive ${dataset.dataClass} data`)
 }
-const repeats = Math.max(1, Number.parseInt(values.repeats, 10) || 1)
 
+const resolveFullText = (one: EvalCase): string | null => {
+  if (one.fullText !== undefined) return one.fullText
+  const rel = one.fullTextFile ?? dataset.fullTextFile
+  if (rel !== undefined) {
+    const filePath = path.resolve(path.dirname(datasetFile), rel)
+    if (!fs.existsSync(filePath)) return null
+    return fs.readFileSync(filePath, 'utf8')
+  }
+  return dataset.fullText ?? null
+}
+
+const resolvedFullTexts = new Map<string, string | null>(
+  dataset.cases.map((one) => [one.id, resolveFullText(one)]),
+)
+const problems = datasetProblems(dataset, resolvedFullTexts)
+if (problems.length > 0) {
+  console.error(`the dataset does not hold:\n${problems.map((one) => `- ${one}`).join('\n')}`)
+  process.exit(2)
+}
+
+const repeats = Math.max(1, Number.parseInt(values.repeats, 10) || 1)
+const answerFiles = values.answers ?? []
+const replayMode = answerFiles.length > 0 && !values.live
+const mode: 'live' | 'replay' = replayMode ? 'replay' : 'live'
+
+// Load recorded/synthetic answers when provided.
+const recorded = new Map<string, RecordedAnswerRow>()
+for (const file of answerFiles) {
+  const lines = fs.readFileSync(path.resolve(file), 'utf8').split('\n')
+  for (const line of lines) {
+    if (line.trim() === '') continue
+    const row = Schema.decodeUnknownSync(RecordedAnswerRow)(JSON.parse(line))
+    if (row.answeredBy != null && row.answeredBy !== profile.code) {
+      throw new Error(
+        `${row.key} in ${file} was answered by ${row.answeredBy}; replay it with --profile ${row.answeredBy}`,
+      )
+    }
+    recorded.set(row.key, row)
+  }
+}
+
+// Provider credentials are only required when actually running live calls.
 const KEYS: Record<ModelProfile['provider'], { key: string; url?: string; fixed?: string }> = {
   bailian: { key: 'QUALY_LLM_BAILIAN_API_KEY', url: 'QUALY_LLM_BAILIAN_BASE_URL' },
   tokenhub: { key: 'QUALY_LLM_TOKENHUB_API_KEY', fixed: 'https://tokenhub.tencentmaas.com/v1' },
   openai: { key: 'QUALY_LLM_OPENAI_API_KEY', fixed: 'https://api.openai.com/v1' },
 }
-const access = KEYS[profile.provider]
-const apiKey = process.env[access.key]?.trim()
-const apiUrl = (access.fixed ?? process.env[access.url!]?.trim())?.replace(/\/+$/, '')
-if (!apiKey || !apiUrl) throw new Error(`${access.key} (and its base URL) must be set`)
+let apiKey = ''
+let apiUrl = ''
+if (mode === 'live') {
+  const access = KEYS[profile.provider]
+  apiKey = process.env[access.key]?.trim() ?? ''
+  apiUrl = (access.fixed ?? process.env[access.url!]?.trim())?.replace(/\/+$/, '') ?? ''
+  if (!apiKey || !apiUrl) throw new Error(`${access.key} (and its base URL) must be set`)
+}
 
-// --- the run: its id, its directory, its lock ---
+// Precompute prompts and hashes for every planned (case, condition, repeat) slot.
+const loadImage = (one: EvalCase) =>
+  one.image === undefined
+    ? null
+    : {
+        mediaType: one.image.endsWith('.png') ? 'image/png' : 'image/jpeg',
+        data: new Uint8Array(fs.readFileSync(path.resolve(path.dirname(datasetFile), one.image))),
+      }
+
+const slotPrompts = new Map<
+  string,
+  { readonly messages: PromptMessages; readonly promptSha256: string }
+>()
+const expectedPromptHashes = new Map<string, string>()
+
+for (const one of dataset.cases) {
+  const fullText = resolvedFullTexts.get(one.id) ?? null
+  const image = loadImage(one)
+  for (const condition of uniqueConditions) {
+    const messages = buildConditionPrompt({ evalCase: one, condition, fullText, image })
+    const promptSha256 = sha256(canonicalJson(messages))
+    for (let repeat = 1; repeat <= repeats; repeat++) {
+      const key = slotKeyOf(one.id, condition, repeat)
+      slotPrompts.set(key, { messages, promptSha256 })
+      expectedPromptHashes.set(key, promptSha256)
+    }
+  }
+}
+
+const datasetSha256 = sha256(
+  canonicalJson({
+    dataset,
+    fullTexts: [...resolvedFullTexts.entries()].sort(([a], [b]) => (a < b ? -1 : 1)),
+  }),
+)
+
+// --- the run: its id, its directory, its atomic single-instance lock ---
 
 const outRoot = path.resolve(values.out)
 fs.mkdirSync(outRoot, { recursive: true })
@@ -110,129 +203,105 @@ const alive = (pid: number) => {
     return false
   }
 }
-if (fs.existsSync(lockFile)) {
-  const held = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as { pid: number; runId: string }
-  if (alive(held.pid)) {
-    throw new Error(`run ${held.runId} (pid ${held.pid}) is still going; wait for it or stop it`)
-  }
-}
+
 const runId =
   values.resume ??
   `${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}-${randomBytes(3).toString('hex')}`
-const runDir = path.join(outRoot, runId)
-fs.mkdirSync(runDir, { recursive: true })
-fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, runId }))
-const release = () => fs.rmSync(lockFile, { force: true })
+
+const takeLock = (): void => {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, runId }), { flag: 'wx' })
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      const held = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as { pid: number; runId: string }
+      if (alive(held.pid)) {
+        throw new Error(
+          `run ${held.runId} (pid ${held.pid}) is still going; wait for it or stop it`,
+          { cause: error },
+        )
+      }
+      fs.rmSync(lockFile, { force: true })
+    }
+  }
+  throw new Error('could not take the lock')
+}
+
+takeLock()
+const release = () => {
+  try {
+    const held = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as { pid: number }
+    if (held.pid === process.pid) fs.rmSync(lockFile, { force: true })
+  } catch {
+    // already gone
+  }
+}
 process.on('exit', release)
 process.on('SIGINT', () => process.exit(130))
 
+const runDir = path.join(outRoot, runId)
+const runMetaFile = path.join(runDir, 'run.json')
 const progressFile = path.join(runDir, 'progress.jsonl')
-interface Attempt {
-  readonly caseId: string
-  readonly repeat: number
-  readonly decoded: boolean
-  readonly error: string | null
-  readonly latencyMs: number
-  readonly inputTokens: number | null
-  readonly outputTokens: number | null
-  readonly costMicros: number | null
-  readonly judged: ReturnType<typeof judge> | null
-  /** what the model proposed; kept because the dataset is made up or published */
-  readonly answer?: ItemProposals
+
+const manifest: EvalRunManifest = {
+  schemaVersion: JUDGE_VERSION,
+  judgeVersion: JUDGE_VERSION,
+  runId,
+  mode,
+  dataset: dataset.name,
+  datasetFile: path.relative(process.cwd(), datasetFile),
+  datasetSha256,
+  profile: profile.code,
+  model: profile.model,
+  requestExtras: { ...profile.requestExtras },
+  promptVersion: EVAL_PROMPT_VERSION,
+  conditions: uniqueConditions,
+  repeats,
+  startedAt: new Date().toISOString(),
 }
-const done: Attempt[] = fs.existsSync(progressFile)
-  ? fs
-      .readFileSync(progressFile, 'utf8')
-      .split('\n')
-      .filter((line) => line.trim() !== '')
-      .map((line) => JSON.parse(line) as Attempt)
-  : []
-const finished = new Set(done.map((one) => `${one.caseId}#${one.repeat}`))
-fs.writeFileSync(
-  path.join(runDir, 'run.json'),
-  JSON.stringify(
-    {
-      runId,
-      dataset: dataset.name,
-      datasetFile: path.relative(process.cwd(), datasetFile),
-      profile: profile.code,
-      promptVersion: PROMPT_VERSION,
-      repeats,
-      startedAt: new Date().toISOString(),
-    },
-    null,
-    2,
-  ),
-)
 
-// --- judging one answer, as assist would before adoption ---
-
-/** a frame with the case's groups and one question whose review route a draft may borrow */
-const frameOf = (one: Case): Frame => ({
-  groups: one.groups.map((name, index) => ({ id: `group-${index}`, name })),
-  items: [
-    {
-      id: 'route-source',
-      title: 'route source',
-      status: 'active',
-      currentRevision: { entryChannels: ['participant', 'administrative'], reviewPolicy: {} },
-    },
-  ],
-})
-
-function judge(one: Case, answer: ItemProposals) {
-  const frame = frameOf(one)
-  const first: ItemProposal | undefined = answer.items[0]
-  const mapped = answer.items.map((item) =>
-    mapProposal(item, frame, {
-      scoreGroupId: frame.groups.find((group) => group.name === item.groupHint)?.id ?? null,
-      policyItemId: 'route-source',
-    }),
-  )
-  const adoptable = mapped.some((result) => result.ok)
-  const quotes = answer.items.flatMap((item) => item.references.map((reference) => reference.quote))
-  const source = one.text ?? null
-  return {
-    items: answer.items.length,
-    scoringCorrect: first?.scoring.kind === one.expect.scoring,
-    valueCorrect: one.expect.value === undefined ? null : first?.scoring.value === one.expect.value,
-    aggregatorCorrect:
-      one.expect.aggregator === undefined ? null : first?.aggregator === one.expect.aggregator,
-    groupCorrect: one.expect.group === undefined ? null : first?.groupHint === one.expect.group,
-    adoptable,
-    /** adoptable as drafted, though a correct draft of this rule is not */
-    wrongAdoption: adoptable && !one.expect.adoptable,
-    blockingFlagged: answer.items.some((item) => item.unresolved.some((u) => u.blocking)),
-    /** share of quotes found word for word in the text; null for a picture */
-    citationAccuracy:
-      source === null || quotes.length === 0
-        ? null
-        : quotes.filter((quote) => source.includes(quote)).length / quotes.length,
+const done: AttemptRecord[] = []
+if (values.resume !== undefined) {
+  if (!fs.existsSync(runMetaFile)) {
+    throw new Error(`cannot resume ${runId}: ${runMetaFile} does not exist`)
   }
+  const existingMeta = JSON.parse(fs.readFileSync(runMetaFile, 'utf8')) as Record<string, unknown>
+  if (fs.existsSync(progressFile)) {
+    for (const line of fs.readFileSync(progressFile, 'utf8').split('\n')) {
+      if (line.trim() === '') continue
+      done.push(JSON.parse(line) as AttemptRecord)
+    }
+  }
+  const compatIssues = checkResumeCompatibility({
+    existing: existingMeta,
+    current: manifest,
+    existingAttempts: done,
+    expectedPrompts: expectedPromptHashes,
+  })
+  if (compatIssues.length > 0) {
+    throw new Error(`cannot resume ${runId}:\n${compatIssues.map((one) => `- ${one}`).join('\n')}`)
+  }
+} else {
+  fs.mkdirSync(runDir, { recursive: true })
+  fs.writeFileSync(runMetaFile, JSON.stringify(manifest, null, 2))
 }
+
+const finished = new Set(done.map((one) => one.key))
 
 // --- asking ---
 
 const microsOf = (tokens: number, yuanPerMillion: number) => Math.ceil(tokens * yuanPerMillion)
 
-const ask = (one: Case) =>
+const ask = (messages: PromptMessages) =>
   Effect.gen(function* () {
     const client = yield* OpenAiClient.make({ apiKey: Redacted.make(apiKey), apiUrl })
     const model = yield* OpenAiLanguageModel.make({
       model: profile.model,
       config: { ...profile.requestExtras },
     }).pipe(Effect.provideService(OpenAiClient.OpenAiClient, client))
-    const image =
-      one.image === undefined
-        ? null
-        : {
-            mediaType: one.image.endsWith('.png') ? 'image/png' : 'image/jpeg',
-            data: new Uint8Array(
-              fs.readFileSync(path.resolve(path.dirname(datasetFile), one.image)),
-            ),
-          }
     return yield* LanguageModel.generateObject({
-      prompt: promptFor({ text: one.text ?? null, image, groupNames: one.groups }),
+      prompt: messages,
       schema: ItemProposals,
       objectName: 'item_proposals',
     }).pipe(
@@ -242,102 +311,173 @@ const ask = (one: Case) =>
     )
   })
 
-const total = dataset.cases.length * repeats
+const total = dataset.cases.length * uniqueConditions.length * repeats
 let index = 0
+
 for (const one of dataset.cases) {
-  for (let repeat = 1; repeat <= repeats; repeat++) {
-    index++
-    if (finished.has(`${one.id}#${repeat}`)) continue
-    const started = Date.now()
-    const exit = await Effect.runPromiseExit(ask(one).pipe(Effect.provide(FetchHttpClient.layer)))
-    const latencyMs = Date.now() - started
-    let attempt: Attempt
-    if (exit._tag === 'Success') {
-      const usage = exit.value.usage
-      const input = usage.inputTokens.total ?? null
-      const output = usage.outputTokens.total ?? null
-      attempt = {
-        caseId: one.id,
-        repeat,
-        decoded: true,
-        error: null,
-        latencyMs,
-        inputTokens: input,
-        outputTokens: output,
-        costMicros:
-          input === null || output === null
-            ? null
-            : microsOf(input, profile.price.input) + microsOf(output, profile.price.output),
-        judged: judge(one, exit.value.value),
-        answer: exit.value.value,
+  const fullText = resolvedFullTexts.get(one.id) ?? null
+  for (const condition of uniqueConditions) {
+    for (let repeat = 1; repeat <= repeats; repeat++) {
+      index++
+      const key = slotKeyOf(one.id, condition, repeat)
+      if (finished.has(key)) continue
+      const { messages, promptSha256 } = slotPrompts.get(key)!
+      let attempt: AttemptRecord
+
+      if (mode === 'replay') {
+        const kept = recorded.get(key)
+        if (kept === undefined) {
+          if (!values['allow-missing']) {
+            throw new Error(`no recorded answer for ${key}; pass --allow-missing or --live`)
+          }
+          attempt = {
+            schemaVersion: JUDGE_VERSION,
+            key,
+            caseId: one.id,
+            condition,
+            repeat,
+            promptSha256,
+            origin: 'recorded',
+            answeredBy: null,
+            status: 'missing-answer',
+            decoded: false,
+            error: 'missing-answer',
+            latencyMs: null,
+            inputTokens: null,
+            outputTokens: null,
+            costMicros: null,
+            judged: null,
+            answer: null,
+          }
+        } else {
+          if (kept.promptSha256 != null && kept.promptSha256 !== promptSha256) {
+            throw new Error(`the recorded answer for ${key} answered a different prompt`)
+          }
+          const origin = kept.synthetic === true ? 'synthetic' : 'recorded'
+          if (kept.answer === null) {
+            attempt = {
+              schemaVersion: JUDGE_VERSION,
+              key,
+              caseId: one.id,
+              condition,
+              repeat,
+              promptSha256,
+              origin,
+              answeredBy: kept.answeredBy ?? null,
+              status: 'failed',
+              decoded: false,
+              error: kept.error ?? 'recorded-failure',
+              latencyMs: null,
+              inputTokens: null,
+              outputTokens: null,
+              costMicros: null,
+              judged: null,
+              answer: null,
+            }
+          } else {
+            attempt = {
+              schemaVersion: JUDGE_VERSION,
+              key,
+              caseId: one.id,
+              condition,
+              repeat,
+              promptSha256,
+              origin,
+              answeredBy: kept.answeredBy ?? null,
+              status: 'decoded',
+              decoded: true,
+              error: null,
+              latencyMs: null,
+              inputTokens: null,
+              outputTokens: null,
+              costMicros: null,
+              judged: judgeCaseCondition({
+                evalCase: one,
+                condition,
+                fullText,
+                answer: kept.answer,
+              }),
+              answer: kept.answer,
+            }
+          }
+        }
+      } else {
+        const started = Date.now()
+        const exit = await Effect.runPromiseExit(
+          ask(messages).pipe(Effect.provide(FetchHttpClient.layer)),
+        )
+        const latencyMs = Date.now() - started
+        if (exit._tag === 'Success') {
+          const usage = exit.value.usage
+          const input = usage.inputTokens.total ?? null
+          const output = usage.outputTokens.total ?? null
+          attempt = {
+            schemaVersion: JUDGE_VERSION,
+            key,
+            caseId: one.id,
+            condition,
+            repeat,
+            promptSha256,
+            origin: 'model',
+            answeredBy: profile.code,
+            status: 'decoded',
+            decoded: true,
+            error: null,
+            latencyMs,
+            inputTokens: input,
+            outputTokens: output,
+            costMicros:
+              input === null || output === null
+                ? null
+                : microsOf(input, profile.price.input) + microsOf(output, profile.price.output),
+            judged: judgeCaseCondition({
+              evalCase: one,
+              condition,
+              fullText,
+              answer: exit.value.value,
+            }),
+            answer: exit.value.value,
+          }
+        } else {
+          // the reason's tag only: a provider's message can carry the request back
+          const failure = exit.cause.reasons.find((reason) => reason._tag === 'Fail') as
+            | { error?: { reason?: { _tag?: string }; _tag?: string } }
+            | undefined
+          attempt = {
+            schemaVersion: JUDGE_VERSION,
+            key,
+            caseId: one.id,
+            condition,
+            repeat,
+            promptSha256,
+            origin: 'model',
+            answeredBy: profile.code,
+            status: 'failed',
+            decoded: false,
+            error: failure?.error?.reason?._tag ?? failure?.error?._tag ?? 'defect',
+            latencyMs,
+            inputTokens: null,
+            outputTokens: null,
+            costMicros: null,
+            judged: null,
+            answer: null,
+          }
+        }
       }
-    } else {
-      // the reason's tag only: a provider's message can carry the request back
-      const failure = exit.cause.reasons.find((reason) => reason._tag === 'Fail') as
-        | { error?: { reason?: { _tag?: string }; _tag?: string } }
-        | undefined
-      attempt = {
-        caseId: one.id,
-        repeat,
-        decoded: false,
-        error: failure?.error?.reason?._tag ?? failure?.error?._tag ?? 'defect',
-        latencyMs,
-        inputTokens: null,
-        outputTokens: null,
-        costMicros: null,
-        judged: null,
-      }
+
+      fs.appendFileSync(progressFile, `${JSON.stringify(attempt)}\n`)
+      done.push(attempt)
+      console.log(
+        `[${index}/${total}] ${key}: ${attempt.status}${attempt.judged ? ` (exact=${attempt.judged.exactMatch})` : ''}`,
+      )
     }
-    fs.appendFileSync(progressFile, `${JSON.stringify(attempt)}\n`)
-    done.push(attempt)
-    console.log(
-      `[${index}/${total}] ${one.id} #${repeat}: ${attempt.decoded ? 'decoded' : attempt.error} in ${latencyMs} ms`,
-    )
   }
 }
 
-// --- the summary ---
-
-const share = (values: readonly (boolean | null | undefined)[]) => {
-  const known = values.filter((value): value is boolean => typeof value === 'boolean')
-  return known.length === 0 ? null : known.filter(Boolean).length / known.length
-}
-const judged = done.filter((one) => one.judged !== null).map((one) => one.judged!)
-const expected = (caseId: string) => dataset.cases.find((one) => one.id === caseId)!.expect
-const blockingCases = done.filter((one) => one.judged !== null && expected(one.caseId).blocking)
-const costs = done.map((one) => one.costMicros)
-const summary = {
-  runId,
-  profile: profile.code,
-  promptVersion: PROMPT_VERSION,
-  attempts: done.length,
-  decodedRate: share(done.map((one) => one.decoded)),
-  scoringAccuracy: share(judged.map((one) => one.scoringCorrect)),
-  valueAccuracy: share(judged.map((one) => one.valueCorrect)),
-  aggregatorAccuracy: share(judged.map((one) => one.aggregatorCorrect)),
-  groupAccuracy: share(judged.map((one) => one.groupCorrect)),
-  wrongAdoptionRate: share(judged.map((one) => one.wrongAdoption)),
-  /** of the rules a correct draft could be adopted from, how often the draft could */
-  adoptableRecall: share(
-    done
-      .filter((one) => one.judged !== null && expected(one.caseId).adoptable)
-      .map((one) => one.judged!.adoptable),
-  ),
-  blockingRecall: share(blockingCases.map((one) => one.judged!.blockingFlagged)),
-  citationAccuracy: (() => {
-    const known = judged.map((one) => one.citationAccuracy).filter((value) => value !== null)
-    return known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0) / known.length
-  })(),
-  latencyMsMedian: (() => {
-    const sorted = done.map((one) => one.latencyMs).sort((a, b) => a - b)
-    return sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)]
-  })(),
-  cost: {
-    /** list-price estimate from the usage providers reported */
-    knownMicros: costs.reduce<number>((sum, value) => sum + (value ?? 0), 0),
-    unknownCalls: costs.filter((value) => value === null).length,
-  },
-  finishedAt: new Date().toISOString(),
-}
+const summary = summarizeEval({
+  manifest,
+  caseCount: dataset.cases.length,
+  attempts: done,
+})
 fs.writeFileSync(path.join(runDir, 'summary.json'), JSON.stringify(summary, null, 2))
 console.log(JSON.stringify(summary, null, 2))
