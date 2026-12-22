@@ -22,9 +22,11 @@ import { Input as MInput, InputWrapperContext } from '@mantine/core'
 // reader's own belongs in it: the browser is told not to offer past entries
 // or to correct the words, and password managers are told it is no login -
 // a field in a dialog with a name on it is exactly what they otherwise fill.
-// A caller may still say otherwise; what it passes wins.
+// A caller may still say otherwise; what it passes wins. A plain field about
+// something other than the reader - an institution's name, its public contact -
+// says so with `autofill={false}`.
 
-/** what every `type="search"` field says unless its caller says otherwise */
+/** what a field that is not about the reader says unless its caller says otherwise */
 const LOOKUP = {
   autoComplete: 'off',
   autoCorrect: 'off',
@@ -44,6 +46,8 @@ function Input({
   leadWidth,
   tail,
   size,
+  type,
+  autofill = type !== 'search',
   'aria-invalid': ariaInvalid,
   'aria-describedby': describedBy,
   ...props
@@ -57,6 +61,8 @@ function Input({
   leadWidth?: React.CSSProperties['width']
   /** an ornament inside the field's trailing edge - a unit, a count */
   tail?: React.ReactNode
+  /** false where what is asked for is not the reader's own; a search field never is */
+  autofill?: boolean
 }) {
   // the product marks invalid controls with aria-invalid; the widget wants
   // its own error prop and would otherwise overwrite the attribute
@@ -96,7 +102,8 @@ function Input({
         {...(size === undefined ? {} : { inputSize: String(size) })}
         {...(invalid ? { error: true } : {})}
         data-slot="input"
-        {...(props.type === 'search' ? LOOKUP : {})}
+        type={type}
+        {...(autofill ? {} : LOOKUP)}
         {...props}
       />
     </InputWrapperContext>

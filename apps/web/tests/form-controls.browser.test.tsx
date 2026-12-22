@@ -361,6 +361,7 @@ describe('a search field keeps the reader’s own out', () => {
         <Input type="search" aria-label="units" />
         <Input type="search" aria-label="remembered" autoComplete="on" />
         <Input aria-label="name" />
+        <Input aria-label="institution" autofill={false} />
       </>,
     )
     for (const name of ['find', 'units']) {
@@ -376,6 +377,9 @@ describe('a search field keeps the reader’s own out', () => {
     }
     const remembered = page.getByRole('searchbox', { name: 'remembered' }).element()
     expect(remembered.getAttribute('autocomplete')).toBe('on')
+    const other = page.getByRole('textbox', { name: 'institution' }).element()
+    expect(other.getAttribute('autocomplete')).toBe('off')
+    expect(other.getAttribute('data-1p-ignore')).not.toBeNull()
     const plain = page.getByRole('textbox', { name: 'name' }).element()
     expect(plain.getAttribute('autocomplete')).toBeNull()
     expect(plain.getAttribute('data-1p-ignore')).toBeNull()
