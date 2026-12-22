@@ -76,7 +76,7 @@ const styles = stylex.create({
     // named because nothing here wants a say in a sideways edge swipe.
     overscrollBehaviorY: 'contain',
     scrollPaddingTop: {
-      default: shell.topBarHeight,
+      default: layout.topBarHeight,
       [breakpoints.phone]: shell.phoneTopBarHeight,
       [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
         default: 0,
@@ -124,7 +124,7 @@ const styles = stylex.create({
   // up through it. The bar, scroller and sidebar share the same CSS height.
   headRoom: {
     flexShrink: 0,
-    height: { default: shell.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
+    height: { default: layout.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
   },
   // occupies the band the page scrolls out of first, and no room in the flow
   sentinel: {
@@ -176,8 +176,8 @@ const styles = stylex.create({
       },
     },
     position: 'sticky',
-    top: shell.topBarHeight,
-    height: `calc(100dvh - ${shell.topBarHeight})`,
+    top: layout.topBarHeight,
+    height: `calc(100dvh - ${layout.topBarHeight})`,
     alignSelf: 'flex-start',
     width: 220,
     flexShrink: 0,

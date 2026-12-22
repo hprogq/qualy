@@ -14,7 +14,8 @@ export const shell = stylex.defineConsts({
   // bars' own declared heights, written here because two files need them:
   // the bars draw themselves this tall and the scroller opens exactly this
   // much at its top for them to float over.
-  topBarHeight: '56px',
+  // The wide bar's is the theme's (`layout.topBarHeight`), shared with
+  // whatever stands beside it.
   phoneTopBarHeight: '48px',
   sectionBarHeight: '40px',
 })

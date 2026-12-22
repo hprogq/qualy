@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { layout } from '@qualy/ui/theme/layout.stylex'
 import { shell, shellRoot } from './shell.stylex.ts'
 
 const FOOT_ROOM = `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`
@@ -25,7 +26,7 @@ export const styles = stylex.create({
   topFold: {
     flexShrink: 0,
     overflow: 'hidden',
-    height: { default: shell.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
+    height: { default: layout.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
     transitionProperty: 'height',
     transitionDuration: '200ms',
     transitionTimingFunction: 'linear',

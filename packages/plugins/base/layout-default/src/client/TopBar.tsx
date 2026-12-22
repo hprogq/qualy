@@ -56,7 +56,7 @@ const styles = stylex.create({
     // a phone bar carries the brand and the account and nothing else, so it
     // needs no room for a row of words. The heights are the shell's, since
     // the page has to keep exactly this much room open above itself
-    height: { default: shell.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
+    height: { default: layout.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
     flexShrink: 0,
     alignItems: 'center',
     // the applications sit closer to the wordmark once the window stops
