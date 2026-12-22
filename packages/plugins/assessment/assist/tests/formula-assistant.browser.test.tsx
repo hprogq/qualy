@@ -673,6 +673,12 @@ describe('the formula assistant in the formula’s editor', () => {
     await panel.getByTestId('assistant-send').click()
     await expect.element(panel.getByRole('button', { name: '撤销新建' })).toBeVisible()
     await expect.element(panel.getByRole('button', { name: '打开', exact: true })).toBeVisible()
+    // undoing asks in the product's own dialog, and keeping it closes that
+    await panel.getByRole('button', { name: '撤销新建' }).click()
+    const asked = page.getByRole('alertdialog', { name: '要归档刚创建的私有公式草稿吗？' })
+    await expect.element(asked).toBeVisible()
+    await asked.getByRole('button', { name: '保留' }).click()
+    await expect.element(asked).not.toBeInTheDocument()
     await panel.getByRole('button', { name: '收起对话' }).click()
     await expect.element(page.getByTestId('assistant-bar')).toHaveAttribute('data-state', 'done')
     updateAssistant({ open: false })

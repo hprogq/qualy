@@ -1,7 +1,7 @@
 'use client'
 import * as stylex from '@stylexjs/stylex'
 import { useIsBelow } from '@qualy/ui/use-mobile'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Api } from '@qualy/api-kit/local'
 import { formulaApiGroup } from '@qualy/plugin-assessment-formula/api'
@@ -10,6 +10,7 @@ import type {
   FormulaEditorPanelContext,
 } from '@qualy/plugin-assessment-formula/surfaces'
 import type { ChangeContext } from '@qualy/ui-contract'
+import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { toast } from '@qualy/ui/toast'
 import {
@@ -44,6 +45,7 @@ function Actions({ object, status, review }: ChangeContext) {
     retry: false,
   })
   const draft = detail.data?.function
+  const [asking, ask] = useState(false)
   const archive = useApiMutation({
     mutationFn: () => api.setFormulaFunctionStatus({ params, payload: { status: 'archived' } }),
     onSuccess: () => toast.success(m.cardArchived()),
@@ -91,13 +93,24 @@ function Actions({ object, status, review }: ChangeContext) {
           className={stylex.props(styles.button).className}
           variant="outline"
           disabled={archive.isPending}
-          onClick={() => {
-            if (window.confirm(m.cardArchive())) archive.mutate()
-          }}
+          onClick={() => ask(true)}
         >
           {m.cardUndo()}
         </Button>
       )}
+      <ConfirmDialog
+        open={asking}
+        title={m.cardArchive()}
+        confirmLabel={m.cardUndo()}
+        cancelLabel={m.cardKeep()}
+        tone="destructive"
+        pending={archive.isPending}
+        onConfirm={() => {
+          ask(false)
+          archive.mutate()
+        }}
+        onCancel={() => ask(false)}
+      />
       {draft?.status === 'archived' && m.cardArchived()}
     </div>
   )

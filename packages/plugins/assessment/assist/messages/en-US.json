@@ -134,5 +134,6 @@
   "cardArchived": "Draft archived",
   "cardError": "Could not archive. Check the current draft.",
   "cardBusy": "Finish reviewing the current proposal first.",
-  "cardTitle": "Suggested changes"
+  "cardTitle": "Suggested changes",
+  "cardKeep": "Keep"
 }
