@@ -137,7 +137,7 @@ const append = (
       .executeTakeFirstOrThrow(),
   )
 const displayArtifact = ({ role, artifact }: Message) => {
-  if (artifact?.['confirmation']) return null
+  if (artifact?.['confirmation'] || artifact?.['skipRequestKey']) return null
   if (role !== 'user' || !artifact || !('attachment' in artifact)) return json(artifact)
   const { attachment, ...rest } = artifact
   return json({ ...rest, attachments: typeof attachment === 'string' ? [attachment] : [] })
@@ -612,6 +612,14 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             .executeTakeFirst(),
         )
         if (duplicate) return { id: duplicate.id, start: false }
+        // A skip resumes the waiting turn. Its original key must still replay
+        // the first request, so the additional receipt lives on the tool reply.
+        const messages = yield* history(row)
+        const key = input.key.toLowerCase()
+        const skipped = messages.find(
+          (m) => m.role === 'tool' && m.artifact?.['skipRequestKey'] === key,
+        )
+        if (skipped) return { id: skipped.turnId, start: false }
         if (row.revision !== input.revision) return yield* refuse('conflict')
         const current = yield* latest(row)
         if (
@@ -621,7 +629,6 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         )
           return yield* refuse('busy')
         let work = readWork(row.workRecord)
-        const messages = yield* history(row)
         for (const msg of messages)
           if (msg.status === 'pending' && msg.artifact) {
             const event = work.progress.find((p) => p.messageId === msg.id)
@@ -629,6 +636,8 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             if (test && (yield* test(msg.artifact, as)))
               work = yield* mark(as, row, work, msg, 'stale')
           }
+        let sequence = row.revision
+        let resumed: { id: string } | undefined
         let content: Prompt.Prompt,
           title = row.title
         if ('answers' in input) {
@@ -637,8 +646,31 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           work = reply.work
           yield* log(as, row, 'ask_user', 'answered')
         } else {
-          if (work.pending.length || (!input.text.trim() && !attachments.length))
-            return yield* refuse('invalid')
+          if (!input.text.trim() && !attachments.length) return yield* refuse('invalid')
+          if (work.pending.length) {
+            if (current?.status !== 'waiting') return yield* refuse('conflict')
+            const results = work.pending.map((q) =>
+              resultPart(q.callId, 'ask_user', { value: { skipped: true } }),
+            )
+            yield* append(row, current.id, ++sequence, toolMessage(results), {
+              value: null,
+              artifact: { skipRequestKey: key },
+            })
+            work = { ...work, pending: [] }
+            yield* log(as, row, 'ask_user', 'skipped')
+            resumed = yield* db.query((k) =>
+              k
+                .updateTable('AssistantTurn')
+                .set({ status: 'running', finishedAt: null })
+                .where('tenantId', '=', as.tenantId)
+                .where('conversationId', '=', id)
+                .where('id', '=', current.id)
+                .where('status', '=', 'waiting')
+                .returning('id')
+                .executeTakeFirst(),
+            )
+            if (!resumed) return yield* refuse('conflict')
+          }
           const sources = [...(input.sources ?? []), ...attachments.map((a) => a.ref)]
           work = { ...work, sources: [...work.sources, ...sources] }
           title ||=
@@ -655,18 +687,20 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             ].join('\n'),
           )
         }
-        const turn = yield* db.query((k) =>
-          k
-            .insertInto('AssistantTurn')
-            .values({
-              tenantId: as.tenantId,
-              conversationId: id,
-              idempotencyKey: input.key,
-              status: 'running',
-            })
-            .returning('id')
-            .executeTakeFirstOrThrow(),
-        )
+        const turn =
+          resumed ??
+          (yield* db.query((k) =>
+            k
+              .insertInto('AssistantTurn')
+              .values({
+                tenantId: as.tenantId,
+                conversationId: id,
+                idempotencyKey: input.key,
+                status: 'running',
+              })
+              .returning('id')
+              .executeTakeFirstOrThrow(),
+          ))
         const display =
           'text' in input && (input.location || input.sources?.length || attachments.length)
             ? {
@@ -674,9 +708,9 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                 artifact: { text: input.text, attachments: attachments.map((a) => a.ref.name) },
               }
             : undefined
-        yield* append(row, turn.id, row.revision + 1, content, display)
+        yield* append(row, turn.id, ++sequence, content, display)
         if (!prompt(yield* history(row), work, locale)) return yield* full()
-        yield* store(row, work, row.revision + 1, title)
+        yield* store(row, work, sequence, title)
         return {
           id: turn.id,
           start: true,

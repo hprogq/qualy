@@ -613,6 +613,115 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
     )
   })
 
+  it('resumes the same turn after skipping all questions, without inventing decisions', async () => {
+    const provider = scriptedProvider([title, calls(ask('one'), ask('two')), message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, finished, read } = yield* start
+        const initial = first()
+        const receipt = yield* service.send(admin, id, initial)
+        const waiting = yield* finished
+        expect(waiting.work.pending.map((q) => q.callId)).toEqual(['one', 'two'])
+        const request = {
+          revision: waiting.conversation.revision,
+          key: randomUUID(),
+          text: 'Use the new rules instead',
+        }
+        const audits = Effect.gen(function* () {
+          return rows(
+            yield* runSql(
+              sql`select details from audit_events where tenant_id=${admin.tenantId} and actor_user_id=${admin.userId} and target_id=${id} and action_code='assistant.operation' and details->>'tool'='ask_user'`,
+            ),
+          )
+        })
+        expect(
+          yield* Effect.flip(service.send(admin, id, { ...request, text: ' ' })),
+        ).toMatchObject({ reason: 'invalid' })
+        expect(
+          yield* Effect.flip(service.send(admin, id, { ...request, text: '测'.repeat(60000) })),
+        ).toMatchObject({ _tag: 'ASSISTANT_CONVERSATION_FULL' })
+        expect(yield* read).toEqual(waiting)
+        expect(yield* audits).toEqual([])
+        expect(provider.requests).toHaveLength(2)
+        expect(yield* service.send(admin, id, request)).toEqual(receipt)
+        const done = yield* finished
+        expect(done.turn).toMatchObject({ id: receipt.id, status: 'completed' })
+        expect(done.work.pending).toEqual([])
+        expect(done.work.decisions).toEqual([])
+        expect(done.messages.map((m) => m.role)).toEqual([
+          'user',
+          'assistant',
+          'tool',
+          'user',
+          'assistant',
+        ])
+        expect(done.messages[2]?.artifact).toBeNull()
+        const sent = provider.requests[2]!.body['messages'] as Array<{
+          role: string
+          content: string
+          tool_call_id?: string
+        }>
+        expect(
+          sent.filter((m) => m.role === 'tool').map((m) => [m.tool_call_id, JSON.parse(m.content)]),
+        ).toEqual([
+          ['one', { skipped: true }],
+          ['two', { skipped: true }],
+        ])
+        expect(sent.slice(-3).map((m) => m.role)).toEqual(['tool', 'tool', 'user'])
+        expect(sent.at(-1)).toMatchObject({ role: 'user', content: request.text })
+        expect(yield* service.send(admin, id, request)).toEqual(receipt)
+        expect(yield* service.send(admin, id, initial)).toEqual(receipt)
+        expect(yield* read).toEqual(done)
+        expect(provider.requests).toHaveLength(3)
+        expect(yield* audits).toEqual([
+          { details: { tool: 'ask_user', result: 'skipped', objectId: null, version: null } },
+        ])
+      }),
+    )
+  })
+  it('admits only one concurrent skip for a waiting revision, including file-only messages', async () => {
+    const provider = scriptedProvider([title, calls(ask('question')), message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, finished } = yield* start
+        const receipt = yield* service.send(admin, id, first())
+        const { conversation } = yield* finished
+        const attachmentIds = [yield* upload(admin, 'replacement.txt', 'Replacement material')]
+        const attempts = yield* Effect.all(
+          [0, 1].map(() =>
+            Effect.result(
+              service.send(admin, id, {
+                revision: conversation.revision,
+                key: randomUUID(),
+                text: '',
+                attachmentIds,
+              }),
+            ),
+          ),
+          { concurrency: 2 },
+        )
+        expect(attempts.flatMap((r) => (r._tag === 'Failure' ? [r.failure] : []))).toMatchObject([
+          { reason: 'conflict' },
+        ])
+        expect(attempts.flatMap((r) => (r._tag === 'Success' ? [r.success] : []))).toEqual([
+          receipt,
+        ])
+        const result = yield* finished
+        expect(result.turn).toMatchObject({ status: 'completed', id: receipt.id })
+        expect(result.work.pending).toEqual([])
+        expect(result.work.decisions).toEqual([])
+        expect(result.work.sources.map((s) => s.id)).toEqual(attachmentIds)
+        expect(result.messages.filter((m) => m.role === 'tool')).toHaveLength(1)
+        expect(result.messages.at(-2)?.artifact).toEqual({
+          text: '',
+          attachments: ['replacement.txt'],
+        })
+        expect(provider.requests).toHaveLength(3)
+      }),
+    )
+  })
   it('resumes two identically titled questions after a switch cycle, preserves call IDs and answers once', async () => {
     const provider = scriptedProvider([title, calls(ask('one'), ask('two')), message])
     await run(
