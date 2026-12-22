@@ -266,7 +266,11 @@ export const management = Effect.fn('Llm.management')(function* (
                     .onConflict((x) => x.columns(['tenantId', 'feature']).doUpdateSet(values))
                     .execute(),
                 )
-                if (!on && c.onDisable) yield* c.onDisable(tenantId)
+                if (!on) {
+                  if (c === root && c.onDisable) yield* c.onDisable(tenantId)
+                  if (c !== root && root.onCloseCapability)
+                    yield* root.onCloseCapability(tenantId, feature)
+                }
                 yield* audit.record(AdministrationChanged, {
                   tenantId,
                   actor: { kind: 'user', userId },

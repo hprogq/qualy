@@ -77,6 +77,7 @@ export interface TurnRequest {
   readonly feature: string
   readonly prompt: Prompt.Prompt
   readonly tools: readonly Tool.Any[]
+  readonly capabilities?: readonly { code: string; allowed: boolean }[]
   readonly maxOutputTokens: number
   readonly run: { ref: string; budgetMicros: bigint }
 }
@@ -667,7 +668,7 @@ export const make = Effect.fn('Llm.make')(function* () {
         const callId = yield* Effect.acquireRelease(
           reserve({
             tenantId: as.tenantId,
-            admission: { check: features.check(as, feature, true) },
+            admission: { check: features.validate(as, feature, request.capabilities ?? [], true) },
             purpose: feature,
             dataClass: 'tenant_content',
             profile,
@@ -702,7 +703,7 @@ export const make = Effect.fn('Llm.make')(function* () {
                   if (part.reason !== 'stop' && part.reason !== 'tool-calls')
                     return yield* Effect.fail(failed)
                   yield* finish(callId, 'succeeded', null)
-                  if (!(yield* features.check(as, feature)))
+                  if (!(yield* features.validate(as, feature, request.capabilities ?? [], false)))
                     return yield* Effect.fail(new LlmResultDiscarded({ callId }))
                 }
                 return part

@@ -21,6 +21,17 @@ const reference = S.Struct({
 })
 const status = S.Literals(['pending', 'applied', 'declined', 'stale', 'auto-applied'])
 const objectRef = S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })
+export const capabilityDecision = S.Struct({
+  messageId: uuid,
+  decision: S.Literals(['allow', 'decline']),
+})
+export const Capability = S.Struct({
+  code: S.String,
+  name: S.String,
+  purpose: S.String,
+  data: S.Array(S.String),
+  providers: S.Array(S.Struct({ name: S.String, company: S.String, region: S.String })),
+})
 export const creationDecision = S.Struct({
   messageId: uuid,
   decision: S.Literals(['create', 'decline']),
@@ -137,7 +148,13 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     query: S.Struct({ after: S.optional(boundedText(12)) }),
     success: S.Struct({
       conversation: summary,
-      work: S.Struct({ ...Work.fields, pendingCreation: S.NullOr(pendingCreation) }),
+      work: S.Struct({
+        ...Work.fields,
+        pendingCapability: S.optional(
+          S.NullOr(S.Struct({ messageId: uuid, ...Capability.fields })),
+        ),
+        pendingCreation: S.NullOr(pendingCreation),
+      }),
       messages: S.Array(message),
       next: S.NullOr(S.Number),
       turn: S.NullOr(turn),

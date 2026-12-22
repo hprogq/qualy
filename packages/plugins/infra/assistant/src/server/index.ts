@@ -32,10 +32,11 @@ import {
   type Send,
   type Work,
   type creationDecision,
+  type capabilityDecision,
 } from '../api.ts'
 import {
   FEATURE,
-  expireCreations,
+  expireRequests,
   db,
   refuse,
   owned,
@@ -156,6 +157,12 @@ const writesOf = (work: Work, messages: readonly Message[]) => {
   return writes
 }
 const displayArtifact = ({ role, artifact }: Message) => {
+  if (artifact?.['gate'])
+    return json({
+      capability: artifact['requiresCapability'],
+      name: artifact['name'],
+      decision: artifact['decision'] ?? null,
+    })
   if (artifact?.['confirmation'] || artifact?.['skipRequestKey']) return null
   if (role !== 'user' || !artifact || !('attachment' in artifact)) return json(artifact)
   const { attachment, ...rest } = artifact
@@ -190,14 +197,50 @@ const file = (storage: Storage['Service'], as: Principal, attachmentId: string) 
 export const makeAssistant = Effect.fn('Assistant.make')(function* (
   contributions: readonly BoundTool[],
 ) {
-  const { tools, byName, prompt } = registry(contributions)
+  const { byName } = registry(contributions)
   const model = yield* Llm
   const features = yield* LlmFeatures
   const capabilities = new Set(features.capabilities(FEATURE).map((c) => c.code))
   for (const tool of contributions)
     if (!tool.capability || !capabilities.has(tool.capability))
       throw new Error('Unknown capability for tool ' + tool.tool.name)
-  const conditions = JSON.stringify(features.conditionKeys(FEATURE))
+  const fingerprints = Object.fromEntries(
+    [...capabilities].map((c) => [
+      c,
+      JSON.stringify([features.conditionKeys(FEATURE), features.conditionKeys(c)]),
+    ]),
+  )
+  const available = (as: Principal, code: string | undefined) =>
+    code ? features.validate(as, FEATURE, [{ code, allowed: true }], false) : Effect.succeed(true)
+  const preparePrompt = Effect.fn('Assistant.preparePrompt')(function* (
+    as: Principal,
+    messages: readonly Message[],
+    work: Work,
+    locale: SupportedLocale,
+    turnId?: string,
+  ) {
+    const denied = new Set(
+      messages
+        .slice(messages.findLastIndex((m) => m.role === 'user') + 1)
+        .filter(
+          (m) =>
+            m.turnId === turnId && m.artifact?.['gate'] && m.artifact['decision'] === 'decline',
+        )
+        .map((m) => m.artifact?.['requiresCapability']),
+    )
+    const access = (yield* features.access(as, FEATURE, locale)).filter(
+      (c) => c.usable && !denied.has(c.code),
+    )
+    const included = contributions.filter((t) => access.some((c) => c.code === t.capability))
+    const permitted = new Set<string>(
+      included
+        .filter((t) => access.some((c) => c.code === t.capability && c.allowed))
+        .map((t) => t.tool.name),
+    )
+    const { tools, prompt } = registry(included)
+    return { input: prompt(messages, work, locale, permitted), tools, access, denied }
+  })
+
   const rbac = yield* Rbac
   const storage = yield* Storage
   const audit = yield* Audit
@@ -249,27 +292,39 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         const row = yield* active(as, id, turnId)
         const messages = yield* history(row)
         const work = readWork(row.workRecord)
-        const input = prompt(messages, work, locale)
-        if (!input) return yield* full()
-        return { input, messages, work }
+        const prepared = yield* preparePrompt(as, messages, work, locale, turnId)
+        if (!prepared.input) return yield* full()
+        const previous = messages.at(-1)
+        const resume =
+          previous?.turnId === turnId &&
+          previous.artifact?.['gate'] &&
+          previous.artifact['decision']
+            ? decode(previous.parts)
+            : undefined
+        return { ...prepared, input: prepared.input, messages, work, resume }
       }),
     )
-    const parts = yield* withDb(
-      model
-        .streamTurn({
-          as,
-          feature: FEATURE,
-          prompt: context.input,
-          tools,
-          maxOutputTokens: 8192,
-          run: { ref: 'assistant:' + id + ':' + turnId, budgetMicros: 1000000n },
-        })
-        .pipe(Stream.provideService(LlmFeatures, features), Stream.runCollect),
-    )
-    if (parts.at(-1)?.type !== 'finish') return yield* refuse('invalid')
-    // One completed part per message, never a row per delta. No tool runs
-    // until the gateway has settled the turn and accepted the reply.
-    const response = Prompt.fromResponseParts(parts)
+    const response =
+      context.resume ??
+      (yield* Effect.gen(function* () {
+        const parts = yield* withDb(
+          model
+            .streamTurn({
+              as,
+              feature: FEATURE,
+              prompt: context.input,
+              tools: context.tools,
+              capabilities: context.access,
+              maxOutputTokens: 8192,
+              run: { ref: 'assistant:' + id + ':' + turnId, budgetMicros: 1000000n },
+            })
+            .pipe(Stream.provideService(LlmFeatures, features), Stream.runCollect),
+        )
+        if (parts.at(-1)?.type !== 'finish') return yield* refuse('invalid')
+        // One completed part per message, never a row per delta. No tool runs
+        // until the gateway has settled the turn and accepted the reply.
+        return Prompt.fromResponseParts(parts)
+      }))
     const assistant = response.content[0]
     if (assistant?.role !== 'assistant' || !assistant.content.length)
       return yield* refuse('invalid')
@@ -281,6 +336,47 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     )
       return yield* refuse('invalid')
     const asking = calls.some((c) => c.name === 'ask_user')
+    // All capability gates precede preparation, even for a mixed batch.
+    // The receipt holds the original response, never client-supplied parameters.
+    const required = asking
+      ? []
+      : [...new Set(calls.flatMap((c) => byName.get(c.name)?.capability ?? []))]
+    const paused = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        const access = yield* features.access(as, FEATURE, locale, true)
+        for (const code of required) {
+          const item = access.find((c) => c.code === code)
+          if (
+            !item?.usable ||
+            item.allowed ||
+            context.denied.has(code) ||
+            !context.access.some((c) => c.code === code && !c.allowed)
+          )
+            continue
+          yield* append(row, turnId, row.revision + 1, response, {
+            value: null,
+            artifact: {
+              gate: true,
+              requiresCapability: code,
+              conditions: fingerprints[code],
+              name: item.name,
+              required,
+            },
+          })
+          yield* store(row, readWork(row.workRecord), row.revision + 1)
+          yield* end(row, turnId, 'permission')
+          return true
+        }
+        return false
+      }),
+      true,
+    )
+    if (paused) {
+      steps.delete(turnId)
+      return true
+    }
     const planned: Planned[] = []
     let proposing = false
     for (const call of calls) {
@@ -295,18 +391,25 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           count: Array.isArray(args?.['tests']) ? args['tests'].length : 0,
         })
       }
-      const prepared = !tool
-        ? invalid('unknown-tool')
-        : asking && tool.level !== 'question'
-          ? invalid('answer-required')
-          : (tool.level === 'proposal' || tool.level === 'draft') && proposing
-            ? invalid('one-proposal-at-a-time')
-            : yield* tool.run(call.params, {
-                principal: as,
-                conversationId: id,
-                turnId,
-                callId: call.id,
-              })
+      const prepared =
+        tool?.capability && context.denied.has(tool.capability)
+          ? invalid('user-declined-capability')
+          : tool?.capability &&
+              (!context.access.some((c) => c.code === tool.capability) ||
+                !(yield* available(as, tool.capability)))
+            ? invalid('capability-unavailable')
+            : !tool
+              ? invalid('unknown-tool')
+              : asking && tool.level !== 'question'
+                ? invalid('answer-required')
+                : (tool.level === 'proposal' || tool.level === 'draft') && proposing
+                  ? invalid('one-proposal-at-a-time')
+                  : yield* tool.run(call.params, {
+                      principal: as,
+                      conversationId: id,
+                      turnId,
+                      callId: call.id,
+                    })
       if (
         ('commit' in prepared && prepared.confirmation) ||
         (tool?.level === 'proposal' && ('commit' in prepared || !prepared.failure))
@@ -325,7 +428,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         yield* append(row, turnId, ++sequence, response)
         let review = false,
           confirm = false
-        for (const { call, tool, prepared } of planned) {
+        for (const { call, tool, prepared: attempt } of planned) {
+          const prepared =
+            tool?.capability &&
+            !context.denied.has(tool.capability) &&
+            !(yield* available(as, tool.capability))
+              ? invalid('capability-unavailable')
+              : attempt
           if ('commit' in prepared && prepared.confirmation) {
             // Inert until a user decision replaces this result on the original
             // call. If the request expires this is also the safe replay value.
@@ -338,7 +447,8 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                 value: null,
                 artifact: {
                   confirmation: prepared.confirmation,
-                  conditions,
+                  conditions: fingerprints[tool!.capability!],
+                  requiresCapability: tool!.capability,
                   callId: call.id,
                   tool: call.name,
                 },
@@ -365,7 +475,16 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             turnId,
             ++sequence,
             toolMessage([resultPart(call.id, call.name, outcome)]),
-            outcome,
+            status === 'pending'
+              ? {
+                  ...outcome,
+                  artifact: {
+                    ...outcome.artifact,
+                    requiresCapability: tool!.capability,
+                    conditions: fingerprints[tool!.capability!],
+                  },
+                }
+              : outcome,
             status,
           )
           if (tool && tool.level !== 'read' && tool.level !== 'question') {
@@ -404,7 +523,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         if (stop) yield* end(row, turnId, work.pending.length ? 'waiting' : 'completed')
         return stop
       }),
-      planned.some((p) => p.tool?.level === 'draft' || p.tool?.level === 'proposal'),
+      planned.some((p) => !!p.tool?.capability),
     )
   })
   const loop = Effect.fn('Assistant.loop')(function* (
@@ -417,8 +536,9 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       as,
       Effect.gen(function* () {
         const row = yield* active(as, id, turnId)
-        return (yield* history(row)).filter((m) => m.turnId === turnId && m.role === 'assistant')
-          .length
+        return (yield* history(row)).filter(
+          (m) => m.turnId === turnId && m.role === 'assistant' && !m.artifact?.['gate'],
+        ).length
       }),
     )
     for (let i = used; i < 16; i++) if (yield* step(as, id, turnId, locale)) return
@@ -426,7 +546,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       as,
       Effect.gen(function* () {
         const row = yield* active(as, id, turnId)
-        return prompt(yield* history(row), readWork(row.workRecord), locale)
+        return yield* preparePrompt(
+          as,
+          yield* history(row),
+          readWork(row.workRecord),
+          locale,
+          turnId,
+        )
       }),
     )
     const fallback = render(text(messages.limitFallback), { locale })
@@ -438,7 +564,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       },
     ])
     const summary =
-      context === undefined
+      context.input === undefined
         ? fallback
         : yield* withDb(
             model
@@ -446,7 +572,8 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                 as,
                 feature: FEATURE,
                 tools: [],
-                prompt: Prompt.concat(context, instruction),
+                prompt: Prompt.concat(context.input, instruction),
+                capabilities: context.access,
                 maxOutputTokens: 512,
                 run: { ref: 'assistant:' + id + ':' + turnId, budgetMicros: 1000000n },
               })
@@ -621,6 +748,8 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     locale: SupportedLocale = 'zh-CN',
   ) {
     yield* requireAccess(as)
+    if (!(yield* features.access(as, FEATURE, locale)).some((c) => c.usable))
+      return yield* refuse('unavailable')
     const ids = 'text' in input ? input.attachmentIds : undefined
     const legacy = 'text' in input ? input.attachmentId : undefined
     if (ids !== undefined && legacy !== undefined) return yield* refuse('attachment')
@@ -653,20 +782,38 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         if (skipped) return { id: skipped.turnId, start: false }
         if (row.revision !== input.revision) return yield* refuse('conflict')
         const current = yield* latest(row)
-        if (
-          current?.status === 'running' ||
-          current?.status === 'review' ||
-          current?.status === 'confirm'
-        )
-          return yield* refuse('busy')
+        if (current?.status === 'running') return yield* refuse('busy')
+        if (current && ['confirm', 'review', 'permission'].includes(current.status)) {
+          const pending = messages.findLast(
+            (m) =>
+              m.turnId === current.id &&
+              (m.status === 'pending' || m.artifact?.['confirmation'] || m.artifact?.['gate']),
+          )
+          const code = String(pending?.artifact?.['requiresCapability'])
+          const cap = (yield* features.access(as, FEATURE, locale)).find((c) => c.code === code)
+          if (
+            cap?.usable &&
+            (current.status === 'permission' || cap.allowed) &&
+            pending?.artifact?.['conditions'] === fingerprints[code]
+          )
+            return yield* refuse('busy')
+          yield* db.query((k) =>
+            k
+              .updateTable('AssistantTurn')
+              .set({
+                status: 'interrupted',
+                errorCode: 'capability-unavailable',
+                finishedAt: new Date(),
+              })
+              .where('tenantId', '=', as.tenantId)
+              .where('id', '=', current.id)
+              .execute(),
+          )
+        }
         let work = readWork(row.workRecord)
+        // A new user message can only follow an expired review, never a live one.
         for (const msg of messages)
-          if (msg.status === 'pending' && msg.artifact) {
-            const event = work.progress.find((p) => p.messageId === msg.id)
-            const test = event && byName.get(event.tool)?.stale
-            if (test && (yield* test(msg.artifact, as)))
-              work = yield* mark(as, row, work, msg, 'stale')
-          }
+          if (msg.status === 'pending') work = yield* mark(as, row, work, msg, 'stale')
         let sequence = row.revision
         let resumed: { id: string } | undefined
         let content: Prompt.Prompt,
@@ -740,7 +887,8 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
               }
             : undefined
         yield* append(row, turn.id, ++sequence, content, display)
-        if (!prompt(yield* history(row), work, locale)) return yield* full()
+        if (!(yield* preparePrompt(as, yield* history(row), work, locale)).input)
+          return yield* full()
         yield* store(row, work, sequence, title)
         return {
           id: turn.id,
@@ -756,6 +904,87 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     return { id: receipt.id }
   })
 
+  const resolveCapability = Effect.fn('Assistant.resolveCapability')(function* (
+    as: Principal,
+    id: string,
+    input: typeof capabilityDecision.Type,
+    locale: SupportedLocale = 'zh-CN',
+  ) {
+    const resume = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* owned(as, id)
+        const turn = yield* latest(row)
+        const messages = yield* history(row)
+        const pending = messages.find((m) => m.id === input.messageId)
+        if (!pending?.artifact?.['gate']) return yield* refuse('missing')
+        if (pending.artifact['decision'] === input.decision) return
+        if (
+          turn?.status !== 'permission' ||
+          pending.turnId !== turn.id ||
+          pending !== messages.at(-1) ||
+          pending.artifact['decision']
+        )
+          return yield* refuse('conflict')
+        const code = String(pending.artifact['requiresCapability'])
+        const cap = (yield* features.access(as, FEATURE, locale, true)).find((c) => c.code === code)
+        const valid = cap?.usable && fingerprints[code] === pending.artifact['conditions']
+        const accepted =
+          valid && (input.decision === 'decline' || (yield* features.permit(as, FEATURE, code)))
+        const decision = accepted ? input.decision : 'unavailable'
+        yield* db.query((k) =>
+          k
+            .updateTable('AssistantMessage')
+            .set({ artifact: { ...pending.artifact, decision } })
+            .where('tenantId', '=', as.tenantId)
+            .where('id', '=', pending.id)
+            .execute(),
+        )
+        yield* db.query((k) =>
+          k
+            .updateTable('AssistantTurn')
+            .set({
+              status: accepted ? 'running' : 'interrupted',
+              finishedAt: accepted ? null : new Date(),
+              errorCode: accepted ? null : 'capability-unavailable',
+            })
+            .where('tenantId', '=', as.tenantId)
+            .where('id', '=', turn.id)
+            .execute(),
+        )
+        yield* store(row, readWork(row.workRecord), row.revision + 1)
+        if (accepted) yield* log(as, row, code, input.decision === 'allow' ? 'allowed' : 'declined')
+        return accepted ? turn.id : null
+      }),
+      true,
+    )
+    if (resume === null) return yield* refuse('unavailable')
+    if (resume) yield* launch(as, id, resume, locale)
+    return { id }
+  })
+  const listCapabilities = Effect.fn('Assistant.capabilities')(function* (
+    as: Principal,
+    locale: SupportedLocale,
+  ) {
+    yield* rbac.require(as, USE)
+    const all = yield* features.access(as, FEATURE, locale)
+    const usable = all.filter((c) => c.usable)
+    return {
+      visible: usable.length > 0,
+      capabilities: usable,
+      allowed: all.filter((c) => c.granted),
+    }
+  })
+  const revokeCapability = Effect.fn('Assistant.revokeCapability')(function* (
+    as: Principal,
+    code: string,
+  ) {
+    yield* rbac.require(as, USE)
+    yield* features
+      .revoke(as, FEATURE, code)
+      .pipe(Effect.catchTag('LLM_TENANT_UNAVAILABLE', () => refuse('unavailable')))
+    return { code }
+  })
   const resolveCreation = Effect.fn('Assistant.resolveCreation')(function* (
     as: Principal,
     id: string,
@@ -776,7 +1005,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         turn.status !== 'confirm' ||
         turn.id !== msg.turnId ||
         !msg.artifact?.['confirmation'] ||
-        msg.artifact['conditions'] !== conditions
+        msg.artifact['conditions'] !== fingerprints[String(msg.artifact['requiresCapability'])]
       )
         return yield* refuse('conflict')
       const call = messages
@@ -791,7 +1020,12 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           : null
       if (invocation?.type !== 'tool-call' || invocation.name !== msg.artifact['tool'])
         return yield* refuse('invalid')
-      return { row, turn, msg, invocation }
+      const capability = byName.get(invocation.name)?.capability
+      const usable =
+        !!capability &&
+        capability === msg.artifact['requiresCapability'] &&
+        (yield* available(as, capability))
+      return { row, turn, msg, invocation, usable }
     })
     const prior = yield* tx(as, inspect)
     if (!prior) return { id }
@@ -799,24 +1033,27 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     const tool = byName.get(invocation.name)
     const approved = input.decision === 'create'
     // Re-decode, re-authorize and re-run trials outside the write transaction.
-    const prepared = !approved
-      ? invalid('user-declined-creation')
-      : !tool
-        ? invalid('unknown-tool')
-        : yield* tool.run(invocation.params, {
-            principal: as,
-            conversationId: id,
-            turnId: prior.turn.id,
-            callId: invocation.id,
-          })
+    const prepared = !prior.usable
+      ? invalid('capability-unavailable')
+      : !approved
+        ? invalid('user-declined-creation')
+        : !tool
+          ? invalid('unknown-tool')
+          : yield* tool.run(invocation.params, {
+              principal: as,
+              conversationId: id,
+              turnId: prior.turn.id,
+              callId: invocation.id,
+            })
     const resume = yield* tx(
       as,
       Effect.gen(function* () {
         const current = yield* inspect
         if (!current) return
         const { row, turn, msg } = current
-        const result =
-          'commit' in prepared
+        const result = !current.usable
+          ? invalid('capability-unavailable')
+          : 'commit' in prepared
             ? prepared.confirmation
               ? yield* prepared.commit
               : invalid('creation-unavailable')
@@ -903,6 +1140,12 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         const work = readWork(row.workRecord)
         const event = work.progress.find((p) => p.messageId === msg.id)
         const tool = event && byName.get(event.tool)
+        if (
+          current?.status !== 'review' ||
+          current.id !== msg.turnId ||
+          !(yield* available(as, tool?.capability))
+        )
+          return yield* refuse('conflict')
         if (!msg.artifact || !tool?.stale) return yield* refuse('invalid')
         let version: string | undefined
         if (input.status === 'applied' && tool.saved) {
@@ -925,6 +1168,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         )
         if (run) return current.id
       }),
+      true,
     )
     if (resume) yield* launch(as, id, resume, locale)
     return { id }
@@ -1043,14 +1287,36 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         }
       }),
     )
-  const get = (as: Principal, id: string, after = 0) =>
+  const get = (as: Principal, id: string, after = 0, locale: SupportedLocale = 'zh-CN') =>
     tx(
       as,
       Effect.gen(function* () {
         if (!Number.isSafeInteger(after) || after < 0) return yield* refuse('invalid')
         const row = yield* owned(as, id),
           messages = yield* history(row, after, 51)
-        const turn = yield* latest(row)
+        let turn = yield* latest(row)
+        const pending =
+          turn && ['permission', 'confirm', 'review'].includes(turn.status)
+            ? (yield* history(row)).findLast(
+                (m) =>
+                  m.turnId === turn?.id &&
+                  (m.status === 'pending' || m.artifact?.['confirmation'] || m.artifact?.['gate']),
+              )
+            : undefined
+        const code = String(pending?.artifact?.['requiresCapability'])
+        const cap = pending
+          ? (yield* features.access(as, FEATURE, locale)).find((c) => c.code === code)
+          : undefined
+        if (
+          turn &&
+          pending &&
+          (!cap?.usable ||
+            (turn.status !== 'permission' && !cap.allowed) ||
+            pending.artifact?.['conditions'] !== fingerprints[code])
+        )
+          turn = { ...turn, status: 'interrupted', errorCode: 'capability-unavailable' }
+        const pendingCapability =
+          turn?.status === 'permission' && pending && cap ? { messageId: pending.id, ...cap } : null
         const approval =
           turn?.status === 'confirm'
             ? (yield* history(row)).find(
@@ -1058,7 +1324,10 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
               )
             : undefined
         const pendingCreation =
-          approval && approval.artifact?.['conditions'] === conditions
+          approval &&
+          approval.artifact &&
+          approval.artifact['conditions'] ===
+            fingerprints[String(approval.artifact?.['requiresCapability'])]
             ? {
                 messageId: approval.id,
                 ...Schema.decodeUnknownSync(CreationPreview)(approval.artifact['confirmation']),
@@ -1066,7 +1335,16 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             : null
         return {
           conversation: summary(row),
-          work: { ...readWork(row.workRecord), pendingCreation },
+          work: {
+            ...readWork(row.workRecord),
+            pendingCapability,
+            pendingCreation,
+            progress: readWork(row.workRecord).progress.map((p) =>
+              p.status === 'pending' && (turn?.status !== 'review' || p.messageId !== pending?.id)
+                ? { ...p, status: 'stale' as const }
+                : p,
+            ),
+          },
           turn: turn
             ? {
                 ...turn,
@@ -1083,15 +1361,19 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           next: messages.length > 50 ? messages[49]!.sequence : null,
           messages: messages.slice(0, 50).map((m) => ({
             ...m,
-            parts: json(m.parts),
+            parts: m.artifact?.['gate'] ? json(encode(Prompt.fromMessages([]))) : json(m.parts),
             artifact: displayArtifact(m),
-            status: Schema.decodeUnknownSync(messageSchema.fields.status)(m.status),
+            status: Schema.decodeUnknownSync(messageSchema.fields.status)(
+              m.status === 'pending' && (turn?.status !== 'review' || pending?.id !== m.id)
+                ? 'stale'
+                : m.status,
+            ),
           })),
         }
       }),
     )
   yield* safe(interrupt())
-  yield* safe(expireCreations(conditions))
+  yield* safe(expireRequests(fingerprints))
   yield* safe(purge).pipe(
     Effect.catchCause(() => Effect.logWarning('Assistant retention sweep failed')),
     Effect.repeat(Schedule.spaced('1 hour')),
@@ -1132,6 +1414,9 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     cancel,
     report,
     resolveCreation,
+    resolveCapability,
+    listCapabilities,
+    revokeCapability,
     prepareText,
     completeText,
   }

@@ -14,18 +14,22 @@ export const interrupt = (tenant?: string) =>
       const q = k
         .updateTable('AssistantTurn')
         .set({ status: 'interrupted', finishedAt: new Date() })
-        .where('status', 'in', tenant ? ['running', 'confirm'] : ['running'])
+        .where(
+          'status',
+          'in',
+          tenant ? ['running', 'confirm', 'review', 'permission'] : ['running'],
+        )
       return (tenant ? q.where('tenantId', '=', tenant) : q).execute()
     })
     .pipe(Effect.orDie, Effect.asVoid)
-// Startup compares the actual configured terms, including a narrowing that
-// requires no new tenant confirmation. Ordinary reviews and questions survive.
-export const expireCreations = (conditions: string) =>
+// A persisted request can only resume under the scope it was presented for.
+// A new grant never makes an interrupted request runnable again.
+export const expireRequests = (fingerprints: Readonly<Record<string, string>>) =>
   db.query((k) =>
     k
       .updateTable('AssistantTurn')
-      .set({ status: 'interrupted', finishedAt: new Date() })
-      .where('status', '=', 'confirm')
+      .set({ status: 'interrupted', finishedAt: new Date(), errorCode: 'capability-unavailable' })
+      .where('status', 'in', ['permission', 'confirm', 'review'])
       .where((eb) =>
         eb.not(
           eb.exists(
@@ -34,12 +38,49 @@ export const expireCreations = (conditions: string) =>
               .select('m.id')
               .whereRef('m.tenantId', '=', 'AssistantTurn.tenantId')
               .whereRef('m.turnId', '=', 'AssistantTurn.id')
-              .where(sql<boolean>`m.artifact->>'conditions' = ${conditions}`),
+              .where(
+                sql<boolean>`(m.artifact ->> 'conditions') = (${JSON.stringify(fingerprints)}::jsonb ->> (m.artifact ->> 'requiresCapability'))`,
+              )
+              .where(
+                sql<boolean>`(m.status='pending' or m.artifact ? 'confirmation' or (m.artifact ? 'gate' and not m.artifact ? 'decision'))`,
+              ),
           ),
         ),
       )
       .execute(),
   )
+export const interruptCapability = (tenantId: string, code: string, userId?: string) =>
+  db
+    .query((k) => {
+      let query = k
+        .updateTable('AssistantTurn')
+        .set({ status: 'interrupted', finishedAt: new Date(), errorCode: 'capability-unavailable' })
+        .where('tenantId', '=', tenantId)
+        .where('status', 'in', ['permission', 'confirm', 'review'])
+        .where(
+          'id',
+          'in',
+          k
+            .selectFrom('AssistantMessage')
+            .where('tenantId', '=', tenantId)
+            .select('turnId')
+            .where(
+              sql<boolean>`(artifact ->> 'requiresCapability' = ${code} or (artifact -> 'required') ? ${code})`,
+            ),
+        )
+      if (userId)
+        query = query.where(
+          'conversationId',
+          'in',
+          k
+            .selectFrom('AssistantConversation')
+            .where('tenantId', '=', tenantId)
+            .where('ownerId', '=', userId)
+            .select('id'),
+        )
+      return query.execute()
+    })
+    .pipe(Effect.orDie, Effect.asVoid)
 export const purge = db.query((k) =>
   k
     .deleteFrom('AssistantConversation')

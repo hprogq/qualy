@@ -117,6 +117,7 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
             const { digest } = yield* f.admin.preview(as, input, 'zh-CN')
             yield* f.admin.change(as, { ...input, digest }, 'zh-CN')
             yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
+            yield* f.permit(as, code, formulaCapability.code)
             const { id } = yield* api.create(as)
             const wait = (conversation: string) =>
               Effect.gen(function* () {
@@ -338,6 +339,7 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
           const { digest } = yield* f.admin.preview(as, setup, 'zh-CN')
           yield* f.admin.change(as, { ...setup, digest }, 'zh-CN')
           yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
+          yield* f.permit(as, code, formulaCapability.code)
           const { id } = yield* api.create(as)
           const wait = Effect.gen(function* () {
             for (let attempt = 0; attempt < 500; attempt++) {
@@ -549,7 +551,10 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
           script.push(done)
           yield* api.resolveCreation(as, id, { ...approve, messageId: revoked })
           expect((yield* wait).turn?.status).toBe('completed')
-          expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('ACCESS_DENIED')
+          expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('capability-unavailable')
+          expect(JSON.stringify(provider.requests.at(-1)?.body['tools'])).not.toContain(
+            'create_formula_draft',
+          )
           yield* runSql(
             sql`update roles set system_key='tenant-admin',permission_mode='all-active' where tenant_id=${t} and code='admin'`,
           )

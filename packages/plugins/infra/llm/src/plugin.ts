@@ -105,6 +105,11 @@ export interface AiFeature {
   readonly data: readonly FeatureTerm[]
   readonly retention: readonly (FeatureTerm & { readonly duration: string })[]
   readonly advice: Text
+  readonly onCloseCapability?: (
+    tenantId: string,
+    code: string,
+    userId?: string,
+  ) => Effect.Effect<void, never, Orm>
   readonly onDisable?: (tenantId: string) => Effect.Effect<void, never, Orm>
 }
 export class FeatureCatalog extends Context.Service<FeatureCatalog, readonly AiFeature[]>()(

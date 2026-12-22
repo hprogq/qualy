@@ -10,7 +10,7 @@ import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { permissions, USE } from './permissions.ts'
 import { entities, compositeForeignKeys } from './db/entities.ts'
-import { FEATURE, interrupt } from './server/db.ts'
+import { FEATURE, interrupt, interruptCapability } from './server/db.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { assistantApi } from './api.ts'
 import { provider } from './server/index.ts'
@@ -26,6 +26,7 @@ export const assistantFeature = {
   retention: [{ id: 'assistant.history', duration: 'P3Y', label: text(m.retention) }],
   advice: text(m.advice),
   onDisable: interrupt,
+  onCloseCapability: interruptCapability,
 }
 export default Plugin.define(
   '@qualy/plugin-assistant',

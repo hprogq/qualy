@@ -31,7 +31,7 @@ import {
 import { lockTenant } from './tenant.ts'
 import { derive, load, snapshot, decode, covers, minus, keyOf } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
-import { firstUse } from './terms.ts'
+import { firstUse, providersFor, describeCapability } from './terms.ts'
 import { management } from './management.ts'
 type Change =
   | { code: string; action: 'disable' }
@@ -46,7 +46,7 @@ export const makeFeatures = Effect.gen(function* () {
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
   const current = new Map(catalog.map((item) => [item.code, derive(settings, item)]))
-  const seen = (as: Principal, feature: string) =>
+  const seen = (as: Principal, feature: string, lock = false) =>
     db.query((k) =>
       k
         .selectFrom('LlmUserNotice')
@@ -54,6 +54,7 @@ export const makeFeatures = Effect.gen(function* () {
         .where('userId', '=', as.userId)
         .where('feature', '=', feature)
         .select('conditions')
+        .$if(lock, (q) => q.forShare())
         .executeTakeFirst(),
     )
   // A shared lock holds the feature open for the caller's short write transaction.
@@ -274,8 +275,139 @@ export const makeFeatures = Effect.gen(function* () {
   // Exact effective conditions for one-off approvals, independent of display text.
   const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
   const capabilities = (code: string) => catalog.filter((item) => item.service === code)
+  const scopeFor = (code: string) => {
+    const config = current.get(code)
+    const service = config?.feature.service && current.get(config.feature.service)
+    return config && service
+      ? {
+          config,
+          service,
+          terms: [...config.terms, ...service.terms.filter((t) => t._tag === 'destination')],
+        }
+      : null
+  }
+  const access = (as: Principal, service: string, locale: SupportedLocale, lock = false) =>
+    safe(
+      Effect.gen(function* () {
+        const parent = current.get(service)
+        const row = yield* load(as.tenantId, service, lock)
+        const active =
+          !!parent &&
+          !!row?.enabled &&
+          covers(decode(row.conditions), parent.terms) &&
+          (yield* rbac.hasPermission(as, parent.feature.permission))
+        const items = []
+        for (const cap of capabilities(service)) {
+          const scope = scopeFor(cap.code)
+          const grant = yield* seen(as, cap.code, lock)
+          const institution = yield* load(as.tenantId, cap.code, lock)
+          const usable = !!(
+            active &&
+            scope &&
+            institution?.enabled &&
+            covers(decode(institution.conditions), scope.config.terms) &&
+            (yield* rbac.hasPermission(as, cap.permission))
+          )
+          const allowed = !!(scope && grant && covers(decode(grant.conditions), scope.terms))
+          const providers = scope
+            ? providersFor(
+                [scope.service.profile, ...scope.config.profiles].map((model) => ({
+                  model,
+                  codes: [cap.code],
+                })),
+                locale,
+              )
+            : []
+          items.push({
+            ...describeCapability(cap, locale),
+            usable,
+            allowed,
+            granted: !!grant,
+            providers: providers.map(({ name, company, region }) => ({ name, company, region })),
+          })
+        }
+        return items
+      }),
+    )
+  const validate = (
+    as: Principal,
+    service: string,
+    items: readonly { code: string; allowed: boolean }[],
+    lock: boolean,
+  ) =>
+    Effect.gen(function* () {
+      if (!(yield* check(as, service, lock))) return false
+      if (!items.length) return true
+      const now = yield* access(as, service, 'zh-CN', lock)
+      return items.every((i) =>
+        now.some((c) => c.code === i.code && c.usable && (!i.allowed || c.allowed)),
+      )
+    })
+  // The assistant alone calls this after matching the pending server-side receipt.
+  const permit = (as: Principal, service: string, code: string) =>
+    safe(
+      transaction(
+        Effect.gen(function* () {
+          const scope = scopeFor(code)
+          if (
+            !scope ||
+            scope.service.feature.code !== service ||
+            !(yield* check(as, service, 'write'))
+          )
+            return false
+          const cap = (yield* access(as, service, 'zh-CN', true)).find((c) => c.code === code)
+          if (!cap?.usable) return false
+          if (!cap.allowed) {
+            const values = { conditions: scope.terms, seenAt: new Date() }
+            yield* db.query((k) =>
+              k
+                .insertInto('LlmUserNotice')
+                .values({ tenantId: as.tenantId, userId: as.userId, feature: code, ...values })
+                .onConflict((c) => c.columns(['tenantId', 'feature', 'userId']).doUpdateSet(values))
+                .execute(),
+            )
+          }
+          return true
+        }),
+      ),
+    )
+  const revoke = (as: Principal, service: string, code: string) =>
+    safe(
+      transaction(
+        Effect.gen(function* () {
+          yield* lockTenant(as.tenantId)
+          const parent = catalog.find((c) => c.code === service)
+          if (!parent || !capabilities(service).some((c) => c.code === code))
+            return yield* new LlmTenantUnavailable()
+          yield* rbac.require(as, parent.permission)
+          yield* db.query((k) =>
+            k
+              .deleteFrom('LlmUserNotice')
+              .where('tenantId', '=', as.tenantId)
+              .where('userId', '=', as.userId)
+              .where('feature', '=', code)
+              .execute(),
+          )
+          if (parent.onCloseCapability)
+            yield* parent.onCloseCapability(as.tenantId, code, as.userId)
+        }),
+      ),
+    )
   const admin = yield* management(catalog, current, settings)
-  return { admin, check, info, list, preview, change, conditionKeys, capabilities }
+  return {
+    admin,
+    access,
+    validate,
+    permit,
+    revoke,
+    check,
+    info,
+    list,
+    preview,
+    change,
+    conditionKeys,
+    capabilities,
+  }
 })
 export class LlmFeatures extends Context.Service<
   LlmFeatures,

@@ -130,6 +130,7 @@ const testCapability = {
   ...assistantFeature,
   service: assistantFeature.code,
   code: 'test.suggest',
+  permission: 'llm.tenant.manage',
   purpose: { ...assistantFeature.purpose, id: 'test.purpose' },
   data: [{ id: 'test.data', label: assistantFeature.name }],
   retention: [],
@@ -187,6 +188,7 @@ const upload = Effect.fn('test.upload')(function* (as: Principal, filename: stri
   backend.put('attachments/' + as.tenantId + '/' + ticket.attachmentId, bytes)
   return (yield* service.completeText(as, ticket.reservationId)).id
 })
+const executed: string[] = []
 const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
   const storage = storageOnlyLayer.pipe(
     Layer.provideMerge(backendLayer(backend)),
@@ -232,7 +234,16 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
     Layer.provide(
       Layer.mergeAll(
         provider.layer,
-        Layer.succeed(FeatureCatalog, [assistantFeature, testCapability]),
+        Layer.succeed(FeatureCatalog, [
+          assistantFeature,
+          testCapability,
+          {
+            ...testCapability,
+            code: 'test.second',
+            purpose: { id: 'second.purpose', label: assistantFeature.name },
+            data: [{ id: 'second.data', label: assistantFeature.name }],
+          },
+        ]),
         Layer.succeed(LlmPurposeCatalog, []),
         Layer.succeed(LlmConfig, {
           environment: 'development',
@@ -250,6 +261,16 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
       ),
     ),
   )
+  const lookup = AssistantTools.define(
+    Tool.make('lookup', { parameters: Schema.Struct({}) }),
+    'read',
+    (_, ctx) =>
+      Effect.sync(() => {
+        executed.push(ctx.callId)
+        return { value: { private: 'hidden-lookup-value' } }
+      }),
+    { instructions: 'Lookup-specific instructions' },
+  )
   const proposal = AssistantTools.define(
     Tool.make('suggest', { parameters: Schema.Struct({}) }),
     'proposal',
@@ -264,7 +285,10 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
   )
   return Layer.effect(
     Assistant,
-    makeAssistant([{ ...proposal, capability: testCapability.code }]),
+    makeAssistant([
+      { ...proposal, capability: testCapability.code },
+      { ...lookup, capability: testCapability.code },
+    ]),
   ).pipe(Layer.provideMerge(Layer.merge(gateway, storage)), Layer.provideMerge(base))
 }
 const run = async <E>(
@@ -811,6 +835,11 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         ).toMatchObject({ _tag: 'ASSISTANT_CONVERSATION_FULL' })
         expect(provider.requests).toHaveLength(0)
         yield* service.send(admin, id, first())
+        const gate = (yield* finished).work.pendingCapability!
+        yield* service.resolveCapability(admin, id, {
+          messageId: gate.messageId,
+          decision: 'allow',
+        })
         const r = yield* finished
         expect(r.turn?.status).toBe('review')
         expect(r.work.progress[0]?.status).toBe('pending')
@@ -871,3 +900,191 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
     )
   })
 })
+
+describe.runIf(postgresAvailable)('capability decisions', () => {
+  const lookup = (id: string) => ({ name: 'lookup', id, params: {} })
+  const pending = Effect.gen(function* () {
+    executed.length = 0
+    const session = yield* start
+    yield* session.service.send(session.admin, session.id, first())
+    const view = yield* session.finished
+    expect(view.turn?.status).toBe('permission')
+    const { messageId } = view.work.pendingCapability!
+    expect((yield* session.read).work.pendingCapability?.messageId).toBe(messageId)
+    expect(executed).toEqual([])
+    const decide = (decision: 'allow' | 'decline') =>
+      session.service.resolveCapability(session.admin, session.id, { messageId, decision })
+    return { ...session, decide }
+  })
+  it('persists a whole batch, grants once under racing clicks and masks history until re-allowed', async () => {
+    const provider = scriptedProvider([
+      title,
+      calls(lookup('one'), lookup('two')),
+      message,
+      calls(lookup('three')),
+      message,
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, id, service, decide, finished } = yield* pending
+        yield* Effect.all([decide('allow'), decide('allow')], { concurrency: 2 })
+        const firstDone = yield* finished
+        expect(firstDone.turn?.status).toBe('completed')
+        yield* decide('allow')
+        expect(executed).toEqual(['one', 'two'])
+        expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('hidden-lookup-value')
+        expect(firstDone.messages.some((m) => JSON.stringify(m.artifact).includes('allow'))).toBe(
+          true,
+        )
+        yield* service.revokeCapability(admin, testCapability.code)
+        yield* service.send(admin, id, { ...first(), revision: firstDone.conversation.revision })
+        const gate = (yield* finished).work.pendingCapability!
+        expect(JSON.stringify(provider.requests.at(-1)?.body)).not.toContain('hidden-lookup-value')
+        expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('capability-unavailable')
+        yield* service.resolveCapability(admin, id, {
+          messageId: gate.messageId,
+          decision: 'allow',
+        })
+        expect((yield* finished).turn?.status).toBe('completed')
+        expect(executed).toEqual(['one', 'two', 'three'])
+        expect(
+          JSON.stringify(provider.requests.at(-1)?.body).match(/hidden-lookup-value/g),
+        ).toHaveLength(3)
+      }),
+    )
+  })
+  it('does not use the overall notice to disclose pre-upgrade tool results', async () => {
+    const provider = scriptedProvider([
+      title,
+      calls(lookup('old')),
+      message,
+      calls(lookup('new')),
+      message,
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, id, service, decide, finished } = yield* pending
+        yield* decide('allow')
+        const done = yield* finished
+        yield* runSql(sql`delete from llm_user_notices where feature=${testCapability.code}`)
+        yield* runSql(sql`delete from assistant_messages where artifact ? 'gate'`)
+        yield* service.send(admin, id, { ...first(), revision: done.conversation.revision })
+        const gate = (yield* finished).work.pendingCapability!
+        expect(JSON.stringify(provider.requests.at(-1)?.body)).not.toContain('hidden-lookup-value')
+        yield* service.resolveCapability(admin, id, {
+          messageId: gate.messageId,
+          decision: 'allow',
+        })
+        yield* finished
+        expect(
+          JSON.stringify(provider.requests.at(-1)?.body).match(/hidden-lookup-value/g),
+        ).toHaveLength(2)
+      }),
+    )
+  })
+  it('declines once per turn, returns a stable result and asks again after a new message', async () => {
+    const provider = scriptedProvider([
+      title,
+      calls(lookup('one')),
+      calls(lookup('retry')),
+      message,
+      calls(lookup('later')),
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, id, service, decide, finished } = yield* pending
+        yield* decide('decline')
+        const done = yield* finished
+        expect(done.turn?.status).toBe('completed')
+        expect(executed).toEqual([])
+        const body = JSON.stringify(provider.requests.at(-1)?.body)
+        expect(body.match(/user-declined-capability/g)?.length).toBeGreaterThanOrEqual(2)
+        expect(body).not.toContain('Lookup-specific instructions')
+        expect((yield* service.listCapabilities(admin, 'en-US')).allowed).toHaveLength(0)
+        yield* service.send(admin, id, { ...first(), revision: done.conversation.revision })
+        expect((yield* finished).work.pendingCapability?.code).toBe(testCapability.code)
+      }),
+    )
+  })
+  it.each(['close', 'permissions', 'conditions'])(
+    'invalidates a pending gate on %s',
+    async (reason) => {
+      const provider = scriptedProvider([title, calls(lookup('one'))])
+      await run(
+        provider,
+        Effect.gen(function* () {
+          const { admin, service, decide, read } = yield* pending
+          const f = yield* LlmFeatures
+          const input = { service: feature, capabilities: [testCapability.code] }
+          if (reason === 'close') {
+            yield* f.admin.change(admin, { ...input, kind: 'close' }, 'zh-CN')
+            expect((yield* service.listCapabilities(admin, 'zh-CN')).visible).toBe(false)
+            yield* f.admin.change(admin, { ...input, kind: 'open' }, 'zh-CN')
+          } else if (reason === 'permissions') {
+            yield* runSql(
+              sql`delete from role_permissions where permission_id in (select id from permissions where code='llm.tenant.manage')`,
+            )
+          } else
+            yield* runSql(
+              sql`update llm_features set conditions='[]' where feature=${testCapability.code}`,
+            )
+          expect(yield* Effect.flip(decide('allow'))).toMatchObject({
+            reason: reason === 'close' ? 'conflict' : 'unavailable',
+          })
+          expect((yield* read).work.pendingCapability).toBeNull()
+          expect(executed).toEqual([])
+        }),
+      )
+    },
+  )
+})
+
+it.runIf(postgresAvailable)(
+  'never replays closed tool data or revives reviews after granting again',
+  async () => {
+    const provider = scriptedProvider([
+      title,
+      calls({ name: 'lookup', id: 'old', params: {} }),
+      calls({ name: 'suggest', id: 'review', params: {} }),
+      message,
+    ])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { service, admin, id, read, finished } = yield* start
+        const f = yield* LlmFeatures
+        yield* f.permit(admin, feature, testCapability.code)
+        yield* service.send(admin, id, first())
+        const pending = yield* finished
+        expect(pending.turn?.status).toBe('review')
+        const messageId = pending.work.progress.at(-1)!.messageId
+        const input = { service: feature, capabilities: [testCapability.code] }
+        yield* f.admin.change(admin, { ...input, kind: 'close' }, 'zh-CN')
+        expect((yield* read).turn?.status).toBe('interrupted')
+        expect(
+          yield* Effect.flip(
+            service.send(admin, id, { ...first(), revision: pending.conversation.revision }),
+          ),
+        ).toMatchObject({ reason: 'unavailable' })
+        const other = { service: feature, kind: 'open' as const, capabilities: ['test.second'] }
+        const { digest } = yield* f.admin.preview(admin, other, 'en-US')
+        yield* f.admin.change(admin, { ...other, digest }, 'en-US')
+        yield* service.send(admin, id, { ...first(), revision: pending.conversation.revision })
+        expect((yield* finished).turn?.status).toBe('completed')
+        const sent = JSON.stringify(provider.requests.at(-1)?.body)
+        expect(sent).toContain('capability-unavailable')
+        expect(sent).not.toContain('hidden-lookup-value')
+        expect(sent).not.toContain('Lookup-specific instructions')
+        expect(sent).not.toContain('Example')
+        yield* f.admin.change(admin, { ...input, kind: 'open' }, 'zh-CN')
+        expect(
+          yield* Effect.flip(service.report(admin, id, { messageId, status: 'declined' })),
+        ).toMatchObject({ reason: 'conflict' })
+        expect((yield* read).work.progress.at(-1)?.status).toBe('stale')
+      }),
+    )
+  },
+)
