@@ -136,7 +136,7 @@ const testCapability: AiConversation = {
   operations: [],
 }
 const feature = assistantFeature.code
-const details = { legalName: '示范大学', department: '教学部', contact: 'contact@example.test' }
+const details = { legalName: '示例机构', department: '信息部', contact: 'contact@example.test' }
 const start = Effect.gen(function* () {
   const { admin, reader, colleague } = yield* seed('assistant')
   const f = yield* LlmFeatures
@@ -302,7 +302,7 @@ const run = async <E>(
   }
 }
 const usage = { prompt: 300, completion: 60 }
-const title = { content: '“计分规则检查！”', usage }
+const title = { content: '“会议安排检查！”', usage }
 const message = { content: 'done', usage }
 const ask = (id: string) => ({
   name: 'ask_user',
@@ -336,7 +336,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
           attachmentId: ticket.attachmentId,
         })
         const view = yield* finished
-        expect(view.conversation).toMatchObject({ title: '计分规则检查', titleSource: 'model' })
+        expect(view.conversation).toMatchObject({ title: '会议安排检查', titleSource: 'model' })
         const naming = provider.requests[0]!.body
         expect(naming['messages']).toEqual([
           expect.objectContaining({ role: 'system' }),
@@ -447,7 +447,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
     )
   })
   it('takes no title from an answer to the message, and keeps what every naming call said', async () => {
-    const answer = '公式？什么公式？我没有看到任何公式，请把它发给我'
+    const answer = '会议？什么会议？我没有看到任何会议，请把它发给我'
     const provider = scriptedProvider([{ content: answer, usage }, message, title, message])
     await run(
       provider,
@@ -458,7 +458,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         expect(unnamed.conversation).toMatchObject({ titleSource: 'fallback', title: first().text })
         yield* service.send(admin, id, { ...first(), revision: unnamed.conversation.revision })
         const named = yield* finished
-        expect(named.conversation).toMatchObject({ titleSource: 'model', title: '计分规则检查' })
+        expect(named.conversation).toMatchObject({ titleSource: 'model', title: '会议安排检查' })
         const renamed = yield* service.rename(admin, id, {
           revision: named.conversation.revision,
           title: 'My rule',

@@ -1,0 +1,411 @@
+import { Data, Schema, type Effect } from 'effect'
+import { Tool } from 'effect/ai'
+import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
+import { Ai, type AiConversation, type AiOperation } from '@qualy/plugin-llm/plugin'
+import type { Principal } from '@qualy/rbac-contract'
+import type { Text } from '@qualy/text'
+
+// What a plugin writes for the assistant to be able to use it
+// (docs/adr/0014-assistant-platform-boundary.md).
+//
+// An ability, said once: what it is called, what it reads, what it can do and
+// to whom. And its tools, each of which either reads something or carries out
+// one of those operations. All of it is a plain value that can be looked at
+// with nothing running; only the handlers of `Assistant.tools` meet a service.
+//
+// How the assistant behaves is not a plugin's to say, and there is no place
+// here to say it: when a person is asked, what waiting and refusing mean, how
+// a card is framed and what a model is told about it are the same for every
+// ability. What an ability does say is told to a model only once it is opened.
+
+/** A kind of thing an ability's tools are about. */
+export interface AbilityObject {
+  /** the kind, in the words of its own screens */
+  readonly label: Text
+  /** a drawing of the shared icon set, by its name */
+  readonly icon: string
+  /** how a version is said to a reader; without it none is mentioned */
+  readonly version?: (version: string) => Text
+}
+
+/** Something an ability can do beyond reading. */
+export type AbilityOperation = Omit<AiOperation, 'id'>
+
+export interface AbilityOptions<Operations extends string> extends Omit<
+  AiConversation,
+  'kind' | 'operations'
+> {
+  /** a kind belongs to one ability; the tools of another may still be about it */
+  readonly objects: Readonly<Record<string, AbilityObject>>
+  readonly operations: Readonly<Record<Operations, AbilityOperation>>
+  /** how to use its tools well, for a model, in English */
+  readonly guide: string
+  /** what an institution calls the things its guide speaks of */
+  readonly terms?: Readonly<Record<string, Text>>
+  /** completes “I can help you …” on an empty conversation */
+  readonly offers: Text
+  /** what somebody might ask for, on an empty conversation */
+  readonly starters?: readonly Text[]
+}
+
+/** The words for a call: what it is doing, what it did, and how that went. */
+export interface Step {
+  /** while it runs: “Looking for rooms” */
+  readonly doing: Text
+  /** once it is over, however it went: “Look for rooms” */
+  readonly label: Text
+  /** how it came out, where there is more to say than that it did or did not */
+  readonly outcome?: Text | undefined
+  /** which one it was about; a name not known here is taken from earlier steps */
+  readonly object?:
+    | { readonly id?: string | undefined; readonly name?: string | undefined }
+    | undefined
+}
+
+/** How a call went. There is none while it runs, or if it never got to run. */
+export type Outcome<Result> =
+  | { readonly kind: 'done'; readonly result: Result }
+  | { readonly kind: 'refused'; readonly code: string; readonly details: unknown }
+
+/** One line of a card that needs no component of its own. */
+export interface Fact {
+  readonly label: Text
+  readonly value: Text | string | number
+}
+
+/** decoded and encoded with no service at hand */
+type Plain = Schema.Constraint & {
+  readonly DecodingServices: never
+  readonly EncodingServices: never
+}
+type Fields = { readonly [name: string]: Plain }
+type Values<Names extends Fields> = Schema.Struct<Names>['Type']
+
+interface ToolOptions<Names extends Fields, Result extends Plain> {
+  readonly name: string
+  /** what it does and when to use it, for a model, in English */
+  readonly description: string
+  readonly parameters: Names
+  /** what a model gets back */
+  readonly result: Result
+  /** the kind of thing it is about, whoever registered it */
+  readonly object?: string
+  readonly say: (parameters: Values<Names>, outcome?: Outcome<Result['Type']>) => Step
+}
+
+/** What a person decides on is drawn by the plugin's own component, or is a list of facts. */
+type Shown<Card> =
+  | { readonly component: string; readonly facts?: undefined }
+  | { readonly facts: (card: Card) => readonly Fact[]; readonly component?: undefined }
+
+type OperationOptions<
+  Names extends Fields,
+  Result extends Plain,
+  Card extends Plain,
+  Detail extends Plain,
+> = ToolOptions<Names, Result> & {
+  /** what a person decides on, all of it worked out by the server */
+  readonly card: Card
+  /** what is only fetched once somebody looks closer */
+  readonly detail?: Detail
+} & Shown<Card['Type']>
+
+/** the parameters every operation takes, which only the platform reads */
+const SUBMISSION = {
+  note: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)).annotate({
+    description: 'One sentence for the person: what this does and why.',
+  }),
+  replaces: Schema.optional(
+    Schema.Int.annotate({
+      description: 'The number of the pending change that this one replaces. Leave it out if none.',
+    }),
+  ),
+}
+export type Submission = Values<typeof SUBMISSION>
+
+interface Defined<Parameters, Result> {
+  readonly ability: string
+  /** as a model is shown it */
+  readonly tool: Tool.Any
+  readonly object: string | undefined
+  readonly result: Schema.Codec<Result, unknown>
+  readonly say: (parameters: Parameters, outcome?: Outcome<Result>) => Step
+}
+
+export interface ReadTool<Parameters = any, Result = any> extends Defined<Parameters, Result> {
+  readonly kind: 'read'
+  readonly parameters: Schema.Codec<Parameters, unknown>
+}
+
+export interface OperationTool<
+  Parameters = any,
+  Result = any,
+  Card = any,
+  Detail = any,
+> extends Defined<Parameters, Result> {
+  readonly kind: 'operation'
+  /** which of the ability's operations it carries out */
+  readonly operation: string
+  readonly parameters: Schema.Codec<Parameters & Submission, unknown>
+  readonly card: Schema.Codec<Card, unknown>
+  readonly detail: Schema.Codec<Detail, unknown> | undefined
+  readonly component: string | undefined
+  readonly facts: ((card: Card) => readonly Fact[]) | undefined
+}
+
+export type AbilityTool = ReadTool | OperationTool
+
+/** For whom a tool is run, and in which conversation. */
+export interface ToolContext {
+  readonly principal: Principal
+  readonly conversationId: string
+}
+
+/**
+ * A tool that will not do what it was asked: the code and details go to the
+ * model, which corrects itself, and to `say`, which has the words for a reader.
+ */
+export class Refused extends Data.TaggedError('Refused')<{
+  readonly code: string
+  readonly details: unknown
+  /** the same request may well succeed in a moment */
+  readonly transient: boolean
+}> {}
+
+export const refused = (
+  code: string,
+  { details = null, transient = false }: { details?: unknown; transient?: boolean } = {},
+): Refused => new Refused({ code, details, transient })
+
+export type ReadHandler<Parameters, Result> = (
+  parameters: Parameters,
+  context: ToolContext,
+) => Effect.Effect<Result, Refused>
+
+/** what an operation is done to; one that does not exist yet has no id */
+export interface Target {
+  readonly id?: string | undefined
+  readonly name: string
+  readonly version?: string | undefined
+}
+
+export interface Done<Result> {
+  readonly object: Target & { readonly id: string }
+  readonly result: Result
+}
+
+/**
+ * An operation worked out in full and not yet done.
+ *
+ * It is worked out again when somebody has decided, and done only if it comes
+ * to the same: nothing in the target, the card or the detail may change by
+ * itself, such as a duration or the time of day.
+ */
+export type Ready<Result, Card, Detail = undefined> = {
+  readonly object: Target
+  readonly card: Card
+  /** writes to the database and nothing else, in a transaction it is given */
+  readonly commit: Effect.Effect<Done<Result>, Refused>
+} & (undefined extends Detail ? { readonly detail?: undefined } : { readonly detail: Detail })
+
+/** What became of a change that somebody took to a page instead of deciding on it. */
+export type Standing<Result> = 'applies' | 'moved' | Done<Result>
+
+export interface OperationHandler<Parameters, Result, Card, Detail> {
+  readonly prepare: (
+    parameters: Parameters,
+    context: ToolContext,
+  ) => Effect.Effect<Ready<Result, Card, Detail> | 'unchanged', Refused>
+  /** only where a page can do it as well */
+  readonly standing?: (
+    parameters: Parameters,
+    context: ToolContext,
+  ) => Effect.Effect<Standing<Result>, Refused>
+}
+
+export type HandlerOf<One> =
+  One extends OperationTool<infer Parameters, infer Result, infer Card, infer Detail>
+    ? OperationHandler<Parameters, Result, Card, Detail>
+    : One extends ReadTool<infer Parameters, infer Result>
+      ? ReadHandler<Parameters, Result>
+      : never
+
+type Tools = Readonly<Record<string, AbilityTool>>
+export type HandlersOf<Declared extends Tools> = {
+  readonly [Name in keyof Declared]: HandlerOf<Declared[Name]>
+}
+
+/** An ability as the platform reads it. */
+export interface DeclaredAbility extends Omit<AbilityOptions<string>, 'operations'> {
+  readonly declaration: AiConversation
+  readonly operations: Readonly<Record<string, AbilityOperation>>
+}
+
+/** The feature that declares an ability, and what its tools are written with. */
+export type Ability<Operations extends string> = PluginFeature & {
+  readonly ability: DeclaredAbility
+  readonly read: <Names extends Fields, Result extends Plain>(
+    options: ToolOptions<Names, Result>,
+  ) => ReadTool<Values<Names>, Result['Type']>
+  readonly operation: <
+    Names extends Fields,
+    Result extends Plain,
+    Card extends Plain,
+    Detail extends Plain = never,
+  >(
+    id: Operations,
+    options: OperationOptions<Names, Result, Card, Detail>,
+  ) => OperationTool<
+    Values<Names>,
+    Result['Type'],
+    Card['Type'],
+    [Detail] extends [never] ? undefined : Detail['Type']
+  >
+}
+
+/** the id an operation has in the terms, in a record and in the audit trail */
+export const operationId = (ability: string, operation: string): string => `${ability}.${operation}`
+
+const capability = <const Operations extends string>(
+  options: AbilityOptions<Operations>,
+): Ability<Operations> => {
+  const { objects, operations, guide, terms, offers, starters, ...declared } = options
+  const { code } = options
+  const declaration: AiConversation = {
+    kind: 'conversation',
+    ...declared,
+    operations: Object.entries<AbilityOperation>(operations).map(([id, operation]) => ({
+      id: operationId(code, id),
+      ...operation,
+    })),
+  }
+  const define = (given: ToolOptions<Fields, Plain>, parameters: Fields) => ({
+    ability: code,
+    tool: Tool.make(given.name, {
+      description: given.description,
+      parameters: Schema.Struct(parameters),
+      success: given.result,
+    }),
+    object: given.object,
+    parameters: Schema.Struct(parameters),
+    result: given.result,
+    say: given.say,
+  })
+  return {
+    ...Ai.declare(declaration),
+    ability: { ...options, declaration },
+    read: (given) => ({ kind: 'read', ...define(given as never, given.parameters) }) as never,
+    operation: (id, given) => {
+      const { card, detail, component, facts, parameters } = given
+      for (const name of Object.keys(SUBMISSION))
+        if (name in parameters) throw new Error(`${given.name} names a parameter "${name}"`)
+      return {
+        kind: 'operation',
+        operation: id,
+        ...define(given as never, { ...parameters, ...SUBMISSION }),
+        card,
+        detail,
+        component,
+        facts,
+      } as never
+    },
+  }
+}
+
+/** One ability's tools, and what binds them to the services that answer. */
+export interface AbilityTools {
+  readonly ability: DeclaredAbility
+  readonly tools: Tools
+  readonly bind: Effect.Effect<Readonly<Record<string, unknown>>, never, unknown>
+}
+
+export const AbilityDeclarations = ExtensionPoint.make<AbilityTools>(
+  '@qualy/plugin-assistant/abilities',
+  { phase: 'runtime' },
+)
+
+/** the tools the platform brings itself; no ability may take or mention their names */
+export const PLATFORM_TOOLS = [
+  'open_ability',
+  'ask_user',
+  'offer_page',
+  'change_status',
+  'withdraw_change',
+  'set_goal',
+  'record_decision',
+] as const
+
+/** how much an ability may say; a model reads all of it whenever it is open */
+export const LIMITS = { guideBytes: 8 * 1024, descriptionBytes: 600, tools: 12 } as const
+
+export interface AbilityCatalog {
+  readonly abilities: ReadonlyMap<string, DeclaredAbility>
+  readonly objects: ReadonlyMap<string, AbilityObject & { readonly ability: string }>
+  readonly tools: ReadonlyMap<string, { readonly key: string; readonly definition: AbilityTool }>
+}
+
+/** every ability checked by itself and against the others, before anything runs */
+export const compileAbilities = (
+  contributions: readonly Pick<AbilityTools, 'ability' | 'tools'>[],
+): AbilityCatalog => {
+  const refuse = (what: string): never => {
+    throw new Error(`assistant abilities: ${what}`)
+  }
+  const abilities = new Map<string, DeclaredAbility>()
+  const objects = new Map<string, AbilityObject & { ability: string }>()
+  const tools = new Map<string, { key: string; definition: AbilityTool }>()
+  for (const { ability, tools: declared } of contributions) {
+    const { code } = ability
+    if (abilities.has(code)) refuse(`the tools of ${code} are given twice`)
+    abilities.set(code, ability)
+    for (const [type, object] of Object.entries(ability.objects)) {
+      if (!/^[a-z][a-z0-9-]{0,62}$/.test(type)) refuse(`${code} names an object "${type}"`)
+      const previous = objects.get(type)
+      if (previous) refuse(`"${type}" belongs to ${previous.ability} and to ${code}`)
+      objects.set(type, { ...object, ability: code })
+    }
+    const { guide } = ability
+    if (!guide.trim()) refuse(`${code} has no guide`)
+    if (Buffer.byteLength(guide) > LIMITS.guideBytes) refuse(`the guide of ${code} is too long`)
+    const named = PLATFORM_TOOLS.find((name) => guide.includes(name))
+    if (named) refuse(`the guide of ${code} speaks of ${named}, which is not its own`)
+    const entries = Object.entries(declared)
+    if (!entries.length || entries.length > LIMITS.tools)
+      refuse(`${code} has ${entries.length} tools`)
+    const carried = new Set<string>()
+    for (const [key, definition] of entries) {
+      const name: string = definition.tool.name
+      if (definition.ability !== code) refuse(`${name} was written for ${definition.ability}`)
+      if (!/^[a-z][a-z0-9_]{0,63}$/.test(name)) refuse(`${code} names a tool "${name}"`)
+      if (tools.has(name) || (PLATFORM_TOOLS as readonly string[]).includes(name))
+        refuse(`there is a tool "${name}" already`)
+      const { description = '' } = definition.tool
+      if (!description.trim() || Buffer.byteLength(description) > LIMITS.descriptionBytes)
+        refuse(`${name} is not described in ${LIMITS.descriptionBytes} bytes`)
+      if (definition.kind === 'operation') carried.add(definition.operation)
+      tools.set(name, { key, definition })
+    }
+    for (const id of Object.keys(ability.operations))
+      if (!carried.has(id)) refuse(`nothing carries out ${operationId(code, id)}`)
+  }
+  for (const [name, { definition }] of tools)
+    if (definition.object !== undefined && !objects.has(definition.object))
+      refuse(`${name} is about "${definition.object}", which nobody registered`)
+  return { abilities, objects, tools }
+}
+
+export const Assistant = {
+  /**
+   * An ability a person uses in a conversation. The institution is asked about
+   * the whole of it before it opens, and each person before their first use.
+   */
+  capability,
+
+  /** The tools of an ability, with the services that answer for them. */
+  tools: <const Declared extends Tools, Services>(
+    { ability }: { readonly ability: DeclaredAbility },
+    tools: Declared,
+    bind: Effect.Effect<HandlersOf<Declared>, never, Services>,
+  ): PluginFeature =>
+    Plugin.contribute(AbilityDeclarations, { ability, tools, bind: bind as AbilityTools['bind'] }),
+}

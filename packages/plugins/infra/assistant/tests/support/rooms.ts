@@ -1,0 +1,334 @@
+import path from 'node:path'
+import { Effect, Schema as S } from 'effect'
+import { sql } from 'kysely'
+import { runSql } from '@qualy/plugin-database/testkit'
+import { withDatabase } from '@qualy/plugin-database/server'
+import { installMessageTable, text, type Text } from '@qualy/text'
+import { loadMessageTable } from '@qualy/text/node'
+import { Assistant, refused, type ToolContext } from '../../src/capability.ts'
+
+// An ability nobody ships: booking meeting rooms. The suites of the platform
+// use it and no other, so that what they prove holds for every ability
+// (docs/plans/assistant-platform.md, the gates).
+//
+// It covers each way an operation can stand: `book` makes something new,
+// `move` can be taken back and is done on a page as well, `release` cannot be
+// taken back, and `invite` reaches other people.
+
+/** what it says, in both languages, through a table of its own */
+const WORDS = {
+  ability: ['会议室预订', 'Room booking'],
+  purpose: ['查询会议室，预订、改期和取消', 'Look for rooms, book, move and cancel'],
+  data: ['会议室和本人的预订', 'Rooms and your own bookings'],
+  offers: ['查会议室、预订和改期', 'find a room, book it and move a booking'],
+  starter: ['明天下午哪间会议室有空？', 'Which room is free tomorrow afternoon?'],
+  room: ['会议室', 'Room'],
+  booking: ['预订', 'Booking'],
+  version: ['第 {} 版', 'version {}'],
+  book: ['预订会议室', 'Book a room'],
+  bookUndo: ['可以取消预订', 'You can cancel the booking'],
+  move: ['调整预订时间', 'Move a booking'],
+  moveUndo: ['可以再改回来', 'You can move it back'],
+  release: ['取消预订', 'Cancel a booking'],
+  invite: ['邀请参会人', 'Invite people'],
+  inviteUndo: ['可以撤回邀请', 'You can withdraw the invitations'],
+  searching: ['正在查找会议室', 'Looking for rooms'],
+  search: ['查找会议室', 'Look for rooms'],
+  found: ['找到 {} 间', '{} found'],
+  reading: ['正在读取预订', 'Reading a booking'],
+  read: ['读取预订', 'Read a booking'],
+  submitting: ['正在准备', 'Getting it ready'],
+  taken: ['这个时间已被占用', 'Taken at that time'],
+  time: ['时间', 'Time'],
+  guests: ['参会人', 'Guests'],
+} as const
+const say = (key: keyof typeof WORDS, value: string | number = ''): Text =>
+  text({ namespace: 'rooms', key }, { value } as never)
+
+/** the product's messages with these beside them; for a suite's `beforeAll` */
+export const installWords = async () => {
+  const product = await loadMessageTable(path.resolve(import.meta.dirname, '../../../../../..'))
+  installMessageTable({
+    lookup: (namespace, key) => {
+      const own = namespace === 'rooms' ? WORDS[key as keyof typeof WORDS] : undefined
+      if (!own) return product.lookup(namespace, key)
+      return (inputs, { locale }) =>
+        own[locale === 'zh-CN' ? 0 : 1].replace('{}', String((inputs as { value: unknown }).value))
+    },
+  })
+}
+
+export const rooms = Assistant.capability({
+  code: 'rooms.booking',
+  name: say('ability'),
+  permission: 'llm.tenant.manage',
+  purpose: { id: 'rooms.booking.handling', label: say('purpose') },
+  data: [{ id: 'rooms.bookings', label: say('data'), class: 'synthetic' }],
+  objects: {
+    room: { label: say('room'), icon: 'building-2' },
+    booking: { label: say('booking'), icon: 'calendar-clock', version: (v) => say('version', v) },
+  },
+  operations: {
+    book: { label: say('book'), undo: say('bookUndo'), reach: 'own' },
+    move: { label: say('move'), undo: say('moveUndo'), reach: 'own' },
+    release: { label: say('release'), undo: null, reach: 'own' },
+    invite: { label: say('invite'), undo: say('inviteUndo'), reach: 'shared' },
+  },
+  guide:
+    'Look for a room before booking one. Keep times exactly as the person gave them. A booking is read before it is moved, released or shared.',
+  terms: { room: say('room'), booking: say('booking') },
+  offers: say('offers'),
+  starters: [say('starter')],
+})
+
+const id = S.String.check(S.isUUID())
+const revision = S.Int
+const Booking = S.Struct({
+  id: S.String,
+  room: S.String,
+  time: S.String,
+  revision: S.Int,
+  guests: S.Array(S.String),
+})
+const Kept = S.Struct({ id: S.String, revision: S.Int })
+
+const search = rooms.read({
+  name: 'search_rooms',
+  description: 'Search the rooms of this institution by name. An empty query lists all of them.',
+  parameters: { query: S.String },
+  result: S.Struct({ rooms: S.Array(S.Struct({ id: S.String, name: S.String })) }),
+  object: 'room',
+  say: (_, outcome) => ({
+    doing: say('searching'),
+    label: say('search'),
+    outcome: outcome?.kind === 'done' ? say('found', outcome.result.rooms.length) : undefined,
+  }),
+})
+const read = rooms.read({
+  name: 'read_booking',
+  description: 'Read one of my bookings with its current revision.',
+  parameters: { id },
+  result: Booking,
+  object: 'booking',
+  say: (given, outcome) => ({
+    doing: say('reading'),
+    label: say('read'),
+    object: { id: given.id, name: outcome?.kind === 'done' ? outcome.result.room : undefined },
+  }),
+})
+const refusal = (outcome?: { readonly kind: string; readonly code?: string }) =>
+  outcome?.code === 'taken' ? say('taken') : undefined
+const book = rooms.operation('book', {
+  name: 'book_room',
+  description: 'Submit a booking of one room.',
+  parameters: { room: S.String, time: S.String },
+  result: Kept,
+  object: 'booking',
+  card: S.Struct({ time: S.String }),
+  facts: (card) => [{ label: say('time'), value: card.time }],
+  say: ({ room }, outcome) => ({
+    doing: say('submitting'),
+    label: say('book'),
+    outcome: refusal(outcome),
+    object: { name: room },
+  }),
+})
+const move = rooms.operation('move', {
+  name: 'move_booking',
+  description: 'Submit a new time for one of my bookings, with the revision that was read.',
+  parameters: { id, revision, time: S.String },
+  result: Kept,
+  object: 'booking',
+  card: S.Struct({ from: S.String, to: S.String }),
+  detail: S.Struct({ history: S.Array(S.String) }),
+  component: 'rooms/moved',
+  say: (given, outcome) => ({
+    doing: say('submitting'),
+    label: say('move'),
+    outcome: refusal(outcome),
+    object: { id: given.id },
+  }),
+})
+const release = rooms.operation('release', {
+  name: 'release_booking',
+  description: 'Submit the cancellation of one of my bookings.',
+  parameters: { id, revision },
+  result: S.Struct({ id: S.String }),
+  object: 'booking',
+  card: S.Struct({ time: S.String }),
+  facts: (card) => [{ label: say('time'), value: card.time }],
+  say: (given) => ({
+    doing: say('submitting'),
+    label: say('release'),
+    object: { id: given.id },
+  }),
+})
+const invite = rooms.operation('invite', {
+  name: 'invite_guests',
+  description: 'Submit invitations to one of my bookings.',
+  parameters: { id, revision, guests: S.Array(S.String).check(S.isMinLength(1)) },
+  result: Kept,
+  object: 'booking',
+  card: S.Struct({ guests: S.Array(S.String) }),
+  facts: (card) => [{ label: say('guests'), value: card.guests.join('、') }],
+  say: (given) => ({
+    doing: say('submitting'),
+    label: say('invite'),
+    object: { id: given.id },
+  }),
+})
+
+/** a table of its own, in the scratch database, so that a rollback can be seen */
+export const createBookings = runSql(sql`create table if not exists test_bookings (
+  id uuid primary key default uuidv7(), tenant_id uuid not null, owner_id uuid not null,
+  room text not null, time text not null, revision int not null default 1,
+  guests jsonb not null default '[]')`)
+
+/** what a suite changes to see how the platform takes it */
+export const behaviour = {
+  /** how often something was worked out */
+  prepared: 0,
+  /** refuses every operation for the moment */
+  busy: false,
+  /** breaks after it has written */
+  breaks: false,
+}
+
+interface Row {
+  readonly id: string
+  readonly room: string
+  readonly time: string
+  readonly revision: number
+  readonly guests: readonly string[]
+}
+
+export const roomTools = Assistant.tools(
+  rooms,
+  { search, read, book, move, release, invite },
+  Effect.gen(function* () {
+    const withDb = yield* withDatabase
+    const own = (booking: string, { principal }: ToolContext) =>
+      withDb(
+        runSql<Row>(sql`select id, room, time, revision, guests from test_bookings
+          where tenant_id = ${principal.tenantId} and owner_id = ${principal.userId}
+          and id = ${booking}`),
+      ).pipe(
+        Effect.flatMap(({ rows: [row] }) => (row ? Effect.succeed(row) : refused('not-found'))),
+      )
+    const working = Effect.suspend(() => {
+      behaviour.prepared++
+      return behaviour.busy ? Effect.fail(refused('busy', { transient: true })) : Effect.void
+    })
+    /** what is to be changed, as long as it is still what was read */
+    const current = (
+      given: { readonly id: string; readonly revision: number },
+      context: ToolContext,
+    ) =>
+      Effect.gen(function* () {
+        yield* working
+        const row = yield* own(given.id, context)
+        if (row.revision === given.revision) return row
+        return yield* refused('moved', { details: { revision: row.revision } })
+      })
+    const target = (row: Row, by = 0) => ({
+      id: row.id,
+      name: row.room,
+      version: String(row.revision + by),
+    })
+    const write = (row: Row, set: { time?: string; guests?: readonly string[] }) =>
+      withDb(
+        runSql<Row>(sql`update test_bookings set revision = revision + 1,
+          time = ${set.time ?? row.time}, guests = ${JSON.stringify(set.guests ?? row.guests)}::jsonb
+          where id = ${row.id} and revision = ${row.revision} returning revision`),
+      ).pipe(
+        Effect.flatMap(({ rows: [written] }) => {
+          if (behaviour.breaks) return Effect.die(new Error('the room service went away'))
+          if (!written) return Effect.fail(refused('moved'))
+          return Effect.succeed({
+            object: target(row, 1),
+            result: { id: row.id, revision: written.revision },
+          })
+        }),
+      )
+    return {
+      search: ({ query }) =>
+        Effect.succeed({
+          rooms: [
+            { id: 'r-1', name: '二楼小会议室' },
+            { id: 'r-2', name: '三楼大会议室' },
+          ].filter((room) => room.name.includes(query)),
+        }),
+      read: ({ id }, context) => own(id, context),
+      book: {
+        prepare: ({ room, time }, { principal }) =>
+          Effect.gen(function* () {
+            yield* working
+            const { rows } = yield* withDb(
+              runSql(sql`select 1 from test_bookings where tenant_id = ${principal.tenantId}
+                and room = ${room} and time = ${time}`),
+            )
+            if (rows.length) return yield* refused('taken')
+            return {
+              object: { name: room },
+              card: { time },
+              commit: withDb(
+                runSql<Row>(sql`insert into test_bookings (tenant_id, owner_id, room, time)
+                  values (${principal.tenantId}, ${principal.userId}, ${room}, ${time})
+                  returning id, revision`),
+              ).pipe(
+                Effect.map(({ rows: [made] }) => ({
+                  object: { id: made!.id, name: room, version: String(made!.revision) },
+                  result: { id: made!.id, revision: made!.revision },
+                })),
+              ),
+            }
+          }),
+      },
+      move: {
+        prepare: (given, context) =>
+          current(given, context).pipe(
+            Effect.map((row) =>
+              row.time === given.time
+                ? 'unchanged'
+                : {
+                    object: target(row),
+                    card: { from: row.time, to: given.time },
+                    detail: { history: [row.time, given.time] },
+                    commit: write(row, { time: given.time }),
+                  },
+            ),
+          ),
+        standing: (given, context) =>
+          own(given.id, context).pipe(
+            Effect.map((row) => {
+              if (row.revision === given.revision) return 'applies'
+              if (row.revision !== given.revision + 1 || row.time !== given.time) return 'moved'
+              return { object: target(row), result: { id: row.id, revision: row.revision } }
+            }),
+          ),
+      },
+      release: {
+        prepare: (given, context) =>
+          current(given, context).pipe(
+            Effect.map((row) => ({
+              object: target(row),
+              card: { time: row.time },
+              commit: withDb(runSql(sql`delete from test_bookings where id = ${row.id}`)).pipe(
+                Effect.as({ object: target(row), result: { id: row.id } }),
+              ),
+            })),
+          ),
+      },
+      invite: {
+        prepare: (given, context) =>
+          current(given, context).pipe(
+            Effect.map((row) => ({
+              object: target(row),
+              card: { guests: given.guests },
+              commit: write(row, { guests: [...row.guests, ...given.guests] }),
+            })),
+          ),
+      },
+    }
+  }),
+)

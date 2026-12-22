@@ -89,3 +89,17 @@ export const AssistantTools = {
       ),
   }),
 }
+
+export {
+  AbilityDeclarations,
+  Assistant,
+  compileAbilities,
+  refused,
+  type Ability,
+  type AbilityObject,
+  type AbilityTools,
+  type Outcome,
+  type Refused,
+  type Standing,
+  type Step,
+} from './capability.ts'
