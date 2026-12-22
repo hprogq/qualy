@@ -86,7 +86,7 @@
   "stepPropose": "提出修改建议",
   "stepOther": "完成一步操作",
   "stepTimes": "{count} 次",
-  "asking": "有 {count} 个问题需要你回答",
+  "asking": "AI 向你提出了 {count} 个问题",
   "termPurpose": "用途",
   "termData": "发送的资料",
   "termRecipient": "模型服务商",
@@ -117,5 +117,8 @@
   "rename": "重命名",
   "blankNamed": "你好，{name}",
   "tooManyFiles": "一条消息最多附带 {count} 个文件",
-  "stepDeclined": "你没有同意新建"
+  "stepDeclined": "你没有同意新建",
+  "skipShort": "跳过",
+  "answerPick": "选一项，或直接写下你的回答",
+  "busyAnswering": "AI 正在回答，稍后再发送"
 }

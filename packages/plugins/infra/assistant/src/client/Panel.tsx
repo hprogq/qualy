@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
+import { useQueryClient, useInfiniteQuery, type QueryClient } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
 import {
   useApi,
@@ -9,10 +9,10 @@ import {
   useApiMutation,
   useAssistant,
   updateAssistant,
-  useManifest,
   cursorPages,
   UiSlot,
   useHydrating,
+  type AssistantReference,
 } from '@qualy/web-runtime'
 import { changeActions } from '@qualy/ui-contract'
 import { upload } from '@qualy/plugin-storage/client'
@@ -27,6 +27,7 @@ import {
   DropdownMenuItem,
 } from '@qualy/ui/dropdown-menu'
 import { Markdown } from '@qualy/ui/markdown'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { toast } from '@qualy/ui/toast'
 import {
   SparklesIcon,
@@ -67,6 +68,8 @@ import {
   MIN_WIDTH,
   DOCK_COOKIE,
   dockValue,
+  historyKey,
+  threadKey,
   widthOf,
   type Dock,
 } from './dock.ts'
@@ -75,11 +78,6 @@ import * as m from '#messages'
 
 const BAR_BOTTOM = 88
 
-// out from behind the composer's top edge: revealed from its foot up as it rises
-const feeding = stylex.keyframes({
-  from: { clipPath: 'inset(100% -32px 0 -32px)', transform: 'translateY(10px)' },
-  to: { clipPath: 'inset(-32px -32px 0 -32px)', transform: 'none' },
-})
 const waving = stylex.keyframes({
   '0%, 60%, 100%': { transform: 'rotate(0deg)' },
   '10%, 30%': { transform: 'rotate(14deg)' },
@@ -484,29 +482,31 @@ const s = stylex.create({
   warn: { color: t.warningForeground, fontSize: 12 },
   success: { color: t.successForeground },
 
-  // What rises from the top of the composer when the assistant needs the
-  // reader: a sheet a little narrower than the composer, its foot tucked
-  // behind it, fed out upward the way paper leaves a printer.
+  // What stands on top of the composer when the assistant needs the reader:
+  // a sheet as wide as the composer, rounded above and joined to it below,
+  // casting its shade upward over the conversation.
   tray: {
     position: 'relative',
-    zIndex: 0,
-    marginInline: 10,
-    marginBottom: -14,
-    paddingBottom: 14,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
     borderWidth: 1,
     borderBottomWidth: 0,
     borderStyle: 'solid',
     borderColor: t.border,
     backgroundColor: t.surface,
     boxShadow: `0 -6px 20px -10px color-mix(in oklch, ${t.foreground} 28%, transparent)`,
-    animationName: { default: feeding, '@media (prefers-reduced-motion: reduce)': 'none' },
-    animationDuration: '360ms',
-    animationTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   },
+  // the composer under a tray: its top corners give way to the tray's, and
+  // its edge keeps the tray's colour so the two read as one piece
+  frameJoined: {
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    boxShadow: `inset 0 0 0 1px ${t.border}`,
+  },
+  createTitle: { fontSize: 13, fontWeight: 600, lineHeight: 1.5 },
   trayBody: { maxHeight: 'min(320px, 42dvh)', overflowY: 'auto', padding: 8, paddingBottom: 4 },
   creation: { gap: 10, paddingInline: 4, paddingBlock: 2 },
+  held: { display: 'inline-flex', borderRadius: 8 },
   trayActions: { display: 'flex', flexShrink: 0, gap: 4 },
   titleEdit: {
     minWidth: 0,
@@ -535,8 +535,17 @@ const s = stylex.create({
     textUnderlineOffset: 3,
     cursor: 'pointer',
   },
-  quizHead: { gap: 2, minHeight: 32, paddingLeft: 6 },
-  quizQuestion: { fontSize: 13, fontWeight: 600, lineHeight: 1.5, paddingBlock: 4 },
+  quizHead: { gap: 0, minHeight: 32 },
+  quizQuestion: {
+    display: 'block',
+    paddingInline: 6,
+    paddingTop: 2,
+    paddingBottom: 4,
+    fontSize: 13,
+    fontWeight: 600,
+    lineHeight: 1.5,
+  },
+  skipKey: { color: t.mutedForeground, fontSize: 12.5 },
   count: {
     minWidth: 28,
     textAlign: 'center',
@@ -643,10 +652,19 @@ export function OpenAssistant() {
 // The dock as this document last had it. The first panel of a document takes
 // the server's reading of the cookie; a panel mounted again by a move to a
 // page in another shell takes this, so it stays as it was.
-let kept: Dock | undefined
-function keepDock(dock: Dock) {
+// The dock as this document last left it, by the document's query cache:
+// the panel drawn again under another shell picks up where it was.
+const docks = new WeakMap<QueryClient, Dock>()
+const dockIn = (cache: QueryClient) =>
+  docks.get(cache) ?? cache.getQueryData<Dock>(DOCK_KEY) ?? DEFAULT_DOCK
+/** a change to the dock, kept for this document and for the next one's server */
+function keep(cache: QueryClient, change: Partial<Dock>) {
+  const kept = docks.get(cache)
+  const next = { ...dockIn(cache), ...change }
+  if (kept && dockValue(next) === dockValue(kept)) return
+  docks.set(cache, next)
   const secure = location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${DOCK_COOKIE}=${dockValue(dock)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`
+  document.cookie = `${DOCK_COOKIE}=${dockValue(next)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`
 }
 /** whether the panel is open in this render: the server's word while the page takes over */
 function useDockOpen() {
@@ -664,21 +682,17 @@ export default function Panel() {
   const open = useDockOpen()
   const [info, show] = useState(false)
   const phone = useIsBelow(768)
-  const [width, setWidth] = useState(
-    () => (kept ?? cache.getQueryData<Dock>(DOCK_KEY) ?? DEFAULT_DOCK).width,
-  )
+  const [width, setWidth] = useState(() => dockIn(cache).width)
   const resize = (n: number) => setWidth(widthOf(n))
   // before the first paint after taking over, so the open panel never closes
   // for a frame on its way to being the reader's
   useLayoutEffect(() => {
-    if (kept === undefined && cache.getQueryData<Dock>(DOCK_KEY)?.open)
+    if (!docks.has(cache) && cache.getQueryData<Dock>(DOCK_KEY)?.open)
       updateAssistant({ open: true })
   }, [cache])
   useEffect(() => {
-    if (hydrating || (kept?.open === state.open && kept.width === width)) return
-    kept = { open: state.open, width }
-    keepDock(kept)
-  }, [hydrating, state.open, width])
+    if (!hydrating) keep(cache, { open: state.open, width })
+  }, [hydrating, state.open, width, cache])
   const waiting = state.activity === 'questions' || state.activity === 'review'
 
   const available = !!notice.data && !notice.isError
@@ -760,6 +774,13 @@ export default function Panel() {
 // it is run and for how long it is kept.
 const kinds = ['purpose', 'data', 'recipient', 'region', 'operator', 'retention'] as const
 const MAX_FILES = 5
+// what one send carries, taken from the composer when it is sent
+type Draft = {
+  readonly text: string
+  readonly files: readonly File[]
+  readonly refs: readonly AssistantReference[]
+  readonly answers?: (typeof Answer.Type)['answers']
+}
 const kindNames: Record<string, () => string> = {
   purpose: m.termPurpose,
   data: m.termData,
@@ -887,6 +908,22 @@ function Sent({ text, attachments }: { text: string; attachments: readonly strin
       </div>
       {text && <div {...stylex.props(s.bubble, s.sentBubble)}>{text}</div>}
     </div>
+  )
+}
+
+// A key that cannot be pressed yet, with the reason on hover: a disabled
+// button takes no pointer, so the reason hangs on a host around it.
+function Held({ hint, children }: { hint: string | null; children: ReactNode }) {
+  if (hint === null) return <>{children}</>
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} {...stylex.props(s.held)}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -1156,6 +1193,8 @@ function entries(messages: readonly Message[], work: Work): Entry[] {
       if (part.name === 'ask_user') {
         if (result.isFailure) return
         const value = record(result.result)
+        // set aside for a message of the reader's own, which says the rest
+        if (value.skipped === true) return
         const pair = {
           question: words(record(part.params).question),
           answer: [words(value.choice), words(value.note)].filter(Boolean).join('\n'),
@@ -1312,29 +1351,18 @@ function Card({ item, work, review }: { item: Message; work: Work; review: (id: 
 }
 function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => void }) {
   const state = useAssistant()
-  const storageKey = 'assistant:' + useManifest().identity
-  const [id, select] = useState('')
-  const [ready, init] = useState(false)
+  const cache = useQueryClient()
+  const hydrating = useHydrating()
+  // the conversation the reader left open, which the server has already read
+  const [id, select] = useState(() => dockIn(cache).conversation ?? '')
+  // a panel put away forgets its conversation, except on a phone, where it
+  // is put away to see the page and taken out again to go on
+  const open = state.open || phone
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(storageKey)
-      if (saved) select(saved)
-    } catch {}
-    init(true)
-  }, [storageKey])
-  useEffect(() => {
-    if (ready)
-      try {
-        if ((state.open || phone) && id) {
-          sessionStorage.setItem(storageKey, id)
-        } else {
-          sessionStorage.removeItem(storageKey)
-        }
-      } catch {}
-  }, [state.open, id, ready, storageKey, phone])
+    if (!hydrating) keep(cache, { conversation: open && id ? id : undefined })
+  }, [hydrating, open, id, cache])
   const api = useApi(client).assistant
   const q = useApiQuery(client).assistant
-  const cache = useQueryClient()
   const run = useRunApi()
   const [listing, list] = useState(false)
   const [work, showWork] = useState(false)
@@ -1358,7 +1386,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const scroll = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
   const history = useInfiniteQuery({
-    queryKey: [...q.listConversations.key({ query: {} }), 'history'],
+    queryKey: historyKey,
     // the first page also says who is asking, for the greeting
     enabled: true,
     queryFn: ({ pageParam }) =>
@@ -1379,7 +1407,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     return { ...first, messages }
   }
   const detail = useQuery({
-    queryKey: [...q.key(), 'thread', id],
+    queryKey: threadKey(id),
     queryFn: fetchAll,
     enabled: !!id,
     retry: false,
@@ -1493,9 +1521,9 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const send = useApiMutation<
     { id: string },
     import('../errors.ts').AssistantRefused | import('../errors.ts').ConversationFull,
-    void
+    Draft
   >({
-    mutationFn: async () => {
+    mutationFn: async (draft: Draft) => {
       let target = id
       if (!target) {
         target = (await run(api.createConversation({ payload: {} }))).id
@@ -1504,16 +1532,11 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
       const params = { id: target }
       key.current ||= crypto.randomUUID()
       const request = { revision, key: key.current }
-      if (answering)
-        return run(
-          api.answerQuestions({
-            params,
-            payload: { ...request, answers: pending.map((p) => answers[p.callId]!) },
-          }),
-        )
+      if (draft.answers)
+        return run(api.answerQuestions({ params, payload: { ...request, answers: draft.answers } }))
       // each file its own upload, one after another, so a failure names one
       const attachmentIds: string[] = []
-      for (const f of files) {
+      for (const f of draft.files) {
         const ticket = await run(api.prepareText({ payload: { filename: f.name, size: f.size } }))
         await upload(ticket, f, {})
         attachmentIds.push(
@@ -1525,20 +1548,29 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           params,
           payload: {
             ...request,
-            text,
+            text: draft.text,
             ...(attachmentIds.length ? { attachmentIds } : {}),
             ...(state.location ? { location: state.location } : {}),
-            sources: refs,
+            sources: draft.refs,
           },
         }),
       )
     },
-    onSuccess: () => {
+    onSuccess: (_, draft) => {
       key.current = ''
-      clear()
+      if (draft.answers) {
+        reply({})
+        move(0)
+      }
     },
-    onError: (error: unknown) => {
+    onError: (error: unknown, draft) => {
       queue(null)
+      // what was sent comes back, unless something new was written meanwhile
+      if (!draft.answers) {
+        edit((now) => now || draft.text)
+        attach((now) => (now.length ? now : draft.files))
+        refer((now) => (now.length ? now : draft.refs))
+      }
       if ((error as { _tag?: string })?._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
       else fail()
     },
@@ -1634,6 +1666,17 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     const next = pending.findIndex((p, i) => i > position && !answers[p.callId])
     if (next >= 0) move(next)
   }
+  // the reader's own answer instead of an option, written in the input below
+  const other = !!selected && selected.option === undefined
+  const chooseOther = () => {
+    if (!question) return
+    const was = answers[question.callId]
+    reply((old) => ({
+      ...old,
+      [question.callId]: { callId: question.callId, ...(was?.text ? { text: was.text } : {}) },
+    }))
+    input.current?.focus()
+  }
   // the words under a question: a note to the option, or the answer itself
   const note = (words: string) => {
     if (!question) return
@@ -1693,8 +1736,29 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           }
         : { revision, text, attachments: files.map((f) => f.name) },
     )
-    send.mutate()
+    if (answering) {
+      send.mutate({
+        text: '',
+        files: [],
+        refs: [],
+        answers: pending.map((p) => answers[p.callId]!),
+      })
+      return
+    }
+    // the input is free for the next message as soon as this one is on its way
+    send.mutate({ text, files, refs })
+    edit('')
+    attach([])
+    refer([])
   }
+  // why the send key waits, said when the pointer rests on it
+  const waitFor = processing
+    ? m.busyAnswering()
+    : creating
+      ? m.decideCreate()
+      : reviewing
+        ? m.needsReview()
+        : null
   const limit = full || view?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
   return (
     <>
@@ -2001,7 +2065,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                         <FilePlusIcon size={16} aria-hidden />
                       </span>
                       <span {...stylex.props(s.chipWords, s.grow)}>
-                        <strong {...stylex.props(s.clip, s.quizQuestion)}>
+                        <strong {...stylex.props(s.clip, s.createTitle)}>
                           {m.createAsk({ subject: creating.name })}
                         </strong>
                         <span {...stylex.props(s.chipDetail, creating.failed > 0 && s.amber)}>
@@ -2034,33 +2098,37 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   ) : question ? (
                     <div data-testid="assistant-questions">
                       <div {...stylex.props(s.row, s.quizHead)}>
-                        <strong
-                          id={`${question.callId}-q`}
-                          {...stylex.props(s.grow, s.quizQuestion)}
-                        >
-                          {question.question}
-                        </strong>
-                        {pending.length > 1 && (
-                          <>
-                            {icon(
-                              m.previous(),
-                              <ChevronLeftIcon size={16} />,
-                              () => move(position - 1),
-                              position === 0 || locked,
-                            )}
-                            <span {...stylex.props(s.count)}>
-                              {position + 1}/{pending.length}
-                            </span>
-                            {icon(
-                              m.next(),
-                              <ChevronRightIcon size={16} />,
-                              () => move(position + 1),
-                              last || locked,
-                            )}
-                          </>
+                        {icon(
+                          m.previous(),
+                          <ChevronLeftIcon size={16} />,
+                          () => move(position - 1),
+                          position === 0 || locked,
                         )}
-                        {icon(m.skip(), <XIcon size={16} />, () => skip(pendingKey), locked)}
+                        <span {...stylex.props(s.count)}>
+                          {position + 1}/{pending.length}
+                        </span>
+                        {icon(
+                          m.next(),
+                          <ChevronRightIcon size={16} />,
+                          () => move(position + 1),
+                          last || locked,
+                        )}
+                        <span {...stylex.props(s.grow)} />
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={m.skip()}
+                          title={m.skip()}
+                          disabled={locked}
+                          {...stylex.props(s.skipKey)}
+                          onClick={() => skip(pendingKey)}
+                        >
+                          {m.skipShort()}
+                        </Button>
                       </div>
+                      <strong id={`${question.callId}-q`} {...stylex.props(s.quizQuestion)}>
+                        {question.question}
+                      </strong>
                       <div
                         role="radiogroup"
                         aria-labelledby={`${question.callId}-q`}
@@ -2088,13 +2156,31 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                             </button>
                           )
                         })}
+                        {question.allowText && (
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={other}
+                            disabled={locked}
+                            {...stylex.props(s.row, s.choice, other && s.chosen)}
+                            onClick={chooseOther}
+                          >
+                            <span aria-hidden {...stylex.props(s.key, other && s.keyOn)}>
+                              {question.options.length + 1}
+                            </span>
+                            <span {...stylex.props(s.grow)}>{m.custom()}</span>
+                            {other && (
+                              <CheckIcon size={14} aria-hidden {...stylex.props(s.keyCheck)} />
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : null}
                 </div>
               </div>
             )}
-            <div {...stylex.props(s.frame)}>
+            <div {...stylex.props(s.frame, !!tray && s.frameJoined)}>
               {!asking && (refs.length > 0 || files.length > 0) && (
                 <div {...stylex.props(s.chips)}>
                   {refs.map((x) => (
@@ -2126,7 +2212,9 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   asking
                     ? selected?.option !== undefined
                       ? m.answerNote()
-                      : m.answerOwn()
+                      : selected
+                        ? m.answerOwn()
+                        : m.answerPick()
                     : creating
                       ? m.decideCreate()
                       : reviewing
@@ -2136,8 +2224,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                           : m.prompt()
                 }
                 maxLength={asking ? 4000 : 65536}
-                value={asking ? (selected?.text ?? '') : posting ? '' : text}
-                disabled={!!locked}
+                value={asking ? (selected?.text ?? '') : text}
                 onChange={(e) =>
                   asking ? note(e.currentTarget.value) : edit(e.currentTarget.value)
                 }
@@ -2177,13 +2264,15 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                     m.upload(),
                     <PaperclipIcon size={16} />,
                     () => fileInput.current?.click(),
-                    !!locked,
+                    false,
                   )}
                 <span {...stylex.props(s.grow)} />
-                {processing ? (
+                {processing && (
                   <Button
                     size="icon-sm"
+                    variant="ghost"
                     aria-label={m.stop()}
+                    title={m.stop()}
                     disabled={!running || cancel.isPending}
                     onClick={() => {
                       if (view?.turn) cancel.mutate(view.turn.id)
@@ -2191,7 +2280,8 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   >
                     <SquareIcon size={11} fill="currentColor" />
                   </Button>
-                ) : (
+                )}
+                <Held hint={waitFor}>
                   <Button
                     size="icon-sm"
                     aria-label={asking ? m.answers() : m.send()}
@@ -2201,7 +2291,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   >
                     <ArrowUpIcon />
                   </Button>
-                )}
+                </Held>
               </div>
             </div>
           </div>

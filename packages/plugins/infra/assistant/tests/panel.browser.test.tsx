@@ -285,7 +285,7 @@ describe('docked assistant', () => {
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
     await expect
       .element(page.getByTestId('assistant-asking'))
-      .toHaveTextContent('有 2 个问题需要你回答')
+      .toHaveTextContent('AI 向你提出了 2 个问题')
     dispose()
     expect(upload).toHaveBeenCalledOnce()
     expect(sendMessage).toHaveBeenCalledWith(
@@ -464,7 +464,9 @@ describe('docked assistant', () => {
     const tray = page.getByTestId('assistant-tray')
     await expect.element(tray.getByText('新建草稿「课堂考勤扣分」？')).toBeVisible()
     await expect.element(tray.getByText('试算 6 条示例，全部通过')).toBeVisible()
-    await expect.element(input).toBeDisabled()
+    // the input stays open for what comes next; sending waits for the answer
+    await expect.element(input).toBeEnabled()
+    await expect.element(page.getByTestId('assistant-send')).toBeDisabled()
     await tray.getByRole('button', { name: '新建', exact: true }).click()
     expect(resolveCreation).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -3,12 +3,13 @@ import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { serverQueries, settle } from '@qualy/web-rsc/queries'
 import { client } from './api.ts'
-import { DOCK_KEY, FEATURE, dockOf } from './dock.ts'
+import { DOCK_KEY, FEATURE, dockOf, historyKey, threadKey } from './dock.ts'
 
 // The assistant as the server draws it (docs/adr/0012-rsc-data-mode.md):
 // whether it may be used here, and where the reader left its panel, read
 // before the document is drawn. The top bar's key reads the same answer, so
-// the key and the panel are in the html rather than arriving after it.
+// the key and the panel are in the html rather than arriving after it. An
+// open panel also has its conversation read, so the page comes up on it.
 
 export { default, OpenAssistant } from './Panel.tsx'
 
@@ -22,6 +23,38 @@ export const prefetch: SurfacePrefetch = async () => {
   if (notice.kind !== 'answer') return undefined
   const queries = serverQueries()
   queries.hold(key, notice.value)
-  queries.hold(DOCK_KEY, dockOf(renderRequest().cookie))
+  const dock = dockOf(renderRequest().cookie)
+  queries.hold(DOCK_KEY, dock)
+  if (dock.open && notice.value.seen) {
+    const id = dock.conversation
+    const [history, thread] = await Promise.all([
+      readApiExit(client, (api) => api.assistant.listConversations({ query: {} })),
+      id ? readThread(id) : undefined,
+    ])
+    const first = settle(history)
+    if (first.kind === 'answer')
+      queries.hold(historyKey, { pages: [first.value], pageParams: [undefined] })
+    if (id && thread) queries.hold(threadKey(id), thread)
+  }
   return { hydration: queries.dehydrated() }
+}
+
+// a conversation with all its messages, as the panel reads it; nothing when
+// any page of it cannot be read, and the panel reads it again itself
+const readThread = async (id: string) => {
+  const page = (after?: string) =>
+    readApiExit(client, (api) =>
+      api.assistant.getConversation({ params: { id }, query: after ? { after } : {} }),
+    ).then(settle)
+  const first = await page()
+  if (first.kind !== 'answer') return undefined
+  const messages = [...first.value.messages]
+  let after = first.value.next
+  while (after !== null) {
+    const next = await page(String(after))
+    if (next.kind !== 'answer') return undefined
+    messages.push(...next.value.messages)
+    after = next.value.next
+  }
+  return { ...first.value, messages }
 }

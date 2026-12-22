@@ -86,7 +86,7 @@
   "stepPropose": "Proposed a change",
   "stepOther": "Took a step",
   "stepTimes": "{count, plural, one {once} other {# times}}",
-  "asking": "{count, plural, one {# question needs your answer} other {# questions need your answer}}",
+  "asking": "{count, plural, one {The AI asked you # question} other {The AI asked you # questions}}",
   "termPurpose": "Purpose",
   "termData": "What is sent",
   "termRecipient": "Model provider",
@@ -117,5 +117,8 @@
   "rename": "Rename",
   "blankNamed": "Hello, {name}",
   "tooManyFiles": "A message carries up to {count} files",
-  "stepDeclined": "you chose not to create it"
+  "stepDeclined": "you chose not to create it",
+  "skipShort": "Skip",
+  "answerPick": "Pick one, or write your own answer",
+  "busyAnswering": "The AI is answering; send when it is done"
 }
