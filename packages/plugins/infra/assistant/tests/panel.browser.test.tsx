@@ -226,7 +226,16 @@ describe('docked assistant', () => {
         app: { getManifest: () => Effect.succeed(emptyManifest()) },
         llmFeatures: {
           notice: () =>
-            Effect.sync(() => ({ seen, tips: [{ title: 'Tip', body: 'Notice' }], digest: 'v' })),
+            Effect.sync(() => ({
+              seen,
+              tips: [{ title: 'Tip', body: 'See the annex.', link: 'the annex' }],
+              digest: 'v',
+            })),
+          deployment: () =>
+            Effect.succeed({
+              title: 'Annex',
+              body: '| a | b |\n| --- | --- |\n| Provider | Somebody |',
+            }),
           start,
         },
         assistant: {
@@ -263,6 +272,12 @@ describe('docked assistant', () => {
     })
     await page.getByRole('button', { name: 'AI 助手' }).click()
     await expect.element(page.getByTestId('assistant-notice')).toBeVisible()
+    await page.getByRole('button', { name: 'the annex' }).click()
+    await expect
+      .element(page.getByTestId('assistant-deployment').getByText('Somebody'))
+      .toBeVisible()
+    await page.getByRole('dialog').getByRole('button').click()
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
     await page.getByRole('button', { name: '开始使用' }).click()
     // greeted by name
     await expect.element(page.getByRole('heading', { name: '你好，张三' })).toBeVisible()
@@ -736,7 +751,7 @@ describe('docked assistant', () => {
     const notice = vi.fn(() =>
       Effect.succeed({
         seen: true,
-        tips: [{ title: '输出仅供参考', body: '请核对' }],
+        tips: [{ title: '输出仅供参考', body: '请核对', link: null }],
         digest: 'v',
       }),
     )

@@ -18,6 +18,7 @@ import { changeActions } from '@qualy/ui-contract'
 import { upload } from '@qualy/plugin-storage/client'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { Spinner } from '@qualy/ui/spinner'
 import {
@@ -136,6 +137,18 @@ const s = stylex.create({
   tip: { display: 'flex', flexDirection: 'column', gap: 3, listStyleType: 'none' },
   tipTitle: { margin: 0, fontSize: 14, fontWeight: 600 },
   tipBody: { margin: 0, lineHeight: 1.7, color: t.surfaceMutedForeground },
+  tipLink: {
+    display: 'inline',
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: t.foreground,
+    font: 'inherit',
+    textAlign: 'start',
+    textDecorationLine: 'underline',
+    textUnderlineOffset: 3,
+    cursor: 'pointer',
+  },
   footKey: { flex: '1 1 0' },
   granted: { display: 'flex', flexDirection: 'column', marginBottom: 24 },
   grantedTitle: { margin: 0, fontSize: 12, fontWeight: 500, color: t.mutedForeground },
@@ -910,7 +923,7 @@ function Notice({
   onStart,
 }: {
   first: boolean
-  tips: readonly { title: string; body: string }[]
+  tips: readonly { title: string; body: string; link: string | null }[]
   starting: boolean
   onBack: () => void
   onStart: () => void
@@ -928,7 +941,9 @@ function Notice({
           {tips.map((tip) => (
             <li key={tip.title} {...stylex.props(s.tip)}>
               <h2 {...stylex.props(s.tipTitle)}>{tip.title}</h2>
-              <p {...stylex.props(s.tipBody)}>{tip.body}</p>
+              <p {...stylex.props(s.tipBody)}>
+                {tip.link === null ? tip.body : <Linked body={tip.body} words={tip.link} />}
+              </p>
             </li>
           ))}
         </ul>
@@ -943,6 +958,44 @@ function Notice({
           </Button>
         </div>
       )}
+    </>
+  )
+}
+
+/** a tip whose own words open what they name: who runs this and where data goes */
+function Linked({ body, words }: { body: string; words: string }) {
+  const query = useApiQuery(client)
+  const [open, show] = useState(false)
+  // read before the dialog is opened, so it comes up at the height it keeps
+  const read = useQuery({
+    ...query.llmFeatures.deployment.queryOptions({ params: { code } }),
+    enabled: false,
+    retry: false,
+  })
+  const at = body.indexOf(words)
+  if (at < 0) return body
+  return (
+    <>
+      {body.slice(0, at)}
+      <button
+        type="button"
+        disabled={read.isFetching}
+        {...stylex.props(s.tipLink)}
+        onClick={() => void read.refetch().then((x) => (x.isSuccess ? show(true) : fail()))}
+      >
+        {words}
+      </button>
+      {body.slice(at + words.length)}
+      <Dialog open={open} onOpenChange={show}>
+        <DialogContent size="42rem" restfulFocus>
+          <DialogHeader>
+            <DialogTitle>{read.data?.title}</DialogTitle>
+          </DialogHeader>
+          <DialogBody data-testid="assistant-deployment">
+            <Markdown variant="document">{read.data?.body ?? ''}</Markdown>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
