@@ -836,17 +836,23 @@ const drafts = new WeakMap<
 >()
 // The dock as this document last left it, by the document's query cache:
 // the panel drawn again under another shell picks up where it was.
-const docks = new WeakMap<QueryClient, Dock>()
-const dockIn = (cache: QueryClient) =>
+const docks = new WeakMap<QueryClient, Kept>()
+/** `resume`: whether the next document should come up on the conversation too */
+interface Kept extends Dock {
+  readonly resume?: boolean
+}
+const cookieOf = (dock: Kept) =>
+  dockValue(dock.resume ? dock : { open: dock.open, width: dock.width })
+const dockIn = (cache: QueryClient): Kept =>
   docks.get(cache) ?? cache.getQueryData<Dock>(DOCK_KEY) ?? DEFAULT_DOCK
 /** a change to the dock, kept for this document and for the next one's server */
-function keep(cache: QueryClient, change: Partial<Dock>) {
+function keep(cache: QueryClient, change: Partial<Kept>) {
   const kept = docks.get(cache)
   const next = { ...dockIn(cache), ...change }
-  if (kept && dockValue(next) === dockValue(kept)) return
   docks.set(cache, next)
+  if (kept && cookieOf(next) === cookieOf(kept)) return
   const secure = location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${DOCK_COOKIE}=${dockValue(next)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`
+  document.cookie = `${DOCK_COOKIE}=${cookieOf(next)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`
 }
 /** whether the panel is open in this render: the server's word while the page takes over */
 function useDockOpen() {
@@ -1891,12 +1897,6 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const hydrating = useHydrating()
   // the conversation the reader left open, which the server has already read
   const [id, select] = useState(() => dockIn(cache).conversation ?? '')
-  // a panel put away forgets its conversation, except on a phone, where it
-  // is put away to see the page and taken out again to go on
-  const open = state.open || phone
-  useEffect(() => {
-    if (!hydrating) keep(cache, { conversation: open && id ? id : undefined })
-  }, [hydrating, open, id, cache])
   const api = useApi(client).assistant
   const q = useApiQuery(client).assistant
   const run = useRunApi()
@@ -2194,6 +2194,20 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   useEffect(() => {
     updateAssistant({ activity, progress })
   }, [activity, progress])
+  // This document never loses the conversation, whichever shell draws the
+  // panel. The next one starts anew after a panel put away, unless there is
+  // something to come back to: a turn that has not finished, whose key goes
+  // on saying so, or a phone, where the panel is put away to see the page.
+  const resume =
+    state.open ||
+    phone ||
+    detail.isLoading ||
+    activity === 'running' ||
+    activity === 'questions' ||
+    activity === 'review'
+  useEffect(() => {
+    if (!hydrating) keep(cache, { conversation: id || undefined, resume })
+  }, [hydrating, resume, id, cache])
   useEffect(() => () => updateAssistant({ activity: undefined, progress: undefined }), [])
   useEffect(() => {
     if (outbox && !posting) queue(null)

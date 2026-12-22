@@ -869,6 +869,64 @@ describe('docked assistant', () => {
     updateAssistant({ open: false })
   })
 
+  it('goes on saying an answer is on its way under another shell, with the panel put away', async () => {
+    const id = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e6f'
+    let status = 'running'
+    function Shells() {
+      const [shell, move] = useState(0)
+      return (
+        <div key={shell}>
+          <button type="button" onClick={() => move((n) => n + 1)}>
+            换个布局
+          </button>
+          <OpenAssistant />
+          <Panel />
+        </div>
+      )
+    }
+    const conversation = {
+      id,
+      title: '讲座',
+      titleSource: 'model',
+      lastActiveAt: new Date().toISOString(),
+      revision: 1,
+    }
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
+        assistant: {
+          listCapabilities,
+          listConversations: () =>
+            Effect.succeed({ items: [conversation], nextCursor: null, displayName: '张三' }),
+          getConversation: () =>
+            Effect.sync(() => ({
+              conversation,
+              messages: [],
+              next: null,
+              turn: { id: 'turn', status, errorCode: null, current: null },
+              work: { goal: '', decisions: [], objects: [], pending: [], progress: [] },
+            })),
+        },
+      }),
+      children: <Shells />,
+    })
+    const key = page.getByTestId('assistant-key')
+    await key.click()
+    await page.getByRole('button', { name: '对话历史' }).click()
+    await page.getByText('讲座').click()
+    await expect.element(key).toHaveAttribute('data-state', 'running')
+    await key.click()
+    await expect.element(page.getByTestId('assistant-panel')).not.toBeVisible()
+    await page.getByRole('button', { name: '换个布局' }).click()
+    await expect.element(key).toHaveAttribute('data-state', 'running')
+    // a reload would find it as well, until there is nothing to wait for
+    expect(document.cookie).toContain(id)
+    status = 'completed'
+    await expect.element(key).toHaveAttribute('data-state', 'done')
+    await vi.waitFor(() => expect(document.cookie).not.toContain(id))
+  })
+
   it('hands a request chosen from a menu to the reader, with the caret after it', async () => {
     await renderScreen({
       client: fakeClient({

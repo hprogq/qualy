@@ -425,6 +425,23 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
       }),
     )
   })
+  it('names on the second message what the first could not be named by, and not again', async () => {
+    const provider = scriptedProvider([{ status: 429 }, message, { status: 429 }, message, message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, finished } = yield* start
+        for (const text of ['Count example', 'List my rules', 'Thanks']) {
+          const { conversation } = yield* service.get(admin, id)
+          yield* service.send(admin, id, { ...first(), revision: conversation.revision, text })
+          yield* finished
+        }
+        const asked = provider.requests.map(({ body }) => body['messages'] as { content: string }[])
+        expect(asked).toHaveLength(5)
+        expect(asked[2]!.at(-1)!.content).toBe('Count example\nList my rules')
+      }),
+    )
+  })
   it('settles a timed out naming call and still answers the first message', async () => {
     const provider = scriptedProvider([title, message], {
       hold: (i) => (i === 0 ? Effect.never : undefined),
