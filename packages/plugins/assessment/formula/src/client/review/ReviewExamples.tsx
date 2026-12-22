@@ -45,13 +45,17 @@ const styles = stylex.create({
   columns: {
     display: 'grid',
     gridTemplateColumns: {
-      default: 'minmax(0, 1fr) minmax(0, 2fr) 6.5rem 5rem 6.5rem 13rem',
-      '@container (max-width: 960px)': 'minmax(0, 1fr) minmax(0, 2fr) 5rem 4rem 5.5rem 12rem',
+      default: 'minmax(0, 1fr) minmax(0, 2fr) 5.5rem 5.5rem 6.5rem 11rem',
+      '@container (max-width: 960px)': 'minmax(0, 1fr) minmax(0, 2fr) 4.5rem 4.5rem 6rem 11rem',
     },
     columnGap: { default: 16, '@container (max-width: 960px)': 8 },
     paddingInline: 16,
   },
+  // above the rows in their own scroll, so the two share one width
   head: {
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
     height: 30,
     flexShrink: 0,
     alignItems: 'center',
@@ -64,6 +68,8 @@ const styles = stylex.create({
     borderBottomColor: tokens.divider,
   },
   end: { textAlign: 'right' },
+  // the result stands apart from the numbers before it
+  verdictCell: { minWidth: 0, paddingLeft: { default: 16, '@container (max-width: 960px)': 10 } },
   row: {
     position: 'relative',
     alignItems: 'start',
@@ -634,7 +640,7 @@ function Line({
       {detail}
       {expected}
       {actual}
-      {verdictWords ?? <span />}
+      <span {...stylex.props(styles.verdictCell)}>{verdictWords}</span>
       {deciding}
     </div>
   )
@@ -668,17 +674,17 @@ export function ReviewExamples({
     )
   return (
     <>
-      {narrow ? null : (
-        <div {...stylex.props(styles.columns, styles.head)}>
-          <span>{m.editor_testName()}</span>
-          <span>{m.review_changeColumn()}</span>
-          <span {...stylex.props(styles.end)}>{m.examples_expectedColumn()}</span>
-          <span {...stylex.props(styles.end)}>{m.report_actualColumn()}</span>
-          <span>{m.report_outcome()}</span>
-          <span {...stylex.props(styles.end)}>{m.review_choiceColumn()}</span>
-        </div>
-      )}
       <div {...stylex.props(w.panelScroll, w.reviewScroll)} data-testid="formula-review-examples">
+        {narrow ? null : (
+          <div {...stylex.props(styles.columns, styles.head)}>
+            <span>{m.editor_testName()}</span>
+            <span>{m.review_changeColumn()}</span>
+            <span {...stylex.props(styles.end)}>{m.examples_expectedColumn()}</span>
+            <span {...stylex.props(styles.end)}>{m.report_actualColumn()}</span>
+            <span {...stylex.props(styles.verdictCell)}>{m.report_outcome()}</span>
+            <span {...stylex.props(styles.end)}>{m.review_choiceColumn()}</span>
+          </div>
+        )}
         {rows.map((row) => (
           <Line
             key={row.key}

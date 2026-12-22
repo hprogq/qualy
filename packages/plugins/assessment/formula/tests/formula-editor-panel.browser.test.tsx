@@ -551,6 +551,16 @@ describe('a proposal under review', () => {
             Math.abs(examples.right - (layout === 'side' ? side.left : space.right)),
           ).toBeLessThan(2)
           expect(table().scrollWidth).toBeLessThanOrEqual(table().clientWidth)
+          // the head's columns stand over the rows' columns: each begins where
+          // its cells begin, and the choices end where their heading ends
+          const head = table().firstElementChild!.children
+          const first = table().querySelector('[data-testid="formula-review-row"]')!.children
+          expect(head).toHaveLength(first.length)
+          const edge = (node: Element, side: 'left' | 'right') => node.getBoundingClientRect()[side]
+          for (let i = 0; i < head.length; i++) {
+            const side = i === head.length - 1 ? 'right' : 'left'
+            expect(Math.abs(edge(head[i]!, side) - edge(first[i]!, side))).toBeLessThan(1)
+          }
           const actions = page
             .getByTestId('formula-review-actions')
             .element()
