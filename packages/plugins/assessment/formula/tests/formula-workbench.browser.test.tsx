@@ -172,7 +172,7 @@ const open = (
       slots: {
         'app-shell/header-actions': {
           'probe/key': (() => (
-            <i data-testid="shell-key" style={{ width: 32, height: 32 }} />
+            <i data-assistant-key="" data-testid="shell-key" style={{ width: 32, height: 32 }} />
           )) as never,
         },
       },
@@ -741,6 +741,15 @@ describe('the formula workbench', () => {
       await page.getByTestId('formula-ask').click()
       await page.getByTestId('formula-ask-check').click()
       await expect.element(page.getByTestId('asked')).toHaveTextContent(FN_ID)
+      // the same menu in the same bar once the assistant's key has gone up
+      const joined = page.getByTestId('formula-ask').element().getBoundingClientRect()
+      await page.getByTestId('formula-layout').click()
+      await page.getByTestId('formula-navigation').click()
+      await userEvent.keyboard('{Escape}')
+      await expect.element(page.getByTestId('workbench-shell-tools')).not.toBeInTheDocument()
+      const alone = page.getByTestId('formula-ask')
+      await expect.element(alone).toHaveTextContent('AI 操作')
+      expect(alone.element().getBoundingClientRect().right).toBeCloseTo(joined.right, 0)
       // with something unsaved, what would be read is not what is on screen
       typeInto(model, 'const mine = 1\n')
       await expect.element(page.getByTestId('formula-save')).toBeEnabled()

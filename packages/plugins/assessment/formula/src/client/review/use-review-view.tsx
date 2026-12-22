@@ -1,6 +1,6 @@
 import { useLocale } from '@qualy/web-i18n'
 import * as stylex from '@stylexjs/stylex'
-import { Suspense, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 import { Spinner } from '@qualy/ui/spinner'
@@ -8,7 +8,7 @@ import { validateValue } from '@qualy/value-schema/validate'
 import { draftsFromStored, materializeField } from '@qualy/web-value-form/model'
 
 import type { FormulaEditorTest } from '../../surfaces.ts'
-import { LazyFormulaDiffViewer } from '../lazy-editors.ts'
+import { EditorArrival, LazyFormulaDiffViewer } from '../lazy-editors.ts'
 import { NewExampleDialog } from '../NewExampleDialog.tsx'
 import { fieldIssueWords } from '../report-words.ts'
 import type { Tone, WorkbenchGate, WorkbenchTab } from '../WorkbenchLayout.tsx'
@@ -151,7 +151,7 @@ export const useReviewView = (input: {
   }
 
   const source = (
-    <Suspense
+    <EditorArrival
       fallback={
         <div role="status" {...stylex.props(styles.loading)}>
           <Spinner aria-hidden />
@@ -179,7 +179,7 @@ export const useReviewView = (input: {
         }
         {...(reveal?.ref !== review.proposal.ref ? {} : { reveal })}
       />
-    </Suspense>
+    </EditorArrival>
   )
 
   const examplesTone: Tone =

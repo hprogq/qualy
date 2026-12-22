@@ -41,7 +41,7 @@ import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -138,7 +138,7 @@ import { TryRunPanel, TryStatusNote, type TryStatus } from './TryRunPanel.tsx'
 import { TryRecordsDrawer } from './TryRecordsDrawer.tsx'
 import { sourceMark, useTryRecords, type TryRecord } from './try-records.ts'
 import { NewExampleDialog } from './NewExampleDialog.tsx'
-import { LazyFormulaCodeEditor, loadEditorSession } from './lazy-editors.ts'
+import { EditorArrival, LazyFormulaCodeEditor, loadEditorSession } from './lazy-editors.ts'
 import { holdEditorLease } from './editor-lease.ts'
 import {
   draftFingerprint,
@@ -239,6 +239,8 @@ const styles = stylex.create({
   chipQuiet: { color: tokens.mutedForeground },
   // what a tablet's bar goes without, so the formula keeps its name
   roomy: { display: { default: null, [breakpoints.tablet]: 'none' } },
+  // the right half of the capsule, its outer end as round as the whole
+  askHalf: { width: 30, borderRadius: '0 999px 999px 0' },
   tipHost: { display: 'inline-flex' },
   tipHostWide: { display: 'flex', width: '100%' },
   wide: { width: '100%' },
@@ -2865,6 +2867,68 @@ function FormulaEditor({
 
   // ---- the bar ------------------------------------------------------------
 
+  // Things the assistant can be asked about this formula, in words: its mark
+  // is the assistant's own key, and nothing else's. A choice is put in the
+  // conversation for the author to send. They keep one place in the bar,
+  // joined to that key while it stands here and on their own once it has
+  // gone up to the shell's bar; a phone finds them in the page's own menu.
+  const askable = !archived && !isBlankSource(fn.draftSourceTs) && !review
+  const askItems = (
+    <>
+      {/* the assistant reads the draft as it was last saved */}
+      {dirty() ? <DropdownMenuLabel>{m.ask_savedOnly()}</DropdownMenuLabel> : null}
+      {(
+        [
+          ['check', m.ask_check, m.ask_checkPrompt],
+          ['examples', m.ask_examples, m.ask_examplesPrompt],
+          ['explain', m.ask_explain, m.ask_explainPrompt],
+        ] as const
+      ).map(([id, label, prompt]) => (
+        <DropdownMenuItem
+          key={id}
+          data-testid={`formula-ask-${id}`}
+          disabled={dirty()}
+          onSelect={() =>
+            openAssistant(prompt(), [
+              { type: 'formula', id: functionId, name: fn.name, version: String(fn.draftRevision) },
+            ])
+          }
+        >
+          {label()}
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+  const askJoined = askable ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-testid="formula-ask"
+          title={m.ask_menu()}
+          aria-label={m.ask_menu()}
+          className={stylex.props(styles.askHalf).className}
+        >
+          <ChevronDownIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{askItems}</DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
+  const askAlone =
+    navigation && available && askable ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" data-testid="formula-ask">
+            {m.ask_menu()}
+            <ChevronDownIcon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">{askItems}</DropdownMenuContent>
+      </DropdownMenu>
+    ) : null
+
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -2887,6 +2951,13 @@ function FormulaEditor({
             })}
           </DropdownMenuLabel>
         )}
+        {narrow && available && askable ? (
+          <>
+            <DropdownMenuLabel>{m.ask_menu()}</DropdownMenuLabel>
+            {askItems}
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem disabled={archived} onSelect={() => setEditingDetails(true)}>
           {m.editor_detailsOpen()}
         </DropdownMenuItem>
@@ -3062,49 +3133,6 @@ function FormulaEditor({
       </div>
     ))
 
-  // Things the assistant can be asked about this formula, in words: its mark
-  // is the assistant's own key, and nothing else's. A choice is put in the
-  // conversation for the author to send.
-  const askMenu =
-    available && !archived && !isBlankSource(fn.draftSourceTs) && !review ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs" data-testid="formula-ask">
-            {m.ask_menu()}
-            <ChevronDownIcon aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {/* the assistant reads the draft as it was last saved */}
-          {dirty() ? <DropdownMenuLabel>{m.ask_savedOnly()}</DropdownMenuLabel> : null}
-          {(
-            [
-              ['check', m.ask_check, m.ask_checkPrompt],
-              ['examples', m.ask_examples, m.ask_examplesPrompt],
-              ['explain', m.ask_explain, m.ask_explainPrompt],
-            ] as const
-          ).map(([id, label, prompt]) => (
-            <DropdownMenuItem
-              key={id}
-              data-testid={`formula-ask-${id}`}
-              disabled={dirty()}
-              onSelect={() =>
-                openAssistant(prompt(), [
-                  {
-                    type: 'formula',
-                    id: functionId,
-                    name: fn.name,
-                    version: String(fn.draftRevision),
-                  },
-                ])
-              }
-            >
-              {label()}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) : null
   const publication =
     fn.latestVersionNo === null
       ? null
@@ -3233,6 +3261,7 @@ function FormulaEditor({
       }
       actions={
         <>
+          {askAlone}
           {layoutMenu}
           {versionsButton}
           {saveButton}
@@ -3243,6 +3272,7 @@ function FormulaEditor({
       // a phone has the panel among its tabs already
       phoneActions={versionsButton}
       phoneMenu={menu}
+      shellMenu={askJoined}
     />
   )
 
@@ -3343,7 +3373,7 @@ function FormulaEditor({
     </div>
   )
   const editor = (
-    <Suspense fallback={editorLoading}>
+    <EditorArrival fallback={editorLoading}>
       <LazyFormulaCodeEditor
         functionId={functionId}
         lease={editorLease}
@@ -3352,9 +3382,8 @@ function FormulaEditor({
         seed={editorSeed}
         readOnly={archived}
         ariaLabel={m.editor_source()}
-        tools={askMenu}
       />
-    </Suspense>
+    </EditorArrival>
   )
 
   /** leaving the page for somebody else's formula, with unsaved work here */

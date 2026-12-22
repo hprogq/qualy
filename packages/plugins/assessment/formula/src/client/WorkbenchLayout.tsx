@@ -195,7 +195,27 @@ const styles = stylex.create({
   },
   actions: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8 },
   // a phone keeps the shell's bar, and what is in it
-  shellTools: { display: { default: 'flex', [breakpoints.phone]: 'none' }, flexShrink: 0 },
+  shellTools: {
+    display: { default: 'flex', [breakpoints.phone]: 'none' },
+    flexShrink: 0,
+    alignItems: 'stretch',
+  },
+  // One capsule in two halves: the assistant's key, and beside it what this
+  // page has to ask of it. Told by the key being drawn, so the capsule is
+  // whole in the server's html and is not there for a reader without one.
+  split: {
+    borderRadius: 999,
+    boxShadow: { default: null, ':has([data-assistant-key])': `0 0 0 1px ${tokens.border}` },
+  },
+  splitMenu: {
+    display: {
+      default: 'none',
+      [stylex.when.ancestor(':has([data-assistant-key])')]: 'flex',
+    },
+    borderLeftWidth: 1,
+    borderLeftStyle: 'solid',
+    borderLeftColor: tokens.border,
+  },
 
   upper: { display: 'flex', flexGrow: 1, minHeight: 0 },
   // Only the spans change: the panels and their editors stay mounted
@@ -523,13 +543,19 @@ export const InPlaceOfShellBar = createContext(false)
 
 /**
  * What the shell's bar offers on every page, the assistant's key among it,
- * kept at the right edge of the bar standing in its place.
+ * kept in the bar standing in its place. `menu` is joined to that key.
  */
-function ShellTools() {
+function ShellTools({ menu }: { menu?: ReactNode }) {
   if (!useContext(InPlaceOfShellBar)) return null
+  const joined = menu !== undefined && menu !== null
   return (
-    <div data-testid="workbench-shell-tools" {...stylex.props(styles.shellTools)}>
+    <div
+      data-testid="workbench-shell-tools"
+      data-split={joined ? '' : undefined}
+      {...stylex.props(styles.shellTools, joined && styles.split, stylex.defaultMarker())}
+    >
       <UiSlot token={headerActions} waitForFirstPaint />
+      {joined ? <div {...stylex.props(styles.splitMenu)}>{menu}</div> : null}
     </div>
   )
 }
@@ -545,6 +571,7 @@ export function WorkbenchBar({
   actions,
   phoneActions,
   phoneMenu,
+  shellMenu,
   titleRef,
 }: {
   readonly narrow: boolean
@@ -561,6 +588,8 @@ export function WorkbenchBar({
   /** what a phone's bar holds beside the way back */
   readonly phoneActions?: ReactNode
   readonly phoneMenu?: ReactNode
+  /** joined to the assistant's key, while that key stands in this bar */
+  readonly shellMenu?: ReactNode
   readonly titleRef?: (node: HTMLElement | null) => void
 }) {
   const compact = narrow && !frozen
@@ -617,6 +646,7 @@ export function WorkbenchBar({
       </div>
       <span {...stylex.props(w.spring)} />
       <div {...stylex.props(styles.actions)}>
+        <ShellTools menu={shellMenu} />
         {compact ? (
           <>
             {phoneActions}
@@ -626,7 +656,6 @@ export function WorkbenchBar({
           actions
         )}
       </div>
-      <ShellTools />
     </header>
   )
 }
@@ -1067,11 +1096,11 @@ export function WorkbenchSkeleton({ narrow }: { narrow: boolean }) {
         <Skeleton height={10} width={90} radius={4} />
       </span>
       <span {...stylex.props(styles.waitSpring)} />
+      <ShellTools />
       <span {...stylex.props(styles.waitBar)}>
         <Skeleton height={28} width={76} radius={6} />
         <Skeleton height={28} width={76} radius={6} />
       </span>
-      <ShellTools />
     </div>
   )
 

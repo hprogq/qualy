@@ -1,7 +1,7 @@
 import { assertNever, useLocale } from '@qualy/web-i18n'
 
 import * as stylex from '@stylexjs/stylex'
-import { Suspense, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import {
   LoadFailure,
@@ -29,7 +29,7 @@ import { CopyIcon, DownloadIcon, FilePenLineIcon, LockIcon, MoreHorizontalIcon }
 import { formulaApi } from './api.ts'
 
 import { ReleaseInfoPopover } from './ReleaseInfoPopover.tsx'
-import { LazyFormulaSourceViewer } from './lazy-editors.ts'
+import { EditorArrival, LazyFormulaSourceViewer } from './lazy-editors.ts'
 import { inputFactsOf, inputIssueWords, outcomeWords, type OutcomeLike } from './report-words.ts'
 import {
   Sheet,
@@ -331,7 +331,7 @@ export function ReleaseView({
       pending
     ) : (
       <div {...stylex.props(styles.sourceFill)}>
-        <Suspense fallback={pending}>
+        <EditorArrival fallback={pending}>
           <LazyFormulaSourceViewer
             functionId={functionId}
             lease={lease}
@@ -341,7 +341,7 @@ export function ReleaseView({
             readOnlyLabel={m.history_readOnly()}
             data-testid="formula-release-source"
           />
-        </Suspense>
+        </EditorArrival>
       </div>
     )
 

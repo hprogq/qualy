@@ -1,7 +1,7 @@
 import { assertNever, useLocale } from '@qualy/web-i18n'
 
 import * as stylex from '@stylexjs/stylex'
-import { Suspense, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import {
   LoadFailure,
@@ -30,7 +30,7 @@ import { DownloadIcon, HistoryIcon, LockIcon, MoreHorizontalIcon } from 'lucide-
 import { formulaApi } from './api.ts'
 
 import { fullWhen } from './library-styles.ts'
-import { LazyFormulaSourceViewer } from './lazy-editors.ts'
+import { EditorArrival, LazyFormulaSourceViewer } from './lazy-editors.ts'
 import { inputIssueWords, inputSummaryOf } from './report-words.ts'
 import { TryRunPanel, type TryOutcome } from './TryRunPanel.tsx'
 import { TryRecordsDrawer } from './TryRecordsDrawer.tsx'
@@ -294,7 +294,7 @@ export function RevisionView({
       </div>
     ) : (
       <div {...stylex.props(styles.sourceFill)}>
-        <Suspense fallback={pending}>
+        <EditorArrival fallback={pending}>
           <LazyFormulaSourceViewer
             functionId={functionId}
             lease={lease}
@@ -304,7 +304,7 @@ export function RevisionView({
             readOnlyLabel={m.history_readOnly()}
             data-testid="formula-revision-source"
           />
-        </Suspense>
+        </EditorArrival>
       </div>
     )
 

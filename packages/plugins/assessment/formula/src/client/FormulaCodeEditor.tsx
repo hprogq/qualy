@@ -330,8 +330,6 @@ const useSessionView = (
 }
 
 export interface FormulaCodeEditorProps {
-  /** what else the pane's head offers, before formatting */
-  readonly tools?: ReactNode
   readonly functionId: string
   readonly value: string
   readonly onChange: (value: string) => void
@@ -416,7 +414,6 @@ export default function FormulaCodeEditor(props: FormulaCodeEditorProps) {
         <span {...stylex.props(styles.label)}>{props.label ?? props.ariaLabel}</span>
         <span {...stylex.props(styles.spring)} />
         <LanguageStatus session={session} />
-        {props.tools}
         {props.readOnly ? null : (
           <FormatButton
             ready={session !== null && state === 'ready'}

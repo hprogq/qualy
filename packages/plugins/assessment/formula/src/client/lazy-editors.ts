@@ -1,4 +1,5 @@
-import { lazy } from 'react'
+import { Suspense, createElement, lazy, type ReactNode } from 'react'
+import { useHydrating } from '@qualy/ui/use-hydrating'
 import { resolveInitialLocale } from '@qualy/web-i18n'
 
 // Monaco rides its own chunk: the list page, the app shell and even a formula
@@ -23,3 +24,16 @@ export const LazyFormulaSourceViewer = lazy(() =>
 export const LazyFormulaDiffViewer = lazy(() =>
   loadEditors().then((module) => ({ default: module.FormulaDiffViewer })),
 )
+
+/**
+ * Where an editor stands while it arrives. Monaco needs a window, so the
+ * server draws the waiting state and leaves the import to the browser,
+ * rather than failing on it and handing over the same words with an error.
+ */
+export const EditorArrival = ({
+  fallback,
+  children,
+}: {
+  readonly fallback: ReactNode
+  readonly children: ReactNode
+}): ReactNode => (useHydrating() ? fallback : createElement(Suspense, { fallback }, children))
