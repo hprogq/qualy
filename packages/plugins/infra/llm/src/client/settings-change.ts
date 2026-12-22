@@ -12,6 +12,12 @@ import * as m from '#messages'
 
 export type DetailsField = keyof InstitutionDetails
 
+/** enough to ask the server about; whether it is right is the server's to say */
+export const filledIn = (details: InstitutionDetails) =>
+  details.legalName.trim().length >= 2 &&
+  details.department.trim().length >= 1 &&
+  details.contact.trim().length >= 3
+
 const DONE = {
   enable: m.done_enable,
   disable: m.done_disable,
