@@ -54,11 +54,12 @@ import {
   FileJsonIcon,
   FileSpreadsheetIcon,
   Trash2Icon,
+  HourglassIcon,
 } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import type { message, Work, Answer } from '../api.ts'
+import type { message, Work, Answer, CreationPreview } from '../api.ts'
 import { client } from './api.ts'
 import {
   DEFAULT_DOCK,
@@ -487,7 +488,7 @@ const s = stylex.create({
   // casting its shade upward over the conversation.
   tray: {
     borderRadius: 16,
-    backgroundColor: t.hoverSurface,
+    backgroundColor: `color-mix(in oklch, ${t.hoverSurface} 60%, ${t.surface})`,
     boxShadow: `inset 0 0 0 1px ${t.border}, 0 -6px 20px -12px color-mix(in oklch, ${t.foreground} 30%, transparent)`,
   },
   createTitle: { fontSize: 13, fontWeight: 600, lineHeight: 1.5 },
@@ -517,10 +518,14 @@ const s = stylex.create({
     font: 'inherit',
     fontSize: 13,
   },
-  creation: { gap: 10, paddingInline: 4, paddingTop: 4, paddingBottom: 0 },
-  creationMark: { backgroundColor: t.input },
+  holding: { padding: 14 },
+  heldHead: { gap: 12 },
+  heldMark: { height: 36, width: 36, borderRadius: 10 },
+  heldWarn: { color: t.warningForeground },
+  cardDetail: { fontSize: 12, lineHeight: 1.5, color: t.mutedForeground },
+  cardActions: { display: 'flex', gap: 8, marginTop: 14 },
+  cardAction: { flex: '1 1 0', minWidth: 0 },
   held: { display: 'inline-flex', borderRadius: 8 },
-  trayActions: { display: 'flex', flexShrink: 0, gap: 4 },
   titleEdit: {
     minWidth: 0,
     flexGrow: 1,
@@ -1106,7 +1111,7 @@ const words = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 // the assistant's notes to itself, which the work record already keeps
 const unseen = new Set(['set_goal', 'record_decision'])
 
-type Step = { label: string; outcome: string | null; failed: boolean }
+type Step = { label: string; outcome: string | null; failed: boolean; waiting?: boolean }
 function failure(value: Record<string, unknown>, ran: boolean) {
   if (value.error === 'tests-failed' && Array.isArray(value.details))
     return m.stepFailing({
@@ -1117,7 +1122,7 @@ function failure(value: Record<string, unknown>, ran: boolean) {
 }
 // One line for one call, in the reader's words: what was done to what, and
 // how it came out. A call this panel has no words for is still a step.
-function describe(call: Part, result: Part): Step {
+function describe(call: Part, result: Part, awaited: boolean): Step | null {
   const params = record(call.params)
   const value = record(result.result)
   const failed = !!result.isFailure
@@ -1152,6 +1157,16 @@ function describe(call: Part, result: Part): Step {
         failed,
       }
     case 'create_formula_draft': {
+      // held until the reader says yes or no; a request that lapsed made nothing
+      if (value.error === 'creation-not-authorized')
+        return {
+          label: m.stepCreate({ subject: words(params.name) }),
+          outcome: awaited ? m.stepAwaiting() : m.stepNotCreated(),
+          failed: false,
+          waiting: awaited,
+        }
+      // a second draft asked for in the same breath, refused before it ran
+      if (value.error === 'one-proposal-at-a-time') return null
       // the reader said no: what they chose, not a failure
       const declined = failed && value.error === 'user-declined-creation'
       return {
@@ -1183,11 +1198,15 @@ type Entry =
 // got are one entry, since the answer alone reads as something the reader
 // never wrote; a run of calls is one block, and the same call coming out
 // the same way again is counted rather than repeated.
-function entries(messages: readonly Message[], work: Work): Entry[] {
+function entries(messages: readonly Message[], work: Work, awaited?: string): Entry[] {
   const results = new Map<string, Part>()
+  const holder = new Map<string, string>()
   for (const item of messages)
     for (const part of partsOf(item))
-      if (part.type === 'tool-result' && part.id) results.set(part.id, part)
+      if (part.type === 'tool-result' && part.id) {
+        results.set(part.id, part)
+        holder.set(part.id, item.id)
+      }
   const out: Entry[] = []
   for (const item of messages) {
     if (item.role === 'user') {
@@ -1226,7 +1245,8 @@ function entries(messages: readonly Message[], work: Work): Entry[] {
         else out.push({ kind: 'asked', key, pairs: [pair] })
         return
       }
-      const step = describe(part, result)
+      const step = describe(part, result, !!awaited && holder.get(part.id) === awaited)
+      if (!step) return
       if (last?.kind !== 'steps') {
         out.push({ kind: 'steps', key, steps: [{ ...step, times: 1 }] })
         return
@@ -1267,13 +1287,16 @@ function Asked({ pairs }: { pairs: readonly Pair[] }) {
 function Timeline({
   messages,
   work,
+  awaited,
   review,
 }: {
   messages: readonly Message[]
   work: Work
+  /** the message holding a draft until the reader says yes or no */
+  awaited?: string | undefined
   review: (id: string) => void
 }) {
-  return entries(messages, work).map((entry) => {
+  return entries(messages, work, awaited).map((entry) => {
     switch (entry.kind) {
       case 'user':
         return <Sent key={entry.key} text={entry.text} attachments={entry.attachments} />
@@ -1301,6 +1324,12 @@ function Timeline({
                     aria-hidden
                     {...stylex.props(s.stepIcon, s.stepFailed)}
                   />
+                ) : step.waiting ? (
+                  <HourglassIcon
+                    size={14}
+                    aria-hidden
+                    {...stylex.props(s.stepIcon, s.stepFailed)}
+                  />
                 ) : (
                   <CheckIcon size={14} aria-hidden {...stylex.props(s.stepIcon)} />
                 )}
@@ -1317,6 +1346,58 @@ function Timeline({
         return <Card key={entry.key} item={entry.item} work={work} review={review} />
     }
   })
+}
+
+// A draft the assistant would create, held in the conversation until the
+// reader says yes or no (ruling 32.110).
+function Creation({
+  preview,
+  phone,
+  pending,
+  decide,
+}: {
+  preview: typeof CreationPreview.Type
+  phone: boolean
+  pending: boolean
+  decide: (decision: 'create' | 'decline') => void
+}) {
+  const size = phone ? 'lg' : 'sm'
+  return (
+    <div {...stylex.props(s.box, s.holding)} data-testid="assistant-creation">
+      <div {...stylex.props(s.row, s.heldHead)}>
+        <span {...stylex.props(s.fx, s.heldMark)}>
+          <FilePlusIcon size={18} />
+        </span>
+        <span {...stylex.props(s.chipWords, s.grow)}>
+          <span {...stylex.props(s.clip, s.label)}>{preview.name}</span>
+          <span {...stylex.props(s.cardDetail, preview.failed > 0 && s.heldWarn)}>
+            {preview.failed > 0
+              ? m.createTrialMixed({ passed: preview.passed, failed: preview.failed })
+              : m.createTrialPassed({ count: preview.passed })}
+          </span>
+        </span>
+      </div>
+      <div {...stylex.props(s.cardActions)}>
+        <Button
+          size={size}
+          variant="outline"
+          disabled={pending}
+          {...stylex.props(s.cardAction)}
+          onClick={() => decide('decline')}
+        >
+          {m.createDecline()}
+        </Button>
+        <Button
+          size={size}
+          disabled={pending}
+          {...stylex.props(s.cardAction)}
+          onClick={() => decide('create')}
+        >
+          {m.createConfirm()}
+        </Button>
+      </div>
+    </div>
+  )
 }
 
 function Card({ item, work, review }: { item: Message; work: Work; review: (id: string) => void }) {
@@ -1350,6 +1431,7 @@ function Card({ item, work, review }: { item: Message; work: Work; review: (id: 
           </span>
         </div>
         <UiSlot
+          waitForFirstPaint
           token={changeActions}
           context={{
             object: progress.object,
@@ -1437,6 +1519,16 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     refetchInterval: (x) => (x.state.data?.turn?.status === 'running' ? 850 : false),
   })
   const view = detail.data
+  // Something the assistant made shows on the pages that list it without a
+  // reload: what is on screen outside the panel is read again.
+  const made = view?.work.objects.length ?? 0
+  const seen = useRef<{ id: string; made: number } | null>(null)
+  useEffect(() => {
+    const was = seen.current
+    seen.current = { id, made }
+    if (was?.id === id && made > was.made)
+      void cache.invalidateQueries({ predicate: (x) => x.queryKey[0] !== 'assistant' })
+  }, [id, made, cache])
   const running = view?.turn?.status === 'running'
   const pending = view?.work.pending ?? []
   const revision = view?.conversation.revision ?? 0
@@ -1653,7 +1745,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const answering = pending.length > 0 && skipped !== pendingKey
   const asking = !!question && !processing && answering
   // what rises from the top of the composer: the draft to confirm, or the questions
-  const tray = creating && !processing ? creating.messageId : asking ? pendingKey : null
+  const tray = asking ? pendingKey : null
   const displayName = history.data?.pages[0]?.displayName
   const [renaming, renameAs] = useState<string>()
   const rename = useApiMutation({
@@ -1989,7 +2081,20 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
             ) : (
               view && (
                 <>
-                  <Timeline messages={view.messages} work={view.work} review={review} />
+                  <Timeline
+                    messages={view.messages}
+                    work={view.work}
+                    awaited={creating?.messageId}
+                    review={review}
+                  />
+                  {creating && !processing && (
+                    <Creation
+                      preview={creating}
+                      phone={phone}
+                      pending={resolve.isPending}
+                      decide={(decision) => resolve.mutate(decision)}
+                    />
+                  )}
                   {/* the questions wait below, so the thread says they were asked */}
                   {pending.length > 0 && !processing && (
                     <div data-testid="assistant-asking" {...stylex.props(s.row, s.step, s.steps)}>
@@ -2065,43 +2170,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
             <div {...stylex.props(!!tray && s.tray)}>
               {tray && (
                 <div key={tray} data-testid="assistant-tray" {...stylex.props(s.trayBody)}>
-                  {creating ? (
-                    <div data-testid="assistant-creation" {...stylex.props(s.row, s.creation)}>
-                      <span {...stylex.props(s.chipMark, s.creationMark)}>
-                        <FilePlusIcon size={16} aria-hidden />
-                      </span>
-                      <span {...stylex.props(s.chipWords, s.grow)}>
-                        <strong {...stylex.props(s.clip, s.createTitle)}>
-                          {m.createAsk({ subject: creating.name })}
-                        </strong>
-                        <span {...stylex.props(s.chipDetail, creating.failed > 0 && s.amber)}>
-                          {creating.failed > 0
-                            ? m.createTrialMixed({
-                                passed: creating.passed,
-                                failed: creating.failed,
-                              })
-                            : m.createTrialPassed({ count: creating.passed })}
-                        </span>
-                      </span>
-                      <span {...stylex.props(s.trayActions)}>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate('decline')}
-                        >
-                          {m.createDecline()}
-                        </Button>
-                        <Button
-                          size="sm"
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate('create')}
-                        >
-                          {m.createConfirm()}
-                        </Button>
-                      </span>
-                    </div>
-                  ) : question ? (
+                  {question ? (
                     <div data-testid="assistant-questions">
                       <div {...stylex.props(s.row, s.quizHead)}>
                         {icon(
@@ -2234,17 +2303,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   {...stylex.props(s.input)}
                   rows={2}
                   aria-label={asking ? question.question : m.prompt()}
-                  placeholder={
-                    asking
-                      ? m.answerNote()
-                      : creating
-                        ? m.decideCreate()
-                        : reviewing
-                          ? m.needsReview()
-                          : id
-                            ? m.reply()
-                            : m.prompt()
-                  }
+                  placeholder={asking ? m.answerNote() : id ? m.reply() : m.prompt()}
                   maxLength={asking ? 4000 : 65536}
                   value={asking ? (selected?.note ?? '') : text}
                   onChange={(e) =>

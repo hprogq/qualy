@@ -109,15 +109,16 @@
   "skip": "跳过，直接发消息",
   "needsCreate": "等你确认是否新建草稿",
   "decideCreate": "先决定是否新建草稿",
-  "createAsk": "新建草稿「{subject}」？",
   "createTrialPassed": "试算 {count} 条示例，全部通过",
   "createTrialMixed": "试算 {passed} 条通过，{failed} 条未通过",
   "createDecline": "不用了",
-  "createConfirm": "新建",
+  "createConfirm": "新建草稿",
   "rename": "重命名",
   "blankNamed": "你好，{name}",
   "tooManyFiles": "一条消息最多附带 {count} 个文件",
   "stepDeclined": "你没有同意新建",
   "skipShort": "跳过",
-  "busyAnswering": "AI 正在回答，稍后再发送"
+  "busyAnswering": "AI 正在回答，稍后再发送",
+  "stepAwaiting": "等待你确认",
+  "stepNotCreated": "未新建"
 }

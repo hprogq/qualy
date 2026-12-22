@@ -109,15 +109,16 @@
   "skip": "Skip and write a message",
   "needsCreate": "Waiting for you to confirm a new draft",
   "decideCreate": "Decide on the new draft first",
-  "createAsk": "Create the draft “{subject}”?",
   "createTrialPassed": "{count, plural, one {# example tried, it passed} other {# examples tried, all passed}}",
   "createTrialMixed": "{passed} passed, {failed} failed",
   "createDecline": "Not now",
-  "createConfirm": "Create",
+  "createConfirm": "Create draft",
   "rename": "Rename",
   "blankNamed": "Hello, {name}",
   "tooManyFiles": "A message carries up to {count} files",
   "stepDeclined": "you chose not to create it",
   "skipShort": "Skip",
-  "busyAnswering": "The AI is answering; send when it is done"
+  "busyAnswering": "The AI is answering; send when it is done",
+  "stepAwaiting": "waiting for you",
+  "stepNotCreated": "not created"
 }

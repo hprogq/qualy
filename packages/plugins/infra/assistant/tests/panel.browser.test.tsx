@@ -436,7 +436,76 @@ describe('docked assistant', () => {
                 ]
               : [],
         },
-        messages: [],
+        messages:
+          phase === 1
+            ? [
+                {
+                  id: 'calls',
+                  role: 'assistant',
+                  status: null,
+                  parts: {
+                    content: [
+                      {
+                        content: [
+                          {
+                            type: 'tool-call',
+                            id: 'c1',
+                            name: 'create_formula_draft',
+                            params: { name: '课堂考勤扣分' },
+                          },
+                          {
+                            type: 'tool-call',
+                            id: 'c2',
+                            name: 'create_formula_draft',
+                            params: { name: '课堂考勤扣分' },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+                {
+                  id: asked,
+                  role: 'tool',
+                  status: null,
+                  parts: {
+                    content: [
+                      {
+                        content: [
+                          {
+                            type: 'tool-result',
+                            id: 'c1',
+                            name: 'create_formula_draft',
+                            isFailure: true,
+                            result: { error: 'creation-not-authorized' },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+                {
+                  id: 'refused',
+                  role: 'tool',
+                  status: null,
+                  parts: {
+                    content: [
+                      {
+                        content: [
+                          {
+                            type: 'tool-result',
+                            id: 'c2',
+                            name: 'create_formula_draft',
+                            isFailure: true,
+                            result: { error: 'one-proposal-at-a-time' },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ]
+            : [],
       }))
     await renderScreen({
       client: fakeClient({
@@ -463,14 +532,21 @@ describe('docked assistant', () => {
     await input.fill('起草一个考勤公式')
     await page.getByTestId('assistant-send').click()
 
-    // the draft to confirm rises over the input, which waits
+    // the draft to confirm stands in the conversation; the input stays open
+    // for what comes next, and sending waits for the reader's word
     const tray = page.getByTestId('assistant-tray')
-    await expect.element(tray.getByText('新建草稿「课堂考勤扣分」？')).toBeVisible()
-    await expect.element(tray.getByText('试算 6 条示例，全部通过')).toBeVisible()
-    // the input stays open for what comes next; sending waits for the answer
+    const held = page.getByTestId('assistant-creation')
+    await expect.element(held.getByText('课堂考勤扣分', { exact: true })).toBeVisible()
+    await expect.element(held.getByText('试算 6 条示例，全部通过')).toBeVisible()
+    // the held call reads as waiting, once; the refused second one is not shown
+    const steps = page.getByTestId('assistant-step')
+    await expect.element(steps.first()).toHaveTextContent('新建草稿「课堂考勤扣分」等待你确认')
+    expect(steps.all()).toHaveLength(1)
+    await expect.element(steps.first()).toHaveAttribute('data-failed', 'false')
+    await expect.element(tray).not.toBeInTheDocument()
     await expect.element(input).toBeEnabled()
     await expect.element(page.getByTestId('assistant-send')).toBeDisabled()
-    await tray.getByRole('button', { name: '新建', exact: true }).click()
+    await held.getByRole('button', { name: '新建草稿' }).click()
     expect(resolveCreation).toHaveBeenCalledWith(
       expect.objectContaining({
         params: { id },
