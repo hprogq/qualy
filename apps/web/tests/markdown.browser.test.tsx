@@ -115,5 +115,8 @@ describe('a document in Markdown', () => {
     const rule = (one: Element) => getComputedStyle(one.querySelector('td')!).borderBottomWidth
     expect(rule(sheet!)).toBe('0px')
     expect(rule(table!)).not.toBe('0px')
+    // the box it may scroll sideways in is no shorter than it is
+    const box = sheet!.parentElement!
+    expect(box.scrollHeight).toBe(box.clientHeight)
   })
 })

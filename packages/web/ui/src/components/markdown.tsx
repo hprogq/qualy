@@ -173,8 +173,16 @@ const doc = stylex.create({
   rowName: { width: '32%', paddingInlineEnd: 16, fontWeight: 500 },
   // a few names and what each one is: a sheet to glance over, not a table to
   // read across, so it is set without rules
-  sheet: { marginBlock: -6, borderBlockStartWidth: 0, fontSize: 'inherit' },
-  sheetCell: { paddingBlock: 6, borderBlockEndWidth: 0, lineHeight: 1.5 },
+  sheet: { borderBlockStartWidth: 0, fontSize: 'inherit' },
+  // The space is between the lines and not around them. Taken back with a
+  // margin instead, it left the wrapper shorter than the table in it, and
+  // three lines came with a scrollbar.
+  sheetCell: {
+    paddingBlockStart: { default: 12, ':is(tr:first-child > *)': 0 },
+    paddingBlockEnd: 0,
+    borderBlockEndWidth: 0,
+    lineHeight: 1.5,
+  },
   sheetName: {
     width: '6em',
     paddingInlineEnd: 12,
