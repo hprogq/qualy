@@ -66,6 +66,7 @@ const styles = stylex.create({
   arrow: { flexShrink: 0, color: tokens.warningForeground },
   ability: {
     display: 'flex',
+    flexWrap: { default: 'nowrap', [breakpoints.phone]: 'wrap' },
     alignItems: 'center',
     columnGap: 12,
     paddingInlineStart: 16,
@@ -76,6 +77,14 @@ const styles = stylex.create({
     borderBottomColor: tokens.divider,
   },
   words: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column', gap: 3 },
+  // all but the switch's own width on a phone, so what is asked of an
+  // ability goes on a line under its words instead of squeezing them
+  abilityWords: { flexBasis: { default: 0, [breakpoints.phone]: 'calc(100% - 72px)' } },
+  review: {
+    flexShrink: 0,
+    order: { default: 0, [breakpoints.phone]: 1 },
+    marginTop: { default: 0, [breakpoints.phone]: 10 },
+  },
   name: { fontSize: 14, fontWeight: 500 },
   purpose: { fontSize: 13, color: tokens.surfaceMutedForeground },
   data: { fontSize: 12, color: tokens.mutedForeground },
@@ -549,7 +558,7 @@ function Ability({
   const stale = live && ability.enabled && ability.state === 'paused'
   return (
     <div {...stylex.props(styles.ability)} data-testid="ai-ability" data-state={ability.state}>
-      <div {...stylex.props(styles.words)}>
+      <div {...stylex.props(styles.words, styles.abilityWords)}>
         <span {...stylex.props(styles.name)}>{ability.name}</span>
         <span {...stylex.props(styles.purpose)}>{ability.purpose}</span>
         <span {...stylex.props(styles.data)}>{m.ability_reads({ data: list(ability.data) })}</span>
@@ -566,7 +575,7 @@ function Ability({
         )}
       </div>
       {stale && ability.available && (
-        <Button size="sm" disabled={busy} onClick={onReview}>
+        <Button size="sm" disabled={busy} {...stylex.props(styles.review)} onClick={onReview}>
           {m.ability_review()}
         </Button>
       )}

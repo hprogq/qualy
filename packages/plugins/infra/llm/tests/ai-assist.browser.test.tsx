@@ -305,10 +305,10 @@ it('marks the entry only while something waits to be confirmed', async () => {
       }),
       children: <AttentionBadge context={{ navigationId }} />,
     })
-  const waiting = await mount(true, 'llm/tenant')
+  const waiting = await mount(true, 'llm/tenant/nav')
   await expect.element(page.getByTestId('ai-attention')).toBeVisible()
   await waiting.unmount()
-  const elsewhere = await mount(true, 'org/page')
+  const elsewhere = await mount(true, 'org/page/nav')
   await expect.element(page.getByTestId('ai-attention')).not.toBeInTheDocument()
   await elsewhere.unmount()
 })

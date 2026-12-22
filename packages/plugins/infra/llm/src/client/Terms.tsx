@@ -16,6 +16,7 @@ import {
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { llmApi } from './api.ts'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import * as m from '#messages'
 
 // Terms, drawn as the server wrote them. What is confirmed is what was on
@@ -28,7 +29,7 @@ const styles = stylex.create({
     display: 'flex',
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 260,
+    flexBasis: { default: 220, [breakpoints.phone]: '100%' },
     alignItems: 'center',
     gap: 10,
     minHeight: 36,

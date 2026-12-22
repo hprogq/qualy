@@ -11,7 +11,8 @@ import * as m from '#messages'
 // Beside the settings' entry, only while an administrator has something to
 // confirm again (§32.111 ⑦). On, off and never turned on are not news.
 
-const ENTRY = 'llm/tenant'
+// the id a page's own entry is given
+const ENTRY = 'llm/tenant/nav'
 const styles = stylex.create({
   icon: { flexShrink: 0, width: 15, height: 15, color: tokens.warningForeground },
 })
