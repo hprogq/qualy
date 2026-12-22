@@ -237,6 +237,26 @@ const styles = stylex.create({
     // a wide window; where that row is not drawn, the space does it
     marginInlineStart: { default: null, [breakpoints.phone]: 'auto' },
   },
+  // The keys other plugins put in the bar, kept apart from the reader's own
+  // account by a short rule: tools on one side, the person on the other.
+  // Nothing is drawn, rule included, when no key is.
+  tools: {
+    position: 'relative',
+    display: { default: 'flex', ':empty': 'none' },
+    alignItems: 'center',
+    gap: 4,
+    paddingInlineEnd: 12,
+    marginInlineEnd: 4,
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      insetInlineEnd: 0,
+      top: 'calc(50% - 10px)',
+      width: 1,
+      height: 20,
+      backgroundColor: tokens.border,
+    },
+  },
   sectionBar: {
     display: 'flex',
     height: shell.sectionBarHeight,
@@ -473,7 +493,9 @@ export function TopBar({
         </ul>
       </nav>
       <div {...stylex.props(styles.end)}>
-        <UiSlot token={headerActions} />
+        <div {...stylex.props(styles.tools)}>
+          <UiSlot token={headerActions} />
+        </div>
         <UiSlot token={sidebarUser} waitForFirstPaint />
       </div>
     </div>
