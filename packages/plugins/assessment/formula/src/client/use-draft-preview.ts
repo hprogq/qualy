@@ -22,6 +22,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { whileBusy } from './while-busy.ts'
 import type { NormalizedAtomicSchema, NormalizedInputSchema } from '@qualy/value-schema'
 
 export interface DraftContract {
@@ -84,7 +85,10 @@ export const useDraftPreview = (
     }
     if (inFlight.current !== null) return inFlight.current
     if (!disposed.current) setCurrent({ status: 'loading', source: wanted })
-    const flight = fetchPreview(wanted)
+    const flight = whileBusy(
+      () => fetchPreview(wanted),
+      () => !disposed.current && sourceRef.current === wanted,
+    )
       .then(
         (contract): PreviewCurrent => ({ status: 'ready', source: wanted, contract }),
         (error): PreviewCurrent => ({

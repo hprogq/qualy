@@ -1,3 +1,4 @@
+import { whileBusy } from '../while-busy.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { FormulaEditorProposal, FormulaEditorTest } from '../../surfaces.ts'
@@ -188,7 +189,12 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
     let live = true
     // a moment's pause, so a run of choices asks once
     const timer = setTimeout(() => {
-      evaluateAll(evaluate, source, tried.cases).then(
+      const ask: ReviewEvaluator['evaluate'] = (text, cases) =>
+        whileBusy(
+          () => evaluate(text, cases),
+          () => live,
+        )
+      evaluateAll(ask, source, tried.cases).then(
         (outcome) => {
           if (!live) return
           setAnswer({
@@ -233,7 +239,10 @@ export const useCandidateReview = (evaluator: ReviewEvaluator) => {
       return
     }
     let live = true
-    preview(baseSource).then(
+    whileBusy(
+      () => preview(baseSource),
+      () => live,
+    ).then(
       (contract) => {
         if (live) setBase({ source: baseSource, contract })
       },

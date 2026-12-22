@@ -938,14 +938,26 @@ function FormulaEditor({
   const [editorSeed, setEditorSeed] = useState(0)
 
   // ---- the draft contract: what the CURRENT buffer compiles to ---------
+  // A review reads the contract of what it changes, which is most often the
+  // very draft in the editor: one source is compiled once for both.
+  const compiled = useRef<{ source: string; answer: Promise<DraftContract> } | null>(null)
   const fetchPreview = useCallback(
-    (sourceTs: string) =>
-      run(
+    (sourceTs: string) => {
+      if (compiled.current?.source === sourceTs) return compiled.current.answer
+      const answer = run(
         api.assessmentFormula.previewFormulaDraft({
           params: { functionId },
           payload: { sourceTs },
         }),
-      ) as Promise<DraftContract>,
+      ) as Promise<DraftContract>
+      const kept = { source: sourceTs, answer }
+      compiled.current = kept
+      // a refusal is not kept: asked again, it may pass
+      answer.catch(() => {
+        if (compiled.current === kept) compiled.current = null
+      })
+      return answer
+    },
     [api, run, functionId],
   )
   // only the draft is ever compiled here: a publication or a saved revision
