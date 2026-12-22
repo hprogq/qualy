@@ -59,21 +59,12 @@ const styles = stylex.create({
   },
   // the line takes only the room left over, so it is the first to go
   spare: { flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
-  // the second record gives way before the first
-  giving: { flexShrink: 1, justifyContent: 'flex-end' },
   hold: { width: 0, height: 18 },
-  // the gap a dropped item leaves is its own, inside its box
-  spaced: { paddingInlineStart: 24 },
   words: { paddingInlineStart: 12, whiteSpace: 'nowrap', color: tokens.mutedForeground },
-  last: { flexShrink: 0 },
-  // the records end the measure, and give way only inside themselves
-  records: {
-    display: 'flex',
-    minWidth: 0,
-    flexShrink: 1,
-    alignItems: 'center',
-    paddingInlineStart: 24,
-  },
+  // The records end the measure. The second gives way before the first: it
+  // drops to the hidden line and the first moves to the end.
+  records: { flexShrink: 1, justifyContent: 'flex-end', paddingInlineStart: 24 },
+  next: { marginInlineStart: 24 },
 })
 
 export function AppFooter() {
@@ -90,22 +81,16 @@ export function AppFooter() {
             <span {...stylex.props(styles.words)}>{m.footer_tagline()}</span>
           </div>
           {hasSiteRegistration(registration) && (
-            <div data-testid="site-registration" {...stylex.props(styles.records)}>
-              {registration?.publicSecurity !== undefined && (
-                <div {...stylex.props(styles.yielding, styles.giving)}>
-                  <span aria-hidden {...stylex.props(styles.hold)} />
-                  <span {...stylex.props(registration.icp !== undefined && styles.spaced)}>
-                    <SiteRegistrationLink
-                      kind="publicSecurity"
-                      value={registration.publicSecurity}
-                    />
-                  </span>
-                </div>
-              )}
+            <div data-testid="site-registration" {...stylex.props(styles.yielding, styles.records)}>
               {registration?.icp !== undefined && (
-                <span {...stylex.props(styles.last)}>
-                  <SiteRegistrationLink kind="icp" value={registration.icp} />
-                </span>
+                <SiteRegistrationLink kind="icp" value={registration.icp} />
+              )}
+              {registration?.publicSecurity !== undefined && (
+                <SiteRegistrationLink
+                  kind="publicSecurity"
+                  value={registration.publicSecurity}
+                  xstyle={registration.icp !== undefined && styles.next}
+                />
               )}
             </div>
           )}

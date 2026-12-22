@@ -258,6 +258,19 @@ describe('deployment registration in the page shells', () => {
         .toBe(true)
       expect(shown(page.getByText('让每一份成长都有回响。').element())).toBe(line)
       expect(shown(page.getByRole('link', { name: /公安联网备案/ }).element())).toBe(second)
+      if (second) {
+        // the ICP record first, then the second one, apart and on one centre line
+        const icp = page
+          .getByRole('link', { name: /ICP备案/ })
+          .element()
+          .getBoundingClientRect()
+        const mps = page
+          .getByRole('link', { name: /公安联网备案/ })
+          .element()
+          .getBoundingClientRect()
+        expect(mps.left - icp.right).toBeGreaterThanOrEqual(16)
+        expect(Math.abs(icp.top + icp.height / 2 - (mps.top + mps.height / 2))).toBeLessThan(1)
+      }
       // one line: nothing has wrapped under the wordmark
       expect(bounds.height).toBeLessThan(48)
     },

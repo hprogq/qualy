@@ -59,6 +59,7 @@ const styles = stylex.create({
   // a record standing alone keeps the type the list gives its records
   records: {
     flexShrink: 0,
+    height: 18,
     fontSize: 12,
     lineHeight: '18px',
     letterSpacing: '0.04em',
@@ -71,9 +72,11 @@ const styles = stylex.create({
 export function SiteRegistrationLink({
   kind,
   value,
+  xstyle,
 }: {
   kind: 'icp' | 'publicSecurity'
   value: NonNullable<SiteRegistration['icp']>
+  xstyle?: stylex.StyleXStyles
 }) {
   const label = kind === 'icp' ? m.footer_icp : m.footer_publicSecurity
   return (
@@ -82,7 +85,7 @@ export function SiteRegistrationLink({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={label({ record: value.record })}
-      {...stylex.props(styles.link, styles.records)}
+      {...stylex.props(styles.link, styles.records, xstyle)}
     >
       {kind === 'publicSecurity' && (
         <img
