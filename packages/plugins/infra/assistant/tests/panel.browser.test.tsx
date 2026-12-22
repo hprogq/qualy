@@ -627,6 +627,14 @@ describe('docked assistant', () => {
                 ],
               },
               messages: [
+                ...Array.from({ length: 30 }, (_, i) => ({
+                  id: `line-${String(i)}`,
+                  role: 'assistant',
+                  status: null,
+                  parts: {
+                    content: [{ content: [{ type: 'text', text: `第 ${String(i + 1)} 段说明` }] }],
+                  },
+                })),
                 { id: made, role: 'tool', status: 'auto-applied', parts: { content: [] } },
               ],
             }),
@@ -640,6 +648,23 @@ describe('docked assistant', () => {
     const card = page.getByTestId('assistant-card')
     await expect.element(card.getByText('已自动更新为修订 3')).toBeVisible()
     await expect.element(page.getByTestId('assistant-decision')).not.toBeInTheDocument()
+
+    // a long conversation opens on its newest line; scrolled up, a key leads back
+    const thread = page.getByTestId('assistant-thread').element()
+    const inView = (node: Element) => {
+      const box = node.getBoundingClientRect()
+      const frame = thread.getBoundingClientRect()
+      return box.bottom <= frame.bottom + 1 && box.top >= frame.top - 1
+    }
+    expect(thread.scrollHeight).toBeGreaterThan(thread.clientHeight)
+    await vi.waitFor(() => expect(inView(card.element())).toBe(true))
+    await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
+    thread.scrollTop = -thread.scrollHeight
+    thread.dispatchEvent(new Event('scroll'))
+    await expect.element(page.getByTestId('assistant-latest')).toBeVisible()
+    await page.getByTestId('assistant-latest').click()
+    await vi.waitFor(() => expect(inView(card.element())).toBe(true))
+    await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
     updateAssistant({ open: false })
   })
 })

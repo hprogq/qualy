@@ -38,6 +38,7 @@ import {
   XIcon,
   PaperclipIcon,
   ArrowUpIcon,
+  ArrowDownIcon,
   SquareIcon,
   FunctionSquareIcon,
   CheckIcon,
@@ -158,6 +159,37 @@ const s = stylex.create({
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: t.border,
+  },
+  // The conversation scrolls from its foot: the browser opens it on the
+  // newest line before any script runs, and it stays there while what is
+  // above it takes its final height.
+  threadFrame: {
+    position: 'relative',
+    display: 'flex',
+    flexDirection: 'column',
+    flexGrow: 1,
+    minHeight: 0,
+  },
+  fromFoot: { display: 'flex', flexDirection: 'column-reverse' },
+  // a short conversation still starts at the top
+  thread: { flexGrow: 1, flexShrink: 0 },
+  latest: {
+    position: 'absolute',
+    bottom: 12,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    display: 'grid',
+    placeItems: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: t.border,
+    backgroundColor: t.surface,
+    color: t.foreground,
+    boxShadow: `0 4px 14px -6px color-mix(in oklch, ${t.foreground} 35%, transparent)`,
+    cursor: 'pointer',
   },
   hello: {
     display: 'flex',
@@ -1598,9 +1630,11 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   useEffect(() => {
     if (state.open && !listing) input.current?.focus()
   }, [state.open, listing, id])
+  // the thread reads from its foot (s.fromFoot): 0 is the newest line
+  const [away, stray] = useState(false)
   useEffect(() => {
     const el = scroll.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el) el.scrollTop = 0
   }, [revision, id, listing, state.open])
   type Decision = { id: string; messageId: string; status: 'applied' | 'declined' | 'stale' }
   const [undelivered, retain] = useState<Decision>()
@@ -1756,7 +1790,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   }, [posting, outbox])
   useEffect(() => {
     const el = scroll.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el) el.scrollTop = 0
   }, [processing, progress, posting])
   const position = Math.min(index, pending.length - 1)
   const question = pending[position]
@@ -2091,97 +2125,125 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
         </div>
       ) : (
         <>
-          <div ref={scroll} {...stylex.props(s.scroll)}>
-            {!id && !posting ? (
-              <div {...stylex.props(s.hello)}>
-                <h2 {...stylex.props(s.row, s.helloLine)}>
-                  <span aria-hidden {...stylex.props(s.wave)}>
-                    👋
-                  </span>
-                  {displayName ? m.blankNamed({ name: displayName }) : m.blank()}
-                </h2>
-                <p {...stylex.props(s.helloWords)}>{m.intro()}</p>
-              </div>
-            ) : detail.isError ? (
-              <Button variant="outline" onClick={() => void detail.refetch()}>
-                {m.retry()}
-              </Button>
-            ) : (
-              view && (
-                <>
-                  <Timeline
-                    messages={view.messages}
-                    work={view.work}
-                    awaited={creating?.messageId}
-                    review={review}
-                  />
-                  {creating && !processing && (
-                    <Creation
-                      preview={creating}
-                      phone={phone}
-                      pending={resolve.isPending}
-                      decide={(decision) => resolve.mutate(decision)}
-                    />
-                  )}
-                  {/* the questions wait below, so the thread says they were asked */}
-                  {pending.length > 0 && !processing && (
-                    <div data-testid="assistant-asking" {...stylex.props(s.row, s.step, s.steps)}>
-                      <MessageCircleQuestionIcon
-                        size={14}
-                        aria-hidden
-                        {...stylex.props(s.stepIcon, s.stepFailed)}
-                      />
-                      <span>{m.asking({ count: pending.length })}</span>
-                      {!answering && (
-                        <button
-                          type="button"
-                          {...stylex.props(s.inlineLink)}
-                          onClick={() => skip('')}
-                        >
-                          {m.answerNow()}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {view.turn?.stepLimit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
-                  {view.turn?.status === 'interrupted' && !limit && (
-                    <div {...stylex.props(s.warn)}>
-                      {view.turn.errorCode === 'run-budget' ? m.budget() : m.interrupted()}
-                    </div>
-                  )}
-                  {limit && (
+          <div {...stylex.props(s.threadFrame)}>
+            <div
+              ref={scroll}
+              data-testid="assistant-thread"
+              {...stylex.props(s.scroll, s.fromFoot)}
+              onScroll={(e) => {
+                // the newest line is at the foot; scrolled above it, offer the way back
+                const above = e.currentTarget.scrollTop < -120
+                if (above !== away) stray(above)
+              }}
+            >
+              <div {...stylex.props(s.thread)}>
+                {!id && !posting ? (
+                  <div {...stylex.props(s.hello)}>
+                    <h2 {...stylex.props(s.row, s.helloLine)}>
+                      <span aria-hidden {...stylex.props(s.wave)}>
+                        👋
+                      </span>
+                      {displayName ? m.blankNamed({ name: displayName }) : m.blank()}
+                    </h2>
+                    <p {...stylex.props(s.helloWords)}>{m.intro()}</p>
+                  </div>
+                ) : detail.isError ? (
+                  <Button variant="outline" onClick={() => void detail.refetch()}>
+                    {m.retry()}
+                  </Button>
+                ) : (
+                  view && (
                     <>
-                      <p>{m.full()}</p>
-                      <Button onClick={() => carry.mutate()} disabled={carry.isPending}>
-                        {m.carry()}
-                      </Button>
+                      <Timeline
+                        messages={view.messages}
+                        work={view.work}
+                        awaited={creating?.messageId}
+                        review={review}
+                      />
+                      {creating && !processing && (
+                        <Creation
+                          preview={creating}
+                          phone={phone}
+                          pending={resolve.isPending}
+                          decide={(decision) => resolve.mutate(decision)}
+                        />
+                      )}
+                      {/* the questions wait below, so the thread says they were asked */}
+                      {pending.length > 0 && !processing && (
+                        <div
+                          data-testid="assistant-asking"
+                          {...stylex.props(s.row, s.step, s.steps)}
+                        >
+                          <MessageCircleQuestionIcon
+                            size={14}
+                            aria-hidden
+                            {...stylex.props(s.stepIcon, s.stepFailed)}
+                          />
+                          <span>{m.asking({ count: pending.length })}</span>
+                          {!answering && (
+                            <button
+                              type="button"
+                              {...stylex.props(s.inlineLink)}
+                              onClick={() => skip('')}
+                            >
+                              {m.answerNow()}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {view.turn?.stepLimit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
+                      {view.turn?.status === 'interrupted' && !limit && (
+                        <div {...stylex.props(s.warn)}>
+                          {view.turn.errorCode === 'run-budget' ? m.budget() : m.interrupted()}
+                        </div>
+                      )}
+                      {limit && (
+                        <>
+                          <p>{m.full()}</p>
+                          <Button onClick={() => carry.mutate()} disabled={carry.isPending}>
+                            {m.carry()}
+                          </Button>
+                        </>
+                      )}
                     </>
-                  )}
-                </>
-              )
-            )}
-            {posting &&
-              (outbox.pairs ? (
-                <Asked pairs={outbox.pairs} />
-              ) : (
-                <Sent text={outbox.text} attachments={outbox.attachments ?? []} />
-              ))}
-            {undelivered?.id === id && reviewing && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={report.isPending}
-                onClick={() => report.mutate(undelivered)}
-              >
-                {m.retryReport()}
-              </Button>
-            )}
-            {processing && (
-              <div data-testid="assistant-current" {...stylex.props(s.row, s.tool)}>
-                <Spinner />
-                <span {...stylex.props(s.grow, s.clip)}>{progress}</span>
+                  )
+                )}
+                {posting &&
+                  (outbox.pairs ? (
+                    <Asked pairs={outbox.pairs} />
+                  ) : (
+                    <Sent text={outbox.text} attachments={outbox.attachments ?? []} />
+                  ))}
+                {undelivered?.id === id && reviewing && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={report.isPending}
+                    onClick={() => report.mutate(undelivered)}
+                  >
+                    {m.retryReport()}
+                  </Button>
+                )}
+                {processing && (
+                  <div data-testid="assistant-current" {...stylex.props(s.row, s.tool)}>
+                    <Spinner />
+                    <span {...stylex.props(s.grow, s.clip)}>{progress}</span>
+                  </div>
+                )}
               </div>
+            </div>
+            {away && (
+              <button
+                type="button"
+                aria-label={m.toLatest()}
+                title={m.toLatest()}
+                data-testid="assistant-latest"
+                {...stylex.props(s.latest)}
+                onClick={() => scroll.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+              >
+                <ArrowDownIcon size={16} aria-hidden />
+              </button>
             )}
           </div>
           <div
