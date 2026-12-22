@@ -812,8 +812,11 @@ describe('the formula assistant in the formula’s editor', () => {
           draftTests: [SAMPLE, { expected: '4' }],
         })
       } else {
-        await page.getByTestId('formula-review-reject').click()
-        await expect.element(page.getByTestId('formula-review-reject')).toHaveTextContent('恢复')
+        // every change comes taken; the author leaves this one out
+        const line = page.getByTestId('formula-review-row').first()
+        await expect.element(line.getByRole('radio', { name: '接受' })).toBeChecked()
+        await line.getByRole('radio', { name: '拒绝' }).click()
+        await expect.element(line.getByRole('radio', { name: '拒绝' })).toBeChecked()
         await page.getByTestId('formula-review-discard').click()
         await expect.element(page.getByTestId('assistant-decision')).toBeVisible()
         await expect.element(page.getByTestId('assistant-current')).not.toBeInTheDocument()
@@ -865,7 +868,11 @@ describe('the formula assistant in the formula’s editor', () => {
         await expect.element(page.getByTestId('formula-review-apply')).not.toBeInTheDocument()
         await redo.click()
       } else {
-        await expect.element(page.getByTestId('formula-review-reject')).toBeVisible()
+        await expect
+          .element(
+            page.getByTestId('formula-review-row').first().getByRole('radio', { name: '接受' }),
+          )
+          .toBeChecked()
         await expect.element(page.getByTestId('formula-review-take-all')).not.toBeInTheDocument()
         await expect.element(page.getByTestId('formula-review-bar')).not.toBeInTheDocument()
         const action = page.getByTestId(
