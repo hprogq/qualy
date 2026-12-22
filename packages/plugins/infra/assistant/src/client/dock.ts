@@ -36,7 +36,6 @@ export function dockOf(header: string | undefined): Dock {
   return { open: match[1] === 'open', width: widthOf(Number(match[2])) }
 }
 
-export function keepDock(dock: Dock) {
-  const secure = location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${DOCK_COOKIE}=${dock.open ? 'open' : 'closed'}.${String(widthOf(dock.width))}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`
-}
+/** the cookie's value for a dock */
+export const dockValue = (dock: Dock) =>
+  `${dock.open ? 'open' : 'closed'}.${String(widthOf(dock.width))}`

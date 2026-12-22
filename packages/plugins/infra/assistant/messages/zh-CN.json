@@ -9,7 +9,7 @@
   "audit": "助手写入与用户决定",
   "blank": "你好",
   "intro": "我是 Qualy 助手，可以帮你查找公式、根据计分规定起草公式，也能检查和修改已有的公式。",
-  "prompt": "输入问题或粘贴计分规定…",
+  "prompt": "想让 Qualy 帮你做点什么？",
   "newChat": "新对话",
   "history": "对话历史",
   "close": "关闭助手",
@@ -59,7 +59,7 @@
   "reviewNow": "核对",
   "needsReview": "请先核对修改建议",
   "done": "已完成",
-  "reply": "回复助手",
+  "reply": "继续和 Qualy 聊聊",
   "resize": "调整助手宽度",
   "askedRedo": "已请求重新修改",
   "backChat": "返回对话",
@@ -103,5 +103,8 @@
   "workResults": "成果",
   "workDecisions": "已确认",
   "workSources": "引用的资料",
-  "workEmpty": "这个对话还没有记录"
+  "workEmpty": "这个对话还没有记录",
+  "answerOwn": "写下你的回答",
+  "answerNote": "补充说明（可不填）",
+  "oneFile": "一次只能附带一个文件，已附上第一个。"
 }

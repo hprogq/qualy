@@ -28,7 +28,6 @@ import {
 } from '@qualy/ui/dropdown-menu'
 import { Markdown } from '@qualy/ui/markdown'
 import { toast } from '@qualy/ui/toast'
-import { RadioGroup, RadioGroupItem } from '@qualy/ui/radio-group'
 import {
   SparklesIcon,
   ChevronDownIcon,
@@ -41,6 +40,7 @@ import {
   SquareIcon,
   FunctionSquareIcon,
   CheckIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   MessageCircleQuestionIcon,
   SquarePenIcon,
@@ -63,7 +63,8 @@ import {
   FEATURE,
   MAX_WIDTH,
   MIN_WIDTH,
-  keepDock,
+  DOCK_COOKIE,
+  dockValue,
   widthOf,
   type Dock,
 } from './dock.ts'
@@ -72,6 +73,13 @@ import * as m from '#messages'
 
 const BAR_BOTTOM = 88
 
+const waving = stylex.keyframes({
+  '0%, 60%, 100%': { transform: 'rotate(0deg)' },
+  '10%, 30%': { transform: 'rotate(14deg)' },
+  '20%': { transform: 'rotate(-8deg)' },
+  '40%': { transform: 'rotate(-4deg)' },
+  '50%': { transform: 'rotate(10deg)' },
+})
 // narrower than this, the panel floats over the page instead of beside it
 const OVER = '@media (max-width: 1199.98px)'
 const s = stylex.create({
@@ -152,12 +160,20 @@ const s = stylex.create({
     minHeight: 170,
     paddingInline: 4,
   },
-  helloLine: { margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.3 },
+  helloLine: { gap: 10, margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.3 },
+  // a wave on arrival, once; still for a reader who asked for less motion
+  wave: {
+    display: 'inline-block',
+    transformOrigin: '70% 80%',
+    animationName: { default: waving, '@media (prefers-reduced-motion: reduce)': 'none' },
+    animationDuration: '1.4s',
+    animationTimingFunction: 'ease-in-out',
+  },
   helloWords: { margin: 0, color: t.surfaceMutedForeground },
   chips: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: 4, paddingBottom: 2 },
   chip: {
     minWidth: 0,
-    maxWidth: '100%',
+    maxWidth: 'min(100%, 240px)',
     gap: 8,
     paddingBlock: 5,
     paddingLeft: 5,
@@ -373,28 +389,6 @@ const s = stylex.create({
     paddingInline: 16,
     paddingBlock: 9,
   },
-  track: { height: 3, width: 18, borderRadius: 4, backgroundColor: t.border },
-  filled: { backgroundColor: t.foreground },
-  option: {
-    padding: 10,
-    borderRadius: 10,
-    cursor: 'pointer',
-    alignItems: 'flex-start',
-    gap: 10,
-    backgroundColor: { default: 'transparent', ':hover': t.surfaceMuted },
-  },
-  selected: { backgroundColor: t.surfaceMuted },
-  other: {
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: t.border,
-    color: t.foreground,
-    font: 'inherit',
-    minWidth: 0,
-    flexGrow: 1,
-  },
   badge: {
     paddingInline: 8,
     paddingBlock: 3,
@@ -418,9 +412,7 @@ const s = stylex.create({
   },
   label: { fontWeight: 500, lineHeight: 1.45 },
   pill: { fontSize: 13, color: t.mutedForeground, paddingBlock: 5, marginTop: 12 },
-  trackRow: { paddingInline: 4 },
   tool: { fontSize: 14, color: t.mutedForeground, marginBlock: 14 },
-  ask: { padding: 12, margin: 0, boxShadow: t.elevation1 },
   link: {
     cursor: 'pointer',
     backgroundColor: 'transparent',
@@ -482,6 +474,56 @@ const s = stylex.create({
   warn: { color: t.warningForeground, fontSize: 12 },
   success: { color: t.successForeground },
 
+  // the questions, at the top of the composer the reply is written in
+  quiz: {
+    marginBottom: 6,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: t.border,
+  },
+  quizHead: { gap: 2, minHeight: 32, paddingLeft: 6 },
+  quizQuestion: { fontSize: 13, fontWeight: 600, lineHeight: 1.5, paddingBlock: 4 },
+  count: {
+    minWidth: 28,
+    textAlign: 'center',
+    fontSize: 12,
+    color: t.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  choices: { display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 },
+  choice: {
+    width: '100%',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingBlock: 6,
+    paddingInline: 6,
+    borderWidth: 0,
+    borderRadius: 8,
+    backgroundColor: { default: 'transparent', ':hover': t.hoverSurface },
+    color: t.foreground,
+    font: 'inherit',
+    fontSize: 13,
+    lineHeight: 1.55,
+    textAlign: 'start',
+    cursor: { default: 'pointer', ':disabled': 'default' },
+  },
+  chosen: { backgroundColor: { default: t.selectedSurface, ':hover': t.selectedSurface } },
+  key: {
+    display: 'grid',
+    placeItems: 'center',
+    flexShrink: 0,
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    fontSize: 11,
+    fontWeight: 600,
+    lineHeight: 1,
+    color: t.mutedForeground,
+    boxShadow: `inset 0 0 0 1px ${t.border}`,
+  },
+  keyOn: { color: t.background, backgroundColor: t.foreground, boxShadow: 'none' },
+  keyCheck: { flexShrink: 0, marginTop: 4 },
   contents: { display: 'contents' },
   file: { display: 'none' },
 })
@@ -532,6 +574,10 @@ export function OpenAssistant() {
 // the server's reading of the cookie; a panel mounted again by a move to a
 // page in another shell takes this, so it stays as it was.
 let kept: Dock | undefined
+function keepDock(dock: Dock) {
+  const secure = location.protocol === 'https:' ? '; Secure' : ''
+  document.cookie = `${DOCK_COOKIE}=${dockValue(dock)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`
+}
 /** whether the panel is open in this render: the server's word while the page takes over */
 function useDockOpen() {
   const state = useAssistant()
@@ -1433,6 +1479,46 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const selected = question && answers[question.callId]
   const canAdvance = selected?.option !== undefined || !!selected?.text?.trim()
   const last = position === pending.length - 1
+  const asking = !!question && !processing
+  // an option, with whatever note was written beside it; the same option again
+  // takes it back. Then on to the next question not yet answered, if any.
+  const choose = (option: number) => {
+    if (!question) return
+    const was = answers[question.callId]
+    const kept = was?.text ? { text: was.text } : {}
+    const taken = was?.option === option
+    reply((old) => ({
+      ...old,
+      [question.callId]: { callId: question.callId, ...(taken ? {} : { option }), ...kept },
+    }))
+    if (taken) return
+    const next = pending.findIndex((p, i) => i > position && !answers[p.callId])
+    if (next >= 0) move(next)
+  }
+  // the words under a question: a note to the option, or the answer itself
+  const note = (words: string) => {
+    if (!question) return
+    reply((old) => {
+      const was = old[question.callId]
+      return {
+        ...old,
+        [question.callId]: {
+          callId: question.callId,
+          ...(was?.option !== undefined ? { option: was.option } : {}),
+          ...(words ? { text: words } : {}),
+        },
+      }
+    })
+  }
+  // Files from the chooser, a paste or a drop. One goes with a message.
+  const take = (files: FileList) => {
+    const f = [...files].find(
+      (x) => x.size > 0 && x.size <= 131072 && /\.(txt|md|markdown)$/i.test(x.name),
+    )
+    if (!f) return toast.error(m.invalidFile())
+    if (files.length > 1) toast.info(m.oneFile())
+    attach(f)
+  }
   const heading = view?.conversation.title || m.newChat()
 
   const valid = pending.length
@@ -1642,7 +1728,12 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           <div ref={scroll} {...stylex.props(s.scroll)}>
             {!id && !posting ? (
               <div {...stylex.props(s.hello)}>
-                <h2 {...stylex.props(s.helloLine)}>{m.blank()}</h2>
+                <h2 {...stylex.props(s.row, s.helloLine)}>
+                  <span aria-hidden {...stylex.props(s.wave)}>
+                    👋
+                  </span>
+                  {m.blank()}
+                </h2>
                 <p {...stylex.props(s.helloWords)}>{m.intro()}</p>
               </div>
             ) : detail.isError ? (
@@ -1705,183 +1796,178 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               </div>
             )}
           </div>
-          <div key={position} {...stylex.props(s.composer)}>
-            {question && !processing ? (
-              <div {...stylex.props(s.box, s.stack, s.ask)} data-testid="assistant-questions">
-                <div {...stylex.props(s.row, s.trackRow)}>
-                  {pending.map((p, i) => (
-                    <span key={p.callId} {...stylex.props(s.track, i <= position && s.filled)} />
-                  ))}
-                  <span {...stylex.props(s.grow)} />
-                  <span {...stylex.props(s.muted)}>
-                    {position + 1} / {pending.length}
-                  </span>
-                </div>
-                <strong {...stylex.props(s.trackRow)}>{question.question}</strong>
-                <RadioGroup
-                  key={question.callId}
-                  aria-label={question.question}
-                  value={
-                    selected === undefined
-                      ? ''
-                      : selected.option === undefined
-                        ? 'other'
-                        : String(selected.option)
-                  }
-                  onValueChange={(v) =>
-                    reply((old) => ({
-                      ...old,
-                      [question.callId]: {
-                        callId: question.callId,
-                        ...(v === 'other' ? { text: '' } : { option: Number(v) }),
-                      },
-                    }))
-                  }
-                >
-                  {question.options.map((option, i) => (
-                    <label
-                      key={i}
-                      {...stylex.props(s.row, s.option, selected?.option === i && s.selected)}
-                    >
-                      <RadioGroupItem value={String(i)} />
-                      <span>{option}</span>
-                    </label>
-                  ))}
-                  {question.allowText && (
-                    <div {...stylex.props(s.row, s.option)}>
-                      <RadioGroupItem value="other" aria-label={m.custom()} />
-                      <input
-                        aria-label={question.question}
-                        placeholder={m.custom()}
-                        maxLength={4000}
-                        {...stylex.props(s.other)}
-                        value={selected?.text ?? ''}
-                        onFocus={() => {
-                          if (selected?.option !== undefined)
-                            reply((old) => ({
-                              ...old,
-                              [question.callId]: { callId: question.callId, text: '' },
-                            }))
-                        }}
-                        onChange={(e) => {
-                          const text = e.currentTarget.value
-                          reply((old) => ({
-                            ...old,
-                            [question.callId]: { callId: question.callId, text },
-                          }))
-                        }}
-                      />
-                    </div>
-                  )}
-                </RadioGroup>
-                <div {...stylex.props(s.actions)}>
-                  <Button
-                    variant="ghost"
-                    disabled={position === 0 || locked}
-                    onClick={() => move(position - 1)}
-                  >
-                    {m.previous()}
-                  </Button>
-                  <Button
-                    disabled={locked || !canAdvance || (last && !valid)}
-                    onClick={() => (last ? submit() : move(position + 1))}
-                  >
-                    {last ? m.answers() : m.next()}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div {...stylex.props(s.frame)}>
-                {(refs.length > 0 || file) && (
-                  <div {...stylex.props(s.chips)}>
-                    {refs.map((x) => (
-                      <Chip
-                        key={x.id}
-                        name={x.name}
-                        mark={FunctionSquareIcon}
-                        onRemove={() => refer(refs.filter((y) => y !== x))}
-                      />
-                    ))}
-                    {file && (
-                      <Chip
-                        name={file.name}
-                        detail={sizeOf(file.size)}
-                        mark={fileMark(file.name)}
-                        onRemove={() => attach(undefined)}
-                      />
+          <div
+            {...stylex.props(s.composer)}
+            onDragOver={(e) => {
+              if (!asking && e.dataTransfer.types.includes('Files')) e.preventDefault()
+            }}
+            onDrop={(e) => {
+              if (asking || !e.dataTransfer.files.length) return
+              e.preventDefault()
+              take(e.dataTransfer.files)
+            }}
+          >
+            <div {...stylex.props(s.frame)}>
+              {asking && (
+                <div data-testid="assistant-questions" {...stylex.props(s.quiz)}>
+                  <div {...stylex.props(s.row, s.quizHead)}>
+                    <strong id={`${question.callId}-q`} {...stylex.props(s.grow, s.quizQuestion)}>
+                      {question.question}
+                    </strong>
+                    {pending.length > 1 && (
+                      <>
+                        {icon(
+                          m.previous(),
+                          <ChevronLeftIcon size={16} />,
+                          () => move(position - 1),
+                          position === 0 || locked,
+                        )}
+                        <span {...stylex.props(s.count)}>
+                          {position + 1}/{pending.length}
+                        </span>
+                        {icon(
+                          m.next(),
+                          <ChevronRightIcon size={16} />,
+                          () => move(position + 1),
+                          last || locked,
+                        )}
+                      </>
                     )}
                   </div>
-                )}
-                <textarea
-                  data-testid="assistant-input"
-                  ref={input}
-                  {...stylex.props(s.input)}
-                  rows={2}
-                  aria-label={m.prompt()}
-                  placeholder={reviewing ? m.needsReview() : id ? m.reply() : m.prompt()}
-                  maxLength={65536}
-                  value={posting ? '' : text}
-                  disabled={!!locked}
-                  onChange={(e) => edit(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing &&
-                      e.keyCode !== 229
-                    ) {
-                      e.preventDefault()
-                      submit()
-                    }
+                  <div
+                    role="radiogroup"
+                    aria-labelledby={`${question.callId}-q`}
+                    {...stylex.props(s.choices)}
+                  >
+                    {question.options.map((option, i) => {
+                      const on = selected?.option === i
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          disabled={locked}
+                          {...stylex.props(s.row, s.choice, on && s.chosen)}
+                          onClick={() => choose(i)}
+                        >
+                          <span aria-hidden {...stylex.props(s.key, on && s.keyOn)}>
+                            {i + 1}
+                          </span>
+                          <span {...stylex.props(s.grow)}>{option}</span>
+                          {on && <CheckIcon size={14} aria-hidden {...stylex.props(s.keyCheck)} />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              {(refs.length > 0 || file) && (
+                <div {...stylex.props(s.chips)}>
+                  {refs.map((x) => (
+                    <Chip
+                      key={x.id}
+                      name={x.name}
+                      mark={FunctionSquareIcon}
+                      onRemove={() => refer(refs.filter((y) => y !== x))}
+                    />
+                  ))}
+                  {file && (
+                    <Chip
+                      name={file.name}
+                      detail={sizeOf(file.size)}
+                      mark={fileMark(file.name)}
+                      onRemove={() => attach(undefined)}
+                    />
+                  )}
+                </div>
+              )}
+              <textarea
+                data-testid="assistant-input"
+                ref={input}
+                {...stylex.props(s.input)}
+                rows={2}
+                aria-label={asking ? question.question : m.prompt()}
+                placeholder={
+                  asking
+                    ? selected?.option !== undefined
+                      ? m.answerNote()
+                      : m.answerOwn()
+                    : reviewing
+                      ? m.needsReview()
+                      : id
+                        ? m.reply()
+                        : m.prompt()
+                }
+                maxLength={asking ? 4000 : 65536}
+                value={asking ? (selected?.text ?? '') : posting ? '' : text}
+                disabled={!!locked}
+                onChange={(e) =>
+                  asking ? note(e.currentTarget.value) : edit(e.currentTarget.value)
+                }
+                onPaste={(e) => {
+                  if (asking || !e.clipboardData.files.length) return
+                  e.preventDefault()
+                  take(e.clipboardData.files)
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229
+                  ) {
+                    e.preventDefault()
+                    if (asking && !valid && canAdvance && !last) move(position + 1)
+                    else submit()
+                  }
+                }}
+              />
+              <div {...stylex.props(s.row)}>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="text/plain,.txt,.md"
+                  multiple
+                  {...stylex.props(s.file)}
+                  onChange={(e) => {
+                    const files = e.target.files
+                    if (files) take(files)
+                    e.target.value = ''
                   }}
                 />
-                <div {...stylex.props(s.row)}>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="text/plain,.txt,.md"
-                    {...stylex.props(s.file)}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      e.target.value = ''
-                      if (f) {
-                        if (f.size > 131072 || !f.size) return toast.error(m.invalidFile())
-                        attach(f)
-                      }
-                    }}
-                  />
-                  {icon(
+                {!asking &&
+                  icon(
                     m.upload(),
                     <PaperclipIcon size={16} />,
                     () => fileInput.current?.click(),
                     !!locked,
                   )}
-                  <span {...stylex.props(s.grow)} />
-                  {processing ? (
-                    <Button
-                      size="icon-sm"
-                      aria-label={m.stop()}
-                      disabled={!running || cancel.isPending}
-                      onClick={() => {
-                        if (view?.turn) cancel.mutate(view.turn.id)
-                      }}
-                    >
-                      <SquareIcon size={11} fill="currentColor" />
-                    </Button>
-                  ) : (
-                    <Button
-                      size="icon-sm"
-                      aria-label={m.send()}
-                      data-testid="assistant-send"
-                      disabled={!!locked || !valid}
-                      onClick={submit}
-                    >
-                      <ArrowUpIcon />
-                    </Button>
-                  )}
-                </div>
+                <span {...stylex.props(s.grow)} />
+                {processing ? (
+                  <Button
+                    size="icon-sm"
+                    aria-label={m.stop()}
+                    disabled={!running || cancel.isPending}
+                    onClick={() => {
+                      if (view?.turn) cancel.mutate(view.turn.id)
+                    }}
+                  >
+                    <SquareIcon size={11} fill="currentColor" />
+                  </Button>
+                ) : (
+                  <Button
+                    size="icon-sm"
+                    aria-label={asking ? m.answers() : m.send()}
+                    data-testid="assistant-send"
+                    disabled={!!locked || !valid}
+                    onClick={submit}
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                )}
               </div>
-            )}
+            </div>
           </div>
         </>
       )}

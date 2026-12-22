@@ -9,7 +9,7 @@
   "audit": "Assistant writes and user decisions",
   "blank": "Hello",
   "intro": "I'm the Qualy assistant. I can find your formulas, draft one from a scoring rule, and check or revise the ones you have.",
-  "prompt": "Ask a question or paste a rule…",
+  "prompt": "What can Qualy help you with?",
   "newChat": "New conversation",
   "history": "History",
   "close": "Close assistant",
@@ -59,7 +59,7 @@
   "reviewNow": "Review",
   "needsReview": "Review the proposed change first",
   "done": "Done",
-  "reply": "Reply to the assistant",
+  "reply": "Keep going with Qualy",
   "resize": "Resize assistant",
   "askedRedo": "Requested a new proposal",
   "backChat": "Back to chat",
@@ -103,5 +103,8 @@
   "workResults": "Results",
   "workDecisions": "Confirmed",
   "workSources": "Referenced material",
-  "workEmpty": "Nothing recorded in this conversation yet"
+  "workEmpty": "Nothing recorded in this conversation yet",
+  "answerOwn": "Write your answer",
+  "answerNote": "Add a note (optional)",
+  "oneFile": "One file goes with a message; the first one is attached."
 }

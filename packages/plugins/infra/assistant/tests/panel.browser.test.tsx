@@ -277,8 +277,13 @@ describe('docked assistant', () => {
         payload: expect.objectContaining({ sources: [object], text: request, attachmentId: id }),
       }),
     )
-    await expect.element(button('下一题')).toBeDisabled()
-    await page.getByText('合并计数').click()
+    // the questions stand over the input, which stays
+    await expect.element(page.getByTestId('assistant-input')).toBeVisible()
+    await expect.element(button('提交')).toBeDisabled()
+    await expect.element(page.getByRole('radio', { name: '合并计数' })).not.toBeChecked()
+    // choosing moves on to the question not yet answered
+    await page.getByRole('radio', { name: '合并计数' }).click()
+    await expect.element(page.getByText('2/2')).toBeVisible()
 
     await page.viewport(1500, 900)
     const handle = page.getByRole('separator', { name: '调整助手宽度' })
@@ -302,7 +307,6 @@ describe('docked assistant', () => {
     localStorage.removeItem('assistant-width')
 
     await page.viewport(390, 820)
-    await button('下一题').click()
     await expect.element(button('提交')).toBeDisabled()
     await page.getByRole('textbox', { name: '不足三次如何处理？' }).fill('custom')
     await button('上一题').click()
