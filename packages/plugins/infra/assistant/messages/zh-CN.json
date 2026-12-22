@@ -133,7 +133,7 @@
   "stepStopped": "已停止",
   "stepUnavailable": "未能使用",
   "reading": "正在读取",
-  "caution": "AI 生成的内容可能有误，请核对",
+  "caution": "AI 生成的内容可能有误，使用前请仔细核对重要信息",
   "standingDone": "已完成",
   "standingWaiting": "等待你决定",
   "standingFailed": "有问题",
