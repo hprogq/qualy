@@ -14,7 +14,7 @@ import {
   LlmTenantDetailsInvalid,
   LlmTenantNoticeChanged,
 } from '../tenant-errors.ts'
-import { db } from './db.ts'
+import { db, lockTenant } from './db.ts'
 import {
   agreementVersion,
   covers,
@@ -26,7 +26,6 @@ import {
 } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { bodyDigest, checkDetails, type TenantDetails } from './disclosure.ts'
-import { lockTenant } from './tenant.ts'
 
 import { ChangeKind } from '../api.ts'
 import { settingsReader } from './settings.ts'

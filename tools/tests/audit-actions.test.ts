@@ -50,6 +50,13 @@ const RETIRED: ReadonlyMap<string, string> = new Map([
     'assessment.formula.draft.update',
     'assessment_formula_draft_revisions, bounded per formula, oldest recycled',
   ],
+  // The tenant switch and per-feature controls were replaced by assistant
+  // settings. Historical events still use their original action names.
+  ['llm.tenant.enable', 'llm.settings.change and llm_changes'],
+  ['llm.tenant.reconfirm', 'llm.settings.change and llm_changes'],
+  ['llm.tenant.details-update', 'llm.settings.change and llm_changes'],
+  ['llm.tenant.disable', 'llm.settings.change and llm_changes'],
+  ['llm.feature.change', 'llm.settings.change and llm_changes'],
   // deletion is final: nothing restores a person, so there is nothing to record
   ['auth.user.restore', 'nothing (a deleted person does not come back)'],
 ])

@@ -11,7 +11,6 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { llmActions } from './actions.ts'
-import { llmApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { featureHandlers, featureLayer } from './server/features.ts'
@@ -19,7 +18,6 @@ import { featuresApi } from './api.ts'
 import { AiFeatures, LlmPurposes } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
-import { llmApiHandlers, tenantLayer } from './server/tenant.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
@@ -78,19 +76,13 @@ const plugin = Plugin.define(
       },
     ],
   }),
-  Api.group(llmApiGroup, llmApiHandlers),
   Plugin.layer(
     Layer.mergeAll(
       serviceLayer.pipe(Layer.provide(FetchHttpClient.layer)),
       sweepLayer,
-      tenantLayer,
       featureLayer,
     ),
   ),
 )
 
 export default plugin
-
-// the handler layer stays a named export beside the descriptor: tests build
-// single groups from it, and a value export costs nothing
-export { llmApiHandlers as apiHandlers } from './server/tenant.ts'

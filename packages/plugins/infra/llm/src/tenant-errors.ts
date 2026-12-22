@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 
-// What the tenant switch's api can answer instead of doing as asked.
+// Errors shared by settings and user notices.
 
 /** the notice the person confirmed is not the one this deployment would show now */
 export class LlmTenantNoticeChanged extends Schema.TaggedError<LlmTenantNoticeChanged>()(
@@ -21,13 +21,6 @@ export class LlmTenantDetailsInvalid extends Schema.TaggedError<LlmTenantDetails
   'LLM_TENANT_DETAILS_INVALID',
   { field: Schema.Literals(['legalName', 'department', 'contact']) },
   { httpApiStatus: 400, identifier: 'LlmTenantDetailsInvalid' },
-) {}
-
-/** the details of a confirmation in effect can be updated only while models are on under it */
-export class LlmTenantNotEnabled extends Schema.TaggedError<LlmTenantNotEnabled>()(
-  'LLM_TENANT_NOT_ENABLED',
-  {},
-  { httpApiStatus: 409, identifier: 'LlmTenantNotEnabled' },
 ) {}
 
 export class LlmTenantConfirmationNotFound extends Schema.TaggedError<LlmTenantConfirmationNotFound>()(

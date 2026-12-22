@@ -406,6 +406,7 @@ it.runIf(postgresAvailable)(
             expect(confirmations[0]?.body).toContain(
               operator.contact.replace('@', '&#64;').replace('.', '&#46;'),
             )
+            expect(JSON.stringify(confirmations[0]?.conditions)).not.toContain(operator.contact)
             expect(JSON.stringify(confirmations[0]?.conditions)).not.toContain(
               operator.contact.replace('@', '&#64;').replace('.', '&#46;'),
             )
@@ -417,6 +418,7 @@ it.runIf(postgresAvailable)(
               ),
             )
             expect(audit).toContain('data:test.extra')
+            expect(audit).not.toContain(operator.contact)
             expect(audit).not.toContain(
               operator.contact.replace('@', '&#64;').replace('.', '&#46;'),
             )
@@ -630,6 +632,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         expect(JSON.stringify(firstPage)).not.toContain(DETAILS.contact)
         const secondPage = yield* f.changes(admin, { limit: '1', cursor: firstPage.nextCursor! })
         expect(secondPage.items.map((i) => i.kind)).toEqual(['open'])
+        expect(secondPage.nextCursor).toBeNull()
         expect((yield* f.detail(admin, first[0]!.id)).details?.legalName).toBe(DETAILS.legalName)
         expect((yield* f.bodies(admin, first[0]!.id))[0]?.body).toBe(body)
         // an ability's terms come under the agreement they were opened under

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { Db } from '@qualy/plugin-database/plugin'
+import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities } from '../db/entities.ts'
 import type { DataClass } from '../profiles.ts'
 
@@ -12,6 +13,17 @@ import type { DataClass } from '../profiles.ts'
 // moves, and postgres asked for the time would answer from another one.
 
 export const db = Db.scope([...entities] as const)
+
+const tenantDb = Db.scope([...orgEntities] as const)
+export const lockTenant = (tenantId: string) =>
+  tenantDb.query((k) =>
+    k
+      .selectFrom('Tenant')
+      .select(sql<number>`1`.as('locked'))
+      .where('id', '=', tenantId)
+      .forUpdate()
+      .execute(),
+  )
 
 const lockKey = (namespace: string, id: string): bigint => {
   const digest = createHash('sha256').update(`${namespace}:${id}`).digest()
