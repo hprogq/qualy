@@ -83,9 +83,9 @@
   "terms_conversation": "Chat",
   "terms_embedding": "Embedding",
   "terms_rerank": "Reranking",
-  "terms_purpose": "Purpose: {value}",
-  "terms_read": "Reads: {value}",
-  "terms_send": "Sent to: {value}",
+  "terms_purpose": "Purpose",
+  "terms_read": "Reads",
+  "terms_send": "Sent to",
   "first_model": "Third-party model processing",
   "first_modelText": "The system sends your messages, attachments and data you allow the assistant to read to {provider} for processing. Service region: {region}. See the deployment and third-party model service description.",
   "first_input": "Do not enter restricted information",
@@ -183,5 +183,7 @@
   "change_pager": "Change record pages",
   "change_previous": "Previous page",
   "change_next": "Next page",
-  "processing_read": "View agreement"
+  "processing_read": "View agreement",
+  "open_ability": "Open “{name}”",
+  "open_abilities": "Open {count} abilities"
 }

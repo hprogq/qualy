@@ -83,9 +83,9 @@
   "terms_conversation": "对话",
   "terms_embedding": "向量",
   "terms_rerank": "排序",
-  "terms_purpose": "用途：{value}",
-  "terms_read": "读取的资料：{value}",
-  "terms_send": "发送对象：{value}",
+  "terms_purpose": "用途",
+  "terms_read": "读取资料",
+  "terms_send": "发送给",
   "first_model": "第三方模型处理",
   "first_modelText": "本系统会将您的消息、附件及您允许助手读取的资料发送给{provider}处理。服务地域为{region}，详见《当前部署与第三方模型服务说明》。",
   "first_input": "禁止输入受限信息",
@@ -120,7 +120,7 @@
   "paused_review": "查看并重新确认",
   "reconfirm_apply": "确认并恢复使用",
   "declare_agreement": "我已获本机构授权，并代表本机构同意本协议",
-  "declare_abilities": "{count, plural, one {我已获本机构授权开通这项能力} other {我已获本机构授权开通这些能力}}",
+  "declare_abilities": "{count, plural, =1 {我已获本机构授权开通这项能力} other {我已获本机构授权开通这些能力}}",
   "declare_terms": "我已获本机构授权确认以上条款",
   "processing_title": "数据处理",
   "processing_region": "地域",
@@ -183,5 +183,7 @@
   "change_pager": "变更记录分页",
   "change_previous": "上一页",
   "change_next": "下一页",
-  "processing_read": "查看服务协议"
+  "processing_read": "查看服务协议",
+  "open_ability": "开通「{name}」",
+  "open_abilities": "开通 {count} 项能力"
 }

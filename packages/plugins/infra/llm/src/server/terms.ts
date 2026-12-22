@@ -133,17 +133,26 @@ export const termsFor = (
   const dest = (code: string) =>
     providers
       .filter((p) => p.capabilities.includes(code))
-      .map((p) => p.name + ' (' + [p.company, p.region].filter(Boolean).join(', ') + ')')
+      .map((p) => p.name + (locale === 'zh-CN' ? '，' : ', ') + p.region)
       .join(sep)
+  const data = new Intl.ListFormat(locale, { type: 'conjunction' })
+  // names beside what they are: a table whose head says nothing, which is
+  // drawn as such (@qualy/ui markdown)
   const rules = capabilities
     .map((c) =>
       [
-        '## ' + cell(c.name),
-        ...[
-          text(m.terms_purpose, { value: c.purpose }),
-          text(m.terms_read, { value: c.data.join(sep) }),
-          text(m.terms_send, { value: dest(c.code) }),
-        ].map((t) => cell(say(t))),
+        '### ' + cell(c.name),
+        [
+          '| | |',
+          '| --- | --- |',
+          ...(
+            [
+              [m.terms_purpose, c.purpose],
+              [m.terms_read, data.format(c.data)],
+              [m.terms_send, dest(c.code)],
+            ] as const
+          ).map(([label, value]) => '| ' + cell(say(text(label))) + ' | ' + cell(value) + ' |'),
+        ].join('\n'),
       ].join('\n\n'),
     )
     .join('\n\n')

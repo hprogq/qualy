@@ -159,10 +159,23 @@ describe('turning AI on for the first time', () => {
 
 describe('an institution that uses AI', () => {
   it('opens an ability only once its terms are ticked', async () => {
-    const preview = vi.fn(() => Effect.succeed(answer('## 拟题\n\n用途：起草题目')))
+    const preview = vi.fn(() =>
+      Effect.succeed(
+        answer('### 拟题\n\n| | |\n| --- | --- |\n| 用途 | 起草题目 |\n| 发送给 | 甲公司 |'),
+      ),
+    )
     const change = vi.fn(() => Effect.succeed(answer('')))
     await show(view(), { previewSettings: preview, changeSettings: change })
     await page.getByRole('switch', { name: '拟题' }).click()
+    // the title has said which one, so the terms open on what they say of it
+    await expect
+      .element(page.getByRole('dialog').getByRole('heading', { name: '开通「拟题」' }))
+      .toBeVisible()
+    expect(page.getByTestId('ai-terms').getByRole('heading').elements()).toHaveLength(0)
+    await expect.element(page.getByRole('rowheader', { name: '发送给' })).toBeVisible()
+    // one ability is spoken of as one, on a line as tall as a line
+    const word = page.getByText('我已获本机构授权开通这项能力').element().closest('label')!
+    expect(word.getBoundingClientRect().height).toBeLessThan(50)
     const open = page.getByRole('dialog').getByRole('button', { name: '开通', exact: true })
     await expect.element(open).toBeDisabled()
     await page.getByTestId('ai-declaration').click()

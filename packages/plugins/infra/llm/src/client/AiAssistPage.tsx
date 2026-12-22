@@ -420,7 +420,9 @@ function Settings({ settings }: { settings: SettingsView }) {
                 ? asked.names.length === 1
                   ? m.reconfirm_ability({ name: asked.names[0]! })
                   : m.reconfirm_service()
-                : m.change_open()
+                : asked.names.length === 1
+                  ? m.open_ability({ name: asked.names[0]! })
+                  : m.open_abilities({ count: asked.names.length })
           }
           body={asked.body}
           declaration={

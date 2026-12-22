@@ -16,6 +16,7 @@ import {
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { llmApi } from './api.ts'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import * as m from '#messages'
 
@@ -25,6 +26,20 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   text: { fontSize: 14 },
+  // a line of its own between the terms and the keys, from edge to edge
+  // of the panel (24 is the panel's own inset)
+  own: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    minHeight: 45,
+    marginInline: -24,
+    marginBlockEnd: -12,
+    paddingInline: 24,
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: tokens.divider,
+  },
   agree: {
     display: 'flex',
     flexGrow: 1,
@@ -40,6 +55,10 @@ const styles = stylex.create({
 /** an agreement is read across a page; one ability's terms are three lines */
 const isAgreement = (body: string) => body.startsWith('# ')
 
+/** one ability's terms open on its name, which the dialog's title has said */
+const underTitle = (body: string) =>
+  body.match(/^#{2,3} /gmu)?.length === 1 ? body.replace(/^#{2,3} .*\n+/u, '') : body
+
 export function TermsText({ children }: { children: string }) {
   return (
     <Markdown variant="document" xstyle={styles.text}>
@@ -50,15 +69,18 @@ export function TermsText({ children }: { children: string }) {
 
 export function Declaration({
   checked,
+  own = false,
   onChange,
   children,
 }: {
   checked: boolean
+  /** on a line of its own rather than beside the keys */
+  own?: boolean
   onChange: (checked: boolean) => void
   children: ReactNode
 }) {
   return (
-    <label {...stylex.props(styles.agree)}>
+    <label {...stylex.props(styles.agree, own && styles.own)}>
       <Checkbox checked={checked} onCheckedChange={onChange} data-testid="ai-declaration" />
       <span>{children}</span>
     </label>
@@ -84,19 +106,24 @@ export function TermsDialog({
   onClose: () => void
 }) {
   const [agreed, agree] = useState(false)
+  const long = isAgreement(body)
+  const word = (
+    <Declaration checked={agreed} own={!long} onChange={agree}>
+      {declaration}
+    </Declaration>
+  )
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size={isAgreement(body) ? '50rem' : '30rem'} restfulFocus>
+      <DialogContent size={long ? '50rem' : '28.75rem'} restfulFocus showCloseButton={long}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody data-testid="ai-terms">
-          <TermsText>{body}</TermsText>
+          <TermsText>{long ? body : underTitle(body)}</TermsText>
         </DialogBody>
+        {!long && word}
         <DialogFooter>
-          <Declaration checked={agreed} onChange={agree}>
-            {declaration}
-          </Declaration>
+          {long && word}
           <Button variant="outline" onClick={onClose}>
             {m.ai_cancel()}
           </Button>
