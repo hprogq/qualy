@@ -126,6 +126,14 @@ const seed = (slug: string, name = slug) =>
     }
   })
 
+const testCapability = {
+  ...assistantFeature,
+  service: assistantFeature.code,
+  code: 'test.suggest',
+  purpose: { ...assistantFeature.purpose, id: 'test.purpose' },
+  data: [{ id: 'test.data', label: assistantFeature.name }],
+  retention: [],
+}
 const feature = assistantFeature.code
 const details = { legalName: '示范大学', department: '教学部', contact: 'contact@example.test' }
 const start = Effect.gen(function* () {
@@ -216,7 +224,7 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
     Layer.provide(
       Layer.mergeAll(
         provider.layer,
-        Layer.succeed(FeatureCatalog, [assistantFeature]),
+        Layer.succeed(FeatureCatalog, [assistantFeature, testCapability]),
         Layer.succeed(LlmPurposeCatalog, []),
         Layer.succeed(LlmConfig, {
           environment: 'development',
@@ -246,10 +254,10 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
       }),
     { terms: { assistant: assistantFeature.name }, stale: () => Effect.succeed(false) },
   )
-  return Layer.effect(Assistant, makeAssistant([proposal])).pipe(
-    Layer.provideMerge(Layer.merge(gateway, storage)),
-    Layer.provideMerge(base),
-  )
+  return Layer.effect(
+    Assistant,
+    makeAssistant([{ ...proposal, capability: testCapability.code }]),
+  ).pipe(Layer.provideMerge(Layer.merge(gateway, storage)), Layer.provideMerge(base))
 }
 const run = async <E>(
   provider: ReturnType<typeof scriptedProvider>,

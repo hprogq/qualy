@@ -138,5 +138,9 @@
   "cardKeep": "Keep",
   "cardStepCode": "See which lines changed under Code changes",
   "cardStepExamples": "Under Example changes, accept, reject or customise each one",
-  "cardStepDecide": "Choose Apply to keep it, or Not now to leave it"
+  "cardStepDecide": "Choose Apply to keep it, or Not now to leave it",
+  "cap_formula": "Formula authoring",
+  "cap_formulaPurpose": "Find, test, draft and suggest changes to personal formulas based on scoring rules.",
+  "cap_formulaData": "Your formula source, revisions and examples",
+  "cap_formulaAdvice": "Do not submit participants’ personal information."
 }

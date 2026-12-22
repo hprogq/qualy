@@ -138,5 +138,9 @@
   "cardKeep": "保留",
   "cardStepCode": "在「代码变更」里看改了哪些行",
   "cardStepExamples": "在「示例变更」里逐条选择接受、拒绝或自定义",
-  "cardStepDecide": "满意就点「应用」，不需要就点「暂不应用」"
+  "cardStepDecide": "满意就点「应用」，不需要就点「暂不应用」",
+  "cap_formula": "公式编写",
+  "cap_formulaPurpose": "根据计分规则查找、试算、编写个人公式草稿和提出修改建议。",
+  "cap_formulaData": "本人的公式源码、修订及示例",
+  "cap_formulaAdvice": "请勿提供参评人的个人信息。"
 }

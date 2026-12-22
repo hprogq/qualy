@@ -2,7 +2,7 @@ import type { Orm } from '@qualy/plugin-database/server'
 import { Context, Layer, type Effect } from 'effect'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import type { Text } from '@qualy/text'
-import type { DataClass } from './profiles.ts'
+import type { DataClass, ModelProfile } from './profiles.ts'
 
 // The gateway's face for the plugins that call it: each declares, ahead of
 // time, what it will call a model for and what kind of data that sends.
@@ -95,6 +95,9 @@ interface FeatureTerm {
   readonly label: Text
 }
 export interface AiFeature {
+  /** Capabilities name their parent service and only their additional models. */
+  readonly service?: string
+  readonly models?: readonly ModelProfile[]
   readonly code: string
   readonly name: Text
   readonly permission: string
@@ -113,7 +116,12 @@ const declarations = ExtensionPoint.make<AiFeature>('@qualy/plugin-llm/features'
 export const compileFeatures = (items: readonly AiFeature[]) => {
   const ids = new Set<string>()
   for (const item of items) {
-    if (!CODE.test(item.code) || !item.data.length || !item.retention.length)
+    if (
+      !CODE.test(item.code) ||
+      !item.data.length ||
+      (!item.service && !item.retention.length) ||
+      !item.permission
+    )
       throw new Error('Invalid AI feature ' + item.code)
     for (const id of [
       item.code,
@@ -128,6 +136,9 @@ export const compileFeatures = (items: readonly AiFeature[]) => {
     for (const term of item.retention)
       if (!/^P[1-9][0-9]*[DMY]$/.test(term.duration)) throw new Error('Invalid retention period')
   }
+  for (const item of items)
+    if (item.service && !items.some((parent) => !parent.service && parent.code === item.service))
+      throw new Error('Unknown AI service ' + item.service)
   return items
 }
 export const AiFeatures = {

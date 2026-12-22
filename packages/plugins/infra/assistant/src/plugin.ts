@@ -34,6 +34,7 @@ export type Prepared =
   | { commit: Effect.Effect<ToolResult>; confirmation: typeof CreationPreview.Type }
   | { commit: (writes: readonly WriteReceipt[]) => Effect.Effect<ToolResult>; confirmation?: never }
 export interface BoundTool {
+  readonly capability?: string
   tool: Tool.Any
   level: ToolLevel
   instructions?: string

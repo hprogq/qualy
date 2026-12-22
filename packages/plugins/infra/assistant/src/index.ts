@@ -21,11 +21,8 @@ export const assistantFeature = {
   code: FEATURE,
   name: text(m.name),
   permission: USE,
-  purpose: { id: 'assistant.scoring', label: text(m.purpose) },
-  data: [
-    { id: 'assistant.formulas', label: text(m.dataFormula) },
-    { id: 'assistant.materials', label: text(m.dataMaterials) },
-  ],
+  purpose: { id: 'assistant.dialogue', label: text(m.purpose) },
+  data: [{ id: 'assistant.materials', label: text(m.dataMaterials) }],
   retention: [{ id: 'assistant.history', duration: 'P3Y', label: text(m.retention) }],
   advice: text(m.advice),
   onDisable: interrupt,

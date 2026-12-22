@@ -17,6 +17,7 @@ import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
 import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
 import { seed, stackFor, rows } from './support/stack.ts'
+import { formulaCapability } from '../src/index.ts'
 import { formulaTools } from '../src/server/formula-tools.ts'
 import { FORMULA_IMPORT } from '../src/formula-contract.ts'
 
@@ -44,7 +45,7 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
     Layer.provide(
       Layer.mergeAll(
         provider.layer,
-        Layer.succeed(FeatureCatalog, [assistantFeature]),
+        Layer.succeed(FeatureCatalog, [assistantFeature, formulaCapability]),
         Layer.succeed(LlmPurposeCatalog, []),
         Layer.succeed(LlmConfig, {
           environment: 'development',

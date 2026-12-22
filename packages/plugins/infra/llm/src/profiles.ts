@@ -57,6 +57,7 @@ export interface ModelPrice {
 }
 
 export interface ModelProfile {
+  readonly kind: 'chat' | 'embedding' | 'rerank'
   readonly recipientId: string
   readonly regionId: string
   /** `provider/model`, which is what configuration and the ledger name */
@@ -107,6 +108,7 @@ export const PROFILES: readonly ModelProfile[] = [
   {
     code: 'bailian/qwen4-max',
     provider: 'bailian',
+    kind: 'chat',
     recipientId: 'tongyi-yunqi-hangzhou',
     regionId: 'cn-beijing',
     model: 'qwen4-max',
@@ -130,6 +132,7 @@ export const PROFILES: readonly ModelProfile[] = [
   {
     code: 'bailian/qwen3.8-flash',
     provider: 'bailian',
+    kind: 'chat',
     recipientId: 'tongyi-yunqi-hangzhou',
     regionId: 'cn-beijing',
     model: 'qwen3.8-flash',
@@ -155,6 +158,7 @@ export const PROFILES: readonly ModelProfile[] = [
     // array instead of the object, strict mode notwithstanding
     code: 'bailian/qwen3.7-plus',
     provider: 'bailian',
+    kind: 'chat',
     recipientId: 'tongyi-yunqi-hangzhou',
     regionId: 'cn-beijing',
     model: 'qwen3.7-plus',
@@ -178,6 +182,7 @@ export const PROFILES: readonly ModelProfile[] = [
   {
     code: 'tokenhub/hy4',
     provider: 'tokenhub',
+    kind: 'chat',
     recipientId: 'tokenhub-unverified',
     regionId: 'ap-guangzhou',
     model: 'hy4',
@@ -205,6 +210,7 @@ export const PROFILES: readonly ModelProfile[] = [
     // back with every score at zero and the clause text in the cap field
     code: 'tokenhub/hy4-flash',
     provider: 'tokenhub',
+    kind: 'chat',
     recipientId: 'tokenhub-unverified',
     regionId: 'ap-guangzhou',
     model: 'hy4-flash',
@@ -231,6 +237,7 @@ export const PROFILES: readonly ModelProfile[] = [
     // terms say
     code: 'openai/gpt-6.3-astra',
     provider: 'openai',
+    kind: 'chat',
     recipientId: 'openai-development',
     regionId: 'outside-cn',
     model: 'gpt-6.3-astra',

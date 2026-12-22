@@ -193,6 +193,10 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   const { tools, byName, prompt } = registry(contributions)
   const model = yield* Llm
   const features = yield* LlmFeatures
+  const capabilities = new Set(features.capabilities(FEATURE).map((c) => c.code))
+  for (const tool of contributions)
+    if (!tool.capability || !capabilities.has(tool.capability))
+      throw new Error('Unknown capability for tool ' + tool.tool.name)
   const conditions = JSON.stringify(features.conditionKeys(FEATURE))
   const rbac = yield* Rbac
   const storage = yield* Storage

@@ -99,6 +99,7 @@ const exampleChanges = (draft: SavedDraft, next: typeof tests.Type, reason: stri
   })
   return { base: { source: draft.draftSourceTs, tests: base }, examples }
 }
+export const FORMULA_CAPABILITY = 'assessment.formula'
 export const formulaTools = Effect.gen(function* () {
   const library = yield* FormulaCandidates
   const evaluate = (code: string, cases: typeof tests.Type, as: Principal) =>
@@ -295,5 +296,5 @@ export const formulaTools = Effect.gen(function* () {
           ),
       },
     ),
-  ]
+  ].map((tool) => ({ ...tool, capability: FORMULA_CAPABILITY }))
 })

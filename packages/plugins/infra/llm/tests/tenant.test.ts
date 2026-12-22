@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { Deferred, Fiber, Stream, Schema } from 'effect'
 import { Prompt, Tool } from 'effect/ai'
 import { FeatureCatalog, compileFeatures, type AiFeature } from '../src/plugin.ts'
-import { featureLayer, LlmFeatures, covers, keyOf, Condition } from '../src/server/features.ts'
+import {
+  derive,
+  featureLayer,
+  LlmFeatures,
+  covers,
+  keyOf,
+  Condition,
+} from '../src/server/features.ts'
 import { Llm, serviceLayer } from '../src/server/service.ts'
 import { scriptedProvider } from '../src/testkit/index.ts'
 import { inspect } from 'node:util'
@@ -827,6 +834,126 @@ it.runIf(postgresAvailable)(
         allowed: true,
         events: 3,
       })
+    } finally {
+      await db.dispose()
+    }
+  },
+)
+
+it('keeps paired processing destinations, role-specific models and the material agreement distinct', () => {
+  const config = settings()
+  const a = {
+    ...config.defaultProfile,
+    kind: 'embedding' as const,
+    recipientId: 'a',
+    regionId: 'north',
+  }
+  const b = {
+    ...config.defaultProfile,
+    kind: 'rerank' as const,
+    recipientId: 'b',
+    regionId: 'south',
+  }
+  const cap = {
+    ...feature,
+    service: feature.code,
+    code: 'test.search',
+    retention: [],
+    data: [{ id: 'test.docs', label: literal('Docs') }],
+    purpose: { id: 'test.lookup', label: literal('Lookup') },
+    models: [a, b],
+  }
+  expect(compileFeatures([feature, cap])).toHaveLength(2)
+  expect(() => compileFeatures([cap])).toThrow()
+  const current = derive(config, cap)!
+  expect(current.profiles.map((x) => x.kind)).toEqual(['embedding', 'rerank'])
+  const swapped = derive(config, {
+    ...cap,
+    models: [
+      { ...a, regionId: 'south' },
+      { ...b, regionId: 'north' },
+    ],
+  })!
+  expect(covers(current.terms, swapped.terms)).toBe(false)
+  expect(
+    covers(current.terms, derive(config, { ...cap, models: [{ ...a, model: 'other' }] })!.terms),
+  ).toBe(true)
+  const service = derive(config, feature)!
+  expect(service.terms.some((t) => t._tag === 'agreement')).toBe(true)
+  expect(
+    covers(
+      service.terms.filter((t) => t._tag !== 'agreement'),
+      service.terms,
+    ),
+  ).toBe(false)
+  expect(service.terms.some((t) => t._tag === 'destination')).toBe(true)
+  expect(current.terms.some((t) => t._tag === 'agreement')).toBe(false)
+})
+
+it.runIf(postgresAvailable)(
+  'isolates new and changed capabilities and pauses all on a service change',
+  async () => {
+    const db = await createTestContext('llm-scopes')
+    try {
+      const cap = (n: string): AiFeature => ({
+        ...feature,
+        service: feature.code,
+        code: 'test.' + n,
+        purpose: { id: 'purpose.' + n, label: literal(n) },
+        data: [{ id: 'data.' + n, label: literal(n) }],
+        retention: [],
+      })
+      const first = cap('first'),
+        second = cap('second'),
+        third = cap('third')
+      const features = [feature, first, second]
+      const as = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('scopes')
+            const service = yield* LlmFeatures
+            for (const item of features) {
+              const { digest } = yield* service.preview(admin, item.code, DETAILS, 'en-US')
+              yield* service.change(
+                admin,
+                { code: item.code, action: 'confirm', details: DETAILS, digest },
+                'en-US',
+              )
+            }
+            return admin
+          }),
+          { features },
+        ),
+      )
+      const states = async (features: AiFeature[]) =>
+        ok(
+          await run(
+            db.url,
+            Effect.flatMap(LlmFeatures, (api) => api.list(as, 'en-US')),
+            { features },
+          ),
+        ).map((s) => s.state)
+      const extra = { id: 'test.extra', label: literal('Extra') }
+      expect(await states([...features, third])).toEqual(['on', 'on', 'on', 'off'])
+      expect(await states([feature, { ...first, data: [...first.data, extra] }, second])).toEqual([
+        'on',
+        'paused',
+        'on',
+      ])
+      expect(await states([{ ...feature, data: [...feature.data, extra] }, first, second])).toEqual(
+        ['paused', 'paused', 'paused'],
+      )
+      expect(
+        await states([
+          feature,
+          {
+            ...first,
+            models: [{ ...settings().defaultProfile, kind: 'embedding', regionId: 'elsewhere' }],
+          },
+          second,
+        ]),
+      ).toEqual(['on', 'paused', 'on'])
     } finally {
       await db.dispose()
     }

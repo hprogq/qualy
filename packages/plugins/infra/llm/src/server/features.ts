@@ -14,7 +14,7 @@ import type * as M from '#messages'
 import { FeatureChanged } from '../actions.ts'
 import { featuresApi } from '../api.ts'
 import { FeatureCatalog, type AiFeature } from '../plugin.ts'
-import { PROVIDER_RECORDS } from '../profiles.ts'
+import { PROVIDER_RECORDS, productionReady, permits } from '../profiles.ts'
 import { MANAGE } from '../permissions.ts'
 import {
   LlmTenantUnavailable,
@@ -37,8 +37,11 @@ import { lockTenant } from './tenant.ts'
 const m = messageRefs<typeof M>(import.meta.url)
 const id = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,126}$/i))
 export const Condition = Schema.TaggedUnion({
+  // Kept solely for decoding confirmations predating paired destinations.
   recipient: { id },
   region: { id },
+  destination: { id, region: id },
+  agreement: { id },
   operator: { id },
   purpose: { id },
   data: { id },
@@ -47,7 +50,14 @@ export const Condition = Schema.TaggedUnion({
 type Term = typeof Condition.Type
 const decode = Schema.decodeUnknownSync(Schema.Array(Condition))
 export const keyOf = (term: Term) =>
-  term._tag + ':' + term.id + (term._tag === 'retention' ? ':' + term.duration : '')
+  term._tag +
+  ':' +
+  term.id +
+  (term._tag === 'retention'
+    ? ':' + term.duration
+    : term._tag === 'destination'
+      ? ':' + term.region
+      : '')
 const minus = (a: readonly Term[], b: readonly Term[]) => {
   const keys = new Set(b.map(keyOf))
   return a.map(keyOf).filter((k) => !keys.has(k))
@@ -55,8 +65,11 @@ const minus = (a: readonly Term[], b: readonly Term[]) => {
 export const covers = (accepted: readonly Term[], current: readonly Term[]) =>
   minus(current, accepted).length === 0
 
-const derive = (settings: LlmSettings, feature: AiFeature) => {
-  const profile = routeOf(settings, feature.code, 'tenant_content')
+export const agreementVersion = '2026-12-22'
+// Change this only when obligations or processing rules materially change.
+export const agreementRevision = '2026-12-22'
+export const derive = (settings: LlmSettings, feature: AiFeature) => {
+  const profile = routeOf(settings, feature.service ?? feature.code, 'tenant_content')
   const operator =
     settings.operatorId ??
     (!settings.operator && settings.environment === 'development'
@@ -64,45 +77,68 @@ const derive = (settings: LlmSettings, feature: AiFeature) => {
       : undefined)
   if (
     typeof profile === 'string' ||
+    profile.kind !== 'chat' ||
     !operator ||
     !Schema.is(id)(operator) ||
     (!settings.operator && settings.environment === 'production')
   )
     return
-  const record = PROVIDER_RECORDS[profile.provider]
-  const pairs: [Term, Text][] = [
-    [
-      { _tag: 'recipient', id: profile.recipientId },
-      record?.recipient ?? text(m.feature_unverified, { name: PROVIDER_NAMES[profile.provider] }),
-    ],
-    [
-      { _tag: 'region', id: profile.regionId },
-      profile.inference ??
-        text(m.feature_region, { region: record?.accessRegion ?? profile.region }),
-    ],
-    [
-      { _tag: 'operator', id: operator },
-      settings.operator
-        ? text(m.notice_operatorValue, {
-            name: settings.operator.name,
-            contact: settings.operator.contact,
-            role: text(
-              settings.operator.role === 'same'
-                ? m.notice_operatorSame
-                : m.notice_operatorEntrusted,
-            ),
-          })
-        : text(m.operator_sample),
-    ],
-    [{ _tag: 'purpose', id: feature.purpose.id }, feature.purpose.label],
-  ]
+  const profiles = feature.service ? (feature.models ?? []) : [profile]
+  const pairs: [Term, Text][] = []
+  const destinations = new Set<string>()
+  for (const model of profiles) {
+    const access = settings.providers.get(model.provider)
+    if (
+      !access ||
+      'refusal' in access ||
+      !permits(model, settings.environment, 'tenant_content') ||
+      (settings.environment === 'production' && !productionReady(model))
+    )
+      return
+    const record = PROVIDER_RECORDS[model.provider]
+    const term: Term = { _tag: 'destination', id: model.recipientId, region: model.regionId }
+    if (destinations.has(keyOf(term))) continue
+    destinations.add(keyOf(term))
+    pairs.push([
+      term,
+      text(m.feature_destination, {
+        recipient:
+          record?.recipient ?? text(m.feature_unverified, { name: PROVIDER_NAMES[model.provider] }),
+        region:
+          model.inference ??
+          text(m.feature_region, { region: record?.accessRegion ?? model.region }),
+      }),
+    ])
+  }
+  if (!feature.service)
+    pairs.push(
+      [
+        { _tag: 'agreement', id: agreementRevision },
+        text(m.feature_agreement, { version: agreementVersion }),
+      ],
+      [
+        { _tag: 'operator', id: operator },
+        settings.operator
+          ? text(m.notice_operatorValue, {
+              name: settings.operator.name,
+              contact: settings.operator.contact,
+              role: text(
+                settings.operator.role === 'same'
+                  ? m.notice_operatorSame
+                  : m.notice_operatorEntrusted,
+              ),
+            })
+          : text(m.operator_sample),
+      ],
+    )
+  pairs.push([{ _tag: 'purpose', id: feature.purpose.id }, feature.purpose.label])
   for (const item of feature.data) pairs.push([{ _tag: 'data', id: item.id }, item.label])
   for (const item of feature.retention)
     pairs.push([{ _tag: 'retention', id: item.id, duration: item.duration }, item.label])
   const terms = decode(pairs.map(([term]) => term))
   const explain = (locale: SupportedLocale) =>
     pairs.map(([term, label]) => ({ key: keyOf(term), label: render(label, { locale }) }))
-  return { feature, profile, terms, explain }
+  return { feature, profile, profiles, terms, explain }
 }
 type Ready = NonNullable<ReturnType<typeof derive>>
 const load = (tenantId: string, feature: string, lock = false) =>
@@ -261,11 +297,21 @@ export const makeFeatures = Effect.gen(function* () {
   const list = Effect.fn('LlmFeatures.list')(function* (as: Principal, locale: SupportedLocale) {
     yield* rbac.require(as, MANAGE)
     return yield* safe(
-      Effect.forEach(catalog, (item) =>
-        Effect.map(load(as.tenantId, item.code), (row) =>
-          snapshot(item, current.get(item.code), row, locale),
-        ),
-      ),
+      Effect.gen(function* () {
+        const states = yield* Effect.forEach(catalog, (item) =>
+          Effect.map(load(as.tenantId, item.code), (row) =>
+            snapshot(item, current.get(item.code), row, locale),
+          ),
+        )
+        return states.map((state, index) => {
+          const parent = catalog[index]!.service
+          return parent &&
+            state.state === 'on' &&
+            states.find((s) => s.code === parent)?.state !== 'on'
+            ? { ...state, state: 'paused' as const }
+            : state
+        })
+      }),
     )
   })
   const change = (as: Principal, input: Change, locale: SupportedLocale) =>
@@ -360,7 +406,8 @@ export const makeFeatures = Effect.gen(function* () {
     )
   // Exact effective conditions for one-off approvals, independent of display text.
   const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
-  return { check, info, list, preview, change, conditionKeys }
+  const capabilities = (code: string) => catalog.filter((item) => item.service === code)
+  return { check, info, list, preview, change, conditionKeys, capabilities }
 })
 export class LlmFeatures extends Context.Service<
   LlmFeatures,

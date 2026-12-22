@@ -1,12 +1,12 @@
 import { AssistantTools } from '@qualy/plugin-assistant/plugin'
-import { formulaTools } from './server/formula-tools.ts'
+import { FORMULA_CAPABILITY, formulaTools } from './server/formula-tools.ts'
 import { Layer } from 'effect'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { LlmPurposes } from '@qualy/plugin-llm/plugin'
+import { AiFeatures, LlmPurposes } from '@qualy/plugin-llm/plugin'
 import { changeActions, permissionOf } from '@qualy/ui-contract'
 import {
   formulaEditorPanelSlot,
@@ -34,6 +34,16 @@ const m = messageRefs<typeof M>(import.meta.url)
 // through the formula plugin's compiler, evaluator and draft save. Nothing
 // here writes either by any other road.
 
+export const formulaCapability = {
+  code: FORMULA_CAPABILITY,
+  service: 'assistant.conversation',
+  name: text(m.cap_formula),
+  permission: 'assessment.formula.author',
+  purpose: { id: 'assessment.formula.drafting', label: text(m.cap_formulaPurpose) },
+  data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData) }],
+  retention: [],
+  advice: text(m.cap_formulaAdvice),
+}
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-assist',
   {
@@ -49,6 +59,7 @@ const plugin = Plugin.define(
     ],
   },
   Db.entities([...entities]),
+  AiFeatures.declare(formulaCapability),
   AssistantTools.declare(formulaTools),
   LlmPurposes.declare('assessment-assist', purposes),
   Audit.actions('assist', assistActions),

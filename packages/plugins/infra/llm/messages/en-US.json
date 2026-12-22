@@ -136,5 +136,7 @@
   "feature_purpose": "Purpose",
   "feature_data": "Data category",
   "feature_retention": "Retention",
-  "feature_replaced": "Changed"
+  "feature_replaced": "Changed",
+  "feature_destination": "Recipient: {recipient}. Processing region: {region}.",
+  "feature_agreement": "AI service agreement ({version})"
 }

@@ -136,5 +136,7 @@
   "feature_purpose": "处理目的",
   "feature_data": "资料范围",
   "feature_retention": "保存期限",
-  "feature_replaced": "有变化"
+  "feature_replaced": "有变化",
+  "feature_destination": "接收方为{recipient}，处理地域为{region}。",
+  "feature_agreement": "AI 辅助功能服务协议（{version}）"
 }
