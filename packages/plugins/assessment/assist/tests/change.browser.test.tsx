@@ -373,6 +373,7 @@ describe('a change the assistant made to a formula', () => {
               status,
               parts: { content: [] },
               artifact: {
+                heldBecause: 'elsewhere',
                 baseRevision: 3,
                 proposal: {
                   ref: 'assistant:42',
@@ -420,7 +421,11 @@ describe('a change the assistant made to a formula', () => {
       await expect
         .element(page.getByTestId('assistant-card').getByRole('button'))
         .not.toBeInTheDocument()
-      // where it is reviewed, the card says how, step by step
+      // where it is reviewed, the card says why it waits
+      await expect
+        .element(page.getByTestId('formula-review-why'))
+        .toHaveTextContent('这条公式不是在本次对话中新建的，修改需经你核对后才会保存。')
+      // and how, step by step
       await vi.waitFor(() => {
         const how = [...document.querySelectorAll('[data-testid="formula-review-steps"] li')].map(
           (one) => one.textContent,

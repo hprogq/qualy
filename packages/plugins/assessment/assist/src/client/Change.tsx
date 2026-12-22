@@ -44,6 +44,14 @@ const styles = stylex.create({
     lineHeight: 1.5,
     color: tokens.mutedForeground,
   },
+  why: {
+    textWrap: 'pretty',
+    marginTop: 12,
+    marginBottom: 0,
+    fontSize: 12.5,
+    lineHeight: 1.5,
+    color: tokens.mutedForeground,
+  },
   step: { display: 'flex', alignItems: 'flex-start', gap: 8 },
   number: {
     display: 'grid',
@@ -60,10 +68,17 @@ const styles = stylex.create({
   },
 })
 const client = Api.local(formulaApiGroup)
+// what the server said it held the change for; a card from before it said so
+// has nothing to add
+const WHY: Readonly<Record<string, () => string>> = {
+  elsewhere: m.cardWhyElsewhere,
+  published: m.cardWhyPublished,
+  edited: m.cardWhyEdited,
+}
 export default function Change({ context }: { context: ChangeContext }) {
   return context.object.type === 'formula' ? <Actions {...context} /> : null
 }
-function Actions({ object, status, review }: ChangeContext) {
+function Actions({ object, artifact, status, review }: ChangeContext) {
   const navigate = usePageNavigate()
   const api = useApi(client).assessmentFormula
   const cache = useQueryClient()
@@ -102,19 +117,29 @@ function Actions({ object, status, review }: ChangeContext) {
     draft?.status === 'active' &&
     draft.latestVersionNo === null &&
     String(draft.draftRevision) === object.version
+  const held = (artifact as { heldBecause?: unknown } | null | undefined)?.heldBecause
+  const why = status === 'pending' && typeof held === 'string' ? WHY[held]?.() : undefined
+  const reason = why && (
+    <p data-testid="formula-review-why" {...stylex.props(styles.why)}>
+      {why}
+    </p>
+  )
   // on the page where it is reviewed: how, in the order it is done
   if (here && status === 'pending')
     return (
-      <ol data-testid="formula-review-steps" {...stylex.props(styles.steps)}>
-        {[m.cardStepCode(), m.cardStepExamples(), m.cardStepDecide()].map((words, i) => (
-          <li key={i} {...stylex.props(styles.step)}>
-            <span aria-hidden {...stylex.props(styles.number)}>
-              {i + 1}
-            </span>
-            {words}
-          </li>
-        ))}
-      </ol>
+      <>
+        {reason}
+        <ol data-testid="formula-review-steps" {...stylex.props(styles.steps)}>
+          {[m.cardStepCode(), m.cardStepExamples(), m.cardStepDecide()].map((words, i) => (
+            <li key={i} {...stylex.props(styles.step)}>
+              <span aria-hidden {...stylex.props(styles.number)}>
+                {i + 1}
+              </span>
+              {words}
+            </li>
+          ))}
+        </ol>
+      </>
     )
   // whether a new draft can still be undone is read from the draft itself;
   // until then its keys hold their place
@@ -132,38 +157,41 @@ function Actions({ object, status, review }: ChangeContext) {
     navigate('assessment-formula/editor', { params })
   }
   return (
-    <div {...stylex.props(styles.actions)}>
-      {!here && (
-        <Button size="sm" className={stylex.props(styles.button).className} onClick={open}>
-          {status === 'pending' ? m.cardCompare() : m.cardOpen()}
-        </Button>
-      )}
-      {undoable && (
-        <Button
-          size="sm"
-          className={stylex.props(styles.button).className}
-          variant="outline"
-          disabled={archive.isPending}
-          onClick={() => ask(true)}
-        >
-          {m.cardUndo()}
-        </Button>
-      )}
-      <ConfirmDialog
-        open={asking}
-        title={m.cardArchive()}
-        confirmLabel={m.cardUndo()}
-        cancelLabel={m.cardKeep()}
-        tone="destructive"
-        pending={archive.isPending}
-        onConfirm={() => {
-          ask(false)
-          archive.mutate()
-        }}
-        onCancel={() => ask(false)}
-      />
-      {draft?.status === 'archived' && m.cardArchived()}
-    </div>
+    <>
+      {reason}
+      <div {...stylex.props(styles.actions)}>
+        {!here && (
+          <Button size="sm" className={stylex.props(styles.button).className} onClick={open}>
+            {status === 'pending' ? m.cardCompare() : m.cardOpen()}
+          </Button>
+        )}
+        {undoable && (
+          <Button
+            size="sm"
+            className={stylex.props(styles.button).className}
+            variant="outline"
+            disabled={archive.isPending}
+            onClick={() => ask(true)}
+          >
+            {m.cardUndo()}
+          </Button>
+        )}
+        <ConfirmDialog
+          open={asking}
+          title={m.cardArchive()}
+          confirmLabel={m.cardUndo()}
+          cancelLabel={m.cardKeep()}
+          tone="destructive"
+          pending={archive.isPending}
+          onConfirm={() => {
+            ask(false)
+            archive.mutate()
+          }}
+          onCancel={() => ask(false)}
+        />
+        {draft?.status === 'archived' && m.cardArchived()}
+      </div>
+    </>
   )
 }
 

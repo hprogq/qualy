@@ -285,6 +285,16 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
                 status: 'pending',
                 object: { id: functionId },
               })
+              // and says what it waits for
+              const card = result.messages.findLast((x) => x.status === 'pending')
+              expect(card?.artifact).toMatchObject({
+                heldBecause:
+                  scenario === 'carried'
+                    ? 'elsewhere'
+                    : scenario === 'published'
+                      ? 'published'
+                      : 'edited',
+              })
             }
             expect(yield* candidates.readDraft(functionId, as)).toEqual(before)
             expect(yield* audit).toEqual([])

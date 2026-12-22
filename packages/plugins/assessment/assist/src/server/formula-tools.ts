@@ -72,6 +72,16 @@ function ownsChain(writes: readonly WriteReceipt[], id: string, base: number) {
   return revision === base
 }
 
+// Why a change waits for its author rather than being saved, for the card to
+// say. What this conversation did not make comes first: it is the case an
+// author meets most, and true whatever else has happened to the draft.
+const heldBecause = (writes: readonly WriteReceipt[], draft: SavedDraft, id: string) =>
+  !writes.some(({ object, kind }) => object.id === id && kind === 'created')
+    ? 'elsewhere'
+    : draft.latestVersion !== null
+      ? 'published'
+      : 'edited'
+
 // Keep a stable index for each occurrence, including duplicate names.
 // For changes that require review the workbench owns each example decision.
 const exampleChanges = (draft: SavedDraft, next: typeof tests.Type, reason: string) => {
@@ -274,6 +284,7 @@ export const formulaTools = Effect.gen(function* () {
                   functionId,
                   baseRevision,
                   proposal,
+                  heldBecause: heldBecause(writes, draft, functionId.toLowerCase()),
                   trial: trial.value,
                   unchangedExamples:
                     base.tests.length - examples.filter((e) => e.kind !== 'add').length,
