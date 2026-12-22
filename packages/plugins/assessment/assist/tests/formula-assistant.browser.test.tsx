@@ -929,6 +929,10 @@ describe('the formula assistant in the formula’s editor', () => {
     await barIs('failing')
     expect(rowIs('e0')).toEqual({ choice: 'rejected', verdict: 'fix' })
     expect(wrote.tried.at(-1)).toEqual({ source: AFTER, inputs: [SAMPLE.input] })
+    // a settled review asks nothing more until something in it changes
+    const asked = wrote.tried.length
+    await new Promise((settle) => setTimeout(settle, 1200))
+    expect(wrote.tried).toHaveLength(asked)
     // neither is right: they write it themselves, with the category it should have been moved to
     await choose('e0', 'custom')
     await field('category').getByRole('combobox').click()
