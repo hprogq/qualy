@@ -23,20 +23,13 @@ import {
   minus,
   snapshot,
   type Ready,
-  type Row,
 } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { bodyDigest, checkDetails, type TenantDetails } from './disclosure.ts'
 import { lockTenant } from './tenant.ts'
 
-export const ChangeKind = Schema.Literals([
-  'enable',
-  'disable',
-  'open',
-  'close',
-  'details',
-  'reconfirm',
-])
+import { ChangeKind } from '../api.ts'
+import { settingsReader } from './settings.ts'
 type Kind = typeof ChangeKind.Type
 export interface Operation {
   readonly service: string
@@ -46,40 +39,7 @@ export interface Operation {
   readonly digest?: string
 }
 const keys = ['legalName', 'department', 'contact'] as const
-const Details = Schema.Struct({
-  legalName: Schema.String,
-  department: Schema.String,
-  contact: Schema.String,
-})
-const Legacy = Schema.Struct({
-  institution: Schema.Struct({ legalName: Schema.String }),
-  department: Schema.String,
-  contact: Schema.String,
-})
-export const institution = (tenantId: string, row: Row) =>
-  Effect.gen(function* () {
-    if (Schema.is(Details)(row?.details)) return row.details
-    if (!row?.confirmationId) return null
-    const previous = yield* db.query((k) =>
-      k
-        .selectFrom('LlmFeatureConfirmation')
-        .where('tenantId', '=', tenantId)
-        .where('id', '=', row.confirmationId!)
-        .select('disclosure')
-        .executeTakeFirst(),
-    )
-    const facts = previous?.disclosure
-    return Schema.is(Legacy)(facts)
-      ? {
-          legalName: facts.institution.legalName,
-          department: facts.department,
-          contact: facts.contact,
-        }
-      : null
-  })
-export const unchanged = (row: Row, config: Ready | undefined) =>
-  !!row?.confirmationId && !!config && covers(decode(row.conditions), config.terms)
-
+import { institution, unchanged } from './institution.ts'
 export const management = Effect.fn('Llm.management')(function* (
   catalog: readonly AiFeature[],
   current: ReadonlyMap<string, Ready | undefined>,
@@ -198,7 +158,7 @@ export const management = Effect.fn('Llm.management')(function* (
                   locale: rendered.locale,
                   body: rendered.body,
                   digest: bodyDigest(rendered.body),
-                  version: isService ? agreementVersion : null,
+                  version: isService || kind === 'reconfirm' ? agreementVersion : null,
                   facts: {
                     tenantId,
                     ...rendered.facts,
@@ -295,7 +255,9 @@ export const management = Effect.fn('Llm.management')(function* (
         }),
       ),
     )
+  const reader = yield* settingsReader(catalog, current)
   return {
+    ...reader,
     preview: (as: Principal, input: Operation, locale: SupportedLocale) =>
       process(as, input, locale, false),
     change: (as: Principal, input: Operation, locale: SupportedLocale) =>

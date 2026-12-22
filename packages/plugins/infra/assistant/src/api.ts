@@ -19,6 +19,7 @@ const reference = S.Struct({
   version: S.optional(boundedText(128)),
   position: S.optional(boundedText(256)),
 })
+const stepObject = S.Struct({ type: S.String, name: S.String })
 const status = S.Literals(['pending', 'applied', 'declined', 'stale', 'auto-applied'])
 const objectRef = S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })
 export const capabilityDecision = S.Struct({
@@ -102,12 +103,20 @@ export const message = S.Struct({
   sequence: S.Int,
   role: S.String,
   parts: S.Json,
+  object: S.optional(S.NullOr(stepObject)),
   artifact: S.NullOr(S.Json),
   status: S.NullOr(status),
 })
 const turn = S.Struct({
   stepLimit: S.Boolean,
-  current: S.NullOr(S.Struct({ tool: S.String, subject: S.String, count: S.Number })),
+  current: S.NullOr(
+    S.Struct({
+      tool: S.String,
+      subject: S.String,
+      count: S.Number,
+      object: S.optional(S.NullOr(stepObject)),
+    }),
+  ),
   id: uuid,
   status: S.String,
   errorCode: S.NullOr(S.String),
@@ -115,6 +124,25 @@ const turn = S.Struct({
 const params = S.Struct({ id: uuid })
 const ref = S.Struct({ id: uuid })
 export const assistantApi = HttpApiGroup.make('assistant').add(
+  Endpoint.get('listCapabilities', '/assistant/capabilities', {
+    success: S.Struct({
+      visible: S.Boolean,
+      capabilities: S.Array(Capability),
+      allowed: S.Array(Capability),
+    }),
+    error,
+  }).middleware(Authenticated),
+  Endpoint.delete('revokeCapability', '/assistant/capabilities/:code', {
+    params: S.Struct({ code: boundedText(63) }),
+    success: S.Struct({ code: S.String }),
+    error,
+  }).middleware(Authenticated),
+  Endpoint.post('resolveCapability', '/assistant/conversations/:id/permissions', {
+    params,
+    payload: capabilityDecision,
+    success: ref,
+    error,
+  }).middleware(Authenticated),
   Endpoint.post('prepareText', '/assistant/uploads', {
     payload: S.Struct({
       filename: boundedText(255),

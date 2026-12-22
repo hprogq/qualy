@@ -13,6 +13,7 @@ export interface ToolContext {
   callId: string
 }
 export interface ToolResult {
+  subject?: { type: string; name: string }
   value: unknown
   failure?: boolean
   autoApplied?: true
@@ -35,6 +36,7 @@ export type Prepared =
   | { commit: (writes: readonly WriteReceipt[]) => Effect.Effect<ToolResult>; confirmation?: never }
 export interface BoundTool {
   readonly capability?: string
+  readonly objectType?: string
   tool: Tool.Any
   level: ToolLevel
   instructions?: string

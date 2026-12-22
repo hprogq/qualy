@@ -7,6 +7,26 @@ import { assistantApi } from '../api.ts'
 import { Assistant } from './index.ts'
 export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assistant', (h) =>
   h
+    .handle('listCapabilities', () =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).listCapabilities(yield* CurrentUser, yield* requestLocale)
+      }),
+    )
+    .handle('revokeCapability', ({ params }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).revokeCapability(yield* CurrentUser, params.code)
+      }),
+    )
+    .handle('resolveCapability', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).resolveCapability(
+          yield* CurrentUser,
+          params.id,
+          payload,
+          yield* requestLocale,
+        )
+      }),
+    )
     .handle('prepareText', ({ payload }) =>
       Effect.gen(function* () {
         return yield* (yield* Assistant).prepareText(yield* CurrentUser, payload)
@@ -34,6 +54,7 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
           yield* CurrentUser,
           params.id,
           Number(query.after ?? 0),
+          yield* requestLocale,
         )
       }),
     )

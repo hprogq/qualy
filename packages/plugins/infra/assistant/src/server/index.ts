@@ -156,6 +156,9 @@ const writesOf = (work: Work, messages: readonly Message[]) => {
   }
   return writes
 }
+const ObjectLabel = Schema.Struct({ type: Schema.String, name: Schema.String })
+const stepObject = (data: unknown) =>
+  Schema.is(ObjectLabel)(data) ? { type: data.type, name: data.name } : null
 const displayArtifact = ({ role, artifact }: Message) => {
   if (artifact?.['gate'])
     return json({
@@ -164,6 +167,14 @@ const displayArtifact = ({ role, artifact }: Message) => {
       decision: artifact['decision'] ?? null,
     })
   if (artifact?.['confirmation'] || artifact?.['skipRequestKey']) return null
+  if (role === 'tool' && artifact) {
+    const clean = Object.fromEntries(
+      Object.entries(artifact).filter(
+        ([key]) => !['stepObject', 'requiresCapability', 'conditions'].includes(key),
+      ),
+    )
+    return Object.keys(clean).length ? json(clean) : null
+  }
   if (role !== 'user' || !artifact || !('attachment' in artifact)) return json(artifact)
   const { attachment, ...rest } = artifact
   return json({ ...rest, attachments: typeof attachment === 'string' ? [attachment] : [] })
@@ -246,7 +257,10 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   const audit = yield* Audit
   const scope = yield* Effect.scope
   const withDb = yield* withDatabase
-  const steps = new Map<string, { tool: string; subject: string; count: number }>()
+  const steps = new Map<
+    string,
+    { tool: string; subject: string; count: number; object: { type: string; name: string } | null }
+  >()
   const fibers = new Map<string, Fiber.Fiber<void>>()
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
@@ -387,6 +401,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         const name = target?.name ?? args?.['name'] ?? args?.['query']
         steps.set(turnId, {
           tool: call.name,
+          object:
+            tool.objectType && (target || typeof args?.['name'] === 'string')
+              ? {
+                  type: tool.objectType,
+                  name: target?.name ?? String(args?.['name']).slice(0, 255),
+                }
+              : null,
           subject: typeof name === 'string' ? name.slice(0, 90) : '',
           count: Array.isArray(args?.['tests']) ? args['tests'].length : 0,
         })
@@ -429,6 +450,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         let review = false,
           confirm = false
         for (const { call, tool, prepared: attempt } of planned) {
+          const args = call.params as Record<string, unknown> | null
+          const name =
+            work.objects.find((o) => o.id === args?.['functionId'])?.name ?? args?.['name']
+          const subject =
+            tool?.objectType && typeof name === 'string'
+              ? { type: tool.objectType, name: name.slice(0, 255) }
+              : null
           const prepared =
             tool?.capability &&
             !context.denied.has(tool.capability) &&
@@ -447,6 +475,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                 value: null,
                 artifact: {
                   confirmation: prepared.confirmation,
+                  stepObject: prepared.confirmation,
                   conditions: fingerprints[tool!.capability!],
                   requiresCapability: tool!.capability,
                   callId: call.id,
@@ -461,6 +490,12 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             'commit' in prepared
               ? yield* prepared.commit(writesOf(work, yield* history(row)))
               : prepared
+          const described = outcome.object ?? outcome.subject ?? subject
+          if (described)
+            outcome.artifact = {
+              ...outcome.artifact,
+              stepObject: { type: described.type, name: described.name },
+            }
           work = record(work, call.name, outcome, call.id, context.messages)
           if (tool?.level === 'question' && !outcome.failure) continue
           const status =
@@ -1066,7 +1101,11 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             .updateTable('AssistantMessage')
             .set({
               parts: { ...encode(parts) },
-              artifact: { ...result.artifact, creationDecision: input.decision },
+              artifact: {
+                ...result.artifact,
+                stepObject: result.object ?? msg.artifact?.['stepObject'],
+                creationDecision: input.decision,
+              },
             })
             .where('tenantId', '=', as.tenantId)
             .where('conversationId', '=', id)
@@ -1196,6 +1235,18 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           )
         }
         if (current?.status !== 'running') return
+        const stopped = steps.get(current.id)
+        if (stopped)
+          yield* db.query((k) =>
+            k
+              .updateTable('AssistantConversation')
+              .set({
+                workRecord: { ...row.workRecord, stopped: { ...stopped, turnId: current.id } },
+              })
+              .where('tenantId', '=', as.tenantId)
+              .where('id', '=', id)
+              .execute(),
+          )
         yield* end(row, current.id, 'interrupted')
         return current.id
       }),
@@ -1294,6 +1345,15 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         if (!Number.isSafeInteger(after) || after < 0) return yield* refuse('invalid')
         const row = yield* owned(as, id),
           messages = yield* history(row, after, 51)
+        const stopped = Schema.decodeUnknownOption(
+          Schema.Struct({
+            turnId: Schema.String,
+            tool: Schema.String,
+            subject: Schema.String,
+            count: Schema.Number,
+            object: Schema.NullOr(ObjectLabel),
+          }),
+        )(row.workRecord['stopped'])
         let turn = yield* latest(row)
         const pending =
           turn && ['permission', 'confirm', 'review'].includes(turn.status)
@@ -1354,7 +1414,14 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                     : turn.status === 'confirm'
                       ? 'review'
                       : turn.status,
-                current: turn.status === 'running' ? (steps.get(turn.id) ?? null) : null,
+                current:
+                  turn.status === 'running'
+                    ? (steps.get(turn.id) ?? null)
+                    : turn.status === 'interrupted' &&
+                        Option.isSome(stopped) &&
+                        stopped.value.turnId === turn.id
+                      ? stopped.value
+                      : null,
                 stepLimit: turn.status === 'completed-limit',
               }
             : null,
@@ -1363,6 +1430,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             ...m,
             parts: m.artifact?.['gate'] ? json(encode(Prompt.fromMessages([]))) : json(m.parts),
             artifact: displayArtifact(m),
+            object: stepObject(m.artifact?.['stepObject']),
             status: Schema.decodeUnknownSync(messageSchema.fields.status)(
               m.status === 'pending' && (turn?.status !== 'review' || pending?.id !== m.id)
                 ? 'stale'

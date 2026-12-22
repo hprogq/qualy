@@ -416,6 +416,54 @@ export class LlmFeatures extends Context.Service<
 export const featureLayer = Layer.effect(LlmFeatures, makeFeatures)
 export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llmFeatures', (h) =>
   h
+    .handle('settings', () =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.settings(yield* CurrentUser, yield* requestLocale)
+      }),
+    )
+    .handle('attention', () =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.attention(yield* CurrentUser)
+      }),
+    )
+    .handle('previewSettings', ({ payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.preview(
+          yield* CurrentUser,
+          { ...payload, service: 'assistant.conversation' },
+          yield* requestLocale,
+        )
+      }),
+    )
+    .handle('changeSettings', ({ payload }) =>
+      Effect.gen(function* () {
+        const { digest, accepted, ...operation } = payload
+        return yield* (yield* LlmFeatures).admin.change(
+          yield* CurrentUser,
+          {
+            ...operation,
+            service: 'assistant.conversation',
+            ...(accepted && digest ? { digest } : {}),
+          },
+          yield* requestLocale,
+        )
+      }),
+    )
+    .handle('changes', ({ query }) =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.changes(yield* CurrentUser, query)
+      }),
+    )
+    .handle('changeDetail', ({ params }) =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.detail(yield* CurrentUser, params.id)
+      }),
+    )
+    .handle('snapshot', ({ params }) =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.bodies(yield* CurrentUser, params.id)
+      }),
+    )
     .handle('features', () =>
       Effect.gen(function* () {
         return yield* (yield* LlmFeatures).list(yield* CurrentUser, yield* requestLocale)

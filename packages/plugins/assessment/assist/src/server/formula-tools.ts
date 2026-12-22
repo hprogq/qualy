@@ -130,7 +130,11 @@ export const formulaTools = Effect.gen(function* () {
         parameters: S.Struct({ functionId: uuidInput }),
       }),
       'read',
-      ({ functionId }, ctx) => resolve(library.readDraft(functionId, ctx.principal), value),
+      ({ functionId }, ctx) =>
+        resolve(library.readDraft(functionId, ctx.principal), (draft) => ({
+          ...value(draft),
+          subject: { type: 'formula', name: draft.name },
+        })),
     ),
     AssistantTools.define(
       Tool.make('trial_formula', {
@@ -148,7 +152,10 @@ export const formulaTools = Effect.gen(function* () {
         if (!functionId || source) return reject('one-source-required')
         const read = yield* Effect.result(library.readDraft(functionId, ctx.principal))
         if (read._tag === 'Failure') return reject(read.failure._tag)
-        return yield* evaluate(read.success.draftSourceTs, tests, ctx.principal)
+        return {
+          ...(yield* evaluate(read.success.draftSourceTs, tests, ctx.principal)),
+          subject: { type: 'formula', name: read.success.name },
+        }
       }),
     ),
     AssistantTools.define(
@@ -194,9 +201,11 @@ export const formulaTools = Effect.gen(function* () {
         const { functionId, baseRevision, source, tests, summary } = input
         const read = yield* Effect.result(library.readDraft(functionId, ctx.principal))
         if (read._tag === 'Failure') return reject(read.failure._tag)
-        if (moved(read.success, baseRevision)) return reject('stale', read.success.draftRevision)
+        const subject = { type: 'formula', name: read.success.name }
+        if (moved(read.success, baseRevision))
+          return { ...reject('stale', read.success.draftRevision), subject }
         const trial = yield* evaluate(source, tests, ctx.principal)
-        if (trial.failure) return trial
+        if (trial.failure) return { ...trial, subject }
         return {
           commit: (writes: readonly WriteReceipt[]) =>
             Effect.gen(function* () {
@@ -296,5 +305,5 @@ export const formulaTools = Effect.gen(function* () {
           ),
       },
     ),
-  ].map((tool) => ({ ...tool, capability: FORMULA_CAPABILITY }))
+  ].map((tool) => ({ ...tool, capability: FORMULA_CAPABILITY, objectType: 'formula' }))
 })

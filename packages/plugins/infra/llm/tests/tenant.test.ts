@@ -1025,6 +1025,21 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
 
       const changes = Effect.gen(function* () {
         const f = (yield* LlmFeatures).admin
+        const state = yield* f.settings(admin, 'en-US')
+        expect(state.service.state).toBe('on')
+        expect(state.providers[0]?.capabilities).toContain(cap.code)
+        expect((yield* f.attention(admin)).needsAttention).toBe(false)
+        expect(yield* Effect.flip(f.attention(reader))).toMatchObject({ _tag: 'ACCESS_DENIED' })
+        const firstPage = yield* f.changes(admin, { limit: '1' })
+        expect(firstPage.items.map((i) => i.kind)).toEqual(['enable'])
+        expect(JSON.stringify(firstPage)).not.toContain(DETAILS.contact)
+        const secondPage = yield* f.changes(admin, { limit: '1', cursor: firstPage.nextCursor! })
+        expect(secondPage.items.map((i) => i.kind)).toEqual(['open'])
+        expect((yield* f.detail(admin, first[0]!.id)).details?.legalName).toBe(DETAILS.legalName)
+        expect((yield* f.bodies(admin, first[0]!.id))[0]?.body).toBe(body)
+        expect(yield* Effect.flip(f.bodies(reader, first[0]!.id))).toMatchObject({
+          _tag: 'ACCESS_DENIED',
+        })
         expect(
           yield* Effect.flip(f.change(reader, { ...base, kind: 'close' }, 'zh-CN')),
         ).toMatchObject({ _tag: 'ACCESS_DENIED' })
@@ -1042,6 +1057,27 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
       const records = await history()
       expect(records).toHaveLength(8)
       expect(records[0]).toEqual(first[0])
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = (yield* LlmFeatures).admin
+            expect((yield* f.bodies(admin, records[3]!.id))[0]?.body).toBe(body)
+            const list = yield* f.changes(admin, {})
+            expect(list.items[0]?.fields).toEqual(['department'])
+            expect(list.items.filter((r) => r.kind === 'disable')).toMatchObject([
+              { hasDetails: false, count: 0 },
+            ])
+            expect(JSON.stringify(list)).not.toContain('新的部门')
+            expect((yield* f.detail(admin, records[7]!.id)).changes[0]?.after).toBe('新的部门')
+            expect((yield* f.settings(admin, 'en-US')).capabilities[0]).toMatchObject({
+              state: 'off',
+              unchanged: true,
+            })
+          }),
+          options,
+        ),
+      )
       expect(records[3]).toMatchObject({
         snapshot: null,
         references: { [feature.code]: first[0]!.id },
