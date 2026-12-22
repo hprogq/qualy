@@ -153,6 +153,12 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* Classic scrollbars, where the system draws them: a thumb on no track.
+       The shells hold a scrollbar's room so pages do not shift from one to
+       the next, and a painted track in that room stood as a grey rail
+       between the page and whatever is docked beside it. Inherited, so
+       every scroller in the product takes it from here. */
+    scrollbar-color: color-mix(in oklab, var(--q-foreground) 24%, transparent) transparent;
   }
 }
 
