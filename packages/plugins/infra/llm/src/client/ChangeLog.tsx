@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { keepPreviousData } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
@@ -18,12 +18,12 @@ import {
   DialogTitle,
 } from '@qualy/ui/dialog'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { ChangeRow } from '../api.ts'
 import { llmApi } from './api.ts'
 import { changesRead } from './change-page.ts'
 import { FIELDS } from './InstitutionFields.tsx'
 import { SnapshotText } from './Terms.tsx'
+import { useReady } from './use-ready.ts'
 import { When } from './When.tsx'
 import * as m from '#messages'
 
@@ -33,10 +33,13 @@ import * as m from '#messages'
 // row with nothing more to say offers nothing to press.
 
 const COLUMNS = '9.5rem 7rem minmax(0, 1fr) minmax(3rem, 6rem) 2.5rem'
+// by the room the list has rather than the window's: an open assistant
+// leaves a desk's window with no more of it than a phone has
+const NARROW = '@container (max-width: 599.98px)'
 const styles = stylex.create({
-  table: { fontSize: 13 },
+  table: { containerType: 'inline-size', fontSize: 13 },
   head: {
-    display: { default: 'grid', [breakpoints.phone]: 'none' },
+    display: { default: 'grid', [NARROW]: 'none' },
     gridTemplateColumns: COLUMNS,
     alignItems: 'center',
     columnGap: 12,
@@ -52,10 +55,10 @@ const styles = stylex.create({
   },
   row: {
     display: 'grid',
-    gridTemplateColumns: { default: COLUMNS, [breakpoints.phone]: 'auto auto minmax(0, 1fr) auto' },
+    gridTemplateColumns: { default: COLUMNS, [NARROW]: 'auto auto minmax(0, 1fr) auto' },
     gridTemplateAreas: {
       default: '"time what body who more"',
-      [breakpoints.phone]: '"what body body more" "time time who more"',
+      [NARROW]: '"what body body more" "time time who more"',
     },
     alignItems: 'center',
     alignContent: 'center',
@@ -97,7 +100,7 @@ const styles = stylex.create({
   },
   label: { width: '8rem' },
   quiet: { color: tokens.mutedForeground },
-  spring: { flexGrow: 1 },
+  ability: { display: 'flex', flexDirection: 'column', gap: 2 },
 })
 
 const KIND = {
@@ -127,6 +130,7 @@ export function ChangeLog() {
   const failures = useLoadFailure()
   const brief = useBrief()
   const [open, setOpen] = useState<ChangeRow | null>(null)
+  const { waiting, ready } = useReady()
   // the pages walked through to get here, by where each one starts
   const [walked, walk] = useState<readonly string[]>([])
   const history = useQuery({
@@ -178,7 +182,17 @@ export function ChangeLog() {
                 </span>
                 <span role="cell" {...stylex.props(styles.more)}>
                   {row.hasDetails && (
-                    <Button variant="ghost" size="sm" onClick={() => setOpen(row)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={waiting}
+                      onClick={() =>
+                        void ready(
+                          query.llmFeatures.changeDetail.queryOptions({ params: { id: row.id } }),
+                          () => setOpen(row),
+                        )
+                      }
+                    >
                       {m.change_detail()}
                     </Button>
                   )}
@@ -210,6 +224,7 @@ export function ChangeLog() {
 
 function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void }) {
   const [snapshot, showSnapshot] = useState(false)
+  const { waiting, ready } = useReady()
   const query = useApiQuery(llmApi)
   const failures = useLoadFailure()
   const list = useList()
@@ -217,7 +232,7 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
   const data = detail.data
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size={snapshot ? '50rem' : '34rem'} restfulFocus>
+      <DialogContent size={snapshot ? '50rem' : '40rem'} restfulFocus>
         <DialogHeader>
           <DialogTitle>{snapshot ? m.change_snapshot() : KIND[row.kind]()}</DialogTitle>
           <div {...stylex.props(styles.meta)}>
@@ -248,6 +263,7 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
               )}
               {data?.details && (
                 <Facts
+                  labels
                   rows={[
                     ...(data.version === null
                       ? []
@@ -258,8 +274,16 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
               )}
               {data && data.changes.length === 0 && data.capabilities.length > 0 && (
                 <Facts
-                  head={[m.change_capability(), m.change_reads()]}
-                  rows={data.capabilities.map((x) => [x.name, list(x.data)])}
+                  head={data.details ? [m.change_capability()] : undefined}
+                  rows={data.capabilities.map((x) => [
+                    x.name,
+                    <span key={x.code} {...stylex.props(styles.ability)}>
+                      <span>{x.purpose}</span>
+                      <span {...stylex.props(styles.quiet)}>
+                        {m.ability_reads({ data: list(x.data) })}
+                      </span>
+                    </span>,
+                  ])}
                 />
               )}
             </AsyncSection>
@@ -267,11 +291,21 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
         </DialogBody>
         <DialogFooter>
           {row.hasSnapshot && (
-            <Button variant="link" onClick={() => showSnapshot(!snapshot)}>
+            <Button
+              variant="outline"
+              disabled={waiting}
+              onClick={() =>
+                snapshot
+                  ? showSnapshot(false)
+                  : void ready(
+                      query.llmFeatures.snapshot.queryOptions({ params: { id: row.id } }),
+                      () => showSnapshot(true),
+                    )
+              }
+            >
               {snapshot ? m.change_back() : m.change_snapshot()}
             </Button>
           )}
-          <span {...stylex.props(styles.spring)} />
           <Button variant="outline" onClick={onClose}>
             {m.ai_close()}
           </Button>
@@ -282,14 +316,28 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
 }
 
 /** names down the side, what each one was beside it */
-function Facts({ head, rows }: { head?: readonly string[]; rows: readonly (readonly string[])[] }) {
+function Facts({
+  head,
+  labels = false,
+  rows,
+}: {
+  head?: readonly string[] | undefined
+  /** the names say what the values are, rather than being what is told of */
+  labels?: boolean
+  rows: readonly (readonly [string, ...ReactNode[]])[]
+}) {
   return (
     <table {...stylex.props(styles.detail)}>
       {head && (
         <thead>
           <tr>
             {head.map((x) => (
-              <th key={x} scope="col" {...stylex.props(styles.detailHead)}>
+              <th
+                key={x}
+                scope="col"
+                colSpan={head.length === 1 ? 2 : 1}
+                {...stylex.props(styles.detailHead)}
+              >
                 {x}
               </th>
             ))}
@@ -301,7 +349,7 @@ function Facts({ head, rows }: { head?: readonly string[]; rows: readonly (reado
           <tr key={name}>
             <th
               scope="row"
-              {...stylex.props(styles.detailCell, styles.label, !head && styles.quiet)}
+              {...stylex.props(styles.detailCell, styles.label, labels && styles.quiet)}
             >
               {name}
             </th>

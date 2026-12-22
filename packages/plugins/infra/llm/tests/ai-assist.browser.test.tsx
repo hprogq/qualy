@@ -78,7 +78,7 @@ const row = (over: Partial<ChangeRow>): ChangeRow => ({
   ...over,
 })
 
-const show = (settings: SettingsView, over: Record<string, unknown> = {}) =>
+const show = (settings: SettingsView, over: Record<string, unknown> = {}, width?: number) =>
   renderScreen({
     client: fakeClient({
       app: { getManifest: () => Effect.succeed(emptyManifest()) },
@@ -92,7 +92,8 @@ const show = (settings: SettingsView, over: Record<string, unknown> = {}) =>
         ...over,
       },
     }),
-    children: <AiAssistPage />,
+    children:
+      width === undefined ? <AiAssistPage /> : <div style={{ width }}>{<AiAssistPage />}</div>,
   })
 const answer = (body: string) => ({
   body,
@@ -193,7 +194,8 @@ describe('an institution that uses AI', () => {
       changeSettings: change,
       snapshot: () =>
         Effect.succeed([
-          { id: SOURCE, locale: 'zh-CN', body: '## 拟题', digest: DIGEST, version: null },
+          { id: SOURCE, locale: 'zh-CN', body: AGREEMENT, digest: DIGEST, version: '1' },
+          { id: DIGEST, locale: 'zh-CN', body: '### 拟题', digest: DIGEST, version: null },
         ]),
     })
     await page.getByRole('switch', { name: '拟题' }).click()
@@ -201,6 +203,8 @@ describe('an institution that uses AI', () => {
     await expect.element(page.getByTestId('ai-declaration')).not.toBeInTheDocument()
     await page.getByRole('button', { name: '查看条款' }).click()
     await expect.element(page.getByTestId('ai-snapshot')).toBeVisible()
+    // the agreement it was opened under comes first, and its own terms after
+    expect(page.getByTestId('ai-snapshot').element().textContent).toMatch(/正文.*能力条款.*拟题/s)
     await page
       .getByRole('dialog')
       .getByRole('button', { name: '关闭', exact: true })
@@ -286,6 +290,20 @@ describe('an institution that uses AI', () => {
     await expect.element(page.getByRole('tooltip').getByText(why)).toBeVisible()
   })
 
+  it('keeps a record to a line or two where an open assistant leaves it little room', async () => {
+    const enabled = row({ kind: 'enable', version: '2026-12-22', hasDetails: true })
+    await page.viewport(1440, 900)
+    await show(
+      view(),
+      { changes: () => Effect.succeed({ items: [enabled], nextCursor: null }) },
+      780,
+    )
+    const cell = page.getByText('适用 2026-12-22 版服务协议')
+    await expect.element(cell).toBeVisible()
+    expect(cell.element().getBoundingClientRect().height).toBeLessThan(44)
+    await page.viewport(1280, 800)
+  })
+
   it('walks the change records a page at a time, there and back', async () => {
     const at = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`
     const changes = vi.fn(({ query }: { query: { cursor?: string } }) =>
@@ -300,7 +318,7 @@ describe('an institution that uses AI', () => {
     // turning everything off is done to nothing in particular
     await expect.element(log.getByText('——')).toBeVisible()
     await page.getByRole('button', { name: '下一页' }).click()
-    await expect.element(log.getByText('服务协议 1')).toBeVisible()
+    await expect.element(log.getByText('适用 1 版服务协议')).toBeVisible()
     await expect.element(log.getByText('——')).not.toBeInTheDocument()
     await expect.element(page.getByRole('button', { name: '下一页' })).toBeDisabled()
     await page.getByRole('button', { name: '上一页' }).click()
@@ -366,16 +384,15 @@ describe('an institution that uses AI', () => {
       hasDetails: true,
       hasSnapshot: true,
     })
+    let arrive = () => {}
+    const come = new Promise<void>((done) => (arrive = done))
     await show(view(), {
       changes: () => Effect.succeed({ items: [many, row({ kind: 'disable' })], nextCursor: null }),
       changeDetail: () =>
-        Effect.succeed({
-          ...many,
-          capabilities: listed,
-          changes: [],
-          details: null,
-          references: {},
-        }),
+        Effect.as(
+          Effect.promise(() => come),
+          { ...many, capabilities: listed, changes: [], details: null, references: {} },
+        ),
     })
     const log = page.getByTestId('ai-changes')
     await expect.element(log.getByText(/拟题.*公式编写.*3/)).toBeVisible()
@@ -383,6 +400,10 @@ describe('an institution that uses AI', () => {
     // turning everything off has nothing more to say
     expect(log.getByRole('button').elements()).toHaveLength(1)
     await log.getByRole('button').click()
+    // it opens with what it shows, and not before that has come
+    await new Promise((done) => setTimeout(done, 100))
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+    arrive()
     await expect.element(page.getByTestId('ai-change').getByText('批次配置')).toBeVisible()
   })
 })

@@ -1045,6 +1045,10 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         expect(secondPage.items.map((i) => i.kind)).toEqual(['open'])
         expect((yield* f.detail(admin, first[0]!.id)).details?.legalName).toBe(DETAILS.legalName)
         expect((yield* f.bodies(admin, first[0]!.id))[0]?.body).toBe(body)
+        // an ability's terms come under the agreement they were opened under
+        const opened = yield* f.bodies(admin, first[1]!.id)
+        expect(opened.map((x) => x.id)).toEqual([first[0]!.id, first[1]!.id])
+        expect(opened[0]!.body).toBe(body)
         expect(yield* Effect.flip(f.bodies(reader, first[0]!.id))).toMatchObject({
           _tag: 'ACCESS_DENIED',
         })
@@ -1070,7 +1074,11 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
           db.url,
           Effect.gen(function* () {
             const f = (yield* LlmFeatures).admin
-            expect((yield* f.bodies(admin, records[3]!.id))[0]?.body).toBe(body)
+            expect((yield* f.bodies(admin, records[3]!.id)).map((x) => x.body)).toEqual([body])
+            expect((yield* f.bodies(admin, records[5]!.id)).map((x) => x.id)).toEqual([
+              first[0]!.id,
+              first[1]!.id,
+            ])
             const list = yield* f.changes(admin, {})
             expect(list.items[0]?.fields).toEqual(['department'])
             expect(list.items.filter((r) => r.kind === 'disable')).toMatchObject([
@@ -1173,10 +1181,23 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
             expect(yield* Effect.flip(f.change(admin, edit, 'zh-CN'))).toMatchObject({
               _tag: 'LLM_TENANT_UNAVAILABLE',
             })
+            const features = yield* LlmFeatures
+            const describe = features.deployment(admin, base.service)
+            expect((yield* Effect.flip(describe))._tag).toBe('LLM_TENANT_UNAVAILABLE')
             const enable = { ...base, kind: 'enable' as const, details: DETAILS }
             const { digest } = yield* f.preview(admin, enable, 'zh-CN')
             yield* f.change(admin, { ...enable, digest }, 'zh-CN')
+            // whoever uses it reads what it reaches, by the words that name it
+            const [first] = (yield* features.info(admin, base.service, 'zh-CN')).tips
+            const { title, body } = yield* describe
+            expect(first!.link).toBe(`《${title}》`)
+            expect(first!.body).toContain(first!.link)
+            expect(body).toContain('通义云启')
+            expect(body).toContain('Write')
+            yield* f.change(admin, { ...base, kind: 'close' }, 'zh-CN')
+            expect((yield* describe).body).not.toContain('Write')
             yield* f.change(admin, { service: base.service, kind: 'disable' }, 'zh-CN')
+            expect((yield* Effect.flip(describe))._tag).toBe('LLM_TENANT_UNAVAILABLE')
             yield* f.change(admin, edit, 'zh-CN')
             const settings = yield* f.settings(admin, 'zh-CN')
             expect(settings.details?.department).toBe('新的部门')

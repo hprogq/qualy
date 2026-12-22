@@ -21,6 +21,7 @@ import { EnableAi } from './EnableAi.tsx'
 import { FIELDS, InstitutionFields } from './InstitutionFields.tsx'
 import { useSettingsChange, type DetailsField } from './settings-change.ts'
 import { ReadDialog, TermsDialog, type Readable } from './Terms.tsx'
+import { useReady } from './use-ready.ts'
 import { When } from './When.tsx'
 import * as m from '#messages'
 
@@ -204,6 +205,12 @@ function Settings({ settings }: { settings: SettingsView }) {
   } | null>(null)
   const [editing, edit] = useState(false)
   const [reading, readTerms] = useState<Readable | null>(null)
+  const query = useApiQuery(llmApi)
+  const { waiting, ready } = useReady()
+  const readKept = (id: string, title: string) =>
+    void ready(query.llmFeatures.snapshot.queryOptions({ params: { id } }), () =>
+      readTerms({ id, title }),
+    )
   const { preview, make } = useSettingsChange({
     onDone: () => {
       ask(null)
@@ -233,7 +240,7 @@ function Settings({ settings }: { settings: SettingsView }) {
   // terms before there was an agreement reads the one it would be asked to.
   const readAgreement = () => {
     const title = m.condition_agreement()
-    if (service.confirmedBy !== null) return readTerms({ id: service.confirmedBy, title })
+    if (service.confirmedBy !== null) return readKept(service.confirmedBy, title)
     preview.mutate(
       { kind: service.enabled ? 'reconfirm' : 'enable' },
       { onSuccess: (answer) => readTerms({ body: answer.body, title }) },
@@ -337,7 +344,7 @@ function Settings({ settings }: { settings: SettingsView }) {
                     variant="ghost"
                     size="sm"
                     {...stylex.props(styles.headAction)}
-                    disabled={busy}
+                    disabled={busy || waiting}
                     onClick={readAgreement}
                   >
                     {m.processing_read()}
@@ -473,7 +480,8 @@ function Settings({ settings }: { settings: SettingsView }) {
               <button
                 type="button"
                 {...stylex.props(styles.inline)}
-                onClick={() => readTerms({ id: source, title: m.change_snapshot() })}
+                disabled={waiting}
+                onClick={() => readKept(source, m.change_snapshot())}
               >
                 {m.again_read()}
               </button>

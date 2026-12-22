@@ -134,7 +134,14 @@ const feature = Schema.Struct({
 })
 const info = Schema.Struct({
   conditions,
-  tips: Schema.Array(Schema.Struct({ title: Schema.String, body: Schema.String })),
+  tips: Schema.Array(
+    Schema.Struct({
+      title: Schema.String,
+      body: Schema.String,
+      /** the words in the body that open the deployment's description */
+      link: Schema.NullOr(Schema.String),
+    }),
+  ),
   advice: Schema.String,
   digest,
   seen: Schema.Boolean,
@@ -332,6 +339,11 @@ export const featuresApi = HttpApiGroup.make('llmFeatures').add(
   HttpApiEndpoint.get('notice', '/llm/features/:code/notice', {
     params: Schema.Struct({ code }),
     success: info,
+    error: errors,
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('deployment', '/llm/features/:code/deployment', {
+    params: Schema.Struct({ code }),
+    success: Schema.Struct({ title: Schema.String, body: Schema.String }),
     error: errors,
   }).middleware(Authenticated),
   HttpApiEndpoint.post('start', '/llm/features/start', {

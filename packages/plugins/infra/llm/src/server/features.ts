@@ -11,7 +11,7 @@ import { render } from '@qualy/text'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { FeatureChanged } from '../actions.ts'
 import { featuresApi } from '../api.ts'
-import { FeatureCatalog } from '../plugin.ts'
+import { FeatureCatalog, type AiFeature } from '../plugin.ts'
 import { MANAGE } from '../permissions.ts'
 import {
   LlmTenantUnavailable,
@@ -31,7 +31,8 @@ import {
 import { lockTenant } from './tenant.ts'
 import { derive, load, snapshot, decode, covers, minus, keyOf } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
-import { firstUse, providersFor, describeCapability } from './terms.ts'
+import { deploymentFor, firstUse, providersFor, describeCapability } from './terms.ts'
+import { institution } from './institution.ts'
 import { management } from './management.ts'
 type Change =
   | { code: string; action: 'disable' }
@@ -112,6 +113,29 @@ export const makeFeatures = Effect.gen(function* () {
         }),
       ),
     )
+  // What the first tip refers to: this deployment and what it reaches for
+  // this institution now, for anyone here who may use the feature.
+  const deployment = Effect.fn('LlmFeatures.deployment')(function* (as: Principal, code: string) {
+    const config = current.get(code)
+    if (!config || config.feature.service) return yield* new LlmTenantUnavailable()
+    yield* rbac.require(as, config.feature.permission)
+    return yield* safe(
+      Effect.gen(function* () {
+        const row = yield* load(as.tenantId, code)
+        const details = yield* institution(as.tenantId, row)
+        if (!row?.enabled || !covers(decode(row.conditions), config.terms) || !details)
+          return yield* new LlmTenantUnavailable()
+        const scope: AiFeature[] = []
+        for (const item of catalog.filter((c) => c.service === code)) {
+          const ability = current.get(item.code)
+          const opened = yield* load(as.tenantId, item.code)
+          if (ability && opened?.enabled && covers(decode(opened.conditions), ability.terms))
+            scope.push(item)
+        }
+        return deploymentFor(settings, config, scope, details)
+      }),
+    )
+  })
   const show = (code: string, input: TenantDetails, locale: SupportedLocale) =>
     Effect.gen(function* () {
       const config = current.get(code)
@@ -402,6 +426,7 @@ export const makeFeatures = Effect.gen(function* () {
     revoke,
     check,
     info,
+    deployment,
     list,
     preview,
     change,
@@ -491,6 +516,11 @@ export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llm
           params.code,
           yield* requestLocale,
         )
+      }),
+    )
+    .handle('deployment', ({ params }) =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).deployment(yield* CurrentUser, params.code)
       }),
     )
     .handle('start', ({ payload }) =>

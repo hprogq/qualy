@@ -94,69 +94,49 @@ export const providersFor = (
 }
 export const firstUse = (service: Ready, locale: SupportedLocale) => {
   const p = providersFor([{ model: service.profile, codes: [] }], locale)[0]!
-  return [
-    [text(m.first_model), text(m.first_modelText, { provider: p.name, region: p.region })],
-    [text(m.first_input), text(m.first_inputText)],
-    [text(m.first_output), text(m.first_outputText)],
-    [text(m.first_history), text(m.first_historyText)],
-  ].map(([title, body]) => ({ title: render(title!, { locale }), body: render(body!, { locale }) }))
-}
-export const termsFor = (
-  settings: LlmSettings,
-  service: Ready,
-  scope: readonly AiFeature[],
-  details: TenantDetails,
-  isService: boolean,
-  language: SupportedLocale,
-  at: Date,
-) => {
-  const locale = isService ? 'zh-CN' : language
   const say = (label: Text) => render(label, { locale })
-  const capabilities = scope.map((c) => describeCapability(c, locale))
-  const providers = providersFor(
+  // the words in the first tip that open the description it refers to
+  const link = say(text(m.first_deployment))
+  return [
+    {
+      title: say(text(m.first_model)),
+      body: say(text(m.first_modelText, { provider: p.name, region: p.region, document: link })),
+      link,
+    },
+    ...[
+      [m.first_input, m.first_inputText] as const,
+      [m.first_output, m.first_outputText] as const,
+      [m.first_history, m.first_historyText] as const,
+    ].map(([title, body]) => ({ title: say(text(title)), body: say(text(body)), link: null })),
+  ]
+}
+/** the providers an institution's data reaches with these abilities open */
+const reached = (service: Ready, scope: readonly AiFeature[], locale: SupportedLocale) =>
+  providersFor(
     [
       { model: service.profile, codes: scope.map((c) => c.code) },
       ...scope.flatMap((c) => (c.models ?? []).map((model) => ({ model, codes: [c.code] }))),
     ],
     locale,
   )
-  const operator = settings.operator ?? null
-  const facts = {
-    details,
-    operator,
-    environment: settings.environment,
-    providers,
-    capabilities,
-    retention: service.feature.retention.map((r) => say(r.label)),
-  }
+/**
+ * The agreement's annex: who runs this deployment, what is open and which
+ * providers it reaches. Kept with the agreement when that is confirmed, and
+ * shown as it stands now to whoever uses the assistant. Chinese, as the
+ * agreement is.
+ */
+export const deploymentFor = (
+  settings: LlmSettings,
+  service: Ready,
+  scope: readonly AiFeature[],
+  details: TenantDetails,
+) => {
+  const locale = 'zh-CN'
+  const say = (label: Text) => render(label, { locale })
   const sep = say(text(m.notice_listSeparator))
-  const dest = (code: string) =>
-    providers
-      .filter((p) => p.capabilities.includes(code))
-      .map((p) => p.name + (locale === 'zh-CN' ? '，' : ', ') + p.region)
-      .join(sep)
-  const data = new Intl.ListFormat(locale, { type: 'conjunction' })
-  // names beside what they are: a table whose head says nothing, which is
-  // drawn as such (@qualy/ui markdown)
-  const rules = capabilities
-    .map((c) =>
-      [
-        '### ' + cell(c.name),
-        [
-          '| | |',
-          '| --- | --- |',
-          ...(
-            [
-              [m.terms_purpose, c.purpose],
-              [m.terms_read, data.format(c.data)],
-              [m.terms_send, dest(c.code)],
-            ] as const
-          ).map(([label, value]) => '| ' + cell(say(text(label))) + ' | ' + cell(value) + ' |'),
-        ].join('\n'),
-      ].join('\n\n'),
-    )
-    .join('\n\n')
-  if (!isService) return { body: rules, facts, locale }
+  const capabilities = scope.map((c) => describeCapability(c, locale))
+  const providers = reached(service, scope, locale)
+  const operator = settings.operator ?? null
   const each = (fn: (p: (typeof providers)[number]) => string) =>
     providers.map((p) => cell(p.name) + '：' + fn(p)).join('；')
   const table = [
@@ -183,7 +163,9 @@ export const termsFor = (
       cell(
         [
           say(service.feature.name),
-          ...capabilities.map((c) => c.name + '（' + c.purpose + '，' + c.data.join('、') + '）'),
+          ...capabilities.map(
+            (c) => c.name + '（' + c.purpose.replace(/。$/u, '') + '，' + c.data.join('、') + '）',
+          ),
         ].join(sep),
       ),
     ],
@@ -229,14 +211,69 @@ export const termsFor = (
       ),
     ],
   ]
-  const body = [
-    original.replace('{effectiveDate}', effectiveDay(at)),
-    '## 附表：当前部署与第三方模型服务说明',
-    [
+  return {
+    title: '当前部署与第三方模型服务说明',
+    body: [
       '| 项目 | 说明 |',
       '| --- | --- |',
       ...table.map(([name, value]) => '| ' + name + ' | ' + value + ' |'),
     ].join('\n'),
+  }
+}
+export const termsFor = (
+  settings: LlmSettings,
+  service: Ready,
+  scope: readonly AiFeature[],
+  details: TenantDetails,
+  isService: boolean,
+  language: SupportedLocale,
+  at: Date,
+) => {
+  const locale = isService ? 'zh-CN' : language
+  const say = (label: Text) => render(label, { locale })
+  const capabilities = scope.map((c) => describeCapability(c, locale))
+  const providers = reached(service, scope, locale)
+  const facts = {
+    details,
+    operator: settings.operator ?? null,
+    environment: settings.environment,
+    providers,
+    capabilities,
+    retention: service.feature.retention.map((r) => say(r.label)),
+  }
+  const sep = say(text(m.notice_listSeparator))
+  const dest = (code: string) =>
+    providers
+      .filter((p) => p.capabilities.includes(code))
+      .map((p) => p.name + (locale === 'zh-CN' ? '，' : ', ') + p.region)
+      .join(sep)
+  const data = new Intl.ListFormat(locale, { type: 'conjunction' })
+  // names beside what they are: a table whose head says nothing, which is
+  // drawn as such (@qualy/ui markdown)
+  const rules = capabilities
+    .map((c) =>
+      [
+        '### ' + cell(c.name),
+        [
+          '| | |',
+          '| --- | --- |',
+          ...(
+            [
+              [m.terms_purpose, c.purpose],
+              [m.terms_read, data.format(c.data)],
+              [m.terms_send, dest(c.code)],
+            ] as const
+          ).map(([label, value]) => '| ' + cell(say(text(label))) + ' | ' + cell(value) + ' |'),
+        ].join('\n'),
+      ].join('\n\n'),
+    )
+    .join('\n\n')
+  if (!isService) return { body: rules, facts, locale }
+  const annex = deploymentFor(settings, service, scope, details)
+  const body = [
+    original.replace('{effectiveDate}', effectiveDay(at)),
+    '## 附表：' + annex.title,
+    annex.body,
   ].join('\n\n')
   return { body, facts, locale }
 }

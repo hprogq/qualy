@@ -59,6 +59,17 @@ const isAgreement = (body: string) => body.startsWith('# ')
 const underTitle = (body: string) =>
   body.match(/^#{2,3} /gmu)?.length === 1 ? body.replace(/^#{2,3} .*\n+/u, '') : body
 
+/** the agreement in full, and after it the terms of the abilities opened under it */
+const together = (kept: readonly { readonly body: string }[]) => {
+  const agreement = kept.filter((x) => isAgreement(x.body))
+  const abilities = kept.filter((x) => !isAgreement(x.body))
+  return [
+    ...agreement.map((x) => x.body),
+    ...(agreement.length > 0 && abilities.length > 0 ? [`## ${m.terms_abilities()}`] : []),
+    ...abilities.map((x) => x.body),
+  ].join('\n\n')
+}
+
 export function TermsText({ children }: { children: string }) {
   return (
     <Markdown variant="document" xstyle={styles.text}>
@@ -150,9 +161,7 @@ export function SnapshotText({ id }: { id: string }) {
       onRetry={() => void snapshot.refetch()}
     >
       <div data-testid="ai-snapshot">
-        {snapshot.data?.map((x) => (
-          <TermsText key={x.id}>{x.body}</TermsText>
-        ))}
+        <TermsText>{together(snapshot.data ?? [])}</TermsText>
       </div>
     </AsyncSection>
   )

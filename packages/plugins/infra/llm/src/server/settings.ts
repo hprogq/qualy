@@ -25,6 +25,7 @@ const Signed = Schema.Struct({
   digest: Schema.String,
   version: Schema.NullOr(Schema.String),
 })
+const Conditions = Schema.Record(Schema.String, Schema.Unknown)
 const Labels = Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String }))
 const Facts = Schema.Struct({
   details: Schema.Struct({
@@ -280,10 +281,34 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
             .where('tenantId', '=', as.tenantId)
             .where('id', 'in', ids)
             .select(['id', 'snapshot'])
+            .select(sql<unknown>`coalesce(snapshot->'conditions','{}')`.as('conditions'))
             .orderBy('id')
             .execute(),
         )
-        return rows.map((r) => ({ id: r.id, ...Schema.decodeUnknownSync(Signed)(r.snapshot) }))
+        // An ability is opened under the agreement in force at the time, which
+        // a record of its own keeps: what was agreed to is the two together.
+        const codes = new Set(
+          rows.flatMap((r) => Object.keys(Schema.decodeUnknownSync(Conditions)(r.conditions))),
+        )
+        const service = catalog.find((c) => c.service && codes.has(c.code))?.service
+        const agreement =
+          service && !codes.has(service)
+            ? yield* db.query((k) =>
+                k
+                  .selectFrom('LlmChange')
+                  .where('tenantId', '=', as.tenantId)
+                  .where('occurredAt', '<=', event.occurredAt)
+                  .where(sql<boolean>`jsonb_exists(snapshot->'conditions',${service})`)
+                  .select(['id', 'snapshot'])
+                  .orderBy('occurredAt', 'desc')
+                  .limit(1)
+                  .executeTakeFirst(),
+              )
+            : undefined
+        return [...(agreement ? [agreement] : []), ...rows].map((r) => ({
+          id: r.id,
+          ...Schema.decodeUnknownSync(Signed)(r.snapshot),
+        }))
       }),
     )
   return { settings, attention, changes, detail, bodies }

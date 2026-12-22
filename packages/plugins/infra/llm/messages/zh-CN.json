@@ -87,7 +87,7 @@
   "terms_read": "读取资料",
   "terms_send": "发送给",
   "first_model": "第三方模型处理",
-  "first_modelText": "本系统会将您的消息、附件及您允许助手读取的资料发送给{provider}处理。服务地域为{region}，详见《当前部署与第三方模型服务说明》。",
+  "first_modelText": "本系统会将您的消息、附件及您允许助手读取的资料发送给{provider}处理。服务地域为{region}，详见{document}。",
   "first_input": "禁止输入受限信息",
   "first_inputText": "请勿在消息或附件中包含参评人姓名、学号、成绩、证书原件等个人信息，以及涉密资料或账号密钥。",
   "first_output": "输出仅供参考",
@@ -157,7 +157,7 @@
   "change_close": "关闭能力",
   "change_details": "更新机构信息",
   "change_reconfirm": "重新确认条款",
-  "change_agreement": "服务协议 {version}",
+  "change_agreement": "适用 {version} 版服务协议",
   "change_more": "{names}等 {count} 项",
   "change_snapshot": "条款快照",
   "change_back": "返回详情",
@@ -165,7 +165,6 @@
   "change_before": "原来",
   "change_after": "现在",
   "change_capability": "能力",
-  "change_reads": "读取的资料",
   "done_enable": "已启用",
   "done_disable": "已停用",
   "done_open": "已开通",
@@ -185,5 +184,7 @@
   "change_next": "下一页",
   "processing_read": "查看服务协议",
   "open_ability": "开通「{name}」",
-  "open_abilities": "开通 {count} 项能力"
+  "open_abilities": "开通 {count} 项能力",
+  "first_deployment": "《当前部署与第三方模型服务说明》",
+  "terms_abilities": "能力条款"
 }
