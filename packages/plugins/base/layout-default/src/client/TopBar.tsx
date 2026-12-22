@@ -143,6 +143,28 @@ const styles = stylex.create({
     pointerEvents: 'none',
   },
   barTitleShown: { opacity: 1 },
+  // The account stands at one distance from the window's edge in every
+  // shell. The bar over a page that scrolls loses a scrollbar's width there,
+  // so a bar with no scroller under it holds the same width free; its ground
+  // and its line still run to the edge.
+  barHeld: {
+    overflow: 'hidden',
+    scrollbarGutter: { default: 'stable', [breakpoints.phone]: 'auto' },
+  },
+  barHeldOverFill: {
+    overflow: 'hidden',
+    scrollbarGutter: {
+      default: 'auto',
+      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: {
+        default: 'stable',
+        [breakpoints.phone]: 'auto',
+      },
+      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
+        default: 'stable',
+        [breakpoints.phone]: 'auto',
+      },
+    },
+  },
   brand: {
     display: 'flex',
     flexShrink: 0,
@@ -462,6 +484,7 @@ export function TopBar({
     <div
       {...stylex.props(
         styles.bar,
+        stacked ? styles.barHeld : styles.barHeldOverFill,
         stacked && styles.barStacked,
         scrolled && styles.barScrolled,
         !stacked && (ruled ? styles.barRuled : styles.barOverFill),
