@@ -53,6 +53,7 @@ import { FormulaAssistService, makeFormulaAssist } from './formula-service.ts'
 import {
   abandonExhausted,
   expireUnmarked,
+  retireRuns,
   addStep,
   adoptionByItem,
   adoptionByKey,
@@ -1190,28 +1191,31 @@ export const serviceLayer = Layer.mergeAll(
   ),
 ).pipe(Layer.provide(built))
 
-/**
- * The loops while the server runs: runs as soon as one is queued (and every
- * few seconds besides, for runs another process queued or a lease that ran
- * out), retention every ten minutes.
- */
-export const loopsLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const one = yield* ItemProposalBuilt
-    yield* Queue.take(one.wake).pipe(
-      Effect.timeoutOption(Duration.seconds(5)),
-      Effect.andThen(one.drain),
-      Effect.catchCause((cause) => Effect.logWarning('assist worker failed', cause)),
-      Effect.forever,
-      Effect.forkScoped,
-    )
-    yield* one.sweep.pipe(
-      Effect.tap((count) =>
-        count > 0 ? Effect.logInfo(`assist retention visited ${count} runs`) : Effect.void,
-      ),
-      Effect.catchCause((cause) => Effect.logWarning('assist retention failed', cause)),
-      Effect.repeat(Schedule.spaced(Duration.minutes(10))),
-      Effect.forkScoped,
-    )
-  }),
+// The product has no legacy admission or worker. Tests of retained data and
+// legacy transactions can still exercise the original isolated service layer.
+const retired = () => Effect.fail(new AssistUnavailable({ state: 'unconfigured' }))
+export const historyLayer = Layer.mergeAll(
+  Layer.effect(
+    ItemProposalService,
+    Effect.map(ItemProposalBuilt, (b) => ItemProposalService.of({ ...b.service, start: retired })),
+  ),
+  Layer.effect(
+    FormulaAssistService,
+    Effect.map(ItemProposalBuilt, (b) => FormulaAssistService.of({ ...b.formula, start: retired })),
+  ),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const one = yield* ItemProposalBuilt
+      const withDb = yield* withDatabase
+      const cancel = Effect.flatMap(Clock.currentTimeMillis, (at) =>
+        withDb(retireRuns(new Date(at))).pipe(Effect.orDie),
+      )
+      yield* cancel
+      yield* one.sweep.pipe(
+        Effect.catchCause((cause) => Effect.logWarning('assist retention failed', cause)),
+        Effect.repeat(Schedule.spaced(Duration.minutes(10))),
+        Effect.forkScoped,
+      )
+    }),
+  ),
 ).pipe(Layer.provide(built))

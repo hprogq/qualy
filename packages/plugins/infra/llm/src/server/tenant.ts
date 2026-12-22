@@ -221,13 +221,13 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const row = yield* switchRow(tenantId, false)
       const state: TenantAiView['state'] =
-        row?.enabled !== true
+        !catalog.length || row?.enabled !== true
           ? 'off'
           : row.scopeDigest === disclosure.scopeDigest
             ? 'on'
             : 'needs-confirmation'
       const current =
-        row?.enabled === true && row.confirmationId !== null
+        catalog.length && row?.enabled === true && row.confirmationId !== null
           ? yield* summaryById(tenantId, String(row.confirmationId))
           : undefined
       const latest = yield* db.query((k) =>
@@ -417,6 +417,7 @@ export const make = Effect.gen(function* () {
   const updateDetails: LlmTenantAdmin['Service']['updateDetails'] = (as, input, digest, locale) =>
     Effect.gen(function* () {
       yield* rbac.require(as, MANAGE)
+      if (!catalog.length) return yield* new LlmTenantNotEnabled()
       const details = yield* checked(input)
       const shown = rendered(details, locale)
       if (shown.digest !== digest) return yield* new LlmTenantNoticeChanged()
@@ -466,6 +467,8 @@ export const make = Effect.gen(function* () {
   const disable: LlmTenantAdmin['Service']['disable'] = (as) =>
     Effect.gen(function* () {
       yield* rbac.require(as, MANAGE)
+      // With no legacy model purposes the old switch is permanently off.
+      if (!catalog.length) return yield* usable(viewOf(as.tenantId))
       return yield* usable(
         transaction(
           Effect.gen(function* () {

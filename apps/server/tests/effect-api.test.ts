@@ -1,4 +1,5 @@
 import { assembledBarrier, assembledLayer } from '@qualy/api-kit/assembled'
+import { requestContext } from '@qualy/api-kit/request'
 import { readinessLayer } from '@qualy/api-kit/readiness'
 import { Effect, Exit, Layer, Redacted, Schema, Scope } from 'effect'
 import { NodeHttpServer } from '@effect/platform-node'
@@ -29,7 +30,14 @@ import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Plugin } from '@qualy/plugin-kit'
-import { lockPathFor, productRootFor, readLock, resolveAssembly } from '@qualy/assembly'
+import { resolvePluginModuleUrl } from '@qualy/assembly/host'
+import {
+  editManifest,
+  lockPathFor,
+  productRootFor,
+  readLock,
+  resolveAssembly,
+} from '@qualy/assembly'
 import { clientFor } from '@qualy/web-runtime/api'
 import { loadAssembly } from '@qualy/assembly/runtime'
 import { manifestPath } from '../src/manifest.ts'
@@ -151,22 +159,31 @@ const teardownStaged = async (
 // resolved against the same host so every other plugin is exactly the
 // product's. The web plugin's raw routes would mount vite, which this
 // suite is not about.
-const assembled = await (async () => {
+const assemble = async (withoutAI = false) => {
   const manifest = manifestPath()
   const scratch = path.join(fs.mkdtempSync(path.join(tmpdir(), 'qualy-effect-api-')), 'qualy.yml')
   const withPing = fs
     .readFileSync(manifest, 'utf8')
     .replace(/^plugins:\n/m, "plugins:\n  '@qualy/plugin-ping': {}\n")
   if (!withPing.includes('@qualy/plugin-ping')) throw new Error('the manifest has no plugins block')
-  fs.writeFileSync(scratch, withPing)
+  const draft = editManifest(withPing, scratch)
+  const omitted = [
+    '@qualy/plugin-assessment-assist',
+    '@qualy/plugin-assistant',
+    '@qualy/plugin-llm',
+  ]
+  if (withoutAI) for (const plugin of omitted) if (draft.has(plugin)) draft.remove(plugin)
+  fs.writeFileSync(scratch, withoutAI ? draft.toString() : withPing)
   const resolution = await resolveAssembly({
     manifestPath: scratch,
     // the scratch manifest lives in a temporary directory; its plugins are the
     // product's, so they resolve from the product's own package
     hostDir: productRootFor(manifest),
-    previousLock: readLock(lockPathFor(manifest)),
+    ...(withoutAI ? {} : { previousLock: readLock(lockPathFor(manifest)) }),
   })
   resolution.runtimePlugins = resolution.runtimePlugins.filter((id) => id !== '@qualy/plugin-web')
+  if (withoutAI)
+    for (const plugin of omitted) expect(resolution.runtimePlugins).not.toContain(plugin)
   return loadAssembly(resolution, {
     host: [
       Plugin.define(
@@ -181,9 +198,10 @@ const assembled = await (async () => {
       ),
     ],
   })
-})()
+}
+const normal = await assemble()
 
-const shell = (url: string) => {
+const shell = (url: string, assembled = normal) => {
   const { prepared, services, runtime, above } = assembled
   const routes = Layer.mergeAll(
     above,
@@ -199,6 +217,7 @@ const shell = (url: string) => {
   )
   return HttpRouter.serve(
     routes.pipe(Layer.provide(runtimeGraph), Layer.provide(services), Layer.provide(prepared)),
+    { middleware: requestContext() },
   ).pipe(
     Layer.provide(booted),
     Layer.provide(services),
@@ -245,24 +264,30 @@ const shell = (url: string) => {
         Layer.succeed(RumReporting, RumReporting.of({ on: false })),
         Layer.succeed(TencentRumConfig, TencentRumConfig.of({ refusal: TENCENT_RUM_ID_MISSING })),
         // the model gateway without a key for any provider, as CI runs it
-        Layer.succeed(
-          LlmConfig,
-          LlmConfig.of({
-            environment: 'development',
-            operator: undefined,
-            defaultProfile: profileByCode('bailian/qwen4-max')!,
-            purposeProfiles: new Map(),
-            providers: new Map([
-              ['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }],
-              ['tokenhub', { refusal: 'QUALY_LLM_TOKENHUB_API_KEY is not set' }],
-              ['openai', { refusal: 'QUALY_LLM_OPENAI_API_KEY is not set' }],
-            ]),
-            budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
-            concurrency: 4,
-            timeoutMs: 180_000,
-            queueTimeoutMs: 60_000,
-          }),
-        ),
+        assembled !== normal
+          ? Layer.empty
+          : Layer.succeed(
+              LlmConfig,
+              LlmConfig.of({
+                environment: 'development',
+                operator: undefined,
+                defaultProfile: profileByCode('bailian/qwen4-max')!,
+                purposeProfiles: new Map(),
+                providers: new Map([
+                  ['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }],
+                  ['tokenhub', { refusal: 'QUALY_LLM_TOKENHUB_API_KEY is not set' }],
+                  ['openai', { refusal: 'QUALY_LLM_OPENAI_API_KEY is not set' }],
+                ]),
+                budgets: {
+                  callMicros: 2_000_000n,
+                  tenantMicros: 100_000_000n,
+                  tenantWindowDays: 30,
+                },
+                concurrency: 4,
+                timeoutMs: 180_000,
+                queueTimeoutMs: 60_000,
+              }),
+            ),
         // mail is assembled too and nothing here sends any: a relay nobody
         // listens on and a key nobody checks, for whichever backend the
         // manifest enables
@@ -294,6 +319,110 @@ const shell = (url: string) => {
 }
 
 describe.runIf(postgresAvailable)('the generated api aggregate', () => {
+  it.each([true, false])(
+    'serves batch and formula lists after login (AI plugins omitted: %s)',
+    async (withoutAI) => {
+      const isolated = withoutAI ? await assemble(true) : normal
+      const db = await createTestContext('effect-api-assembly')
+      const scope = await Effect.runPromise(Scope.make())
+      try {
+        const email = 'admin@example.invalid',
+          password = 'test-only-account-773'
+        const { hashPassword } = (await import(
+          resolvePluginModuleUrl('@qualy/plugin-auth-local/password', manifestPath())
+        )) as { hashPassword: (value: string) => Promise<string> }
+        const { id: t } = await db.row<{ id: string }>(
+          "insert into tenants(slug,name) values ('default','Demo') returning id",
+        )
+        const insert = async (statement: string, values: unknown[] = []) =>
+          (await db.row<{ id: string }>(statement + ' returning id', [t, ...values])).id
+        const type = await insert("insert into org_types(tenant_id,name) values ($1,'School')")
+        const root = await insert(
+          "insert into org_nodes(tenant_id,org_type_id,name,path,depth) values ($1,$2,'School','school',0)",
+          [type],
+        )
+        const staff = await insert(
+          "insert into user_types(tenant_id,code,name,placement_mode) values ($1,'staff','Staff','unrestricted')",
+        )
+        const user = await insert(
+          "insert into users(tenant_id,display_name,user_type_id,primary_org_node_id,email) values ($1,'Staff',$2,$3,$4)",
+          [staff, root, email],
+        )
+        const provider = await insert(
+          "insert into auth_providers(tenant_id,code,type,name,is_system,enabled) values ($1,'local','local','Password',true,true)",
+        )
+        await db.query(
+          'insert into user_auth_bindings(tenant_id,user_id,auth_provider_id,subject,credential_hash) values ($1,$2,$3,null,$4)',
+          [t, user, provider, await hashPassword(password)],
+        )
+        const role = await insert(
+          "insert into roles(tenant_id,code,name,kind,system_key,permission_mode,status,assignable) values ($1,'tenant-admin','Admin','tenant','tenant-admin','all-active','active',true)",
+        )
+        await db.query('insert into role_grants(tenant_id,user_id,role_id) values ($1,$2,$3)', [
+          t,
+          user,
+          role,
+        ])
+        await Effect.runPromise(Layer.buildWithScope(shell(db.url, isolated), scope))
+        const api = base + QUALY_API_PREFIX
+        const login = await fetch(api + '/auth/local/local/login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        })
+        expect(login.status).toBe(200)
+        const cookie = login.headers
+          .getSetCookie()
+          .map((s) => s.split(';')[0])
+          .join('; ')
+        for (const route of ['/assessment/batches', '/assessment/formula-functions']) {
+          const response = await fetch(api + route, { headers: { cookie } })
+          expect(response.status, route).toBe(200)
+          expect(await response.json()).toMatchObject({ items: [], total: 0 })
+        }
+        const routes = JSON.stringify(await (await fetch(base + spec)).json())
+        for (const route of [
+          '/assistant/conversations',
+          '/llm/settings',
+          '/assist/item-candidates',
+        ]) {
+          if (withoutAI) expect(routes).not.toContain(route)
+          else expect(routes).toContain(route)
+        }
+        if (!withoutAI) {
+          const headers = { cookie, 'content-type': 'application/json' }
+          const response = await fetch(api + '/llm/settings', { headers })
+          expect(response.status).toBe(200)
+          expect(await response.json()).toMatchObject({
+            service: { state: 'off' },
+            capabilities: [{ code: 'assessment.formula', state: 'off' }],
+            needsAttention: false,
+          })
+          expect(
+            await (await fetch(api + '/assistant/capabilities', { headers })).json(),
+          ).toMatchObject({ visible: false, allowed: [] })
+          const probe = async (route: string, payload: unknown) => {
+            const result = await fetch(api + route, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(payload),
+            })
+            expect(result.status, route).toBe(409)
+            expect(await result.json()).toMatchObject({ _tag: 'ASSIST_UNAVAILABLE' })
+          }
+          await probe('/assist/batches/' + t + '/item-proposals', { text: 'Example' })
+          await probe('/assist/formula-functions/' + t + '/candidates', {
+            intent: 'check',
+            base: { kind: 'editor', source: '', tests: [], draftRevision: 1 },
+          })
+          expect((await db.query('select id from assist_runs')).rows).toHaveLength(0)
+        }
+      } finally {
+        await teardownStaged(withoutAI ? 'no-ai' : 'retired-ai', scope, db)
+      }
+    },
+    120000,
+  )
   it('serves a plugin group at its frozen path and records the call', async () => {
     const db = await createTestContext('effect-api')
     const scope = await Effect.runPromise(Scope.make())

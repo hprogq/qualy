@@ -1,33 +1,27 @@
 import { AssistantTools } from '@qualy/plugin-assistant/plugin'
 import { FORMULA_CAPABILITY, formulaTools } from './server/formula-tools.ts'
-import { Layer } from 'effect'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { AiFeatures, LlmPurposes } from '@qualy/plugin-llm/plugin'
+import { AiFeatures } from '@qualy/plugin-llm/plugin'
 import { changeActions, permissionOf } from '@qualy/ui-contract'
-import {
-  formulaEditorPanelSlot,
-  formulaEditorPanels,
-} from '@qualy/plugin-assessment-formula/surfaces'
+import { formulaEditorPanelSlot } from '@qualy/plugin-assessment-formula/surfaces'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { assistActions } from './actions.ts'
 import { assistApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
-import { purposes } from './purposes.ts'
 import { assistApiHandlers } from './server/handlers.ts'
-import { loopsLayer, serviceLayer } from './server/service.ts'
+import { historyLayer } from './server/service.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
-// AI assist for assessment, as one description: what it calls a model for,
-// the runs and drafts it keeps, the formula candidates an author asks for,
-// and the worker that does the asking.
+// Formula tools and review contributions for the unified assistant.
+// Keep legacy data and the retention process, without a generation worker.
 //
 // Everything a draft becomes, it becomes through the owning plugin's own
 // gate: a question through the assessment plugin's editor checks, a formula
@@ -61,23 +55,8 @@ const plugin = Plugin.define(
   Db.entities([...entities]),
   AiFeatures.declare(formulaCapability),
   AssistantTools.declare(formulaTools),
-  LlmPurposes.declare('assessment-assist', purposes),
   Audit.actions('assist', assistActions),
   Ui.surfaces({
-    // beside the formula editor's try-run, for the formula's author
-    collections: [
-      {
-        collection: formulaEditorPanels,
-        id: 'assessment-assist/formula-assistant',
-        value: {
-          id: 'assessment-assist/formula-assistant',
-          label: text(m.formula_panel),
-          icon: 'sparkles',
-          order: 10,
-        },
-        visibility: permissionOf('assessment.formula.author'),
-      },
-    ],
     slots: [
       {
         key: changeActions.key,
@@ -93,18 +72,10 @@ const plugin = Plugin.define(
         visibility: permissionOf('assessment.formula.author'),
         order: 20,
       },
-      {
-        key: formulaEditorPanelSlot.key,
-        id: 'assessment-assist/formula-assistant-panel',
-        component: Ui.react('./client/FormulaAssistantPanel'),
-        visibility: permissionOf('assessment.formula.author'),
-        order: 10,
-      },
     ],
   }),
   Api.group(assistApiGroup, assistApiHandlers),
-  // one build: the request side wakes the worker it shares a queue with
-  Plugin.layer(Layer.merge(serviceLayer, loopsLayer)),
+  Plugin.layer(historyLayer),
 )
 
 export default plugin

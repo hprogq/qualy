@@ -15,7 +15,7 @@ import type { CreateItemInput } from '@qualy/plugin-assessment/plugin'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { fakeLlm, type FakeAnswer } from '@qualy/plugin-llm/testkit'
 import type { GenerateObjectRequest } from '@qualy/plugin-llm/server'
-import { finishRun, purgeExpired } from '../src/server/db.ts'
+import { finishRun, purgeExpired, retireRuns } from '../src/server/db.ts'
 import { ItemProposalService, ItemProposalWorker } from '../src/server/service.ts'
 import { ITEM_PROPOSAL } from '../src/purposes.ts'
 import { one, reviewPolicy, rows, seed, stackFor } from './support/stack.ts'
@@ -514,6 +514,47 @@ describe.runIf(postgresAvailable)('proposed questions', () => {
       expect(result.offAdopt).toMatchObject({ _tag: 'ASSIST_UNAVAILABLE' })
       expect(result.onList.items).toEqual([])
       expect(result.onRun).toMatchObject({ _tag: 'ASSIST_RUN_NOT_FOUND' })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('retires queued and leased work without touching completed history or calling the provider', async () => {
+    const { db, run, llm } = await harness('retired-runs')
+    try {
+      ok(
+        await run(
+          Effect.gen(function* () {
+            const f = yield* seed('retired')
+            const service = yield* ItemProposalService
+            const { id } = yield* service.start(f.admin, f.batchId, { text: ARTICLE_4 })
+            const at = new Date()
+            const ids = [id]
+            for (const status of ['running', 'succeeded']) {
+              const copy = one<{ id: string }>(
+                yield* runSql(sql`insert into assist_runs(tenant_id,batch_id,purpose,prompt_version,llm_generation,created_by_user_id,created_at,status)
+        select tenant_id,batch_id,purpose,prompt_version,llm_generation,created_by_user_id,created_at,${status} from assist_runs where id=${id} returning id`),
+              )
+              ids.push(copy.id)
+            }
+            yield* retireRuns(at)
+            yield* retireRuns(new Date(at.getTime() + 100))
+            for (const [index, key] of ids.entries()) {
+              const row = one<{ status: string; code: string | null; finished_at: string | null }>(
+                yield* runSql(
+                  sql`select status,error_code as code,finished_at from assist_runs where id=${key}`,
+                ),
+              )
+              expect(row.status).toBe(index === 2 ? 'succeeded' : 'cancelled')
+              if (index !== 2) {
+                expect(row.code).toBe('feature-retired')
+                expect(new Date(row.finished_at!)).toEqual(at)
+              }
+            }
+          }),
+        ),
+      )
+      expect(llm.requests).toHaveLength(0)
     } finally {
       await db.dispose()
     }

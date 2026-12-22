@@ -1006,3 +1006,18 @@ export const purgeExpired = (input: { now: Date; limit: number }) =>
     )
     return ids.length
   })
+
+export const retireRuns = (at: Date) =>
+  db.query((k) =>
+    k
+      .updateTable('AssistRun')
+      .set({
+        status: 'cancelled',
+        errorCode: 'feature-retired',
+        finishedAt: at,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+      })
+      .where('status', 'in', ['queued', 'running'])
+      .execute(),
+  )
