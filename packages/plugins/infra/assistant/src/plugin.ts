@@ -15,15 +15,24 @@ export interface ToolContext {
 export interface ToolResult {
   value: unknown
   failure?: boolean
+  autoApplied?: true
   object?: { type: string; id: string; version: string; name: string }
   summary?: string
   artifact?: Record<string, unknown>
+}
+// Only successful writes in this conversation. Carried progress and
+// user-reviewed changes are not authority to edit a draft.
+export interface WriteReceipt {
+  readonly tool: string
+  readonly object: NonNullable<ToolResult['object']>
+  readonly kind: 'created' | 'auto-applied'
 }
 // Expensive preparation (including any sandbox work) precedes the short
 // transaction that commits the write and its matching tool receipt.
 export type Prepared =
   | ToolResult
-  | { commit: Effect.Effect<ToolResult>; confirmation?: typeof CreationPreview.Type }
+  | { commit: Effect.Effect<ToolResult>; confirmation: typeof CreationPreview.Type }
+  | { commit: (writes: readonly WriteReceipt[]) => Effect.Effect<ToolResult>; confirmation?: never }
 export interface BoundTool {
   tool: Tool.Any
   level: ToolLevel

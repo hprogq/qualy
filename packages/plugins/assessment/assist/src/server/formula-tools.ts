@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { Effect, Schema as S } from 'effect'
 import { Tool } from 'effect/ai'
 import { trimmedName, uuidInput, boundedText } from '@qualy/api-kit/schema'
-import { AssistantTools, type ToolResult } from '@qualy/plugin-assistant/plugin'
+import { AssistantTools, type ToolResult, type WriteReceipt } from '@qualy/plugin-assistant/plugin'
 import {
   FormulaCandidates,
   MAX_EVALUATION_CASES,
@@ -26,7 +26,7 @@ export default defineFormula({
  run: (input,q) => q.decimal.mulInteger(q.decimal.fromString('0.2'),input.count),
 })
 Inputs: Schema.choice({school:'School',college:'College'}, {title:'Level'}) (returns the key string, e.g. input.level === 'school', never an object; pass a string map, not an array), integer({minimum,maximum,title}), decimal({minimum:'0',maximum:'10',maxScale:2,title}), boolean({title}), text({minLength,maxLength,pattern,title}) and date({title}) on Schema. Use the user's language for titles and labels. Patterns use RE2 without lookaround or backreferences. Inside run, Schema.decimal inputs are ALREADY Decimal: use input.hours directly, never fromString(input.hours). Only test JSON represents decimals as strings. Integer inputs are numbers. Compare decimals via q.decimal.compare(a,b) returning -1/0/1. Use q.decimal.fromString with exact decimal strings for constants, fromInteger, add, sub, mul, mulInteger, compare, min, max, abs, negate and quantize. Use q.fail('reason') for rejected inputs. No external imports, type escapes or assertions except as const. Preserve unrelated source exactly.
-Both write tools compile and run tests before saving. Use them directly for requested writes. Do not call a separate trial for the same source. Never retry identical rejected code. Supply complete tests with name, input object and expected decimal string. Include boundaries and unchanged prior examples. Do not change expectations to mask failures. Fix errors using the structured diagnostics. Only create if asked. For edits use propose_formula_change with the read revision, explain changes and example impacts, and wait for the author to apply. Once successful, answer briefly without repeating code or internal attempts.`
+Both write tools compile and run tests before saving. Use them directly for requested writes. Do not call a separate trial for the same source. Never retry identical rejected code. Supply complete tests with name, input object and expected decimal string. Include boundaries and unchanged prior examples. Do not change expectations to mask failures. Fix errors using the structured diagnostics. Only create if asked. For edits use propose_formula_change with the read revision, explain changes and example impacts, and check the result. Only a pending change needs author review. An auto-applied change is already saved as a draft, never published. Once successful, answer briefly without repeating code or internal attempts.`
 const source = boundedText(262144).check(S.isMinLength(1))
 const tests = S.Array(
   S.Struct({
@@ -54,8 +54,26 @@ const ref = (id: string, version: number, name: string) => ({
 })
 const moved = (draft: SavedDraft, base: number) => draft.archived || draft.draftRevision !== base
 
+// A matching candidate ref alone is insufficient: an editor save can carry
+// the same ref. Require a local tool receipt for every revision through base.
+function ownsChain(writes: readonly WriteReceipt[], id: string, base: number) {
+  let revision = 0
+  for (const { object, kind, tool } of writes) {
+    if (object.type !== 'formula' || object.id !== id) continue
+    if (
+      revision === 0
+        ? kind !== 'created' || tool !== 'create_formula_draft'
+        : kind !== 'auto-applied' || tool !== 'propose_formula_change'
+    )
+      return false
+    revision++
+    if (object.version !== String(revision)) return false
+  }
+  return revision === base
+}
+
 // Keep a stable index for each occurrence, including duplicate names.
-// The workbench owns whether each proposed change will actually be applied.
+// For changes that require review the workbench owns each example decision.
 const exampleChanges = (draft: SavedDraft, next: typeof tests.Type, reason: string) => {
   const base = draft.draftTests.map((t) => ({
     ...t,
@@ -161,7 +179,7 @@ export const formulaTools = Effect.gen(function* () {
     AssistantTools.define(
       Tool.make('propose_formula_change', {
         description:
-          'Save a proposed change against the exact revision read. Include the complete source and all intended tests. The author applies it.',
+          'Save a proposed change against the exact revision read. Include the complete source and all intended tests. Untouched drafts created in this conversation can update automatically. Other edits require review.',
         parameters: S.Struct({
           functionId: uuidInput,
           baseRevision: revision,
@@ -179,40 +197,79 @@ export const formulaTools = Effect.gen(function* () {
         const trial = yield* evaluate(source, tests, ctx.principal)
         if (trial.failure) return trial
         return {
-          commit: resolve(library.readDraft(functionId, ctx.principal), (draft) => {
-            if (moved(draft, baseRevision)) return reject('stale', draft.draftRevision)
-            if (draft.draftTests.some((t) => !S.is(S.JsonObject)(t.input)))
-              return reject('invalid-base-example')
-            const { base, examples } = exampleChanges(draft, tests, summary)
-            if (!examples || (!examples.length && source === base.source))
-              return reject('unchanged')
-            const proposal: FormulaEditorProposal = {
-              ref: 'assistant:' + randomUUID(),
-              title: summary,
-              source,
-              base,
-              examples,
-            }
-            return {
-              value: {
-                functionId,
-                baseRevision,
-                ref: proposal.ref,
-                status: 'pending',
-                passed: tests.length,
-              },
-              summary,
-              object: ref(functionId, baseRevision, draft.name),
-              artifact: {
-                functionId,
-                baseRevision,
-                proposal,
-                trial: trial.value,
-                unchangedExamples:
-                  base.tests.length - examples.filter((e) => e.kind !== 'add').length,
-              },
-            }
-          }),
+          commit: (writes: readonly WriteReceipt[]) =>
+            Effect.gen(function* () {
+              const current = yield* Effect.result(library.readDraft(functionId, ctx.principal))
+              if (current._tag === 'Failure') return reject(current.failure._tag)
+              const draft = current.success
+              if (moved(draft, baseRevision)) return reject('stale', draft.draftRevision)
+              if (draft.draftTests.some((t) => !S.is(S.JsonObject)(t.input)))
+                return reject('invalid-base-example')
+              const { base, examples } = exampleChanges(draft, tests, summary)
+              if (!examples || (!examples.length && source === base.source))
+                return reject('unchanged')
+              if (
+                draft.latestVersion === null &&
+                ownsChain(writes, functionId.toLowerCase(), draft.draftRevision)
+              ) {
+                const advanced = yield* Effect.result(
+                  library.advanceDraft(
+                    {
+                      functionId,
+                      baseRevision,
+                      source,
+                      tests,
+                      ref: 'assistant:' + ctx.conversationId.toLowerCase(),
+                    },
+                    ctx.principal,
+                  ),
+                )
+                if (advanced._tag === 'Failure') {
+                  const error = advanced.failure
+                  if (error._tag === 'ASSESSMENT_FORMULA_DRAFT_CONFLICT')
+                    return reject('stale', error.draftRevision)
+                  if (error._tag === 'ASSESSMENT_FORMULA_FUNCTION_ARCHIVED')
+                    return reject('stale', baseRevision)
+                  return reject(error._tag)
+                }
+                if (advanced.success) {
+                  const saved = advanced.success
+                  return {
+                    autoApplied: true as const,
+                    value: { ...saved, baseRevision, status: 'auto-applied', passed: tests.length },
+                    summary,
+                    object: ref(saved.functionId, saved.draftRevision, saved.name),
+                    artifact: { ...saved, baseRevision, trial: trial.value },
+                  }
+                }
+              }
+              const proposal: FormulaEditorProposal = {
+                ref: 'assistant:' + randomUUID(),
+                title: summary,
+                source,
+                base,
+                examples,
+              }
+              return {
+                value: {
+                  functionId,
+                  baseRevision,
+                  ref: proposal.ref,
+                  status: 'pending',
+                  passed: tests.length,
+                },
+                summary,
+                object: ref(functionId, baseRevision, draft.name),
+                artifact: {
+                  functionId,
+                  baseRevision,
+                  proposal,
+                  trial: trial.value,
+                  unchangedExamples:
+                    base.tests.length - examples.filter((e) => e.kind !== 'add').length,
+                },
+              }
+            }),
         }
       }),
       {

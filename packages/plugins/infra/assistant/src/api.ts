@@ -19,7 +19,7 @@ const reference = S.Struct({
   version: S.optional(boundedText(128)),
   position: S.optional(boundedText(256)),
 })
-const status = S.Literals(['pending', 'applied', 'declined', 'stale'])
+const status = S.Literals(['pending', 'applied', 'declined', 'stale', 'auto-applied'])
 const objectRef = S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })
 export const creationDecision = S.Struct({
   messageId: uuid,

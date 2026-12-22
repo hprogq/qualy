@@ -17,8 +17,14 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { Operation } from '../actions.ts'
 import { USE } from '../permissions.ts'
-import { AssistantToolDeclarations, type BoundTool, type ToolResult } from '../plugin.ts'
 import {
+  AssistantToolDeclarations,
+  type BoundTool,
+  type ToolResult,
+  type WriteReceipt,
+} from '../plugin.ts'
+import {
+  message as messageSchema,
   AttachmentIds,
   CreationPreview,
   Rename,
@@ -136,6 +142,19 @@ const append = (
       .returning('id')
       .executeTakeFirstOrThrow(),
   )
+const writesOf = (work: Work, messages: readonly Message[]) => {
+  const local = new Map(messages.filter((m) => m.role === 'tool').map((m) => [m.id, m]))
+  const writes: WriteReceipt[] = []
+  for (const { object, tool, messageId, status } of work.progress) {
+    const msg = local.get(messageId)
+    if (!msg || !object) continue
+    if (status === null && msg.artifact?.['creationDecision'] === 'create')
+      writes.push({ object, tool, kind: 'created' })
+    if (status === 'auto-applied' && msg.status === status)
+      writes.push({ object, tool, kind: status })
+  }
+  return writes
+}
 const displayArtifact = ({ role, artifact }: Message) => {
   if (artifact?.['confirmation'] || artifact?.['skipRequestKey']) return null
   if (role !== 'user' || !artifact || !('attachment' in artifact)) return json(artifact)
@@ -298,7 +317,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         // Renaming can advance the revision during inference. Only the active
         // turn may append messages, and it keeps the freshly locked title.
         let sequence = row.revision,
-          work = context.work
+          work = readWork(row.workRecord)
         yield* append(row, turnId, ++sequence, response)
         let review = false,
           confirm = false
@@ -324,10 +343,18 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             confirm = true
             continue
           }
-          const outcome = 'commit' in prepared ? yield* prepared.commit : prepared
+          const outcome =
+            'commit' in prepared
+              ? yield* prepared.commit(writesOf(work, yield* history(row)))
+              : prepared
           work = record(work, call.name, outcome, call.id, context.messages)
           if (tool?.level === 'question' && !outcome.failure) continue
-          const status = tool?.level === 'proposal' && !outcome.failure ? 'pending' : null
+          const status =
+            tool?.level === 'proposal' && !outcome.failure
+              ? outcome.autoApplied
+                ? 'auto-applied'
+                : 'pending'
+              : null
           if (status === 'pending') review = true
           const message = yield* append(
             row,
@@ -1054,9 +1081,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             ...m,
             parts: json(m.parts),
             artifact: displayArtifact(m),
-            status: Schema.decodeUnknownSync(
-              Schema.NullOr(Schema.Literals(['pending', 'applied', 'declined', 'stale'])),
-            )(m.status),
+            status: Schema.decodeUnknownSync(messageSchema.fields.status)(m.status),
           })),
         }
       }),
