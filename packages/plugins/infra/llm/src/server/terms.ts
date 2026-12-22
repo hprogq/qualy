@@ -10,6 +10,13 @@ import type { LlmSettings } from './config.ts'
 import { agreementVersion, type Ready } from './conditions.ts'
 
 const m = messageRefs<typeof M>(import.meta.url)
+// The agreement takes effect on the day it is confirmed, and says which day
+// that is: the date is part of the text, so a page left open past midnight
+// holds a text the server no longer writes, and its confirmation is refused
+// like any other that was read before it moved. The day is the one in the
+// agreement's own jurisdiction, whatever zone the server runs in.
+const effectiveDay = (at: Date) =>
+  new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'Asia/Shanghai' }).format(at)
 const original = readFileSync(
   new URL('./service-agreement-' + agreementVersion + '.md', import.meta.url),
   'utf8',
@@ -30,7 +37,6 @@ export const providersFor = (
   locale: SupportedLocale,
 ) => {
   const say = (label: Text) => render(label, { locale })
-  const unknown = say(text(m.notice_unverified))
   const groups = new Map<string, (typeof profiles)[number][]>()
   for (const entry of profiles) {
     const model = entry.model
@@ -47,30 +53,25 @@ export const providersFor = (
   return [...groups.values()].map((entries) => {
     const model = entries[0]!.model
     const record = PROVIDER_RECORDS[model.provider]
-    const mark = (label?: Text) =>
-      !label
-        ? unknown
-        : record?.open.length
-          ? say(text(m.notice_sample, { value: label }))
-          : say(label)
+    // what no record says is left out rather than guessed at; a provider
+    // without one is never offered in production (profiles.ts)
+    const said = (label?: Text) => (label ? say(label) : '')
     const access = record ? say(record.accessRegion) : model.region
     return {
       provider: model.provider,
       name: say(PROVIDER_NAMES[model.provider]),
-      company: mark(record?.recipient),
+      company: said(record?.recipient),
       recipientId: model.recipientId,
       regionId: model.regionId,
-      region: model.inference
-        ? say(model.inference)
-        : say(text(m.terms_unverified, { region: access })),
-      access: mark(record?.accessRegion),
-      storage: mark(record?.storageRegion),
-      service: mark(record?.service),
-      training: mark(record?.training),
-      cache: mark(record?.cache),
-      retention: mark(record?.retention),
-      deletion: mark(record?.deletion),
-      open: record?.open.map(say) ?? [unknown],
+      region: model.inference ? say(model.inference) : access,
+      inference: model.inference ? say(model.inference) : null,
+      access,
+      storage: said(record?.storageRegion),
+      service: said(record?.service),
+      training: said(record?.training),
+      cache: said(record?.cache),
+      retention: said(record?.retention),
+      deletion: said(record?.deletion),
       sources: record?.sources ?? [],
       recordVersion: record?.version ?? null,
       reviewedAt: record?.reviewedAt ?? null,
@@ -107,6 +108,7 @@ export const termsFor = (
   details: TenantDetails,
   isService: boolean,
   language: SupportedLocale,
+  at: Date,
 ) => {
   const locale = isService ? 'zh-CN' : language
   const say = (label: Text) => render(label, { locale })
@@ -118,11 +120,7 @@ export const termsFor = (
     ],
     locale,
   )
-  const operator = settings.operator ?? {
-    name: say(text(m.operator_sample)),
-    contact: say(text(m.operator_sampleContact)),
-    role: 'sample',
-  }
+  const operator = settings.operator ?? null
   const facts = {
     details,
     operator,
@@ -130,13 +128,12 @@ export const termsFor = (
     providers,
     capabilities,
     retention: service.feature.retention.map((r) => say(r.label)),
-    sample: !settings.operator || providers.some((p) => p.open.length),
   }
   const sep = say(text(m.notice_listSeparator))
   const dest = (code: string) =>
     providers
       .filter((p) => p.capabilities.includes(code))
-      .map((p) => p.name + ' (' + p.company + ', ' + p.region + ')')
+      .map((p) => p.name + ' (' + [p.company, p.region].filter(Boolean).join(', ') + ')')
       .join(sep)
   const rules = capabilities
     .map((c) =>
@@ -161,15 +158,15 @@ export const termsFor = (
     [
       '系统运营方',
       cell(
-        [
-          operator.name,
-          operator.contact,
-          operator.role === 'sample'
-            ? say(text(m.notice_sampleNote))
-            : say(
+        operator === null
+          ? say(text(m.operator_unnamed))
+          : [
+              operator.name,
+              operator.contact,
+              say(
                 text(operator.role === 'same' ? m.notice_operatorSame : m.notice_operatorEntrusted),
               ),
-        ].join('，'),
+            ].join('，'),
       ),
     ],
     [
@@ -189,7 +186,9 @@ export const termsFor = (
             p.company,
             ...p.models.map((x) => x.name + '（' + x.label + '）'),
             ...capabilities.filter((c) => p.capabilities.includes(c.code)).map((c) => c.name),
-          ].join('，'),
+          ]
+            .filter(Boolean)
+            .join('，'),
         ),
       ),
     ],
@@ -200,14 +199,15 @@ export const termsFor = (
           [
             p.service,
             '接入地域为' + p.access,
-            '处理地域为' + p.region,
-            '存储地域为' + p.storage,
+            p.inference && '处理地域为' + p.inference,
+            p.storage && '存储地域为' + p.storage,
             p.training,
             p.retention,
             p.cache,
             p.deletion,
-            ...p.open,
-          ].join(sep),
+          ]
+            .filter(Boolean)
+            .join(sep),
         ),
       ),
     ],
@@ -216,12 +216,12 @@ export const termsFor = (
       each(
         (p) =>
           p.sources.map((s) => '[' + cell(s.title) + '](' + s.url + ')').join('、') ||
-          say(text(m.notice_unverified)),
+          say(text(m.terms_noSources)),
       ),
     ],
   ]
   const body = [
-    original,
+    original.replace('{effectiveDate}', effectiveDay(at)),
     '## 附表：当前部署与第三方模型服务说明',
     [
       '| 项目 | 说明 |',

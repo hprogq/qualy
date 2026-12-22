@@ -169,7 +169,6 @@ const providerInfo = Schema.Struct({
   cache: Schema.String,
   retention: Schema.String,
   deletion: Schema.String,
-  open: names,
   sources: Schema.Array(
     Schema.Struct({
       title: Schema.String,

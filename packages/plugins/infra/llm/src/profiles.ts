@@ -361,7 +361,7 @@ export const PROVIDER_RECORDS: Readonly<Record<ProviderCode, ProviderRecord | nu
     ],
     reviewedAt: '2026-12-19',
     version: 'bailian-2026-12-19',
-    open: [text(m.provider_bailian_openScheduling), text(m.provider_bailian_openContract)],
+    open: [],
   },
   tokenhub: null,
   openai: null,

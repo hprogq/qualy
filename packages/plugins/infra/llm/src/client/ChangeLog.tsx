@@ -1,12 +1,13 @@
 'use client'
 import { useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
-import { cursorPages, useApi, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runtime'
+import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { CursorPager } from '@qualy/ui/pager'
 import { Card, CardEmpty, CardFoot, CardHead, TableSkeleton } from '@qualy/ui/screen'
 import {
   Dialog,
@@ -20,6 +21,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { ChangeRow } from '../api.ts'
 import { llmApi } from './api.ts'
+import { changesRead } from './change-page.ts'
 import { FIELDS } from './InstitutionFields.tsx'
 import { SnapshotText } from './Terms.tsx'
 import { When } from './When.tsx'
@@ -122,18 +124,17 @@ function useBrief() {
 
 export function ChangeLog() {
   const query = useApiQuery(llmApi)
-  const api = useApi(llmApi)
-  const run = useRunApi()
   const failures = useLoadFailure()
   const brief = useBrief()
   const [open, setOpen] = useState<ChangeRow | null>(null)
-  const history = useInfiniteQuery({
-    queryKey: [...query.llmFeatures.changes.key({ query: {} }), 'pages'],
-    queryFn: ({ pageParam }) =>
-      run(api.llmFeatures.changes({ query: pageParam === undefined ? {} : { cursor: pageParam } })),
-    ...cursorPages,
+  // the pages walked through to get here, by where each one starts
+  const [walked, walk] = useState<readonly string[]>([])
+  const history = useQuery({
+    ...query.llmFeatures.changes.queryOptions(changesRead(walked.at(-1))),
+    placeholderData: keepPreviousData,
   })
-  const rows = history.data?.pages.flatMap((page) => page.items) ?? []
+  const rows = history.data?.items ?? []
+  const next = history.data?.nextCursor ?? null
   return (
     <Card>
       <CardHead title={m.change_title()} />
@@ -142,9 +143,7 @@ export function ChangeLog() {
         error={history.isError ? failures.of(history.error) : null}
         loadingLabel={m.ai_loading()}
         retryLabel={m.ai_retry()}
-        onRetry={() =>
-          void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())
-        }
+        onRetry={() => void history.refetch()}
         skeleton={<TableSkeleton rows={3} />}
       >
         {rows.length === 0 ? (
@@ -171,8 +170,8 @@ export function ChangeLog() {
                 <span role="cell" {...stylex.props(styles.what)}>
                   {KIND[row.kind]()}
                 </span>
-                <span role="cell" {...stylex.props(styles.body)}>
-                  {brief(row)}
+                <span role="cell" {...stylex.props(styles.body, brief(row) === '' && styles.quiet)}>
+                  {brief(row) || '——'}
                 </span>
                 <span role="cell" {...stylex.props(styles.who)}>
                   {row.actor.displayName}
@@ -188,16 +187,19 @@ export function ChangeLog() {
             ))}
           </div>
         )}
-        {history.hasNextPage && (
+        {(walked.length > 0 || next !== null) && (
           <CardFoot>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={history.isFetchingNextPage}
-              onClick={() => void history.fetchNextPage()}
-            >
-              {m.ai_more()}
-            </Button>
+            <CursorPager
+              testId="ai-changes-pager"
+              label={m.change_pager()}
+              previousLabel={m.change_previous()}
+              nextLabel={m.change_next()}
+              page={walked.length + 1}
+              hasNext={next !== null}
+              disabled={history.isPlaceholderData}
+              onPrevious={() => walk(walked.slice(0, -1))}
+              onNext={() => next !== null && walk([...walked, next])}
+            />
           </CardFoot>
         )}
       </AsyncSection>

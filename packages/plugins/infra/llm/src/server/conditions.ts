@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { render, text, type Text } from '@qualy/text'
+import { literal, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type * as M from '#messages'
@@ -76,11 +76,8 @@ export const derive = (settings: LlmSettings, feature: AiFeature) => {
     pairs.push([
       term,
       text(m.feature_destination, {
-        recipient:
-          record?.recipient ?? text(m.feature_unverified, { name: PROVIDER_NAMES[model.provider] }),
-        region:
-          model.inference ??
-          text(m.feature_region, { region: record?.accessRegion ?? model.region }),
+        recipient: record?.recipient ?? PROVIDER_NAMES[model.provider],
+        region: model.inference ?? record?.accessRegion ?? literal(model.region),
       }),
     ])
   }
@@ -102,7 +99,7 @@ export const derive = (settings: LlmSettings, feature: AiFeature) => {
                   : m.notice_operatorEntrusted,
               ),
             })
-          : text(m.operator_sample),
+          : text(m.operator_unnamed),
       ],
     )
   pairs.push([{ _tag: 'purpose', id: feature.purpose.id }, feature.purpose.label])

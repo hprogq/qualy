@@ -156,11 +156,13 @@ describe('model profiles', () => {
     }
   })
 
-  it('keeps a provider record that leaves something open from describing a deployment', () => {
-    // the Bailian reading leaves the scheduling region and the contract open
-    const bailian = PROVIDER_RECORDS.bailian!
-    expect(bailian.open.length).toBeGreaterThan(0)
-    expect(recordSettled('bailian')).toBe(false)
+  it('settles the record of the provider in use, which is not yet an approval for production', () => {
+    expect(PROVIDER_RECORDS.bailian!.open).toEqual([])
+    expect(recordSettled('bailian')).toBe(true)
+    // nobody has read either of these
+    expect(recordSettled('tokenhub')).toBe(false)
+    expect(recordSettled('openai')).toBe(false)
+    expect(productionReady(profileByCode('bailian/qwen4-max')!)).toBe(false)
     expect(profileByCode('bailian/qwen4-max')!.inference).toBeNull()
   })
 

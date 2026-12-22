@@ -115,13 +115,15 @@ export function EnableAi({ settings }: { settings: SettingsView }) {
   const refused = terms.error as { readonly _tag?: string; readonly field?: DetailsField } | null
   const wrong =
     invalid ?? (refused?._tag === 'LLM_TENANT_DETAILS_INVALID' ? (refused.field ?? null) : null)
+  const again = () => {
+    agree(null)
+    void terms.refetch()
+  }
   const { make } = useSettingsChange({
     onDone: () => {},
     onInvalid: setInvalid,
-    onStale: () => {
-      agree(null)
-      void terms.refetch()
-    },
+    onStale: again,
+    onUnavailable: again,
   })
   const all = offered.length > 0 && form.capabilities.length === offered.length
   const missing = [
@@ -130,7 +132,7 @@ export function EnableAi({ settings }: { settings: SettingsView }) {
   ]
   const choose = (capabilities: readonly string[]) => setForm({ ...form, capabilities })
   return (
-    <Screen title={m.enable_title()}>
+    <Screen title={m.enable_title()} description={m.enable_hint()}>
       <div {...stylex.props(styles.columns)} data-testid="ai-enable">
         <div {...stylex.props(styles.column)}>
           <Card>

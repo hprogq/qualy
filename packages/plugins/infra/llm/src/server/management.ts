@@ -105,7 +105,8 @@ export const management = Effect.fn('Llm.management')(function* (
               group(kind, selected.filter(enabled))
               break
             case 'details':
-              if (!enabled(root) || !input.details) return yield* new LlmTenantUnavailable()
+              // who the institution is stays correctable while the assistant is off
+              if (!before || !input.details) return yield* new LlmTenantUnavailable()
               group(kind, [root])
               break
             case 'reconfirm':
@@ -151,7 +152,15 @@ export const management = Effect.fn('Llm.management')(function* (
             if (refreshing && !fresh)
               for (const c of items) references[c.code] = states.get(c.code)!.confirmationId!
             const rendered = fresh
-              ? termsFor(settings, current.get(service)!, involved, details!, isService, locale)
+              ? termsFor(
+                  settings,
+                  current.get(service)!,
+                  involved,
+                  details!,
+                  isService,
+                  locale,
+                  occurredAt,
+                )
               : null
             const signed = rendered
               ? {
@@ -210,7 +219,8 @@ export const management = Effect.fn('Llm.management')(function* (
                   config = current.get(feature)
                 const old = decode(row?.conditions ?? [])
                 const conditions = g.signed ? [...config!.terms] : [...old]
-                const on = g.kind !== 'close' && g.kind !== 'disable'
+                const off = g.kind === 'close' || g.kind === 'disable'
+                const on = !off && (g.kind !== 'details' || !!row?.enabled)
                 const values = {
                   enabled: on,
                   conditions,
@@ -226,7 +236,7 @@ export const management = Effect.fn('Llm.management')(function* (
                     .onConflict((x) => x.columns(['tenantId', 'feature']).doUpdateSet(values))
                     .execute(),
                 )
-                if (!on) {
+                if (off) {
                   if (c === root && c.onDisable) yield* c.onDisable(tenantId)
                   if (c !== root && root.onCloseCapability)
                     yield* root.onCloseCapability(tenantId, feature)

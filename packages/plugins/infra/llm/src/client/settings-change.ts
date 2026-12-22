@@ -37,6 +37,8 @@ export function useSettingsChange(handlers: {
   readonly onDone: () => void
   /** the terms moved while they were being read; they have to be read again */
   readonly onStale?: () => void
+  /** it cannot be made as things stand now */
+  readonly onUnavailable?: () => void
   readonly onInvalid?: (field: DetailsField) => void
 }) {
   const api = useApi(llmApi)
@@ -53,7 +55,7 @@ export function useSettingsChange(handlers: {
         return
       case 'LLM_TENANT_UNAVAILABLE':
         toast.error(m.error_unavailable())
-        handlers.onStale?.()
+        handlers.onUnavailable?.()
         return
       default:
         assertNever(error)

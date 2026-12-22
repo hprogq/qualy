@@ -16,7 +16,7 @@ import { scriptedProvider } from '../src/testkit/index.ts'
 import { inspect } from 'node:util'
 import { sql } from 'kysely'
 import { Effect, Exit, Layer, Redacted } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { literal } from '@qualy/text'
 import { booted } from '@qualy/rbac-contract/testkit'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
@@ -1013,6 +1013,14 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         first[0]!.snapshot,
       ).body
       expect(body).toContain('附表：当前部署与第三方模型服务说明')
+      // the day it was confirmed, in the text that was read and kept
+      const day = (at: Date) =>
+        new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'Asia/Shanghai' }).format(
+          at,
+        )
+      expect(body).toContain('生效日期：' + day(new Date(first[0]!.occurred_at)))
+      // stated as facts: nothing marked as an example or as unchecked
+      expect(body).not.toMatch(/（示例）|示例运营方|尚未核实|example\.invalid/)
       expect(body).not.toContain('<https://invalid>')
       expect(body).toContain('&#124;')
       expect(
@@ -1107,6 +1115,80 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         ),
       )
       expect((await history()).at(-1)?.snapshot).toBeTruthy()
+    } finally {
+      await db.dispose()
+    }
+  })
+  it('refuses a text read before midnight, and takes the one dated today', async () => {
+    const db = await createTestContext('assistant-midnight')
+    try {
+      const { admin } = ok(await run(db.url, seed('midnight'), options))
+      const enable = { ...base, kind: 'enable' as const, details: DETAILS }
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const act = <A, E>(
+        use: (f: Effect.Success<typeof LlmFeatures>['admin']) => Effect.Effect<A, E>,
+      ) =>
+        run(
+          db.url,
+          Effect.flatMap(LlmFeatures, (f) => use(f.admin)),
+          options,
+        ).then(ok)
+      // a minute to midnight in Beijing, which is still the afternoon in UTC
+      vi.setSystemTime('2026-12-22T15:59:00Z')
+      const late = await act((f) => f.preview(admin, enable, 'zh-CN'))
+      expect(late.body).toContain('生效日期：2026年12月22日')
+      vi.setSystemTime('2026-12-22T16:00:00Z')
+      expect(
+        await act((f) => Effect.flip(f.change(admin, { ...enable, digest: late.digest }, 'zh-CN'))),
+      ).toMatchObject({ _tag: 'LLM_TENANT_NOTICE_CHANGED' })
+      const today = await act((f) => f.preview(admin, enable, 'zh-CN'))
+      expect(today.body).toContain('生效日期：2026年12月23日')
+      await act((f) => f.change(admin, { ...enable, digest: today.digest }, 'zh-CN'))
+      // the day moving on is not a change in what was agreed to
+      vi.setSystemTime('2026-12-25T00:00:00Z')
+      expect((await act((f) => f.settings(admin, 'zh-CN'))).service).toMatchObject({
+        state: 'on',
+        unchanged: true,
+      })
+    } finally {
+      vi.useRealTimers()
+      await db.dispose()
+    }
+  })
+  it('corrects who the institution is while the assistant is off, and leaves it off', async () => {
+    const db = await createTestContext('assistant-off-details')
+    try {
+      const { admin } = ok(await run(db.url, seed('off'), options))
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = (yield* LlmFeatures).admin
+            const edit = {
+              service: base.service,
+              kind: 'details' as const,
+              details: { ...DETAILS, department: '新的部门' },
+            }
+            // there is nobody to correct before the first confirmation
+            expect(yield* Effect.flip(f.change(admin, edit, 'zh-CN'))).toMatchObject({
+              _tag: 'LLM_TENANT_UNAVAILABLE',
+            })
+            const enable = { ...base, kind: 'enable' as const, details: DETAILS }
+            const { digest } = yield* f.preview(admin, enable, 'zh-CN')
+            yield* f.change(admin, { ...enable, digest }, 'zh-CN')
+            yield* f.change(admin, { service: base.service, kind: 'disable' }, 'zh-CN')
+            yield* f.change(admin, edit, 'zh-CN')
+            const settings = yield* f.settings(admin, 'zh-CN')
+            expect(settings.details?.department).toBe('新的部门')
+            expect(settings.service).toMatchObject({ enabled: false, state: 'off' })
+            expect((yield* f.changes(admin, {})).items[0]).toMatchObject({
+              kind: 'details',
+              fields: ['department'],
+            })
+          }),
+          options,
+        ),
+      )
     } finally {
       await db.dispose()
     }

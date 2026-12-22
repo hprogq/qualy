@@ -47,7 +47,6 @@ const provider: ProviderView = {
   cache: '',
   retention: '',
   deletion: '',
-  open: [],
   sources: [],
   recordVersion: null,
   reviewedAt: null,
@@ -206,16 +205,95 @@ describe('an institution that uses AI', () => {
     expect(paid(change)).toEqual([{ kind: 'close', capabilities: ['test.formula'] }])
   })
 
-  it('reads the terms again when they moved while they were on the screen', async () => {
+  it('puts the text up again, unticked, when it moved while it was on the screen', async () => {
+    let asked = 0
     await show(view(), {
-      previewSettings: () => Effect.succeed(answer('## 拟题')),
+      previewSettings: () =>
+        Effect.sync(() => ({
+          ...answer(`## 拟题\n\n第${String(++asked)}版`),
+          digest: String(asked).repeat(64),
+        })),
       changeSettings: () => Effect.fail(apiError('LLM_TENANT_NOTICE_CHANGED')),
     })
     await page.getByRole('switch', { name: '拟题' }).click()
     await page.getByTestId('ai-declaration').click()
     await page.getByRole('dialog').getByRole('button', { name: '开通', exact: true }).click()
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-    await expect.element(page.getByRole('switch', { name: '拟题' })).not.toBeChecked()
+    await expect.element(page.getByTestId('ai-terms').getByText('第2版')).toBeVisible()
+    await expect.element(page.getByTestId('ai-declaration')).not.toBeChecked()
+    expect(asked).toBe(2)
+  })
+
+  it('still shows the agreement and lets the institution be corrected while it is off', async () => {
+    const change = vi.fn(() => Effect.succeed(answer('')))
+    const off = view({
+      service: state({ enabled: false, state: 'off' }),
+      capabilities: [state({ state: 'off' }), items],
+    })
+    await show(off, {
+      changeSettings: change,
+      snapshot: () =>
+        Effect.succeed([
+          { id: SOURCE, locale: 'zh-CN', body: AGREEMENT, digest: DIGEST, version: '1' },
+        ]),
+    })
+    await page.getByRole('button', { name: '查看服务协议' }).click()
+    await expect.element(page.getByTestId('ai-reading').getByText(/正文/)).toBeVisible()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '关闭', exact: true })
+      .first()
+      .click()
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    await page.getByRole('textbox', { name: '责任部门' }).fill('教务处')
+    await page.getByRole('button', { name: '保存' }).click()
+    expect(paid(change)).toEqual([
+      { kind: 'details', details: { ...details, department: '教务处' } },
+    ])
+  })
+
+  it('writes the agreement out for one that confirmed terms before there was one', async () => {
+    const preview = vi.fn(() => Effect.succeed(answer(AGREEMENT)))
+    await show(view({ service: state({ enabled: false, state: 'off', confirmedBy: null }) }), {
+      previewSettings: preview,
+    })
+    await page.getByRole('button', { name: '查看服务协议' }).click()
+    await expect.element(page.getByTestId('ai-reading').getByText(/正文/)).toBeVisible()
+    await expect.element(page.getByTestId('ai-declaration')).not.toBeInTheDocument()
+    expect(paid(preview)).toEqual([{ kind: 'enable' }])
+  })
+
+  it.each([
+    ['off', { enabled: false, state: 'off' }, 'AI 辅助已停用，启用后才能开通或关闭能力'],
+    ['paused', { state: 'paused' }, 'AI 辅助已暂停，重新确认条款后才能开通或关闭能力'],
+  ] as const)('says why no switch moves while it is %s', async (_name, service, why) => {
+    await show(view({ service: state(service) }))
+    const held = page.getByRole('switch', { name: '公式编写' })
+    await expect.element(held).toBeDisabled()
+    await held.hover({ force: true })
+    await expect.element(page.getByRole('tooltip').getByText(why)).toBeVisible()
+  })
+
+  it('walks the change records a page at a time, there and back', async () => {
+    const at = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`
+    const changes = vi.fn(({ query }: { query: { cursor?: string } }) =>
+      Effect.succeed(
+        query.cursor === undefined
+          ? { items: [row({ id: at(1), kind: 'disable' })], nextCursor: 'second' }
+          : { items: [row({ id: at(2), kind: 'enable', version: '1' })], nextCursor: null },
+      ),
+    )
+    await show(view(), { changes })
+    const log = page.getByTestId('ai-changes')
+    // turning everything off is done to nothing in particular
+    await expect.element(log.getByText('——')).toBeVisible()
+    await page.getByRole('button', { name: '下一页' }).click()
+    await expect.element(log.getByText('服务协议 1')).toBeVisible()
+    await expect.element(log.getByText('——')).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: '下一页' })).toBeDisabled()
+    await page.getByRole('button', { name: '上一页' }).click()
+    await expect.element(log.getByText('——')).toBeVisible()
+    const read = changes.mock.calls.map(([request]) => request.query.cursor)
+    expect(new Set(read)).toEqual(new Set([undefined, 'second']))
   })
 
   it('names what moved while the whole assistant waits, and confirms the service', async () => {

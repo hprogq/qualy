@@ -131,23 +131,22 @@ export function SnapshotText({ id }: { id: string }) {
   )
 }
 
-export function SnapshotDialog({
-  id,
-  title,
-  onClose,
-}: {
-  id: string
-  title: string
-  onClose: () => void
-}) {
+/** what there is to read: the text a record kept, or one the server just wrote */
+export type Readable = { readonly title: string } & (
+  | { readonly id: string }
+  | { readonly body: string }
+)
+
+/** terms to be read and nothing more */
+export function ReadDialog({ terms, onClose }: { terms: Readable; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent size="50rem" restfulFocus>
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{terms.title}</DialogTitle>
         </DialogHeader>
-        <DialogBody>
-          <SnapshotText id={id} />
+        <DialogBody data-testid="ai-reading">
+          {'id' in terms ? <SnapshotText id={terms.id} /> : <TermsText>{terms.body}</TermsText>}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

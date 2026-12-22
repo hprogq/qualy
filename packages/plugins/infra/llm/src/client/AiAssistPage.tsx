@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
@@ -8,6 +8,7 @@ import { AsyncSection, ConfirmDialog, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Card, CardEmpty, CardHead, DefListSkeleton, Screen, Status } from '@qualy/ui/screen'
 import { Switch } from '@qualy/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { ArrowRightIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -19,7 +20,7 @@ import { conditionChanges } from './condition-changes.ts'
 import { EnableAi } from './EnableAi.tsx'
 import { FIELDS, InstitutionFields } from './InstitutionFields.tsx'
 import { useSettingsChange, type DetailsField } from './settings-change.ts'
-import { SnapshotDialog, TermsDialog } from './Terms.tsx'
+import { ReadDialog, TermsDialog, type Readable } from './Terms.tsx'
 import { When } from './When.tsx'
 import * as m from '#messages'
 
@@ -85,6 +86,7 @@ const styles = stylex.create({
     order: { default: 0, [breakpoints.phone]: 1 },
     marginTop: { default: 0, [breakpoints.phone]: 10 },
   },
+  held: { display: 'inline-flex', flexShrink: 0, borderRadius: 9999 },
   name: { fontSize: 14, fontWeight: 500 },
   purpose: { fontSize: 13, color: tokens.surfaceMutedForeground },
   data: { fontSize: 12, color: tokens.mutedForeground },
@@ -150,7 +152,7 @@ export default function AiAssistPage() {
     return settings.service.available ? (
       <EnableAi settings={settings} />
     ) : (
-      <Screen title={m.ai_title()}>
+      <Screen title={m.ai_title()} description={m.ai_hint()}>
         <Card>
           <CardEmpty>{m.ai_unconfigured()}</CardEmpty>
         </Card>
@@ -158,7 +160,7 @@ export default function AiAssistPage() {
     )
   if (settings !== undefined) return <Settings settings={settings} />
   return (
-    <Screen title={m.ai_title()}>
+    <Screen title={m.ai_title()} description={m.ai_hint()}>
       <AsyncSection
         pending={read.isPending}
         error={
@@ -201,25 +203,42 @@ function Settings({ settings }: { settings: SettingsView }) {
     readonly name?: string
   } | null>(null)
   const [editing, edit] = useState(false)
-  const [reading, readTerms] = useState<{ readonly id: string; readonly title: string } | null>(
-    null,
-  )
+  const [reading, readTerms] = useState<Readable | null>(null)
   const { preview, make } = useSettingsChange({
     onDone: () => {
       ask(null)
       stop(null)
     },
-    onStale: () => ask(null),
+    // the text that moved is put up again as it now stands, with nothing ticked
+    onStale: () => asked !== null && begin(asked.change, asked.names),
+    onUnavailable: () => ask(null),
   })
   const on = service.state === 'on'
   const paused = service.state === 'paused'
   const busy = preview.isPending || make.isPending
+  const held = on
+    ? null
+    : !service.available && service.enabled
+      ? m.paused_unconfigured()
+      : paused
+        ? m.ability_heldPaused()
+        : m.ability_heldOff()
 
   // the server is asked first: it says whether the terms have to be read again
   const begin = (change: SettingsChange, names: readonly string[] = []) =>
     preview.mutate(change, {
       onSuccess: (answer) => ask({ change, names, body: answer.body, digest: answer.digest }),
     })
+  // The agreement as this institution confirmed it. One that confirmed the
+  // terms before there was an agreement reads the one it would be asked to.
+  const readAgreement = () => {
+    const title = m.condition_agreement()
+    if (service.confirmedBy !== null) return readTerms({ id: service.confirmedBy, title })
+    preview.mutate(
+      { kind: service.enabled ? 'reconfirm' : 'enable' },
+      { onSuccess: (answer) => readTerms({ body: answer.body, title }) },
+    )
+  }
   const confirm = () => asked !== null && make.mutate({ ...asked.change, digest: asked.digest })
 
   const closed = capabilities.filter((x) => !x.enabled && x.available)
@@ -252,7 +271,8 @@ function Settings({ settings }: { settings: SettingsView }) {
   return (
     <Screen
       title={m.ai_title()}
-      titleAside={
+      description={m.ai_hint()}
+      status={
         <Status tone={on ? 'ok' : paused ? 'warn' : 'plain'} data-testid="ai-state">
           {on ? m.ai_state_on() : paused ? m.ai_state_paused() : m.ai_state_off()}
         </Status>
@@ -296,7 +316,7 @@ function Settings({ settings }: { settings: SettingsView }) {
                 <Ability
                   key={x.code}
                   ability={x}
-                  live={on}
+                  held={held}
                   busy={busy}
                   onReview={() => begin({ kind: 'reconfirm', capabilities: [x.code] }, [x.name])}
                   onOpen={() => begin({ kind: 'open', capabilities: [x.code] }, [x.name])}
@@ -312,16 +332,15 @@ function Settings({ settings }: { settings: SettingsView }) {
           <div {...stylex.props(styles.column)}>
             <Card>
               <CardHead title={m.processing_title()}>
-                {service.confirmedBy !== null && (
+                {(service.confirmedBy !== null || service.available) && (
                   <Button
                     variant="ghost"
                     size="sm"
                     {...stylex.props(styles.headAction)}
-                    onClick={() =>
-                      readTerms({ id: service.confirmedBy!, title: m.condition_agreement() })
-                    }
+                    disabled={busy}
+                    onClick={readAgreement}
                   >
-                    {m.condition_agreement()}
+                    {m.processing_read()}
                   </Button>
                 )}
               </CardHead>
@@ -332,7 +351,7 @@ function Settings({ settings }: { settings: SettingsView }) {
                 >
                   <div>
                     <h3 {...stylex.props(styles.providerName)}>{x.name}</h3>
-                    <span {...stylex.props(styles.data)}>{x.company}</span>
+                    {x.company !== '' && <span {...stylex.props(styles.data)}>{x.company}</span>}
                   </div>
                   <dl {...stylex.props(styles.facts)}>
                     <dt {...stylex.props(styles.label)}>{m.processing_region()}</dt>
@@ -368,16 +387,14 @@ function Settings({ settings }: { settings: SettingsView }) {
             {details !== null && (
               <Card>
                 <CardHead title={m.institution_title()}>
-                  {service.enabled && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      {...stylex.props(styles.headAction)}
-                      onClick={() => edit(true)}
-                    >
-                      {m.institution_edit()}
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    {...stylex.props(styles.headAction)}
+                    onClick={() => edit(true)}
+                  >
+                    {m.institution_edit()}
+                  </Button>
                 </CardHead>
                 <dl {...stylex.props(styles.details)}>
                   {FIELDS.map((x) => (
@@ -395,11 +412,14 @@ function Settings({ settings }: { settings: SettingsView }) {
 
       {asked !== null && asked.body !== '' && (
         <TermsDialog
+          key={asked.digest}
           title={
             asked.change.kind === 'enable'
               ? m.enable_title()
               : asked.change.kind === 'reconfirm'
-                ? m.change_reconfirm()
+                ? asked.names.length === 1
+                  ? m.reconfirm_ability({ name: asked.names[0]! })
+                  : m.reconfirm_service()
                 : m.change_open()
           }
           body={asked.body}
@@ -485,9 +505,7 @@ function Settings({ settings }: { settings: SettingsView }) {
       />
 
       {editing && details !== null && <EditDetails details={details} onClose={() => edit(false)} />}
-      {reading !== null && (
-        <SnapshotDialog id={reading.id} title={reading.title} onClose={() => readTerms(null)} />
-      )}
+      {reading !== null && <ReadDialog terms={reading} onClose={() => readTerms(null)} />}
     </Screen>
   )
 }
@@ -538,15 +556,15 @@ function Paused({
 
 function Ability({
   ability,
-  live,
+  held,
   busy,
   onReview,
   onOpen,
   onClose,
 }: {
   ability: CapabilityState
-  /** the assistant itself is on, so the switch decides something */
-  live: boolean
+  /** why no ability can be opened or closed at the moment, if none can */
+  held: string | null
   busy: boolean
   onReview: () => void
   onOpen: () => void
@@ -555,7 +573,8 @@ function Ability({
   const list = useList()
   // told by the ability's own terms: with the assistant paused every one of
   // them reads as paused, and the banner has said why
-  const stale = live && ability.enabled && ability.state === 'paused'
+  const stale = held === null && ability.enabled && ability.state === 'paused'
+  const why = held ?? (!ability.enabled && !ability.available ? m.ability_unconfigured() : null)
   return (
     <div {...stylex.props(styles.ability)} data-testid="ai-ability" data-state={ability.state}>
       <div {...stylex.props(styles.words, styles.abilityWords)}>
@@ -579,13 +598,30 @@ function Ability({
           {m.ability_review()}
         </Button>
       )}
-      <Switch
-        aria-label={ability.name}
-        checked={ability.enabled}
-        disabled={busy || !live || (!ability.enabled && !ability.available)}
-        onCheckedChange={(next) => (next ? onOpen() : onClose())}
-      />
+      <Held why={why}>
+        <Switch
+          aria-label={ability.name}
+          checked={ability.enabled}
+          disabled={busy || why !== null}
+          onCheckedChange={(next) => (next ? onOpen() : onClose())}
+        />
+      </Held>
     </div>
+  )
+}
+
+/** A control that takes no pointer cannot say why, so what is around it does. */
+function Held({ why, children }: { why: string | null; children: ReactNode }) {
+  if (why === null) return children
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} {...stylex.props(styles.held)}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{why}</TooltipContent>
+    </Tooltip>
   )
 }
 
