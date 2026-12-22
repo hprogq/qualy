@@ -134,6 +134,9 @@
   "cardArchived": "草稿已归档",
   "cardError": "无法归档，请先核对当前草稿。",
   "cardBusy": "请先处理当前修改建议。",
-  "cardTitle": "助手修改建议",
-  "cardKeep": "保留"
+  "cardTitle": "AI 建议",
+  "cardKeep": "保留",
+  "cardStepCode": "在「代码变更」里看改了哪些行",
+  "cardStepExamples": "在「示例变更」里逐条选择接受、拒绝或自定义",
+  "cardStepDecide": "满意就点「应用」，不需要就点「暂不应用」"
 }

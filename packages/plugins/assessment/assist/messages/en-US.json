@@ -134,6 +134,9 @@
   "cardArchived": "Draft archived",
   "cardError": "Could not archive. Check the current draft.",
   "cardBusy": "Finish reviewing the current proposal first.",
-  "cardTitle": "Suggested changes",
-  "cardKeep": "Keep"
+  "cardTitle": "AI suggestion",
+  "cardKeep": "Keep",
+  "cardStepCode": "See which lines changed under Code changes",
+  "cardStepExamples": "Under Example changes, accept, reject or customise each one",
+  "cardStepDecide": "Choose Apply to keep it, or Not now to leave it"
 }

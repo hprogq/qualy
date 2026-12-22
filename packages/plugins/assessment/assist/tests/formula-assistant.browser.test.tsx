@@ -789,6 +789,16 @@ describe('the formula assistant in the formula’s editor', () => {
       await expect
         .element(page.getByTestId('assistant-card').getByRole('button'))
         .not.toBeInTheDocument()
+      // where it is reviewed, the card says how, step by step
+      await vi.waitFor(() => {
+        const how = [...document.querySelectorAll('[data-testid="formula-review-steps"] li')].map(
+          (one) => one.textContent,
+        )
+        expect(how).toHaveLength(3)
+        expect(how[0]).toContain('代码变更')
+        expect(how[1]).toContain('示例变更')
+        expect(how[2]).toContain('应用')
+      })
       if (decision === 'applied') {
         await page.viewport(390, 820)
         await page.getByTestId('assistant-panel').getByRole('button', { name: '收起对话' }).click()

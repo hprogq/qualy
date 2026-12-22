@@ -1,5 +1,6 @@
 'use client'
 import * as stylex from '@stylexjs/stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -27,6 +28,32 @@ import * as m from '#messages'
 const styles = stylex.create({
   actions: { display: 'flex', gap: 8, marginTop: 12 },
   button: { flex: '1 1 0', minWidth: 0 },
+  steps: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+    marginTop: 12,
+    marginBottom: 0,
+    padding: 0,
+    listStyle: 'none',
+    fontSize: 12.5,
+    lineHeight: 1.5,
+    color: tokens.mutedForeground,
+  },
+  step: { display: 'flex', alignItems: 'flex-start', gap: 8 },
+  number: {
+    display: 'grid',
+    placeItems: 'center',
+    flexShrink: 0,
+    width: 18,
+    height: 18,
+    marginTop: 1,
+    borderRadius: 999,
+    fontSize: 11,
+    fontWeight: 600,
+    color: tokens.foreground,
+    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+  },
 })
 const client = Api.local(formulaApiGroup)
 export default function Change({ context }: { context: ChangeContext }) {
@@ -70,6 +97,20 @@ function Actions({ object, status, review }: ChangeContext) {
     draft?.status === 'active' &&
     draft.latestVersionNo === null &&
     String(draft.draftRevision) === object.version
+  // on the page where it is reviewed: how, in the order it is done
+  if (here && status === 'pending')
+    return (
+      <ol data-testid="formula-review-steps" {...stylex.props(styles.steps)}>
+        {[m.cardStepCode(), m.cardStepExamples(), m.cardStepDecide()].map((words, i) => (
+          <li key={i} {...stylex.props(styles.step)}>
+            <span aria-hidden {...stylex.props(styles.number)}>
+              {i + 1}
+            </span>
+            {words}
+          </li>
+        ))}
+      </ol>
+    )
   if (here && !undoable) return null
   const open = () => {
     if (status === 'pending') review()
@@ -138,6 +179,7 @@ export function Review({ context }: { context: FormulaEditorPanelContext }) {
     context.review({
       ...proposal,
       title: m.cardTitle(),
+      mark: 'sparkles',
       comparePublished: true,
       saveFrom: { ref: 'assistant:' + review.conversationId, revision: baseRevision },
       onDecision: review.report,
