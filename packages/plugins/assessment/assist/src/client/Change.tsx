@@ -13,8 +13,10 @@ import type {
 import type { ChangeContext } from '@qualy/ui-contract'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { Skeleton } from '@qualy/ui/skeleton'
 import { toast } from '@qualy/ui/toast'
 import {
+  usePageCurrent,
   usePageNavigate,
   useApi,
   useApiMutation,
@@ -80,7 +82,10 @@ function Actions({ object, status, review }: ChangeContext) {
     onSettled: () => cache.invalidateQueries({ queryKey: q.key() }),
   })
   const { location, open: visible } = useAssistant()
-  const here = location?.type === object.type && location.id === object.id
+  // On the formula's own editor. The address says so from the server's
+  // first frame; the page's word to the assistant follows after hydration.
+  const onPage = usePageCurrent('assessment-formula/editor', params)
+  const here = onPage || (location?.type === object.type && location.id === object.id)
   const shown = useRef(false)
   useEffect(() => {
     if (!here || status !== 'pending') {
@@ -111,6 +116,16 @@ function Actions({ object, status, review }: ChangeContext) {
         ))}
       </ol>
     )
+  // whether a new draft can still be undone is read from the draft itself;
+  // until then its keys hold their place
+  const size = phone ? 'lg' : 'sm'
+  if (status === null && detail.isPending)
+    return (
+      <div aria-hidden data-testid="assistant-card-keys-loading" {...stylex.props(styles.actions)}>
+        <Skeleton height={phone ? 40 : 32} {...stylex.props(styles.button)} />
+        {here ? null : <Skeleton height={phone ? 40 : 32} {...stylex.props(styles.button)} />}
+      </div>
+    )
   if (here && !undoable) return null
   const open = () => {
     if (status === 'pending') review()
@@ -120,11 +135,7 @@ function Actions({ object, status, review }: ChangeContext) {
   return (
     <div {...stylex.props(styles.actions)}>
       {!here && (
-        <Button
-          size={phone ? 'lg' : 'sm'}
-          className={stylex.props(styles.button).className}
-          onClick={open}
-        >
+        <Button size={size} className={stylex.props(styles.button).className} onClick={open}>
           {status === 'pending' ? m.cardCompare() : m.cardOpen()}
         </Button>
       )}
