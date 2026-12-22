@@ -121,7 +121,7 @@
   "permitTitle": "允许助手使用「{name}」？",
   "permitReads": "读取",
   "permitSent": "发送给",
-  "permitNote": "新建草稿和修改原有内容，仍会先征求你的确认。对话中新建的草稿，后续修改会直接保存。",
+  "permitNote": "新建草稿和修改原有公式，仍会先征求你的确认。对话中新建的草稿，后续修改会直接保存。",
   "permitDecline": "不允许",
   "permitAllow": "允许",
   "needsPermit": "等你允许使用「{name}」",

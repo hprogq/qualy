@@ -121,7 +121,7 @@
   "permitTitle": "Allow the assistant to use “{name}”?",
   "permitReads": "Reads",
   "permitSent": "Sent to",
-  "permitNote": "You are still asked before a draft is created or existing content is changed. Later changes to a draft made in this chat are saved directly.",
+  "permitNote": "You are still asked before a draft is created or an existing formula is changed. Later changes to a draft made in this chat are saved directly.",
   "permitDecline": "Don’t allow",
   "permitAllow": "Allow",
   "needsPermit": "Waiting for you to allow “{name}”",
