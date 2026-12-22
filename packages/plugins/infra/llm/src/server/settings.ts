@@ -91,7 +91,8 @@ const project = (r: Effect.Success<ReturnType<typeof events>>[number]) => {
     count: group.length,
     fields: changes.map((f) => f.field),
     hasSnapshot,
-    hasDetails: hasSnapshot || !!group.length || !!changes.length,
+    // one or two names are already in the list; there is more only past that
+    hasDetails: hasSnapshot || group.length > 2 || !!changes.length,
   }
   return { summary, group, changes }
 }
@@ -176,6 +177,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
             ...describeCapability(item, locale),
             enabled: !!row?.enabled,
             lastConfirmedAt: last ? new Date(last).toISOString() : null,
+            confirmedBy: source?.id ?? null,
             unchanged: unchanged(row, config),
             previous,
           }

@@ -1068,11 +1068,18 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
             expect(list.items.filter((r) => r.kind === 'disable')).toMatchObject([
               { hasDetails: false, count: 0 },
             ])
+            // the one name it has is already in the list
+            expect(list.items.filter((r) => r.kind === 'close')).toMatchObject([
+              { hasDetails: false, count: 1 },
+              { hasDetails: false, count: 1 },
+            ])
             expect(JSON.stringify(list)).not.toContain('新的部门')
             expect((yield* f.detail(admin, records[7]!.id)).changes[0]?.after).toBe('新的部门')
             expect((yield* f.settings(admin, 'en-US')).capabilities[0]).toMatchObject({
               state: 'off',
               unchanged: true,
+              // opened again on the same terms, it still answers to the first record
+              confirmedBy: first[1]!.id,
             })
           }),
           options,
