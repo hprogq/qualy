@@ -2325,7 +2325,7 @@ function FormulaEditor({
   const reviewView = useReviewView({
     review: view.kind === 'draft' ? review : null,
     narrow,
-    mark: everyPanel.find((panel) => panel.id === reviewBy)?.icon,
+    mark: review?.proposal.mark ?? everyPanel.find((panel) => panel.id === reviewBy)?.icon,
     moved: reviewMoved,
     archived: fn?.status === 'archived',
     saving: !!review?.proposal.saveFrom && save.isPending,

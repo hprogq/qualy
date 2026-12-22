@@ -75,8 +75,8 @@ export const workbenchStyles = stylex.create({
   },
   // Scroll the last item clear of the floating actions without reducing the viewport.
   reviewScroll: {
-    paddingBottom: { default: 60, [breakpoints.phone]: 0 },
-    scrollPaddingBottom: { default: 60, [breakpoints.phone]: 0 },
+    paddingBottom: { default: 78, [breakpoints.phone]: 0 },
+    scrollPaddingBottom: { default: 78, [breakpoints.phone]: 0 },
   },
   paneHead: {
     display: 'flex',

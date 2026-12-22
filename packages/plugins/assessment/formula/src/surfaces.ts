@@ -114,6 +114,8 @@ export interface FormulaEditorProposal {
   readonly ref: string
   /** what the workbench calls it while it is under review; the neighbour's words */
   readonly title: string
+  /** the mark it wears while under review, from the few the workbench draws */
+  readonly mark?: 'sparkles' | undefined
   readonly source: string
   /** what the editor held when it was made: it goes in onto that, and onto nothing else */
   readonly base: { readonly source: string; readonly tests: readonly FormulaEditorTest[] }

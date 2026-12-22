@@ -218,7 +218,7 @@ const styles = stylex.create({
   afloat: {
     position: 'absolute',
     zIndex: 2,
-    bottom: 10,
+    bottom: 28,
     left: 0,
     right: 0,
     display: 'flex',
