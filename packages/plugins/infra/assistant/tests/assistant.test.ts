@@ -1083,7 +1083,8 @@ it.runIf(postgresAvailable)(
         expect(
           yield* Effect.flip(service.report(admin, id, { messageId, status: 'declined' })),
         ).toMatchObject({ reason: 'conflict' })
-        expect((yield* read).work.progress.at(-1)?.status).toBe('stale')
+        // nobody said the draft had moved: it lapsed with the ability
+        expect((yield* read).work.progress.at(-1)?.status).toBe('expired')
       }),
     )
   },

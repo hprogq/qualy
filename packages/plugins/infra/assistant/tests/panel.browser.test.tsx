@@ -697,6 +697,137 @@ describe('docked assistant', () => {
     updateAssistant({ open: false })
   })
 
+  it('leads to what a step was about, saves a file sent with a message, and says what lapsed', async () => {
+    const id = crypto.randomUUID()
+    const formula = crypto.randomUUID()
+    const proposed = crypto.randomUUID()
+    const object = { type: 'formula', name: '学术讲座', id: formula, version: '3' }
+    const part = (key: string, role: string, content: unknown[], more = {}) => ({
+      id: key,
+      role,
+      status: null,
+      parts: { content: [{ content }] },
+      ...more,
+    })
+    await renderScreen({
+      client: fakeClient({
+        app: {
+          getManifest: () =>
+            Effect.succeed({
+              ...emptyManifest(),
+              pages: [
+                {
+                  id: 'probe/formula',
+                  path: '/formulas/:formulaId',
+                  layout: 'app-shell/v1',
+                  object: { type: 'formula', param: 'formulaId' },
+                },
+              ],
+            }),
+        },
+        llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
+        assistant: {
+          listCapabilities,
+          listConversations: () =>
+            Effect.succeed({
+              items: [{ id, title: '讲座', titleSource: 'model', lastActiveAt: '', revision: 2 }],
+              nextCursor: null,
+              displayName: '张三',
+            }),
+          getConversation: () =>
+            Effect.sync(() => ({
+              conversation: {
+                id,
+                title: '讲座',
+                titleSource: 'model',
+                lastActiveAt: '',
+                revision: 2,
+              },
+              next: null,
+              turn: {
+                id,
+                current: null,
+                status: 'interrupted',
+                stepLimit: false,
+                errorCode: 'capability-unavailable',
+              },
+              work: {
+                goal: '',
+                decisions: [],
+                sources: [],
+                objects: [object],
+                pending: [],
+                pendingCreation: null,
+                pendingCapability: null,
+                progress: [
+                  {
+                    tool: 'propose_formula_change',
+                    object,
+                    messageId: proposed,
+                    summary: '',
+                    status: 'expired',
+                  },
+                ],
+              },
+              messages: [
+                part(
+                  'user',
+                  'user',
+                  [
+                    {
+                      type: 'text',
+                      text: `看下这份规则\n${JSON.stringify({ sources: [] })}\n${JSON.stringify({ attachmentId: 'a', text: '第一行\n第二行' })}`,
+                    },
+                  ],
+                  { artifact: { text: '看下这份规则', attachments: ['规则.txt'] } },
+                ),
+                part('calls', 'assistant', [
+                  {
+                    type: 'tool-call',
+                    id: 'r',
+                    name: 'read_formula',
+                    params: { functionId: formula },
+                  },
+                ]),
+                part('read', 'tool', [{ type: 'tool-result', id: 'r', result: {} }], {
+                  object: { type: 'formula', name: '学术讲座' },
+                }),
+                { id: proposed, role: 'tool', status: 'expired', parts: { content: [] } },
+              ],
+            })),
+        },
+      }),
+      children: <Panel />,
+    })
+    updateAssistant({ open: true })
+    await page.getByRole('button', { name: '对话历史' }).click()
+    await page.getByTestId('assistant-history').getByRole('button', { name: /^讲座/ }).click()
+    // by the id the call was given, though the step itself carries only a name
+    await expect
+      .element(page.getByTestId('assistant-step').getByRole('link', { name: '学术讲座' }))
+      .toHaveAttribute('href', `/formulas/${formula}`)
+
+    const card = page.getByTestId('assistant-card')
+    await expect.element(card.getByText('已失效')).toBeVisible()
+    // the reader decided nothing, and nothing says they did
+    await expect.element(page.getByTestId('assistant-decision')).not.toBeInTheDocument()
+    await expect.element(page.getByText(/可继续发送消息/)).toBeVisible()
+
+    const made = vi.spyOn(URL, 'createObjectURL')
+    const saved: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download)
+    })
+    await page.getByRole('button', { name: /规则\.txt/ }).click()
+    expect(saved).toEqual(['规则.txt'])
+    expect(await (made.mock.calls[0]![0] as Blob).text()).toBe('第一行\n第二行')
+    click.mockRestore()
+    made.mockRestore()
+    updateAssistant({ open: false })
+  })
+
   it('keeps what was written when the panel is drawn again under another shell', async () => {
     // a new shell draws a new panel, as a key change does here
     function Shells() {

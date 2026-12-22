@@ -10,6 +10,7 @@ import {
   useAssistant,
   updateAssistant,
   cursorPages,
+  ObjectLink,
   UiSlot,
   useHydrating,
   type AssistantReference,
@@ -27,6 +28,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@qualy/ui/dropdown-menu'
+import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { Markdown } from '@qualy/ui/markdown'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { toast } from '@qualy/ui/toast'
@@ -43,6 +45,7 @@ import {
   SquareIcon,
   FunctionSquareIcon,
   CheckIcon,
+  DownloadIcon,
   PencilIcon,
   FilePlusIcon,
   ChevronRightIcon,
@@ -80,6 +83,10 @@ import * as m from '#messages'
 
 const BAR_BOTTOM = 88
 
+const sweeping = stylex.keyframes({
+  from: { maskPosition: '100% 0' },
+  to: { maskPosition: '0% 0' },
+})
 const waving = stylex.keyframes({
   '0%, 60%, 100%': { transform: 'rotate(0deg)' },
   '10%, 30%': { transform: 'rotate(14deg)' },
@@ -91,6 +98,7 @@ const waving = stylex.keyframes({
 const NARROW = '@media (max-width: 1023.98px)'
 // narrower than this, the panel floats over the page instead of beside it
 const OVER = '@media (max-width: 1199.98px)'
+const AFLOAT = '(max-width: 1199.98px)'
 const s = stylex.create({
   // Docked beside the page on a wide window, afloat over it on a narrower
   // one, the whole window on a phone: said by the stylesheet, so the html a
@@ -238,6 +246,14 @@ const s = stylex.create({
     borderColor: t.border,
     backgroundColor: t.surface,
   },
+  chipKey: {
+    color: 'inherit',
+    font: 'inherit',
+    textAlign: 'start',
+    cursor: 'pointer',
+    backgroundColor: { default: t.surface, ':hover': t.hoverSurface },
+  },
+  chipSave: { flexShrink: 0, marginInlineEnd: 6, color: t.mutedForeground },
   chipMark: {
     width: 30,
     height: 30,
@@ -399,13 +415,19 @@ const s = stylex.create({
   status: { position: 'relative', display: 'inline-flex' },
   dot: { width: 8, height: 8, borderRadius: 8, backgroundColor: t.warning, flexShrink: 0 },
   ping: { position: 'absolute', right: -4, top: -4 },
-  ring: {
-    position: 'absolute',
-    inset: -6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: t.mutedForeground,
+  face: { display: 'inline-flex', alignItems: 'center', gap: 6 },
+  // Light passing over the mark and the name, as one, while the assistant is
+  // at work. The band is three keys wide and full in the middle, so it leaves
+  // on one side as it comes in on the other.
+  sweep: {
+    maskImage: 'linear-gradient(90deg, rgb(0 0 0 / 0.4) 36%, #000 50%, rgb(0 0 0 / 0.4) 64%)',
+    maskSize: '300% 100%',
+    maskRepeat: 'no-repeat',
+    maskPosition: '50% 0',
+    animationName: { default: sweeping, '@media (prefers-reduced-motion: reduce)': 'none' },
+    animationDuration: '2s',
+    animationTimingFunction: 'linear',
+    animationIterationCount: 'infinite',
   },
   // It floats over the page, which keeps all its room: high enough to clear
   // the keys a page keeps at its foot, and moved up or down with a drag when
@@ -518,6 +540,11 @@ const s = stylex.create({
     color: t.foreground,
     backgroundColor: t.surfaceMuted,
   },
+  objectLink: {
+    textDecoration: 'none',
+    cursor: 'pointer',
+    backgroundColor: { default: t.surfaceMuted, ':hover': t.selectedSurface },
+  },
   objectMark: { flexShrink: 0, color: t.mutedForeground },
   askTitle: { margin: 0, fontSize: 14, fontWeight: 600 },
   askFacts: {
@@ -541,7 +568,8 @@ const s = stylex.create({
     lineHeight: 1.4,
     color: t.mutedForeground,
   },
-  steps: { marginBlock: 10 },
+  asks: { marginBlock: 10 },
+  steps: { display: 'flex', flexDirection: 'column', gap: 6, marginBlock: 10 },
   asked: {
     display: 'flex',
     flexDirection: 'column',
@@ -688,8 +716,7 @@ const s = stylex.create({
     boxShadow: `inset 0 0 0 1px ${t.border}`,
   },
   keyOn: { color: t.background, backgroundColor: t.foreground, boxShadow: 'none' },
-  keyCheck: { flexShrink: 0, marginTop: 4 },
-  launcher: { gap: 6, borderRadius: 999, paddingInline: { default: 12, [NARROW]: 8 } },
+  launcher: { borderRadius: 999, paddingInline: { default: 12, [NARROW]: 8 } },
   launcherOn: { backgroundColor: { default: t.selectedSurface, ':hover': t.selectedSurface } },
   launcherName: { display: { default: null, [NARROW]: 'none' }, fontSize: 13 },
   contents: { display: 'contents' },
@@ -752,6 +779,7 @@ function useNotice() {
 export function OpenAssistant() {
   const notice = useNotice()
   const { open: shown, activity } = useAssistant()
+  const working = activity === 'running'
   const open = useDockOpen()
   if (!notice.available) return null
   return (
@@ -762,18 +790,19 @@ export function OpenAssistant() {
       aria-label={m.name()}
       aria-pressed={open}
       data-testid="assistant-key"
+      data-state={activity}
       {...stylex.props(s.launcher, open && s.launcherOn)}
       onClick={() => updateAssistant({ open: !shown })}
     >
-      <span {...stylex.props(s.status)}>
-        <SparklesIcon size={16} aria-hidden />
-        {activity === 'running' ? (
-          <span {...stylex.props(s.ring)} />
-        ) : activity === 'questions' || activity === 'review' ? (
-          <span {...stylex.props(s.dot, s.ping)} />
-        ) : null}
+      <span {...stylex.props(s.face, working && s.sweep)}>
+        <span {...stylex.props(s.status)}>
+          <SparklesIcon size={16} aria-hidden />
+          {(activity === 'questions' || activity === 'review') && (
+            <span {...stylex.props(s.dot, s.ping)} />
+          )}
+        </span>
+        <span {...stylex.props(s.launcherName)}>{m.name()}</span>
       </span>
-      <span {...stylex.props(s.launcherName)}>{m.name()}</span>
     </Button>
   )
 }
@@ -1057,14 +1086,16 @@ function Chip({
   detail,
   mark: Mark,
   onRemove,
+  onDownload,
 }: {
   name: string
   detail?: string | undefined
   mark: typeof FileIcon
   onRemove?: (() => void) | undefined
+  onDownload?: (() => void) | undefined
 }) {
-  return (
-    <div data-testid="assistant-chip" {...stylex.props(s.row, s.chip)}>
+  const said = (
+    <>
       <span {...stylex.props(s.chipMark)}>
         <Mark size={16} aria-hidden />
       </span>
@@ -1073,19 +1104,60 @@ function Chip({
         {detail && <span {...stylex.props(s.chipDetail)}>{detail}</span>}
       </span>
       {onRemove && icon(m.remove(), <XIcon size={14} />, onRemove)}
+      {onDownload && <DownloadIcon size={14} aria-hidden {...stylex.props(s.chipSave)} />}
+    </>
+  )
+  return onDownload ? (
+    <button
+      type="button"
+      data-testid="assistant-chip"
+      title={m.downloadFile({ name })}
+      {...stylex.props(s.row, s.chip, s.chipKey)}
+      onClick={onDownload}
+    >
+      {said}
+    </button>
+  ) : (
+    <div data-testid="assistant-chip" {...stylex.props(s.row, s.chip)}>
+      {said}
     </div>
   )
 }
 
+// A file sent with a message, and the text it held. The message keeps that
+// text whole, one line for each file after the reader's own words, so what
+// is saved is what the assistant was given.
+type Attached = { readonly name: string; readonly content?: string | undefined }
+function attachedTo(names: readonly string[], sent: string): Attached[] {
+  const lines = names.length > 0 ? sent.split('\n').slice(-names.length) : []
+  return names.map((name, i) => {
+    try {
+      const { attachmentId, text } = JSON.parse(lines[i] ?? '') as Record<string, unknown>
+      return { name, content: attachmentId && typeof text === 'string' ? text : undefined }
+    } catch {
+      return { name }
+    }
+  })
+}
+
 // What the reader sent: the files it carried stand above the words, as the
 // same chips they were in the composer, so a file reads as a file
-function Sent({ text, attachments }: { text: string; attachments: readonly string[] }) {
+function Sent({ text, attachments }: { text: string; attachments: readonly Attached[] }) {
   if (!attachments.length) return <div {...stylex.props(s.bubble)}>{text}</div>
   return (
     <div {...stylex.props(s.sent)}>
       <div {...stylex.props(s.sentFiles)}>
-        {attachments.map((name, i) => (
-          <Chip key={i} name={name} mark={fileMark(name)} />
+        {attachments.map(({ name, content }, i) => (
+          <Chip
+            key={i}
+            name={name}
+            mark={fileMark(name)}
+            onDownload={
+              content === undefined
+                ? undefined
+                : () => downloadText({ filename: fileNameOf([name], ''), text: content })
+            }
+          />
         ))}
       </div>
       {text && <div {...stylex.props(s.bubble, s.sentBubble)}>{text}</div>}
@@ -1265,7 +1337,7 @@ const words = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 // the assistant's notes to itself, which the work record already keeps
 const unseen = new Set(['set_goal', 'record_decision'])
 
-type Named = { readonly type: string; readonly name: string }
+type Named = { readonly type: string; readonly name: string; readonly id?: string | undefined }
 /**
  * How a step stands, which is all its mark says: done, waiting on the
  * reader, gone wrong, or not done because someone said no.
@@ -1286,11 +1358,18 @@ function failure(value: Record<string, unknown>, ran: boolean) {
   if (value.error === 'stale') return m.stale()
   return ran ? m.stepNotRun() : m.stepFailed()
 }
-const named = (type: string, name: string): Named | null => (name ? { type, name } : null)
+const named = (type: string, name: string, id?: string): Named | null =>
+  name ? { type, name, id } : null
 
 // One line for one call, in the reader's words: what was done to what, and
 // how it came out. A call this panel has no words for is still a step.
-function describe(call: Part, result: Part, object: Named | null, awaited: boolean): Step | null {
+function describe(
+  call: Part,
+  result: Part,
+  object: Named | null,
+  awaited: boolean,
+  about?: string,
+): Step | null {
   const params = record(call.params)
   const value = record(result.result)
   const failed = !!result.isFailure
@@ -1317,7 +1396,7 @@ function describe(call: Part, result: Part, object: Named | null, awaited: boole
       }
     }
     case 'read_formula': {
-      const read = object ?? named('formula', words(value.name))
+      const read = object ?? named('formula', words(value.name), about)
       return { label: read ? m.stepRead() : m.stepReadAny(), object: read, ...came(null) }
     }
     case 'trial_formula':
@@ -1392,11 +1471,33 @@ const MARKS = {
 /** what a step was on: a formula wears the formula mark, whatever was done to it */
 function ObjectName({ object }: { object: Named }) {
   const Mark = object.type === 'formula' ? FunctionSquareIcon : FileIcon
-  return (
-    <span data-testid="assistant-object" {...stylex.props(s.object)}>
+  const { type, id, name } = object
+  const shown = (
+    <>
       <Mark size={13} aria-hidden {...stylex.props(s.objectMark)} />
-      <span {...stylex.props(s.clip)}>{object.name}</span>
+      <span {...stylex.props(s.clip)}>{name}</span>
+    </>
+  )
+  const plain = (
+    <span data-testid="assistant-object" {...stylex.props(s.object)}>
+      {shown}
     </span>
+  )
+  if (id === undefined) return plain
+  return (
+    <ObjectLink
+      object={{ type, id }}
+      unavailable={plain}
+      data-testid="assistant-object"
+      title={m.openObject({ name })}
+      {...stylex.props(s.object, s.objectLink)}
+      onClick={(e) => {
+        // over the page rather than beside it, the panel makes way
+        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && window.matchMedia(AFLOAT).matches) close()
+      }}
+    >
+      {shown}
+    </ObjectLink>
   )
 }
 function StepLine({ step, times = 1 }: { step: Step; times?: number }) {
@@ -1434,7 +1535,7 @@ const Gate = (artifact: unknown): { name: string; decision: unknown } | null => 
 
 type Pair = { question: string; answer: string }
 type Entry =
-  | { kind: 'user'; key: string; text: string; attachments: readonly string[] }
+  | { kind: 'user'; key: string; text: string; attachments: readonly Attached[] }
   | { kind: 'text'; key: string; text: string }
   | { kind: 'steps'; key: string; steps: (Step & { times: number })[] }
   | { kind: 'asked'; key: string; pairs: Pair[] }
@@ -1498,7 +1599,7 @@ function entries(messages: readonly Message[], work: Work, awaited?: string): En
         kind: 'user',
         key: item.id,
         text: display?.text ?? typed,
-        attachments: display?.attachments ?? [],
+        attachments: attachedTo(display?.attachments ?? [], typed),
       })
       continue
     }
@@ -1526,7 +1627,17 @@ function entries(messages: readonly Message[], work: Work, awaited?: string): En
         return
       }
       const held = holder.get(part.id)!
-      const step = describe(part, result, held.object ?? null, held.id === awaited)
+      // which one it was: what the step made or changed, or what it was given
+      const made = work.progress.find((p) => p.messageId === held.id)?.object?.id
+      const given = record(part.params).functionId
+      const about = made ?? (typeof given === 'string' ? given : undefined)
+      const step = describe(
+        part,
+        result,
+        held.object ? { ...held.object, id: about } : null,
+        held.id === awaited,
+        about,
+      )
       if (step) took(key, step)
     })
     if (work.progress.some((p) => p.messageId === item.id))
@@ -1702,7 +1813,7 @@ function Creation({
 function Card({ item, work, review }: { item: Message; work: Work; review: (id: string) => void }) {
   const progress = work.progress.find((p) => p.messageId === item.id)
   // the reader's own word on it; a change made on its own was not decided by them
-  const decided = item.status && item.status !== 'pending' && item.status !== 'auto-applied'
+  const decided = item.status === 'applied' || item.status === 'declined' || item.status === 'stale'
   if (!progress?.object) return null
   return (
     <>
@@ -1728,9 +1839,11 @@ function Card({ item, work, review }: { item: Message; work: Work; review: (id: 
                   ? m.declined()
                   : item.status === 'stale'
                     ? m.stale()
-                    : item.status === 'pending'
-                      ? m.pending()
-                      : m.created()}
+                    : item.status === 'expired'
+                      ? m.expired()
+                      : item.status === 'pending'
+                        ? m.pending()
+                        : m.created()}
           </span>
         </div>
         <UiSlot
@@ -2299,6 +2412,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                                   applied: m.applied,
                                   declined: m.declined,
                                   stale: m.stale,
+                                  expired: m.expired,
                                 }[x.status]()
                               : m.created()}
                         </span>
@@ -2449,7 +2563,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                       {pending.length > 0 && !processing && (
                         <div
                           data-testid="assistant-asking"
-                          {...stylex.props(s.row, s.step, s.steps)}
+                          {...stylex.props(s.row, s.step, s.asks)}
                         >
                           <MessageCircleQuestionIcon
                             size={14}
@@ -2476,7 +2590,11 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                         </div>
                       )}
                       {view.turn?.status === 'interrupted' && !limit && (
-                        <div {...stylex.props(s.warn)}>
+                        <div
+                          {...stylex.props(
+                            view.turn.errorCode === 'capability-unavailable' ? s.hint : s.warn,
+                          )}
+                        >
                           {view.turn.errorCode === 'run-budget'
                             ? m.budget()
                             : view.turn.errorCode === 'capability-unavailable'
@@ -2499,7 +2617,10 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   (outbox.pairs ? (
                     <Asked pairs={outbox.pairs} />
                   ) : (
-                    <Sent text={outbox.text} attachments={outbox.attachments ?? []} />
+                    <Sent
+                      text={outbox.text}
+                      attachments={(outbox.attachments ?? []).map((name) => ({ name }))}
+                    />
                   ))}
                 {undelivered?.id === id && reviewing && (
                   <Button
@@ -2604,9 +2725,6 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                                 {i + 1}
                               </span>
                               <span {...stylex.props(s.grow)}>{option}</span>
-                              {on && (
-                                <CheckIcon size={14} aria-hidden {...stylex.props(s.keyCheck)} />
-                              )}
                             </button>
                           )
                         })}
@@ -2623,9 +2741,6 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                               {question.options.length + 1}
                             </span>
                             <span {...stylex.props(s.grow)}>{m.custom()}</span>
-                            {other && (
-                              <CheckIcon size={14} aria-hidden {...stylex.props(s.keyCheck)} />
-                            )}
                           </button>
                         )}
                         {other && (

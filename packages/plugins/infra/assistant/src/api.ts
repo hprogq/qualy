@@ -20,7 +20,9 @@ const reference = S.Struct({
   position: S.optional(boundedText(256)),
 })
 const stepObject = S.Struct({ type: S.String, name: S.String })
-const status = S.Literals(['pending', 'applied', 'declined', 'stale', 'auto-applied'])
+// `stale` is the author's word that their draft has moved on; `expired` a
+// change nobody decided on before the ability behind it was closed or changed.
+const status = S.Literals(['pending', 'applied', 'declined', 'stale', 'expired', 'auto-applied'])
 const objectRef = S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })
 export const capabilityDecision = S.Struct({
   messageId: uuid,

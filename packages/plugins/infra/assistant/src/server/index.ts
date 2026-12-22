@@ -745,7 +745,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     row: Conversation,
     work: Work,
     message: Message,
-    status: 'applied' | 'declined' | 'stale',
+    status: 'applied' | 'declined' | 'stale' | 'expired',
     version?: string,
   ) {
     if (message.status !== 'pending') return yield* refuse('conflict')
@@ -848,7 +848,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         let work = readWork(row.workRecord)
         // A new user message can only follow an expired review, never a live one.
         for (const msg of messages)
-          if (msg.status === 'pending') work = yield* mark(as, row, work, msg, 'stale')
+          if (msg.status === 'pending') work = yield* mark(as, row, work, msg, 'expired')
         let sequence = row.revision
         let resumed: { id: string } | undefined
         let content: Prompt.Prompt,
@@ -1401,7 +1401,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             pendingCreation,
             progress: readWork(row.workRecord).progress.map((p) =>
               p.status === 'pending' && (turn?.status !== 'review' || p.messageId !== pending?.id)
-                ? { ...p, status: 'stale' as const }
+                ? { ...p, status: 'expired' as const }
                 : p,
             ),
           },
@@ -1433,7 +1433,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             object: stepObject(m.artifact?.['stepObject']),
             status: Schema.decodeUnknownSync(messageSchema.fields.status)(
               m.status === 'pending' && (turn?.status !== 'review' || pending?.id !== m.id)
-                ? 'stale'
+                ? 'expired'
                 : m.status,
             ),
           })),
