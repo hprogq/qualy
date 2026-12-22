@@ -54,3 +54,51 @@ describe('Markdown', () => {
     expect(links[1]?.getAttribute('rel')).toBe('noreferrer noopener')
   })
 })
+
+describe('a document in Markdown', () => {
+  it('hangs the numbers of its clauses without losing a word', async () => {
+    const source = [
+      '# Agreement',
+      'Version: 1',
+      '## 1. Scope',
+      '1.1 The following **terms** apply:',
+      '（1）**Institution**: whoever runs it.',
+      'It may also be the operator.',
+      '1.2 Nothing else applies.',
+      'Not even this.',
+      '## Annex',
+      '| Item | Note |\n| --- | --- |\n| Operator | Somebody |',
+    ].join('\n\n')
+    const view = await render(
+      <UiProvider scheme="light">
+        <Markdown variant="document">{source}</Markdown>
+      </UiProvider>,
+    )
+    const root = view.container.querySelector('[data-slot="markdown"]')!
+    const lines = [...root.querySelectorAll('p')]
+    const start = (words: string) => {
+      const p = lines.find((x) => x.textContent?.includes(words))!
+      const range = document.createRange()
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT)
+      let node: Node | null = walker.nextNode()
+      while (node && !words.startsWith((node.textContent ?? '').trim().slice(0, 3)))
+        node = walker.nextNode()
+      range.selectNode(node ?? p)
+      return Math.round(range.getBoundingClientRect().left)
+    }
+    expect(lines.map((p) => p.textContent)).toEqual([
+      'Version: 1',
+      '1.1 The following terms apply:',
+      '（1）Institution: whoever runs it.',
+      'It may also be the operator.',
+      '1.2 Nothing else applies.',
+      'Not even this.',
+    ])
+    // a paragraph without a number stands under the words it continues
+    expect(start('It may also')).toBe(start('Institution'))
+    expect(start('Not even')).toBe(start('Nothing else'))
+    expect(start('Institution')).toBeGreaterThan(start('Nothing else'))
+    expect(root.querySelector('th')?.getAttribute('scope')).toBe('row')
+    expect(root.querySelectorAll('tr')).toHaveLength(1)
+  })
+})

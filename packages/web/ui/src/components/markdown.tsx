@@ -1,5 +1,6 @@
 'use client'
 
+import { Children, isValidElement } from 'react'
 import type * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -23,6 +24,11 @@ import { tokens } from '../theme/tokens.stylex.ts'
 //
 // Headings are kept small. In a reply they mark a section of an answer, not
 // a page, and a page-sized heading inside a side panel outshouts the panel.
+//
+// `document` is the other kind of text: an agreement, read from top to
+// bottom. Its headings are a document's, its numbered clauses hang - the
+// number stands clear of the words, at the depth it counts at - and the
+// first column of a table names its row. The words are the same in both.
 
 const styles = stylex.create({
   root: {
@@ -107,6 +113,121 @@ const styles = stylex.create({
   head: { fontWeight: 600, backgroundColor: tokens.surfaceInset },
 })
 
+// how far a clause's number and an item's number stand in front of the words
+const CLAUSE = '3.1em'
+const ITEM = '2.8em'
+const doc = stylex.create({
+  root: { fontSize: 'inherit', lineHeight: 1.8, overflowWrap: 'anywhere' },
+  title: {
+    margin: 0,
+    marginBlockEnd: '0.6em',
+    fontSize: '1.6em',
+    fontWeight: 600,
+    lineHeight: 1.35,
+  },
+  heading: {
+    margin: 0,
+    marginBlockStart: { default: '2.2em', ':first-child': 0 },
+    marginBlockEnd: '0.8em',
+    fontSize: '1.2em',
+    fontWeight: 600,
+    lineHeight: 1.4,
+  },
+  sub: { fontSize: '1em' },
+  p: { margin: 0, marginBlockEnd: { default: '0.75em', ':last-child': 0 } },
+  // the lines under the title that say which document this is
+  meta: { marginBlockEnd: 0, fontSize: '0.9em', color: tokens.surfaceMutedForeground },
+  metaLast: {
+    marginBlockEnd: '1.4em',
+    paddingBlockEnd: '1.4em',
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+  },
+  clause: { paddingInlineStart: CLAUSE, textIndent: `calc(-1 * ${CLAUSE})` },
+  item: { paddingInlineStart: `calc(${CLAUSE} + ${ITEM})`, textIndent: `calc(-1 * ${ITEM})` },
+  underClause: { paddingInlineStart: CLAUSE },
+  underItem: { paddingInlineStart: `calc(${CLAUSE} + ${ITEM})` },
+  number: { display: 'inline-block', width: CLAUSE, textIndent: 0, fontWeight: 500 },
+  itemNumber: { display: 'inline-block', width: ITEM, textIndent: 0 },
+  tableWrap: { overflowX: 'auto' },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '0.95em',
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.border,
+  },
+  cell: {
+    paddingBlock: 12,
+    paddingInline: 0,
+    textAlign: 'start',
+    verticalAlign: 'top',
+    lineHeight: 1.7,
+    fontWeight: 400,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+  },
+  rowName: { width: '32%', paddingInlineEnd: 16, fontWeight: 500 },
+})
+
+type Place = 'meta' | 'meta-last' | 'clause' | 'item' | 'under-clause' | 'under-item'
+interface Block {
+  type: string
+  depth?: number
+  value?: string
+  children?: Block[]
+  data?: { hProperties?: Record<string, string> }
+}
+
+/**
+ * Where each paragraph of a numbered document stands, told from how it
+ * starts: `2.1` opens a clause, `(1)` an item of it, and a paragraph with
+ * neither continues the one above. The number moves out of the words and is
+ * drawn in front of them; nothing is added and nothing is lost.
+ */
+const placed = () => (tree: Block) => {
+  let depth: 'none' | 'clause' | 'item' = 'none'
+  let titled = false
+  let meta: Block | undefined
+  const say = (block: Block, place: Place, number?: string) => {
+    block.data = {
+      hProperties: {
+        'data-place': place,
+        ...(number === undefined ? {} : { 'data-number': number }),
+      },
+    }
+  }
+  for (const block of tree.children ?? []) {
+    if (block.type === 'heading') {
+      depth = 'none'
+      titled = block.depth === 1
+      continue
+    }
+    if (block.type !== 'paragraph') {
+      titled = false
+      continue
+    }
+    const first = block.children?.[0]
+    const text = first?.type === 'text' ? (first.value ?? '') : ''
+    if (titled && block.children?.length === 1 && text !== '' && text.length <= 40) {
+      if (meta !== undefined) say(meta, 'meta')
+      say(block, 'meta-last')
+      meta = block
+      continue
+    }
+    titled = false
+    const number = /^(\d+\.\d+)\s+|^([(（]\d+[)）])\s*/u.exec(text)
+    if (first !== undefined && number !== null) {
+      depth = number[1] === undefined ? 'item' : 'clause'
+      first.value = text.slice(number[0].length)
+      say(block, depth, number[1] ?? number[2])
+    } else if (depth !== 'none') say(block, depth === 'clause' ? 'under-clause' : 'under-item')
+  }
+}
+
 const components: Components = {
   p: ({ children }) => <p {...stylex.props(styles.p)}>{children}</p>,
   h1: ({ children }) => <h3 {...stylex.props(styles.heading)}>{children}</h3>,
@@ -148,25 +269,86 @@ const components: Components = {
   img: ({ alt }) => <span>{alt}</span>,
 }
 
+const PLACES = {
+  meta: [doc.meta],
+  'meta-last': [doc.meta, doc.metaLast],
+  clause: [doc.clause],
+  item: [doc.item],
+  'under-clause': [doc.underClause],
+  'under-item': [doc.underItem],
+} as const satisfies Record<Place, readonly stylex.StyleXStyles[]>
+
+const documentComponents: Components = {
+  ...components,
+  h1: ({ children }) => <h3 {...stylex.props(doc.title)}>{children}</h3>,
+  h2: ({ children }) => <h4 {...stylex.props(doc.heading)}>{children}</h4>,
+  h3: ({ children }) => <h5 {...stylex.props(doc.heading, doc.sub)}>{children}</h5>,
+  p: ({ children, ...rest }) => {
+    const said = rest as { 'data-place'?: Place; 'data-number'?: string }
+    const place = said['data-place']
+    const number = said['data-number']
+    return (
+      <p {...stylex.props(doc.p, ...(place === undefined ? [] : PLACES[place]))}>
+        {number !== undefined && (
+          <span {...stylex.props(place === 'clause' ? doc.number : doc.itemNumber)}>
+            {place === 'clause' ? `${number} ` : number}
+          </span>
+        )}
+        {children}
+      </p>
+    )
+  },
+  table: ({ children }) => (
+    <div {...stylex.props(doc.tableWrap)}>
+      <table {...stylex.props(doc.table)}>{children}</table>
+    </div>
+  ),
+  // the rows name themselves, so a head over them would only repeat it
+  thead: () => null,
+  tr: ({ children }) => {
+    const [name, ...rest] = Children.toArray(children)
+    return (
+      <tr>
+        <th scope="row" {...stylex.props(doc.cell, doc.rowName)}>
+          {isValidElement<{ children?: React.ReactNode }>(name) ? name.props.children : name}
+        </th>
+        {rest}
+      </tr>
+    )
+  },
+  td: ({ children }) => <td {...stylex.props(doc.cell)}>{children}</td>,
+}
+
 const plugins = [remarkGfm]
+const documentPlugins = [remarkGfm, placed]
 
 function Markdown({
   children,
+  variant = 'reply',
   className,
   style,
   xstyle,
 }: {
   /** the markdown source, as written */
   children: string
+  /** a reply in a conversation, or a document read from top to bottom */
+  variant?: 'reply' | 'document'
   /** the formal StyleX extension seat */
   xstyle?: stylex.StyleXStyles
   /** legacy interop hatch */
   className?: string
   style?: React.CSSProperties
 }) {
+  const whole = variant === 'document'
   return (
-    <div data-slot="markdown" {...seatOf(stylex.props(styles.root, xstyle), className, style)}>
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
+    <div
+      data-slot="markdown"
+      {...seatOf(stylex.props(whole ? doc.root : styles.root, xstyle), className, style)}
+    >
+      <ReactMarkdown
+        remarkPlugins={whole ? documentPlugins : plugins}
+        components={whole ? documentComponents : components}
+      >
         {children}
       </ReactMarkdown>
     </div>
