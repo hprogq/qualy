@@ -49,6 +49,8 @@ export interface RouteFrames {
     readonly locale: SupportedLocale
     /** the moment the server drew the document, for the clock reads in it */
     readonly renderedAt: number
+    /** the zone the reader's device keeps, when it has said one */
+    readonly zone?: string | undefined
     /**
      * What the page's server entry read first, for the query cache every
      * surface of the document reads from - layouts and slots as much as the
@@ -299,6 +301,7 @@ export const serverRoutes = ({
             initialWorkspaceCapabilities={first.workspaceCapabilities}
             locale={renderRequest().locale}
             renderedAt={renderRequest().renderedAt}
+            zone={renderRequest().zone}
           >
             <SurfaceScope surfaces={{ slots: pageSlots }}>
               <Outlet />

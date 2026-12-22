@@ -34,6 +34,7 @@ export function Document({
   slots,
   locale,
   renderedAt,
+  zone,
   hydration,
   initialWorkspaceCapabilities,
   children,
@@ -43,6 +44,8 @@ export function Document({
   locale: SupportedLocale
   /** the moment the server drew this document */
   renderedAt: number
+  /** the zone the reader's device keeps, when it has said one */
+  zone?: string | undefined
   /** what the page read first on the server, for every surface's queries */
   hydration?: ComponentProps<typeof QueryHydration>['state'] | undefined
   initialWorkspaceCapabilities?: readonly string[] | undefined
@@ -54,7 +57,7 @@ export function Document({
   )
   const loadSlotReference = useMemo(() => browserSlotLoader(locale), [locale])
   return (
-    <DocumentNow at={renderedAt}>
+    <DocumentNow at={renderedAt} zone={zone}>
       <RuntimeProvider
         registry={registry}
         manifest={manifest}

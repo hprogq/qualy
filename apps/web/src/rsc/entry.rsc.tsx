@@ -33,6 +33,7 @@ import {
   type RenderCorrelation,
 } from '@qualy/release-contract/render-diagnostics'
 import { identityOfManifest } from '@qualy/web-runtime/document-identity'
+import { DOCUMENT_ZONE_COOKIE, readableDocumentZone } from '@qualy/web-runtime/document-zone'
 import type { Manifest } from '@qualy/web-runtime'
 import { Document } from './Document.tsx'
 import { HtmlDocument } from './html-document.tsx'
@@ -60,11 +61,13 @@ const defaultApiOrigin =
 
 const renderRequestOf = (request: Request, context: RenderContext): RenderRequest => {
   const headers = Object.fromEntries(request.headers)
+  const cookies = documentCookies(request.headers.get('cookie'))
   return {
     url: new URL(request.url),
     reads: new Map(),
     renderedAt: Date.now(),
-    locale: localeOfRequest({ headers, cookies: documentCookies(request.headers.get('cookie')) }),
+    locale: localeOfRequest({ headers, cookies }),
+    zone: readableDocumentZone(cookies[DOCUMENT_ZONE_COOKIE]),
     release: { releaseId: webRelease.releaseId, clientProtocol: webRelease.clientProtocol },
     apiOrigin: context.apiOrigin ?? defaultApiOrigin,
     dispatchApi: context.dispatchApi,

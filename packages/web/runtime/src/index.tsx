@@ -47,7 +47,7 @@ export { usePendingNavigation, type PendingNavigation } from './routing/navigati
 export { NavigationProgressScope, useNavigationProgress } from './routing/navigation-progress.tsx'
 export { ThemeProvider, useTheme, type ThemeChoice } from './theme.tsx'
 export { useHydrating } from './document/hydrating.ts'
-export { DocumentNow, useDocumentNow } from './document/document-now.tsx'
+export { DocumentNow, useDocumentNow, useDocumentZone } from './document/document-now.tsx'
 
 export {
   RuntimeContext,

@@ -1,4 +1,5 @@
-import { useDocumentNow, useHydrating } from '@qualy/web-runtime'
+import { useDocumentNow, useDocumentZone } from '@qualy/web-runtime'
+import { wallClockOf } from '@qualy/ui/instant'
 import { formatDateTime } from '@qualy/web-i18n'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import * as stylex from '@stylexjs/stylex'
@@ -216,23 +217,22 @@ export const libraryStyles = stylex.create({
 /** Use the same calendar on the server and the first hydration frame. */
 export function useShortWhen() {
   const now = new Date(useDocumentNow())
-  const hydrating = useHydrating()
-  return (at: string, locale: SupportedLocale) =>
-    shortWhen(at, locale, now, hydrating ? 'UTC' : undefined)
+  const zone = useDocumentZone()
+  return (at: string, locale: SupportedLocale) => shortWhen(at, locale, now, zone)
 }
 
 export function shortWhen(
   at: string,
   locale: SupportedLocale,
   now: Date = new Date(),
-  timezone?: 'UTC',
+  timezone?: string,
 ): string {
   const date = new Date(at)
-  const year = (day: Date) => (timezone === 'UTC' ? day.getUTCFullYear() : day.getFullYear())
-  const startOf = (day: Date) =>
-    timezone === 'UTC'
-      ? Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate())
-      : new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+  const year = (day: Date) => wallClockOf(day.getTime(), timezone).year
+  const startOf = (day: Date) => {
+    const wall = wallClockOf(day.getTime(), timezone)
+    return Date.UTC(wall.year, wall.month - 1, wall.day)
+  }
   const days = Math.round((startOf(now) - startOf(date)) / 86_400_000)
   if (days === 0) return m.when_today({ time: formatDateTime(date, locale, 'clock', timezone) })
   if (days === 1) return m.when_yesterday({ time: formatDateTime(date, locale, 'clock', timezone) })

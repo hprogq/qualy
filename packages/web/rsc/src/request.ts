@@ -74,6 +74,11 @@ export interface RenderRequest {
    * and in the browser's first frame (@qualy/web-runtime/document-now).
    */
   readonly renderedAt: number
+  /**
+   * The zone the reader's device said it keeps, when it has said one: the
+   * wall a device-clock time is drawn on (@qualy/web-runtime/document-zone).
+   */
+  readonly zone?: string | undefined
   /** the document's language, fixed for its whole life */
   readonly locale: SupportedLocale
   /** the build this document is rendered by, named to the api as the page's would be */

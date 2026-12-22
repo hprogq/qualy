@@ -1,5 +1,6 @@
 'use client'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { DOCUMENT_ZONE_COOKIE } from './document-zone.ts'
 import { useHydrating } from './hydrating.ts'
 
 // What time it is, as a server-drawn document says it
@@ -14,16 +15,52 @@ import { useHydrating } from './hydrating.ts'
 // the browser's clock, as before. Nothing ticks here: a page that keeps time
 // keeps its own timer.
 
-const RenderedAt = createContext<number | undefined>(undefined)
+const Rendered = createContext<{ at: number | undefined; zone: string | undefined }>({
+  at: undefined,
+  zone: undefined,
+})
 
 /** the moment the server drew this document, for the clock reads under it */
-export function DocumentNow({ at, children }: { at: number | undefined; children: ReactNode }) {
-  return <RenderedAt value={at}>{children}</RenderedAt>
+export function DocumentNow({
+  at,
+  zone,
+  children,
+}: {
+  at: number | undefined
+  /** the zone the server drew device-clock times on; UTC when it did not know */
+  zone?: string | undefined
+  children: ReactNode
+}) {
+  // The device names its zone for the next document. Written only when it
+  // differs, so an unchanged zone costs no write on every load.
+  useEffect(() => {
+    let own: string | undefined
+    try {
+      own = new Intl.DateTimeFormat().resolvedOptions().timeZone
+    } catch {
+      return
+    }
+    if (own === undefined || own === zone) return
+    document.cookie = `${DOCUMENT_ZONE_COOKIE}=${encodeURIComponent(own)}; path=/; max-age=31536000; samesite=lax`
+  }, [zone])
+  return <Rendered value={{ at, zone }}>{children}</Rendered>
 }
 
 /** now, as this render may say it: the server's moment while hydrating, the clock after */
 export function useDocumentNow(): number {
   const hydrating = useHydrating()
-  const rendered = useContext(RenderedAt)
+  const rendered = useContext(Rendered).at
   return hydrating && rendered !== undefined ? rendered : Date.now()
+}
+
+/**
+ * The zone a time on the reader's own clock is read on in this render: the
+ * one the server drew it on while the page takes the html over, the device's
+ * own (left unnamed) after. The two are the same once the device has said its
+ * zone, so the first frame does not move.
+ */
+export function useDocumentZone(): string | undefined {
+  const hydrating = useHydrating()
+  const zone = useContext(Rendered).zone
+  return hydrating ? (zone ?? 'UTC') : undefined
 }
