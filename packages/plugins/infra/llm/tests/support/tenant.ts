@@ -1,4 +1,9 @@
-import { FeatureCatalog, type AiFeature } from '../../src/plugin.ts'
+import {
+  FeatureCatalog,
+  type AiCapability,
+  type AiFeature,
+  type AiService,
+} from '../../src/plugin.ts'
 import { featureLayer } from '../../src/server/features.ts'
 import { serviceLayer } from '../../src/server/service.ts'
 import { scriptedProvider } from '../../src/testkit/index.ts'
@@ -66,15 +71,30 @@ export const closure = [
   ...entities,
 ] as const
 
-export const feature: AiFeature = {
+export const feature: AiService = {
+  kind: 'service',
   code: 'test.chat',
   permission: 'llm.tenant.manage',
   name: literal('test'),
   purpose: { id: 'test.assist', label: literal('Help') },
-  data: [{ id: 'test.sources', label: literal('Sources') }],
+  data: [{ id: 'test.sources', label: literal('Sources'), class: 'synthetic' }],
   retention: [{ id: 'test.history', duration: 'P3Y', label: literal('three years') }],
   advice: literal('No personal data'),
 }
+
+/** an ability of that service, named after what it is about */
+export const ability = (name: string, overrides: Partial<AiCapability> = {}): AiCapability => ({
+  kind: 'conversation',
+  code: 'test.' + name,
+  permission: feature.permission,
+  name: literal(name),
+  purpose: { id: 'purpose.' + name, label: literal(name) },
+  data: [{ id: 'data.' + name, label: literal(name), class: 'synthetic' }],
+  operations: [],
+  retention: [],
+  ...overrides,
+})
+
 export const stack = (
   url: string,
   options: {

@@ -37,12 +37,17 @@ export type DataClass =
   /** about an identifiable person: a submission, a certificate, a name */
   | 'personal'
 
+/** from the least sensitive to the most */
 export const DATA_CLASSES: readonly DataClass[] = [
   'synthetic',
   'public',
   'tenant_content',
   'personal',
 ]
+
+/** the class a request goes on record as, when what it carries is of several */
+export const strictestOf = (classes: readonly DataClass[]): DataClass =>
+  classes.reduce((a, b) => (DATA_CLASSES.indexOf(a) < DATA_CLASSES.indexOf(b) ? b : a), 'synthetic')
 
 export type ProviderCode = 'bailian' | 'tokenhub' | 'openai'
 

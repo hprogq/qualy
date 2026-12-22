@@ -33,7 +33,7 @@ import { permissions as management } from '@qualy/plugin-llm/permissions'
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
-import { LlmPurposeCatalog, FeatureCatalog } from '@qualy/plugin-llm/plugin'
+import { LlmPurposeCatalog, FeatureCatalog, type AiCapability } from '@qualy/plugin-llm/plugin'
 import {
   featureLayer,
   serviceLayer,
@@ -126,13 +126,14 @@ const seed = (slug: string, name = slug) =>
     }
   })
 
-const testCapability = {
-  ...assistantFeature,
-  service: assistantFeature.code,
+const testCapability: AiCapability = {
+  kind: 'conversation',
+  name: assistantFeature.name,
   code: 'test.suggest',
   permission: 'llm.tenant.manage',
   purpose: { ...assistantFeature.purpose, id: 'test.purpose' },
-  data: [{ id: 'test.data', label: assistantFeature.name }],
+  data: [{ id: 'test.data', label: assistantFeature.name, class: 'synthetic' }],
+  operations: [],
   retention: [],
 }
 const feature = assistantFeature.code
@@ -144,7 +145,6 @@ const start = Effect.gen(function* () {
   const locale = 'zh-CN'
   const input = {
     kind: 'enable' as const,
-    service: feature,
     details,
     capabilities: [testCapability.code],
   }
@@ -174,7 +174,7 @@ const start = Effect.gen(function* () {
     reader,
     colleague,
     enable,
-    disable: f.admin.change(admin, { service: feature, kind: 'disable' }, locale),
+    disable: f.admin.change(admin, { kind: 'disable' }, locale),
     service,
     read,
     finished,
@@ -241,7 +241,7 @@ const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
             ...testCapability,
             code: 'test.second',
             purpose: { id: 'second.purpose', label: assistantFeature.name },
-            data: [{ id: 'second.data', label: assistantFeature.name }],
+            data: [{ id: 'second.data', label: assistantFeature.name, class: 'synthetic' }],
           },
         ]),
         Layer.succeed(LlmPurposeCatalog, []),
@@ -1076,7 +1076,7 @@ describe.runIf(postgresAvailable)('capability decisions', () => {
         Effect.gen(function* () {
           const { admin, service, decide, read } = yield* pending
           const f = yield* LlmFeatures
-          const input = { service: feature, capabilities: [testCapability.code] }
+          const input = { capabilities: [testCapability.code] }
           if (reason === 'close') {
             yield* f.admin.change(admin, { ...input, kind: 'close' }, 'zh-CN')
             expect((yield* service.listCapabilities(admin, 'zh-CN')).visible).toBe(false)
@@ -1119,7 +1119,7 @@ it.runIf(postgresAvailable)(
         const pending = yield* finished
         expect(pending.turn?.status).toBe('review')
         const messageId = pending.work.progress.at(-1)!.messageId
-        const input = { service: feature, capabilities: [testCapability.code] }
+        const input = { capabilities: [testCapability.code] }
         yield* f.admin.change(admin, { ...input, kind: 'close' }, 'zh-CN')
         expect((yield* read).turn?.status).toBe('interrupted')
         expect(
@@ -1127,7 +1127,7 @@ it.runIf(postgresAvailable)(
             service.send(admin, id, { ...first(), revision: pending.conversation.revision }),
           ),
         ).toMatchObject({ reason: 'unavailable' })
-        const other = { service: feature, kind: 'open' as const, capabilities: ['test.second'] }
+        const other = { kind: 'open' as const, capabilities: ['test.second'] }
         const { digest } = yield* f.admin.preview(admin, other, 'en-US')
         yield* f.admin.change(admin, { ...other, digest }, 'en-US')
         yield* service.send(admin, id, { ...first(), revision: pending.conversation.revision })

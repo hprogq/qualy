@@ -9,14 +9,15 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { render } from '@qualy/text'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { featuresApi } from '../api.ts'
-import { FeatureCatalog, type AiFeature } from '../plugin.ts'
+import { capabilitiesIn, FeatureCatalog, serviceIn } from '../plugin.ts'
+import type { DataClass } from '../profiles.ts'
 import { LlmTenantUnavailable, LlmTenantNoticeChanged } from '../tenant-errors.ts'
 import { bodyDigest } from './disclosure.ts'
 import { db, lockTenant } from './db.ts'
 import { LlmConfig } from './config.ts'
-import { derive, load, decode, covers, keyOf } from './conditions.ts'
+import { derive, load, decode, covers, keyOf, type Ready } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
-import { deploymentFor, firstUse, providersFor, describeCapability } from './terms.ts'
+import { deploymentFor, firstUse, reached, describeCapability } from './terms.ts'
 import { institution } from './institution.ts'
 import { management } from './management.ts'
 export const makeFeatures = Effect.gen(function* () {
@@ -26,7 +27,8 @@ export const makeFeatures = Effect.gen(function* () {
   const withDb = yield* withDatabase
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
-  const current = new Map(catalog.map((item) => [item.code, derive(settings, item)]))
+  const current = new Map(catalog.map((item) => [item.code, derive(settings, catalog, item)]))
+  const root = serviceIn(catalog)
   const seen = (as: Principal, feature: string, lock = false) =>
     db.query((k) =>
       k
@@ -63,7 +65,7 @@ export const makeFeatures = Effect.gen(function* () {
       transaction(
         Effect.gen(function* () {
           const config = current.get(code)
-          if (!config || config.feature.service) return yield* new LlmTenantUnavailable()
+          if (config?.feature.kind !== 'service') return yield* new LlmTenantUnavailable()
           const row = yield* load(as.tenantId, code, true)
           yield* rbac.require(as, config.feature.permission)
           if (!row?.enabled || !covers(decode(row.conditions), config.terms))
@@ -97,7 +99,7 @@ export const makeFeatures = Effect.gen(function* () {
   // this institution now, for anyone here who may use the feature.
   const deployment = Effect.fn('LlmFeatures.deployment')(function* (as: Principal, code: string) {
     const config = current.get(code)
-    if (!config || config.feature.service) return yield* new LlmTenantUnavailable()
+    if (config?.feature.kind !== 'service') return yield* new LlmTenantUnavailable()
     yield* rbac.require(as, config.feature.permission)
     return yield* safe(
       Effect.gen(function* () {
@@ -105,12 +107,12 @@ export const makeFeatures = Effect.gen(function* () {
         const details = yield* institution(as.tenantId, row)
         if (!row?.enabled || !covers(decode(row.conditions), config.terms) || !details)
           return yield* new LlmTenantUnavailable()
-        const scope: AiFeature[] = []
-        for (const item of catalog.filter((c) => c.service === code)) {
-          const ability = current.get(item.code)
-          const opened = yield* load(as.tenantId, item.code)
+        const scope: Ready[] = []
+        for (const { code } of capabilitiesIn(catalog)) {
+          const ability = current.get(code)
+          const opened = yield* load(as.tenantId, code)
           if (ability && opened?.enabled && covers(decode(opened.conditions), ability.terms))
-            scope.push(item)
+            scope.push(ability)
         }
         return deploymentFor(settings, config, scope, details)
       }),
@@ -118,10 +120,26 @@ export const makeFeatures = Effect.gen(function* () {
   })
   // Exact effective conditions for one-off approvals, independent of display text.
   const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
-  const capabilities = (code: string) => catalog.filter((item) => item.service === code)
+  /** what may be used in a conversation of this service */
+  const capabilities = (service: string) =>
+    root?.code === service
+      ? capabilitiesIn(catalog).filter((item) => item.kind === 'conversation')
+      : []
+  /**
+   * The kinds of data a conversation carries once these abilities' content is
+   * in it, as they declared them; null for anything nobody declared.
+   */
+  const carried = (service: string, codes: readonly string[]): readonly DataClass[] | null => {
+    if (root?.code !== service) return null
+    const known = new Map(capabilities(service).map((item) => [item.code, item]))
+    const used = codes.map((code) => known.get(code))
+    return used.every((item) => item !== undefined)
+      ? [root, ...used].flatMap((item) => item.data.map((x) => x.class))
+      : null
+  }
   const scopeFor = (code: string) => {
     const config = current.get(code)
-    const service = config?.feature.service && current.get(config.feature.service)
+    const service = config?.feature.kind === 'conversation' && root && current.get(root.code)
     return config && service
       ? {
           config,
@@ -153,15 +171,7 @@ export const makeFeatures = Effect.gen(function* () {
             (yield* rbac.hasPermission(as, cap.permission))
           )
           const allowed = !!(scope && grant && covers(decode(grant.conditions), scope.terms))
-          const providers = scope
-            ? providersFor(
-                [scope.service.profile, ...scope.config.profiles].map((model) => ({
-                  model,
-                  codes: [cap.code],
-                })),
-                locale,
-              )
-            : []
+          const providers = scope ? reached(scope.service, [scope.config], locale) : []
           items.push({
             ...describeCapability(cap, locale),
             usable,
@@ -220,10 +230,9 @@ export const makeFeatures = Effect.gen(function* () {
       transaction(
         Effect.gen(function* () {
           yield* lockTenant(as.tenantId)
-          const parent = catalog.find((c) => c.code === service)
-          if (!parent || !capabilities(service).some((c) => c.code === code))
+          if (!root || !capabilities(service).some((c) => c.code === code))
             return yield* new LlmTenantUnavailable()
-          yield* rbac.require(as, parent.permission)
+          yield* rbac.require(as, root.permission)
           yield* db.query((k) =>
             k
               .deleteFrom('LlmUserNotice')
@@ -232,8 +241,7 @@ export const makeFeatures = Effect.gen(function* () {
               .where('feature', '=', code)
               .execute(),
           )
-          if (parent.onCloseCapability)
-            yield* parent.onCloseCapability(as.tenantId, code, as.userId)
+          if (root.onCloseCapability) yield* root.onCloseCapability(as.tenantId, code, as.userId)
         }),
       ),
     )
@@ -249,6 +257,7 @@ export const makeFeatures = Effect.gen(function* () {
     deployment,
     conditionKeys,
     capabilities,
+    carried,
   }
 })
 export class LlmFeatures extends Context.Service<
@@ -272,7 +281,7 @@ export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llm
       Effect.gen(function* () {
         return yield* (yield* LlmFeatures).admin.preview(
           yield* CurrentUser,
-          { ...payload, service: 'assistant.conversation' },
+          payload,
           yield* requestLocale,
         )
       }),
@@ -284,7 +293,6 @@ export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llm
           yield* CurrentUser,
           {
             ...operation,
-            service: 'assistant.conversation',
             ...(accepted && digest ? { digest } : {}),
           },
           yield* requestLocale,

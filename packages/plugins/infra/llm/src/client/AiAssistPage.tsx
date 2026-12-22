@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { CapabilityState, SettingsChange, SettingsView } from '../api.ts'
+import { AbilityFacts } from './AbilityFacts.tsx'
 import { llmApi } from './api.ts'
 import { ChangeLog } from './ChangeLog.tsx'
 import { conditionChanges } from './condition-changes.ts'
@@ -590,7 +591,7 @@ function Ability({
       <div {...stylex.props(styles.words, styles.abilityWords)}>
         <span {...stylex.props(styles.name)}>{ability.name}</span>
         <span {...stylex.props(styles.purpose)}>{ability.purpose}</span>
-        <span {...stylex.props(styles.data)}>{m.ability_reads({ data: list(ability.data) })}</span>
+        <AbilityFacts ability={ability} style={styles.data} />
         {!ability.available ? (
           <span {...stylex.props(styles.warn)}>{m.ability_unconfigured()}</span>
         ) : (

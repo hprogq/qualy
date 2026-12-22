@@ -22,17 +22,17 @@ export const TERMS_VERSION = '2026-12'
 /** how long a draft nobody adopted is kept after its task ends */
 export const DRAFT_RETENTION_DAYS = 30
 
-/** the model a purpose is answered by here, if any may be used */
+/** the model that answers for a purpose here, if one may have all of this data */
 export const routeOf = (
   settings: LlmSettings,
   purpose: string,
-  dataClass: DataClass,
+  ...classes: readonly DataClass[]
 ): ModelProfile | 'unconfigured' | 'not-permitted' => {
   const profile = settings.purposeProfiles.get(purpose) ?? settings.defaultProfile
   const access = settings.providers.get(profile.provider)
   if (access === undefined || 'refusal' in access) return 'unconfigured'
   if (settings.environment === 'production' && !productionReady(profile)) return 'unconfigured'
-  if (!permits(profile, settings.environment, dataClass)) return 'not-permitted'
+  if (!classes.every((one) => permits(profile, settings.environment, one))) return 'not-permitted'
   return profile
 }
 

@@ -3,7 +3,7 @@ import { literal, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type * as M from '#messages'
-import type { AiFeature } from '../plugin.ts'
+import { serviceIn, type AiFeature } from '../plugin.ts'
 import { PROVIDER_RECORDS, productionReady, permits } from '../profiles.ts'
 import { db } from './db.ts'
 import type { LlmSettings } from './config.ts'
@@ -18,20 +18,30 @@ export const Condition = Schema.TaggedUnion({
   agreement: { id },
   operator: { id },
   purpose: { id },
-  data: { id },
+  // Only what is about an identifiable person says so: a kind of data that
+  // becomes personal is asked about again, and no older confirmation moves.
+  data: { id, class: Schema.optional(Schema.Literal('personal')) },
+  operation: { id, reach: Schema.Literals(['own', 'shared']), undo: Schema.Boolean },
   retention: { id, duration: Schema.String.check(Schema.isPattern(/^P[1-9][0-9]*[DMY]$/)) },
 })
 export type Term = typeof Condition.Type
 export const decode = Schema.decodeUnknownSync(Schema.Array(Condition))
-export const keyOf = (term: Term) =>
-  term._tag +
-  ':' +
-  term.id +
-  (term._tag === 'retention'
-    ? ':' + term.duration
-    : term._tag === 'destination'
-      ? ':' + term.region
-      : '')
+/** what makes two terms the same one: everything a reader would be told, and no wording */
+const facts = (term: Term): readonly string[] => {
+  switch (term._tag) {
+    case 'retention':
+      return [term.duration]
+    case 'destination':
+      return [term.region]
+    case 'data':
+      return term.class ? [term.class] : []
+    case 'operation':
+      return [term.reach, term.undo ? 'undo' : 'final']
+    default:
+      return []
+  }
+}
+export const keyOf = (term: Term) => [term._tag, term.id, ...facts(term)].join(':')
 export const minus = (a: readonly Term[], b: readonly Term[]) => {
   const keys = new Set(b.map(keyOf))
   return a.map(keyOf).filter((k) => !keys.has(k))
@@ -42,8 +52,17 @@ export const covers = (accepted: readonly Term[], current: readonly Term[]) =>
 export const agreementVersion = '2026-12-22'
 // Change this only when obligations or processing rules materially change.
 export const agreementRevision = '2026-12-22'
-export const derive = (settings: LlmSettings, feature: AiFeature) => {
-  const profile = routeOf(settings, feature.service ?? feature.code, 'tenant_content')
+export const derive = (
+  settings: LlmSettings,
+  catalog: readonly AiFeature[],
+  feature: AiFeature,
+) => {
+  // what a conversation reads travels in the same requests as the rest of it,
+  // to the model that answers for the service
+  const host = feature.kind === 'conversation' ? serviceIn(catalog) : feature
+  if (!host) return
+  const sent = host === feature ? feature.data : [...host.data, ...feature.data]
+  const profile = routeOf(settings, host.code, ...sent.map((item) => item.class))
   const operator =
     settings.operatorId ??
     (!settings.operator && settings.environment === 'development'
@@ -57,7 +76,9 @@ export const derive = (settings: LlmSettings, feature: AiFeature) => {
     (!settings.operator && settings.environment === 'production')
   )
     return
-  const profiles = feature.service ? (feature.models ?? []) : [profile]
+  const extra = feature.kind === 'service' ? [] : (feature.models ?? [])
+  // the models its own terms name: the service's names the one they share
+  const profiles = host === feature ? [profile, ...extra] : extra
   const pairs: [Term, Text][] = []
   const destinations = new Set<string>()
   for (const model of profiles) {
@@ -65,7 +86,7 @@ export const derive = (settings: LlmSettings, feature: AiFeature) => {
     if (
       !access ||
       'refusal' in access ||
-      !permits(model, settings.environment, 'tenant_content') ||
+      !feature.data.every((item) => permits(model, settings.environment, item.class)) ||
       (settings.environment === 'production' && !productionReady(model))
     )
       return
@@ -81,7 +102,7 @@ export const derive = (settings: LlmSettings, feature: AiFeature) => {
       }),
     ])
   }
-  if (!feature.service)
+  if (feature.kind === 'service')
     pairs.push(
       [
         { _tag: 'agreement', id: agreementRevision },
@@ -103,7 +124,14 @@ export const derive = (settings: LlmSettings, feature: AiFeature) => {
       ],
     )
   pairs.push([{ _tag: 'purpose', id: feature.purpose.id }, feature.purpose.label])
-  for (const item of feature.data) pairs.push([{ _tag: 'data', id: item.id }, item.label])
+  for (const item of feature.data)
+    pairs.push([
+      { _tag: 'data', id: item.id, ...(item.class === 'personal' ? { class: item.class } : {}) },
+      item.label,
+    ])
+  if (feature.kind !== 'service')
+    for (const { id, reach, undo, label } of feature.operations)
+      pairs.push([{ _tag: 'operation', id, reach, undo: undo !== null }, label])
   for (const item of feature.retention)
     pairs.push([{ _tag: 'retention', id: item.id, duration: item.duration }, item.label])
   const terms = decode(pairs.map(([term]) => term))

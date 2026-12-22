@@ -10,12 +10,12 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { entities } from '../db/entities.ts'
 import { ChangeKind, FieldChange, ListedCapability } from '../api.ts'
-import type { AiFeature } from '../plugin.ts'
+import { capabilitiesIn, serviceIn, type AiFeature } from '../plugin.ts'
 import { MANAGE } from '../permissions.ts'
 import { LlmTenantConfirmationNotFound, LlmTenantUnavailable } from '../tenant-errors.ts'
 import { agreementVersion, decode, keyOf, snapshot, type Ready } from './conditions.ts'
 import { institution, unchanged } from './institution.ts'
-import { describeCapability, providersFor } from './terms.ts'
+import { describeCapability, reached } from './terms.ts'
 
 const db = Db.scope([...auth, ...entities] as const)
 const page = 'llm.changes'
@@ -105,8 +105,8 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
   const withDb = yield* withDatabase
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
-  const root = catalog.find((c) => !c.service)
-  const caps = catalog.filter((c) => c.service === root?.code)
+  const root = serviceIn(catalog)
+  const caps = capabilitiesIn(catalog)
   const attention = (as: Principal) =>
     safe(
       Effect.gen(function* () {
@@ -185,14 +185,9 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         }
         const service = state(root),
           children = caps.map(state)
-        const providers = providersFor(
-          [
-            ...(current.get(root.code)?.profiles ?? []).map((model) => ({
-              model,
-              codes: caps.map((c) => c.code),
-            })),
-            ...caps.flatMap((c) => (c.models ?? []).map((model) => ({ model, codes: [c.code] }))),
-          ],
+        const providers = reached(
+          current.get(root.code),
+          caps.flatMap((c) => current.get(c.code) ?? []),
           locale,
         )
         return {
@@ -290,9 +285,9 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         const codes = new Set(
           rows.flatMap((r) => Object.keys(Schema.decodeUnknownSync(Conditions)(r.conditions))),
         )
-        const service = catalog.find((c) => c.service && codes.has(c.code))?.service
+        const service = root?.code
         const agreement =
-          service && !codes.has(service)
+          service && caps.some((c) => codes.has(c.code)) && !codes.has(service)
             ? yield* db.query((k) =>
                 k
                   .selectFrom('LlmChange')

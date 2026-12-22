@@ -27,7 +27,7 @@ import {
   LlmResultDiscarded,
   type LlmFailureKind,
 } from '../errors.ts'
-import { PROFILES, type DataClass, type ModelProfile } from '../profiles.ts'
+import { PROFILES, strictestOf, type DataClass, type ModelProfile } from '../profiles.ts'
 import { LlmPurposeCatalog } from '../plugin.ts'
 import { discloseFor, routeOf } from './disclosure.ts'
 import { LlmConfig, type LlmSettings } from './config.ts'
@@ -77,6 +77,10 @@ export interface TurnRequest {
   readonly feature: string
   readonly prompt: Prompt.Prompt
   readonly tools: readonly Tool.Any[]
+  /**
+   * The abilities this request is made with. What one the person allowed has
+   * read is in the prompt, and decides which providers may receive it.
+   */
   readonly capabilities?: readonly { code: string; allowed: boolean }[]
   readonly maxOutputTokens: number
   readonly run: { ref: string; budgetMicros: bigint }
@@ -104,7 +108,8 @@ export interface GenerateObjectRequest<A, I extends Record<string, unknown>, R> 
   readonly maxOutputTokens: number
   /**
    * The caller's unit of work, when several calls share one allowance. The
-   * ref is an internal reference, `kind:uuid`, never anything a person wrote.
+   * ref is an internal reference, `kind:uuid` or `kind:uuid:uuid`, never
+   * anything a person wrote.
    */
   readonly run?: { readonly ref: string; readonly budgetMicros: bigint } | undefined
 }
@@ -171,9 +176,9 @@ export class Llm extends Context.Service<Llm, LlmService>()('@qualy/plugin-llm/L
 
 /** a purpose as the ledger may hold it: a dotted code, never words somebody typed */
 export const PURPOSE = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/
-/** a run reference: a kind and an id the caller minted */
+/** a run reference: a kind, the id of the work the caller minted, and of a part of it */
 export const RUN_REF =
-  /^[a-z][a-z0-9-]{0,30}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+  /^[a-z][a-z0-9-]{0,30}(?::[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){1,2}$/
 
 /** how a failed call is filed: what it is charged, and what the caller is told */
 interface Classified {
@@ -259,7 +264,7 @@ const buildModels = (settings: LlmSettings) =>
   })
 
 /** a caller's mistake, not a refusal: it says so loudly instead of being handled */
-const misuse = (message: string) => Effect.die(new Error(`Llm.generateObject: ${message}`))
+const misuse = (message: string) => Effect.die(new Error(`Llm: ${message}`))
 
 export const make = Effect.fn('Llm.make')(function* () {
   const settings = yield* LlmConfig
@@ -271,7 +276,8 @@ export const make = Effect.fn('Llm.make')(function* () {
   // what this deployment discloses is fixed for the life of the process:
   // configuration and the assembly do not change under a running server
   const { scopeDigest } = discloseFor(settings, catalog)
-  const route = (purpose: string, dataClass: DataClass) => routeOf(settings, purpose, dataClass)
+  const route = (purpose: string, ...classes: readonly DataClass[]) =>
+    routeOf(settings, purpose, ...classes)
 
   /** the generation calls may be made under now: enabled, under what this deployment discloses */
   const enabledGeneration = (tenantId: string) =>
@@ -594,21 +600,16 @@ export const make = Effect.fn('Llm.make')(function* () {
       Effect.gen(function* () {
         if (yield* inTransaction) return yield* misuse('turn inside a transaction')
         const { as, feature, prompt, tools, maxOutputTokens, run } = request
-        if (
-          !PURPOSE.test(feature) ||
-          !(
-            RUN_REF.test(run.ref) ||
-            (run.ref.startsWith('assistant:') &&
-              run.ref.split(':').length === 3 &&
-              run.ref
-                .split(':')
-                .slice(1)
-                .every((id) => RUN_REF.test('assistant:' + id)))
-          ) ||
-          run.budgetMicros <= 0n
+        const used = request.capabilities ?? []
+        const features = yield* LlmFeatures
+        const classes = features.carried(
+          feature,
+          used.flatMap((x) => (x.allowed ? [x.code] : [])),
         )
-          return yield* misuse('invalid feature or budget')
-        const profile = route(feature, 'tenant_content')
+        if (!classes) return yield* misuse('a turn with something nobody declared')
+        if (!RUN_REF.test(run.ref) || run.budgetMicros <= 0n)
+          return yield* misuse('invalid run or budget')
+        const profile = route(feature, ...classes)
         if (typeof profile === 'string')
           return yield* Effect.fail(new LlmRefused({ reason: profile }))
         const descriptors = tools.map((t) => ({
@@ -638,7 +639,6 @@ export const make = Effect.fn('Llm.make')(function* () {
         })
         if (reserved > settings.budgets.callMicros)
           return yield* Effect.fail(new LlmRefused({ reason: 'call-budget' }))
-        const features = yield* LlmFeatures
         const admitted = yield* Semaphore.takeScoped(lanes, 1).pipe(
           Effect.timeoutOption(Duration.millis(settings.queueTimeoutMs)),
         )
@@ -670,9 +670,9 @@ export const make = Effect.fn('Llm.make')(function* () {
         const callId = yield* Effect.acquireRelease(
           reserve({
             tenantId: as.tenantId,
-            admission: { check: features.validate(as, feature, request.capabilities ?? [], true) },
+            admission: { check: features.validate(as, feature, used, true) },
             purpose: feature,
-            dataClass: 'tenant_content',
+            dataClass: strictestOf(classes),
             profile,
             runRef: run.ref,
             runBudget: run.budgetMicros,
@@ -706,7 +706,7 @@ export const make = Effect.fn('Llm.make')(function* () {
                   if (part.reason !== 'stop' && part.reason !== 'tool-calls')
                     return yield* Effect.fail(failed)
                   yield* finish(callId, 'succeeded', null)
-                  if (!(yield* features.validate(as, feature, request.capabilities ?? [], false)))
+                  if (!(yield* features.validate(as, feature, used, false)))
                     return yield* Effect.fail(new LlmResultDiscarded({ callId }))
                 }
                 return part

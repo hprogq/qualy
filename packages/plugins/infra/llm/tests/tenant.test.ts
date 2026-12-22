@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { Deferred, Fiber, Stream, Schema } from 'effect'
 import { Prompt, Tool } from 'effect/ai'
-import { compileFeatures, type AiFeature } from '../src/plugin.ts'
+import { alwaysAsked, compileFeatures, type AiCapability, type AiFeature } from '../src/plugin.ts'
+import { describeCapability } from '../src/server/terms.ts'
 import { derive, LlmFeatures, covers, keyOf, Condition } from '../src/server/features.ts'
 import { Llm } from '../src/server/service.ts'
 import { scriptedProvider } from '../src/testkit/index.ts'
@@ -14,6 +15,7 @@ import { profileByCode } from '../src/profiles.ts'
 import { bodyDigest } from '../src/server/disclosure.ts'
 import {
   settings,
+  ability,
   feature,
   run,
   ok,
@@ -24,16 +26,12 @@ import {
   auditCodes,
 } from './support/tenant.ts'
 
-const cap: AiFeature = {
-  ...feature,
-  code: 'test.formula',
-  service: feature.code,
-  retention: [],
-  purpose: { id: 'formula.write', label: literal('Write') },
-  data: [{ id: 'formula.data', label: literal('Formula') }],
-}
+const cap = ability('booking', {
+  purpose: { id: 'booking.write', label: literal('Write') },
+  data: [{ id: 'booking.data', label: literal('Bookings'), class: 'synthetic' }],
+})
 const options = { features: [feature, cap] }
-const base = { service: feature.code, capabilities: [cap.code] }
+const base = { capabilities: [cap.code] }
 
 const enableSettings = { ...base, kind: 'enable' as const, details: DETAILS }
 describe.runIf(postgresAvailable)('settings administration', () => {
@@ -87,7 +85,7 @@ describe.runIf(postgresAvailable)('settings administration', () => {
               'llm.settings.change',
               'llm.settings.change',
             ])
-            const stop = { service: feature.code, kind: 'disable' as const }
+            const stop = { kind: 'disable' as const }
             yield* api.change(t.admin, stop, 'zh-CN')
             expect((yield* api.change(t.admin, stop, 'zh-CN')).changed).toBe(false)
             expect((yield* api.changes(t.admin, {})).items.map((x) => x.kind)).toEqual([
@@ -290,10 +288,10 @@ it.runIf(postgresAvailable)(
             })
             const active = yield* Effect.forkChild(Effect.flip(Stream.runDrain(stream)))
             yield* provider.whenReceived(1)
-            yield* f.admin.change(admin, { service: code, kind: 'disable' }, locale)
+            yield* f.admin.change(admin, { kind: 'disable' }, locale)
             yield* Deferred.succeed(gate, undefined)
             expect((yield* Fiber.join(active))._tag).toBe('LLM_RESULT_DISCARDED')
-            yield* f.admin.change(admin, { service: code, kind: 'enable' }, locale)
+            yield* f.admin.change(admin, { kind: 'enable' }, locale)
             expect(yield* f.check(admin, code)).toBe(true)
             const next = yield* Effect.forkChild(Stream.runDrain(stream))
             yield* provider.whenReceived(2)
@@ -374,10 +372,8 @@ it.runIf(postgresAvailable)(
           ok(await run(db.url, check, { settings: { ...deployment, ...patch }, features })),
         ).toEqual({ states: ['paused', 'paused'], allowed: false, events: 2 })
       }
-      const wide = [
-        { ...feature, data: [...feature.data, { id: 'test.extra', label: literal('Extra') }] },
-        cap,
-      ]
+      const extra = { id: 'test.extra', label: literal('Extra'), class: 'synthetic' as const }
+      const wide = [{ ...feature, data: [...feature.data, extra] }, cap]
       const expanded = { settings: deployment, features: wide }
       expect(ok(await run(db.url, check, expanded))).toEqual({
         states: ['paused', 'paused'],
@@ -389,7 +385,7 @@ it.runIf(postgresAvailable)(
           db.url,
           Effect.gen(function* () {
             const api = yield* LlmFeatures
-            const next = { service: feature.code, kind: 'reconfirm' as const }
+            const next = { kind: 'reconfirm' as const }
             const { digest } = yield* api.admin.preview(as, next, locale)
             yield* api.admin.change(as, { ...next, digest }, locale)
             expect((yield* check).allowed).toBe(false)
@@ -451,20 +447,13 @@ it('keeps paired processing destinations, role-specific models and the material 
     recipientId: 'b',
     regionId: 'south',
   }
-  const cap = {
-    ...feature,
-    service: feature.code,
-    code: 'test.search',
-    retention: [],
-    data: [{ id: 'test.docs', label: literal('Docs') }],
-    purpose: { id: 'test.lookup', label: literal('Lookup') },
-    models: [a, b],
-  }
-  expect(compileFeatures([feature, cap])).toHaveLength(2)
+  const cap = ability('search', { models: [a, b] })
+  const catalog = [feature, cap]
+  expect(compileFeatures(catalog)).toHaveLength(2)
   expect(() => compileFeatures([cap])).toThrow()
-  const current = derive(config, cap)!
+  const current = derive(config, catalog, cap)!
   expect(current.profiles.map((x) => x.kind)).toEqual(['embedding', 'rerank'])
-  const swapped = derive(config, {
+  const swapped = derive(config, catalog, {
     ...cap,
     models: [
       { ...a, regionId: 'south' },
@@ -473,9 +462,12 @@ it('keeps paired processing destinations, role-specific models and the material 
   })!
   expect(covers(current.terms, swapped.terms)).toBe(false)
   expect(
-    covers(current.terms, derive(config, { ...cap, models: [{ ...a, model: 'other' }] })!.terms),
+    covers(
+      current.terms,
+      derive(config, catalog, { ...cap, models: [{ ...a, model: 'other' }] })!.terms,
+    ),
   ).toBe(true)
-  const service = derive(config, feature)!
+  const service = derive(config, catalog, feature)!
   expect(service.terms.some((t) => t._tag === 'agreement')).toBe(true)
   expect(
     covers(
@@ -488,21 +480,151 @@ it('keeps paired processing destinations, role-specific models and the material 
 })
 
 it.runIf(postgresAvailable)(
+  'sends what an ability read only to a model that may have it, and records how sensitive it was',
+  async () => {
+    const db = await createTestContext('llm-turn-class')
+    try {
+      const provider = scriptedProvider([{ content: 'one' }, { content: 'two' }])
+      const notes = ability('notes', {
+        data: [{ id: 'data.notes', label: literal('Notes'), class: 'tenant_content' }],
+      })
+      const people = ability('people', {
+        data: [{ id: 'data.people', label: literal('People'), class: 'personal' }],
+      })
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('classes')
+            const f = yield* LlmFeatures
+            const enable = {
+              kind: 'enable' as const,
+              details: DETAILS,
+              capabilities: [notes.code],
+            }
+            const { digest } = yield* f.admin.preview(admin, enable, 'zh-CN')
+            yield* f.admin.change(admin, { ...enable, digest }, 'zh-CN')
+            yield* f.info(
+              admin,
+              feature.code,
+              'zh-CN',
+              (yield* f.info(admin, feature.code, 'zh-CN')).digest,
+            )
+            expect(yield* f.permit(admin, feature.code, notes.code)).toBe(true)
+            const model = yield* Llm
+            const turn = (capabilities: readonly { code: string; allowed: boolean }[]) =>
+              Stream.runDrain(
+                model.streamTurn({
+                  feature: feature.code,
+                  as: admin,
+                  prompt: Prompt.make('test'),
+                  tools: [],
+                  capabilities,
+                  maxOutputTokens: 256,
+                  run: { ref: 'assistant:' + randomUUID(), budgetMicros: 100000n },
+                }),
+              )
+            // one that is only on offer has read nothing yet
+            yield* turn([{ code: notes.code, allowed: false }])
+            yield* turn([{ code: notes.code, allowed: true }])
+            expect(yield* Effect.flip(turn([{ code: people.code, allowed: true }]))).toMatchObject({
+              _tag: 'LLM_REFUSED',
+              reason: 'not-permitted',
+            })
+            const undeclared = yield* Effect.exit(turn([{ code: 'test.nobody', allowed: true }]))
+            expect(String(undeclared)).toContain('nobody declared')
+            const recorded = rows(
+              yield* runSql(sql`select data_class from llm_calls order by created_at, id`),
+            )
+            expect(recorded.map((x) => x['data_class'])).toEqual(['synthetic', 'tenant_content'])
+          }),
+          { provider, features: [feature, notes, people] },
+        ),
+      )
+      expect(provider.requests).toHaveLength(2)
+    } finally {
+      await db.dispose()
+    }
+  },
+)
+
+it('refuses declarations an institution could not be told plainly', () => {
+  const [change, publish] = [
+    { id: 'test.change', label: literal('Change'), undo: literal('Undo'), reach: 'own' },
+    { id: 'test.publish', label: literal('Publish'), undo: null, reach: 'shared' },
+  ] as const
+  expect([change, publish].map(alwaysAsked)).toEqual([false, true])
+  expect(alwaysAsked({ undo: literal('Undo'), reach: 'shared' })).toBe(true)
+  const kept = { id: 'test.kept', duration: 'P30D', label: literal('a month') }
+  const background = ability('digest', { kind: 'background', retention: [kept] })
+  expect(
+    compileFeatures([feature, ability('one', { operations: [change] }), background]),
+  ).toHaveLength(3)
+  const refused: [string, readonly AiFeature[]][] = [
+    ['a second service', [feature, { ...feature, code: 'other.chat' }]],
+    ['nothing said about its data', [feature, ability('one', { data: [] })]],
+    ['a period of its own', [feature, ability('one', { retention: [kept] })]],
+    ['no period', [feature, { ...background, retention: [] }]],
+    ['acting unseen', [feature, { ...background, operations: [change] }]],
+    [
+      'an operation declared twice',
+      [feature, ability('one', { operations: [change] }), ability('two', { operations: [change] })],
+    ],
+  ]
+  for (const [what, items] of refused)
+    expect(() => compileFeatures(items), what).toThrow('AI declarations')
+})
+
+it('asks again when an ability reads something personal or can do more, and says so', () => {
+  const config = settings()
+  const change = {
+    id: 'test.change',
+    label: literal('Change'),
+    undo: literal('Undo'),
+    reach: 'own' as const,
+  }
+  const confirmed = ability('one', { operations: [change] })
+  const terms = (item: AiCapability) => derive(config, [feature, item], item)?.terms ?? []
+  const before = terms(confirmed)
+  expect(before.map(keyOf)).toContain('operation:test.change:own:undo')
+  const moved = {
+    'a new operation': { operations: [change, { ...change, id: 'test.publish' }] },
+    'one that reaches others now': { operations: [{ ...change, reach: 'shared' as const }] },
+    'one that cannot be undone now': { operations: [{ ...change, undo: null }] },
+  }
+  for (const [what, next] of Object.entries(moved))
+    expect(covers(before, terms({ ...confirmed, ...next })), what).toBe(false)
+  // other words for the same thing are not another thing
+  const reworded = { operations: [{ ...change, label: literal('Alter') }] }
+  expect(covers(before, terms({ ...confirmed, ...reworded }))).toBe(true)
+  expect(covers(before, terms({ ...confirmed, operations: [] }))).toBe(true)
+  // about a person: no model here may have it, and only this ability goes without
+  const personal = ability('one', {
+    data: confirmed.data.map((x) => ({ ...x, class: 'personal' as const })),
+  })
+  expect(derive(config, [feature, personal], personal)).toBeUndefined()
+  expect(derive(config, [feature, personal], feature)).toBeDefined()
+  expect(describeCapability(personal, 'zh-CN').data).toEqual(['one（个人信息）'])
+  const cleared = {
+    ...config,
+    defaultProfile: {
+      ...config.defaultProfile,
+      dataClasses: [...config.defaultProfile.dataClasses, 'personal' as const],
+    },
+  }
+  const allowed = derive(cleared, [feature, personal], personal)!.terms
+  expect(allowed.map(keyOf)).toContain('data:data.one:personal')
+  expect(covers(before, allowed)).toBe(false)
+})
+
+it.runIf(postgresAvailable)(
   'isolates new and changed capabilities and pauses all on a service change',
   async () => {
     const db = await createTestContext('llm-scopes')
     try {
-      const cap = (n: string): AiFeature => ({
-        ...feature,
-        service: feature.code,
-        code: 'test.' + n,
-        purpose: { id: 'purpose.' + n, label: literal(n) },
-        data: [{ id: 'data.' + n, label: literal(n) }],
-        retention: [],
-      })
-      const first = cap('first'),
-        second = cap('second'),
-        third = cap('third')
+      const first = ability('first'),
+        second = ability('second'),
+        third = ability('third')
       const features = [feature, first, second]
       const as = ok(
         await run(
@@ -512,7 +634,6 @@ it.runIf(postgresAvailable)(
             const service = yield* LlmFeatures
             const input = {
               kind: 'enable' as const,
-              service: feature.code,
               details: DETAILS,
               capabilities: [first.code, second.code],
             }
@@ -535,13 +656,41 @@ it.runIf(postgresAvailable)(
             { features },
           ),
         ).map((s) => s.state)
-      const extra = { id: 'test.extra', label: literal('Extra') }
+      const extra = { id: 'test.extra', label: literal('Extra'), class: 'synthetic' as const }
       expect(await states([...features, third])).toEqual(['on', 'on', 'on', 'off'])
       expect(await states([feature, { ...first, data: [...first.data, extra] }, second])).toEqual([
         'on',
         'paused',
         'on',
       ])
+      // about a person, which no model here may have: that ability alone goes
+      // without, and the rest can still be confirmed
+      const personal = {
+        ...first,
+        data: first.data.map((x) => ({ ...x, class: 'personal' as const })),
+      }
+      const changed = { ...second, data: [...second.data, extra] }
+      expect(await states([feature, personal, second])).toEqual(['on', 'paused', 'on'])
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = (yield* LlmFeatures).admin
+            const next = { kind: 'reconfirm' as const }
+            const { digest, body } = yield* f.preview(as, next, 'en-US')
+            expect(body).toContain('Extra')
+            yield* f.change(as, { ...next, digest }, 'en-US')
+            const settings = yield* f.settings(as, 'en-US')
+            expect(settings.capabilities.map((c) => [c.state, c.available])).toEqual([
+              ['paused', false],
+              ['on', true],
+            ])
+            // it reaches no provider, so none is said to be used for it
+            expect(settings.providers.flatMap((p) => p.capabilities)).toEqual([second.code])
+          }),
+          { features: [feature, personal, changed] },
+        ),
+      )
       expect(await states([{ ...feature, data: [...feature.data, extra] }, first, second])).toEqual(
         ['paused', 'paused', 'paused'],
       )
@@ -648,7 +797,6 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         for (const kind of ['disable', 'enable', 'close', 'open', 'close'] as const)
           yield* f.change(admin, { ...base, kind }, 'zh-CN')
         const edit = {
-          service: base.service,
           kind: 'details' as const,
           details: { ...DETAILS, department: '新的部门' },
         }
@@ -696,7 +844,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         references: { [feature.code]: first[0]!.id },
       })
       expect(records[5]).toMatchObject({ snapshot: null, references: { [cap.code]: first[1]!.id } })
-      const extra = { id: 'test.new', label: literal('Another') }
+      const extra = { id: 'test.new', label: literal('Another'), class: 'synthetic' as const }
       ok(
         await run(
           db.url,
@@ -763,7 +911,6 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
           Effect.gen(function* () {
             const f = (yield* LlmFeatures).admin
             const edit = {
-              service: base.service,
               kind: 'details' as const,
               details: { ...DETAILS, department: '新的部门' },
             }
@@ -772,13 +919,13 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
               _tag: 'LLM_TENANT_UNAVAILABLE',
             })
             const features = yield* LlmFeatures
-            const describe = features.deployment(admin, base.service)
+            const describe = features.deployment(admin, feature.code)
             expect((yield* Effect.flip(describe))._tag).toBe('LLM_TENANT_UNAVAILABLE')
             const enable = { ...base, kind: 'enable' as const, details: DETAILS }
             const { digest } = yield* f.preview(admin, enable, 'zh-CN')
             yield* f.change(admin, { ...enable, digest }, 'zh-CN')
             // whoever uses it reads what it reaches, by the words that name it
-            const [first] = (yield* features.info(admin, base.service, 'zh-CN')).tips
+            const [first] = (yield* features.info(admin, feature.code, 'zh-CN')).tips
             const { title, body } = yield* describe
             expect(first!.link).toBe(`《${title}》`)
             expect(first!.body).toContain(first!.link)
@@ -786,7 +933,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
             expect(body).toContain('Write')
             yield* f.change(admin, { ...base, kind: 'close' }, 'zh-CN')
             expect((yield* describe).body).not.toContain('Write')
-            yield* f.change(admin, { service: base.service, kind: 'disable' }, 'zh-CN')
+            yield* f.change(admin, { kind: 'disable' }, 'zh-CN')
             expect((yield* Effect.flip(describe))._tag).toBe('LLM_TENANT_UNAVAILABLE')
             yield* f.change(admin, edit, 'zh-CN')
             const settings = yield* f.settings(admin, 'zh-CN')

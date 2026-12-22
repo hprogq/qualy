@@ -369,6 +369,28 @@ describe('an institution that uses AI', () => {
     expect(paid(preview)).toEqual([{ kind: 'reconfirm', capabilities: ['test.items'] }])
   })
 
+  it('says what an ability does, and which of it is asked about every time', async () => {
+    const operations = [
+      { label: '修改预订', always: false },
+      { label: '取消预订', always: true },
+    ]
+    const added = 'operation:test.cancel:shared:final'
+    const widened = state({
+      operations,
+      state: 'paused',
+      unchanged: false,
+      added: [added],
+      conditions: [{ key: added, label: '取消预订' }],
+    })
+    await show(view({ capabilities: [widened, items] }))
+    const listed = page.getByTestId('ai-ability')
+    await expect
+      .element(listed.nth(0))
+      .toMatchTextContent('经使用者确认后执行：修改预订、取消预订（每次都须确认）')
+    await expect.element(listed.nth(0)).toMatchTextContent('可执行的操作有变化')
+    // one that only reads says nothing of the kind
+    await expect.element(listed.nth(1)).not.toMatchTextContent('确认后执行')
+  })
   it('says so when nothing is open and nobody would see the assistant', async () => {
     await show(view({ capabilities: [items] }))
     await expect.element(page.getByText('尚未开通任何能力，使用者看不到助手入口')).toBeVisible()

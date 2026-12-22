@@ -7,7 +7,7 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { termsFor, describeCapability } from './terms.ts'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { AdministrationChanged } from '../actions.ts'
-import type { AiFeature } from '../plugin.ts'
+import { capabilitiesIn, serviceIn, type AiFeature } from '../plugin.ts'
 import { MANAGE } from '../permissions.ts'
 import {
   LlmTenantUnavailable,
@@ -31,7 +31,6 @@ import { ChangeKind } from '../api.ts'
 import { settingsReader } from './settings.ts'
 type Kind = typeof ChangeKind.Type
 export interface Operation {
-  readonly service: string
   readonly kind: Kind
   readonly capabilities?: readonly string[]
   readonly details?: TenantDetails
@@ -53,12 +52,12 @@ export const management = Effect.fn('Llm.management')(function* (
     safe(
       transaction(
         Effect.gen(function* () {
-          const { service, kind } = input
+          const { kind } = input
           const { tenantId, userId } = as
           if (commit) yield* lockTenant(tenantId)
           yield* rbac.require(as, MANAGE)
-          const root = catalog.find((c) => !c.service && c.code === service)
-          const all = catalog.filter((c) => c.service === service)
+          const root = serviceIn(catalog)
+          const all = capabilitiesIn(catalog)
           const wanted = new Set(input.capabilities)
           const selected = all.filter((c) => wanted.has(c.code))
           if (
@@ -67,6 +66,7 @@ export const management = Effect.fn('Llm.management')(function* (
             ((kind === 'open' || kind === 'close') && !wanted.size)
           )
             return yield* new LlmTenantUnavailable()
+          const service = root.code
           const states = new Map(
             yield* Effect.forEach([root, ...all], (item) =>
               Effect.map(load(tenantId, item.code), (row) => [item.code, row] as const),
@@ -111,9 +111,13 @@ export const management = Effect.fn('Llm.management')(function* (
             case 'reconfirm':
               if (!enabled(root)) return yield* new LlmTenantUnavailable()
               if (!same(root)) group(kind, [root])
+              // one that no model here may serve now has no terms to confirm,
+              // and holds up none of the others
               group(
                 kind,
-                (selected.length ? selected : all).filter((c) => enabled(c) && !same(c)),
+                (selected.length ? selected : all.filter((c) => current.get(c.code))).filter(
+                  (c) => enabled(c) && !same(c),
+                ),
               )
               break
           }
@@ -154,7 +158,8 @@ export const management = Effect.fn('Llm.management')(function* (
               ? termsFor(
                   settings,
                   current.get(service)!,
-                  involved,
+                  // one that no model here may serve is open and reaches nobody
+                  involved.flatMap((c) => current.get(c.code) ?? []),
                   details!,
                   isService,
                   locale,

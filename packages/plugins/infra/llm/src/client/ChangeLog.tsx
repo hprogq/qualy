@@ -19,6 +19,7 @@ import {
 } from '@qualy/ui/dialog'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { ChangeRow } from '../api.ts'
+import { AbilityFacts } from './AbilityFacts.tsx'
 import { llmApi } from './api.ts'
 import { changesRead } from './change-page.ts'
 import { FIELDS } from './InstitutionFields.tsx'
@@ -227,7 +228,6 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
   const { waiting, ready } = useReady()
   const query = useApiQuery(llmApi)
   const failures = useLoadFailure()
-  const list = useList()
   const detail = useQuery(query.llmFeatures.changeDetail.queryOptions({ params: { id: row.id } }))
   const data = detail.data
   return (
@@ -279,9 +279,7 @@ function ChangeDialog({ row, onClose }: { row: ChangeRow; onClose: () => void })
                     x.name,
                     <span key={x.code} {...stylex.props(styles.ability)}>
                       <span>{x.purpose}</span>
-                      <span {...stylex.props(styles.quiet)}>
-                        {m.ability_reads({ data: list(x.data) })}
-                      </span>
+                      <AbilityFacts ability={x} style={styles.quiet} />
                     </span>,
                   ])}
                 />

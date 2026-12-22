@@ -12,6 +12,7 @@ import { Spinner } from '@qualy/ui/spinner'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { InstitutionDetails, SettingsView } from '../api.ts'
+import { AbilityFacts } from './AbilityFacts.tsx'
 import { llmApi } from './api.ts'
 import { FIELDS, InstitutionFields } from './InstitutionFields.tsx'
 import { filledIn, FIELD_ERROR, useSettingsChange, type DetailsField } from './settings-change.ts'
@@ -165,9 +166,7 @@ export function EnableAi({ settings }: { settings: SettingsView }) {
                 <span {...stylex.props(styles.words)}>
                   <span {...stylex.props(styles.name)}>{x.name}</span>
                   <span {...stylex.props(styles.purpose)}>{x.purpose}</span>
-                  <span {...stylex.props(styles.data)}>
-                    {m.ability_reads({ data: list(x.data) })}
-                  </span>
+                  <AbilityFacts ability={x} style={styles.data} />
                 </span>
                 <Checkbox
                   aria-label={x.name}

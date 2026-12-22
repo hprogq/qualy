@@ -22,5 +22,8 @@
   "cap_formula": "Formula authoring",
   "cap_formulaPurpose": "Find, test, draft and suggest changes to personal formulas based on scoring rules.",
   "cap_formulaData": "Your formula source, revisions and examples",
-  "cap_formulaAdvice": "Do not submit participants’ personal information."
+  "op_create": "Create a formula draft",
+  "op_createUndo": "You can archive the draft",
+  "op_change": "Change a formula draft",
+  "op_changeUndo": "You can restore the earlier version from the editor’s history"
 }

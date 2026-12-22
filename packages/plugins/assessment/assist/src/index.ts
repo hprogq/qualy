@@ -5,7 +5,7 @@ import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { AiFeatures } from '@qualy/plugin-llm/plugin'
+import { Ai, type AiCapability } from '@qualy/plugin-llm/plugin'
 import { changeActions, permissionOf } from '@qualy/ui-contract'
 import { formulaEditorPanelSlot } from '@qualy/plugin-assessment-formula/surfaces'
 import { text } from '@qualy/text'
@@ -28,15 +28,28 @@ const m = messageRefs<typeof M>(import.meta.url)
 // through the formula plugin's compiler, evaluator and draft save. Nothing
 // here writes either by any other road.
 
-export const formulaCapability = {
+export const formulaCapability: AiCapability = {
+  kind: 'conversation',
   code: FORMULA_CAPABILITY,
-  service: 'assistant.conversation',
   name: text(m.cap_formula),
   permission: 'assessment.formula.author',
   purpose: { id: 'assessment.formula.drafting', label: text(m.cap_formulaPurpose) },
-  data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData) }],
+  data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData), class: 'tenant_content' }],
+  operations: [
+    {
+      id: 'assessment.formula.create',
+      label: text(m.op_create),
+      undo: text(m.op_createUndo),
+      reach: 'own',
+    },
+    {
+      id: 'assessment.formula.change',
+      label: text(m.op_change),
+      undo: text(m.op_changeUndo),
+      reach: 'own',
+    },
+  ],
   retention: [],
-  advice: text(m.cap_formulaAdvice),
 }
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-assist',
@@ -53,7 +66,7 @@ const plugin = Plugin.define(
     ],
   },
   Db.entities([...entities]),
-  AiFeatures.declare(formulaCapability),
+  Ai.declare(formulaCapability),
   AssistantTools.declare(formulaTools),
   Audit.actions('assist', assistActions),
   Ui.surfaces({

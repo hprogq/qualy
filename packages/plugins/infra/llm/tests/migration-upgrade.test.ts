@@ -1,25 +1,15 @@
 import { runMigrations, MIGRATIONS_FOLDER } from '@qualy/plugin-database/migrator'
-import { type AiFeature } from '../src/plugin.ts'
 import { LlmFeatures } from '../src/server/features.ts'
 import { Effect } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { literal } from '@qualy/text'
 import { lineageBefore, createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
-import { feature, run, ok, seed } from './support/tenant.ts'
+import { ability, feature, run, ok, seed } from './support/tenant.ts'
 
 // A tenant that confirmed the assistant before its settings had a history:
 // what it agreed to stays as it was, and nothing opens on its own.
 
 describe.runIf(postgresAvailable)('the assistant settings migration', () => {
-  const cap: AiFeature = {
-    ...feature,
-    code: 'test.formula',
-    service: feature.code,
-    retention: [],
-    purpose: { id: 'formula.write', label: literal('Write') },
-    data: [{ id: 'formula.data', label: literal('Formula') }],
-  }
-  const options = { features: [feature, cap] }
+  const options = { features: [feature, ability('booking')] }
 
   it('preserves pre-agreement confirmations and conversations without granting new capabilities', async () => {
     const db = await createTestContext('llm-upgrade', {

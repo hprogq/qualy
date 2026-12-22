@@ -15,7 +15,7 @@ import { entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { featureHandlers, featureLayer } from './server/features.ts'
 import { featuresApi } from './api.ts'
-import { AiFeatures, LlmPurposes } from './plugin.ts'
+import { Ai, LlmPurposes } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
 
@@ -46,7 +46,7 @@ const plugin = Plugin.define(
   },
   Db.entities([...entities]),
   LlmPurposes.provider,
-  AiFeatures.provider,
+  Ai.provider,
   Api.group(featuresApi, featureHandlers),
   Access.permissions('llm', permissions),
   Audit.actions('llm', llmActions),

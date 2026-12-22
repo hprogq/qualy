@@ -22,5 +22,8 @@
   "cap_formula": "公式编写",
   "cap_formulaPurpose": "根据计分规则查找、试算、编写个人公式草稿和提出修改建议。",
   "cap_formulaData": "本人的公式源码、修订及示例",
-  "cap_formulaAdvice": "请勿提供参评人的个人信息。"
+  "op_create": "新建公式草稿",
+  "op_createUndo": "可以把草稿归档",
+  "op_change": "修改公式草稿",
+  "op_changeUndo": "可以在编辑器的历史里恢复到修改前"
 }

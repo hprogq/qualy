@@ -539,9 +539,8 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
           ).toMatchObject({ reason: 'conflict' })
 
           const disabled = yield* prepare
-          yield* f.admin.change(as, { service: code, kind: 'disable' }, 'zh-CN')
-
-          yield* f.admin.change(as, { service: code, kind: 'enable' }, 'zh-CN')
+          yield* f.admin.change(as, { kind: 'disable' }, 'zh-CN')
+          yield* f.admin.change(as, { kind: 'enable' }, 'zh-CN')
           yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
           expect((yield* api.get(as, id)).work.pendingCreation).toBeNull()
           expect(

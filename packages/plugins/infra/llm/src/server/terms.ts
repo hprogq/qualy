@@ -4,7 +4,7 @@ import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { PROVIDER_RECORDS, type ModelProfile } from '../profiles.ts'
-import type { AiFeature } from '../plugin.ts'
+import { alwaysAsked, type AiFeature } from '../plugin.ts'
 import { PROVIDER_NAMES, type TenantDetails } from './disclosure.ts'
 import type { LlmSettings } from './config.ts'
 import { agreementVersion, type Ready } from './conditions.ts'
@@ -26,12 +26,21 @@ const cell = (value: string) =>
   value
     .replace(/\s+/gu, ' ')
     .replace(/[^\p{L}\p{N} ，（）。；：、]/gu, (c) => '&#' + c.codePointAt(0) + ';')
-export const describeCapability = (item: AiFeature, locale: SupportedLocale) => ({
-  code: item.code,
-  name: render(item.name, { locale }),
-  purpose: render(item.purpose.label, { locale }),
-  data: item.data.map((x) => render(x.label, { locale })),
-})
+export const describeCapability = (item: AiFeature, locale: SupportedLocale) => {
+  const say = (label: Text) => render(label, { locale })
+  return {
+    code: item.code,
+    name: say(item.name),
+    purpose: say(item.purpose.label),
+    data: item.data.map(({ label, class: kind }) =>
+      say(kind === 'personal' ? text(m.terms_personal, { data: label }) : label),
+    ),
+    operations:
+      item.kind === 'service'
+        ? []
+        : item.operations.map((x) => ({ label: say(x.label), always: alwaysAsked(x) })),
+  }
+}
 export const providersFor = (
   profiles: readonly { model: ModelProfile; codes: readonly string[] }[],
   locale: SupportedLocale,
@@ -110,15 +119,23 @@ export const firstUse = (service: Ready, locale: SupportedLocale) => {
     ].map(([title, body]) => ({ title: say(text(title)), body: say(text(body)), link: null })),
   ]
 }
-/** the providers an institution's data reaches with these abilities open */
-const reached = (service: Ready, scope: readonly AiFeature[], locale: SupportedLocale) =>
-  providersFor(
-    [
-      { model: service.profile, codes: scope.map((c) => c.code) },
-      ...scope.flatMap((c) => (c.models ?? []).map((model) => ({ model, codes: [c.code] }))),
-    ],
-    locale,
-  )
+/** the providers an institution's data reaches with these abilities open, and which of them for what */
+export const reached = (
+  service: Ready | undefined,
+  scope: readonly Ready[],
+  locale: SupportedLocale,
+) => {
+  const models = new Map<string, { model: ModelProfile; codes: string[] }>()
+  const add = (model: ModelProfile, code?: string) => {
+    const entry = models.get(model.code + ':' + model.kind) ?? { model, codes: [] }
+    if (code && !entry.codes.includes(code)) entry.codes.push(code)
+    models.set(model.code + ':' + model.kind, entry)
+  }
+  if (service) add(service.profile)
+  for (const { feature, profile, profiles } of scope)
+    for (const model of [profile, ...profiles]) add(model, feature.code)
+  return providersFor([...models.values()], locale)
+}
 /**
  * The agreement's annex: who runs this deployment, what is open and which
  * providers it reaches. Kept with the agreement when that is confirmed, and
@@ -128,13 +145,13 @@ const reached = (service: Ready, scope: readonly AiFeature[], locale: SupportedL
 export const deploymentFor = (
   settings: LlmSettings,
   service: Ready,
-  scope: readonly AiFeature[],
+  scope: readonly Ready[],
   details: TenantDetails,
 ) => {
   const locale = 'zh-CN'
   const say = (label: Text) => render(label, { locale })
   const sep = say(text(m.notice_listSeparator))
-  const capabilities = scope.map((c) => describeCapability(c, locale))
+  const capabilities = scope.map((c) => describeCapability(c.feature, locale))
   const providers = reached(service, scope, locale)
   const operator = settings.operator ?? null
   const each = (fn: (p: (typeof providers)[number]) => string) =>
@@ -223,7 +240,7 @@ export const deploymentFor = (
 export const termsFor = (
   settings: LlmSettings,
   service: Ready,
-  scope: readonly AiFeature[],
+  scope: readonly Ready[],
   details: TenantDetails,
   isService: boolean,
   language: SupportedLocale,
@@ -231,7 +248,7 @@ export const termsFor = (
 ) => {
   const locale = isService ? 'zh-CN' : language
   const say = (label: Text) => render(label, { locale })
-  const capabilities = scope.map((c) => describeCapability(c, locale))
+  const capabilities = scope.map((c) => describeCapability(c.feature, locale))
   const providers = reached(service, scope, locale)
   const facts = {
     details,
@@ -247,7 +264,7 @@ export const termsFor = (
       .filter((p) => p.capabilities.includes(code))
       .map((p) => p.name + (locale === 'zh-CN' ? '，' : ', ') + p.region)
       .join(sep)
-  const data = new Intl.ListFormat(locale, { type: 'conjunction' })
+  const list = new Intl.ListFormat(locale, { type: 'conjunction' })
   // names beside what they are: a table whose head says nothing, which is
   // drawn as such (@qualy/ui markdown)
   const rules = capabilities
@@ -260,7 +277,21 @@ export const termsFor = (
           ...(
             [
               [m.terms_purpose, c.purpose],
-              [m.terms_read, data.format(c.data)],
+              [m.terms_read, list.format(c.data)],
+              ...(c.operations.length
+                ? [
+                    [
+                      m.terms_does,
+                      list.format(
+                        c.operations.map((x) =>
+                          x.always
+                            ? say(text(m.operation_always, { operation: x.label }))
+                            : x.label,
+                        ),
+                      ),
+                    ] as const,
+                  ]
+                : []),
               [m.terms_send, dest(c.code)],
             ] as const
           ).map(([label, value]) => '| ' + cell(say(text(label))) + ' | ' + cell(value) + ' |'),

@@ -780,7 +780,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
             return yield* ask(tenantId, extra)
           }),
         )
-        expect(died(exit)).toContain('Llm.generateObject')
+        expect(died(exit)).toContain('Llm: ')
         expect(provider.requests).toEqual([])
       }
     })

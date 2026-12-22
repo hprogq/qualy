@@ -96,6 +96,10 @@ export const ListedCapability = Schema.Struct({
   name: Schema.String,
   purpose: Schema.String,
   data: names,
+  /** absent from a record older than the operations themselves */
+  operations: Schema.optional(
+    Schema.Array(Schema.Struct({ label: Schema.String, always: Schema.Boolean })),
+  ),
 })
 const state = Schema.Struct({
   ...feature.fields,
@@ -155,6 +159,7 @@ const record = Schema.Struct({
 /** what the settings screen reads, for the parts of it that draw one piece each */
 export type SettingsView = typeof settings.Type
 export type CapabilityState = typeof state.Type
+export type ListedCapability = typeof ListedCapability.Type
 export type ProviderView = typeof providerInfo.Type
 export type InstitutionDetails = typeof details.Type
 export type ChangeRow = typeof row.Type
