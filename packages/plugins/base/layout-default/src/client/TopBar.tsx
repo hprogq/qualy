@@ -89,20 +89,22 @@ const styles = stylex.create({
   barStacked: {
     borderBottomColor: tokens.divider,
   },
-  // the line along the column of sections, which a screen that fills the
-  // room has put away
+  // The line along the column of sections, and over a screen that fills the
+  // room: that one has rules of its own running up into this bar, and never
+  // moves under it to earn the hairline.
   barRuled: {
     boxShadow: {
       default: null,
       [breakpoints.desktop]: `inset 0 -1px 0 ${tokens.border}`,
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: {
-        default: null,
-        [breakpoints.desktop]: 'none',
-      },
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: null,
-        [breakpoints.desktop]: 'none',
-      },
+      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]:
+        `inset 0 -1px 0 ${tokens.border}`,
+    },
+  },
+  barOverFill: {
+    boxShadow: {
+      default: null,
+      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]:
+        `inset 0 -1px 0 ${tokens.border}`,
     },
   },
   barScrolled: {
@@ -462,7 +464,7 @@ export function TopBar({
         styles.bar,
         stacked && styles.barStacked,
         scrolled && styles.barScrolled,
-        ruled && styles.barRuled,
+        !stacked && (ruled ? styles.barRuled : styles.barOverFill),
       )}
     >
       {/* the mark leads to the first application this viewer has, rather
