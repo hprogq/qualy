@@ -19,6 +19,7 @@ Qualy 是单一代码库、单一产品、单一发布物的插件化综合素�
 - **改数据库、实体或迁移**：先读 [数据库与迁移](docs/architecture/database.md)和[数据层回顾](docs/notes/data-layer-retrospective.md)。新增数据层机制必须由已经发生的问题证明；迁移只增不改。
 - **改插件装配或宿主**：先读[系统概览](docs/architecture/overview.md)和相关 ADR；必要时查[历史设计](docs/archive/README.md)，但不要按已完成阶段重复施工。
 - **改浏览器、UI 或 i18n**：先读 [ADR 0010](docs/adr/0010-ui-widget-platform.md)、[ADR 0011](docs/adr/0011-i18n-paraglide.md)、[StyleX 指南](docs/development/stylex.md)和[浏览器公开面](docs/architecture/browser-surface.md)。
+- **改 AI 网关、助手或它们的工具**：先读 [ADR 0014](docs/adr/0014-assistant-platform-boundary.md)、[施工方案](docs/plans/assistant-platform.md)和 [assessment-design.md](docs/assessment-design.md) §32.108 至 §32.112；模型行为看[实测笔记](docs/notes/effect-ai.md)。
 - **改公式或沙箱**：先读[沙箱架构](docs/architecture/sandbox.md)、[公式认定设计](docs/assessment-formula-recognition.md)和[公式运行时](docs/architecture/formula-runtime.md)。
 - **改发布、部署或运维**：先读 [deployment.md](docs/deployment.md)、[Web Release 协议](docs/architecture/web-release.md)和目标目录 README。Build、Deploy、Start 互不补救。
 - **维护文档**：先读[文档维护](docs/development/documentation.md)。根 README、AGENTS、STATUS、现行架构、ADR、notes 和 archive 各有独立职责。
@@ -60,6 +61,7 @@ Qualy 是单一代码库、单一产品、单一发布物的插件化综合素�
 - 插件是否属于产品是 assembly membership，改变后需要重新 resolve、重启并重建相关 Web release。无需重建的运行策略用受校验的配置、设置或 provider selector 表达。
 - 根脚本和根配置禁止枚举可选业务插件；`apps/server`、`apps/web` 不声明产品插件。平台包不得 import 插件实现，合法跨插件依赖只走契约或 capability facade。
 - 新增仓库插件使用 `pnpm plugin:add <name>`；第三方包先由 pnpm 安装，再用 `qualy plugin add` 进入 selection。disable/remove 不卸载包、不删数据。
+- `@qualy/plugin-llm`、`@qualy/plugin-assistant` 和 AI 服务协议不写任何业务概念，包括对象、规则、状态和工具名；系统提示词是常量，不拼接。业务内容只由声明能力的桥接插件提供。现有代码还有例外，按施工方案清理，不再新增。拿不准时问：换成一个毫不相干的业务插件，这句话还成立吗？
 - 浏览器模块引用是包 export subpath，不是源码文件路径；生成的聚合模块使用相对 import，并保留静态 scan 输入，避免冷缓存出现重复框架实例。
 
 ## 数据与迁移
