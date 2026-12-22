@@ -3,8 +3,8 @@ import { Wordmark } from '@qualy/brand/wordmark'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { PageContainer } from '@qualy/ui/page-container'
-import { SiteRegistrationLinks } from './SiteRegistration.tsx'
-import { useSiteRegistration } from './site-registration.ts'
+import { SiteRegistrationLink } from './SiteRegistration.tsx'
+import { hasSiteRegistration, useSiteRegistration } from './site-registration.ts'
 import * as m from '#messages'
 
 // The application's signature, once, under the page: the wordmark and its
@@ -32,31 +32,48 @@ const styles = stylex.create({
     fontSize: 12,
     color: tokens.mutedForeground,
   },
+  // One line at every width. What does not fit is dropped whole, never
+  // wrapped under the rest or cut mid-word: the line first, then the
+  // public-security record; the ICP record, which every site must show,
+  // stays at the end of the measure.
   row: {
     display: 'flex',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
     paddingTop: 22,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: `color-mix(in oklch, ${tokens.foreground} 8%, transparent)`,
   },
-  brand: {
+  brand: { display: 'flex', flexShrink: 0, color: tokens.foreground },
+  // A box one line tall whose content wraps: an empty first item holds the
+  // line, and content too wide for the room the box is given drops to the
+  // line below, out of sight, rather than overflowing beside it.
+  yielding: {
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
-    color: tokens.foreground,
+    minWidth: 0,
+    height: 18,
+    overflow: 'hidden',
+    lineHeight: '18px',
   },
-  tagline: {
-    color: tokens.mutedForeground,
+  // the line takes only the room left over, so it is the first to go
+  spare: { flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
+  // the second record gives way before the first
+  giving: { flexShrink: 1, justifyContent: 'flex-end' },
+  hold: { width: 0, height: 18 },
+  // the gap a dropped item leaves is its own, inside its box
+  spaced: { paddingInlineStart: 24 },
+  words: { paddingInlineStart: 12, whiteSpace: 'nowrap', color: tokens.mutedForeground },
+  last: { flexShrink: 0 },
+  // the records end the measure, and give way only inside themselves
+  records: {
+    display: 'flex',
+    minWidth: 0,
+    flexShrink: 1,
+    alignItems: 'center',
+    paddingInlineStart: 24,
   },
-  // Across from the signature, ending where the page's measure ends. They
-  // fold away with it on a phone, where the sign-in page carries them: two
-  // lines of small print stacked on the bottom navigation read as part of
-  // the navigation.
-  records: { justifyContent: 'flex-end', marginInlineStart: 'auto' },
 })
 
 export function AppFooter() {
@@ -67,9 +84,31 @@ export function AppFooter() {
         <div {...stylex.props(styles.row)}>
           <div {...stylex.props(styles.brand)}>
             <Wordmark height={12} title="Qualy" />
-            <span {...stylex.props(styles.tagline)}>{m.footer_tagline()}</span>
           </div>
-          <SiteRegistrationLinks registration={registration} xstyle={styles.records} />
+          <div {...stylex.props(styles.yielding, styles.spare)}>
+            <span aria-hidden {...stylex.props(styles.hold)} />
+            <span {...stylex.props(styles.words)}>{m.footer_tagline()}</span>
+          </div>
+          {hasSiteRegistration(registration) && (
+            <div data-testid="site-registration" {...stylex.props(styles.records)}>
+              {registration?.publicSecurity !== undefined && (
+                <div {...stylex.props(styles.yielding, styles.giving)}>
+                  <span aria-hidden {...stylex.props(styles.hold)} />
+                  <span {...stylex.props(registration.icp !== undefined && styles.spaced)}>
+                    <SiteRegistrationLink
+                      kind="publicSecurity"
+                      value={registration.publicSecurity}
+                    />
+                  </span>
+                </div>
+              )}
+              {registration?.icp !== undefined && (
+                <span {...stylex.props(styles.last)}>
+                  <SiteRegistrationLink kind="icp" value={registration.icp} />
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </PageContainer>
     </footer>

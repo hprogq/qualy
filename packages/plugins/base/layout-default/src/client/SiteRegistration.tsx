@@ -56,7 +56,47 @@ const styles = stylex.create({
     textUnderlineOffset: 3,
   },
   emblem: { display: 'block', flexShrink: 0, width: 'auto', height: 16 },
+  // a record standing alone keeps the type the list gives its records
+  records: {
+    flexShrink: 0,
+    fontSize: 12,
+    lineHeight: '18px',
+    letterSpacing: '0.04em',
+    textAutospace: 'normal',
+    whiteSpace: 'nowrap',
+  },
 })
+
+/** one filing record as a link to its query page, with its emblem when it has one */
+export function SiteRegistrationLink({
+  kind,
+  value,
+}: {
+  kind: 'icp' | 'publicSecurity'
+  value: NonNullable<SiteRegistration['icp']>
+}) {
+  const label = kind === 'icp' ? m.footer_icp : m.footer_publicSecurity
+  return (
+    <a
+      href={value.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={label({ record: value.record })}
+      {...stylex.props(styles.link, styles.records)}
+    >
+      {kind === 'publicSecurity' && (
+        <img
+          src={publicSecurityEmblem}
+          alt=""
+          width={36}
+          height={40}
+          {...stylex.props(styles.emblem)}
+        />
+      )}
+      <span {...stylex.props(styles.record)}>{value.record}</span>
+    </a>
+  )
+}
 
 export function SiteRegistrationLinks({
   registration,

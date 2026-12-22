@@ -233,6 +233,36 @@ describe('deployment registration in the page shells', () => {
       ],
     })
 
+  it.each([
+    { width: 1100, line: true, second: true },
+    { width: 560, line: false, second: true },
+    { width: 420, line: false, second: false },
+  ])(
+    'keeps the foot to one line, giving way in order, in $width px of measure',
+    async ({ width, line, second }) => {
+      await authenticated(<AppShell />)
+      await expect.element(page.getByText('Page content')).toBeVisible()
+      const foot = document.querySelector<HTMLElement>('[data-shell-foot]')!
+      // the room the page keeps beside a docked panel, which is less than the window's
+      foot.style.width = `${String(width)}px`
+      const row = foot
+        .querySelector('a')!
+        .closest('[data-testid="site-registration"]')!.parentElement!
+      const bounds = row.getBoundingClientRect()
+      const shown = (element: Element) => {
+        const box = element.getBoundingClientRect()
+        return box.bottom <= bounds.bottom + 0.5 && box.right <= bounds.right + 0.5
+      }
+      await expect
+        .poll(() => shown(page.getByRole('link', { name: /ICP备案/ }).element()))
+        .toBe(true)
+      expect(shown(page.getByText('让每一份成长都有回响。').element())).toBe(line)
+      expect(shown(page.getByRole('link', { name: /公安联网备案/ }).element())).toBe(second)
+      // one line: nothing has wrapped under the wordmark
+      expect(bounds.height).toBeLessThan(48)
+    },
+  )
+
   it('folds the application records away with the footer on a phone', async () => {
     await page.viewport(320, 800)
     await authenticated(<AppShell />)
