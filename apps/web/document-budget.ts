@@ -73,7 +73,7 @@ export const documentBudgets: readonly ScreenBudget[] = [
   {
     name: 'org-tree',
     surfaces: ['page:org/page', 'layout:app-shell/v1'],
-    slots: TOP_BAR_SLOTS,
+    slots: [...TOP_BAR_SLOTS, 'slot:app-shell/navigation-badge:llm/attention'],
     requests: 80,
     brotli: 455 * 1024,
     small1: 28,

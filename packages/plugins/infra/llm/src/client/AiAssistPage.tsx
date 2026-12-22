@@ -1,562 +1,623 @@
 'use client'
-import { assertNever, useLocale } from '@qualy/web-i18n'
 import { useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
-import {
-  cursorPages,
-  useApi,
-  useApiMutation,
-  useApiQuery,
-  useLoadFailure,
-  useRunApi,
-} from '@qualy/web-runtime'
+import { useList } from '@qualy/web-i18n'
+import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
+import { useQuery } from '@qualy/web-runtime/query'
+import { AsyncSection, ConfirmDialog, FormDialog } from '@qualy/ui/admin'
+import { Button } from '@qualy/ui/button'
+import { Card, CardEmpty, CardHead, DefListSkeleton, Screen, Status } from '@qualy/ui/screen'
+import { Switch } from '@qualy/ui/switch'
+import { ArrowRightIcon } from 'lucide-react'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { AsyncSection, ConfirmDialog, Field } from '@qualy/ui/admin'
-import {
-  Card,
-  CardEmpty,
-  CardHead,
-  CardHint,
-  Cell,
-  Screen,
-  Status,
-  Table,
-  TableRow,
-} from '@qualy/ui/screen'
-import { Badge } from '@qualy/ui/badge'
-import { Button } from '@qualy/ui/button'
-import { Checkbox } from '@qualy/ui/checkbox'
-import { Input } from '@qualy/ui/input'
-import { toast } from '@qualy/ui/toast'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@qualy/ui/dialog'
-import { FeatureSettings } from './FeatureSettings.tsx'
+import type { CapabilityState, SettingsChange, SettingsView } from '../api.ts'
 import { llmApi } from './api.ts'
+import { ChangeLog } from './ChangeLog.tsx'
+import { conditionChanges } from './condition-changes.ts'
+import { EnableAi } from './EnableAi.tsx'
+import { FIELDS, InstitutionFields } from './InstitutionFields.tsx'
+import { useSettingsChange, type DetailsField } from './settings-change.ts'
+import { SnapshotDialog, TermsDialog } from './Terms.tsx'
+import { When } from './When.tsx'
 import * as m from '#messages'
 
-// The institution's AI switch: where it stands, the details the notice
-// carries, the notice itself with those details in it, and every notice
-// that was confirmed. Turning AI on is reading the notice and ticking the
-// box under it; nothing is confirmed that the reader did not see.
+// What an administrator decides about AI for the whole institution
+// (§32.111): whether it is on, which abilities are open, who processes the
+// data, and every change that was made. An institution that has never turned
+// it on sees the way to do so instead.
 
+const STACKED = '@media (max-width: 1099.98px)'
 const styles = stylex.create({
-  page: {
-    display: 'flex',
-    flexGrow: 1,
-    flexDirection: 'column',
-    gap: { default: 20, [breakpoints.phone]: 16 },
-  },
-  status: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    paddingInline: { default: 20, [breakpoints.phone]: 16 },
-    paddingBlock: 16,
-  },
-  statusLine: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  quiet: { margin: 0, fontSize: 13, color: tokens.mutedForeground },
-  blockers: { margin: 0, paddingInlineStart: 18, fontSize: 13, color: tokens.mutedForeground },
-  form: {
+  page: { display: 'flex', flexGrow: 1, flexDirection: 'column', gap: 20 },
+  columns: {
     display: 'grid',
-    gap: 14,
     gridTemplateColumns: {
-      default: 'repeat(3, minmax(0, 1fr))',
-      '@media (max-width: 899.98px)': 'minmax(0, 1fr)',
+      default: 'minmax(0, 1fr) minmax(17rem, 21rem)',
+      [STACKED]: 'minmax(0, 1fr)',
     },
-    paddingInline: { default: 20, [breakpoints.phone]: 16 },
-    paddingBlock: 16,
+    alignItems: 'start',
+    gap: 20,
   },
-  actions: {
+  column: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 20 },
+  banner: {
     display: 'flex',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    gap: 8,
-    paddingInline: { default: 20, [breakpoints.phone]: 16 },
-    paddingBottom: 16,
-  },
-  notice: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 14,
+    alignItems: 'center',
+    gap: 12,
     paddingInline: { default: 20, [breakpoints.phone]: 16 },
     paddingBlock: 16,
-    fontSize: 14,
-    lineHeight: 1.7,
+    borderRadius: 14,
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 12%, ${tokens.surface})`,
   },
-  noticeTitle: { margin: 0, fontSize: 16, fontWeight: 600 },
+  bannerWords: {
+    display: 'flex',
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 320,
+    minWidth: 0,
+    flexDirection: 'column',
+    gap: 8,
+  },
+  bannerTitle: { margin: 0, fontSize: 14, fontWeight: 600, color: tokens.warningForeground },
+  moved: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 13 },
+  was: { color: tokens.surfaceMutedForeground, textDecorationLine: 'line-through' },
+  arrow: { flexShrink: 0, color: tokens.warningForeground },
+  ability: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: 12,
+    paddingInlineStart: 16,
+    paddingInlineEnd: 8,
+    paddingBlock: 14,
+    borderBottomWidth: { default: 1, ':last-child': 0 },
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
+  },
+  words: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column', gap: 3 },
+  name: { fontSize: 14, fontWeight: 500 },
+  purpose: { fontSize: 13, color: tokens.surfaceMutedForeground },
+  data: { fontSize: 12, color: tokens.mutedForeground },
+  warn: { fontSize: 13, color: tokens.warningForeground },
+  hint: {
+    margin: 0,
+    paddingInline: 16,
+    paddingBlock: 10,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
+    fontSize: 13,
+    color: tokens.warningForeground,
+  },
+  provider: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    paddingInline: 16,
+    paddingBlock: 14,
+    borderBottomWidth: { default: 1, ':last-child': 0 },
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
+  },
+  providerName: { margin: 0, fontSize: 14, fontWeight: 500 },
   facts: {
     display: 'grid',
-    gridTemplateColumns: {
-      default: '9rem minmax(0, 1fr)',
-      [breakpoints.phone]: 'minmax(0, 1fr)',
-    },
+    gridTemplateColumns: 'max-content minmax(0, 1fr)',
     columnGap: 16,
-    rowGap: 6,
+    rowGap: 4,
     margin: 0,
-  },
-  factLabel: { color: tokens.mutedForeground },
-  factValue: { margin: 0 },
-  paragraph: { margin: 0 },
-  heading: { margin: 0, fontSize: 14, fontWeight: 600 },
-  sampleNote: {
-    margin: 0,
-    paddingInline: 12,
-    paddingBlock: 8,
-    borderRadius: 8,
-    backgroundColor: tokens.surfaceMuted,
     fontSize: 13,
   },
-  agree: { display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14 },
-  body: { margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.7 },
+  label: { color: tokens.mutedForeground },
+  value: { margin: 0, overflowWrap: 'anywhere' },
+  model: { display: 'flex', flexWrap: 'wrap', columnGap: 8 },
+  details: { display: 'flex', flexDirection: 'column', gap: 14, margin: 0, padding: 16 },
+  detail: { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 14 },
+  // the words of a heading's button end where the card's own do
+  headAction: { marginBlock: -4, marginInlineEnd: -12 },
+  detailLabel: { fontSize: 12, color: tokens.mutedForeground },
+  again: { margin: 0, lineHeight: 1.7, color: tokens.surfaceMutedForeground },
+  inline: {
+    padding: 0,
+    marginInlineStart: 4,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: tokens.foreground,
+    font: 'inherit',
+    textDecorationLine: 'underline',
+    textUnderlineOffset: 3,
+    cursor: 'pointer',
+  },
 })
-
-type Details = { legalName: string; department: string; contact: string }
-type Field = keyof Details
-type Notice = {
-  title: string
-  version: string
-  intro: string
-  sampleNote: string | null
-  facts: readonly { label: string; lines: readonly string[] }[]
-  sections: readonly { heading: string; paragraphs: readonly string[] }[]
-  declaration: string
-}
-
-const FIELD_ERROR = {
-  legalName: m.error_legalName,
-  department: m.error_department,
-  contact: m.error_contact,
-} as const
-
-const BLOCKER = {
-  'no-features': m.blocker_noFeatures,
-  unconfigured: m.blocker_unconfigured,
-  'operator-missing': m.blocker_operatorMissing,
-} as const
-
-const KIND = {
-  enable: m.ai_kind_enable,
-  reconfirm: m.ai_kind_reconfirm,
-  update: m.ai_kind_update,
-} as const
-
-function NoticeView({ notice }: { notice: Notice }) {
-  return (
-    <div {...stylex.props(styles.notice)} data-testid="ai-notice">
-      <h3 {...stylex.props(styles.noticeTitle)}>{notice.title}</h3>
-      <p {...stylex.props(styles.quiet)}>{notice.version}</p>
-      {notice.sampleNote !== null && (
-        <p {...stylex.props(styles.sampleNote)}>{notice.sampleNote}</p>
-      )}
-      <p {...stylex.props(styles.paragraph)}>{notice.intro}</p>
-      <dl {...stylex.props(styles.facts)}>
-        {notice.facts.map((fact) => (
-          <div key={fact.label} style={{ display: 'contents' }}>
-            <dt {...stylex.props(styles.factLabel)}>{fact.label}</dt>
-            <dd {...stylex.props(styles.factValue)}>
-              {fact.lines.map((line) => (
-                <div key={line}>{line}</div>
-              ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {notice.sections.map((section) => (
-        <section key={section.heading}>
-          <h4 {...stylex.props(styles.heading)}>{section.heading}</h4>
-          {section.paragraphs.map((paragraph) => (
-            <p key={paragraph} {...stylex.props(styles.paragraph)}>
-              {paragraph}
-            </p>
-          ))}
-        </section>
-      ))}
-    </div>
-  )
-}
 
 export default function AiAssistPage() {
   const query = useApiQuery(llmApi)
-  const api = useApi(llmApi)
-  const run = useRunApi()
   const failures = useLoadFailure()
-  const locale = useLocale()
-  const queryClient = useQueryClient()
-  const status = useQuery(query.llm.getTenantAi.queryOptions())
-  const view = status.data
+  const read = useQuery(query.llmFeatures.settings.queryOptions())
+  const settings = read.data
+  // never confirmed under any terms: there is nothing here to manage yet
+  if (settings !== undefined && !settings.service.enabled && settings.service.previous.length === 0)
+    return settings.service.available ? (
+      <EnableAi settings={settings} />
+    ) : (
+      <Screen title={m.ai_title()}>
+        <Card>
+          <CardEmpty>{m.ai_unconfigured()}</CardEmpty>
+        </Card>
+      </Screen>
+    )
+  if (settings !== undefined) return <Settings settings={settings} />
+  return (
+    <Screen title={m.ai_title()}>
+      <AsyncSection
+        pending={read.isPending}
+        error={
+          read.isError
+            ? (read.error as { _tag?: string })._tag === 'LLM_TENANT_UNAVAILABLE'
+              ? m.ai_unconfigured()
+              : failures.of(read.error)
+            : null
+        }
+        framed
+        loadingLabel={m.ai_loading()}
+        retryLabel={m.ai_retry()}
+        onRetry={() => void read.refetch()}
+        skeleton={
+          <Card>
+            <DefListSkeleton rows={5} />
+          </Card>
+        }
+      >
+        {null}
+      </AsyncSection>
+    </Screen>
+  )
+}
 
-  // editing: which act the form is for, the details, the notice they produced
-  const [mode, setMode] = useState<'enable' | 'update' | null>(null)
-  const [details, setDetails] = useState<Details>({ legalName: '', department: '', contact: '' })
-  const [invalid, setInvalid] = useState<Field | null>(null)
-  const [preview, setPreview] = useState<{ notice: Notice; digest: string } | null>(null)
-  const [agreed, setAgreed] = useState(false)
-  const [disabling, setDisabling] = useState(false)
-  const [reading, setReading] = useState<string | null>(null)
+/** a change waiting for the reader's word, with what the server had to say about it */
+interface Asked {
+  readonly change: SettingsChange
+  readonly names: readonly string[]
+  readonly body: string
+  readonly digest: string
+}
 
-  const date = new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
-
-  const history = useInfiniteQuery({
-    queryKey: [...query.llm.listTenantAiConfirmations.key({ query: {} }), 'pages'],
-    queryFn: ({ pageParam }) =>
-      run(
-        api.llm.listTenantAiConfirmations({
-          query: pageParam === undefined ? {} : { cursor: pageParam },
-        }),
-      ),
-    ...cursorPages,
-  })
-  const confirmation = useQuery({
-    ...query.llm.getTenantAiConfirmation.queryOptions({ params: { id: reading ?? '' } }),
-    enabled: reading !== null,
-  })
-
-  const refresh = () => queryClient.invalidateQueries({ queryKey: query.llm.key() })
-  const close = () => {
-    setMode(null)
-    setPreview(null)
-    setAgreed(false)
-    setInvalid(null)
-  }
-  const open = (next: 'enable' | 'update') => {
-    if (view !== undefined) setDetails({ ...view.prefill })
-    setMode(next)
-    setPreview(null)
-    setAgreed(false)
-    setInvalid(null)
-  }
-
-  const showNotice = useApiMutation({
-    mutationFn: (input: Details) => api.llm.previewTenantNotice({ payload: input }),
-    onSuccess: (result) => {
-      setPreview(result)
-      setAgreed(false)
+function Settings({ settings }: { settings: SettingsView }) {
+  const { service, capabilities, providers, details } = settings
+  const list = useList()
+  const [asked, ask] = useState<Asked | null>(null)
+  const [stopping, stop] = useState<{
+    readonly change: SettingsChange
+    readonly name?: string
+  } | null>(null)
+  const [editing, edit] = useState(false)
+  const [reading, readTerms] = useState<{ readonly id: string; readonly title: string } | null>(
+    null,
+  )
+  const { preview, make } = useSettingsChange({
+    onDone: () => {
+      ask(null)
+      stop(null)
     },
-    onError: (error) => {
-      switch (error._tag) {
-        case 'LLM_TENANT_DETAILS_INVALID':
-          setInvalid(error.field)
-          return
-        case 'LLM_TENANT_UNAVAILABLE':
-          toast.error(m.error_unavailable())
-          return
-        default:
-          assertNever(error)
-      }
-    },
+    onStale: () => ask(null),
   })
+  const on = service.state === 'on'
+  const paused = service.state === 'paused'
+  const busy = preview.isPending || make.isPending
 
-  type Confirmed = { readonly details: Details; readonly digest: string }
-  const confirmed = (mode: 'enable' | 'update') => {
-    toast.success((mode === 'enable' ? m.ai_enabled : m.ai_updated)())
-    close()
-  }
-  const refused = (
-    error:
-      | { readonly _tag: 'LLM_TENANT_DETAILS_INVALID'; readonly field: Field }
-      | { readonly _tag: 'LLM_TENANT_NOTICE_CHANGED' }
-      | { readonly _tag: 'LLM_TENANT_UNAVAILABLE' }
-      | { readonly _tag: 'LLM_TENANT_NOT_ENABLED' },
-  ) => {
-    switch (error._tag) {
-      case 'LLM_TENANT_DETAILS_INVALID':
-        setPreview(null)
-        setInvalid(error.field)
-        return
-      case 'LLM_TENANT_NOTICE_CHANGED':
-        setPreview(null)
-        toast.error(m.error_noticeChanged())
-        return
-      case 'LLM_TENANT_UNAVAILABLE':
-        toast.error(m.error_unavailable())
-        return
-      case 'LLM_TENANT_NOT_ENABLED':
-        toast.error(m.error_notEnabled())
-        return
-      default:
-        assertNever(error)
-    }
-  }
-  const enable = useApiMutation({
-    mutationFn: (input: Confirmed) =>
-      api.llm.enableTenantAi({ payload: { ...input, accepted: true } }),
-    onSuccess: () => confirmed('enable'),
-    onError: refused,
-    onSettled: () => void refresh(),
-  })
-  const update = useApiMutation({
-    mutationFn: (input: Confirmed) =>
-      api.llm.updateTenantAiDetails({ payload: { ...input, accepted: true } }),
-    onSuccess: () => confirmed('update'),
-    onError: refused,
-    onSettled: () => void refresh(),
-  })
-  const confirm = mode === 'update' ? update : enable
+  // the server is asked first: it says whether the terms have to be read again
+  const begin = (change: SettingsChange, names: readonly string[] = []) =>
+    preview.mutate(change, {
+      onSuccess: (answer) => ask({ change, names, body: answer.body, digest: answer.digest }),
+    })
+  const confirm = () => asked !== null && make.mutate({ ...asked.change, digest: asked.digest })
 
-  const disable = useApiMutation({
-    mutationFn: () => api.llm.disableTenantAi(),
-    onSuccess: () => {
-      toast.success(m.ai_disabled())
-      setDisabling(false)
-      close()
-    },
-    onSettled: () => void refresh(),
-  })
-
-  const state = view?.state
-  const unavailable = view !== undefined && view.blockers.length > 0
-  const items = history.data?.pages.flatMap((page) => page.items) ?? []
+  const closed = capabilities.filter((x) => !x.enabled && x.available)
+  const openAll = () =>
+    begin(
+      { kind: 'open', capabilities: closed.map((x) => x.code) },
+      closed.map((x) => x.name),
+    )
+  // The record that keeps the terms a reopening goes back to. Several
+  // abilities may answer to several records, and then there is no one text
+  // to show.
+  const sources = new Set(
+    asked === null
+      ? []
+      : asked.change.kind === 'enable'
+        ? [service.confirmedBy]
+        : capabilities
+            .filter((x) => asked.change.capabilities?.includes(x.code))
+            .map((x) => x.confirmedBy),
+  )
+  const source = sources.size === 1 ? [...sources][0]! : null
+  const since =
+    asked?.change.kind === 'enable'
+      ? service.lastConfirmedAt
+      : asked?.change.capabilities?.length === 1
+        ? (capabilities.find((x) => x.code === asked.change.capabilities![0])?.lastConfirmedAt ??
+          null)
+        : null
 
   return (
-    <Screen title={m.ai_title()} description={m.ai_hint()}>
-      <div {...stylex.props(styles.page)} data-testid="ai-assist-page">
-        {view && <FeatureSettings prefill={view.prefill} />}
-        <h3 {...stylex.props(styles.heading)}>{m.feature_existing()}</h3>
-        <AsyncSection
-          pending={status.isPending}
-          error={status.isError ? failures.of(status.error) : null}
-          framed
-          loadingLabel={m.ai_loading()}
-          retryLabel={m.ai_retry()}
-          onRetry={() => void status.refetch()}
-        >
-          {view !== undefined && (
+    <Screen
+      title={m.ai_title()}
+      titleAside={
+        <Status tone={on ? 'ok' : paused ? 'warn' : 'plain'} data-testid="ai-state">
+          {on ? m.ai_state_on() : paused ? m.ai_state_paused() : m.ai_state_off()}
+        </Status>
+      }
+      actions={
+        service.enabled ? (
+          <Button variant="outline" onClick={() => stop({ change: { kind: 'disable' } })}>
+            {m.ai_disable()}
+          </Button>
+        ) : (
+          <Button disabled={busy || !service.available} onClick={() => begin({ kind: 'enable' })}>
+            {m.ai_enable()}
+          </Button>
+        )
+      }
+    >
+      <div {...stylex.props(styles.page)} data-testid="ai-settings">
+        {paused && (
+          <Paused service={service} busy={busy} onReview={() => begin({ kind: 'reconfirm' })} />
+        )}
+        <div {...stylex.props(styles.columns)}>
+          <div {...stylex.props(styles.column)}>
             <Card>
-              <div {...stylex.props(styles.status)}>
-                <div {...stylex.props(styles.statusLine)}>
-                  <Status
-                    tone={state === 'on' ? 'ok' : state === 'needs-confirmation' ? 'warn' : 'plain'}
+              <CardHead title={m.ability_title()}>
+                {on && capabilities.length > 1 && closed.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    {...stylex.props(styles.headAction)}
+                    disabled={busy}
+                    onClick={openAll}
                   >
-                    {state === 'on'
-                      ? m.ai_state_on()
-                      : state === 'needs-confirmation'
-                        ? m.ai_state_needsConfirmation()
-                        : unavailable
-                          ? m.ai_state_unavailable()
-                          : m.ai_state_off()}
-                  </Status>
-                  {view.environment === 'development' && <Badge>{m.ai_development()}</Badge>}
-                </div>
-                <p {...stylex.props(styles.quiet)}>
-                  {state === 'on' && view.current !== null
-                    ? m.ai_statusOn({
-                        date: date.format(new Date(view.current.confirmedAt)),
-                        name: view.current.confirmedBy.displayName,
-                      })
-                    : state === 'needs-confirmation'
-                      ? m.ai_statusNeedsConfirmation()
-                      : m.ai_statusOff()}
-                </p>
-                {view.sample && <p {...stylex.props(styles.quiet)}>{m.ai_developmentHint()}</p>}
-                {unavailable && state === 'off' && (
-                  <ul {...stylex.props(styles.blockers)} data-testid="ai-blockers">
-                    {view.blockers.map((blocker) => (
-                      <li key={blocker}>{BLOCKER[blocker]()}</li>
-                    ))}
-                  </ul>
+                    {m.ability_openAll()}
+                  </Button>
                 )}
-              </div>
-              {mode === null && (
-                <div {...stylex.props(styles.actions)}>
-                  {state === 'on' && (
-                    <Button variant="outline" onClick={() => open('update')}>
-                      {m.ai_updateDetails()}
-                    </Button>
-                  )}
-                  {state !== 'off' && (
-                    <Button variant="outline" onClick={() => setDisabling(true)}>
-                      {m.ai_disable()}
-                    </Button>
-                  )}
-                  {state !== 'on' && !unavailable && (
-                    <Button onClick={() => open('enable')}>
-                      {state === 'needs-confirmation' ? m.ai_reconfirm() : m.ai_enable()}
-                    </Button>
-                  )}
-                </div>
+              </CardHead>
+              {on && capabilities.length > 0 && !capabilities.some((x) => x.enabled) && (
+                <p {...stylex.props(styles.hint)}>{m.ability_noneOpen()}</p>
               )}
-            </Card>
-          )}
-        </AsyncSection>
-
-        {mode !== null && preview === null && (
-          <Card>
-            <CardHead title={m.ai_detailsTitle()} />
-            <CardHint>{m.ai_detailsHint()}</CardHint>
-            <div {...stylex.props(styles.form)}>
-              {(
-                [
-                  ['legalName', m.field_legalName(), m.field_legalNameHint()],
-                  ['department', m.field_department(), undefined],
-                  ['contact', m.field_contact(), m.field_contactHint()],
-                ] as const
-              ).map(([field, label, hint]) => (
-                <Field
-                  key={field}
-                  label={label}
-                  hint={hint}
-                  required
-                  error={invalid === field ? FIELD_ERROR[field]() : undefined}
-                >
-                  {(id) => (
-                    <Input
-                      id={id}
-                      value={details[field]}
-                      maxLength={field === 'department' ? 60 : 120}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value
-                        setDetails((before) => ({ ...before, [field]: value }))
-                        if (invalid === field) setInvalid(null)
-                      }}
-                    />
-                  )}
-                </Field>
-              ))}
-            </div>
-            <div {...stylex.props(styles.actions)}>
-              <Button variant="outline" onClick={close}>
-                {m.ai_cancel()}
-              </Button>
-              <Button disabled={showNotice.isPending} onClick={() => showNotice.mutate(details)}>
-                {m.ai_preview()}
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {mode !== null && preview !== null && (
-          <Card>
-            <NoticeView notice={preview.notice} />
-            <div {...stylex.props(styles.notice)}>
-              <label {...stylex.props(styles.agree)}>
-                <Checkbox
-                  checked={agreed}
-                  onCheckedChange={setAgreed}
-                  data-testid="ai-declaration"
+              {capabilities.map((x) => (
+                <Ability
+                  key={x.code}
+                  ability={x}
+                  live={on}
+                  busy={busy}
+                  onReview={() => begin({ kind: 'reconfirm', capabilities: [x.code] }, [x.name])}
+                  onOpen={() => begin({ kind: 'open', capabilities: [x.code] }, [x.name])}
+                  onClose={() =>
+                    stop({ change: { kind: 'close', capabilities: [x.code] }, name: x.name })
+                  }
                 />
-                <span>{preview.notice.declaration}</span>
-              </label>
-            </div>
-            <div {...stylex.props(styles.actions)}>
-              <Button variant="outline" onClick={() => setPreview(null)}>
-                {m.ai_back()}
-              </Button>
-              <Button variant="outline" onClick={close}>
-                {m.ai_cancel()}
-              </Button>
-              <Button
-                disabled={!agreed || confirm.isPending}
-                onClick={() => confirm.mutate({ details, digest: preview.digest })}
-              >
-                {(mode === 'enable' ? m.ai_confirmEnable : m.ai_confirmUpdate)()}
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        <Card>
-          <CardHead title={m.ai_historyTitle()} />
-          <AsyncSection
-            pending={history.isPending}
-            error={history.isError ? failures.of(history.error) : null}
-            loadingLabel={m.ai_loading()}
-            retryLabel={m.ai_retry()}
-            onRetry={() =>
-              void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())
-            }
-          >
-            {items.length === 0 ? (
-              <CardEmpty>{m.ai_historyEmpty()}</CardEmpty>
-            ) : (
-              <Table columns="minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1fr) 6rem 5rem">
-                {items.map((item) => (
-                  <TableRow key={item.id}>
-                    <Cell>{date.format(new Date(item.confirmedAt))}</Cell>
-                    <Cell>{KIND[item.kind]()}</Cell>
-                    <Cell>{item.confirmedBy.displayName}</Cell>
-                    <Cell>
-                      {item.endReason === null
-                        ? m.ai_current()
-                        : (item.endReason === 'disabled'
-                            ? m.ai_ended_disabled
-                            : m.ai_ended_superseded)()}
-                    </Cell>
-                    <Cell>
-                      <Button variant="ghost" size="sm" onClick={() => setReading(item.id)}>
-                        {m.ai_view()}
-                      </Button>
-                    </Cell>
-                  </TableRow>
-                ))}
-              </Table>
-            )}
-            {history.hasNextPage && (
-              <div {...stylex.props(styles.actions)}>
-                <Button
-                  variant="outline"
-                  disabled={history.isFetchingNextPage}
-                  onClick={() => void history.fetchNextPage()}
+              ))}
+              {capabilities.length === 0 && <CardEmpty>{m.ability_none()}</CardEmpty>}
+            </Card>
+            <ChangeLog />
+          </div>
+          <div {...stylex.props(styles.column)}>
+            <Card>
+              <CardHead title={m.processing_title()}>
+                {service.confirmedBy !== null && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    {...stylex.props(styles.headAction)}
+                    onClick={() =>
+                      readTerms({ id: service.confirmedBy!, title: m.condition_agreement() })
+                    }
+                  >
+                    {m.condition_agreement()}
+                  </Button>
+                )}
+              </CardHead>
+              {providers.map((x) => (
+                <div
+                  key={`${x.provider}:${x.recipientId}:${x.regionId}`}
+                  {...stylex.props(styles.provider)}
                 >
-                  {m.ai_more()}
-                </Button>
-              </div>
+                  <div>
+                    <h3 {...stylex.props(styles.providerName)}>{x.name}</h3>
+                    <span {...stylex.props(styles.data)}>{x.company}</span>
+                  </div>
+                  <dl {...stylex.props(styles.facts)}>
+                    <dt {...stylex.props(styles.label)}>{m.processing_region()}</dt>
+                    <dd {...stylex.props(styles.value)}>{x.region}</dd>
+                    <dt {...stylex.props(styles.label)}>{m.processing_model()}</dt>
+                    <dd {...stylex.props(styles.value)}>
+                      {x.models.map((model) => (
+                        <span key={`${model.kind}:${model.name}`} {...stylex.props(styles.model)}>
+                          <span>{model.name}</span>
+                          <span {...stylex.props(styles.label)}>{model.label}</span>
+                        </span>
+                      ))}
+                    </dd>
+                    {providers.length > 1 && (
+                      <>
+                        <dt {...stylex.props(styles.label)}>{m.processing_uses()}</dt>
+                        <dd {...stylex.props(styles.value)}>
+                          {x.capabilities.length === capabilities.length
+                            ? m.processing_all()
+                            : list(
+                                capabilities
+                                  .filter((y) => x.capabilities.includes(y.code))
+                                  .map((y) => y.name),
+                              )}
+                        </dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              ))}
+              {providers.length === 0 && <CardEmpty>{m.ai_unconfigured()}</CardEmpty>}
+            </Card>
+            {details !== null && (
+              <Card>
+                <CardHead title={m.institution_title()}>
+                  {service.enabled && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      {...stylex.props(styles.headAction)}
+                      onClick={() => edit(true)}
+                    >
+                      {m.institution_edit()}
+                    </Button>
+                  )}
+                </CardHead>
+                <dl {...stylex.props(styles.details)}>
+                  {FIELDS.map((x) => (
+                    <div key={x.key} {...stylex.props(styles.detail)}>
+                      <dt {...stylex.props(styles.detailLabel)}>{x.label()}</dt>
+                      <dd {...stylex.props(styles.value)}>{details[x.key]}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
             )}
-          </AsyncSection>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      <ConfirmDialog
-        open={disabling}
-        title={m.ai_disableTitle()}
-        description={m.ai_disableBody()}
-        confirmLabel={m.ai_disableConfirm()}
-        cancelLabel={m.ai_cancel()}
-        pending={disable.isPending}
-        tone="destructive"
-        onConfirm={() => disable.mutate()}
-        onCancel={() => setDisabling(false)}
-      />
+      {asked !== null && asked.body !== '' && (
+        <TermsDialog
+          title={
+            asked.change.kind === 'enable'
+              ? m.enable_title()
+              : asked.change.kind === 'reconfirm'
+                ? m.change_reconfirm()
+                : m.change_open()
+          }
+          body={asked.body}
+          declaration={
+            asked.change.kind === 'open'
+              ? m.declare_abilities({ count: asked.names.length })
+              : asked.change.capabilities === undefined
+                ? m.declare_agreement()
+                : m.declare_terms()
+          }
+          action={
+            asked.change.kind === 'enable'
+              ? m.ai_enable()
+              : asked.change.kind === 'open'
+                ? m.ability_open()
+                : m.reconfirm_apply()
+          }
+          pending={make.isPending}
+          onConfirm={confirm}
+          onClose={() => ask(null)}
+        />
+      )}
 
       <Dialog
-        open={reading !== null}
-        onOpenChange={(next) => {
-          if (!next) setReading(null)
-        }}
+        open={asked !== null && asked.body === '' && reading === null}
+        onOpenChange={(next) => !next && ask(null)}
       >
-        <DialogContent size="46rem">
+        <DialogContent size="27rem" restfulFocus showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>{m.ai_historyTitle()}</DialogTitle>
+            <DialogTitle>
+              {asked?.change.kind === 'enable'
+                ? m.again_service()
+                : asked?.names.length === 1
+                  ? m.again_ability({ name: asked.names[0]! })
+                  : m.again_abilities({ count: asked?.names.length ?? 0 })}
+            </DialogTitle>
           </DialogHeader>
-          <DialogBody>
-            {confirmation.data !== undefined && (
-              <pre {...stylex.props(styles.body)} data-testid="ai-confirmation-body">
-                {confirmation.data.body}
-              </pre>
+          <p {...stylex.props(styles.again)}>
+            {since === null ? (
+              m.again_unchanged()
+            ) : (
+              <>
+                {m.again_sinceBefore()}
+                <When at={since} />
+                {m.again_sinceAfter()}
+              </>
             )}
-          </DialogBody>
+            {source !== null && (
+              <button
+                type="button"
+                {...stylex.props(styles.inline)}
+                onClick={() => readTerms({ id: source, title: m.change_snapshot() })}
+              >
+                {m.again_read()}
+              </button>
+            )}
+          </p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReading(null)}>
-              {m.ai_close()}
+            <Button variant="outline" onClick={() => ask(null)}>
+              {m.ai_cancel()}
+            </Button>
+            <Button disabled={make.isPending} onClick={confirm}>
+              {asked?.change.kind === 'enable' ? m.ai_enable() : m.ability_open()}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={stopping !== null}
+        title={
+          stopping?.name === undefined
+            ? m.stop_serviceTitle()
+            : m.stop_abilityTitle({ name: stopping.name })
+        }
+        description={stopping?.name === undefined ? m.stop_serviceBody() : m.stop_abilityBody()}
+        confirmLabel={stopping?.name === undefined ? m.ai_disable() : m.ability_close()}
+        cancelLabel={m.ai_cancel()}
+        pending={make.isPending}
+        tone="destructive"
+        onConfirm={() => stopping !== null && make.mutate(stopping.change)}
+        onCancel={() => stop(null)}
+      />
+
+      {editing && details !== null && <EditDetails details={details} onClose={() => edit(false)} />}
+      {reading !== null && (
+        <SnapshotDialog id={reading.id} title={reading.title} onClose={() => readTerms(null)} />
+      )}
     </Screen>
+  )
+}
+
+/** the whole assistant waits: what moved, and the way to confirm it again */
+function Paused({
+  service,
+  busy,
+  onReview,
+}: {
+  service: CapabilityState
+  busy: boolean
+  onReview: () => void
+}) {
+  const list = useList()
+  const changes = conditionChanges(service)
+  return (
+    <section {...stylex.props(styles.banner)} data-testid="ai-paused">
+      <div {...stylex.props(styles.bannerWords)}>
+        <h2 {...stylex.props(styles.bannerTitle)}>
+          {service.available
+            ? m.paused_title({ what: list(changes.map((x) => x.name)) })
+            : m.paused_unconfigured()}
+        </h2>
+        {changes
+          .filter((x) => x.before.length > 0 && x.after.length > 0)
+          .map((x) => (
+            <div key={x.kind} {...stylex.props(styles.moved)}>
+              <span {...stylex.props(styles.was)}>{x.before.join(' ')}</span>
+              <ArrowRightIcon
+                role="img"
+                aria-label={m.paused_becomes()}
+                size={14}
+                {...stylex.props(styles.arrow)}
+              />
+              <span {...stylex.props(styles.name)}>{x.after.join(' ')}</span>
+            </div>
+          ))}
+      </div>
+      {service.available && (
+        <Button disabled={busy} onClick={onReview}>
+          {m.paused_review()}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+function Ability({
+  ability,
+  live,
+  busy,
+  onReview,
+  onOpen,
+  onClose,
+}: {
+  ability: CapabilityState
+  /** the assistant itself is on, so the switch decides something */
+  live: boolean
+  busy: boolean
+  onReview: () => void
+  onOpen: () => void
+  onClose: () => void
+}) {
+  const list = useList()
+  // told by the ability's own terms: with the assistant paused every one of
+  // them reads as paused, and the banner has said why
+  const stale = live && ability.enabled && ability.state === 'paused'
+  return (
+    <div {...stylex.props(styles.ability)} data-testid="ai-ability" data-state={ability.state}>
+      <div {...stylex.props(styles.words)}>
+        <span {...stylex.props(styles.name)}>{ability.name}</span>
+        <span {...stylex.props(styles.purpose)}>{ability.purpose}</span>
+        <span {...stylex.props(styles.data)}>{m.ability_reads({ data: list(ability.data) })}</span>
+        {!ability.available ? (
+          <span {...stylex.props(styles.warn)}>{m.ability_unconfigured()}</span>
+        ) : (
+          stale && (
+            <span {...stylex.props(styles.warn)}>
+              {m.ability_paused({
+                what: list(conditionChanges(ability).map((x) => x.name)),
+              })}
+            </span>
+          )
+        )}
+      </div>
+      {stale && ability.available && (
+        <Button size="sm" disabled={busy} onClick={onReview}>
+          {m.ability_review()}
+        </Button>
+      )}
+      <Switch
+        aria-label={ability.name}
+        checked={ability.enabled}
+        disabled={busy || !live || (!ability.enabled && !ability.available)}
+        onCheckedChange={(next) => (next ? onOpen() : onClose())}
+      />
+    </div>
+  )
+}
+
+function EditDetails({
+  details,
+  onClose,
+}: {
+  details: NonNullable<SettingsView['details']>
+  onClose: () => void
+}) {
+  const [value, set] = useState({ ...details })
+  const [invalid, setInvalid] = useState<DetailsField | null>(null)
+  const { make } = useSettingsChange({ onDone: onClose, onInvalid: setInvalid })
+  const same = FIELDS.every((x) => value[x.key].trim() === details[x.key])
+  return (
+    <FormDialog
+      open
+      title={m.change_details()}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {m.ai_cancel()}
+          </Button>
+          <Button
+            disabled={same || make.isPending}
+            onClick={() => make.mutate({ kind: 'details', details: value })}
+          >
+            {m.institution_save()}
+          </Button>
+        </>
+      }
+    >
+      <InstitutionFields
+        value={value}
+        invalid={invalid}
+        onChange={(next) => {
+          setInvalid(null)
+          set(next)
+        }}
+      />
+    </FormDialog>
   )
 }

@@ -1,134 +1,314 @@
 import AiAssistPage from '../src/client/AiAssistPage.tsx'
+import AttentionBadge from '../src/client/AttentionBadge.tsx'
+import type { CapabilityState, ChangeRow, ProviderView, SettingsView } from '../src/api.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
-import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
-// The AI switch screen: it confirms only the notice the reader was shown,
-// with the box under it ticked, and offers nothing to turn on where the
-// deployment cannot disclose what it would send.
-
-const off = {
-  state: 'off' as const,
-  environment: 'development' as const,
-  sample: true,
-  blockers: [] as ('no-features' | 'unconfigured' | 'operator-missing')[],
-  current: null,
-  prefill: { legalName: '示范大学', department: '', contact: '' },
-}
-
-const notice = {
-  title: 'AI 辅助功能启用须知',
-  version: '版本 2026-12',
-  intro: '启用后……',
-  sampleNote: '开发环境',
-  facts: [{ label: '机构', lines: ['示范大学'] }],
-  sections: [{ heading: '一、发送的资料', paragraphs: ['章程整理'] }],
-  declaration: '本人已阅读本须知，确认已获本机构授权启用上表所列功能。',
-}
+// The institution's AI settings (§32.111): nothing is confirmed that was not
+// on the screen, terms that have not moved are not read again, and a change
+// says no more in the list than fits there.
 
 const DIGEST = 'a'.repeat(64)
+const SOURCE = '11111111-1111-4111-8111-111111111111'
+const AGREEMENT = '# 服务协议\n\n版本：1\n\n## 1. 范围\n\n1.1 正文'
+const details = { legalName: '示例大学', department: '学生工作部', contact: 'ai@example.edu.cn' }
 
-/** every call the screen may bind, each answering as a quiet server would */
-const llm = (overrides: Record<string, unknown>) => ({
-  getTenantAi: () => Effect.succeed(off),
-  listTenantAiConfirmations: () => Effect.succeed({ items: [], nextCursor: null }),
-  getTenantAiConfirmation: () => Effect.never,
-  previewTenantNotice: () => Effect.never,
-  enableTenantAi: () => Effect.never,
-  updateTenantAiDetails: () => Effect.never,
-  disableTenantAi: () => Effect.never,
-  ...overrides,
+const state = (over: Partial<CapabilityState> = {}): CapabilityState => ({
+  code: 'test.formula',
+  name: '公式编写',
+  purpose: '起草公式',
+  data: ['公式源码', '示例'],
+  state: 'on',
+  enabled: true,
+  available: true,
+  lastConfirmedAt: '2026-12-22T13:30:00.000Z',
+  confirmedBy: SOURCE,
+  unchanged: true,
+  conditions: [],
+  previous: [{ key: 'purpose:x', label: 'x' }],
+  added: [],
+  removed: [],
+  ...over,
+})
+const items = state({ code: 'test.items', name: '拟题', enabled: false, state: 'off' })
+const provider: ProviderView = {
+  provider: 'one',
+  name: '服务商甲',
+  company: '甲公司',
+  region: '北京',
+  recipientId: 'one',
+  regionId: 'bj',
+  access: '北京',
+  storage: '北京',
+  service: '',
+  training: '',
+  cache: '',
+  retention: '',
+  deletion: '',
+  open: [],
+  sources: [],
+  recordVersion: null,
+  reviewedAt: null,
+  models: [{ name: 'model-a', kind: 'chat', label: '对话' }],
+  capabilities: ['test.formula', 'test.items'],
+}
+const view = (over: Partial<SettingsView> = {}): SettingsView => ({
+  service: state({ code: 'assistant', name: '助手' }),
+  details,
+  version: '1',
+  providers: [provider],
+  capabilities: [state(), items],
+  needsAttention: false,
+  ...over,
+})
+const row = (over: Partial<ChangeRow>): ChangeRow => ({
+  id: SOURCE,
+  actor: { id: SOURCE, displayName: '张三' },
+  occurredAt: '2026-12-22T13:30:00.000Z',
+  operationId: SOURCE,
+  sequence: 0,
+  kind: 'open',
+  version: null,
+  capabilities: [],
+  count: 0,
+  fields: [],
+  hasDetails: false,
+  hasSnapshot: false,
+  ...over,
 })
 
-describe('the AI assist screen', () => {
-  it('turns AI on with the digest of the notice it showed, once the box is ticked', async () => {
-    const preview = vi.fn(() => Effect.succeed({ notice, digest: DIGEST }))
-    const enable = vi.fn(() => Effect.succeed({ ...off, state: 'on' as const }))
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: { features: () => Effect.succeed([]) },
-        llm: llm({ previewTenantNotice: preview, enableTenantAi: enable }),
-      }),
-      children: <AiAssistPage />,
-    })
-    await page.getByRole('button', { name: '启用' }).click()
-    await expect.element(page.getByRole('textbox', { name: '机构全称' })).toHaveValue('示范大学')
-    await page.getByRole('textbox', { name: '责任部门' }).fill('学生工作部')
-    await page.getByRole('textbox', { name: '公开联系方式' }).fill('ai@university.example')
-    await page.getByRole('button', { name: '预览须知' }).click()
-    expect(preview).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: {
-          legalName: '示范大学',
-          department: '学生工作部',
-          contact: 'ai@university.example',
-        },
-      }),
-    )
-    await expect.element(page.getByTestId('ai-notice')).toBeVisible()
-    const confirm = page.getByRole('button', { name: '确认并启用' })
-    // nothing is confirmed by default
-    await expect.element(confirm).toBeDisabled()
-    await page.getByTestId('ai-declaration').click()
-    await confirm.click()
-    expect(enable).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: {
-          details: {
-            legalName: '示范大学',
-            department: '学生工作部',
-            contact: 'ai@university.example',
-          },
-          digest: DIGEST,
-          accepted: true,
-        },
-      }),
-    )
+const show = (settings: SettingsView, over: Record<string, unknown> = {}) =>
+  renderScreen({
+    client: fakeClient({
+      app: { getManifest: () => Effect.succeed(emptyManifest()) },
+      llmFeatures: {
+        settings: () => Effect.succeed(settings),
+        changes: () => Effect.succeed({ items: [], nextCursor: null }),
+        previewSettings: () => Effect.never,
+        changeSettings: () => Effect.never,
+        changeDetail: () => Effect.never,
+        snapshot: () => Effect.never,
+        ...over,
+      },
+    }),
+    children: <AiAssistPage />,
+  })
+const answer = (body: string) => ({
+  body,
+  digest: DIGEST,
+  requiresConfirmation: body !== '',
+  changed: true,
+})
+const paid = (fn: ReturnType<typeof vi.fn>) =>
+  fn.mock.calls.map(([request]) => (request as { payload: unknown }).payload)
+
+describe('turning AI on for the first time', () => {
+  const fresh = view({
+    service: state({ enabled: false, state: 'off', previous: [], lastConfirmedAt: null }),
+    details: null,
+    capabilities: [
+      state({ enabled: false, state: 'off', previous: [] }),
+      state({ ...items, previous: [] }),
+    ],
   })
 
-  it('says why it cannot be turned on, and offers no way to', async () => {
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: { features: () => Effect.succeed([]) },
-        llm: llm({
-          getTenantAi: () => Effect.succeed({ ...off, blockers: ['no-features' as const] }),
-        }),
-      }),
-      children: <AiAssistPage />,
-    })
-    await expect.element(page.getByTestId('ai-blockers')).toBeVisible()
+  it('takes the word given under the agreement on the screen, and takes it back when that moves', async () => {
+    let version = 0
+    const preview = vi.fn(() =>
+      Effect.sync(() => ({ ...answer(AGREEMENT), digest: String(++version).repeat(64) })),
+    )
+    const change = vi.fn(() => Effect.succeed(answer('')))
+    await show(fresh, { previewSettings: preview, changeSettings: change })
+    const enable = page.getByRole('button', { name: '启用' })
+    await expect.element(enable).toBeDisabled()
+    await page.getByRole('textbox', { name: '机构全称' }).fill(details.legalName)
+    await page.getByRole('textbox', { name: '责任部门' }).fill(details.department)
+    await page.getByRole('textbox', { name: '公开联系方式' }).fill(details.contact)
+    // no agreement is shown for an institution that opens nothing
+    expect(preview).not.toHaveBeenCalled()
+    await page.getByRole('checkbox', { name: '公式编写' }).click()
+    await expect.element(page.getByTestId('ai-agreement').getByText(/正文/)).toBeVisible()
+    await page.getByTestId('ai-declaration').click()
+    await expect.element(enable).toBeEnabled()
+
+    await page.getByRole('checkbox', { name: '拟题' }).click()
+    await expect.element(enable).toBeDisabled()
+    await expect.poll(() => version).toBe(2)
+    await expect.element(page.getByTestId('ai-declaration')).not.toBeChecked()
+    await page.getByTestId('ai-declaration').click()
+    await enable.click()
+    expect(paid(change)).toEqual([
+      {
+        kind: 'enable',
+        details,
+        capabilities: ['test.formula', 'test.items'],
+        digest: '2'.repeat(64),
+        accepted: true,
+      },
+    ])
+  })
+
+  it('says a model service is missing instead of offering a form that cannot work', async () => {
+    await show({ ...fresh, service: { ...fresh.service, available: false } })
+    await expect.element(page.getByRole('heading', { name: 'AI 辅助' })).toBeVisible()
+    await expect.element(page.getByRole('textbox')).not.toBeInTheDocument()
     await expect.element(page.getByRole('button', { name: '启用' })).not.toBeInTheDocument()
   })
 })
 
-it('distinguishes an added category from a changed region before reconfirmation', async () => {
-  const feature = {
-    code: 'assistant.conversation',
-    state: 'paused',
-    available: true,
-    name: 'Assistant',
-    conditions: [
-      { key: 'region:b', label: 'Region B' },
-      { key: 'data:formula', label: 'Formula' },
-    ],
-    added: ['region:b', 'data:formula'],
-    removed: ['region:a'],
-  }
-  await renderScreen({
-    client: fakeClient({
-      app: { getManifest: () => Effect.succeed(emptyManifest()) },
-      llm: llm({}),
-      llmFeatures: { features: () => Effect.succeed([feature]) },
-    }),
-    children: <AiAssistPage />,
+describe('an institution that uses AI', () => {
+  it('opens an ability only once its terms are ticked', async () => {
+    const preview = vi.fn(() => Effect.succeed(answer('## 拟题\n\n用途：起草题目')))
+    const change = vi.fn(() => Effect.succeed(answer('')))
+    await show(view(), { previewSettings: preview, changeSettings: change })
+    await page.getByRole('switch', { name: '拟题' }).click()
+    const open = page.getByRole('dialog').getByRole('button', { name: '开通', exact: true })
+    await expect.element(open).toBeDisabled()
+    await page.getByTestId('ai-declaration').click()
+    await open.click()
+    expect(paid(change)).toEqual([
+      { kind: 'open', capabilities: ['test.items'], digest: DIGEST, accepted: true },
+    ])
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   })
-  await page.getByRole('button', { name: '重新确认' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect.element(dialog).toBeVisible()
-  expect(dialog.element().textContent).toMatch(/有变化.*Region B/)
-  expect(dialog.element().textContent).toMatch(/新增.*Formula/)
-  expect(dialog.element().textContent).toMatch(/已移除.*数据处理地点.*a/)
+
+  it('opens it again on unchanged terms with one press, and shows them on request', async () => {
+    const change = vi.fn(() => Effect.succeed(answer('')))
+    await show(view(), {
+      previewSettings: () => Effect.succeed(answer('')),
+      changeSettings: change,
+      snapshot: () =>
+        Effect.succeed([
+          { id: SOURCE, locale: 'zh-CN', body: '## 拟题', digest: DIGEST, version: null },
+        ]),
+    })
+    await page.getByRole('switch', { name: '拟题' }).click()
+    await expect.element(page.getByRole('dialog')).toBeVisible()
+    await expect.element(page.getByTestId('ai-declaration')).not.toBeInTheDocument()
+    await page.getByRole('button', { name: '查看条款' }).click()
+    await expect.element(page.getByTestId('ai-snapshot')).toBeVisible()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '关闭', exact: true })
+      .first()
+      .click()
+    await page.getByRole('dialog').getByRole('button', { name: '开通', exact: true }).click()
+    expect(paid(change)).toMatchObject([{ kind: 'open', capabilities: ['test.items'] }])
+  })
+
+  it('closes one ability and leaves the rest alone', async () => {
+    const change = vi.fn(() => Effect.succeed(answer('')))
+    await show(view(), { changeSettings: change })
+    await page.getByRole('switch', { name: '公式编写' }).click()
+    await page.getByTestId('confirm-accept').click()
+    expect(paid(change)).toEqual([{ kind: 'close', capabilities: ['test.formula'] }])
+  })
+
+  it('reads the terms again when they moved while they were on the screen', async () => {
+    await show(view(), {
+      previewSettings: () => Effect.succeed(answer('## 拟题')),
+      changeSettings: () => Effect.fail(apiError('LLM_TENANT_NOTICE_CHANGED')),
+    })
+    await page.getByRole('switch', { name: '拟题' }).click()
+    await page.getByTestId('ai-declaration').click()
+    await page.getByRole('dialog').getByRole('button', { name: '开通', exact: true }).click()
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+    await expect.element(page.getByRole('switch', { name: '拟题' })).not.toBeChecked()
+  })
+
+  it('names what moved while the whole assistant waits, and confirms the service', async () => {
+    const preview = vi.fn(() => Effect.succeed(answer(AGREEMENT)))
+    await show(
+      view({
+        service: state({
+          state: 'paused',
+          unchanged: false,
+          added: ['destination:one:sh'],
+          removed: ['destination:one:bj'],
+          conditions: [{ key: 'destination:one:sh', label: '甲公司，上海' }],
+          previous: [{ key: 'destination:one:bj', label: '甲公司，北京' }],
+        }),
+        capabilities: [state({ state: 'paused' })],
+        needsAttention: true,
+      }),
+      { previewSettings: preview },
+    )
+    const banner = page.getByTestId('ai-paused')
+    await expect.element(banner.getByText('甲公司，北京')).toBeVisible()
+    await expect.element(banner.getByText('甲公司，上海')).toBeVisible()
+    await expect.element(page.getByRole('switch', { name: '公式编写' })).toBeDisabled()
+    await banner.getByRole('button').click()
+    await expect.element(page.getByTestId('ai-terms').getByText(/正文/)).toBeVisible()
+    expect(paid(preview)).toEqual([{ kind: 'reconfirm' }])
+  })
+
+  it('pauses one ability without holding up the others', async () => {
+    const preview = vi.fn(() => Effect.succeed(answer('## 拟题')))
+    await show(
+      view({
+        capabilities: [
+          state(),
+          state({ ...items, enabled: true, state: 'paused', added: ['data:x'] }),
+        ],
+      }),
+      { previewSettings: preview },
+    )
+    await expect.element(page.getByTestId('ai-paused')).not.toBeInTheDocument()
+    await page.getByRole('button', { name: '查看并确认' }).click()
+    expect(paid(preview)).toEqual([{ kind: 'reconfirm', capabilities: ['test.items'] }])
+  })
+
+  it('says so when nothing is open and nobody would see the assistant', async () => {
+    await show(view({ capabilities: [items] }))
+    await expect.element(page.getByText('尚未开通任何能力，使用者看不到助手入口')).toBeVisible()
+  })
+
+  it('names two abilities in the list and all of them behind it', async () => {
+    const names = ['拟题', '公式编写', '批次配置']
+    const listed = names.map((name) => ({ code: name, name, purpose: '', data: ['甲', '乙'] }))
+    const many = row({
+      id: '22222222-2222-4222-8222-222222222222',
+      capabilities: listed.slice(0, 2).map(({ code, name }) => ({ code, name })),
+      count: 3,
+      hasDetails: true,
+      hasSnapshot: true,
+    })
+    await show(view(), {
+      changes: () => Effect.succeed({ items: [many, row({ kind: 'disable' })], nextCursor: null }),
+      changeDetail: () =>
+        Effect.succeed({
+          ...many,
+          capabilities: listed,
+          changes: [],
+          details: null,
+          references: {},
+        }),
+    })
+    const log = page.getByTestId('ai-changes')
+    await expect.element(log.getByText(/拟题.*公式编写.*3/)).toBeVisible()
+    await expect.element(log.getByText(/批次配置/)).not.toBeInTheDocument()
+    // turning everything off has nothing more to say
+    expect(log.getByRole('button').elements()).toHaveLength(1)
+    await log.getByRole('button').click()
+    await expect.element(page.getByTestId('ai-change').getByText('批次配置')).toBeVisible()
+  })
+})
+
+it('marks the entry only while something waits to be confirmed', async () => {
+  const mount = (needsAttention: boolean, navigationId: string) =>
+    renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: { attention: () => Effect.succeed({ needsAttention }) },
+      }),
+      children: <AttentionBadge context={{ navigationId }} />,
+    })
+  const waiting = await mount(true, 'llm/tenant')
+  await expect.element(page.getByTestId('ai-attention')).toBeVisible()
+  await waiting.unmount()
+  const elsewhere = await mount(true, 'org/page')
+  await expect.element(page.getByTestId('ai-attention')).not.toBeInTheDocument()
+  await elsewhere.unmount()
 })

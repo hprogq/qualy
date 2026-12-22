@@ -6,7 +6,7 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { APP_SHELL, permissionOf } from '@qualy/ui-contract'
+import { APP_SHELL, appNavigationBadge, permissionOf } from '@qualy/ui-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -66,6 +66,17 @@ const plugin = Plugin.define(
       order: 60,
       group: 'org/organization',
     },
+  }),
+  Ui.surfaces({
+    slots: [
+      {
+        // beside the entry above, while its terms wait to be confirmed again
+        key: appNavigationBadge.key,
+        id: 'llm/attention',
+        component: Ui.react('./client/AttentionBadge'),
+        visibility: permissionOf(MANAGE),
+      },
+    ],
   }),
   Api.group(llmApiGroup, llmApiHandlers),
   Plugin.layer(

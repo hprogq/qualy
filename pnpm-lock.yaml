@@ -2858,6 +2858,9 @@ importers:
       '@qualy/web-i18n':
         specifier: workspace:*
         version: link:../../../web/i18n
+      '@qualy/web-rsc':
+        specifier: workspace:*
+        version: link:../../../web/rsc
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
@@ -2873,6 +2876,9 @@ importers:
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
