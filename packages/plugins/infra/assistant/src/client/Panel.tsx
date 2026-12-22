@@ -80,6 +80,8 @@ const waving = stylex.keyframes({
   '40%': { transform: 'rotate(-4deg)' },
   '50%': { transform: 'rotate(10deg)' },
 })
+// narrower than this, the top bar's key is its mark alone
+const NARROW = '@media (max-width: 1023.98px)'
 // narrower than this, the panel floats over the page instead of beside it
 const OVER = '@media (max-width: 1199.98px)'
 const s = stylex.create({
@@ -524,6 +526,9 @@ const s = stylex.create({
   },
   keyOn: { color: t.background, backgroundColor: t.foreground, boxShadow: 'none' },
   keyCheck: { flexShrink: 0, marginTop: 4 },
+  launcher: { gap: 6, borderRadius: 999, paddingInline: { default: 12, [NARROW]: 8 } },
+  launcherOn: { backgroundColor: { default: t.selectedSurface, ':hover': t.selectedSurface } },
+  launcherName: { display: { default: null, [NARROW]: 'none' }, fontSize: 13 },
   contents: { display: 'contents' },
   file: { display: 'none' },
 })
@@ -553,21 +558,35 @@ function useNotice() {
     refetchInterval: 30000,
   })
 }
+// The assistant's key in the top bar: its mark and its name, pressed while
+// the panel is open. The name gives way to the mark alone where the bar is
+// short of room.
 export function OpenAssistant() {
   const notice = useNotice()
-  const { open, activity } = useAssistant()
+  const { open: shown, activity } = useAssistant()
+  const open = useDockOpen()
   if (!notice.data || notice.isError) return null
-  return icon(
-    m.name(),
-    <span {...stylex.props(s.status)}>
-      <SparklesIcon size={17} />
-      {activity === 'running' ? (
-        <span {...stylex.props(s.ring)} />
-      ) : activity === 'questions' || activity === 'review' ? (
-        <span {...stylex.props(s.dot, s.ping)} />
-      ) : null}
-    </span>,
-    () => updateAssistant({ open: !open }),
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-label={m.name()}
+      aria-pressed={open}
+      data-testid="assistant-key"
+      {...stylex.props(s.launcher, open && s.launcherOn)}
+      onClick={() => updateAssistant({ open: !shown })}
+    >
+      <span {...stylex.props(s.status)}>
+        <SparklesIcon size={16} aria-hidden />
+        {activity === 'running' ? (
+          <span {...stylex.props(s.ring)} />
+        ) : activity === 'questions' || activity === 'review' ? (
+          <span {...stylex.props(s.dot, s.ping)} />
+        ) : null}
+      </span>
+      <span {...stylex.props(s.launcherName)}>{m.name()}</span>
+    </Button>
   )
 }
 // The dock as this document last had it. The first panel of a document takes
