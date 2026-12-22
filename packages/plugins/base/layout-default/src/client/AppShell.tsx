@@ -87,8 +87,9 @@ const styles = stylex.create({
     // script could measure it (StickyFill)
     containerType: 'size',
   },
-  // The scroller and its floating head reserve the same native gutter from
-  // the first paint. Overlay scrollbars do not take any layout space, and a
+  // Reserved from the first paint, by the scroller alone: the head runs to the
+  // window's edge over it, so the account keeps one place in every shell and
+  // the scrollbar shows from under the bar. Overlay scrollbars do not take any layout space, and a
   // window as narrow as a phone holds none either; nor does one around a
   // screen that fills the room, for a scrollbar that cannot come.
   gutter: {
@@ -116,7 +117,6 @@ const styles = stylex.create({
     top: 0,
     zIndex: HEAD_LAYER,
     overflow: 'hidden',
-    // The gutter remains reachable on the scroller underneath.
     pointerEvents: 'none',
   },
   headContent: { pointerEvents: 'auto' },
@@ -347,7 +347,7 @@ function Shell() {
         ref={head}
         data-shell-head=""
         data-scrolled={scrolled ? '' : undefined}
-        {...stylex.props(styles.head, styles.navigation, styles.gutter)}
+        {...stylex.props(styles.head, styles.navigation)}
       >
         <div {...stylex.props(styles.headContent)}>
           <TopBar

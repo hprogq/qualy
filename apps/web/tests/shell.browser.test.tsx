@@ -371,10 +371,10 @@ describe('the application shell', () => {
     await shell(<AppShell />, '/organization/users', '/organization/users')
     await expect.element(page.getByRole('link', { name: 'Qualy' })).toBeVisible()
     expect(getComputedStyle(document.querySelector('main')!).scrollbarGutter).toBe('stable')
-    // the bar floats over that room, and holds none of its own on top of it
+    // the bar holds none: it runs over the scrollbar to the window's edge, where
+    // the shells whose page scrolls under their bars have it
     const bar = document.querySelector('[data-shell-head]')!
-    expect(getComputedStyle(bar).scrollbarGutter).toBe('stable')
-    expect(getComputedStyle(bar.firstElementChild!.firstElementChild!).scrollbarGutter).toBe('auto')
+    expect(getComputedStyle(bar).scrollbarGutter).toBe('auto')
   })
 
   it('carries the applications at the foot as well, and only where there are two', async () => {
