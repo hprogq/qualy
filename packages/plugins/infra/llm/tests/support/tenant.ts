@@ -28,7 +28,6 @@ import { LlmPurposeCatalog, type RegisteredPurpose } from '../../src/plugin.ts'
 import { profileByCode, type ProviderCode } from '../../src/profiles.ts'
 import { LlmConfig, type LlmSettings, type ProviderAccess } from '../../src/server/config.ts'
 import { type TenantDetails } from '../../src/server/disclosure.ts'
-import { LlmTenantAdmin, tenantLayer } from '../../src/server/tenant.ts'
 
 // The gateway, its switch and the people who may touch it, on a scratch
 // database: what the suites about a tenant's use of models start from.
@@ -87,7 +86,6 @@ export const stack = (
 ) =>
   booted(
     Layer.mergeAll(
-      tenantLayer,
       featureLayer,
       serviceLayer.pipe(Layer.provide((options.provider ?? scriptedProvider([])).layer)),
     ).pipe(
@@ -133,11 +131,6 @@ export const run = <A, E>(
 export const ok = <A>(exit: Exit.Exit<A, unknown>): A => {
   if (Exit.isSuccess(exit)) return exit.value
   throw new Error(`expected success, got ${inspect(exit.cause, { depth: 8 })}`)
-}
-
-export const failed = <A>(exit: Exit.Exit<A, unknown>) => {
-  if (Exit.isSuccess(exit)) throw new Error('expected a failure')
-  return inspect(exit.cause, { depth: 8 })
 }
 
 export const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
@@ -222,11 +215,3 @@ export const auditCodes = (tenantId: string) =>
   ).pipe(
     Effect.map((result) => rows<{ action_code: string }>(result).map((row) => row.action_code)),
   )
-
-/** preview, then confirm what the preview showed */
-export const turnOn = (as: Principal, details = DETAILS) =>
-  Effect.gen(function* () {
-    const admin = yield* LlmTenantAdmin
-    const { digest } = yield* admin.preview(as, details, 'zh-CN')
-    return yield* admin.enable(as, details, digest, 'zh-CN')
-  })

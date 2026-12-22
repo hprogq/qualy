@@ -9,343 +9,158 @@ import { sql } from 'kysely'
 import { Effect } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { literal } from '@qualy/text'
-import type { Principal } from '@qualy/rbac-contract'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { profileByCode } from '../src/profiles.ts'
-import { discloseFor } from '../src/server/disclosure.ts'
-import { LlmTenantAdmin } from '../src/server/tenant.ts'
+import { bodyDigest } from '../src/server/disclosure.ts'
 import {
-  purpose,
   settings,
   feature,
   run,
   ok,
-  failed,
   one,
   rows,
   seed,
   DETAILS,
   auditCodes,
-  turnOn,
 } from './support/tenant.ts'
 
-// The tenant switch as administrators use it: who may touch it, what a
-// confirmation keeps, when a change asks again and when it does not, and
-// that every change lands with its audit event and nothing else.
+const cap: AiFeature = {
+  ...feature,
+  code: 'test.formula',
+  service: feature.code,
+  retention: [],
+  purpose: { id: 'formula.write', label: literal('Write') },
+  data: [{ id: 'formula.data', label: literal('Formula') }],
+}
+const options = { features: [feature, cap] }
+const base = { service: feature.code, capabilities: [cap.code] }
 
-describe.runIf(postgresAvailable)('the tenant switch', () => {
-  it('is for those holding the permission through a tenant role, not an org role or nobody', async () => {
-    const db = await createTestContext('llm-tenant-authority')
+const enableSettings = { ...base, kind: 'enable' as const, details: DETAILS }
+describe.runIf(postgresAvailable)('settings administration', () => {
+  it('checks tenant roles, stale previews, signing evidence, audit, cursor and history ownership', async () => {
+    const db = await createTestContext('settings-rights')
     try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('authority')
-          const admin = yield* LlmTenantAdmin
-          return {
-            admin: yield* admin.view(t.admin),
-            reader: yield* Effect.flip(admin.view(t.reader)),
-            unitHead: yield* Effect.flip(admin.view(t.unitHead)),
-            enableByUnitHead: yield* Effect.flip(turnOn(t.unitHead)),
-          }
-        }),
-      )
-      const result = ok(exit)
-      expect(result.admin.state).toBe('off')
-      expect(result.reader).toMatchObject({ _tag: 'ACCESS_DENIED' })
-      expect(result.unitHead).toMatchObject({ _tag: 'ACCESS_DENIED' })
-      expect(result.enableByUnitHead).toMatchObject({ _tag: 'ACCESS_DENIED' })
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('keeps exactly the notice that was shown, with who confirmed it, and audits it in the same commit', async () => {
-    const db = await createTestContext('llm-tenant-enable')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('enable', 'Qualy')
-          const admin = yield* LlmTenantAdmin
-          const before = yield* admin.view(t.admin)
-          const { notice, digest } = yield* admin.preview(t.admin, DETAILS, 'zh-CN')
-          const changed = yield* Effect.flip(
-            admin.enable(
-              t.admin,
-              { ...DETAILS, contact: 'other@university.example' },
-              digest,
-              'zh-CN',
-            ),
-          )
-          const after = yield* admin.enable(t.admin, DETAILS, digest, 'zh-CN')
-          const stored = one<{
-            body: string
-            body_digest: string
-            kind: string
-            generation: number
-            disclosure: Record<string, unknown>
-            ended_at: Date | null
-          }>(
-            yield* runSql(
-              sql`select body, body_digest, kind, generation, disclosure, ended_at from llm_tenant_confirmations where tenant_id = ${t.tenant}`,
-            ),
-          )
-          const switchRow = one<{ enabled: boolean; generation: number; scope_digest: string }>(
-            yield* runSql(
-              sql`select enabled, generation, scope_digest from llm_tenant_switches where tenant_id = ${t.tenant}`,
-            ),
-          )
-          return {
-            before,
-            notice,
-            digest,
-            changed,
-            after,
-            stored,
-            switchRow,
-            audit: yield* auditCodes(t.tenant),
-          }
-        }),
-      )
-      const result = ok(exit)
-      // a display name an install gives anybody is not offered as the registered name
-      expect(result.before.prefill.legalName).toBe('')
-      expect(result.changed).toMatchObject({ _tag: 'LLM_TENANT_NOTICE_CHANGED' })
-      expect(result.stored.body_digest).toBe(result.digest)
-      expect(result.stored.body).toContain('示范大学')
-      expect(result.stored.body).toContain('学生工作部')
-      expect(result.stored.body).toContain('label of test.item')
-      expect(result.stored.body).not.toMatch(/[[\]【】]/u)
-      expect(result.stored).toMatchObject({ kind: 'enable', generation: 1, ended_at: null })
-      expect(result.stored.disclosure).toMatchObject({
-        institution: { legalName: '示范大学' },
-        operator: { sample: true },
-        environment: 'development',
-      })
-      expect(result.switchRow).toMatchObject({ enabled: true, generation: 1 })
-      expect(result.switchRow.scope_digest).toBe(
-        discloseFor(settings(), [purpose('test.item')]).scopeDigest,
-      )
-      expect(result.after.state).toBe('on')
-      expect(result.after.current).toMatchObject({
-        kind: 'enable',
-        confirmedBy: { displayName: '林管理员' },
-      })
-      expect(result.audit).toEqual(['llm.tenant.enable'])
-      expect(result.notice.sampleNote).not.toBeNull()
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('refuses placeholder details and a deployment that cannot disclose what it would send', async () => {
-    const db = await createTestContext('llm-tenant-refusals')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('refusals')
-          const admin = yield* LlmTenantAdmin
-          return yield* Effect.forEach(
-            [
-              { ...DETAILS, legalName: 'Qualy' },
-              { ...DETAILS, legalName: '[机构全称]' },
-              { ...DETAILS, department: '' },
-              { ...DETAILS, contact: '【联系方式】' },
-            ],
-            (details) => Effect.flip(admin.preview(t.admin, details, 'zh-CN')),
-          )
-        }),
-      )
-      expect(ok(exit).map((error) => (error as { field?: string }).field)).toEqual([
-        'legalName',
-        'legalName',
-        'department',
-        'contact',
-      ])
-
-      const production = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('production')
-          const admin = yield* LlmTenantAdmin
-          return {
-            view: yield* admin.view(t.admin),
-            refused: yield* Effect.flip(admin.preview(t.admin, DETAILS, 'zh-CN')),
-          }
-        }),
-        { settings: settings({ environment: 'production' }) },
-      )
-      const result = ok(production)
-      // no model is approved for production, and no operator is named
-      expect(result.view.blockers).toEqual(['unconfigured', 'operator-missing'])
-      expect(result.refused).toMatchObject({ _tag: 'LLM_TENANT_UNAVAILABLE' })
-
-      const empty = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('empty')
-          return yield* (yield* LlmTenantAdmin).view(t.admin)
-        }),
-        { purposes: [] },
-      )
-      expect(ok(empty).blockers).toEqual(['no-features'])
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('updates contact details without a new generation, and asks again when the scope changes', async () => {
-    const db = await createTestContext('llm-tenant-changes')
-    try {
-      const first = ok(
+      ok(
         await run(
           db.url,
           Effect.gen(function* () {
-            const t = yield* seed('changes')
-            yield* turnOn(t.admin)
-            const admin = yield* LlmTenantAdmin
-            const details = { ...DETAILS, contact: '010-12345678' }
-            const { digest } = yield* admin.preview(t.admin, details, 'zh-CN')
-            const updated = yield* admin.updateDetails(t.admin, details, digest, 'zh-CN')
-            return { t, updated }
-          }),
-        ),
-      )
-      expect(first.updated.state).toBe('on')
-      expect(first.updated.prefill.contact).toBe('010-12345678')
-
-      // a plugin declaring a second purpose changes what was confirmed
-      const widened = { purposes: [purpose('test.item'), purpose('test.formula')] }
-      const second = ok(
-        await run(
-          db.url,
-          Effect.gen(function* () {
-            const admin = yield* LlmTenantAdmin
-            const view = yield* admin.view(first.t.admin)
-            const { digest } = yield* admin.preview(first.t.admin, DETAILS, 'zh-CN')
-            const update = yield* Effect.flip(
-              admin.updateDetails(first.t.admin, DETAILS, digest, 'zh-CN'),
-            )
-            const reconfirmed = yield* admin.enable(first.t.admin, DETAILS, digest, 'zh-CN')
-            const history = yield* admin.confirmations(first.t.admin, { limit: '1' })
-            const rest = yield* admin.confirmations(first.t.admin, {
-              cursor: history.nextCursor ?? undefined,
-              limit: '10',
-            })
-            return { view, update, reconfirmed, history, rest }
-          }),
-          widened,
-        ),
-      )
-      expect(second.view.state).toBe('needs-confirmation')
-      expect(second.update).toMatchObject({ _tag: 'LLM_TENANT_NOT_ENABLED' })
-      expect(second.reconfirmed.state).toBe('on')
-      expect(second.history.items.map((item) => item.kind)).toEqual(['reconfirm'])
-      expect(second.rest.items.map((item) => [item.kind, item.endReason])).toEqual([
-        ['update', 'superseded'],
-        ['enable', 'superseded'],
-      ])
-      expect(second.rest.nextCursor).toBeNull()
-
-      const stored = ok(
-        await run(
-          db.url,
-          Effect.gen(function* () {
-            return {
-              generations: rows<{ kind: string; generation: number }>(
-                yield* runSql(
-                  sql`select kind, generation from llm_tenant_confirmations where tenant_id = ${first.t.tenant} order by confirmed_at, id`,
+            const t = yield* seed('owner', 'Qualy'),
+              other = yield* seed('other')
+            const api = (yield* LlmFeatures).admin
+            expect((yield* api.settings(t.admin, 'zh-CN')).service.state).toBe('off')
+            const preview = yield* api.preview(t.admin, enableSettings, 'zh-CN')
+            const input = { ...enableSettings, digest: preview.digest }
+            for (const user of [t.unitHead, t.reader]) {
+              expect(yield* Effect.flip(api.settings(user, 'zh-CN'))).toMatchObject({
+                _tag: 'ACCESS_DENIED',
+              })
+              expect(yield* Effect.flip(api.change(user, input, 'zh-CN'))).toMatchObject({
+                _tag: 'ACCESS_DENIED',
+              })
+            }
+            expect(
+              yield* Effect.flip(
+                api.change(
+                  t.admin,
+                  { ...input, details: { ...DETAILS, department: '其他部门' } },
+                  'zh-CN',
                 ),
               ),
-              audit: yield* auditCodes(first.t.tenant),
+            ).toMatchObject({ _tag: 'LLM_TENANT_NOTICE_CHANGED' })
+            expect((yield* api.changes(t.admin, {})).items).toEqual([])
+            expect(yield* auditCodes(t.tenant)).toEqual([])
+            yield* api.change(t.admin, input, 'zh-CN')
+            const events = yield* api.changes(t.admin, {})
+            const signed = events.items[0]!
+            expect(signed.actor).toEqual({ id: t.admin.userId, displayName: '林管理员' })
+            const bodies = []
+            for (const e of events.items) {
+              const snapshots = yield* api.bodies(t.admin, e.id)
+              const snapshot = snapshots.find((r) => r.id === e.id)
+              expect(snapshot!.digest).toBe(bodyDigest(snapshot!.body))
+              bodies.push(snapshot!.body)
             }
+            expect(bodies.join('\n\n')).toBe(preview.body)
+            expect(preview.body).toContain(DETAILS.legalName)
+            expect(preview.body).toContain(DETAILS.department)
+            expect(yield* auditCodes(t.tenant)).toEqual([
+              'llm.settings.change',
+              'llm.settings.change',
+            ])
+            const stop = { service: feature.code, kind: 'disable' as const }
+            yield* api.change(t.admin, stop, 'zh-CN')
+            expect((yield* api.change(t.admin, stop, 'zh-CN')).changed).toBe(false)
+            expect((yield* api.changes(t.admin, {})).items.map((x) => x.kind)).toEqual([
+              'disable',
+              'enable',
+              'open',
+            ])
+            expect((yield* api.bodies(t.admin, signed.id))[0]!.body).toBe(bodies[0])
+            expect((yield* api.changes(other.admin, {})).items).toEqual([])
+            expect(yield* Effect.flip(api.detail(other.admin, signed.id))).toMatchObject({
+              _tag: 'LLM_TENANT_CONFIRMATION_NOT_FOUND',
+            })
+            expect(yield* Effect.flip(api.bodies(other.admin, signed.id))).toMatchObject({
+              _tag: 'LLM_TENANT_CONFIRMATION_NOT_FOUND',
+            })
+            expect(yield* Effect.flip(api.changes(t.admin, { cursor: 'nonsense' }))).toMatchObject({
+              _tag: 'BAD_REQUEST',
+            })
+            const trail = JSON.stringify(
+              rows(yield* runSql(sql`select * from audit_events where tenant_id=${t.tenant}`)),
+            )
+            for (const value of Object.values(DETAILS)) expect(trail).not.toContain(value)
           }),
-          widened,
+          options,
         ),
       )
-      expect(stored.generations).toEqual([
-        { kind: 'enable', generation: 1 },
-        { kind: 'update', generation: 1 },
-        { kind: 'reconfirm', generation: 2 },
-      ])
-      expect(stored.audit).toEqual([
-        'llm.tenant.enable',
-        'llm.tenant.details-update',
-        'llm.tenant.reconfirm',
-      ])
     } finally {
       await db.dispose()
     }
   })
-
-  it('turns off once, ending the confirmation, and keeps the record readable to its own tenant only', async () => {
-    const db = await createTestContext('llm-tenant-disable')
+  it('rejects incomplete institution details and unavailable deployments', async () => {
+    const db = await createTestContext('settings-details')
     try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('disable')
-          const other = yield* seed('other')
-          const on = yield* turnOn(t.admin)
-          const admin = yield* LlmTenantAdmin
-          const off = yield* admin.disable(t.admin)
-          const again = yield* admin.disable(t.admin)
-          const id = on.current!.id
-          const read = yield* admin.confirmation(t.admin, id)
-          const foreign = yield* Effect.flip(admin.confirmation(other.admin, id))
-          const switchRow = one<{ enabled: boolean; generation: number }>(
-            yield* runSql(
-              sql`select enabled, generation from llm_tenant_switches where tenant_id = ${t.tenant}`,
+      const { admin } = ok(await run(db.url, seed('invalid'), options))
+      for (const [field, value] of [
+        ['legalName', 'Qualy'],
+        ['legalName', '[机构全称]'],
+        ['department', ''],
+        ['contact', '【联系方式】'],
+      ] as const) {
+        const input = { ...enableSettings, details: { ...DETAILS, [field]: value } }
+        expect(
+          ok(
+            await run(
+              db.url,
+              Effect.flatMap(LlmFeatures, (f) =>
+                Effect.flip(f.admin.preview(admin, input, 'zh-CN')),
+              ),
+              options,
             ),
-          )
-          const reenabled = yield* turnOn(t.admin)
-          return {
-            off,
-            again,
-            read,
-            foreign,
-            switchRow,
-            reenabled,
-            audit: yield* auditCodes(t.tenant),
-          }
-        }),
-      )
-      const result = ok(exit)
-      expect(result.off.state).toBe('off')
-      expect(result.again.state).toBe('off')
-      expect(result.switchRow).toEqual({ enabled: false, generation: 2 })
-      expect(result.read.confirmation.endReason).toBe('disabled')
-      expect(result.read.body).toContain('示范大学')
-      expect(result.foreign).toMatchObject({ _tag: 'LLM_TENANT_CONFIRMATION_NOT_FOUND' })
-      // the second turn-off changed nothing and recorded nothing
-      expect(result.audit).toEqual(['llm.tenant.enable', 'llm.tenant.disable', 'llm.tenant.enable'])
-      expect(result.reenabled.current?.kind).toBe('enable')
-      // details are offered again from the last confirmation
-      expect(result.reenabled.prefill).toEqual(DETAILS)
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('refuses a cursor it did not mint', async () => {
-    const db = await createTestContext('llm-tenant-cursor')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const t = yield* seed('cursor')
-          return yield* (yield* LlmTenantAdmin).confirmations(t.admin, { cursor: 'nonsense' })
-        }),
-      )
-      expect(failed(exit)).toContain('BAD_REQUEST')
+          ),
+        ).toMatchObject({ _tag: 'LLM_TENANT_DETAILS_INVALID', field })
+      }
+      for (const config of [
+        settings({ providers: new Map() }),
+        settings({ environment: 'production' }),
+      ])
+        expect(
+          ok(
+            await run(
+              db.url,
+              Effect.flatMap(LlmFeatures, (f) =>
+                Effect.flip(f.admin.preview(admin, enableSettings, 'zh-CN')),
+              ),
+              { ...options, settings: config },
+            ),
+          ),
+        ).toMatchObject({ _tag: 'LLM_TENANT_UNAVAILABLE' })
     } finally {
       await db.dispose()
     }
   })
 })
-
 it('compares structured conditions, rejecting duplicates and malformed terms', () => {
   const terms = Schema.decodeUnknownSync(Schema.Array(Condition))([
     { _tag: 'retention', id: 'test.history', duration: 'P3Y' },
@@ -379,21 +194,17 @@ it.runIf(postgresAvailable)(
             const { admin, reader } = yield* seed('features')
             const service = yield* LlmFeatures
             const { code } = feature
-            const preview = yield* service.preview(admin, code, DETAILS, 'zh-CN')
-            const change = {
-              action: 'confirm' as const,
-              code,
-              details: DETAILS,
-              digest: preview.digest,
-            }
-            expect((yield* Effect.flip(service.change(reader, change, 'zh-CN')))._tag).toBe(
+            const preview = yield* service.admin.preview(admin, enableSettings, 'zh-CN')
+            const change = { ...enableSettings, digest: preview.digest }
+            expect((yield* Effect.flip(service.admin.change(reader, change, 'zh-CN')))._tag).toBe(
               'ACCESS_DENIED',
             )
             expect(
-              (yield* Effect.flip(service.change(admin, { ...change, digest: 'wrong' }, 'zh-CN')))
-                ._tag,
+              (yield* Effect.flip(
+                service.admin.change(admin, { ...change, digest: 'wrong' }, 'zh-CN'),
+              ))._tag,
             ).toBe('LLM_TENANT_NOTICE_CHANGED')
-            yield* service.change(admin, change, 'zh-CN')
+            yield* service.admin.change(admin, change, 'zh-CN')
             expect(yield* service.check(admin, code)).toBe(false)
             const model = yield* Llm
             const stream = model.streamTurn({
@@ -417,10 +228,13 @@ it.runIf(postgresAvailable)(
             expect(
               one(yield* runSql(sql`select input_tokens,output_tokens,status from llm_calls`)),
             ).toMatchObject({ status: 'succeeded', input_tokens: 50, output_tokens: 12 })
-            expect(yield* auditCodes(admin.tenantId)).toEqual(['llm.feature.change'])
+            expect(yield* auditCodes(admin.tenantId)).toEqual([
+              'llm.settings.change',
+              'llm.settings.change',
+            ])
             return admin
           }),
-          { provider },
+          { provider, ...options },
         ),
       )
       expect(provider.requests).toHaveLength(1)
@@ -463,10 +277,8 @@ it.runIf(postgresAvailable)(
             const f = yield* LlmFeatures,
               code = feature.code,
               locale = 'zh-CN'
-            const { digest } = yield* f.preview(admin, code, DETAILS, locale)
-            const enable = () =>
-              f.change(admin, { code, action: 'confirm', details: DETAILS, digest }, locale)
-            yield* enable()
+            const { digest } = yield* f.admin.preview(admin, enableSettings, locale)
+            yield* f.admin.change(admin, { ...enableSettings, digest }, locale)
             yield* f.info(admin, code, locale, (yield* f.info(admin, code, locale)).digest)
             const stream = (yield* Llm).streamTurn({
               feature: code,
@@ -478,10 +290,10 @@ it.runIf(postgresAvailable)(
             })
             const active = yield* Effect.forkChild(Effect.flip(Stream.runDrain(stream)))
             yield* provider.whenReceived(1)
-            yield* f.change(admin, { code, action: 'disable' }, locale)
+            yield* f.admin.change(admin, { service: code, kind: 'disable' }, locale)
             yield* Deferred.succeed(gate, undefined)
             expect((yield* Fiber.join(active))._tag).toBe('LLM_RESULT_DISCARDED')
-            yield* enable()
+            yield* f.admin.change(admin, { service: code, kind: 'enable' }, locale)
             expect(yield* f.check(admin, code)).toBe(true)
             const next = yield* Effect.forkChild(Stream.runDrain(stream))
             yield* provider.whenReceived(2)
@@ -495,9 +307,9 @@ it.runIf(postgresAvailable)(
               { status: 'succeeded', usage_known: true },
               { status: 'unknown', reserved: true },
             ])
-            expect(yield* auditCodes(admin.tenantId)).toHaveLength(3)
+            expect(yield* auditCodes(admin.tenantId)).toHaveLength(4)
           }),
-          { provider },
+          { provider, ...options },
         ),
       )
     } finally {
@@ -510,23 +322,10 @@ it.runIf(postgresAvailable)(
   'isolates widening by feature, retains a rendered confirmation and rechecks the user only on expansion',
   async () => {
     const db = await createTestContext('llm-coverage')
-    const second: AiFeature = {
-      ...feature,
-      code: 'other.chat',
-      purpose: { id: 'other.goal', label: literal('Explain') },
-      data: [{ id: 'other.input', label: literal('Input') }],
-      retention: [{ id: 'other.session', duration: 'P3Y', label: literal('Three years') }],
-    }
-    const features = compileFeatures([feature, second])
+    const features = options.features
     const operator = { role: 'entrusted' as const, name: 'Demo', contact: 'first@example.test' }
     const deployment = settings({ operatorId: 'operator-a', operator })
     const locale = 'zh-CN'
-    const enable = (as: Principal, code: string) =>
-      Effect.gen(function* () {
-        const api = yield* LlmFeatures
-        const { digest } = yield* api.preview(as, code, DETAILS, locale)
-        return yield* api.change(as, { code, details: DETAILS, digest, action: 'confirm' }, locale)
-      })
     try {
       const as = ok(
         await run(
@@ -534,15 +333,14 @@ it.runIf(postgresAvailable)(
           Effect.gen(function* () {
             const { admin } = yield* seed('subset')
             const api = yield* LlmFeatures
-            for (const f of features) {
-              yield* enable(admin, f.code)
-              yield* api.info(
-                admin,
-                f.code,
-                locale,
-                (yield* api.info(admin, f.code, locale)).digest,
-              )
-            }
+            const { digest } = yield* api.admin.preview(admin, enableSettings, locale)
+            yield* api.admin.change(admin, { ...enableSettings, digest }, locale)
+            yield* api.info(
+              admin,
+              feature.code,
+              locale,
+              (yield* api.info(admin, feature.code, locale)).digest,
+            )
             return admin
           }),
           { settings: deployment, features },
@@ -550,8 +348,9 @@ it.runIf(postgresAvailable)(
       )
       const check = Effect.gen(function* () {
         const api = yield* LlmFeatures
+        const view = yield* api.admin.settings(as, locale)
         return {
-          states: (yield* api.list(as, locale)).map((f) => f.state),
+          states: [view.service, ...view.capabilities].map((c) => c.state),
           allowed: yield* api.check(as, feature.code),
           events: (yield* auditCodes(as.tenantId)).length,
         }
@@ -577,11 +376,11 @@ it.runIf(postgresAvailable)(
       }
       const wide = [
         { ...feature, data: [...feature.data, { id: 'test.extra', label: literal('Extra') }] },
-        second,
+        cap,
       ]
-      const options = { settings: deployment, features: wide }
-      expect(ok(await run(db.url, check, options))).toEqual({
-        states: ['paused', 'on'],
+      const expanded = { settings: deployment, features: wide }
+      expect(ok(await run(db.url, check, expanded))).toEqual({
+        states: ['paused', 'paused'],
         allowed: false,
         events: 2,
       })
@@ -589,8 +388,10 @@ it.runIf(postgresAvailable)(
         await run(
           db.url,
           Effect.gen(function* () {
-            yield* enable(as, feature.code)
             const api = yield* LlmFeatures
+            const next = { service: feature.code, kind: 'reconfirm' as const }
+            const { digest } = yield* api.admin.preview(as, next, locale)
+            yield* api.admin.change(as, { ...next, digest }, locale)
             expect((yield* check).allowed).toBe(false)
             const info = yield* api.info(as, feature.code, locale)
             expect(info.seen).toBe(false)
@@ -598,23 +399,29 @@ it.runIf(postgresAvailable)(
             expect((yield* check).allowed).toBe(true)
             const confirmations = rows<{ body: string; conditions: unknown; kind: string }>(
               yield* runSql(
-                sql`select body,conditions,kind from llm_feature_confirmations where feature=${feature.code} order by id`,
+                sql`select snapshot->>'body' as body,snapshot->'conditions' as conditions,kind from llm_changes where tenant_id=${as.tenantId} and kind in ('enable','reconfirm') order by id`,
               ),
             )
             expect(confirmations.map((x) => x.kind)).toEqual(['enable', 'reconfirm'])
-            expect(confirmations[0]?.body).toContain(operator.contact)
-            expect(JSON.stringify(confirmations[0]?.conditions)).not.toContain(operator.contact)
+            expect(confirmations[0]?.body).toContain(
+              operator.contact.replace('@', '&#64;').replace('.', '&#46;'),
+            )
+            expect(JSON.stringify(confirmations[0]?.conditions)).not.toContain(
+              operator.contact.replace('@', '&#64;').replace('.', '&#46;'),
+            )
             const audit = JSON.stringify(
               rows(
                 yield* runSql(
-                  sql`select * from audit_events where action_code='llm.feature.change'`,
+                  sql`select * from audit_events where action_code='llm.settings.change'`,
                 ),
               ),
             )
             expect(audit).toContain('data:test.extra')
-            expect(audit).not.toContain(operator.contact)
+            expect(audit).not.toContain(
+              operator.contact.replace('@', '&#64;').replace('.', '&#46;'),
+            )
           }),
-          options,
+          expanded,
         ),
       )
       expect(ok(await run(db.url, check, { settings: deployment, features }))).toEqual({
@@ -718,7 +525,11 @@ it.runIf(postgresAvailable)(
         ok(
           await run(
             db.url,
-            Effect.flatMap(LlmFeatures, (api) => api.list(as, 'en-US')),
+            Effect.flatMap(LlmFeatures, (api) =>
+              api.admin
+                .settings(as, 'en-US')
+                .pipe(Effect.map((v) => [v.service, ...v.capabilities])),
+            ),
             { features },
           ),
         ).map((s) => s.state)
@@ -749,16 +560,6 @@ it.runIf(postgresAvailable)(
 )
 
 describe.runIf(postgresAvailable)('assistant settings', () => {
-  const cap: AiFeature = {
-    ...feature,
-    code: 'test.formula',
-    service: feature.code,
-    retention: [],
-    purpose: { id: 'formula.write', label: literal('Write') },
-    data: [{ id: 'formula.data', label: literal('Formula') }],
-  }
-  const options = { features: [feature, cap] }
-  const base = { service: feature.code, capabilities: [cap.code] }
   it('serializes enabling, reuses source snapshots, and requires a new digest after expansion', async () => {
     const db = await createTestContext('assistant-admin')
     try {

@@ -53,11 +53,11 @@ describe.runIf(postgresAvailable)('the assistant settings migration', () => {
       const list = ok(
         await run(
           db.url,
-          Effect.flatMap(LlmFeatures, (f) => f.list(admin, 'zh-CN')),
+          Effect.flatMap(LlmFeatures, (f) => f.admin.settings(admin, 'zh-CN')),
           options,
         ),
       )
-      expect(list.map((i) => i.state)).toEqual(['paused', 'off'])
+      expect([list.service, ...list.capabilities].map((i) => i.state)).toEqual(['paused', 'off'])
       expect((await db.query('select * from llm_changes')).rows).toEqual([])
     } finally {
       await db.dispose()
