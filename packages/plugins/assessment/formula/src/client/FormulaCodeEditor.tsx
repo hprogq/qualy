@@ -612,13 +612,17 @@ export function FormulaDiffViewer(props: FormulaDiffViewerProps) {
         frame = requestAnimationFrame(() => setCounts(next))
       })
     })
-    editor.setModel({ original, modified })
+    // The comparison is ours to dispose. One the editor makes from a bare
+    // pair keeps a reference it never lets go of, so a diff still being
+    // worked out at close was never cancelled, and came back for models no
+    // longer there.
+    const pair = editor.createViewModel({ original, modified })
+    editor.setModel(pair)
     return () => {
       cancelAnimationFrame(frame)
       counted.dispose()
-      // Let go of the pair first: that cancels a diff still being worked out,
-      // which would otherwise come back for models no longer there.
       editor.setModel(null)
+      pair.dispose()
       editor.dispose()
       original.dispose()
       modified.dispose()
