@@ -255,6 +255,7 @@ const run = async <E>(
   }
 }
 const usage = { prompt: 300, completion: 60 }
+const title = { content: '“计分规则检查！”', usage }
 const message = { content: 'done', usage }
 const ask = (id: string) => ({
   name: 'ask_user',
@@ -266,8 +267,141 @@ const calls = (
 ): ProviderReply => ({ content: '', calls, usage })
 const first = () => ({ key: randomUUID(), revision: 0, text: 'Count example' })
 describe.runIf(postgresAvailable)('assistant conversations', () => {
+  it('names the first message once, excludes attachment data, and keeps manual titles on subsequent writes', async () => {
+    const provider = scriptedProvider([title, message, message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, colleague, service, id, finished } = yield* start
+        const storage = yield* Storage
+        const bytes = Buffer.from('attachment body')
+        const owner = { tenantId: admin.tenantId, ownerUserId: admin.userId }
+        const ticket = yield* storage.prepareUpload({
+          ...owner,
+          filename: 'private.txt',
+          declaredMime: 'text/plain',
+          size: BigInt(bytes.length),
+        })
+        backend.put('attachments/' + admin.tenantId + '/' + ticket.attachmentId, bytes)
+        yield* storage.completeUpload({ ...owner, reservationId: ticket.reservationId })
+        const receipt = yield* service.send(admin, id, {
+          ...first(),
+          attachmentId: ticket.attachmentId,
+        })
+        const view = yield* finished
+        expect(view.conversation).toMatchObject({ title: '计分规则检查', titleSource: 'model' })
+        const naming = provider.requests[0]!.body
+        expect(naming['messages']).toEqual([
+          expect.objectContaining({ role: 'system' }),
+          expect.objectContaining({ role: 'user', content: first().text }),
+        ])
+        expect(JSON.stringify(naming)).not.toContain('private.txt')
+        expect(JSON.stringify(naming)).not.toContain('attachment body')
+        expect(JSON.stringify(provider.requests[1]?.body)).toContain('attachment body')
+        expect(
+          rows(
+            yield* runSql(
+              sql`select id from llm_calls where tenant_id=${admin.tenantId} and run_ref=${'assistant:' + id + ':' + receipt.id}`,
+            ),
+          ),
+        ).toHaveLength(2)
+        const input = { revision: view.conversation.revision, title: '   My rule  ' }
+        expect(yield* Effect.flip(service.rename(colleague, id, input))).toMatchObject({
+          reason: 'missing',
+        })
+        for (const invalid of [' ', 'x'.repeat(101)])
+          expect(
+            yield* Effect.flip(service.rename(admin, id, { ...input, title: invalid })),
+          ).toMatchObject({ reason: 'invalid' })
+        const changed = yield* service.rename(admin, id, input)
+        expect(changed).toMatchObject({
+          title: 'My rule',
+          titleSource: 'user',
+          revision: input.revision + 1,
+        })
+        expect(yield* Effect.flip(service.rename(admin, id, input))).toMatchObject({
+          reason: 'conflict',
+        })
+        yield* service.send(admin, id, { ...first(), revision: changed.revision })
+        expect((yield* finished).conversation).toMatchObject({
+          title: 'My rule',
+          titleSource: 'user',
+        })
+        expect(provider.requests).toHaveLength(3)
+        const next = yield* service.create(admin)
+        const page = yield* service.list(admin, { limit: '1' })
+        expect(page.items[0]?.id).toBe(next.id)
+        const rest = yield* service.list(admin, { limit: '1', cursor: page.nextCursor! })
+        expect(rest.items[0]).toMatchObject({ id, title: 'My rule', titleSource: 'user' })
+        expect(Date.parse(rest.items[0]!.lastActiveAt)).toBeLessThanOrEqual(
+          Date.parse(page.items[0]!.lastActiveAt),
+        )
+        expect(rest.nextCursor).toBeNull()
+      }),
+    )
+  })
+  it('keeps a rename made while either model call is in flight', async () => {
+    const gates = [Deferred.makeUnsafe<void>(), Deferred.makeUnsafe<void>()]
+    const provider = scriptedProvider([title, message], { hold: (i) => Deferred.await(gates[i]!) })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, read, finished } = yield* start
+        yield* service.send(admin, id, first())
+        for (const n of [1, 2]) {
+          yield* provider.whenReceived(n)
+          const { conversation } = yield* read
+          if (n === 2) expect(conversation.title).toBe('Own 1')
+          yield* service.rename(admin, id, { revision: conversation.revision, title: 'Own ' + n })
+          yield* Deferred.succeed(gates[n - 1]!, undefined)
+        }
+        const result = yield* finished
+        expect(result.turn?.status).toBe('completed')
+        expect(result.conversation).toMatchObject({ titleSource: 'user', title: 'Own 2' })
+      }),
+    )
+  })
+  it('falls back to a short title without aborting the first turn when naming fails', async () => {
+    const provider = scriptedProvider([{ status: 429 }, message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, finished } = yield* start
+        yield* service.send(admin, id, { ...first(), text: '校'.repeat(20) })
+        const result = yield* finished
+        expect(result.turn?.status).toBe('completed')
+        expect(result.conversation).toMatchObject({
+          titleSource: 'fallback',
+          title: '校'.repeat(16),
+        })
+      }),
+    )
+  })
+  it('settles a timed out naming call and still answers the first message', async () => {
+    const provider = scriptedProvider([title, message], {
+      hold: (i) => (i === 0 ? Effect.never : undefined),
+    })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, finished } = yield* start
+        yield* service.send(admin, id, first())
+        yield* provider.whenReceived(2).pipe(Effect.timeout('10 seconds'))
+        const view = yield* finished
+        expect(view.turn?.status).toBe('completed')
+        expect(view.conversation).toMatchObject({ titleSource: 'fallback', title: first().text })
+        expect(
+          rows(
+            yield* runSql(
+              sql`select id from llm_calls where tenant_id=${admin.tenantId} and error_code='interrupted'`,
+            ),
+          ),
+        ).toHaveLength(1)
+      }),
+    )
+  })
   it('renders only the current request locale into the shared English instructions', async () => {
-    const provider = scriptedProvider([message, message])
+    const provider = scriptedProvider([title, message, message])
     await run(
       provider,
       Effect.gen(function* () {
@@ -282,7 +416,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         )
         yield* finished
         for (const [index, name] of ['AI 助手', 'AI assistant'].entries()) {
-          const prompt = JSON.stringify(provider.requests[index]?.body['messages'])
+          const prompt = JSON.stringify(provider.requests[index + 1]?.body['messages'])
           expect(prompt).toContain('You are the Qualy assistant')
           expect(prompt).toContain('assistant = ' + name)
         }
@@ -291,6 +425,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
   })
   it.each([false, true])('summarizes at the limit and resumes, failure %s', async (failed) => {
     const provider = scriptedProvider([
+      title,
       ...Array.from({ length: 16 }, (_, i) =>
         calls({ name: 'set_goal', id: String(i), params: { goal: 'verify' } }),
       ),
@@ -304,7 +439,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         yield* service.send(admin, id, first())
         const paused = yield* finished
         expect(paused.turn).toMatchObject({ status: 'completed', errorCode: null, stepLimit: true })
-        expect(provider.requests[16]?.body['tools'] ?? []).toHaveLength(0)
+        expect(provider.requests[17]?.body['tools'] ?? []).toHaveLength(0)
         expect(JSON.stringify(paused.messages.at(-1)?.parts)).toContain(failed ? '继续' : 'done')
         yield* service.send(admin, id, {
           ...first(),
@@ -366,7 +501,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
   })
 
   it('resumes two identically titled questions after a switch cycle, preserves call IDs and answers once', async () => {
-    const provider = scriptedProvider([calls(ask('one'), ask('two')), message])
+    const provider = scriptedProvider([title, calls(ask('one'), ask('two')), message])
     await run(
       provider,
       Effect.gen(function* () {
@@ -400,7 +535,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         expect(result.turn).toMatchObject({ status: 'completed' })
         expect(result.work.decisions).toHaveLength(2)
         expect(result.work.pending).toEqual([])
-        expect(provider.requests[1]?.body['messages']).toEqual(
+        expect(provider.requests[2]?.body['messages']).toEqual(
           expect.arrayContaining([
             expect.objectContaining({
               role: 'tool',
@@ -424,6 +559,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
   })
   it('rejects excess context before admission, replays decisions, and isolates soft deletion from retention', async () => {
     const provider = scriptedProvider([
+      title,
       calls({ name: 'suggest', id: 'q1', params: {} }),
       message,
       message,
@@ -444,7 +580,7 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         yield* service.report(admin, id, report)
         yield* service.report(admin, id, report)
         expect((yield* read).turn?.status).toBe('completed')
-        expect(provider.requests).toHaveLength(1)
+        expect(provider.requests).toHaveLength(2)
         expect(
           yield* Effect.flip(service.report(admin, id, { ...report, status: 'applied' })),
         ).toMatchObject({ reason: 'conflict' })
@@ -453,8 +589,8 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
           revision: (yield* read).conversation.revision,
         })
         yield* finished
-        expect(provider.requests).toHaveLength(2)
-        expect(JSON.stringify(provider.requests[1]?.body)).toContain('declined')
+        expect(provider.requests).toHaveLength(3)
+        expect(JSON.stringify(provider.requests[2]?.body)).toContain('declined')
         const carried = yield* service.create(admin, id)
         expect((yield* service.get(admin, carried.id)).work.objects).toHaveLength(1)
         yield* service.cancel(admin, id)
@@ -474,13 +610,15 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
   })
   it('drops in-flight work across disable and re-enable and interrupts orphan turns', async () => {
     const gate = Deferred.makeUnsafe<void>()
-    const provider = scriptedProvider([message], { hold: () => Deferred.await(gate) })
+    const provider = scriptedProvider([title, message], {
+      hold: (index) => (index === 1 ? Deferred.await(gate) : undefined),
+    })
     await run(
       provider,
       Effect.gen(function* () {
         const { service, admin, id, read, disable, enable } = yield* start
         yield* service.send(admin, id, first())
-        yield* provider.whenReceived(1)
+        yield* provider.whenReceived(2)
         yield* disable
         yield* enable
         yield* Deferred.succeed(gate, undefined)

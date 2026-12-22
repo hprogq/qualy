@@ -36,6 +36,11 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
         )
       }),
     )
+    .handle('renameConversation', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).rename(yield* CurrentUser, params.id, payload)
+      }),
+    )
     .handle('sendMessage', ({ params, payload }) =>
       Effect.gen(function* () {
         return yield* (yield* Assistant).send(

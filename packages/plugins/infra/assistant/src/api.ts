@@ -5,6 +5,7 @@ import { AccessDenied } from '@qualy/rbac-contract/effect'
 import {
   BadRequest,
   boundedText,
+  trimmedName,
   pageQuery,
   pageOf,
   uuidInput as uuid,
@@ -73,7 +74,14 @@ export const Answer = S.Struct({
     }),
   ).check(S.isMaxLength(12)),
 })
-const summary = S.Struct({ id: uuid, title: S.String, lastActiveAt: S.String, revision: S.Int })
+export const Rename = S.Struct({ revision: S.Int, title: trimmedName(100) })
+const summary = S.Struct({
+  id: uuid,
+  title: S.String,
+  titleSource: S.Literals(['user', 'model', 'fallback']),
+  lastActiveAt: S.String,
+  revision: S.Int,
+})
 export const message = S.Struct({
   id: uuid,
   turnId: uuid,
@@ -131,6 +139,12 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
       next: S.NullOr(S.Number),
       turn: S.NullOr(turn),
     }),
+    error,
+  }).middleware(Authenticated),
+  Endpoint.put('renameConversation', '/assistant/conversations/:id/title', {
+    params,
+    payload: Rename,
+    success: summary,
     error,
   }).middleware(Authenticated),
   Endpoint.post('sendMessage', '/assistant/conversations/:id/messages', {

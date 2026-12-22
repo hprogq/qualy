@@ -77,6 +77,7 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
       allowText: true,
     })
     const script: ProviderReply[] = [
+      { content: 'Volunteer formula', usage },
       call('search_formulas', { query: 'Volunteer' }),
       ask,
       call('create_formula_draft', { ...create, tests: [{ ...tests[0]!, expected: '9' }] }),
@@ -157,7 +158,7 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
             created.work.objects[0]!.id,
           )
           expect(created.turn).toMatchObject({ status: 'completed' })
-          expect(JSON.stringify(provider.requests[3]!.body)).toContain('tests-failed')
+          expect(JSON.stringify(provider.requests[4]!.body)).toContain('tests-failed')
           expect((yield* library.search('', 1, as)).total).toBe(1)
           const functionId = created.work.objects[0]!.id
           const before = yield* library.readDraft(functionId, as)
