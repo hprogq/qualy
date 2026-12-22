@@ -138,5 +138,20 @@
   "feature_retention": "Retention",
   "feature_replaced": "Changed",
   "feature_destination": "Recipient: {recipient}. Processing region: {region}.",
-  "feature_agreement": "AI service agreement ({version})"
+  "feature_agreement": "AI service agreement ({version})",
+  "terms_conversation": "Chat",
+  "terms_embedding": "Embedding",
+  "terms_rerank": "Reranking",
+  "terms_purpose": "Purpose: {value}",
+  "terms_read": "Reads: {value}",
+  "terms_send": "Sent to: {value}",
+  "first_model": "Third-party model processing",
+  "first_modelText": "The system sends your messages, attachments and data you allow the assistant to read to {provider} for processing. Processing region: {region}. See the deployment and third-party model service description.",
+  "first_input": "Do not enter restricted information",
+  "first_inputText": "Keep participants’ names, student IDs, grades, original certificates and other personal information out of messages and attachments. Do not include classified material or account keys.",
+  "first_output": "Check the output",
+  "first_outputText": "AI can make mistakes. Check the output against your institution’s scoring rules before adopting it.",
+  "first_history": "Conversation retention",
+  "first_historyText": "Only you can view your conversations in the system. They are kept for three years from the last activity. Deleted conversations are kept for three years from deletion and then purged.",
+  "terms_unverified": "Unverified (access region: {region})"
 }

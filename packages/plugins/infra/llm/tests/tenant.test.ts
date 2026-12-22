@@ -977,7 +977,11 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
     const db = await createTestContext('assistant-admin')
     try {
       const { admin, reader } = ok(await run(db.url, seed('institution'), options))
-      const enable = { ...base, kind: 'enable' as const, details: DETAILS }
+      const enable = {
+        ...base,
+        kind: 'enable' as const,
+        details: { ...DETAILS, department: '教学 | <https://invalid>\n# 标题' },
+      }
       const initial = Effect.gen(function* () {
         const f = (yield* LlmFeatures).admin
         const { digest } = yield* f.preview(admin, enable, 'zh-CN')
@@ -1004,6 +1008,21 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
       expect(first[0]!.operation_id).toBe(first[1]!.operation_id)
       expect(first[0]!.occurred_at).toEqual(first[1]!.occurred_at)
       expect(first.every((r) => r.snapshot)).toBe(true)
+      expect(first[0]!.snapshot).toMatchObject({ locale: 'zh-CN', version: '2026-12-22' })
+      const body = Schema.decodeUnknownSync(Schema.Struct({ body: Schema.String }))(
+        first[0]!.snapshot,
+      ).body
+      expect(body).toContain('附表：当前部署与第三方模型服务说明')
+      expect(body).not.toContain('<https://invalid>')
+      expect(body).toContain('&#124;')
+      expect(
+        body
+          .split('## 附表')
+          .at(-1)!
+          .split('\n')
+          .filter((line) => line.startsWith('|')),
+      ).toHaveLength(8)
+
       const changes = Effect.gen(function* () {
         const f = (yield* LlmFeatures).admin
         expect(

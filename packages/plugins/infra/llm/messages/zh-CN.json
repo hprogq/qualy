@@ -138,5 +138,20 @@
   "feature_retention": "保存期限",
   "feature_replaced": "有变化",
   "feature_destination": "接收方为{recipient}，处理地域为{region}。",
-  "feature_agreement": "AI 辅助功能服务协议（{version}）"
+  "feature_agreement": "AI 辅助功能服务协议（{version}）",
+  "terms_conversation": "对话",
+  "terms_embedding": "向量",
+  "terms_rerank": "排序",
+  "terms_purpose": "用途：{value}",
+  "terms_read": "读取的资料：{value}",
+  "terms_send": "发送对象：{value}",
+  "first_model": "第三方模型处理",
+  "first_modelText": "本系统会将您的消息、附件及您允许助手读取的资料发送给{provider}处理。处理地域为{region}，详见《当前部署与第三方模型服务说明》。",
+  "first_input": "禁止输入受限信息",
+  "first_inputText": "请勿在消息或附件中包含参评人姓名、学号、成绩、证书原件等个人信息，以及涉密资料或账号密钥。",
+  "first_output": "输出仅供参考",
+  "first_outputText": "AI 生成的内容可能有误，正式采用前请对照本机构计分规则核对。",
+  "first_history": "会话与留存",
+  "first_historyText": "您的会话在系统中仅本人可见，自最后一次活动之日起保存 3 年。如您删除会话，后台将从删除之日起继续保存 3 年，期满清除。",
+  "terms_unverified": "尚未核实（接入地域为{region}）"
 }

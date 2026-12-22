@@ -31,6 +31,7 @@ import {
 import { lockTenant } from './tenant.ts'
 import { derive, load, snapshot, decode, covers, minus, keyOf } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
+import { firstUse } from './terms.ts'
 import { management } from './management.ts'
 type Change =
   | { code: string; action: 'disable' }
@@ -87,7 +88,8 @@ export const makeFeatures = Effect.gen(function* () {
             return yield* new LlmTenantUnavailable()
           const conditions = config.explain(locale),
             advice = render(config.feature.advice, { locale })
-          const expected = bodyDigest(JSON.stringify([code, conditions, advice]))
+          const tips = firstUse(config, locale)
+          const expected = bodyDigest(JSON.stringify([code, conditions, advice, tips]))
           if (digest !== undefined) {
             if (expected !== digest) return yield* new LlmTenantNoticeChanged()
             const values = { conditions: [...config.terms], seenAt: new Date() }
@@ -101,6 +103,7 @@ export const makeFeatures = Effect.gen(function* () {
           }
           return {
             conditions,
+            tips,
             advice,
             digest: expected,
             seen: covers(decode((yield* seen(as, code))?.conditions ?? []), config.terms),

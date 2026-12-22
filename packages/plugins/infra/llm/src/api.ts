@@ -132,7 +132,13 @@ const feature = Schema.Struct({
   removed: Schema.Array(Schema.String),
   available: Schema.Boolean,
 })
-const info = Schema.Struct({ conditions, advice: Schema.String, digest, seen: Schema.Boolean })
+const info = Schema.Struct({
+  conditions,
+  tips: Schema.Array(Schema.Struct({ title: Schema.String, body: Schema.String })),
+  advice: Schema.String,
+  digest,
+  seen: Schema.Boolean,
+})
 const errors = [
   LlmTenantNoticeChanged,
   LlmTenantUnavailable,

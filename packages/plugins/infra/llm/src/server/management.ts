@@ -4,7 +4,7 @@ import { Audit } from '@qualy/audit-contract/effect'
 import { transaction, withDatabase, QueryFailed, type Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
-import { render } from '@qualy/text'
+import { termsFor, describeCapability } from './terms.ts'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { AdministrationChanged } from '../actions.ts'
 import type { AiFeature } from '../plugin.ts'
@@ -77,12 +77,6 @@ export const institution = (tenantId: string, row: Row) =>
         }
       : null
   })
-export const describeCapability = (item: AiFeature, locale: SupportedLocale) => ({
-  code: item.code,
-  name: render(item.name, { locale }),
-  purpose: render(item.purpose.label, { locale }),
-  data: item.data.map((x) => render(x.label, { locale })),
-})
 export const unchanged = (row: Row, config: Ready | undefined) =>
   !!row?.confirmationId && !!config && covers(decode(row.conditions), config.terms)
 
@@ -196,15 +190,20 @@ export const management = Effect.fn('Llm.management')(function* (
             const references: Record<string, string> = {}
             if (refreshing && !fresh)
               for (const c of items) references[c.code] = states.get(c.code)!.confirmationId!
-            const facts = { tenantId, details, capabilities, operator: settings.operator }
-            const body = fresh ? JSON.stringify({ facts, conditions }) : ''
-            const signed = fresh
+            const rendered = fresh
+              ? termsFor(settings, current.get(service)!, involved, details!, isService, locale)
+              : null
+            const signed = rendered
               ? {
-                  locale,
-                  body,
-                  digest: bodyDigest(body),
+                  locale: rendered.locale,
+                  body: rendered.body,
+                  digest: bodyDigest(rendered.body),
                   version: isService ? agreementVersion : null,
-                  facts,
+                  facts: {
+                    tenantId,
+                    ...rendered.facts,
+                    labels: items.flatMap((c) => current.get(c.code)!.explain(rendered.locale)),
+                  },
                   conditions,
                 }
               : null
