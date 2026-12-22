@@ -952,4 +952,52 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
       await db.dispose()
     }
   })
+  it('says why an ability cannot be used, and nothing of it to somebody who may not', async () => {
+    const db = await createTestContext('ability-standing')
+    try {
+      const all = [feature, cap, ability('unopened')]
+      const people = ok(await run(db.url, seed('standing'), { features: all }))
+      const states = (as: typeof people.admin, features: readonly AiFeature[]) =>
+        run(
+          db.url,
+          Effect.gen(function* () {
+            const seen = yield* (yield* LlmFeatures).access(as, feature.code, 'zh-CN')
+            return seen.map(({ state, usable }) => [state, usable])
+          }),
+          { features },
+        ).then(ok)
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = yield* LlmFeatures
+            const { digest } = yield* f.admin.preview(people.admin, enableSettings, 'zh-CN')
+            yield* f.admin.change(people.admin, { ...enableSettings, digest }, 'zh-CN')
+            const { digest: seen } = yield* f.info(people.admin, feature.code, 'zh-CN')
+            yield* f.info(people.admin, feature.code, 'zh-CN', seen)
+          }),
+          { features: all },
+        ),
+      )
+      expect(await states(people.admin, all)).toEqual([
+        ['open', true],
+        ['closed', false],
+      ])
+      expect(await states(people.reader, all)).toEqual([
+        ['forbidden', false],
+        ['forbidden', false],
+      ])
+      const more = { id: 'booking.guests', label: literal('Guests'), class: 'synthetic' } as const
+      expect(await states(people.admin, [feature, { ...cap, data: [...cap.data, more] }])).toEqual([
+        ['paused', false],
+      ])
+      // nothing this deployment has may be sent what is about people
+      const sensitive = cap.data.map((data) => ({ ...data, class: 'personal' as const }))
+      expect(await states(people.admin, [feature, { ...cap, data: sensitive }])).toEqual([
+        ['unsupported', false],
+      ])
+    } finally {
+      await db.dispose()
+    }
+  })
 })

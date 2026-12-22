@@ -15,11 +15,13 @@ import { LlmTenantUnavailable, LlmTenantNoticeChanged } from '../tenant-errors.t
 import { bodyDigest } from './disclosure.ts'
 import { db, lockTenant } from './db.ts'
 import { LlmConfig } from './config.ts'
-import { derive, load, decode, covers, keyOf, type Ready } from './conditions.ts'
+import { derive, load, decode, covers, keyOf, type Ready, type Row } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
 import { deploymentFor, firstUse, reached, describeCapability } from './terms.ts'
 import { institution } from './institution.ts'
 import { management } from './management.ts'
+/** open to a person, or why not: closed, waiting for its new terms, with no model that may serve it */
+export type AbilityState = 'open' | 'closed' | 'paused' | 'unsupported' | 'forbidden'
 export const makeFeatures = Effect.gen(function* () {
   const catalog = yield* FeatureCatalog
   const settings = yield* LlmConfig
@@ -174,6 +176,21 @@ export const makeFeatures = Effect.gen(function* () {
         }
       : null
   }
+  /**
+   * How one ability stands for a person. Somebody without its permission is
+   * told of nothing else, not even that there is such an ability.
+   */
+  const standing = Effect.fn('LlmFeatures.standing')(function* (
+    as: Principal,
+    ability: AiFeature,
+    config: Ready | undefined,
+    row: Row,
+  ): Effect.fn.Return<AbilityState, QueryFailed, Orm> {
+    if (!(yield* mayUse(as, ability))) return 'forbidden'
+    if (!row?.enabled) return 'closed'
+    if (!config) return 'unsupported'
+    return covers(decode(row.conditions), config.terms) ? 'open' : 'paused'
+  })
   const access = (as: Principal, service: string, locale: SupportedLocale, lock = false) =>
     safe(
       Effect.gen(function* () {
@@ -189,17 +206,13 @@ export const makeFeatures = Effect.gen(function* () {
           const scope = scopeFor(cap.code)
           const grant = yield* seen(as, cap.code, lock)
           const institution = yield* load(as.tenantId, cap.code, lock)
-          const usable = !!(
-            active &&
-            scope &&
-            institution?.enabled &&
-            covers(decode(institution.conditions), scope.config.terms) &&
-            (yield* rbac.hasPermission(as, cap.permission))
-          )
+          const state = yield* standing(as, cap, scope?.config, institution)
+          const usable = active && state === 'open'
           const allowed = !!(scope && grant && covers(decode(grant.conditions), scope.terms))
           const providers = scope ? reached(scope.service, [scope.config], locale) : []
           items.push({
             ...describeCapability(cap, locale),
+            state,
             usable,
             allowed,
             granted: !!grant,
