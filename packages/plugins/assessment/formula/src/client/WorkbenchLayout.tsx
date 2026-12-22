@@ -100,6 +100,9 @@ const slideBack = stylex.keyframes({
 
 const REDUCED = '@media (prefers-reduced-motion: reduce)'
 
+/** whether the workbench stands in place of the shell's bar, which it put away */
+export const InPlaceOfShellBar = createContext(false)
+
 const styles = stylex.create({
   // the slide happens inside a layer the frame clips, so the page never widens
   moving: { overflowX: 'clip' },
@@ -138,6 +141,9 @@ const styles = stylex.create({
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.border,
   },
+  // the first row of the window, in line with a panel's head beside it; under
+  // the shell's bar it is the second, and keeps to the height it needs
+  barFirst: { minHeight: { default: layout.topBarHeight, [breakpoints.phone]: 44 } },
   compactBar: { paddingInline: layout.pageGutter, gap: 6 },
   // a frozen state is not the draft, and the bar is where that is noticed:
   // a tint across the whole bar, with the same rule under it as any other
@@ -538,9 +544,6 @@ export function ColumnHead({
   )
 }
 
-/** whether the workbench stands in place of the shell's bar, which it put away */
-export const InPlaceOfShellBar = createContext(false)
-
 /**
  * What the shell's bar offers on every page, the assistant's key among it,
  * kept in the bar standing in its place. `menu` is joined to that key.
@@ -593,6 +596,7 @@ export function WorkbenchBar({
   readonly titleRef?: (node: HTMLElement | null) => void
 }) {
   const compact = narrow && !frozen
+  const first = useContext(InPlaceOfShellBar)
   const back =
     onBack === undefined ? (
       <PageLink
@@ -634,7 +638,14 @@ export function WorkbenchBar({
     )
   }
   return (
-    <header {...stylex.props(styles.bar, compact && styles.compactBar, frozen && styles.barFrozen)}>
+    <header
+      {...stylex.props(
+        styles.bar,
+        first && styles.barFirst,
+        compact && styles.compactBar,
+        frozen && styles.barFrozen,
+      )}
+    >
       {back}
       {compact ? null : <span aria-hidden {...stylex.props(styles.rule)} />}
       <div ref={titleRef} {...stylex.props(styles.heading, frozen && styles.headingFrozen)}>
@@ -1058,6 +1069,7 @@ const CODE_WIDTHS = ['38%', '64%', '52%', '71%', '44%', '58%', '30%', '66%', '48
  */
 export function WorkbenchSkeleton({ narrow }: { narrow: boolean }) {
   const { sizes } = useWorkbenchSizes()
+  const first = useContext(InPlaceOfShellBar)
   const code = (
     <div {...stylex.props(styles.waitCode)}>
       {CODE_WIDTHS.map((width, index) => (
@@ -1090,7 +1102,7 @@ export function WorkbenchSkeleton({ narrow }: { narrow: boolean }) {
     </div>
   )
   const bar = (
-    <div {...stylex.props(styles.bar)}>
+    <div {...stylex.props(styles.bar, first && styles.barFirst)}>
       <span {...stylex.props(styles.waitBar)}>
         <Skeleton height={14} width={180} radius={4} />
         <Skeleton height={10} width={90} radius={4} />

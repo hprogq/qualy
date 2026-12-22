@@ -750,6 +750,7 @@ describe('the formula workbench', () => {
       const alone = page.getByTestId('formula-ask')
       await expect.element(alone).toHaveTextContent('AI 操作')
       expect(alone.element().getBoundingClientRect().right).toBeCloseTo(joined.right, 0)
+      expect(alone.element().closest('header')!.getBoundingClientRect().height).toBeLessThan(48)
       // with something unsaved, what would be read is not what is on screen
       typeInto(model, 'const mine = 1\n')
       await expect.element(page.getByTestId('formula-save')).toBeEnabled()
@@ -877,7 +878,8 @@ describe('the formula workbench', () => {
           const box = header.getBoundingClientRect()
           const back = header.querySelector('a')!
           const title = header.querySelector('[title="' + draft.name + '"]')!
-          expect(box.height).toBeLessThanOrEqual(48)
+          // the window's first row, but under the shell's own bar on a phone
+          expect(box.height).toBe(width >= 768 ? 56 : 44)
           expect(back.getBoundingClientRect().width).toBeGreaterThan(24)
           expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth)
           expect(title.getBoundingClientRect().width).toBeGreaterThan(30)
