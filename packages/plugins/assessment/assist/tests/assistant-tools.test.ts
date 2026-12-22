@@ -108,8 +108,14 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
                 department: '测试处',
                 contact: 'hello@example.test',
               }
-            const { digest } = yield* f.preview(as, code, details, 'zh-CN')
-            yield* f.change(as, { code, details, digest, action: 'confirm' }, 'zh-CN')
+            const input = {
+              kind: 'enable' as const,
+              service: code,
+              details,
+              capabilities: [formulaCapability.code],
+            }
+            const { digest } = yield* f.admin.preview(as, input, 'zh-CN')
+            yield* f.admin.change(as, { ...input, digest }, 'zh-CN')
             yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
             const { id } = yield* api.create(as)
             const wait = (conversation: string) =>
@@ -323,8 +329,14 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
             library = yield* FormulaCandidates
           const code = assistantFeature.code,
             details = { legalName: '示范学校', department: '测试处', contact: 'hello@example.test' }
-          const { digest } = yield* f.preview(as, code, details, 'zh-CN')
-          yield* f.change(as, { code, details, digest, action: 'confirm' }, 'zh-CN')
+          const setup = {
+            kind: 'enable' as const,
+            service: code,
+            details,
+            capabilities: [formulaCapability.code],
+          }
+          const { digest } = yield* f.admin.preview(as, setup, 'zh-CN')
+          yield* f.admin.change(as, { ...setup, digest }, 'zh-CN')
           yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
           const { id } = yield* api.create(as)
           const wait = Effect.gen(function* () {
@@ -515,9 +527,9 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
           ).toMatchObject({ reason: 'conflict' })
 
           const disabled = yield* prepare
-          yield* f.change(as, { code, action: 'disable' }, 'zh-CN')
-          const renewed = yield* f.preview(as, code, details, 'zh-CN')
-          yield* f.change(as, { code, details, digest: renewed.digest, action: 'confirm' }, 'zh-CN')
+          yield* f.admin.change(as, { service: code, kind: 'disable' }, 'zh-CN')
+
+          yield* f.admin.change(as, { service: code, kind: 'enable' }, 'zh-CN')
           yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
           expect((yield* api.get(as, id)).work.pendingCreation).toBeNull()
           expect(

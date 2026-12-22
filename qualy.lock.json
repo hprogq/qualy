@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:988624ac5c987265ef617112a19f7d57ded88e9d22bdfb3af3e6c612303afe37",
-  "resolutionHash": "sha256:3a75008f0d2a1d09eb3e87a4ba86df57d14b8dbbbfc70d72e27b92d7d2ef1620",
+  "resolutionHash": "sha256:74d620e9edcb9f3d4492a87d2ceaf9692564c598e6e937cc569caeec837fc8f8",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -270,6 +270,7 @@
         "database": {
           "entities": [
             "LlmCall",
+            "LlmChange",
             "LlmFeature",
             "LlmFeatureConfirmation",
             "LlmTenantConfirmation",

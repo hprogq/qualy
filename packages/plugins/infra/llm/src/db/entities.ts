@@ -195,6 +195,7 @@ export const LlmFeature = defineEntity({
     enabled: p.boolean(),
     conditions: accepted(),
     confirmationId: p.uuid().nullable(),
+    details: p.json<Record<string, string>>().nullable(),
     changedAt: p.datetime(),
     changedBy: p.uuid(),
   },
@@ -228,7 +229,34 @@ export const LlmFeatureConfirmation = defineEntity({
     endReason: p.string().nullable(),
   },
 })
+// Independent of the legacy confirmation history. Existing rows are never
+// ended or rewritten; each subsequent change identifies its source snapshot.
+export const LlmChange = defineEntity({
+  name: 'LlmChange',
+  tableName: 'llm_changes',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: p.uuid(),
+    operationId: p.uuid(),
+    sequence: p.integer(),
+    kind: p.string(),
+    actorId: p.uuid(),
+    occurredAt: p.datetime(),
+    capabilities: p.json<unknown[]>(),
+    fields: p.json<unknown[]>(),
+    snapshot: p.json<Record<string, unknown>>().nullable(),
+    references: p.json<Record<string, string>>(),
+  },
+  indexes: [
+    {
+      name: 'idx_llm_changes_history',
+      expression:
+        'create unique index idx_llm_changes_history on llm_changes (tenant_id,occurred_at desc,operation_id desc,sequence)',
+    },
+  ],
+})
 export const entities = [
+  LlmChange,
   LlmFeature,
   LlmFeatureConfirmation,
   LlmUserNotice,

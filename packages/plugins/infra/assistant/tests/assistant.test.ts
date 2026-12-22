@@ -141,8 +141,16 @@ const start = Effect.gen(function* () {
   const f = yield* LlmFeatures
   const service = yield* Assistant
   const locale = 'zh-CN'
-  const { digest } = yield* f.preview(admin, feature, details, locale)
-  const enable = f.change(admin, { code: feature, action: 'confirm', details, digest }, locale)
+  const input = {
+    kind: 'enable' as const,
+    service: feature,
+    details,
+    capabilities: [testCapability.code],
+  }
+  const enable = Effect.gen(function* () {
+    const { digest } = yield* f.admin.preview(admin, input, locale)
+    yield* f.admin.change(admin, { ...input, digest }, locale)
+  })
   yield* enable
   expect(yield* Effect.flip(service.list(admin, {}))).toMatchObject({ reason: 'unavailable' })
   for (const as of [admin, colleague]) {
@@ -165,7 +173,7 @@ const start = Effect.gen(function* () {
     reader,
     colleague,
     enable,
-    disable: f.change(admin, { code: feature, action: 'disable' }, locale),
+    disable: f.admin.change(admin, { service: feature, kind: 'disable' }, locale),
     service,
     read,
     finished,

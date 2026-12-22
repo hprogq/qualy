@@ -1,3 +1,4 @@
+import { runMigrations, MIGRATIONS_FOLDER } from '@qualy/plugin-database/migrator'
 import { randomUUID } from 'node:crypto'
 import { Deferred, Fiber, Stream, Schema } from 'effect'
 import { Prompt, Tool } from 'effect/ai'
@@ -32,6 +33,7 @@ import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
 import { entities as auditEntities } from '@qualy/plugin-audit/db'
 import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import {
+  lineageBefore,
   createTestContext,
   databaseFor,
   postgresAvailable,
@@ -913,14 +915,14 @@ it.runIf(postgresAvailable)(
           Effect.gen(function* () {
             const { admin } = yield* seed('scopes')
             const service = yield* LlmFeatures
-            for (const item of features) {
-              const { digest } = yield* service.preview(admin, item.code, DETAILS, 'en-US')
-              yield* service.change(
-                admin,
-                { code: item.code, action: 'confirm', details: DETAILS, digest },
-                'en-US',
-              )
+            const input = {
+              kind: 'enable' as const,
+              service: feature.code,
+              details: DETAILS,
+              capabilities: [first.code, second.code],
             }
+            const { digest } = yield* service.admin.preview(admin, input, 'en-US')
+            yield* service.admin.change(admin, { ...input, digest }, 'en-US')
             return admin
           }),
           { features },
@@ -959,3 +961,134 @@ it.runIf(postgresAvailable)(
     }
   },
 )
+
+describe.runIf(postgresAvailable)('assistant settings', () => {
+  const cap: AiFeature = {
+    ...feature,
+    code: 'test.formula',
+    service: feature.code,
+    retention: [],
+    purpose: { id: 'formula.write', label: literal('Write') },
+    data: [{ id: 'formula.data', label: literal('Formula') }],
+  }
+  const options = { features: [feature, cap] }
+  const base = { service: feature.code, capabilities: [cap.code] }
+  it('serializes enabling, reuses source snapshots, and requires a new digest after expansion', async () => {
+    const db = await createTestContext('assistant-admin')
+    try {
+      const { admin, reader } = ok(await run(db.url, seed('institution'), options))
+      const enable = { ...base, kind: 'enable' as const, details: DETAILS }
+      const initial = Effect.gen(function* () {
+        const f = (yield* LlmFeatures).admin
+        const { digest } = yield* f.preview(admin, enable, 'zh-CN')
+        return yield* f.change(admin, { ...enable, digest }, 'zh-CN')
+      })
+      const results = await Promise.all([
+        run(db.url, initial, options),
+        run(db.url, initial, options),
+      ])
+      expect(results.map(ok).filter((v) => v.changed)).toHaveLength(1)
+      const history = () =>
+        db
+          .query<{
+            id: string
+            operation_id: string
+            occurred_at: Date
+            kind: string
+            snapshot: unknown
+            references: Record<string, string>
+          }>('select * from llm_changes order by occurred_at, sequence')
+          .then((r) => r.rows)
+      const first = await history()
+      expect(first.map((r) => r.kind)).toEqual(['enable', 'open'])
+      expect(first[0]!.operation_id).toBe(first[1]!.operation_id)
+      expect(first[0]!.occurred_at).toEqual(first[1]!.occurred_at)
+      expect(first.every((r) => r.snapshot)).toBe(true)
+      const changes = Effect.gen(function* () {
+        const f = (yield* LlmFeatures).admin
+        expect(
+          yield* Effect.flip(f.change(reader, { ...base, kind: 'close' }, 'zh-CN')),
+        ).toMatchObject({ _tag: 'ACCESS_DENIED' })
+        for (const kind of ['disable', 'enable', 'close', 'open', 'close'] as const)
+          yield* f.change(admin, { ...base, kind }, 'zh-CN')
+        const edit = {
+          service: base.service,
+          kind: 'details' as const,
+          details: { ...DETAILS, department: '新的部门' },
+        }
+        yield* f.change(admin, edit, 'zh-CN')
+        expect((yield* f.change(admin, edit, 'zh-CN')).changed).toBe(false)
+      })
+      ok(await run(db.url, changes, options))
+      const records = await history()
+      expect(records).toHaveLength(8)
+      expect(records[0]).toEqual(first[0])
+      expect(records[3]).toMatchObject({
+        snapshot: null,
+        references: { [feature.code]: first[0]!.id },
+      })
+      expect(records[5]).toMatchObject({ snapshot: null, references: { [cap.code]: first[1]!.id } })
+      const extra = { id: 'test.new', label: literal('Another') }
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = (yield* LlmFeatures).admin
+            const next = { ...base, kind: 'open' as const }
+            expect(yield* Effect.flip(f.change(admin, next, 'zh-CN'))).toMatchObject({
+              _tag: 'LLM_TENANT_NOTICE_CHANGED',
+            })
+            const preview = yield* f.preview(admin, next, 'zh-CN')
+            yield* f.change(admin, { ...next, digest: preview.digest }, 'zh-CN')
+          }),
+          { features: [feature, { ...cap, data: [...cap.data, extra] }] },
+        ),
+      )
+      expect((await history()).at(-1)?.snapshot).toBeTruthy()
+    } finally {
+      await db.dispose()
+    }
+  })
+  it('preserves pre-agreement confirmations and conversations without granting new capabilities', async () => {
+    const db = await createTestContext('llm-upgrade', {
+      migrations: 'apply',
+      migrationsFolder: lineageBefore(
+        '20261222143100_llm-capability-changes.sql',
+        'llm-before-agreement',
+      ),
+    })
+    try {
+      const { admin } = ok(await run(db.url, seed('older'), options))
+      const args = [admin.tenantId, admin.userId]
+      await db.query(
+        "insert into llm_feature_confirmations (tenant_id,confirmed_by,feature,kind,locale,body,body_digest,disclosure,conditions,confirmed_at) values ($1,$2,'test.chat','enable','zh-CN','original','digest','{}','[]',now())",
+        args,
+      )
+      await db.query(
+        'insert into llm_features select tenant_id,feature,true,conditions,id,confirmed_at,confirmed_by from llm_feature_confirmations',
+      )
+      await db.query(
+        "insert into assistant_conversations(tenant_id,owner_id,title,work_record) values($1,$2,'history','{}')",
+        args,
+      )
+      const original = async () => [
+        await db.query('select * from llm_feature_confirmations'),
+        await db.query('select * from assistant_conversations'),
+      ]
+      const previous = await original()
+      await runMigrations(db.url, { folder: MIGRATIONS_FOLDER, entities: [] })
+      expect(await original()).toEqual(previous)
+      const list = ok(
+        await run(
+          db.url,
+          Effect.flatMap(LlmFeatures, (f) => f.list(admin, 'zh-CN')),
+          options,
+        ),
+      )
+      expect(list.map((i) => i.state)).toEqual(['paused', 'off'])
+      expect((await db.query('select * from llm_changes')).rows).toEqual([])
+    } finally {
+      await db.dispose()
+    }
+  })
+})
