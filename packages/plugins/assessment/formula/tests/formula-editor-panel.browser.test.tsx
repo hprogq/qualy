@@ -115,7 +115,9 @@ const stand: {
 } = { context: null, offers: true, next: () => proposal() }
 
 function TestPanel({ context }: { context: FormulaEditorPanelContext }) {
-  stand.context = context
+  // The slot is drawn again for the review while one is open; what the test
+  // presses is this panel's own context, whichever of the two drew last.
+  if (context.panel === 'test/panel') stand.context = context
   const { offer } = context
   useEffect(() => {
     offer(stand.offers)
