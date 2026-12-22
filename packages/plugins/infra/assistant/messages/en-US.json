@@ -142,5 +142,8 @@
   "limitFallback": "This round reached its step limit. Check the task overview, then reply “continue” to carry on.",
   "expired": "Expired",
   "downloadFile": "Download {name}",
-  "openObject": "Open {name}"
+  "openObject": "Open {name}",
+  "reason_closed": "This institution has not turned it on",
+  "reason_paused": "Its terms have changed and an administrator has yet to confirm them",
+  "reason_unsupported": "No model here may process this kind of material"
 }

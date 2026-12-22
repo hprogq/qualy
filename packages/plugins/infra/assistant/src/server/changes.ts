@@ -1,0 +1,204 @@
+import { createHash } from 'node:crypto'
+import { Schema as S } from 'effect'
+import type { Message } from './db.ts'
+
+// What an operation leaves in a conversation: one request, which a person
+// decides on, and what came of it.
+//
+// It lives in the message that answered the call, so it goes when the
+// conversation goes and there is one place to look. Its number is that
+// message's place in the conversation. What the model was told at the time is
+// never edited; what became of a request is added at the end
+// (docs/plans/assistant-platform.md, 4.5 and 6).
+
+const status = S.Literals([
+  'pending',
+  'done',
+  'failed',
+  /** what it was worked out from had changed by the time somebody decided */
+  'moved',
+  'declined',
+  'withdrawn',
+  'replaced',
+  /** its ability was closed, or came to have other terms */
+  'expired',
+])
+export type ChangeStatus = typeof status.Type
+
+const Target = S.Struct({
+  type: S.String,
+  id: S.optional(S.String),
+  name: S.String,
+  version: S.optional(S.String),
+})
+
+export const Change = S.Struct({
+  /** `ability.operation`, as in the terms */
+  operation: S.String,
+  tool: S.String,
+  callId: S.String,
+  object: Target,
+  /** what the model wrote for the person */
+  note: S.String,
+  card: S.Json,
+  detail: S.optional(S.Json),
+  digest: S.String,
+  decision: S.optional(
+    S.Struct({
+      by: S.Literals(['card', 'grant', 'page']),
+      at: S.String,
+      /** the change whose card the grant was given on */
+      grant: S.optional(S.Int),
+    }),
+  ),
+  /** what its card let the assistant go on doing in this conversation */
+  grant: S.optional(
+    S.Struct({ scope: S.Literals(['object', 'operation']), revokedAt: S.optional(S.String) }),
+  ),
+  result: S.optional(S.Json),
+  reason: S.optional(S.Struct({ code: S.String, details: S.Json })),
+})
+export type Change = typeof Change.Type
+
+/** the parts of an artifact that hold for whatever waits on an ability */
+const Kept = S.Struct({
+  change: Change,
+  requiresCapability: S.String,
+  conditions: S.String,
+})
+
+export interface ChangeRow extends Change {
+  readonly number: number
+  readonly messageId: string
+  readonly turnId: string
+  readonly ability: string
+  /** the terms it was submitted under */
+  readonly conditions: string
+  readonly status: ChangeStatus
+}
+
+const decodeKept = S.decodeUnknownOption(Kept)
+const isStatus = S.is(status)
+
+export const changesIn = (rows: readonly Message[]): readonly ChangeRow[] =>
+  rows.flatMap((row) => {
+    const kept = row.artifact?.['change'] ? decodeKept(row.artifact) : undefined
+    if (kept?._tag !== 'Some' || !isStatus(row.status)) return []
+    const { change, requiresCapability, conditions } = kept.value
+    return [
+      {
+        ...change,
+        number: row.sequence,
+        messageId: row.id,
+        turnId: row.turnId,
+        ability: requiresCapability,
+        conditions,
+        status: row.status,
+      },
+    ]
+  })
+
+export const artifactOf = (
+  change: Change,
+  ability: string,
+  conditions: string,
+): typeof Kept.Encoded => ({ change, requiresCapability: ability, conditions })
+
+/** the row back to what is stored, with something of it changed */
+export const changed = (row: ChangeRow, set: Partial<Change>): typeof Kept.Encoded => {
+  const { number: _, messageId: _m, turnId: _t, ability, conditions, status: _s, ...change } = row
+  return artifactOf({ ...change, ...set }, ability, conditions)
+}
+
+const sorted = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(sorted)
+    : value !== null && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.entries(value)
+            .toSorted(([a], [b]) => (a < b ? -1 : 1))
+            .map(([key, one]) => [key, sorted(one)]),
+        )
+      : value
+
+/** what somebody decides on, as one value: anything else in it is another request */
+export const digestOf = (seen: Pick<Change, 'object' | 'card' | 'detail'>): string =>
+  createHash('sha256')
+    .update(JSON.stringify(sorted({ object: seen.object, card: seen.card, detail: seen.detail })))
+    .digest('hex')
+
+/** the change whose card lets this one through, if one does and still may */
+export const grantFor = (
+  changes: readonly ChangeRow[],
+  wanted: Pick<ChangeRow, 'operation' | 'object' | 'conditions'>,
+): ChangeRow | undefined =>
+  changes.findLast(
+    ({ grant, operation, object, conditions }) =>
+      grant !== undefined &&
+      grant.revokedAt === undefined &&
+      operation === wanted.operation &&
+      conditions === wanted.conditions &&
+      (grant.scope === 'operation' ||
+        (object.type === wanted.object.type &&
+          object.id !== undefined &&
+          object.id === wanted.object.id)),
+  )
+
+/** still waiting for somebody, for the same thing done to the same object */
+export const supersededBy = (
+  changes: readonly ChangeRow[],
+  wanted: Pick<ChangeRow, 'operation' | 'object'>,
+): readonly ChangeRow[] =>
+  changes.filter(
+    ({ status: now, operation, object }) =>
+      now === 'pending' &&
+      operation === wanted.operation &&
+      wanted.object.id !== undefined &&
+      object.type === wanted.object.type &&
+      object.id === wanted.object.id,
+  )
+
+/** the numbers a model has been told the end of */
+const told = (rows: readonly Message[]): ReadonlySet<number> =>
+  new Set(
+    rows.flatMap(({ artifact }) =>
+      typeof artifact?.['told'] === 'number' ? [artifact['told']] : [],
+    ),
+  )
+
+/**
+ * What the model does not know yet. A request it took back itself, or put
+ * another in the place of, it does.
+ */
+export const untold = (rows: readonly Message[]): readonly ChangeRow[] => {
+  const known = told(rows)
+  return changesIn(rows).filter(
+    ({ number, status: now }) =>
+      now !== 'pending' && now !== 'withdrawn' && now !== 'replaced' && !known.has(number),
+  )
+}
+
+/** what became of a request, as a model reads it */
+export const statusFor = ({ number, status: now, result, reason }: ChangeRow) => ({
+  change: number,
+  status: now,
+  ...(now === 'done' && result !== undefined ? { result } : {}),
+  ...(now === 'failed' && reason
+    ? { reason: { error: reason.code, details: reason.details } }
+    : {}),
+})
+
+/**
+ * Whether the assistant has something to go on with, now that a change of this
+ * turn has an end: so has everything it asked for along with it, and there is
+ * news in it. Being turned down is none; the person says what comes next.
+ */
+export const continues = (rows: readonly Message[], turnId: string): boolean =>
+  !changesIn(rows).some((change) => change.turnId === turnId && change.status === 'pending') &&
+  untold(rows).some(
+    ({ turnId: turn, status: now }) =>
+      turn === turnId && (now === 'done' || now === 'failed' || now === 'moved'),
+  )
+
+/** how many may wait at once: more is no longer something a person decides on one by one */
+export const PENDING_LIMIT = 10
