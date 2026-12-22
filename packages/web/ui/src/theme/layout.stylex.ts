@@ -17,4 +17,8 @@ import * as stylex from '@stylexjs/stylex'
 // pixels off the column they are meant to line up with.
 export const layout = stylex.defineConsts({
   pageGutter: 'clamp(16px, 4.5vw, 20px)',
+  // The first row of the window, whoever draws it: the shell's bar, the bar
+  // of a workbench standing in its place, and the head of a panel beside
+  // either. Their rules run on into one another, so they are one height.
+  topBarHeight: '56px',
 })
