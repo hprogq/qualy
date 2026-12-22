@@ -89,8 +89,11 @@ const styles = stylex.create({
     // The shorthand first, then the one end that differs. Given only the two
     // long-hand ends, the container's own `paddingBlock` won and the row
     // kept a block of air above it as well as below - two sixteens where the
-    // band's own foot had already left one.
+    // band's own foot had already left one. Both ends are said at every
+    // width: the container gives a tablet's top a figure of its own, which a
+    // shorthand here does not reach, and the row stood 32 below the words.
     paddingBlock: 0,
+    paddingTop: { default: 0, [breakpoints.tablet]: 0, [breakpoints.desktop]: 0 },
     paddingBottom: 12,
   },
   underRow: { display: 'flex', minWidth: 0, width: '100%', alignItems: 'center' },
@@ -122,6 +125,14 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 8,
     flexWrap: 'wrap',
+  },
+  // the name and the state it is in are one line of words
+  nameLine: {
+    display: 'flex',
+    minWidth: 0,
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 14,
   },
   title: {
     margin: 0,
@@ -220,6 +231,7 @@ export function BandBack<P extends { className?: string; children?: ReactNode }>
 export function Screen({
   title,
   titleRef,
+  status,
   titleAside,
   description,
   back,
@@ -237,7 +249,9 @@ export function Screen({
    * heading.
    */
   titleRef?: (node: HTMLElement | null) => void
-  /** beside the name: what kind of thing it is, the state it is in */
+  /** the state it is in, in words that stand on the name's own line */
+  status?: ReactNode
+  /** beside the name: a tag saying what kind of thing it is, a view switch */
   titleAside?: ReactNode
   description?: ReactNode
   /** the way back to the list this page was opened from */
@@ -268,9 +282,12 @@ export function Screen({
           <div {...stylex.props(styles.words, sub && styles.wordsBack)}>
             {back}
             <div {...stylex.props(styles.titleRow)}>
-              <h1 ref={titleRef} {...stylex.props(styles.title)}>
-                {title}
-              </h1>
+              <div {...stylex.props(styles.nameLine)}>
+                <h1 ref={titleRef} {...stylex.props(styles.title)}>
+                  {title}
+                </h1>
+                {status}
+              </div>
               {titleAside}
             </div>
             {description !== undefined && description !== '' && (

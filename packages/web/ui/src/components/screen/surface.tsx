@@ -414,7 +414,15 @@ const styles = stylex.create({
     fontSize: 12.5,
     color: tokens.mutedForeground,
   },
-  statusWord: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  statusWord: {
+    // the word is what a state is set by beside other words: left to the
+    // first thing in it, the line was the foot of the dot
+    alignSelf: 'baseline',
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
   statusWarn: { color: tokens.warningForeground },
   statusBad: { color: tokens.danger },
   dot: { width: 6, height: 6, flexShrink: 0, borderRadius: '9999px' },
