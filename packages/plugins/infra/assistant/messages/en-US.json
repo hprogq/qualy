@@ -120,5 +120,6 @@
   "skipShort": "Skip",
   "busyAnswering": "The AI is answering; send when it is done",
   "stepAwaiting": "waiting for you",
-  "stepNotCreated": "not created"
+  "stepNotCreated": "not created",
+  "updatedTo": "Updated to revision {version}"
 }

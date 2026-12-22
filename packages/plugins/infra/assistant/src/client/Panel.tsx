@@ -1423,7 +1423,8 @@ function Creation({
 
 function Card({ item, work, review }: { item: Message; work: Work; review: (id: string) => void }) {
   const progress = work.progress.find((p) => p.messageId === item.id)
-  const decided = item.status && item.status !== 'pending'
+  // the reader's own word on it; a change made on its own was not decided by them
+  const decided = item.status && item.status !== 'pending' && item.status !== 'auto-applied'
   if (!progress?.object) return null
   return (
     <>
@@ -1436,19 +1437,22 @@ function Card({ item, work, review }: { item: Message; work: Work; review: (id: 
           <span
             {...stylex.props(
               s.badge,
-              (!item.status || item.status === 'applied') && s.green,
+              (!item.status || item.status === 'applied' || item.status === 'auto-applied') &&
+                s.green,
               item.status === 'pending' && s.amber,
             )}
           >
-            {item.status === 'applied'
-              ? m.revision({ version: progress.object.version })
-              : item.status === 'declined'
-                ? m.declined()
-                : item.status === 'stale'
-                  ? m.stale()
-                  : item.status === 'pending'
-                    ? m.pending()
-                    : m.created()}
+            {item.status === 'auto-applied'
+              ? m.updatedTo({ version: progress.object.version })
+              : item.status === 'applied'
+                ? m.revision({ version: progress.object.version })
+                : item.status === 'declined'
+                  ? m.declined()
+                  : item.status === 'stale'
+                    ? m.stale()
+                    : item.status === 'pending'
+                      ? m.pending()
+                      : m.created()}
           </span>
         </div>
         <UiSlot
@@ -1542,7 +1546,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const view = detail.data
   // Something the assistant made shows on the pages that list it without a
   // reload: what is on screen outside the panel is read again.
-  const made = view?.work.objects.length ?? 0
+  const made = view?.work.progress.length ?? 0
   const seen = useRef<{ id: string; made: number } | null>(null)
   useEffect(() => {
     const was = seen.current
@@ -1979,18 +1983,21 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                         <span
                           {...stylex.props(
                             s.badge,
-                            (!x.status || x.status === 'applied') && s.green,
+                            (!x.status || x.status === 'applied' || x.status === 'auto-applied') &&
+                              s.green,
                             x.status === 'pending' && s.amber,
                           )}
                         >
-                          {x.status
-                            ? {
-                                pending: m.pending,
-                                applied: m.applied,
-                                declined: m.declined,
-                                stale: m.stale,
-                              }[x.status]()
-                            : m.created()}
+                          {x.status === 'auto-applied'
+                            ? m.updatedTo({ version: x.object.version })
+                            : x.status
+                              ? {
+                                  pending: m.pending,
+                                  applied: m.applied,
+                                  declined: m.declined,
+                                  stale: m.stale,
+                                }[x.status]()
+                              : m.created()}
                         </span>
                       </dd>
                     ),

@@ -579,4 +579,67 @@ describe('docked assistant', () => {
     )
     updateAssistant({ open: false })
   })
+
+  it('says a change made on its own updated the draft, with no decision of the reader', async () => {
+    const id = crypto.randomUUID()
+    const made = crypto.randomUUID()
+    const object = { type: 'formula', name: '课堂考勤扣分', id, version: '3' }
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: {
+          notice: () => Effect.succeed({ seen: true, conditions: [], digest: 'v' }),
+          start: () => Effect.succeed({}),
+        },
+        assistant: {
+          listConversations: () =>
+            Effect.succeed({
+              items: [{ id, title: '考勤', titleSource: 'model', lastActiveAt: '', revision: 2 }],
+              nextCursor: null,
+              displayName: '张三',
+            }),
+          getConversation: () =>
+            Effect.succeed({
+              conversation: {
+                id,
+                title: '考勤',
+                titleSource: 'model',
+                lastActiveAt: '',
+                revision: 2,
+              },
+              next: null,
+              turn: { id, current: null, status: 'completed', stepLimit: false, errorCode: null },
+              work: {
+                goal: '',
+                decisions: [],
+                sources: [],
+                objects: [object],
+                pending: [],
+                pendingCreation: null,
+                progress: [
+                  {
+                    tool: 'propose_formula_change',
+                    object,
+                    messageId: made,
+                    summary: '',
+                    status: 'auto-applied',
+                  },
+                ],
+              },
+              messages: [
+                { id: made, role: 'tool', status: 'auto-applied', parts: { content: [] } },
+              ],
+            }),
+        },
+      }),
+      children: <Panel />,
+    })
+    updateAssistant({ open: true })
+    await page.getByRole('button', { name: '对话历史' }).click()
+    await page.getByTestId('assistant-history').getByRole('button', { name: /^考勤/ }).click()
+    const card = page.getByTestId('assistant-card')
+    await expect.element(card.getByText('已自动更新为修订 3')).toBeVisible()
+    await expect.element(page.getByTestId('assistant-decision')).not.toBeInTheDocument()
+    updateAssistant({ open: false })
+  })
 })

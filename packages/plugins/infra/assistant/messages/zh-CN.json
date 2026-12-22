@@ -120,5 +120,6 @@
   "skipShort": "跳过",
   "busyAnswering": "AI 正在回答，稍后再发送",
   "stepAwaiting": "等待你确认",
-  "stepNotCreated": "未新建"
+  "stepNotCreated": "未新建",
+  "updatedTo": "已自动更新为修订 {version}"
 }
