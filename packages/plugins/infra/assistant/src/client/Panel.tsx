@@ -716,7 +716,20 @@ const s = stylex.create({
     boxShadow: `inset 0 0 0 1px ${t.border}`,
   },
   keyOn: { color: t.background, backgroundColor: t.foreground, boxShadow: 'none' },
-  launcher: { borderRadius: 999, paddingInline: { default: 12, [NARROW]: 8 } },
+  // round, or flat on the side a page's bar joins a menu of its own to
+  launcher: {
+    borderStartStartRadius: 999,
+    borderEndStartRadius: 999,
+    borderStartEndRadius: {
+      default: 999,
+      [stylex.when.ancestor(':is([data-split])')]: 0,
+    },
+    borderEndEndRadius: {
+      default: 999,
+      [stylex.when.ancestor(':is([data-split])')]: 0,
+    },
+    paddingInline: { default: 12, [NARROW]: 8 },
+  },
   launcherOn: { backgroundColor: { default: t.selectedSurface, ':hover': t.selectedSurface } },
   launcherName: { display: { default: null, [NARROW]: 'none' }, fontSize: 13 },
   contents: { display: 'contents' },
@@ -790,6 +803,7 @@ export function OpenAssistant() {
       aria-label={m.name()}
       aria-pressed={open}
       data-testid="assistant-key"
+      data-assistant-key=""
       data-state={activity}
       {...stylex.props(s.launcher, open && s.launcherOn)}
       onClick={() => updateAssistant({ open: !shown })}
