@@ -16,7 +16,10 @@
     "./plugin": "./src/plugin.ts",
     "./testkit": "./src/testkit.ts",
     "./server": "./src/server/index.ts",
-    "./client/Panel": "./src/client/Panel.tsx"
+    "./client/Panel": {
+      "react-server": "./src/client/Panel.server.tsx",
+      "default": "./src/client/Panel.tsx"
+    }
   },
   "dependencies": {
     "@mikro-orm/core": "catalog:",
@@ -35,6 +38,7 @@
     "@qualy/plugin-ui-registry": "workspace:*",
     "@qualy/ui": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
     "@qualy/ui-contract": "workspace:*",
     "@qualy/web-i18n": "workspace:*",
     "@stylexjs/stylex": "catalog:",

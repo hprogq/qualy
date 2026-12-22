@@ -295,7 +295,8 @@ describe('docked assistant', () => {
       }
       await vi.waitFor(() => expect(dock.element().getBoundingClientRect().width).toBe(w))
     }
-    await vi.waitFor(() => expect(localStorage.getItem('assistant-width')).toBe('360'))
+    // kept where the server reads it, so the next document is drawn at this width
+    await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.360'))
     await page.viewport(960, 820)
     await vi.waitFor(() => expect(getComputedStyle(dock.element()).position).toBe('fixed'))
     localStorage.removeItem('assistant-width')

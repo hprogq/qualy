@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
 import {
@@ -12,6 +12,7 @@ import {
   useManifest,
   cursorPages,
   UiSlot,
+  useHydrating,
 } from '@qualy/web-runtime'
 import { changeActions } from '@qualy/ui-contract'
 import { upload } from '@qualy/plugin-storage/client'
@@ -53,17 +54,37 @@ import {
 } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { message, Work, Answer } from '../api.ts'
 import { client } from './api.ts'
+import {
+  DEFAULT_DOCK,
+  DOCK_KEY,
+  FEATURE,
+  MAX_WIDTH,
+  MIN_WIDTH,
+  keepDock,
+  widthOf,
+  type Dock,
+} from './dock.ts'
 import { useLocale } from '@qualy/web-i18n'
 import * as m from '#messages'
 
 const BAR_BOTTOM = 88
 
+// narrower than this, the panel floats over the page instead of beside it
+const OVER = '@media (max-width: 1199.98px)'
 const s = stylex.create({
+  // Docked beside the page on a wide window, afloat over it on a narrower
+  // one, the whole window on a phone: said by the stylesheet, so the html a
+  // server draws is already the panel the reader will see.
   panel: {
-    position: 'relative',
-    zIndex: 1,
+    position: { default: 'relative', [OVER]: 'fixed' },
+    insetBlock: { default: null, [OVER]: 0 },
+    right: { default: null, [OVER]: 0 },
+    zIndex: { default: 1, [OVER]: 110 },
+    boxShadow: { default: null, [OVER]: t.elevation3 },
+    width: { default: 'var(--assistant-width, 400px)', [OVER]: 400, [breakpoints.phone]: '100%' },
     height: '100dvh',
     display: 'flex',
     flexDirection: 'column',
@@ -85,12 +106,13 @@ const s = stylex.create({
     borderBottomStyle: 'solid',
     borderBottomWidth: 1,
     borderBottomColor: t.border,
-    paddingLeft: 16,
+    paddingLeft: { default: 16, [breakpoints.phone]: 4 },
     paddingRight: 8,
     gap: 2,
     flexShrink: 0,
   },
-  headPhone: { paddingLeft: 4 },
+  phoneOnly: { display: { default: 'none', [breakpoints.phone]: 'contents' } },
+  deskOnly: { display: { default: 'contents', [breakpoints.phone]: 'none' } },
   // a view inside the panel: its way back stands where the title began
   headBack: { paddingLeft: 8 },
   lede: { margin: 0, marginBottom: 20, color: t.surfaceMutedForeground },
@@ -292,8 +314,8 @@ const s = stylex.create({
     color: t.foreground,
     flexShrink: 0,
   },
-  overlay: { position: 'fixed', insetBlock: 0, right: 0, zIndex: 110, boxShadow: t.elevation3 },
   handle: {
+    display: { default: null, [OVER]: 'none' },
     position: 'absolute',
     insetBlock: 0,
     left: -4,
@@ -476,7 +498,7 @@ const icon = (label: string, node: ReactNode, click: () => void, disabled = fals
     {node}
   </Button>
 )
-const code = 'assistant.conversation'
+const code = FEATURE
 const fail = () => toast.error(m.failed())
 type Message = typeof message.Type
 type Reply = (typeof Answer.Type)['answers'][number]
@@ -506,25 +528,41 @@ export function OpenAssistant() {
     () => updateAssistant({ open: !open }),
   )
 }
+// The dock as this document last had it. The first panel of a document takes
+// the server's reading of the cookie; a panel mounted again by a move to a
+// page in another shell takes this, so it stays as it was.
+let kept: Dock | undefined
+/** whether the panel is open in this render: the server's word while the page takes over */
+function useDockOpen() {
+  const state = useAssistant()
+  const hydrating = useHydrating()
+  const cache = useQueryClient()
+  return hydrating ? (cache.getQueryData<Dock>(DOCK_KEY)?.open ?? false) : state.open
+}
 export default function Panel() {
   const state = useAssistant()
   const notice = useNotice()
   const api = useApi(client)
+  const cache = useQueryClient()
+  const hydrating = useHydrating()
+  const open = useDockOpen()
   const [info, show] = useState(false)
   const phone = useIsBelow(768)
-  const overlay = useIsBelow(1200)
-  const [width, setWidth] = useState(400)
-  const resize = (n: number) => setWidth(Math.round(Math.max(360, Math.min(640, n))))
+  const [width, setWidth] = useState(
+    () => (kept ?? cache.getQueryData<Dock>(DOCK_KEY) ?? DEFAULT_DOCK).width,
+  )
+  const resize = (n: number) => setWidth(widthOf(n))
+  // before the first paint after taking over, so the open panel never closes
+  // for a frame on its way to being the reader's
+  useLayoutEffect(() => {
+    if (kept === undefined && cache.getQueryData<Dock>(DOCK_KEY)?.open)
+      updateAssistant({ open: true })
+  }, [cache])
   useEffect(() => {
-    try {
-      resize(Number(localStorage.getItem('assistant-width')) || 400)
-    } catch {}
-  }, [])
-  useEffect(() => {
-    try {
-      localStorage.setItem('assistant-width', String(width))
-    } catch {}
-  }, [width])
+    if (hydrating || (kept?.open === state.open && kept.width === width)) return
+    kept = { open: state.open, width }
+    keepDock(kept)
+  }, [hydrating, state.open, width])
   const waiting = state.activity === 'questions' || state.activity === 'review'
 
   const available = !!notice.data && !notice.isError
@@ -547,25 +585,25 @@ export default function Panel() {
   const ready = notice.data.seen
   return (
     <>
-      {phone && !state.open && state.activity && (
+      {phone && !open && state.activity && (
         <MiniBar activity={state.activity} progress={state.progress} waiting={waiting} />
       )}
       <aside
-        style={{ width: phone ? '100%' : overlay ? 400 : width }}
+        style={{ ['--assistant-width' as string]: `${String(width)}px` }}
         aria-label={m.name()}
         data-testid="assistant-panel"
-        hidden={!state.open}
-        {...stylex.props(s.panel, overlay && s.overlay, !state.open && s.file)}
+        hidden={!open}
+        {...stylex.props(s.panel, !open && s.file)}
       >
-        {!overlay && (
+        {
           <div
             role="separator"
             tabIndex={0}
             aria-orientation="vertical"
             aria-label={m.resize()}
             aria-valuenow={width}
-            aria-valuemin={360}
-            aria-valuemax={640}
+            aria-valuemin={MIN_WIDTH}
+            aria-valuemax={MAX_WIDTH}
             {...stylex.props(s.handle)}
             onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
             onPointerMove={(e) => {
@@ -579,7 +617,7 @@ export default function Panel() {
               }
             }}
           />
-        )}
+        }
         {ready && (
           <div {...stylex.props(s.contents, info && s.file)}>
             <Conversation showInfo={() => show(true)} phone={phone} />
@@ -1128,10 +1166,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(storageKey)
-      if (saved) {
-        select(saved)
-        updateAssistant({ open: sessionStorage.getItem(storageKey + ':min') !== 'true' })
-      }
+      if (saved) select(saved)
     } catch {}
     init(true)
   }, [storageKey])
@@ -1140,10 +1175,8 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
       try {
         if ((state.open || phone) && id) {
           sessionStorage.setItem(storageKey, id)
-          sessionStorage.setItem(storageKey + ':min', String(!state.open))
         } else {
           sessionStorage.removeItem(storageKey)
-          sessionStorage.removeItem(storageKey + ':min')
         }
       } catch {}
   }, [state.open, id, ready, storageKey, phone])
@@ -1453,8 +1486,10 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           <strong {...stylex.props(s.grow, s.title)}>{listing ? m.history() : m.work()}</strong>
         </div>
       ) : (
-        <div {...stylex.props(s.row, s.head, phone && s.headPhone)}>
-          {phone && icon(m.minimize(), <ChevronLeftIcon size={20} />, close)}
+        <div {...stylex.props(s.row, s.head)}>
+          <span {...stylex.props(s.phoneOnly)}>
+            {icon(m.minimize(), <ChevronLeftIcon size={20} />, close)}
+          </span>
           <button
             type="button"
             aria-label={m.history()}
@@ -1490,7 +1525,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               <DropdownMenuItem onSelect={showInfo}>{m.info()}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {!phone && icon(m.close(), <XIcon size={18} />, close)}
+          <span {...stylex.props(s.deskOnly)}>{icon(m.close(), <XIcon size={18} />, close)}</span>
         </div>
       )}
       {view && work ? (
