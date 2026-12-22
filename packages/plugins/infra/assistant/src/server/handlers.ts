@@ -2,7 +2,7 @@ import { requestLocale } from '@qualy/api-kit/locale'
 import { Effect } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { Api } from '@qualy/api-kit/plugin'
-import { CurrentUser } from '@qualy/auth-contract/session'
+import { CurrentUser, CurrentDisplayName } from '@qualy/auth-contract/session'
 import { assistantApi } from '../api.ts'
 import { Assistant } from './index.ts'
 export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assistant', (h) =>
@@ -19,7 +19,8 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     )
     .handle('listConversations', ({ query }) =>
       Effect.gen(function* () {
-        return yield* (yield* Assistant).list(yield* CurrentUser, query)
+        const page = yield* (yield* Assistant).list(yield* CurrentUser, query)
+        return { ...page, displayName: yield* CurrentDisplayName }
       }),
     )
     .handle('createConversation', ({ payload }) =>

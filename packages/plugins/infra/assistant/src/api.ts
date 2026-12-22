@@ -121,7 +121,7 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
   }).middleware(Authenticated),
   Endpoint.get('listConversations', '/assistant/conversations', {
     query: S.Struct(pageQuery),
-    success: pageOf(summary),
+    success: S.Struct({ ...pageOf(summary).fields, displayName: S.String }),
     error,
   }).middleware(Authenticated),
   Endpoint.post('createConversation', '/assistant/conversations', {

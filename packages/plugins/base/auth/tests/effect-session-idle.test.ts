@@ -13,7 +13,12 @@ import {
 } from '@qualy/plugin-database/testkit'
 import { QUALY_ACTIVITY_HEADER, QUALY_API_ID } from '@qualy/api-kit'
 import { hashSessionToken } from '../src/session.ts'
-import { Authenticated, CurrentUser, sessionCookieName } from '@qualy/auth-contract/session'
+import {
+  Authenticated,
+  CurrentUser,
+  CurrentDisplayName,
+  sessionCookieName,
+} from '@qualy/auth-contract/session'
 import { layer as sessionLayer } from '../src/server/session.ts'
 import {
   AuthConfig,
@@ -34,7 +39,7 @@ const base = `http://127.0.0.1:${port}`
 const api = HttpApi.make(QUALY_API_ID).add(
   HttpApiGroup.make('probe').add(
     HttpApiEndpoint.get('me', '/probe/me', {
-      success: Schema.Struct({ userId: Schema.String }),
+      success: Schema.Struct({ userId: Schema.String, displayName: Schema.String }),
     }).middleware(Authenticated),
   ),
 )
@@ -43,7 +48,7 @@ const handlers = HttpApiBuilder.group(api, 'probe', (h) =>
   h.handle('me', () =>
     Effect.gen(function* () {
       const principal = yield* CurrentUser
-      return { userId: principal.userId }
+      return { userId: principal.userId, displayName: yield* CurrentDisplayName }
     }),
   ),
 )
@@ -150,6 +155,7 @@ describe.runIf(postgresAvailable)('a session left unused', () => {
     await session('used-1h55', '1 hour 55 minutes')
     const response = await ask('used-1h55', { [QUALY_ACTIVITY_HEADER]: '1' })
     expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ userId: user, displayName: 'Ada' })
     expect(await lastUsed('used-1h55')).toBeLessThan(60)
   })
 

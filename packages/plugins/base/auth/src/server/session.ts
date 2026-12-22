@@ -17,6 +17,7 @@ import {
   AuthRequired,
   Authenticated,
   CurrentUser,
+  CurrentDisplayName,
   CurrentViewer,
   IdentityChanged,
   IdentityProbe,
@@ -83,6 +84,7 @@ const sessionWhere = (
         's.id',
         's.tenantId',
         's.userId',
+        'u.displayName',
         's.lastUsedAt',
         sql<boolean>`${eb.ref('s.expiresAt')} <= now()`.as('expired'),
         // a shared device's session keeps its own shorter limit, whatever the
@@ -381,7 +383,7 @@ export const layer = Layer.effect(
             tenantId: session.tenantId,
             userId: session.userId,
             sessionId: session.id,
-          })
+          }).pipe(Effect.provideService(CurrentDisplayName, session.displayName))
         }),
       ),
     )

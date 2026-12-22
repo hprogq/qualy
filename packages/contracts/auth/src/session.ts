@@ -11,6 +11,15 @@ import type { Principal } from '@qualy/rbac-contract'
 // resolves a cookie needs a connection, and only one of those belongs in a
 // browser.
 
+// Presentation only. Keep the name out of principals passed to business
+// services and audit events. Non-HTTP contexts have no greeting.
+export const CurrentDisplayName = Context.Reference<string>(
+  '@qualy/auth-contract/CurrentDisplayName',
+  {
+    defaultValue: () => '',
+  },
+)
+
 /** who the request is, resolved once */
 export class CurrentUser extends Context.Service<CurrentUser, Principal>()(
   '@qualy/plugin-auth/CurrentUser',
