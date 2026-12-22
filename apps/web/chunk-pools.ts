@@ -53,10 +53,12 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Presentation primitives and their shared contexts are one foundation.
     // The shared document clock, band context and overlay bookkeeping
     // are also leaves; these should not be three more requests per screen.
+    // So are the page references and their hooks, which any surface may
+    // reach: left to pool by who imports them, each became a request alone.
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background)\.|hooks[\\/](?:use-hydrating|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|routing[\\/](?:links|navigation(?:-progress)?)|document[\\/](?:entrance|page-title|document-now|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background)\.|hooks[\\/](?:use-hydrating|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|routing[\\/](?:links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:entrance|page-title|document-now|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
