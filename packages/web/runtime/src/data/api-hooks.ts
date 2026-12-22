@@ -15,6 +15,12 @@ export function useApi<Api extends HttpApi.Constraint>(api: Api): ClientOf<Api> 
   return useRuntime().clientFor(api) as ClientOf<Api>
 }
 
+// One runner per runtime, so a caller that names it among a hook's
+// dependencies - an evaluator built in useMemo, a fetch in useCallback - does
+// not rebuild on every render and ask the server again each time.
+const recovering = runMutation(browserRuntime)
+const unrecovered = runMutation(unrecoveredRuntime)
+
 /**
  * Turns one call into a promise, for a mutation.
  *
@@ -24,7 +30,7 @@ export function useApi<Api extends HttpApi.Constraint>(api: Api): ClientOf<Api> 
  * one of those lines.
  */
 export const useRunApi = (options: { recoverSession?: boolean } = {}) =>
-  runMutation(options.recoverSession === false ? unrecoveredRuntime : browserRuntime)
+  options.recoverSession === false ? unrecovered : recovering
 
 export type ApiMutationOptions<A, E, V = void, C = unknown> = Omit<
   UseMutationOptions<A, E, V, C>,
