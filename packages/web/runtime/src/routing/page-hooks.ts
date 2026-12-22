@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { NamespacedId } from '@qualy/ui-contract'
-import { buildPageHref, type PageHrefOptions } from './pages.ts'
+import { buildPageHref, pagePath, type PageHrefOptions } from './pages.ts'
 import { useManifest } from '../runtime-context.tsx'
 
 // the manifest entry for a page reference, or undefined when the viewer
@@ -16,6 +16,16 @@ const isDev = () => typeof process === 'undefined' || process.env?.['NODE_ENV'] 
 // The url of a page, or undefined when it is not part of this manifest.
 // Client code names a page by id; the path is the manifest's alone, so a
 // browser bundle can never disagree with the server about where a page is.
+// Whether the reader is on that page, with those parameters, now. Read from
+// the router, so the server and the first frame in the browser agree; a
+// page's own effects say the same only after hydration.
+export function usePageCurrent(page: NamespacedId, params?: Record<string, string>): boolean {
+  const manifest = useManifest()
+  const { pathname } = useLocation()
+  const entry = manifest.pages.find((candidate) => candidate.id === page)
+  return entry !== undefined && pagePath(entry, params) === pathname
+}
+
 // navigate by naming a page instead of repeating its path; navigating to a
 // page the viewer cannot see is a bug, so it fails loudly in development
 // and does nothing in production rather than landing on a dead route

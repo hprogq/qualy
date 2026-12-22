@@ -38,6 +38,9 @@ function fillPath(page: PageEntry, params: Record<string, string> | undefined): 
     .join('/')
 }
 
+/** a page's path alone, with its parameters filled in */
+export const pagePath = (page: PageEntry, params?: Record<string, string>) => fillPath(page, params)
+
 export function buildPageHref(page: PageEntry, options: PageHrefOptions = {}): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(options.search ?? {})) {
