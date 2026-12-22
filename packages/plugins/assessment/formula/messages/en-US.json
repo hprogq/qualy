@@ -581,12 +581,18 @@
   "review_kindPutBack": "Put back",
   "review_takeRest": "Accept the rest ({count})",
   "review_leaveRest": "Reject the rest ({count})",
-  "askCheck": "Check with assistant",
-  "checkSavedOnly": "Save the draft before checking",
-  "checkPrompt": "Check the referenced draft formula, run its examples and explain any issues.",
   "compareDraft": "Compare code with original draft",
   "comparePublished": "Compare code with latest release",
   "review_saveNow": "Apply and save",
   "review_redo": "Ask the assistant to redo with the current draft",
-  "review_removes": "Removed"
+  "review_removes": "Removed",
+  "editor_followed": "Switched to revision {revision}",
+  "ask_menu": "AI actions",
+  "ask_savedOnly": "Available once the draft is saved",
+  "ask_check": "Check the formula",
+  "ask_checkPrompt": "Check the attached scoring formula draft, try its examples, and explain any problems you find.",
+  "ask_examples": "Add examples",
+  "ask_examplesPrompt": "Add the edge-case examples missing from the attached scoring formula, leaving its code and existing examples as they are.",
+  "ask_explain": "Explain the formula",
+  "ask_explainPrompt": "Explain how the attached scoring formula scores, and list the score for each case."
 }

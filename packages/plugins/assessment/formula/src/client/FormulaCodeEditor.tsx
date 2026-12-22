@@ -62,6 +62,7 @@ import * as m from '#messages'
 // its own it keeps a floor, so it is never a line tall.
 const styles = stylex.create({
   frame: {
+    containerType: 'inline-size',
     display: 'flex',
     height: '100%',
     minHeight: 0,
@@ -109,7 +110,14 @@ const styles = stylex.create({
     fontSize: 11,
     color: tokens.mutedForeground,
   },
-  statusWords: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  // the dot alone, with its words on pointing, where the keys need the room
+  statusWords: {
+    display: { default: null, '@container (max-width: 370px)': 'none' },
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
   dot: {
     width: 6,
     height: 6,
@@ -322,6 +330,8 @@ const useSessionView = (
 }
 
 export interface FormulaCodeEditorProps {
+  /** what else the pane's head offers, before formatting */
+  readonly tools?: ReactNode
   readonly functionId: string
   readonly value: string
   readonly onChange: (value: string) => void
@@ -406,6 +416,7 @@ export default function FormulaCodeEditor(props: FormulaCodeEditorProps) {
         <span {...stylex.props(styles.label)}>{props.label ?? props.ariaLabel}</span>
         <span {...stylex.props(styles.spring)} />
         <LanguageStatus session={session} />
+        {props.tools}
         {props.readOnly ? null : (
           <FormatButton
             ready={session !== null && state === 'ready'}

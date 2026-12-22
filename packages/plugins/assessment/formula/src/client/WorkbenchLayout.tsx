@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { PageLink } from '@qualy/web-runtime'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { PageLink, UiSlot } from '@qualy/web-runtime'
+import { headerActions } from '@qualy/ui-contract'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -193,6 +194,8 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   actions: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8 },
+  // a phone keeps the shell's bar, and what is in it
+  shellTools: { display: { default: 'flex', [breakpoints.phone]: 'none' }, flexShrink: 0 },
 
   upper: { display: 'flex', flexGrow: 1, minHeight: 0 },
   // Only the spans change: the panels and their editors stay mounted
@@ -515,6 +518,22 @@ export function ColumnHead({
   )
 }
 
+/** whether the workbench stands in place of the shell's bar, which it put away */
+export const InPlaceOfShellBar = createContext(false)
+
+/**
+ * What the shell's bar offers on every page, the assistant's key among it,
+ * kept at the right edge of the bar standing in its place.
+ */
+function ShellTools() {
+  if (!useContext(InPlaceOfShellBar)) return null
+  return (
+    <div data-testid="workbench-shell-tools" {...stylex.props(styles.shellTools)}>
+      <UiSlot token={headerActions} waitForFirstPaint />
+    </div>
+  )
+}
+
 export function WorkbenchBar({
   narrow,
   frozen = false,
@@ -607,6 +626,7 @@ export function WorkbenchBar({
           actions
         )}
       </div>
+      <ShellTools />
     </header>
   )
 }
@@ -1051,6 +1071,7 @@ export function WorkbenchSkeleton({ narrow }: { narrow: boolean }) {
         <Skeleton height={28} width={76} radius={6} />
         <Skeleton height={28} width={76} radius={6} />
       </span>
+      <ShellTools />
     </div>
   )
 

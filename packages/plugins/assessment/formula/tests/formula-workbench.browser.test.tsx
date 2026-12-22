@@ -14,6 +14,7 @@ import {
 } from '../src/client/local-draft.ts'
 import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
 import { useQueryClient } from '@tanstack/react-query'
+import { updateAssistant, useAssistant } from '@qualy/web-runtime'
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -86,6 +87,7 @@ const open = (
           Effect.succeed({
             ...emptyManifest(),
             pages: [{ id: 'assessment-formula/list', path: '/assessment/formulas' }],
+            slots: { 'app-shell/header-actions': [{ id: 'probe/key', order: 1 }] },
           }),
       },
       assessmentFormula: {
@@ -166,11 +168,21 @@ const open = (
         },
       },
     }),
+    registry: {
+      slots: {
+        'app-shell/header-actions': {
+          'probe/key': (() => (
+            <i data-testid="shell-key" style={{ width: 32, height: 32 }} />
+          )) as never,
+        },
+      },
+    },
     route: `/assessment/formulas/${FN_ID}`,
     path: '/assessment/formulas/:functionId',
     children: (
       <>
         <Reread />
+        <Asked />
         <FormulaEditorPage />
       </>
     ),
@@ -188,6 +200,11 @@ function Reread() {
       onClick={() => void cache.invalidateQueries()}
     />
   )
+}
+/** what the page has asked the assistant, which no panel here takes up */
+function Asked() {
+  const { request } = useAssistant()
+  return <output data-testid="asked">{request?.sources.map((x) => x.id).join() ?? ''}</output>
 }
 const reread = () => document.querySelector<HTMLElement>('[data-testid="reread"]')!.click()
 
@@ -679,6 +696,8 @@ describe('the formula workbench', () => {
       )
       await expect.element(page.getByTestId('formula-remote-moved')).not.toBeInTheDocument()
       await expect.element(page.getByTestId('formula-save')).toBeDisabled()
+      // the text changed under the reader, who is told what they now see
+      await expect.element(page.getByText('已切换到修订 4')).toBeVisible()
     } finally {
       await view.unmount()
     }
@@ -696,6 +715,42 @@ describe('the formula workbench', () => {
       await expect.element(page.getByTestId('formula-remote-moved')).toBeVisible()
       expect(model.getValue()).toBe('const mine = 1\n' + SAVED)
     } finally {
+      await view.unmount()
+      await forgetLocalDraft(FN_ID)
+    }
+  }, 60_000)
+
+  it('keeps what the shell bar offers while it stands in that bar’s place, and gives it back', async () => {
+    const view = await open()
+    try {
+      const kept = page.getByTestId('workbench-shell-tools')
+      await expect.element(kept.getByTestId('shell-key')).toBeVisible()
+      await page.getByTestId('formula-layout').click()
+      await page.getByTestId('formula-navigation').click()
+      await expect.element(kept).not.toBeInTheDocument()
+    } finally {
+      await view.unmount()
+    }
+  }, 60_000)
+
+  it('asks the assistant from a menu, about the draft as it was saved', async () => {
+    updateAssistant({ available: true })
+    const view = await open()
+    try {
+      const model = await draftModel()
+      await page.getByTestId('formula-ask').click()
+      await page.getByTestId('formula-ask-check').click()
+      await expect.element(page.getByTestId('asked')).toHaveTextContent(FN_ID)
+      // with something unsaved, what would be read is not what is on screen
+      typeInto(model, 'const mine = 1\n')
+      await expect.element(page.getByTestId('formula-save')).toBeEnabled()
+      await page.getByTestId('formula-ask').click()
+      await expect
+        .element(page.getByTestId('formula-ask-check'))
+        .toHaveAttribute('aria-disabled', 'true')
+      await userEvent.keyboard('{Escape}')
+    } finally {
+      updateAssistant({ available: false, open: false, request: undefined })
       await view.unmount()
       await forgetLocalDraft(FN_ID)
     }

@@ -76,6 +76,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import {
   CheckIcon,
+  ChevronDownIcon,
   CircleCheckIcon,
   CircleXIcon,
   CopyIcon,
@@ -89,7 +90,6 @@ import {
   PlusIcon,
   SaveIcon,
   SigmaIcon,
-  SparklesIcon,
   Undo2Icon,
   UploadIcon,
 } from 'lucide-react'
@@ -125,6 +125,7 @@ import { ReleaseView } from './ReleaseView.tsx'
 import { RevisionView } from './RevisionView.tsx'
 import {
   ToneDot,
+  InPlaceOfShellBar,
   WorkbenchBar,
   WorkbenchLayout,
   WorkbenchSkeleton,
@@ -236,6 +237,8 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   chipQuiet: { color: tokens.mutedForeground },
+  // what a tablet's bar goes without, so the formula keeps its name
+  roomy: { display: { default: null, [breakpoints.tablet]: 'none' } },
   tipHost: { display: 'inline-flex' },
   tipHostWide: { display: 'flex', width: '100%' },
   wide: { width: '100%' },
@@ -745,10 +748,10 @@ function Hinted({
 export default function FormulaEditorPage() {
   const [navigation, setNavigation] = useState(false)
   return (
-    <>
+    <InPlaceOfShellBar value={!navigation}>
       <ScreenFill hideNavigation={!navigation} />
       <FormulaEditor navigation={navigation} onNavigation={setNavigation} />
-    </>
+    </InPlaceOfShellBar>
   )
 }
 
@@ -1350,6 +1353,9 @@ function FormulaEditor({
       setRemoteMoved(true)
       return
     }
+    // the text changed under the reader without their doing: said once
+    if (differsFromServer(fn, { source, tests: bareTests(tests) }))
+      toast.success(m.editor_followed({ revision: fn.draftRevision }))
     adopt(fn)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fn?.id, fn?.draftRevision])
@@ -2473,12 +2479,12 @@ function FormulaEditor({
       variant="ghost"
       size={narrow ? 'icon-sm' : 'sm'}
       data-testid="formula-versions-open"
-      aria-label={narrow ? m.history_title() : undefined}
+      aria-label={m.history_title()}
       disabled={reviewing}
       onClick={() => setVersionsOpen(true)}
     >
       <HistoryIcon aria-hidden />
-      {narrow ? null : m.history_title()}
+      {narrow ? null : <span {...stylex.props(styles.roomy)}>{m.history_title()}</span>}
       {narrow || versionCount === 0 ? null : (
         <span {...stylex.props(styles.actionCount)}>{versionCount}</span>
       )}
@@ -2931,7 +2937,7 @@ function FormulaEditor({
         onClick={saveDraft}
         className={narrow ? stylex.props(styles.wide).className : undefined}
       >
-        {narrow ? null : <SaveIcon aria-hidden />}
+        {narrow ? null : <SaveIcon aria-hidden {...stylex.props(styles.roomy)} />}
         {m.editor_save()}
       </Button>
     </Hinted>
@@ -2955,7 +2961,7 @@ function FormulaEditor({
         onClick={openPublish}
         className={narrow ? stylex.props(styles.wide).className : undefined}
       >
-        {narrow ? null : <UploadIcon aria-hidden />}
+        {narrow ? null : <UploadIcon aria-hidden {...stylex.props(styles.roomy)} />}
         {m.editor_publishOpen()}
       </Button>
     </Hinted>
@@ -3056,26 +3062,48 @@ function FormulaEditor({
       </div>
     ))
 
-  const checkWithAssistant =
+  // Things the assistant can be asked about this formula, in words: its mark
+  // is the assistant's own key, and nothing else's. A choice is put in the
+  // conversation for the author to send.
+  const askMenu =
     available && !archived && !isBlankSource(fn.draftSourceTs) && !review ? (
-      // an icon beside the layout and version keys: the assistant's own mark,
-      // named by its hint, since a sentence-long key outweighed saving
-      <Hinted hint={dirty() ? m.checkSavedOnly() : m.askCheck()}>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid="formula-ask-check"
-          aria-label={m.askCheck()}
-          disabled={dirty()}
-          onClick={() =>
-            openAssistant(m.checkPrompt(), [
-              { type: 'formula', id: functionId, name: fn.name, version: String(fn.draftRevision) },
-            ])
-          }
-        >
-          <SparklesIcon aria-hidden />
-        </Button>
-      </Hinted>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="xs" data-testid="formula-ask">
+            {m.ask_menu()}
+            <ChevronDownIcon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {/* the assistant reads the draft as it was last saved */}
+          {dirty() ? <DropdownMenuLabel>{m.ask_savedOnly()}</DropdownMenuLabel> : null}
+          {(
+            [
+              ['check', m.ask_check, m.ask_checkPrompt],
+              ['examples', m.ask_examples, m.ask_examplesPrompt],
+              ['explain', m.ask_explain, m.ask_explainPrompt],
+            ] as const
+          ).map(([id, label, prompt]) => (
+            <DropdownMenuItem
+              key={id}
+              data-testid={`formula-ask-${id}`}
+              disabled={dirty()}
+              onSelect={() =>
+                openAssistant(prompt(), [
+                  {
+                    type: 'formula',
+                    id: functionId,
+                    name: fn.name,
+                    version: String(fn.draftRevision),
+                  },
+                ])
+              }
+            >
+              {label()}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     ) : null
   const publication =
     fn.latestVersionNo === null
@@ -3205,7 +3233,6 @@ function FormulaEditor({
       }
       actions={
         <>
-          {checkWithAssistant}
           {layoutMenu}
           {versionsButton}
           {saveButton}
@@ -3214,12 +3241,7 @@ function FormulaEditor({
         </>
       }
       // a phone has the panel among its tabs already
-      phoneActions={
-        <>
-          {checkWithAssistant}
-          {versionsButton}
-        </>
-      }
+      phoneActions={versionsButton}
       phoneMenu={menu}
     />
   )
@@ -3330,6 +3352,7 @@ function FormulaEditor({
         seed={editorSeed}
         readOnly={archived}
         ariaLabel={m.editor_source()}
+        tools={askMenu}
       />
     </Suspense>
   )

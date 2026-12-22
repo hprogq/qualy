@@ -581,12 +581,18 @@
   "review_kindPutBack": "改回原值",
   "review_takeRest": "接受其余（{count}）",
   "review_leaveRest": "拒绝其余（{count}）",
-  "askCheck": "让助手检查",
-  "checkSavedOnly": "保存草稿后即可检查",
-  "checkPrompt": "请检查所附计分公式的草稿并试算示例，说明发现的问题。",
   "compareDraft": "与修改前草稿比较代码",
   "comparePublished": "与最新发布版本比较代码",
   "review_saveNow": "应用并保存",
   "review_redo": "请助手按当前草稿重做",
-  "review_removes": "删除"
+  "review_removes": "删除",
+  "editor_followed": "已切换到修订 {revision}",
+  "ask_menu": "AI 操作",
+  "ask_savedOnly": "保存草稿后可用",
+  "ask_check": "检查公式",
+  "ask_checkPrompt": "请检查所附计分公式的草稿并试算示例，说明发现的问题。",
+  "ask_examples": "补充示例",
+  "ask_examplesPrompt": "请为所附计分公式补充缺少的边界示例，保留代码和现有示例不变。",
+  "ask_explain": "解释公式",
+  "ask_explainPrompt": "请说明所附计分公式怎样计分，并列出各种情况对应的分值。"
 }
