@@ -79,6 +79,7 @@ export const FROZEN_ROUTES = [
   'POST /llm/features/preview',
   'POST /llm/features/change',
   'GET /llm/features/{code}/notice',
+  'GET /llm/features/{code}/deployment',
   'POST /llm/features/start',
   'GET /llm/tenant',
   'POST /llm/tenant/notice',

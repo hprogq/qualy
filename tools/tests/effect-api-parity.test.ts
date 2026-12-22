@@ -87,11 +87,16 @@ describe('the Effect api against the frozen surface', () => {
       'identity',
       'layout',
       'layouts',
+      // what kind of thing a page is about, and which of its path's parameters
+      // says which one: `object: { type, param }`
+      'object',
       'order',
       'pages',
+      'param',
       'path',
       'slots',
       'title',
+      'type',
       // whether anybody is signed in: which way an unplaceable address goes
       'viewer',
     ])
