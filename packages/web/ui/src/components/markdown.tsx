@@ -47,9 +47,13 @@ const styles = stylex.create({
   list: {
     margin: 0,
     marginBlockEnd: { default: '0.6em', ':last-child': 0 },
-    paddingInlineStart: '1.3em',
+    paddingInlineStart: '1.4em',
   },
-  item: { marginBlock: '0.15em' },
+  // said again here: the product's lists carry no marks, and the ones in a
+  // text are what tells one point from the next
+  bullets: { listStyleType: 'disc' },
+  numbers: { listStyleType: 'decimal' },
+  item: { marginBlock: '0.15em', '::marker': { color: tokens.mutedForeground } },
   strong: { fontWeight: 600 },
   link: {
     color: 'inherit',
@@ -261,9 +265,9 @@ const components: Components = {
   h4: ({ children }) => <h4 {...stylex.props(styles.heading)}>{children}</h4>,
   h5: ({ children }) => <h4 {...stylex.props(styles.heading)}>{children}</h4>,
   h6: ({ children }) => <h4 {...stylex.props(styles.heading)}>{children}</h4>,
-  ul: ({ children }) => <ul {...stylex.props(styles.list)}>{children}</ul>,
+  ul: ({ children }) => <ul {...stylex.props(styles.list, styles.bullets)}>{children}</ul>,
   ol: ({ children, start }) => (
-    <ol start={start} {...stylex.props(styles.list)}>
+    <ol start={start} {...stylex.props(styles.list, styles.numbers)}>
       {children}
     </ol>
   ),

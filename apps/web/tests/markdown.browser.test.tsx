@@ -25,6 +25,8 @@ describe('Markdown', () => {
         '- merged count',
         '- capped at `-6`',
         '',
+        '1. first',
+        '',
         '| case | expected |',
         '| --- | --- |',
         '| four absences | -2 |',
@@ -32,7 +34,9 @@ describe('Markdown', () => {
     )
     const root = view.container.querySelector('[data-slot="markdown"]')!
     expect(root.querySelector('strong')?.textContent).toBe('one draft')
-    expect(root.querySelectorAll('li')).toHaveLength(2)
+    expect(root.querySelectorAll('ul li')).toHaveLength(2)
+    expect(getComputedStyle(root.querySelector('ul li')!).listStyleType).toBe('disc')
+    expect(getComputedStyle(root.querySelector('ol li')!).listStyleType).toBe('decimal')
     expect(root.querySelector('code')?.textContent).toBe('-6')
     expect(root.querySelector('td')?.textContent).toBe('four absences')
     expect(root.textContent).not.toContain('**')
