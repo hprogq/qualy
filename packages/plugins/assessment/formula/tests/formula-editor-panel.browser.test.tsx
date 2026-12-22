@@ -915,7 +915,7 @@ describe('a proposal under review', () => {
     await choose('e0', 'custom')
     await page.getByTestId('formula-example-remove').click()
     await vi.waitFor(() =>
-      expect(rowState('e0')).toMatchObject({ choice: 'custom', verdict: null }),
+      expect(rowState('e0')).toMatchObject({ choice: 'custom', verdict: 'removed' }),
     )
     expect(kinds()).toEqual(['dropped', 'add'])
     // an example the proposal would add is not theirs to take out: it is rejected, or not

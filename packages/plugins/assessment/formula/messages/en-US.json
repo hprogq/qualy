@@ -587,5 +587,6 @@
   "compareDraft": "Compare code with original draft",
   "comparePublished": "Compare code with latest release",
   "review_saveNow": "Apply and save",
-  "review_redo": "Ask the assistant to redo with the current draft"
+  "review_redo": "Ask the assistant to redo with the current draft",
+  "review_removes": "Removed"
 }

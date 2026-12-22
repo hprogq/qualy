@@ -587,5 +587,6 @@
   "compareDraft": "与修改前草稿比较代码",
   "comparePublished": "与最新发布版本比较代码",
   "review_saveNow": "应用并保存",
-  "review_redo": "请助手按当前草稿重做"
+  "review_redo": "请助手按当前草稿重做",
+  "review_removes": "删除"
 }

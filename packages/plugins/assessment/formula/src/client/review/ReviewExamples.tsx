@@ -196,6 +196,10 @@ const styles = stylex.create({
   dotWould: { backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1.5px ${tokens.success}` },
   dotFailed: { backgroundColor: tokens.danger },
   dotFix: { backgroundColor: tokens.warning },
+  dotRemoved: {
+    backgroundColor: 'transparent',
+    boxShadow: `inset 0 0 0 1.5px ${tokens.mutedForeground}`,
+  },
   spinner: { width: 11, height: 11 },
   choice: { display: 'inline-flex', alignItems: 'center', justifySelf: 'end', gap: 4 },
   choiceCard: { display: 'flex', alignItems: 'center', gap: 6 },
@@ -425,7 +429,7 @@ function Line({
         verdict === 'failed' && styles.wrong,
       )}
     >
-      {shown === null ? '' : (result?.actual ?? m.examples_actualNone())}
+      {shown === null ? '—' : (result?.actual ?? m.examples_actualNone())}
     </span>
   )
 
@@ -433,7 +437,17 @@ function Line({
   // that it passes is what would be, and is not said in the colour of what is.
   const would = waiting && verdict === 'passed' && (row.kind === 'change' || row.kind === 'add')
   const verdictWords =
-    shown === null ? null : (
+    shown === null ? (
+      // taken out: nothing is run, and the line says what becomes of it
+      <span
+        data-testid="formula-review-result"
+        data-verdict="removed"
+        {...stylex.props(styles.verdict, styles.verdictWould)}
+      >
+        <span aria-hidden {...stylex.props(styles.dot, styles.dotRemoved)} />
+        {m.review_removes()}
+      </span>
+    ) : (
       <span
         data-testid="formula-review-result"
         data-verdict={verdict}
@@ -487,88 +501,76 @@ function Line({
       <PencilIcon />
     </Button>
   )
-  const deciding = review.proposal.saveFrom ? (
-    row.kind === 'keep' ? null : (
-      <Button
-        size="xs"
-        variant="ghost"
-        className={stylex.props(styles.choice).className}
-        data-testid="formula-review-reject"
-        disabled={review.locked}
-        onClick={() => review.decide(row.key, rejected ? 'accepted' : 'rejected')}
-      >
-        {rejected ? m.review_revert() : m.review_leave()}
-      </Button>
-    )
-  ) : // what the proposal leaves alone, and the author's earlier word it says nothing new of
-  row.kind === 'keep' || decided ? (
-    // an example the proposal leaves alone is the author's to rewrite or take out, as in the editor
-    <span {...stylex.props(narrow ? styles.choiceCard : styles.choice)}>
-      {custom ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={review.locked}
-          data-testid="formula-review-revert"
-          onClick={() => review.revert(row.key)}
-        >
-          <Undo2Icon aria-hidden />
-          {m.review_revert()}
-        </Button>
-      ) : null}
-      {shown === null ? null : edit}
-      {custom ? null : (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={m.editor_removeTest()}
-          title={m.editor_removeTest()}
-          disabled={review.locked}
-          data-testid="formula-review-drop"
-          onClick={() => review.edit(row.key, null)}
-        >
-          <Trash2Icon />
-        </Button>
-      )}
-    </span>
-  ) : (
-    <span
-      {...stylex.props(narrow ? styles.choiceCard : styles.choice)}
-      // A radio already selected emits no change. A second press edits
-      // that choice, with the same hit area for keyboard and pointer.
-      onClickCapture={(event) => {
-        if (
-          editable &&
-          custom &&
-          event.target instanceof HTMLInputElement &&
-          event.target.value === 'custom'
-        )
-          onEdit(row)
-      }}
-    >
-      <ToggleGroup
-        size="xs"
-        aria-label={m.review_choiceOf({ name: name === '' ? m.examples_unnamed() : name })}
-        // a choice not made yet is none of the three
-        value={waiting ? '' : (choice ?? '')}
-        disabled={review.locked}
-        onValueChange={(next) => {
-          // their own version is written first, and chosen once it is
-          if (next === 'custom' && !(row.key in review.choices.edits)) onEdit(row)
-          else review.decide(row.key, next as Exclude<Decision, 'pending'>)
+  // what the proposal leaves alone, and the author's earlier word it says nothing new of
+  const deciding =
+    row.kind === 'keep' || decided ? (
+      // an example the proposal leaves alone is the author's to rewrite or take out, as in the editor
+      <span {...stylex.props(narrow ? styles.choiceCard : styles.choice)}>
+        {custom ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={review.locked}
+            data-testid="formula-review-revert"
+            onClick={() => review.revert(row.key)}
+          >
+            <Undo2Icon aria-hidden />
+            {m.review_revert()}
+          </Button>
+        ) : null}
+        {shown === null ? null : edit}
+        {custom ? null : (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={m.editor_removeTest()}
+            title={m.editor_removeTest()}
+            disabled={review.locked}
+            data-testid="formula-review-drop"
+            onClick={() => review.edit(row.key, null)}
+          >
+            <Trash2Icon />
+          </Button>
+        )}
+      </span>
+    ) : (
+      <span
+        {...stylex.props(narrow ? styles.choiceCard : styles.choice)}
+        // A radio already selected emits no change. A second press edits
+        // that choice, with the same hit area for keyboard and pointer.
+        onClickCapture={(event) => {
+          if (
+            editable &&
+            custom &&
+            event.target instanceof HTMLInputElement &&
+            event.target.value === 'custom'
+          )
+            onEdit(row)
         }}
       >
-        <ToggleGroupItem value="accepted">{m.review_take()}</ToggleGroupItem>
-        <ToggleGroupItem value="rejected">{m.review_leave()}</ToggleGroupItem>
-        <ToggleGroupItem value="custom" disabled={!editable}>
-          <span {...stylex.props(styles.customLabel)}>
-            <PencilIcon aria-hidden {...stylex.props(styles.pencil)} />
-            {m.review_custom()}
-          </span>
-        </ToggleGroupItem>
-      </ToggleGroup>
-    </span>
-  )
+        <ToggleGroup
+          size="xs"
+          aria-label={m.review_choiceOf({ name: name === '' ? m.examples_unnamed() : name })}
+          // a choice not made yet is none of the three
+          value={waiting ? '' : (choice ?? '')}
+          disabled={review.locked}
+          onValueChange={(next) => {
+            // their own version is written first, and chosen once it is
+            if (next === 'custom' && !(row.key in review.choices.edits)) onEdit(row)
+            else review.decide(row.key, next as Exclude<Decision, 'pending'>)
+          }}
+        >
+          <ToggleGroupItem value="accepted">{m.review_take()}</ToggleGroupItem>
+          <ToggleGroupItem value="rejected">{m.review_leave()}</ToggleGroupItem>
+          <ToggleGroupItem value="custom" disabled={!editable}>
+            <span {...stylex.props(styles.customLabel)}>
+              <PencilIcon aria-hidden {...stylex.props(styles.pencil)} />
+              {m.review_custom()}
+            </span>
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </span>
+    )
 
   const named = (
     <span {...stylex.props(styles.named)}>
