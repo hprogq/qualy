@@ -27,6 +27,7 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
           ),
         })),
       ),
+    advanceDraft: library.advanceCandidateDraft,
     createDraft: ({ name, source, tests }, as) =>
       library.createCandidateDraft({ name, draftSourceTs: source, tests }, as).pipe(
         Effect.map((row) => ({
