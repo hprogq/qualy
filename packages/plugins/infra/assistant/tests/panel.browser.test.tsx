@@ -324,7 +324,10 @@ describe('docked assistant', () => {
 
     await page.viewport(390, 820)
     await expect.element(button('提交')).toBeDisabled()
-    await page.getByRole('textbox', { name: '不足三次如何处理？' }).fill('custom')
+    // Other opens a field of its own; the input below stays for a note
+    await page.getByRole('radio', { name: '其他' }).click()
+    await page.getByRole('textbox', { name: '其他' }).fill('custom')
+    await page.getByTestId('assistant-input').fill('note')
     await button('上一题').click()
     await expect.element(page.getByRole('radio', { name: '合并计数' })).toBeChecked()
     await button('下一题').click()
@@ -336,7 +339,7 @@ describe('docked assistant', () => {
         payload: expect.objectContaining({
           answers: [
             { callId: 'q', option: 0 },
-            { callId: 'q2', text: 'custom' },
+            { callId: 'q2', text: 'custom\nnote' },
           ],
         }),
       }),

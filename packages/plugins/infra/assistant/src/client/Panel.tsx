@@ -486,26 +486,39 @@ const s = stylex.create({
   // a sheet as wide as the composer, rounded above and joined to it below,
   // casting its shade upward over the conversation.
   tray: {
-    position: 'relative',
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderStyle: 'solid',
-    borderColor: t.border,
-    backgroundColor: t.surface,
-    boxShadow: `0 -6px 20px -10px color-mix(in oklch, ${t.foreground} 28%, transparent)`,
-  },
-  // the composer under a tray: its top corners give way to the tray's, and
-  // its edge keeps the tray's colour so the two read as one piece
-  frameJoined: {
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
-    boxShadow: `inset 0 0 0 1px ${t.border}`,
+    borderRadius: 16,
+    backgroundColor: t.hoverSurface,
+    boxShadow: `inset 0 0 0 1px ${t.border}, 0 -6px 20px -12px color-mix(in oklch, ${t.foreground} 30%, transparent)`,
   },
   createTitle: { fontSize: 13, fontWeight: 600, lineHeight: 1.5 },
-  trayBody: { maxHeight: 'min(320px, 42dvh)', overflowY: 'auto', padding: 8, paddingBottom: 4 },
-  creation: { gap: 10, paddingInline: 4, paddingBlock: 2 },
+  trayBody: {
+    maxHeight: 'min(320px, 42dvh)',
+    overflowY: 'auto',
+    paddingTop: 6,
+    paddingInline: 8,
+    paddingBottom: 10,
+  },
+  ownAnswer: {
+    display: 'block',
+    width: 'calc(100% - 36px)',
+    height: 32,
+    marginInlineStart: 36,
+    marginTop: 2,
+    paddingInline: 10,
+    borderRadius: 8,
+    borderWidth: 0,
+    outlineStyle: 'none',
+    boxShadow: {
+      default: `inset 0 0 0 1px ${t.border}`,
+      ':focus': `inset 0 0 0 1px ${t.foreground}`,
+    },
+    backgroundColor: t.input,
+    color: t.foreground,
+    font: 'inherit',
+    fontSize: 13,
+  },
+  creation: { gap: 10, paddingInline: 4, paddingTop: 4, paddingBottom: 0 },
+  creationMark: { backgroundColor: t.input },
   held: { display: 'inline-flex', borderRadius: 8 },
   trayActions: { display: 'flex', flexShrink: 0, gap: 4 },
   titleEdit: {
@@ -535,12 +548,11 @@ const s = stylex.create({
     textUnderlineOffset: 3,
     cursor: 'pointer',
   },
-  quizHead: { gap: 0, minHeight: 32 },
+  quizHead: { gap: 0, minHeight: 28, marginBottom: 4 },
   quizQuestion: {
     display: 'block',
     paddingInline: 6,
-    paddingTop: 2,
-    paddingBottom: 4,
+    paddingBottom: 6,
     fontSize: 13,
     fontWeight: 600,
     lineHeight: 1.5,
@@ -553,7 +565,7 @@ const s = stylex.create({
     color: t.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
-  choices: { display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 },
+  choices: { display: 'flex', flexDirection: 'column', gap: 2 },
   choice: {
     width: '100%',
     alignItems: 'flex-start',
@@ -609,6 +621,17 @@ const code = FEATURE
 const fail = () => toast.error(m.failed())
 type Message = typeof message.Type
 type Reply = (typeof Answer.Type)['answers'][number]
+// How the reader answers one question: an option or their own words under
+// Other, and a note beside either, written in the input below.
+type Pick = { readonly option?: number; readonly other?: string; readonly note?: string }
+const answerOf = (callId: string, pick: Pick | undefined): Reply => {
+  const own = pick?.option === undefined
+  const text = [own ? pick?.other?.trim() : '', pick?.note?.trim()].filter(Boolean).join('\n')
+  return { callId, ...(own ? {} : { option: pick.option }), ...(text ? { text } : {}) }
+}
+const answered = (pick: Pick | undefined, allowText: boolean) =>
+  pick?.option !== undefined ||
+  (allowText && !!(pick?.other?.trim() || (pick?.other === undefined && pick?.note?.trim())))
 const close = () => updateAssistant({ open: false })
 function useNotice() {
   const query = useApiQuery(client)
@@ -1378,7 +1401,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const [text, edit] = useState('')
   const [refs, refer] = useState<NonNullable<typeof state.request>['sources']>([])
   const [files, attach] = useState<readonly File[]>([])
-  const [answers, reply] = useState<Record<string, Reply>>({})
+  const [answers, reply] = useState<Record<string, Pick>>({})
   const [removing, remove] = useState<string>()
   const [full, setFull] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -1621,7 +1644,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const position = Math.min(index, pending.length - 1)
   const question = pending[position]
   const selected = question && answers[question.callId]
-  const canAdvance = selected?.option !== undefined || !!selected?.text?.trim()
+  const canAdvance = !!question && answered(selected, question.allowText)
   const last = position === pending.length - 1
   // Questions the reader put aside to write their own message instead; the
   // set is named by its calls, so a new set of questions asks again.
@@ -1651,47 +1674,32 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     onError: fail,
     onSettled: refresh,
   })
-  // an option, with whatever note was written beside it; the same option again
-  // takes it back. Then on to the next question not yet answered, if any.
+  // An option or Other, with whatever note was written beside it; the same
+  // one again takes it back. An option moves on to the next open question.
+  const pick = (change: (was: Pick) => Pick) => {
+    if (!question) return
+    reply((old) => ({ ...old, [question.callId]: change(old[question.callId] ?? {}) }))
+  }
   const choose = (option: number) => {
     if (!question) return
-    const was = answers[question.callId]
-    const kept = was?.text ? { text: was.text } : {}
-    const taken = was?.option === option
-    reply((old) => ({
-      ...old,
-      [question.callId]: { callId: question.callId, ...(taken ? {} : { option }), ...kept },
-    }))
+    const taken = selected?.option === option
+    pick(({ note }) => ({ ...(taken ? {} : { option }), ...(note ? { note } : {}) }))
     if (taken) return
     const next = pending.findIndex((p, i) => i > position && !answers[p.callId])
     if (next >= 0) move(next)
   }
-  // the reader's own answer instead of an option, written in the input below
-  const other = !!selected && selected.option === undefined
-  const chooseOther = () => {
-    if (!question) return
-    const was = answers[question.callId]
-    reply((old) => ({
-      ...old,
-      [question.callId]: { callId: question.callId, ...(was?.text ? { text: was.text } : {}) },
+  const other = selected?.other !== undefined
+  const chooseOther = () =>
+    pick(({ note, other: was }) => ({
+      ...(was === undefined ? { other: '' } : {}),
+      ...(note ? { note } : {}),
     }))
-    input.current?.focus()
-  }
-  // the words under a question: a note to the option, or the answer itself
-  const note = (words: string) => {
-    if (!question) return
-    reply((old) => {
-      const was = old[question.callId]
-      return {
-        ...old,
-        [question.callId]: {
-          callId: question.callId,
-          ...(was?.option !== undefined ? { option: was.option } : {}),
-          ...(words ? { text: words } : {}),
-        },
-      }
-    })
-  }
+  const own = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (other) own.current?.focus()
+  }, [other, position])
+  const note = (words: string) =>
+    pick(({ note: _, ...rest }) => ({ ...rest, ...(words ? { note: words } : {}) }))
   // Files from the chooser, a paste or a drop. One goes with a message.
   // Files from the chooser, a paste or a drop, added to what is already
   // attached: up to five text files, the same file once.
@@ -1713,10 +1721,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const heading = view?.conversation.title || m.newChat()
 
   const valid = answering
-    ? pending.every((p) => {
-        const a = answers[p.callId]
-        return a?.option !== undefined || (p.allowText && a?.text?.trim())
-      })
+    ? pending.every((p) => answered(answers[p.callId], p.allowText))
     : !!text.trim() || files.length > 0
   const submit = () => {
     if (locked || !valid || busy.current) return
@@ -1727,10 +1732,11 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
             revision,
             text: '',
             pairs: pending.map((p) => {
-              const r = answers[p.callId]!
+              const r = answerOf(p.callId, answers[p.callId])
+              const choice = r.option === undefined ? '' : p.options[r.option]
               return {
                 question: p.question,
-                answer: (r.option === undefined ? r.text : p.options[r.option]) ?? '',
+                answer: [choice, r.text].filter(Boolean).join('\n'),
               }
             }),
           }
@@ -1741,7 +1747,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
         text: '',
         files: [],
         refs: [],
-        answers: pending.map((p) => answers[p.callId]!),
+        answers: pending.map((p) => answerOf(p.callId, answers[p.callId])),
       })
       return
     }
@@ -2056,12 +2062,12 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               take(e.dataTransfer.files)
             }}
           >
-            {tray && (
-              <div key={tray} data-testid="assistant-tray" {...stylex.props(s.tray)}>
-                <div {...stylex.props(s.trayBody)}>
+            <div {...stylex.props(!!tray && s.tray)}>
+              {tray && (
+                <div key={tray} data-testid="assistant-tray" {...stylex.props(s.trayBody)}>
                   {creating ? (
                     <div data-testid="assistant-creation" {...stylex.props(s.row, s.creation)}>
-                      <span {...stylex.props(s.chipMark)}>
+                      <span {...stylex.props(s.chipMark, s.creationMark)}>
                         <FilePlusIcon size={16} aria-hidden />
                       </span>
                       <span {...stylex.props(s.chipWords, s.grow)}>
@@ -2174,124 +2180,141 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                             )}
                           </button>
                         )}
+                        {other && (
+                          <input
+                            ref={own}
+                            aria-label={m.custom()}
+                            placeholder={m.answerOwn()}
+                            maxLength={2000}
+                            disabled={locked}
+                            value={selected?.other ?? ''}
+                            {...stylex.props(s.ownAnswer)}
+                            onChange={(e) => {
+                              const words = e.currentTarget.value
+                              pick((was) => ({ ...was, other: words }))
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                              e.preventDefault()
+                              if (!last) move(position + 1)
+                              else input.current?.focus()
+                            }}
+                          />
+                        )}
                       </div>
                     </div>
                   ) : null}
                 </div>
-              </div>
-            )}
-            <div {...stylex.props(s.frame, !!tray && s.frameJoined)}>
-              {!asking && (refs.length > 0 || files.length > 0) && (
-                <div {...stylex.props(s.chips)}>
-                  {refs.map((x) => (
-                    <Chip
-                      key={x.id}
-                      name={x.name}
-                      mark={FunctionSquareIcon}
-                      onRemove={() => refer(refs.filter((y) => y !== x))}
-                    />
-                  ))}
-                  {files.map((f) => (
-                    <Chip
-                      key={`${f.name}:${String(f.size)}:${String(f.lastModified)}`}
-                      name={f.name}
-                      detail={sizeOf(f.size)}
-                      mark={fileMark(f.name)}
-                      onRemove={() => attach(files.filter((y) => y !== f))}
-                    />
-                  ))}
-                </div>
               )}
-              <textarea
-                data-testid="assistant-input"
-                ref={input}
-                {...stylex.props(s.input)}
-                rows={2}
-                aria-label={asking ? question.question : m.prompt()}
-                placeholder={
-                  asking
-                    ? selected?.option !== undefined
+              <div {...stylex.props(s.frame)}>
+                {!asking && (refs.length > 0 || files.length > 0) && (
+                  <div {...stylex.props(s.chips)}>
+                    {refs.map((x) => (
+                      <Chip
+                        key={x.id}
+                        name={x.name}
+                        mark={FunctionSquareIcon}
+                        onRemove={() => refer(refs.filter((y) => y !== x))}
+                      />
+                    ))}
+                    {files.map((f) => (
+                      <Chip
+                        key={`${f.name}:${String(f.size)}:${String(f.lastModified)}`}
+                        name={f.name}
+                        detail={sizeOf(f.size)}
+                        mark={fileMark(f.name)}
+                        onRemove={() => attach(files.filter((y) => y !== f))}
+                      />
+                    ))}
+                  </div>
+                )}
+                <textarea
+                  data-testid="assistant-input"
+                  ref={input}
+                  {...stylex.props(s.input)}
+                  rows={2}
+                  aria-label={asking ? question.question : m.prompt()}
+                  placeholder={
+                    asking
                       ? m.answerNote()
-                      : selected
-                        ? m.answerOwn()
-                        : m.answerPick()
-                    : creating
-                      ? m.decideCreate()
-                      : reviewing
-                        ? m.needsReview()
-                        : id
-                          ? m.reply()
-                          : m.prompt()
-                }
-                maxLength={asking ? 4000 : 65536}
-                value={asking ? (selected?.text ?? '') : text}
-                onChange={(e) =>
-                  asking ? note(e.currentTarget.value) : edit(e.currentTarget.value)
-                }
-                onPaste={(e) => {
-                  if (asking || !e.clipboardData.files.length) return
-                  e.preventDefault()
-                  take(e.clipboardData.files)
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === 'Enter' &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing &&
-                    e.keyCode !== 229
-                  ) {
-                    e.preventDefault()
-                    if (asking && !valid && canAdvance && !last) move(position + 1)
-                    else submit()
+                      : creating
+                        ? m.decideCreate()
+                        : reviewing
+                          ? m.needsReview()
+                          : id
+                            ? m.reply()
+                            : m.prompt()
                   }
-                }}
-              />
-              <div {...stylex.props(s.row)}>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="text/plain,.txt,.md"
-                  multiple
-                  {...stylex.props(s.file)}
-                  onChange={(e) => {
-                    const files = e.target.files
-                    if (files) take(files)
-                    e.target.value = ''
+                  maxLength={asking ? 4000 : 65536}
+                  value={asking ? (selected?.note ?? '') : text}
+                  onChange={(e) =>
+                    asking ? note(e.currentTarget.value) : edit(e.currentTarget.value)
+                  }
+                  onPaste={(e) => {
+                    if (asking || !e.clipboardData.files.length) return
+                    e.preventDefault()
+                    take(e.clipboardData.files)
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing &&
+                      e.keyCode !== 229
+                    ) {
+                      e.preventDefault()
+                      if (asking && !valid && canAdvance && !last) move(position + 1)
+                      else submit()
+                    }
                   }}
                 />
-                {!asking &&
-                  icon(
-                    m.upload(),
-                    <PaperclipIcon size={16} />,
-                    () => fileInput.current?.click(),
-                    false,
-                  )}
-                <span {...stylex.props(s.grow)} />
-                {processing && (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={m.stop()}
-                    title={m.stop()}
-                    disabled={!running || cancel.isPending}
-                    onClick={() => {
-                      if (view?.turn) cancel.mutate(view.turn.id)
+                <div {...stylex.props(s.row)}>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="text/plain,.txt,.md"
+                    multiple
+                    {...stylex.props(s.file)}
+                    onChange={(e) => {
+                      const files = e.target.files
+                      if (files) take(files)
+                      e.target.value = ''
                     }}
-                  >
-                    <SquareIcon size={11} fill="currentColor" />
-                  </Button>
-                )}
-                <Held hint={waitFor}>
-                  <Button
-                    size="icon-sm"
-                    aria-label={asking ? m.answers() : m.send()}
-                    data-testid="assistant-send"
-                    disabled={!!locked || !valid}
-                    onClick={submit}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                </Held>
+                  />
+                  {!asking &&
+                    icon(
+                      m.upload(),
+                      <PaperclipIcon size={16} />,
+                      () => fileInput.current?.click(),
+                      false,
+                    )}
+                  <span {...stylex.props(s.grow)} />
+                  {processing && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={m.stop()}
+                      title={m.stop()}
+                      disabled={!running || cancel.isPending}
+                      onClick={() => {
+                        if (view?.turn) cancel.mutate(view.turn.id)
+                      }}
+                    >
+                      <SquareIcon size={11} fill="currentColor" />
+                    </Button>
+                  )}
+                  <Held hint={waitFor}>
+                    <Button
+                      size="icon-sm"
+                      aria-label={asking ? m.answers() : m.send()}
+                      data-testid="assistant-send"
+                      disabled={!!locked || !valid}
+                      onClick={submit}
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                  </Held>
+                </div>
               </div>
             </div>
           </div>

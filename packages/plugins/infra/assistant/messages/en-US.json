@@ -119,6 +119,5 @@
   "tooManyFiles": "A message carries up to {count} files",
   "stepDeclined": "you chose not to create it",
   "skipShort": "Skip",
-  "answerPick": "Pick one, or write your own answer",
   "busyAnswering": "The AI is answering; send when it is done"
 }

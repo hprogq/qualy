@@ -119,6 +119,5 @@
   "tooManyFiles": "一条消息最多附带 {count} 个文件",
   "stepDeclined": "你没有同意新建",
   "skipShort": "跳过",
-  "answerPick": "选一项，或直接写下你的回答",
   "busyAnswering": "AI 正在回答，稍后再发送"
 }
