@@ -10,7 +10,7 @@ import {
   pageOf,
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
-import { AssistantRefused, ConversationFull } from './errors.ts'
+import { AssistantRefused, ConversationFull, SensitiveInput } from './errors.ts'
 const error = [BadRequest, AccessDenied, AssistantRefused, ConversationFull]
 const reference = S.Struct({
   type: boundedText(64),
@@ -201,13 +201,13 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     params,
     payload: Send,
     success: ref,
-    error,
+    error: [...error, SensitiveInput],
   }).middleware(Authenticated),
   Endpoint.post('answerQuestions', '/assistant/conversations/:id/answers', {
     params,
     payload: Answer,
     success: ref,
-    error,
+    error: [...error, SensitiveInput],
   }).middleware(Authenticated),
   Endpoint.post('cancelTurn', '/assistant/conversations/:id/cancel', {
     params,

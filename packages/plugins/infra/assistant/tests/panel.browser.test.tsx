@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
-import { emptyManifest, fakeClient, renderScreen } from '@qualy/testkit/browser'
+import { apiError, emptyManifest, fakeClient, renderScreen } from '@qualy/testkit/browser'
 import '../../../../../apps/web/src/app.css'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
@@ -866,6 +866,73 @@ describe('docked assistant', () => {
     await page.getByTestId('assistant-input').fill('先写一半')
     await page.getByRole('button', { name: '换个布局' }).click()
     await expect.element(page.getByTestId('assistant-input')).toHaveValue('先写一半')
+    updateAssistant({ open: false })
+  })
+
+  it('points at what may not be sent for as long as it is still in the message', async () => {
+    const id = crypto.randomUUID()
+    const sendMessage = vi.fn(() =>
+      Effect.fail(
+        apiError('ASSISTANT_SENSITIVE_INPUT', {
+          found: [
+            { kind: 'identity', file: null, excerpt: '1101…002X' },
+            { kind: 'secret', file: '说明.txt', excerpt: 'sk-Ab3d…' },
+          ],
+        }),
+      ),
+    )
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: {
+          notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }),
+          start: () => Effect.succeed({}),
+        },
+        assistant: {
+          listCapabilities,
+          listConversations: () =>
+            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
+          createConversation: () => Effect.succeed({ id }),
+          getConversation: () =>
+            Effect.succeed({
+              conversation: {
+                id,
+                title: '',
+                titleSource: 'fallback',
+                revision: 0,
+                lastActiveAt: new Date().toISOString(),
+              },
+              next: null,
+              turn: null,
+              messages: [],
+              work: {
+                goal: '',
+                pendingCreation: null,
+                decisions: [],
+                sources: [],
+                objects: [],
+                pending: [],
+                progress: [],
+              },
+            }),
+          sendMessage,
+        },
+      }),
+      children: <Panel />,
+    })
+    updateAssistant({ open: true })
+    const input = page.getByTestId('assistant-input')
+    await input.fill('我的证件号码是 11010519491231002X')
+    await page.getByTestId('assistant-send').click()
+    const alert = page.getByRole('alert')
+    await expect.element(alert).toMatchTextContent('消息中有证件号码（1101…002X），删除后才能发送')
+    await expect
+      .element(alert)
+      .toMatchTextContent('文件「说明.txt」中有密钥（sk-Ab3d…），删除后才能发送')
+    // what was written is back to be corrected
+    await expect.element(input).toHaveValue('我的证件号码是 11010519491231002X')
+    await input.fill('请核对我的信息')
+    await expect.element(alert).not.toBeInTheDocument()
     updateAssistant({ open: false })
   })
 

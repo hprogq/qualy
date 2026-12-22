@@ -11,7 +11,8 @@ import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { pageSize, cursorUnusable } from '@qualy/api-kit/schema'
 import { Plugin } from '@qualy/plugin-kit'
 import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
-import { Llm, LlmFeatures } from '@qualy/plugin-llm/server'
+import { Llm, LlmFeatures, sensitiveIn } from '@qualy/plugin-llm/server'
+import { SensitiveInput } from '../errors.ts'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
@@ -823,6 +824,22 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       return yield* refuse('attachment')
     const unique = new Set(requested?.map((id) => id.toLowerCase()))
     const attachments = yield* Effect.forEach(unique, (id) => file(storage, as, id))
+    // before anything is kept: what a person brings in is looked at here,
+    // what a tool reads is its own ability's to answer for
+    const brought =
+      'answers' in input
+        ? input.answers.map((x) => ({ file: null, text: x.text ?? '' }))
+        : [
+            { file: null, text: input.text },
+            ...attachments.map(({ ref, text }) => ({
+              file: ref.name,
+              text: ref.name + '\n' + text,
+            })),
+          ]
+    const found = brought.flatMap(({ file, text }) =>
+      sensitiveIn(text).map(({ kind, excerpt }) => ({ file, kind, excerpt })),
+    )
+    if (found.length) return yield* new SensitiveInput({ found: found.slice(0, 5) })
     const receipt = yield* tx(
       as,
       Effect.gen(function* () {

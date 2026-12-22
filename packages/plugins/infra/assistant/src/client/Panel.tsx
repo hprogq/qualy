@@ -596,6 +596,16 @@ const s = stylex.create({
   },
   clip: { whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' },
   warn: { color: t.warningForeground, fontSize: 12 },
+  stopped: {
+    margin: 0,
+    paddingBlock: 4,
+    paddingInline: 6,
+    listStyle: 'none',
+    fontSize: 12,
+    lineHeight: 1.6,
+    color: t.warningForeground,
+    overflowWrap: 'anywhere',
+  },
   success: { color: t.successForeground },
 
   // What stands on top of the composer when the assistant needs the reader:
@@ -963,6 +973,19 @@ type Draft = {
   readonly refs: readonly AssistantReference[]
   readonly answers?: (typeof Answer.Type)['answers']
 }
+type Failure =
+  | import('../errors.ts').AssistantRefused
+  | import('../errors.ts').ConversationFull
+  | import('../errors.ts').SensitiveInput
+/** what a message says, to tell whether it has been touched since */
+const contentOf = (text: string, files: readonly File[]) =>
+  JSON.stringify([text, files.map((f) => [f.name, f.size, f.lastModified])])
+const unsendable = ({
+  kind,
+  file,
+  excerpt,
+}: import('../errors.ts').SensitiveInput['found'][number]) =>
+  m.unsendable({ kind, place: file === null ? 'message' : 'file', file: file ?? '', excerpt })
 // What a reader should know before the first use, and again from the menu,
 // where the abilities they have allowed can also be taken back.
 function Notice({
@@ -1923,6 +1946,11 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const [answers, reply] = useState<Record<string, Pick>>({})
   const [removing, remove] = useState<string>()
   const [full, setFull] = useState(false)
+  // what the last message was stopped for, and what it said then
+  const [stopped, stop] = useState<{
+    readonly found: import('../errors.ts').SensitiveInput['found']
+    readonly content: string
+  }>()
   const fileInput = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -2097,11 +2125,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     onSettled: refresh,
   })
   const key = useRef('')
-  const send = useApiMutation<
-    { id: string },
-    import('../errors.ts').AssistantRefused | import('../errors.ts').ConversationFull,
-    Draft
-  >({
+  const send = useApiMutation<{ id: string }, Failure, Draft>({
     mutationFn: async (draft: Draft) => {
       let target = id
       if (!target) {
@@ -2142,16 +2166,23 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
         move(0)
       }
     },
-    onError: (error: unknown, draft) => {
+    onError: (error, draft) => {
       queue(null)
+      const refusal = error as Failure
       // what was sent comes back, unless something new was written meanwhile
       if (!draft.answers) {
         edit((now) => now || draft.text)
         attach((now) => (now.length ? now : draft.files))
         refer((now) => (now.length ? now : draft.refs))
       }
-      if ((error as { _tag?: string })?._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
-      else fail()
+      if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
+      else if (refusal._tag === 'ASSISTANT_SENSITIVE_INPUT') {
+        const { found } = refusal
+        const content = draft.answers ? JSON.stringify(answers) : contentOf(draft.text, draft.files)
+        stop({ found, content })
+        // with something new in its place there is nothing left to point at
+        if (!draft.answers && (text || files.length) && found[0]) toast.error(unsendable(found[0]))
+      } else fail()
     },
     onSettled: () => {
       busy.current = false
@@ -2227,6 +2258,10 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const [skipped, skip] = useState('')
   const answering = pending.length > 0 && skipped !== pendingKey
   const asking = !!question && !processing && answering
+  const stoppedFor =
+    stopped?.content === (asking ? JSON.stringify(answers) : contentOf(text, files))
+      ? stopped.found
+      : []
   // what rises from the top of the composer: the draft to confirm, or the questions
   const tray = asking ? pendingKey : null
   const displayName = history.data?.pages[0]?.displayName
@@ -2844,6 +2879,13 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                       />
                     ))}
                   </div>
+                )}
+                {stoppedFor.length > 0 && (
+                  <ul role="alert" {...stylex.props(s.stopped)} data-testid="assistant-stopped">
+                    {stoppedFor.map((x) => (
+                      <li key={JSON.stringify(x)}>{unsendable(x)}</li>
+                    ))}
+                  </ul>
                 )}
                 <textarea
                   data-testid="assistant-input"

@@ -45,6 +45,7 @@
   "info": "AI 使用说明",
   "cancel": "取消",
   "invalidFile": "请选择不超过 128 KiB 的文本文件。",
+  "unsendable": "{place, select, file {文件「{file}」} other {消息}}中有{kind, select, identity {证件号码} other {密钥}}（{excerpt}），删除后才能发送",
   "waiting": "助手需要你回答",
   "retry": "重新加载",
   "startOver": "输入框里还有没发送的内容，继续会舍弃它们。",

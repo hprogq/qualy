@@ -630,6 +630,50 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
       }),
     )
   })
+  it('stops an identity number or a key in what is typed, attached or answered, and keeps nothing', async () => {
+    const provider = scriptedProvider([title, calls(ask('q')), message])
+    // the example printed in GB 11643, and a key that opens nothing
+    const number = '11010519491231002X'
+    const key = 'sk-' + 'Ab3dEf6h'.repeat(4)
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, read, finished } = yield* start
+        const list = yield* upload(admin, 'list.txt', `one\n${number}\n${key}`)
+        const named = yield* upload(admin, `${number}.txt`, 'nothing in it')
+        const stopped = (input: Parameters<typeof service.send>[2]) =>
+          Effect.flip(service.send(admin, id, input))
+        expect(yield* stopped({ ...first(), text: `I am ${number}` })).toMatchObject({
+          _tag: 'ASSISTANT_SENSITIVE_INPUT',
+          found: [{ kind: 'identity', file: null, excerpt: '1101…002X' }],
+        })
+        expect(yield* stopped({ ...first(), attachmentIds: [list, named] })).toMatchObject({
+          found: [
+            { kind: 'identity', file: 'list.txt', excerpt: '1101…002X' },
+            { kind: 'secret', file: 'list.txt', excerpt: 'sk-Ab3d…' },
+            { kind: 'identity', file: `${number}.txt` },
+          ],
+        })
+        expect(yield* read).toMatchObject({ messages: [], turn: null })
+        expect(provider.requests).toHaveLength(0)
+
+        yield* service.send(admin, id, first())
+        const { conversation, work } = yield* finished
+        const answers = (text: string) => ({
+          key: randomUUID(),
+          revision: conversation.revision,
+          answers: [{ callId: work.pending[0]!.callId, text }],
+        })
+        expect(yield* stopped(answers(`use ${key}`))).toMatchObject({
+          found: [{ kind: 'secret', file: null }],
+        })
+        // the question is still there to be answered
+        yield* service.send(admin, id, answers('Two'))
+        expect((yield* finished).turn?.status).toBe('completed')
+        expect(JSON.stringify(provider.requests)).not.toContain(key)
+      }),
+    )
+  })
   it('accepts a legacy upload and projects legacy message names without rewriting history', async () => {
     const provider = scriptedProvider([message])
     await run(
