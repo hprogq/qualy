@@ -341,7 +341,10 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         const naming = provider.requests[0]!.body
         expect(naming['messages']).toEqual([
           expect.objectContaining({ role: 'system' }),
-          expect.objectContaining({ role: 'user', content: first().text }),
+          expect.objectContaining({
+            role: 'user',
+            content: JSON.stringify({ message: first().text }),
+          }),
         ])
         expect(JSON.stringify(naming)).not.toContain('private.txt')
         expect(JSON.stringify(naming)).not.toContain('attachment body')
@@ -438,7 +441,45 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
         }
         const asked = provider.requests.map(({ body }) => body['messages'] as { content: string }[])
         expect(asked).toHaveLength(5)
-        expect(asked[2]!.at(-1)!.content).toBe('Count example\nList my rules')
+        expect(asked[2]!.at(-1)!.content).toBe(
+          JSON.stringify({ message: 'Count example\nList my rules' }),
+        )
+      }),
+    )
+  })
+  it('takes no title from an answer to the message, and keeps what every naming call said', async () => {
+    const answer = '公式？什么公式？我没有看到任何公式，请把它发给我'
+    const provider = scriptedProvider([{ content: answer, usage }, message, title, message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, service, id, finished } = yield* start
+        yield* service.send(admin, id, first())
+        const unnamed = yield* finished
+        expect(unnamed.conversation).toMatchObject({ titleSource: 'fallback', title: first().text })
+        yield* service.send(admin, id, { ...first(), revision: unnamed.conversation.revision })
+        const named = yield* finished
+        expect(named.conversation).toMatchObject({ titleSource: 'model', title: '计分规则检查' })
+        const renamed = yield* service.rename(admin, id, {
+          revision: named.conversation.revision,
+          title: 'My rule',
+        })
+        expect(renamed.titleSource).toBe('user')
+        const kept = rows(
+          yield* runSql(
+            sql`select n->>'outcome' outcome, n->>'output' output, n->>'model' = c.profile model
+                from assistant_conversations a
+                cross join jsonb_array_elements(a.work_record->'naming') with ordinality as x(n, i)
+                join llm_calls c on c.id = (n->>'callId')::uuid and c.run_ref = ${'assistant:' + id + ':'} || (n->>'turnId')
+                where a.id = ${id} order by i`,
+          ),
+        )
+        expect(kept).toEqual([
+          { outcome: 'rejected', output: answer, model: true },
+          { outcome: 'used', output: title.content, model: true },
+        ])
+        // kept for whoever asks where a title came from, not for the page
+        expect(JSON.stringify(named)).not.toContain(answer)
       }),
     )
   })
