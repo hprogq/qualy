@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useCallback, useMemo } from 'react'
+import { matchRoutes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { NamespacedId } from '@qualy/ui-contract'
 import { buildPageHref, pagePath, type PageHrefOptions } from './pages.ts'
 import { useManifest } from '../runtime-context.tsx'
@@ -13,17 +13,43 @@ import { useManifest } from '../runtime-context.tsx'
 declare const process: { env?: Record<string, string | undefined> } | undefined
 const isDev = () => typeof process === 'undefined' || process.env?.['NODE_ENV'] !== 'production'
 
-// The url of a page, or undefined when it is not part of this manifest.
-// Client code names a page by id; the path is the manifest's alone, so a
-// browser bundle can never disagree with the server about where a page is.
-// Whether the reader is on that page, with those parameters, now. Read from
-// the router, so the server and the first frame in the browser agree; a
-// page's own effects say the same only after hydration.
-export function usePageCurrent(page: NamespacedId, params?: Record<string, string>): boolean {
+/** the thing the open page is about, as its declaration and the address say it */
+export interface OpenObject {
+  readonly type: string
+  readonly id: string
+}
+
+/**
+ * What the reader has open: the thing the page is about, for a page that
+ * declared one. Told by the address, so whatever stands beside the page - an
+ * assistant, say - knows it in the server's html, before the page has run.
+ */
+export function useOpenObject(): OpenObject | undefined {
   const manifest = useManifest()
   const { pathname } = useLocation()
-  const entry = manifest.pages.find((candidate) => candidate.id === page)
-  return entry !== undefined && pagePath(entry, params) === pathname
+  return useMemo(() => {
+    // the page the router opens for it, never a neighbour whose parameter
+    // would take the same words
+    const at = matchRoutes(
+      manifest.pages.map(({ path, object }) => ({ path, handle: object })),
+      pathname,
+    )?.at(-1)
+    const object = at?.route.handle
+    const id = object && at.params[object.param]
+    return object && id ? { type: object.type, id } : undefined
+  }, [manifest, pathname])
+}
+
+/** the address of the page about a thing, where this viewer has one */
+export function useObjectHref(): (object: OpenObject) => string | undefined {
+  const manifest = useManifest()
+  return useCallback(
+    ({ type, id }) => {
+      const page = manifest.pages.find((candidate) => candidate.object?.type === type)
+      return page?.object && pagePath(page, { [page.object.param]: id })
+    },
+    [manifest],
+  )
 }
 
 // navigate by naming a page instead of repeating its path; navigating to a

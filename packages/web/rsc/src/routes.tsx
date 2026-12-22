@@ -16,7 +16,7 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import { pageRevalidation } from '@qualy/web-runtime/revalidation'
 import { SurfaceScope } from '@qualy/web-runtime/surface-scope'
 import type { DehydratedState } from '@tanstack/query-core'
-import { loadPrefetch, loadSurface, renderRequest } from './request.ts'
+import { loadPrefetch, loadSurface, renderRequest, type RequestedSlot } from './request.ts'
 
 // The authorized manifest as a route tree the server renders
 // (docs/adr/0012-rsc-data-mode.md).
@@ -218,21 +218,23 @@ export const serverRoutes = ({
         : loadPrefetch({ kind: 'page', id: page.id }).then((prefetch) => prefetch?.(address)),
       ...slotReads,
     ])
-    // A page can request domain slots whose reads are owned by other plugins.
-    // Prepare those through the same public seam as layout slots, once each.
-    const requested = new Map(
-      (fromPage?.slotReferences ?? [])
-        .filter(
-          (reference) =>
-            !slotKeys.includes(reference.slot) &&
-            (manifest.slots[reference.slot] ?? []).some(({ id }) => id === reference.id),
-        )
-        .map((reference) => [`${reference.slot}:${reference.id}`, reference]),
-    )
+    // A page can request domain slots whose reads are owned by other plugins,
+    // and so can a layout's slot: an assistant's cards are drawn by whoever
+    // made what is on them. Prepare those through the same public seam as
+    // layout slots, once each, with everything either will hand them.
+    const requested = new Map<string, RequestedSlot>()
+    for (const reference of [fromPage, ...fromSlots].flatMap((x) => x?.slotReferences ?? [])) {
+      const { kind, slot, id, contexts = [] } = reference
+      if (slotKeys.includes(slot)) continue
+      if (!(manifest.slots[slot] ?? []).some((item) => item.id === id)) continue
+      const key = `${slot}:${id}`
+      const before = requested.get(key)?.contexts ?? []
+      requested.set(key, { kind, slot, id, contexts: [...before, ...contexts] })
+    }
     const fromPageSlots = await Promise.all(
       [...requested.values()].map(async (reference) => {
         const prefetch = await loadPrefetch(reference)
-        return prefetch?.(address)
+        return prefetch?.({ ...address, contexts: reference.contexts ?? [] })
       }),
     )
     const states = [fromPage, ...fromSlots, ...fromPageSlots].flatMap((result) =>
@@ -252,7 +254,7 @@ export const serverRoutes = ({
       workspaceCapabilities: [fromPage, ...fromSlots].find(
         (result) => result?.workspaceCapabilities !== undefined,
       )?.workspaceCapabilities,
-      slotReferences: fromPage?.slotReferences ?? [],
+      slotReferences: [...requested.values()],
     }
   }
 

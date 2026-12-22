@@ -146,6 +146,7 @@ const plugin = Plugin.define(
   Ui.page({
     id: 'assessment-formula/editor',
     path: '/library/formulas/:functionId',
+    object: { type: 'formula', param: 'functionId' },
     component: Ui.react('./client/FormulaEditorPage'),
     layout: APP_SHELL,
     title: text(m.list_title),

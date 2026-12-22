@@ -42,7 +42,7 @@ export {
   type LiveTiming,
 } from './live/live-channel.ts'
 export { useLiveChannel } from './live/live-channel-context.tsx'
-export { PageLink } from './routing/links.tsx'
+export { ObjectLink, PageLink } from './routing/links.tsx'
 export { usePendingNavigation, type PendingNavigation } from './routing/navigation.tsx'
 export { NavigationProgressScope, useNavigationProgress } from './routing/navigation-progress.tsx'
 export { ThemeProvider, useTheme, type ThemeChoice } from './theme.tsx'
@@ -105,7 +105,7 @@ export {
   type PlatformFailureOptions,
 } from './data/api-hooks.ts'
 export {
-  usePageCurrent,
+  useOpenObject,
   usePageNavigate,
   usePageQueryState,
   usePageQueryUpdate,

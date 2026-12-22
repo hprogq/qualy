@@ -31,6 +31,15 @@ type Manifest = HttpApiEndpoint.Success<typeof appApiGroup.endpoints.getManifest
 // the viewer who asked for the document.
 
 /**
+ * A slot item the surface will draw, and what it will hand it. An item that
+ * reads for what it is handed - the draft a card is about - reads it before
+ * the document is drawn, as it could not from the address alone.
+ */
+export interface RequestedSlot extends SlotSurface {
+  readonly contexts?: readonly unknown[]
+}
+
+/**
  * What a page reads first for the address asked, before the document is
  * drawn: its server entry's `prefetch`, answering with the cache it filled
  * (@qualy/web-rsc/queries) for the whole document to be drawn from, or
@@ -39,7 +48,7 @@ type Manifest = HttpApiEndpoint.Success<typeof appApiGroup.endpoints.getManifest
 export interface PrefetchedSurface {
   readonly hydration?: DehydratedState
   readonly workspaceCapabilities?: readonly string[]
-  readonly slotReferences?: readonly SlotSurface[]
+  readonly slotReferences?: readonly RequestedSlot[]
 }
 
 export type SurfacePrefetch = (route: {
@@ -48,6 +57,8 @@ export type SurfacePrefetch = (route: {
   /** the address asked for, query and all */
   readonly url: URL
   readonly manifest: Manifest
+  /** for a slot item another surface draws: what it will be handed, each time it is drawn */
+  readonly contexts?: readonly unknown[]
 }) => Promise<PrefetchedSurface | undefined>
 
 /** a loader for one surface's module, as the server's table holds it */

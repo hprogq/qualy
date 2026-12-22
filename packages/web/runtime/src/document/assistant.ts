@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { useOpenObject } from '../routing/page-hooks.ts'
 
 export interface AssistantReference {
   type: string
@@ -49,14 +50,15 @@ export function openAssistant(text = '', sources: readonly AssistantReference[] 
       ...(text || sources.length ? { request: { text, sources } } : {}),
     })
 }
-export function useAssistantLocation(
-  type: string,
-  id: string,
-  name: string | undefined,
-  version?: string,
-) {
+/**
+ * What the open page's object is called and which version is on screen, for
+ * the assistant to be told with a message. Which object it is comes from the
+ * page's declaration (`useOpenObject`).
+ */
+export function useAssistantLocation(name: string | undefined, version?: string) {
+  const { type, id } = useOpenObject() ?? {}
   useEffect(() => {
-    if (!name) return
+    if (!name || !type || !id) return
     const location = { type, id, name, ...(version ? { version } : {}) }
     updateAssistant({ location })
     return () => {

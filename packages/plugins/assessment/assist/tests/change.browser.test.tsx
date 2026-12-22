@@ -124,6 +124,14 @@ const open = (
       app: {
         getManifest: {
           ...emptyManifest(),
+          pages: [
+            {
+              id: 'assessment-formula/editor',
+              path: '/assessment/formulas/:functionId',
+              layout: 'app-shell/v1',
+              object: { type: 'formula', param: 'functionId' },
+            },
+          ],
           slots: {
             'assistant/change-actions': [{ id: 'assessment-assist/change-actions', order: 10 }],
             'assessment-formula/editor-panel': [{ id: 'assessment-assist/review', order: 20 }],

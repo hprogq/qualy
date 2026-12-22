@@ -1,7 +1,7 @@
 'use client'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useIsBelow } from '@qualy/ui/use-mobile'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Api } from '@qualy/api-kit/local'
@@ -16,7 +16,7 @@ import { Button } from '@qualy/ui/button'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { toast } from '@qualy/ui/toast'
 import {
-  usePageCurrent,
+  useOpenObject,
   usePageNavigate,
   useApi,
   useApiMutation,
@@ -29,7 +29,9 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   actions: { display: 'flex', gap: 8, marginTop: 12 },
-  button: { flex: '1 1 0', minWidth: 0 },
+  // as tall as a finger needs on a phone, said by the stylesheet so the
+  // first frame already is
+  button: { flex: '1 1 0', minWidth: 0, height: { default: 32, [breakpoints.phone]: 40 } },
   steps: {
     display: 'flex',
     flexDirection: 'column',
@@ -62,7 +64,6 @@ export default function Change({ context }: { context: ChangeContext }) {
   return context.object.type === 'formula' ? <Actions {...context} /> : null
 }
 function Actions({ object, status, review }: ChangeContext) {
-  const phone = useIsBelow(768)
   const navigate = usePageNavigate()
   const api = useApi(client).assessmentFormula
   const cache = useQueryClient()
@@ -81,11 +82,10 @@ function Actions({ object, status, review }: ChangeContext) {
     onError: () => toast.error(m.cardError()),
     onSettled: () => cache.invalidateQueries({ queryKey: q.key() }),
   })
-  const { location, open: visible } = useAssistant()
-  // On the formula's own editor. The address says so from the server's
-  // first frame; the page's word to the assistant follows after hydration.
-  const onPage = usePageCurrent('assessment-formula/editor', params)
-  const here = onPage || (location?.type === object.type && location.id === object.id)
+  const { open: visible } = useAssistant()
+  // on the formula's own editor, told by the address from the first frame
+  const opened = useOpenObject()
+  const here = opened?.type === object.type && opened.id === object.id
   const shown = useRef(false)
   useEffect(() => {
     if (!here || status !== 'pending') {
@@ -118,12 +118,11 @@ function Actions({ object, status, review }: ChangeContext) {
     )
   // whether a new draft can still be undone is read from the draft itself;
   // until then its keys hold their place
-  const size = phone ? 'lg' : 'sm'
   if (status === null && detail.isPending)
     return (
       <div aria-hidden data-testid="assistant-card-keys-loading" {...stylex.props(styles.actions)}>
-        <Skeleton height={phone ? 40 : 32} {...stylex.props(styles.button)} />
-        {here ? null : <Skeleton height={phone ? 40 : 32} {...stylex.props(styles.button)} />}
+        <Skeleton {...stylex.props(styles.button)} />
+        {here ? null : <Skeleton {...stylex.props(styles.button)} />}
       </div>
     )
   if (here && !undoable) return null
@@ -135,13 +134,13 @@ function Actions({ object, status, review }: ChangeContext) {
   return (
     <div {...stylex.props(styles.actions)}>
       {!here && (
-        <Button size={size} className={stylex.props(styles.button).className} onClick={open}>
+        <Button size="sm" className={stylex.props(styles.button).className} onClick={open}>
           {status === 'pending' ? m.cardCompare() : m.cardOpen()}
         </Button>
       )}
       {undoable && (
         <Button
-          size={phone ? 'lg' : 'sm'}
+          size="sm"
           className={stylex.props(styles.button).className}
           variant="outline"
           disabled={archive.isPending}

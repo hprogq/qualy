@@ -18,6 +18,12 @@ import type { UiVisibility } from './visibility.ts'
 // The one genuine registration is the authorizer, which is a live function
 // rbac supplies and the manifest calls per request. It stays a service.
 
+/** what a page is about: a kind of thing, and the path parameter naming which */
+export interface PageObject {
+  readonly type: string
+  readonly param: string
+}
+
 /**
  * One routable screen.
  *
@@ -26,6 +32,13 @@ import type { UiVisibility } from './visibility.ts'
  * is required: a surface cannot become public by forgetting a field.
  */
 export interface PageDeclaration {
+  /**
+   * The one thing the page is about, where it is about one: its type, and
+   * the path parameter that holds its id. Said here, it is known from the
+   * address alone - by the server drawing the document as much as by the
+   * browser - and the page is also where a link to such a thing leads.
+   */
+  readonly object?: PageObject
   readonly page: PageRef
   readonly component: ClientComponentRef
   readonly layout: LayoutContractId

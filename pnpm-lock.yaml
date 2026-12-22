@@ -1278,6 +1278,9 @@ importers:
       '@qualy/value-schema':
         specifier: workspace:*
         version: link:../../../core/value-schema
+      '@qualy/web-rsc':
+        specifier: workspace:*
+        version: link:../../../web/rsc
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime

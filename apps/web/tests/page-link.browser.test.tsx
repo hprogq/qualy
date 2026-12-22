@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
-import { PageLink } from '@qualy/web-runtime'
+import { ObjectLink, PageLink, useOpenObject } from '@qualy/web-runtime'
 import { emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
 
 // A link that names a page by id, for a reader who may not be able to open
@@ -12,11 +12,21 @@ import { emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
 const shown = () => ({
   ...emptyManifest(),
   layouts: [{ contract: 'app-shell/v1' }],
-  pages: [{ id: 'auth/users', path: '/organization/users', layout: 'app-shell/v1' }],
+  pages: [
+    { id: 'auth/users', path: '/organization/users', layout: 'app-shell/v1' },
+    {
+      id: 'probe/thing',
+      path: '/things/:thingId',
+      layout: 'app-shell/v1',
+      object: { type: 'thing', param: 'thingId' },
+    },
+    { id: 'probe/new', path: '/things/new', layout: 'app-shell/v1' },
+  ],
 })
 
-const mount = (children: React.ReactNode) =>
+const mount = (children: React.ReactNode, route = '/') =>
   renderScreen({
+    route,
     client: fakeClient({ app: { getManifest: () => Effect.succeed(shown()) } }),
     children: <div data-testid="links">{children}</div>,
   })
@@ -48,5 +58,35 @@ describe('a link to a page by its id', () => {
     )
     await expect.element(page.getByTestId('links')).toHaveTextContent('no roles')
     expect(page.getByTestId('links').element().textContent).toBe('no roles')
+  })
+})
+
+describe('the thing a page is about', () => {
+  function Opened() {
+    const opened = useOpenObject()
+    return <>{opened ? `${opened.type} ${opened.id}` : 'nothing'}</>
+  }
+
+  it('is linked to by what it is, and only where it has a page', async () => {
+    await mount(
+      <>
+        <ObjectLink object={{ type: 'thing', id: 'a b' }}>this one</ObjectLink>
+        <ObjectLink object={{ type: 'other', id: '1' }}>that one</ObjectLink>
+      </>,
+    )
+    await expect
+      .element(page.getByRole('link', { name: 'this one' }))
+      .toHaveAttribute('href', '/things/a%20b')
+    await expect.element(page.getByTestId('links')).toHaveTextContent('this onethat one')
+    expect(page.getByRole('link').elements()).toHaveLength(1)
+  })
+
+  it.each([
+    ['/things/7', 'thing 7'],
+    ['/things/new', 'nothing'],
+    ['/organization/users', 'nothing'],
+  ])('is told by the address %s', async (route, said) => {
+    await mount(<Opened />, route)
+    await expect.element(page.getByTestId('links')).toHaveTextContent(said)
   })
 })

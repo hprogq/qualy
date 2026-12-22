@@ -9,6 +9,7 @@ import {
   type NamespacedId,
   type NavigationGroup,
   type NavigationItem,
+  type PageObject,
   type ResolvedNavigationItem,
   type UiVisibility,
   type ViewerAccess,
@@ -41,6 +42,8 @@ export interface ManifestPage {
   readonly id: string
   readonly path: string
   readonly layout: string
+  /** the one thing it is about, by the path parameter that names it */
+  readonly object?: PageObject
   /** what a tab should call it, in the reader's language */
   readonly title?: string
 }
@@ -237,6 +240,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
             id: page.declaration.page.id,
             path: page.declaration.page.path,
             layout: page.declaration.layout,
+            ...(page.declaration.object === undefined ? {} : { object: page.declaration.object }),
             ...(title === undefined ? {} : { title: render(title, { locale }) }),
           }
         }),

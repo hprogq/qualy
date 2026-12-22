@@ -225,6 +225,69 @@ describe('server-owned plugin route assembly', () => {
     )
   })
 
+  it('prepares what a layout slot will draw inside it, with what it will be handed', async () => {
+    const handed: unknown[] = []
+    const shown = {
+      ...manifest(),
+      slots: {
+        'probe/dock': [{ id: 'probe/dock', order: 0 }],
+        'probe/keys': [{ id: 'probe/keys', order: 0 }],
+      },
+    }
+    const asks = (contexts: readonly unknown[]) => ({
+      default: Frame,
+      prefetch: async () => ({
+        slotReferences: [
+          { kind: 'slot' as const, slot: 'probe/keys', id: 'probe/keys', contexts },
+          { kind: 'slot' as const, slot: 'probe/keys', id: 'probe/hidden', contexts },
+        ],
+      }),
+    })
+    const scope: RenderRequest = {
+      url: new URL('http://localhost/home'),
+      locale: 'en-US',
+      renderedAt: 123,
+      release: { releaseId: 'release-a', clientProtocol: 5 },
+      nonce: 'request-nonce',
+      routeTitle: 'Home',
+      cookie: undefined,
+      apiOrigin: 'http://localhost',
+      signal: new AbortController().signal,
+      surfaces: {
+        pageComponents: { 'probe/home': async () => asks(['page']) },
+        layoutComponents: {},
+        layoutSlots: { [shown.pages[0]!.layout]: ['probe/dock'] },
+        loginComponents: {},
+        slotComponents: {
+          'probe/dock': { 'probe/dock': async () => asks(['first', 'second']) },
+          'probe/keys': {
+            'probe/keys': async () => ({
+              default: Frame,
+              prefetch: async ({ contexts }) => {
+                handed.push(contexts)
+                return undefined
+              },
+            }),
+          },
+        },
+      },
+    }
+    await withRenderRequest(scope, async () => {
+      const tree = routes(shown)
+      await (
+        tree[0]!.Component as unknown as (input: {
+          matches: readonly { id: string; params: {} }[]
+        }) => Promise<unknown>
+      )({
+        matches: [
+          { id: `layout:${shown.pages[0]!.layout}`, params: {} },
+          { id: 'page:probe/home', params: {} },
+        ],
+      })
+    })
+    expect(handed).toEqual([['page', 'first', 'second']])
+  })
+
   it('uses the same request-local HTML layout for success and failure', () => {
     const scope: RenderRequest = {
       url: new URL('http://localhost/home.rsc'),

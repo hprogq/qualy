@@ -782,7 +782,7 @@ function FormulaEditor({
   })
   const fn = detail.data?.function
   const { available } = useAssistant()
-  useAssistantLocation('formula', functionId, fn?.name, fn?.draftRevision.toString())
+  useAssistantLocation(fn?.name, fn?.draftRevision.toString())
   // Not there, not this reader's, or never read at all: the page says so
   // in place of the workbench. Somebody else's formula answers exactly as a
   // missing one does, so the words do not tell the two apart either.

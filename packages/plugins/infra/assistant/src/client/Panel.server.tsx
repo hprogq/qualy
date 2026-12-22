@@ -2,6 +2,7 @@ import { ANONYMOUS_IDENTITY } from '@qualy/api-kit'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { serverQueries, settle } from '@qualy/web-rsc/queries'
+import { changeActions, type NamespacedId } from '@qualy/ui-contract'
 import { client } from './api.ts'
 import { DOCK_KEY, FEATURE, dockOf, historyKey, threadKey } from './dock.ts'
 
@@ -13,7 +14,7 @@ import { DOCK_KEY, FEATURE, dockOf, historyKey, threadKey } from './dock.ts'
 
 export { default, OpenAssistant } from './Panel.tsx'
 
-export const prefetch: SurfacePrefetch = async () => {
+export const prefetch: SurfacePrefetch = async ({ manifest }) => {
   if (renderRequest().identity === ANONYMOUS_IDENTITY) return undefined
   const params = { code: FEATURE }
   const open = queryKeyOf('assistant', 'listCapabilities', undefined)
@@ -41,7 +42,25 @@ export const prefetch: SurfacePrefetch = async () => {
     const first = settle(history)
     if (first.kind === 'answer')
       queries.hold(historyKey, { pages: [first.value], pageParams: [undefined] })
-    if (id && thread) queries.hold(threadKey(id), thread)
+    if (id && thread) {
+      queries.hold(threadKey(id), thread)
+      // The keys under each card belong to whoever made what is on it: told
+      // which cards there are, they come up with the conversation.
+      const contexts = thread.work.progress.flatMap(({ object, messageId }) => {
+        const message = thread.messages.find((x) => x.id === messageId)
+        return object && message ? [{ object, status: message.status }] : []
+      })
+      if (contexts.length > 0)
+        return {
+          hydration: queries.dehydrated(),
+          slotReferences: (manifest.slots[changeActions.key] ?? []).map((item) => ({
+            kind: 'slot' as const,
+            slot: changeActions.key,
+            id: item.id as NamespacedId,
+            contexts,
+          })),
+        }
+    }
   }
   return { hydration: queries.dehydrated() }
 }

@@ -42,7 +42,7 @@ const label = literal('Item')
 
 const publicPage = definePage({ id: 'test/public', path: '/public' })
 const memberPage = definePage({ id: 'test/member', path: '/member' })
-const gatedPage = definePage({ id: 'test/gated', path: '/gated' })
+const gatedPage = definePage({ id: 'test/gated', path: '/gated/:thingId' })
 const orphanPage = definePage({ id: 'test/orphan', path: '/orphan' })
 
 /** one plugin's worth of surfaces, since the registry takes them one at a time */
@@ -84,6 +84,7 @@ const surfaces = [
       },
       {
         page: gatedPage,
+        object: { type: 'thing', param: 'thingId' },
         component: reactComponent('./client/GatedPage'),
         layout: APP_SHELL,
         visibility: permissionOf('test.thing.read'),
@@ -227,6 +228,15 @@ describe('the manifest over the wire', () => {
     const response = await fetch(`http://127.0.0.1:${port}/api/app/manifest`)
     const body = (await response.json()) as { pages: { id: string }[] }
     expect(body.pages.map((page) => page.id)).toContain('test/gated')
+  })
+
+  it('says what a page is about to whoever may see the page', async () => {
+    const objects = (manifest: Awaited<ReturnType<typeof build>>) =>
+      manifest.pages.flatMap(({ object }) => (object ? [object] : []))
+    expect(objects(await build(viewer, ['test.thing.read']))).toEqual([
+      { type: 'thing', param: 'thingId' },
+    ])
+    expect(objects(await build(viewer, []))).toEqual([])
   })
 
   it('leaves out a section nothing files under', async () => {

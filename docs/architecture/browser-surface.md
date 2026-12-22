@@ -79,6 +79,10 @@ browser:  pageComponents["assessment/batches"]      → import(...) → 组件
 布局声明还可以列出它渲染的槽位(`Ui.layout({ ..., slots: [token, ...] })`),collector 生成 `layoutSlots` 表,
 `RuntimeLoader` 在 manifest 到达时对当前页面所用布局的这些槽位、取 manifest 里该用户可见的条目开始预取,不等待它们。
 
+页面声明可以写明它是关于哪个对象的(`Ui.page({ ..., object: { type, param } })`,`param` 是路径里的参数名)。manifest 随页面下发这一项,
+因此服务端首屏和浏览器都能只凭地址得知当前打开的对象(`useOpenObject`),指向某个对象的链接也按它找到页面(`ObjectLink`),
+没有对应页面或用户看不到该页面时不成为链接。页面旁边的界面(例如助手)不需要页面在水合后再登记一次自己是谁。
+
 以前 manifest 发的是 `componentKey(pluginId, ref)` 派生的 `<插件>/<源文件名>`——
 `assessment/ReviewPage`、`auth-local/LoginMethod`——那是把包布局和源码文件名变成了公开协议,
 而且两个插件同名组件会无谓相撞。`componentKey()` 已删除。

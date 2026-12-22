@@ -8,6 +8,7 @@ import {
   type LayoutContractId,
   type LayoutDeclaration,
   type NamespacedId,
+  type PageObject,
   type PageRef,
   type SlotDeclaration,
   type UiSurfaces,
@@ -95,6 +96,8 @@ export interface PageOptions {
   readonly component: ClientComponentRef
   readonly layout: LayoutContractId
   readonly visibility: UiVisibility
+  /** the one thing it is about, by the path parameter that names it */
+  readonly object?: PageObject
   /** what a browser tab calls it; a page with a menu entry inherits its words */
   readonly title?: Text
   readonly navigation?: {
@@ -119,6 +122,8 @@ export const Ui = {
    */
   page: (options: PageOptions): PageFeature => {
     const page = definePage({ id: options.id, path: options.path })
+    if (options.object && !options.path.split('/').includes(`:${options.object.param}`))
+      throw new Error(`page ${options.id} is about :${options.object.param}, not in its path`)
     const feature = Plugin.contribute(UiSurfaceDeclarations, {
       pages: [
         {
@@ -126,6 +131,7 @@ export const Ui = {
           component: options.component,
           layout: options.layout,
           visibility: options.visibility,
+          ...(options.object === undefined ? {} : { object: options.object }),
           ...(options.title === undefined ? {} : { title: options.title }),
           ...(options.navigation === undefined ? {} : { navigation: options.navigation }),
         },
