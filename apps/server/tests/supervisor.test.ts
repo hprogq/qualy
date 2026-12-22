@@ -149,7 +149,8 @@ export default {
   }
   fs.writeFileSync(path.join(productRoot, '.env'), `DATABASE_URL=${db.url}\n`)
   fs.mkdirSync(path.join(productRoot, '.qualy'), { recursive: true })
-  fs.symlinkSync(path.join(repoRoot, '.qualy/i18n'), path.join(productRoot, '.qualy/i18n'))
+  // The supervisor compiles locale modules here. Sharing the suite's message
+  // modules would replace files that other workers are still importing.
   const product = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
     dependencies: Record<string, string>
   }
