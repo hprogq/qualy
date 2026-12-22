@@ -63,6 +63,7 @@ import {
 import * as stylex from '@stylexjs/stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { layout } from '@qualy/ui/theme/layout.stylex'
 import type { message, Work, Answer, Capability, CreationPreview } from '../api.ts'
 import { client } from './api.ts'
 import {
@@ -127,7 +128,7 @@ const s = stylex.create({
   // run as one line across the window. The title starts on the column the
   // conversation starts on; the last key's glyph ends where it ends.
   head: {
-    height: 56,
+    height: layout.topBarHeight,
     borderBottomStyle: 'solid',
     borderBottomWidth: 1,
     borderBottomColor: t.border,
@@ -730,7 +731,6 @@ const s = stylex.create({
     },
     paddingInline: { default: 12, [NARROW]: 8 },
   },
-  launcherOn: { backgroundColor: { default: t.selectedSurface, ':hover': t.selectedSurface } },
   launcherName: { display: { default: null, [NARROW]: 'none' }, fontSize: 13 },
   contents: { display: 'contents' },
   file: { display: 'none' },
@@ -786,8 +786,9 @@ function useNotice() {
   })
   return { ...notice, available: visible && !!notice.data && !notice.isError }
 }
-// The assistant's key in the top bar: its mark and its name, pressed while
-// the panel is open. The name gives way to the mark alone where the bar is
+// The assistant's key in the top bar: its mark and its name. The panel says
+// for itself that it is open, so the key is lit under the pointer only, like
+// its neighbours; `aria-pressed` tells whoever cannot see the panel. The name gives way to the mark alone where the bar is
 // short of room.
 export function OpenAssistant() {
   const notice = useNotice()
@@ -805,7 +806,7 @@ export function OpenAssistant() {
       data-testid="assistant-key"
       data-assistant-key=""
       data-state={activity}
-      {...stylex.props(s.launcher, open && s.launcherOn)}
+      {...stylex.props(s.launcher)}
       onClick={() => updateAssistant({ open: !shown })}
     >
       <span {...stylex.props(s.face, working && s.sweep)}>
@@ -1991,7 +1992,9 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
       select(next)
       list(false)
     })
-  // a page's request is taken once, when it arrives
+  // a page's request is taken once, when it arrives, and is the reader's to
+  // finish: the input has the focus, with the caret after the words
+  const [asked, ask] = useState(0)
   const taken = useRef<typeof state.request>(undefined)
   useEffect(() => {
     const request = state.request
@@ -2004,11 +2007,34 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
       list(false)
       edit(request.text)
       refer(request.sources)
+      ask((n) => n + 1)
     })
   })
   useEffect(() => {
     if (state.open && !listing) input.current?.focus()
   }, [state.open, listing, id])
+  useEffect(() => {
+    const el = input.current
+    if (!asked || !el) return
+    const settle = () => {
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+    // behind the question about unsent words the page takes no focus until
+    // that dialog has left the screen
+    const behind = el.closest('[inert]')
+    if (!behind) {
+      settle()
+      return
+    }
+    const watch = new MutationObserver(() => {
+      if (behind.hasAttribute('inert')) return
+      watch.disconnect()
+      settle()
+    })
+    watch.observe(behind, { attributeFilter: ['inert'] })
+    return () => watch.disconnect()
+  }, [asked])
   // the thread reads from its foot (s.fromFoot): 0 is the newest line
   const [away, stray] = useState(false)
   useEffect(() => {

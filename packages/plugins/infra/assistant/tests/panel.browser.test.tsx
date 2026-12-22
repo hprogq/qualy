@@ -7,6 +7,12 @@ import '../../../../../apps/web/src/app.css'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import { openAssistant, updateAssistant } from '@qualy/web-runtime'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@qualy/ui/dropdown-menu'
 
 const formula = {
   code: 'test.formula',
@@ -860,6 +866,67 @@ describe('docked assistant', () => {
     await page.getByTestId('assistant-input').fill('先写一半')
     await page.getByRole('button', { name: '换个布局' }).click()
     await expect.element(page.getByTestId('assistant-input')).toHaveValue('先写一半')
+    updateAssistant({ open: false })
+  })
+
+  it('hands a request chosen from a menu to the reader, with the caret after it', async () => {
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
+        assistant: {
+          listCapabilities,
+          listConversations: () =>
+            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
+        },
+      }),
+      children: (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button">快捷</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => openAssistant('解释一下')}>解释</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <OpenAssistant />
+          <Panel />
+        </>
+      ),
+    })
+    const key = page.getByTestId('assistant-key')
+    await expect.element(key).toBeVisible()
+    const input = page.getByTestId('assistant-input')
+    const choose = async () => {
+      await page.getByRole('button', { name: '快捷' }).click()
+      await page.getByRole('menuitem', { name: '解释' }).click()
+    }
+    const ready = async () => {
+      await expect.element(input).toHaveValue('解释一下')
+      await expect.element(input).toHaveFocus()
+      // and keeps it once the menu, or the question, has finished closing
+      await new Promise((done) => setTimeout(done, 400))
+      await expect.element(input).toHaveFocus()
+      expect((input.element() as HTMLTextAreaElement).selectionStart).toBe(4)
+    }
+    // closed until now
+    await choose()
+    await ready()
+    // the open panel speaks for itself: the key beside it is not lit
+    await expect.element(key).toHaveAttribute('aria-pressed', 'true')
+    await vi.waitFor(() =>
+      expect(getComputedStyle(key.element()).backgroundColor).toBe('rgba(0, 0, 0, 0)'),
+    )
+    // already open, with nothing in it
+    await input.fill('')
+    await choose()
+    await ready()
+    // over something unsent, which is asked about first
+    await input.fill('写到一半的话')
+    await choose()
+    await page.getByRole('button', { name: '舍弃', exact: true }).click()
+    await ready()
     updateAssistant({ open: false })
   })
 

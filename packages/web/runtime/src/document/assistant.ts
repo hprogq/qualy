@@ -44,11 +44,15 @@ export function updateAssistant(change: Partial<State>) {
   for (const listen of listeners) listen()
 }
 export function openAssistant(text = '', sources: readonly AssistantReference[] = []) {
-  if (state.available)
+  if (!state.available) return
+  // What was pressed is often a row of a menu, which hands the focus back to
+  // its trigger as it closes. Opened after that, the panel's input keeps it.
+  setTimeout(() =>
     updateAssistant({
       open: true,
       ...(text || sources.length ? { request: { text, sources } } : {}),
-    })
+    }),
+  )
 }
 /**
  * What the open page's object is called and which version is on screen, for
