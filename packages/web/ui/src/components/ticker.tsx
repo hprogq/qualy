@@ -1,5 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { motion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
@@ -107,7 +107,7 @@ export const Ticker = memo(function Ticker({
   const line = useRef<HTMLSpanElement>(null)
   const [width, setWidth] = useState<number | null>(null)
   const lastValue = useRef(value)
-  const still = useReducedMotion() === true
+  const still = useStill()
   // whether the first value has been drawn: a position that exists from the
   // start shows its character as it is, one that appears later arrives
   const [drawn, setDrawn] = useState(false)
@@ -136,6 +136,23 @@ export const Ticker = memo(function Ticker({
     </span>
   )
 })
+
+// Whether the reader has asked for less motion, as the media query says it
+// now. Motion's own hook keeps the answer it read first for the whole page,
+// so a reader who changes the setting later went on seeing figures turn over.
+const REDUCE = '(prefers-reduced-motion: reduce)'
+const subscribe = (changed: () => void) => {
+  const query = window.matchMedia(REDUCE)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+const useStill = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(REDUCE).matches,
+    // the first value is drawn without moving whatever this says
+    () => false,
+  )
 
 const SWAP = { duration: 0.22, ease: [0.32, 0.72, 0, 1] } as const
 
