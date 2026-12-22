@@ -33,7 +33,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ChevronLeftIcon,
-  PlusIcon,
   EllipsisIcon,
   XIcon,
   PaperclipIcon,
@@ -43,12 +42,20 @@ import {
   CheckIcon,
   CircleAlertIcon,
   MessageCircleQuestionIcon,
+  SquarePenIcon,
+  TriangleAlertIcon,
+  FileIcon,
+  FileTextIcon,
+  FileTypeIcon,
+  FileJsonIcon,
+  FileSpreadsheetIcon,
   Trash2Icon,
 } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import type { message, Work, Answer } from '../api.ts'
 import { client } from './api.ts'
+import { useLocale } from '@qualy/web-i18n'
 import * as m from '#messages'
 
 const BAR_BOTTOM = 88
@@ -84,6 +91,127 @@ const s = stylex.create({
     flexShrink: 0,
   },
   headPhone: { paddingLeft: 4 },
+  // a view inside the panel: its way back stands where the title began
+  headBack: { paddingLeft: 8 },
+  lede: { margin: 0, marginBottom: 20, color: t.surfaceMutedForeground },
+  terms: { display: 'flex', flexDirection: 'column', gap: 18, margin: 0 },
+  term: { display: 'flex', flexDirection: 'column', gap: 4 },
+  termName: { fontSize: 12, fontWeight: 500, color: t.mutedForeground },
+  termValue: { margin: 0, lineHeight: 1.6 },
+  advice: {
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 22,
+    paddingBlock: 10,
+    paddingInline: 12,
+    borderRadius: 10,
+    fontSize: 13,
+    lineHeight: 1.6,
+    color: t.warningForeground,
+    backgroundColor: 'color-mix(in srgb, var(--q-warning) 10%, var(--q-surface))',
+  },
+  adviceIcon: { flexShrink: 0, marginTop: 3 },
+  foot: {
+    flexShrink: 0,
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingBlock: 12,
+    paddingInline: 16,
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: t.border,
+  },
+  hello: {
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+    gap: 8,
+    height: '100%',
+    minHeight: 170,
+    paddingInline: 4,
+  },
+  helloLine: { margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.3 },
+  helloWords: { margin: 0, color: t.surfaceMutedForeground },
+  chips: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: 4, paddingBottom: 2 },
+  chip: {
+    minWidth: 0,
+    maxWidth: '100%',
+    gap: 8,
+    paddingBlock: 5,
+    paddingLeft: 5,
+    paddingRight: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: t.border,
+    backgroundColor: t.surface,
+  },
+  chipMark: {
+    width: 30,
+    height: 30,
+    flexShrink: 0,
+    display: 'grid',
+    placeItems: 'center',
+    borderRadius: 7,
+    color: t.surfaceMutedForeground,
+    backgroundColor: t.surfaceMuted,
+  },
+  chipWords: {
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0,
+    lineHeight: 1.35,
+    paddingRight: 4,
+  },
+  chipName: { fontSize: 13, fontWeight: 500 },
+  chipDetail: { fontSize: 11.5, color: t.mutedForeground },
+  sent: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: 6,
+    marginBottom: 16,
+  },
+  sentBubble: { marginBottom: 0 },
+  list: { display: 'flex', flexDirection: 'column', gap: 2, marginInline: -8 },
+  entry: {
+    minWidth: 0,
+    gap: 4,
+    paddingLeft: 8,
+    borderRadius: 8,
+    backgroundColor: { default: 'transparent', ':hover': t.hoverSurface },
+  },
+  entryCurrent: { backgroundColor: t.selectedSurface },
+  entryOpen: {
+    display: 'flex',
+    minWidth: 0,
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: 12,
+    paddingBlock: 9,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: t.foreground,
+    textAlign: 'start',
+    cursor: 'pointer',
+    font: 'inherit',
+  },
+  entryTime: {
+    flexShrink: 0,
+    fontSize: 12,
+    color: t.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  quiet: { color: t.mutedForeground, paddingBlock: 24, textAlign: 'center' },
+  section: { display: 'flex', flexDirection: 'column', gap: 6 },
+  sectionList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+    margin: 0,
+    padding: 0,
+    listStyle: 'none',
+  },
   row: { display: 'flex', alignItems: 'center', gap: 7 },
   grow: { flexGrow: 1, minWidth: 0 },
   title: { fontSize: 14, fontWeight: 600 },
@@ -452,42 +580,173 @@ export default function Panel() {
             }}
           />
         )}
-        {(!ready || info) && (
-          <div {...stylex.props(s.row, s.head)}>
-            <SparklesIcon size={17} />
-            <strong {...stylex.props(s.grow, s.title)}>{m.name()}</strong>
-            {icon(m.close(), <XIcon size={17} />, close)}
-          </div>
-        )}
         {ready && (
           <div {...stylex.props(s.contents, info && s.file)}>
             <Conversation showInfo={() => show(true)} phone={phone} />
           </div>
         )}
         {(!ready || info) && (
-          <div {...stylex.props(s.scroll, s.stack)} data-testid="assistant-notice">
-            <h2 {...stylex.props(s.lead)}>{m.notice()}</h2>
-            {notice.data.conditions.map((c) => (
-              <div key={c.key}>{c.label}</div>
-            ))}
-            <div {...stylex.props(s.warn)}>{notice.data.advice}</div>
-            <div {...stylex.props(s.actions)}>
-              {!info && (
-                <Button variant="outline" onClick={close}>
-                  {m.later()}
-                </Button>
-              )}
-              <Button
-                disabled={start.isPending}
-                onClick={() => (info ? show(false) : start.mutate(notice.data.digest))}
-              >
-                {info ? m.close() : m.start()}
-              </Button>
-            </div>
-          </div>
+          <Notice
+            first={!ready}
+            conditions={notice.data.conditions}
+            advice={notice.data.advice}
+            starting={start.isPending}
+            onBack={() => show(false)}
+            onStart={() => start.mutate(notice.data.digest)}
+          />
         )}
       </aside>
     </>
+  )
+}
+
+// The terms the conversation runs under, read before the first use and again
+// from the menu: each kind of term under its own name, in the order a reader
+// asks about them - what it is for, what is sent, to whom, where, by whom
+// it is run and for how long it is kept.
+const kinds = ['purpose', 'data', 'recipient', 'region', 'operator', 'retention'] as const
+const kindNames: Record<string, () => string> = {
+  purpose: m.termPurpose,
+  data: m.termData,
+  recipient: m.termRecipient,
+  region: m.termRegion,
+  operator: m.termOperator,
+  retention: m.termRetention,
+}
+const kindName = (kind: string) => (kindNames[kind] ?? m.termOther)()
+function Notice({
+  first,
+  conditions,
+  advice,
+  starting,
+  onBack,
+  onStart,
+}: {
+  first: boolean
+  conditions: readonly { key: string; label: string }[]
+  advice: string
+  starting: boolean
+  onBack: () => void
+  onStart: () => void
+}) {
+  const groups = new Map<string, string[]>()
+  for (const c of conditions) {
+    const kind = c.key.slice(0, c.key.indexOf(':'))
+    groups.set(kind, [...(groups.get(kind) ?? []), c.label])
+  }
+  const order = [
+    ...kinds.filter((k) => groups.has(k)),
+    ...[...groups.keys()].filter((k) => !(kinds as readonly string[]).includes(k)),
+  ]
+  return (
+    <>
+      <div {...stylex.props(s.row, s.head, !first && s.headBack)}>
+        {!first && icon(m.backChat(), <ChevronLeftIcon size={20} />, onBack)}
+        <strong {...stylex.props(s.grow, s.title)}>{first ? m.notice() : m.info()}</strong>
+        {first && icon(m.close(), <XIcon size={18} />, close)}
+      </div>
+      <div {...stylex.props(s.scroll)} data-testid="assistant-notice">
+        {first && <p {...stylex.props(s.lede)}>{m.noticeIntro()}</p>}
+        <dl {...stylex.props(s.terms)}>
+          {order.map((kind) => (
+            <div key={kind} {...stylex.props(s.term)}>
+              <dt {...stylex.props(s.termName)}>{kindName(kind)}</dt>
+              {groups.get(kind)!.map((label, i) => (
+                <dd key={i} {...stylex.props(s.termValue)}>
+                  {label}
+                </dd>
+              ))}
+            </div>
+          ))}
+        </dl>
+        <div {...stylex.props(s.row, s.advice)}>
+          <TriangleAlertIcon size={15} aria-hidden {...stylex.props(s.adviceIcon)} />
+          <span>{advice}</span>
+        </div>
+      </div>
+      {first && (
+        <div {...stylex.props(s.row, s.foot)}>
+          <Button variant="ghost" onClick={close}>
+            {m.later()}
+          </Button>
+          <Button disabled={starting} onClick={onStart}>
+            {m.start()}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+// A file the reader attached, by its kind: the mark of its type, its name,
+// and its size while it is still on this side.
+const fileMark = (name: string) => {
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  return ext === 'md' || ext === 'markdown'
+    ? FileTypeIcon
+    : ext === 'csv'
+      ? FileSpreadsheetIcon
+      : ext === 'json'
+        ? FileJsonIcon
+        : ext === 'txt'
+          ? FileTextIcon
+          : FileIcon
+}
+const sizeOf = (bytes: number) =>
+  bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`
+function Chip({
+  name,
+  detail,
+  mark: Mark,
+  onRemove,
+}: {
+  name: string
+  detail?: string | undefined
+  mark: typeof FileIcon
+  onRemove?: (() => void) | undefined
+}) {
+  return (
+    <div data-testid="assistant-chip" {...stylex.props(s.row, s.chip)}>
+      <span {...stylex.props(s.chipMark)}>
+        <Mark size={16} aria-hidden />
+      </span>
+      <span {...stylex.props(s.chipWords)}>
+        <span {...stylex.props(s.clip, s.chipName)}>{name}</span>
+        {detail && <span {...stylex.props(s.chipDetail)}>{detail}</span>}
+      </span>
+      {onRemove && icon(m.remove(), <XIcon size={14} />, onRemove)}
+    </div>
+  )
+}
+
+// What the reader sent: the file it carried stands above the words, as the
+// same chip it was in the composer, so a file reads as a file
+function Sent({ text, attachment }: { text: string; attachment: string | null }) {
+  if (!attachment) return <div {...stylex.props(s.bubble)}>{text}</div>
+  return (
+    <div {...stylex.props(s.sent)}>
+      <Chip name={attachment} mark={fileMark(attachment)} />
+      {text && <div {...stylex.props(s.bubble, s.sentBubble)}>{text}</div>}
+    </div>
+  )
+}
+
+// When a conversation was last active, as near as the reader needs it:
+// the time today, "yesterday", then the date.
+function lastActive(iso: string, lang: string) {
+  const at = new Date(iso)
+  const now = new Date()
+  const day = (d: Date) => d.toDateString()
+  if (day(at) === day(now))
+    return at.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })
+  const before = new Date(now)
+  before.setDate(now.getDate() - 1)
+  if (day(at) === day(before)) return m.yesterday()
+  return at.toLocaleDateString(
+    lang,
+    at.getFullYear() === now.getFullYear()
+      ? { month: 'short', day: 'numeric' }
+      : { year: 'numeric', month: 'short', day: 'numeric' },
   )
 }
 
@@ -765,17 +1024,7 @@ function Timeline({
   return entries(messages, work).map((entry) => {
     switch (entry.kind) {
       case 'user':
-        return (
-          <div key={entry.key} {...stylex.props(s.bubble)}>
-            {entry.text}
-            {entry.attachment && (
-              <span {...stylex.props(s.row)}>
-                <PaperclipIcon size={13} />
-                {entry.attachment}
-              </span>
-            )}
-          </div>
-        )
+        return <Sent key={entry.key} text={entry.text} attachment={entry.attachment} />
       case 'text':
         return (
           <Markdown key={entry.key} xstyle={s.text}>
@@ -905,7 +1154,13 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const [listing, list] = useState(false)
   const [work, showWork] = useState(false)
   const [index, move] = useState(0)
-  const [outbox, queue] = useState<{ revision: number; text: string; pairs?: Pair[] } | null>(null)
+  const locale = useLocale()
+  const [outbox, queue] = useState<{
+    revision: number
+    text: string
+    attachment?: string
+    pairs?: Pair[]
+  } | null>(null)
 
   const [text, edit] = useState('')
   const [refs, refer] = useState<NonNullable<typeof state.request>['sources']>([])
@@ -958,32 +1213,34 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     refer([])
     setFull(false)
   }
-  const switchTo = (next: string) => {
-    if (
-      (text || file || refs.length || Object.keys(answers).length) &&
-      !window.confirm(m.startOver())
-    )
-      return
-    clear()
-    key.current = ''
-    queue(null)
-    select(next)
-    list(false)
-  }
+  // Unsent words are asked about in the panel itself before anything
+  // replaces them; nothing else - a page changing beside it - can.
+  const [discarding, confirmDiscard] = useState<(() => void) | null>(null)
+  const unsent = !!text.trim() || !!file || Object.keys(answers).length > 0
+  const guard = (go: () => void) => (unsent ? confirmDiscard(() => go) : go())
+  const switchTo = (next: string) =>
+    guard(() => {
+      clear()
+      key.current = ''
+      queue(null)
+      select(next)
+      list(false)
+    })
+  // a page's request is taken once, when it arrives
+  const taken = useRef<typeof state.request>(undefined)
   useEffect(() => {
-    if (state.request) {
+    const request = state.request
+    if (!request || taken.current === request) return
+    taken.current = request
+    updateAssistant({ request: undefined })
+    guard(() => {
       showWork(false)
-      if ((text.trim() || file || refs.length) && !window.confirm(m.startOver())) {
-        updateAssistant({ request: undefined })
-        return
-      }
       attach(undefined)
       list(false)
-      edit(state.request.text)
-      refer(state.request.sources)
-      updateAssistant({ request: undefined })
-    }
-  }, [state.request, text, file, refs])
+      edit(request.text)
+      refer(request.sources)
+    })
+  })
   useEffect(() => {
     if (state.open && !listing) input.current?.focus()
   }, [state.open, listing, id])
@@ -1167,101 +1424,167 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               }
             }),
           }
-        : { revision, text: text || file?.name || '' },
+        : { revision, text, ...(file ? { attachment: file.name } : {}) },
     )
     send.mutate()
   }
   const limit = full || view?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
   return (
     <>
-      <div {...stylex.props(s.row, s.head, phone && s.headPhone)}>
-        {phone && icon(m.minimize(), <ChevronLeftIcon size={20} />, close)}
-        <button
-          type="button"
-          aria-label={m.history()}
-          title={heading}
-          aria-expanded={listing}
-          {...stylex.props(s.row, s.heading, s.title)}
-          onClick={() => {
-            list(!listing)
+      <ConfirmDialog
+        open={discarding !== null}
+        title={m.discardTitle()}
+        description={m.startOver()}
+        confirmLabel={m.discard()}
+        cancelLabel={m.keep()}
+        tone="destructive"
+        onConfirm={() => {
+          discarding?.()
+          confirmDiscard(null)
+        }}
+        onCancel={() => confirmDiscard(null)}
+      />
+      {listing || (work && view) ? (
+        <div {...stylex.props(s.row, s.head, s.headBack)}>
+          {icon(m.backChat(), <ChevronLeftIcon size={20} />, () => {
+            list(false)
             showWork(false)
-          }}
-        >
-          <span {...stylex.props(s.clip)}>{heading}</span>
-          <ChevronDownIcon size={14} />
-        </button>
-        <span {...stylex.props(s.grow)} />
-        {icon(m.newChat(), <PlusIcon size={18} />, () => switchTo(''), send.isPending)}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label={m.menu()}>
-              <EllipsisIcon size={18} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={!view}
-              onSelect={() => {
-                showWork(!work)
-                list(false)
-              }}
-            >
-              {work ? m.backChat() : m.work()}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={showInfo}>{m.info()}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {!phone && icon(m.close(), <XIcon size={18} />, close)}
-      </div>
+          })}
+          <strong {...stylex.props(s.grow, s.title)}>{listing ? m.history() : m.work()}</strong>
+        </div>
+      ) : (
+        <div {...stylex.props(s.row, s.head, phone && s.headPhone)}>
+          {phone && icon(m.minimize(), <ChevronLeftIcon size={20} />, close)}
+          <button
+            type="button"
+            aria-label={m.history()}
+            title={heading}
+            aria-expanded={listing}
+            {...stylex.props(s.row, s.heading, s.title)}
+            onClick={() => {
+              list(!listing)
+              showWork(false)
+            }}
+          >
+            <span {...stylex.props(s.clip)}>{heading}</span>
+            <ChevronDownIcon size={14} />
+          </button>
+          <span {...stylex.props(s.grow)} />
+          {icon(m.newChat(), <SquarePenIcon size={17} />, () => switchTo(''), send.isPending)}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label={m.menu()}>
+                <EllipsisIcon size={18} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={!view}
+                onSelect={() => {
+                  showWork(!work)
+                  list(false)
+                }}
+              >
+                {m.work()}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={showInfo}>{m.info()}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {!phone && icon(m.close(), <XIcon size={18} />, close)}
+        </div>
+      )}
       {view && work ? (
-        <div {...stylex.props(s.scroll)}>
-          <Button size="sm" variant="ghost" onClick={() => showWork(false)}>
-            <ChevronLeftIcon />
-            {m.backChat()}
-          </Button>
-          <div {...stylex.props(s.box)}>
-            {view.work.goal && <strong>{view.work.goal}</strong>}
-            {view.work.sources.map((x, i) => (
-              <div key={i}>
-                {x.name} {x.position}
+        <div {...stylex.props(s.scroll)} data-testid="assistant-work">
+          <dl {...stylex.props(s.terms)}>
+            {view.work.goal && (
+              <div {...stylex.props(s.term)}>
+                <dt {...stylex.props(s.termName)}>{m.workGoal()}</dt>
+                <dd {...stylex.props(s.termValue)}>{view.work.goal}</dd>
               </div>
-            ))}
-            {view.work.decisions.map((x, i) => (
-              <p key={i}>
-                {x.statement}　{x.evidence}
-              </p>
-            ))}
-            {view.work.progress.map((x) => (
-              <div key={x.messageId}>
-                {x.object?.name}　{!x.status && m.created()}
-                {x.status &&
-                  {
-                    pending: m.pending,
-                    applied: m.applied,
-                    declined: m.declined,
-                    stale: m.stale,
-                  }[x.status]()}
+            )}
+            {view.work.progress.some((x) => x.object) && (
+              <div {...stylex.props(s.term)}>
+                <dt {...stylex.props(s.termName)}>{m.workResults()}</dt>
+                {view.work.progress.map(
+                  (x) =>
+                    x.object && (
+                      <dd key={x.messageId} {...stylex.props(s.row, s.termValue)}>
+                        <span {...stylex.props(s.grow, s.clip)}>{x.object.name}</span>
+                        <span
+                          {...stylex.props(
+                            s.badge,
+                            (!x.status || x.status === 'applied') && s.green,
+                            x.status === 'pending' && s.amber,
+                          )}
+                        >
+                          {x.status
+                            ? {
+                                pending: m.pending,
+                                applied: m.applied,
+                                declined: m.declined,
+                                stale: m.stale,
+                              }[x.status]()
+                            : m.created()}
+                        </span>
+                      </dd>
+                    ),
+                )}
               </div>
-            ))}
-          </div>
+            )}
+            {view.work.decisions.length > 0 && (
+              <div {...stylex.props(s.term)}>
+                <dt {...stylex.props(s.termName)}>{m.workDecisions()}</dt>
+                <dd {...stylex.props(s.termValue)}>
+                  <ul {...stylex.props(s.sectionList)}>
+                    {view.work.decisions.map((x, i) => (
+                      <li key={i} {...stylex.props(s.pair)}>
+                        <span {...stylex.props(s.question)}>{x.statement}</span>
+                        <span {...stylex.props(s.reply)}>{x.evidence}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            )}
+            {view.work.sources.length > 0 && (
+              <div {...stylex.props(s.term)}>
+                <dt {...stylex.props(s.termName)}>{m.workSources()}</dt>
+                {view.work.sources.map((x, i) => (
+                  <dd key={i} {...stylex.props(s.termValue)}>
+                    {x.name}
+                  </dd>
+                ))}
+              </div>
+            )}
+          </dl>
+          {!view.work.goal &&
+            !view.work.decisions.length &&
+            !view.work.sources.length &&
+            !view.work.progress.length && <p {...stylex.props(s.quiet)}>{m.workEmpty()}</p>}
         </div>
       ) : listing ? (
         <div {...stylex.props(s.scroll)}>
-          {history.data?.pages
-            .flatMap((p) => p.items)
-            .map((x) => (
-              <div key={x.id} {...stylex.props(s.row)}>
-                <button
-                  type="button"
-                  {...stylex.props(s.link, s.grow, s.clip)}
-                  onClick={() => switchTo(x.id)}
-                >
-                  {x.title || m.newChat()}
-                </button>
-                {icon(m.erase(), <Trash2Icon size={14} />, () => remove(x.id))}
-              </div>
-            ))}
-          {history.data?.pages[0]?.items.length === 0 && m.emptyHistory()}
+          <div {...stylex.props(s.list)} data-testid="assistant-history">
+            {history.data?.pages
+              .flatMap((p) => p.items)
+              .map((x) => (
+                <div key={x.id} {...stylex.props(s.row, s.entry, x.id === id && s.entryCurrent)}>
+                  <button
+                    type="button"
+                    aria-current={x.id === id ? 'true' : undefined}
+                    {...stylex.props(s.entryOpen)}
+                    onClick={() => (x.id === id ? list(false) : switchTo(x.id))}
+                  >
+                    <span {...stylex.props(s.grow, s.clip)}>{x.title || m.newChat()}</span>
+                    <span {...stylex.props(s.entryTime)}>{lastActive(x.lastActiveAt, locale)}</span>
+                  </button>
+                  {icon(m.erase(), <Trash2Icon size={14} />, () => remove(x.id))}
+                </div>
+              ))}
+          </div>
+          {history.data?.pages[0]?.items.length === 0 && (
+            <p {...stylex.props(s.quiet)}>{m.emptyHistory()}</p>
+          )}
           {history.hasNextPage && (
             <Button variant="ghost" onClick={() => void history.fetchNextPage()}>
               {m.more()}
@@ -1283,12 +1606,9 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
         <>
           <div ref={scroll} {...stylex.props(s.scroll)}>
             {!id && !posting ? (
-              <div {...stylex.props(s.center)}>
-                <div {...stylex.props(s.icon)}>
-                  <SparklesIcon size={24} />
-                </div>
-                <h2 {...stylex.props(s.lead)}>{m.blank()}</h2>
-                <span {...stylex.props(s.muted)}>{m.intro()}</span>
+              <div {...stylex.props(s.hello)}>
+                <h2 {...stylex.props(s.helloLine)}>{m.blank()}</h2>
+                <p {...stylex.props(s.helloWords)}>{m.intro()}</p>
               </div>
             ) : detail.isError ? (
               <Button variant="outline" onClick={() => void detail.refetch()}>
@@ -1331,7 +1651,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               (outbox.pairs ? (
                 <Asked pairs={outbox.pairs} />
               ) : (
-                <div {...stylex.props(s.bubble)}>{outbox.text}</div>
+                <Sent text={outbox.text} attachment={outbox.attachment ?? null} />
               ))}
             {undelivered?.id === id && reviewing && (
               <Button
@@ -1437,16 +1757,24 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               </div>
             ) : (
               <div {...stylex.props(s.frame)}>
-                {refs.map((x) => (
-                  <div key={x.id} {...stylex.props(s.row)}>
-                    {x.name}
-                    {icon(m.remove(), <XIcon />, () => refer(refs.filter((y) => y !== x)))}
-                  </div>
-                ))}
-                {file && (
-                  <div {...stylex.props(s.row)}>
-                    {file.name}
-                    {icon(m.remove(), <XIcon />, () => attach(undefined))}
+                {(refs.length > 0 || file) && (
+                  <div {...stylex.props(s.chips)}>
+                    {refs.map((x) => (
+                      <Chip
+                        key={x.id}
+                        name={x.name}
+                        mark={FunctionSquareIcon}
+                        onRemove={() => refer(refs.filter((y) => y !== x))}
+                      />
+                    ))}
+                    {file && (
+                      <Chip
+                        name={file.name}
+                        detail={sizeOf(file.size)}
+                        mark={fileMark(file.name)}
+                        onRemove={() => attach(undefined)}
+                      />
+                    )}
                   </div>
                 )}
                 <textarea

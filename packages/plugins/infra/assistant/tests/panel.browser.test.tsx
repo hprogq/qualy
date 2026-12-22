@@ -220,7 +220,12 @@ describe('docked assistant', () => {
           answerQuestions,
           getConversation,
           listConversations: () =>
-            Effect.succeed({ items: [{ id, title: '课堂考勤扣分' }], nextCursor: null }),
+            Effect.succeed({
+              items: [
+                { id, title: '课堂考勤扣分', lastActiveAt: new Date().toISOString(), revision: 3 },
+              ],
+              nextCursor: null,
+            }),
         },
       }),
       children: (
@@ -338,7 +343,10 @@ describe('docked assistant', () => {
     await page.viewport(1500, 900)
     await page.getByRole('button', { name: '新对话' }).click()
     await page.getByRole('button', { name: '对话历史' }).click()
-    await page.getByRole('button', { name: '课堂考勤扣分' }).click()
+    await page
+      .getByTestId('assistant-history')
+      .getByRole('button', { name: /^课堂考勤扣分/ })
+      .click()
     await expect.element(card).toBeVisible()
     updateAssistant({ open: false })
   })
