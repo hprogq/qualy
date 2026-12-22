@@ -80,6 +80,8 @@ export interface TurnRequest {
   readonly capabilities?: readonly { code: string; allowed: boolean }[]
   readonly maxOutputTokens: number
   readonly run: { ref: string; budgetMicros: bigint }
+  /** told which ledger row the call is, once there is one, for the caller's own record of it */
+  readonly onCall?: (call: { readonly id: string; readonly profile: string }) => void
 }
 
 export interface GenerateObjectRequest<A, I extends Record<string, unknown>, R> {
@@ -678,6 +680,7 @@ export const make = Effect.fn('Llm.make')(function* () {
           }).pipe(Effect.catchTag('QueryFailed', Effect.die)),
           (id) => (done ? Effect.void : finish(id, 'unknown', 'interrupted')),
         )
+        request.onCall?.({ id: callId, profile: profile.code })
         startedAt = yield* Clock.currentTimeMillis
         const failed = new LlmProviderFailed({ callId, kind: 'unreachable' })
         // The toolkit is descriptive only. No business handler enters the gateway.
