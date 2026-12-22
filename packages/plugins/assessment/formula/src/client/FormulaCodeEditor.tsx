@@ -616,6 +616,9 @@ export function FormulaDiffViewer(props: FormulaDiffViewerProps) {
     return () => {
       cancelAnimationFrame(frame)
       counted.dispose()
+      // Let go of the pair first: that cancels a diff still being worked out,
+      // which would otherwise come back for models no longer there.
+      editor.setModel(null)
       editor.dispose()
       original.dispose()
       modified.dispose()
