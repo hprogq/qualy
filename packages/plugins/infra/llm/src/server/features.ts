@@ -9,7 +9,7 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { render } from '@qualy/text'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { featuresApi } from '../api.ts'
-import { capabilitiesIn, FeatureCatalog, serviceIn } from '../plugin.ts'
+import { capabilitiesIn, FeatureCatalog, serviceIn, type AiFeature } from '../plugin.ts'
 import type { DataClass } from '../profiles.ts'
 import { LlmTenantUnavailable, LlmTenantNoticeChanged } from '../tenant-errors.ts'
 import { bodyDigest } from './disclosure.ts'
@@ -40,6 +40,11 @@ export const makeFeatures = Effect.gen(function* () {
         .$if(lock, (q) => q.forShare())
         .executeTakeFirst(),
     )
+  /** nobody uses a background ability in person, whatever they may do */
+  const mayUse = (as: Principal, feature: AiFeature) =>
+    feature.kind === 'background'
+      ? Effect.succeed(false)
+      : rbac.hasPermission(as, feature.permission)
   // A shared lock holds the feature open for the caller's short write transaction.
   const check = (as: Principal, code: string, lock: boolean | 'write' = false) =>
     safe(
@@ -53,7 +58,7 @@ export const makeFeatures = Effect.gen(function* () {
         if (
           !row?.enabled ||
           !covers(decode(row.conditions), config.terms) ||
-          !(yield* rbac.hasPermission(as, config.feature.permission))
+          !(yield* mayUse(as, config.feature))
         )
           return false
         const notice = yield* seen(as, code)
@@ -137,6 +142,27 @@ export const makeFeatures = Effect.gen(function* () {
       ? [root, ...used].flatMap((item) => item.data.map((x) => x.class))
       : null
   }
+  /** a background ability's own declaration */
+  const background = (code: string) =>
+    capabilitiesIn(catalog)
+      .filter((item) => item.kind === 'background')
+      .find((item) => item.code === code)
+  /**
+   * Why nothing may be sent for an institution under this ability now; null
+   * when it may. The service comes first: its terms hold the agreement.
+   */
+  const refusal = (tenantId: string, code: string, lock = false) =>
+    safe(
+      Effect.gen(function* () {
+        for (const config of [root && current.get(root.code), current.get(code)]) {
+          if (!config) return 'unconfigured' as const
+          const row = yield* load(tenantId, config.feature.code, lock)
+          if (!row?.enabled) return 'tenant-disabled' as const
+          if (!covers(decode(row.conditions), config.terms)) return 'needs-confirmation' as const
+        }
+        return null
+      }),
+    )
   const scopeFor = (code: string) => {
     const config = current.get(code)
     const service = config?.feature.kind === 'conversation' && root && current.get(root.code)
@@ -157,7 +183,7 @@ export const makeFeatures = Effect.gen(function* () {
           !!parent &&
           !!row?.enabled &&
           covers(decode(row.conditions), parent.terms) &&
-          (yield* rbac.hasPermission(as, parent.feature.permission))
+          (yield* mayUse(as, parent.feature))
         const items = []
         for (const cap of capabilities(service)) {
           const scope = scopeFor(cap.code)
@@ -258,6 +284,8 @@ export const makeFeatures = Effect.gen(function* () {
     conditionKeys,
     capabilities,
     carried,
+    background,
+    refusal,
   }
 })
 export class LlmFeatures extends Context.Service<

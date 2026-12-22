@@ -17,6 +17,8 @@ export type LlmRefusedReason =
   | 'superseded'
   /** the switch is on under a notice that no longer describes what this deployment would send */
   | 'needs-confirmation'
+  /** what the ability says must hold for this data did not, just before it would have been sent */
+  | 'no-basis'
   /** no model this deployment may use is configured for the purpose */
   | 'unconfigured'
   /** the model chosen for the purpose may not receive this kind of data here */
@@ -71,15 +73,15 @@ export type LlmFailureKind =
   | 'unreachable'
 
 /**
- * The model answered, and the answer was thrown away: the tenant's switch
- * moved while the call was out, so the answer belongs to a setting no longer
- * in force. The call is charged and on record like any other.
+ * The model answered, and the answer was thrown away: what the call was made
+ * under - the institution's setting, or the basis for the data in it - stopped
+ * holding while the call was out. It is charged and on record like any other.
  */
 export class LlmResultDiscarded extends Error {
   readonly _tag = 'LLM_RESULT_DISCARDED'
   readonly callId: string
   constructor(input: { callId: string }) {
-    super('model answer discarded: the tenant switch moved while the call was out')
+    super('model answer discarded: what it was asked under no longer holds')
     this.callId = input.callId
   }
 }

@@ -5,7 +5,7 @@ import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { Ai, type AiCapability } from '@qualy/plugin-llm/plugin'
+import { Ai, type AiConversation } from '@qualy/plugin-llm/plugin'
 import { changeActions, permissionOf } from '@qualy/ui-contract'
 import { formulaEditorPanelSlot } from '@qualy/plugin-assessment-formula/surfaces'
 import { text } from '@qualy/text'
@@ -28,7 +28,7 @@ const m = messageRefs<typeof M>(import.meta.url)
 // through the formula plugin's compiler, evaluator and draft save. Nothing
 // here writes either by any other road.
 
-export const formulaCapability: AiCapability = {
+export const formulaCapability: AiConversation = {
   kind: 'conversation',
   code: FORMULA_CAPABILITY,
   name: text(m.cap_formula),
@@ -49,7 +49,6 @@ export const formulaCapability: AiCapability = {
       reach: 'own',
     },
   ],
-  retention: [],
 }
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-assist',

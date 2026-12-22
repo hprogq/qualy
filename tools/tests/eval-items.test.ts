@@ -1547,7 +1547,7 @@ describe('CLI modes, replay reproducibility, provenance, and resume guards', () 
       /generateObject\(\{[^}]*?schema:\s*(\w+)\s*,\s*objectName:\s*'item_proposals'/,
     )?.[1]
     const prodSchema = prodSrc.match(
-      /generateObject\(\{[^}]*?schema:\s*(\w+)\s*,\s*objectName:\s*'item_proposals'/,
+      /generateForPurpose\(\{[^}]*?schema:\s*(\w+)\s*,\s*objectName:\s*'item_proposals'/,
     )?.[1]
     expect(liveSchema).toBe('ModelItemProposals')
     expect(prodSchema).toBe('ModelItemProposals')

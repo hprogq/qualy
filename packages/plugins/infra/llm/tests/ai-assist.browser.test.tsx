@@ -382,7 +382,12 @@ describe('an institution that uses AI', () => {
       added: [added],
       conditions: [{ key: added, label: '取消预订' }],
     })
-    await show(view({ capabilities: [widened, items] }))
+    const minutes = state({
+      code: 'meetings.minutes',
+      name: '会议纪要',
+      unattended: { basis: '到会人员均已同意' },
+    })
+    await show(view({ capabilities: [widened, items, minutes] }))
     const listed = page.getByTestId('ai-ability')
     await expect
       .element(listed.nth(0))
@@ -390,6 +395,10 @@ describe('an institution that uses AI', () => {
     await expect.element(listed.nth(0)).toMatchTextContent('可执行的操作有变化')
     // one that only reads says nothing of the kind
     await expect.element(listed.nth(1)).not.toMatchTextContent('确认后执行')
+    await expect.element(listed.nth(1)).not.toMatchTextContent('后台')
+    await expect
+      .element(listed.nth(2))
+      .toMatchTextContent('在后台自动进行，处理依据：到会人员均已同意')
   })
   it('says so when nothing is open and nobody would see the assistant', async () => {
     await show(view({ capabilities: [items] }))

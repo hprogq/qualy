@@ -33,7 +33,7 @@ import { permissions as management } from '@qualy/plugin-llm/permissions'
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
-import { LlmPurposeCatalog, FeatureCatalog, type AiCapability } from '@qualy/plugin-llm/plugin'
+import { LlmPurposeCatalog, FeatureCatalog, type AiConversation } from '@qualy/plugin-llm/plugin'
 import {
   featureLayer,
   serviceLayer,
@@ -126,7 +126,7 @@ const seed = (slug: string, name = slug) =>
     }
   })
 
-const testCapability: AiCapability = {
+const testCapability: AiConversation = {
   kind: 'conversation',
   name: assistantFeature.name,
   code: 'test.suggest',
@@ -134,7 +134,6 @@ const testCapability: AiCapability = {
   purpose: { ...assistantFeature.purpose, id: 'test.purpose' },
   data: [{ id: 'test.data', label: assistantFeature.name, class: 'synthetic' }],
   operations: [],
-  retention: [],
 }
 const feature = assistantFeature.code
 const details = { legalName: '示范大学', department: '教学部', contact: 'contact@example.test' }

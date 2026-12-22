@@ -21,7 +21,7 @@ import {
   purgeExpired,
   serviceLayer,
   sweepAbandoned,
-  type GenerateObjectRequest,
+  type PurposeRequest,
 } from '../src/server/service.ts'
 import { LlmPurposeCatalog, type RegisteredPurpose } from '../src/plugin.ts'
 import { discloseFor } from '../src/server/disclosure.ts'
@@ -131,10 +131,10 @@ const ledger = (tenantId: string) =>
 
 const ask = (
   tenantId: string,
-  extra: Partial<GenerateObjectRequest<unknown, Record<string, unknown>, never>> = {},
+  extra: Partial<PurposeRequest<unknown, Record<string, unknown>, never>> = {},
 ) =>
   Effect.flatMap(Llm, (llm) =>
-    llm.generateObject({
+    llm.generateForPurpose({
       tenantId,
       purpose: 'test.item',
       dataClass: 'synthetic',

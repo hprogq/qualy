@@ -100,7 +100,7 @@ export type EditEnd = 'ready' | 'for-author' | 'budget' | 'no-progress' | 'infra
 /** the lease was taken over or the run ended meanwhile: the worker lets it go */
 class LeaseLost extends Data.TaggedError('LeaseLost')<{}> {}
 
-type LlmFailure = Effect.Error<ReturnType<Llm['Service']['generateObject']>>
+type LlmFailure = Effect.Error<ReturnType<Llm['Service']['generateForPurpose']>>
 
 /** a candidate tried: compiled once for its contract, then on its cases under that contract */
 export const tryCandidate = Effect.fn('FormulaWorker.tryCandidate')(function* (
@@ -468,7 +468,7 @@ export const makeFormulaWorker = Effect.gen(function* () {
           yield* step('generate')
           generated++
           const answered = yield* withDb(
-            llm.generateObject({
+            llm.generateForPurpose({
               tenantId: run.tenantId,
               purpose: FORMULA_CANDIDATE,
               dataClass: 'tenant_content',

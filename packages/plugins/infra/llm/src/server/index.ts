@@ -7,6 +7,7 @@ export {
   type GenerateObjectRequest,
   type GenerateObjectResult,
   type LlmService,
+  type PurposeRequest,
 } from './service.ts'
 export { LlmConfig, yuanToMicros } from './config.ts'
 export type { TokenUsage } from './cost.ts'

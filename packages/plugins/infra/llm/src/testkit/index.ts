@@ -1,6 +1,6 @@
 import { Stream, Deferred, Effect, Layer, Schema } from 'effect'
 import { HttpClient, HttpClientError, HttpClientResponse } from 'effect/http'
-import { Llm, type GenerateObjectRequest, type LlmService } from '../server/service.ts'
+import { Llm, type PurposeRequest, type LlmService } from '../server/service.ts'
 import {
   LlmOutputInvalid,
   LlmProviderFailed,
@@ -211,7 +211,7 @@ export interface FakeLlmState {
 export interface FakeLlm {
   readonly layer: Layer.Layer<Llm>
   /** every request the gateway was asked, in order */
-  readonly requests: GenerateObjectRequest<unknown, Record<string, unknown>, unknown>[]
+  readonly requests: PurposeRequest<unknown, Record<string, unknown>, unknown>[]
   /** moves the fake switch: turned off, on again under a new generation */
   readonly set: (next: FakeLlmState) => void
 }
@@ -225,7 +225,7 @@ export interface FakeLlm {
  */
 export const fakeLlm = (
   answer: (
-    request: GenerateObjectRequest<unknown, Record<string, unknown>, unknown>,
+    request: PurposeRequest<unknown, Record<string, unknown>, unknown>,
     index: number,
   ) => FakeAnswer,
   initial: FakeLlmState = {},
@@ -234,7 +234,8 @@ export const fakeLlm = (
   let options = initial
   const service: LlmService = {
     streamTurn: () => Stream.die(new Error('Use scriptedProvider for stream tests')),
-    generateObject: (request) =>
+    generateObject: () => Effect.die(new Error('Use scriptedProvider for a background ability')),
+    generateForPurpose: (request) =>
       Effect.gen(function* () {
         const index = requests.length
         requests.push(request)

@@ -3,7 +3,7 @@ import { literal, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type * as M from '#messages'
-import { serviceIn, type AiFeature } from '../plugin.ts'
+import { retentionOf, serviceIn, type AiFeature } from '../plugin.ts'
 import { PROVIDER_RECORDS, productionReady, permits } from '../profiles.ts'
 import { db } from './db.ts'
 import type { LlmSettings } from './config.ts'
@@ -23,6 +23,7 @@ export const Condition = Schema.TaggedUnion({
   data: { id, class: Schema.optional(Schema.Literal('personal')) },
   operation: { id, reach: Schema.Literals(['own', 'shared']), undo: Schema.Boolean },
   retention: { id, duration: Schema.String.check(Schema.isPattern(/^P[1-9][0-9]*[DMY]$/)) },
+  basis: { id },
 })
 export type Term = typeof Condition.Type
 export const decode = Schema.decodeUnknownSync(Schema.Array(Condition))
@@ -129,11 +130,13 @@ export const derive = (
       { _tag: 'data', id: item.id, ...(item.class === 'personal' ? { class: item.class } : {}) },
       item.label,
     ])
-  if (feature.kind !== 'service')
+  if (feature.kind === 'conversation')
     for (const { id, reach, undo, label } of feature.operations)
       pairs.push([{ _tag: 'operation', id, reach, undo: undo !== null }, label])
-  for (const item of feature.retention)
-    pairs.push([{ _tag: 'retention', id: item.id, duration: item.duration }, item.label])
+  for (const { id, duration, label } of retentionOf(feature))
+    pairs.push([{ _tag: 'retention', id, duration }, label])
+  if (feature.kind === 'background' && feature.basis)
+    pairs.push([{ _tag: 'basis', id: feature.basis.id }, feature.basis.label])
   const terms = decode(pairs.map(([term]) => term))
   const explain = (locale: SupportedLocale) =>
     pairs.map(([term, label]) => ({ key: keyOf(term), label: render(label, { locale }) }))

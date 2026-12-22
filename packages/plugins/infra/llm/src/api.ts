@@ -100,6 +100,8 @@ export const ListedCapability = Schema.Struct({
   operations: Schema.optional(
     Schema.Array(Schema.Struct({ label: Schema.String, always: Schema.Boolean })),
   ),
+  /** present on one that runs with nobody asking, and what has to hold each time */
+  unattended: Schema.optional(Schema.Struct({ basis: Schema.NullOr(Schema.String) })),
 })
 const state = Schema.Struct({
   ...feature.fields,

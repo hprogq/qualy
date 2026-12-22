@@ -128,7 +128,6 @@ export const alwaysAsked = (operation: Pick<AiOperation, 'undo' | 'reach'>): boo
 interface Declared {
   readonly code: string
   readonly name: Text
-  readonly permission: string
   readonly purpose: AiTerm
   readonly data: readonly AiData[]
 }
@@ -136,6 +135,7 @@ interface Declared {
 /** What an institution turns on before any ability; a product has one. */
 export interface AiService extends Declared {
   readonly kind: 'service'
+  readonly permission: string
   readonly retention: readonly AiRetention[]
   readonly advice: Text
   readonly onCloseCapability?: (
@@ -147,21 +147,39 @@ export interface AiService extends Declared {
 }
 
 /**
- * One use of AI, which an institution opens on its own.
- *
- * `conversation`: the assistant works with it for somebody who is there,
- * under the service's own model and kept as long as the conversation.
- * `background`: it reads and answers with nobody watching, does nothing else,
- * and says itself how long what it produced is kept.
+ * An ability the assistant uses in a conversation, for somebody who is there:
+ * with the service's own model, and kept as long as the conversation.
  */
-export interface AiCapability extends Declared {
-  readonly kind: 'conversation' | 'background'
+export interface AiConversation extends Declared {
+  readonly kind: 'conversation'
+  /** who may use it; what each tool reads and does its owner checks as well */
+  readonly permission: string
   readonly operations: readonly AiOperation[]
-  /** models it needs besides the one that answers for it */
+  /** models it needs besides the one that answers for the service */
   readonly models?: readonly ModelProfile[]
-  readonly retention: readonly AiRetention[]
 }
 
+/**
+ * An ability that works with nobody there to ask: it is sent something, it
+ * answers, and it does nothing else.
+ */
+export interface AiBackground extends Declared {
+  readonly kind: 'background'
+  /** how long what it produced is kept */
+  readonly retention: readonly AiRetention[]
+  /** models it needs besides the one that answers for it */
+  readonly models?: readonly ModelProfile[]
+  /**
+   * What must hold for the data of each single call, where an institution
+   * having opened the ability is not enough. What it is, and whether it
+   * holds, only the plugin knows: each call brings the check, and the gateway
+   * asks it before sending and again before handing over the answer.
+   */
+  readonly basis?: AiTerm
+}
+
+/** One use of AI, which an institution opens on its own. */
+export type AiCapability = AiConversation | AiBackground
 export type AiFeature = AiService | AiCapability
 
 export const serviceIn = (catalog: readonly AiFeature[]): AiService | undefined =>
@@ -169,6 +187,10 @@ export const serviceIn = (catalog: readonly AiFeature[]): AiService | undefined 
 
 export const capabilitiesIn = (catalog: readonly AiFeature[]): readonly AiCapability[] =>
   catalog.filter((item) => item.kind !== 'service')
+
+/** how long anything is kept; a conversation's own terms say it for what is used in it */
+export const retentionOf = (item: AiFeature): readonly AiRetention[] =>
+  item.kind === 'conversation' ? [] : item.retention
 
 /** the service, and every ability declared for it, in plugin order */
 export class FeatureCatalog extends Context.Service<FeatureCatalog, readonly AiFeature[]>()(
@@ -198,21 +220,24 @@ export const compileFeatures = (items: readonly AiFeature[]): readonly AiFeature
     const { code } = item
     claim(code, code)
     claim(item.purpose.id, code)
-    if (!item.permission) refuse(`${code} names no permission`)
     if (!item.data.length) refuse(`${code} does not say what it reads`)
-    for (const { id } of [...item.data, ...item.retention]) claim(id, code)
-    for (const { id, duration } of item.retention)
+    for (const { id } of item.data) claim(id, code)
+    if (item.kind !== 'background' && !item.permission) refuse(`${code} names no permission`)
+    if (item.kind !== 'service' && !services.length) refuse(`${code} belongs to no service`)
+    if (item.kind === 'conversation') {
+      for (const { id } of item.operations) claim(id, code)
+      continue
+    }
+    if (!item.retention.length) refuse(`${code} does not say how long anything is kept`)
+    for (const { id, duration } of item.retention) {
+      claim(id, code)
       if (!PERIOD.test(duration)) refuse(`${id} is kept for "${duration}"`)
-    // what a conversation reads is kept with the conversation
-    if (item.kind === 'conversation' && item.retention.length)
-      refuse(`${code} is kept with its conversation and may not say how long`)
-    if (item.kind !== 'conversation' && !item.retention.length)
-      refuse(`${code} does not say how long anything is kept`)
+    }
     if (item.kind === 'service') continue
-    if (!services.length) refuse(`${code} belongs to no service`)
-    if (item.kind === 'background' && item.operations.length)
-      refuse(`${code} acts with nobody there to ask`)
-    for (const { id } of item.operations) claim(id, code)
+    if (item.basis) claim(item.basis.id, code)
+    // somebody in a conversation decides what to bring into it; here nobody does
+    else if (item.data.some((x) => x.class === 'personal'))
+      refuse(`${code} reads about people with nobody there, and names no basis for it`)
   }
   return items
 }
@@ -226,8 +251,8 @@ export const Ai = {
    * An ability that works in the background. One the assistant uses in a
    * conversation is declared with the assistant, which writes this half too.
    */
-  capability: (capability: Omit<AiCapability, 'kind' | 'operations'>): PluginFeature =>
-    declare({ kind: 'background', operations: [], ...capability }),
+  capability: (capability: Omit<AiBackground, 'kind'>): PluginFeature =>
+    declare({ kind: 'background', ...capability }),
 
   provider: Plugin.provideExtension(AiDeclarations, {
     compile: (items) => Layer.succeed(FeatureCatalog, compileFeatures(items.map((x) => x.value))),

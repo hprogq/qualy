@@ -1,6 +1,7 @@
 import {
   FeatureCatalog,
-  type AiCapability,
+  type AiBackground,
+  type AiConversation,
   type AiFeature,
   type AiService,
 } from '../../src/plugin.ts'
@@ -83,7 +84,7 @@ export const feature: AiService = {
 }
 
 /** an ability of that service, named after what it is about */
-export const ability = (name: string, overrides: Partial<AiCapability> = {}): AiCapability => ({
+export const ability = (name: string, overrides: Partial<AiConversation> = {}): AiConversation => ({
   kind: 'conversation',
   code: 'test.' + name,
   permission: feature.permission,
@@ -91,9 +92,18 @@ export const ability = (name: string, overrides: Partial<AiCapability> = {}): Ai
   purpose: { id: 'purpose.' + name, label: literal(name) },
   data: [{ id: 'data.' + name, label: literal(name), class: 'synthetic' }],
   operations: [],
-  retention: [],
   ...overrides,
 })
+
+/** one nobody starts: it turns recorded meetings into minutes */
+export const minutes: AiBackground = {
+  kind: 'background',
+  code: 'meetings.minutes',
+  name: literal('Meeting minutes'),
+  purpose: { id: 'meetings.minutes.writing', label: literal('Write up what was decided') },
+  data: [{ id: 'meetings.recordings', label: literal('Recordings'), class: 'tenant_content' }],
+  retention: [{ id: 'meetings.minutes.kept', duration: 'P90D', label: literal('ninety days') }],
+}
 
 export const stack = (
   url: string,

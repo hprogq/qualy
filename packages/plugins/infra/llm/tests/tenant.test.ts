@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Deferred, Fiber, Stream, Schema } from 'effect'
 import { Prompt, Tool } from 'effect/ai'
-import { alwaysAsked, compileFeatures, type AiCapability, type AiFeature } from '../src/plugin.ts'
+import { alwaysAsked, compileFeatures, type AiConversation, type AiFeature } from '../src/plugin.ts'
 import { describeCapability } from '../src/server/terms.ts'
 import { derive, LlmFeatures, covers, keyOf, Condition } from '../src/server/features.ts'
 import { Llm } from '../src/server/service.ts'
@@ -17,6 +17,7 @@ import {
   settings,
   ability,
   feature,
+  minutes,
   run,
   ok,
   one,
@@ -533,7 +534,7 @@ it.runIf(postgresAvailable)(
             })
             const undeclared = yield* Effect.exit(turn([{ code: 'test.nobody', allowed: true }]))
             expect(String(undeclared)).toContain('nobody declared')
-            const recorded = rows(
+            const recorded = rows<Record<string, unknown>>(
               yield* runSql(sql`select data_class from llm_calls order by created_at, id`),
             )
             expect(recorded.map((x) => x['data_class'])).toEqual(['synthetic', 'tenant_content'])
@@ -555,17 +556,17 @@ it('refuses declarations an institution could not be told plainly', () => {
   ] as const
   expect([change, publish].map(alwaysAsked)).toEqual([false, true])
   expect(alwaysAsked({ undo: literal('Undo'), reach: 'shared' })).toBe(true)
-  const kept = { id: 'test.kept', duration: 'P30D', label: literal('a month') }
-  const background = ability('digest', { kind: 'background', retention: [kept] })
   expect(
-    compileFeatures([feature, ability('one', { operations: [change] }), background]),
+    compileFeatures([feature, ability('one', { operations: [change] }), minutes]),
   ).toHaveLength(3)
+  const about = { data: minutes.data.map((x) => ({ ...x, class: 'personal' as const })) }
+  const basis = { id: 'meetings.consent', label: literal('Everyone present agreed') }
+  expect(compileFeatures([feature, { ...minutes, ...about, basis }])).toHaveLength(2)
   const refused: [string, readonly AiFeature[]][] = [
     ['a second service', [feature, { ...feature, code: 'other.chat' }]],
     ['nothing said about its data', [feature, ability('one', { data: [] })]],
-    ['a period of its own', [feature, ability('one', { retention: [kept] })]],
-    ['no period', [feature, { ...background, retention: [] }]],
-    ['acting unseen', [feature, { ...background, operations: [change] }]],
+    ['no period', [feature, { ...minutes, retention: [] }]],
+    ['people read with nobody there, on no basis', [feature, { ...minutes, ...about }]],
     [
       'an operation declared twice',
       [feature, ability('one', { operations: [change] }), ability('two', { operations: [change] })],
@@ -584,7 +585,7 @@ it('asks again when an ability reads something personal or can do more, and says
     reach: 'own' as const,
   }
   const confirmed = ability('one', { operations: [change] })
-  const terms = (item: AiCapability) => derive(config, [feature, item], item)?.terms ?? []
+  const terms = (item: AiConversation) => derive(config, [feature, item], item)?.terms ?? []
   const before = terms(confirmed)
   expect(before.map(keyOf)).toContain('operation:test.change:own:undo')
   const moved = {

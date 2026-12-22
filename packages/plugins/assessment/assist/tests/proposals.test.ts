@@ -14,7 +14,7 @@ import {
 import type { CreateItemInput } from '@qualy/plugin-assessment/plugin'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { fakeLlm, type FakeAnswer } from '@qualy/plugin-llm/testkit'
-import type { GenerateObjectRequest } from '@qualy/plugin-llm/server'
+import type { PurposeRequest } from '@qualy/plugin-llm/server'
 import { finishRun, purgeExpired, retireRuns } from '../src/server/db.ts'
 import { ItemProposalService, ItemProposalWorker } from '../src/server/service.ts'
 import { ITEM_PROPOSAL } from '../src/purposes.ts'
@@ -155,7 +155,7 @@ const cadre = {
   ],
 }
 
-type Request = GenerateObjectRequest<unknown, Record<string, unknown>, unknown>
+type Request = PurposeRequest<unknown, Record<string, unknown>, unknown>
 
 /** the user-provided rules the request carried, ignoring system instructions */
 const textOf = (request: Request) =>

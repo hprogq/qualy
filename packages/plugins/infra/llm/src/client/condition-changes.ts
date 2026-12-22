@@ -13,6 +13,7 @@ const KINDS = {
   data: m.condition_data,
   operation: m.condition_operation,
   retention: m.condition_retention,
+  basis: m.condition_basis,
 } as const
 type Kind = keyof typeof KINDS
 

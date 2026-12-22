@@ -4,7 +4,7 @@ import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { PROVIDER_RECORDS, type ModelProfile } from '../profiles.ts'
-import { alwaysAsked, type AiFeature } from '../plugin.ts'
+import { alwaysAsked, retentionOf, type AiFeature } from '../plugin.ts'
 import { PROVIDER_NAMES, type TenantDetails } from './disclosure.ts'
 import type { LlmSettings } from './config.ts'
 import { agreementVersion, type Ready } from './conditions.ts'
@@ -36,9 +36,12 @@ export const describeCapability = (item: AiFeature, locale: SupportedLocale) => 
       say(kind === 'personal' ? text(m.terms_personal, { data: label }) : label),
     ),
     operations:
-      item.kind === 'service'
-        ? []
-        : item.operations.map((x) => ({ label: say(x.label), always: alwaysAsked(x) })),
+      item.kind === 'conversation'
+        ? item.operations.map((x) => ({ label: say(x.label), always: alwaysAsked(x) }))
+        : [],
+    ...(item.kind === 'background'
+      ? { unattended: { basis: item.basis ? say(item.basis.label) : null } }
+      : {}),
   }
 }
 export const providersFor = (
@@ -256,7 +259,7 @@ export const termsFor = (
     environment: settings.environment,
     providers,
     capabilities,
-    retention: service.feature.retention.map((r) => say(r.label)),
+    retention: retentionOf(service.feature).map((r) => say(r.label)),
   }
   const sep = say(text(m.notice_listSeparator))
   const dest = (code: string) =>
@@ -267,37 +270,38 @@ export const termsFor = (
   const list = new Intl.ListFormat(locale, { type: 'conjunction' })
   // names beside what they are: a table whose head says nothing, which is
   // drawn as such (@qualy/ui markdown)
-  const rules = capabilities
-    .map((c) =>
-      [
+  const rules = scope
+    .map(({ feature }, at) => {
+      const c = capabilities[at]!
+      const kept = retentionOf(feature).map((x) => say(x.label))
+      const rows = [
+        [m.terms_purpose, c.purpose],
+        [m.terms_read, list.format(c.data)],
+        [
+          m.terms_does,
+          list.format(
+            c.operations.map((x) =>
+              x.always ? say(text(m.operation_always, { operation: x.label })) : x.label,
+            ),
+          ),
+        ],
+        [m.terms_runs, c.unattended ? say(text(m.ability_unattended)) : ''],
+        [m.condition_basis, c.unattended?.basis ?? ''],
+        [m.condition_retention, kept.join(sep)],
+        [m.terms_send, dest(c.code)],
+      ] as const
+      return [
         '### ' + cell(c.name),
         [
           '| | |',
           '| --- | --- |',
-          ...(
-            [
-              [m.terms_purpose, c.purpose],
-              [m.terms_read, list.format(c.data)],
-              ...(c.operations.length
-                ? [
-                    [
-                      m.terms_does,
-                      list.format(
-                        c.operations.map((x) =>
-                          x.always
-                            ? say(text(m.operation_always, { operation: x.label }))
-                            : x.label,
-                        ),
-                      ),
-                    ] as const,
-                  ]
-                : []),
-              [m.terms_send, dest(c.code)],
-            ] as const
-          ).map(([label, value]) => '| ' + cell(say(text(label))) + ' | ' + cell(value) + ' |'),
+          // what does not apply to an ability is left out of its table
+          ...rows
+            .filter(([, value]) => value !== '')
+            .map(([label, value]) => '| ' + cell(say(text(label))) + ' | ' + cell(value) + ' |'),
         ].join('\n'),
-      ].join('\n\n'),
-    )
+      ].join('\n\n')
+    })
     .join('\n\n')
   if (!isService) return { body: rules, facts, locale }
   const annex = deploymentFor(settings, service, scope, details)

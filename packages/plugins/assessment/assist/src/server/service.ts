@@ -994,7 +994,7 @@ export const make = Effect.gen(function* () {
           repair,
         )
       const ask = (repair?: string) =>
-        llm.generateObject({
+        llm.generateForPurpose({
           tenantId: run.tenantId,
           purpose: ITEM_PROPOSAL,
           dataClass: 'tenant_content',
