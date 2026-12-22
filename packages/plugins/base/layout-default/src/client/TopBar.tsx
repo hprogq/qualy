@@ -8,7 +8,12 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { shell, shellRoot } from './shell.stylex.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
 import { chipRowFades, chips, useChipRow } from './chip-row.ts'
-import { headerActions, sidebarUser, type ResolvedNavigationItem } from '@qualy/ui-contract'
+import {
+  appNavigationBadge,
+  headerActions,
+  sidebarUser,
+  type ResolvedNavigationItem,
+} from '@qualy/ui-contract'
 import { UiSlot, useNavigationProgress, usePendingNavigation } from '@qualy/web-runtime'
 import { applicationAt } from './useAppNavigation.ts'
 import { hasEntriesBelow } from './rail.ts'
@@ -528,7 +533,7 @@ export function SectionChips({ items }: { items: readonly ResolvedNavigationItem
       >
         {items.map((item) =>
           item.target.kind === 'page' ? (
-            <SectionChip key={item.id} to={item.target.path} label={item.label} />
+            <SectionChip key={item.id} id={item.id} to={item.target.path} label={item.label} />
           ) : (
             <a
               key={item.id}
@@ -545,7 +550,15 @@ export function SectionChips({ items }: { items: readonly ResolvedNavigationItem
   )
 }
 
-function SectionChip({ to, label }: { to: string; label: ResolvedNavigationItem['label'] }) {
+function SectionChip({
+  id,
+  to,
+  label,
+}: {
+  id: string
+  to: string
+  label: ResolvedNavigationItem['label']
+}) {
   const navigation = useSectionNavigation(to, true)
   return (
     <NavLink
@@ -558,7 +571,15 @@ function SectionChip({ to, label }: { to: string; label: ResolvedNavigationItem[
         stylex.props(chips.chip, navigation.selected(isActive) && chips.open).className ?? ''
       }
     >
-      {label}
+      {({ isActive }) => (
+        <>
+          {label}
+          {/* the open page says for itself what its badge would point at */}
+          {!navigation.selected(isActive) && (
+            <UiSlot token={appNavigationBadge} context={{ navigationId: id }} />
+          )}
+        </>
+      )}
     </NavLink>
   )
 }

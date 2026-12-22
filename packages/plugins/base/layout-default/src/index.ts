@@ -10,6 +10,7 @@ import {
   drawerIdentity,
   drawerSignOut,
   appDock,
+  appNavigationBadge,
   headerActions,
   sidebarUser,
   USER_DETAIL_SHELL,
@@ -38,7 +39,7 @@ const plugin = Plugin.define(
   Ui.layout({
     contract: APP_SHELL,
     component: Ui.react('./client/shells', 'AppShell'),
-    slots: TOP_BAR,
+    slots: [...TOP_BAR, appNavigationBadge],
   }),
   Ui.layout({
     contract: WORKSPACE_SHELL,

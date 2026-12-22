@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
+import { appNavigationBadge } from '@qualy/ui-contract'
+import { UiSlot } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
 import { NavIcon } from './icons.tsx'
@@ -67,15 +69,19 @@ const styles = stylex.create({
   },
   lit: { color: tokens.foreground, backgroundColor: tokens.surfaceMuted },
   icon: { width: 16, height: 16, flexShrink: 0 },
+  // the far end of the row; a badge that answers nothing takes no room
+  badge: { display: 'flex', flexShrink: 0, alignItems: 'center', marginInlineStart: 'auto' },
   word: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
 })
 
 function SideLink({
+  id,
   to,
   icon,
   exact,
   children,
 }: {
+  id: string
   to: string
   icon: string | undefined
   exact: boolean
@@ -104,6 +110,9 @@ function SideLink({
           >
             {children}
           </span>
+          <span {...stylex.props(styles.badge)}>
+            <UiSlot token={appNavigationBadge} context={{ navigationId: id }} />
+          </span>
         </>
       )}
     </NavLink>
@@ -125,6 +134,7 @@ export function SideNav({ groups, label }: { groups: readonly SectionGroup[]; la
                 <li key={item.id}>
                   {item.target.kind === 'page' ? (
                     <SideLink
+                      id={item.id}
                       to={item.target.path}
                       icon={item.icon}
                       exact={hasEntriesBelow(item.target.path, paths)}

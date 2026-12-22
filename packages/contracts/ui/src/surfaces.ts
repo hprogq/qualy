@@ -88,6 +88,7 @@ export interface UiSlotContextTypes {
   'app-shell/drawer-account': undefined
   'app-shell/drawer-sign-out': DrawerSignOutContext | undefined
   'workspace-shell/context': undefined
+  'app-shell/navigation-badge': NavigationBadgeContext
   'workspace-shell/navigation-badge': NavigationBadgeContext
   'user-detail-shell/navigation-badge': NavigationBadgeContext
   'iam/user-detail-header': undefined
@@ -365,6 +366,16 @@ export const workspaceContext = defineUiSlot({
  */
 export const workspaceNavigationBadge = defineUiSlot({
   key: 'workspace-shell/navigation-badge',
+  cardinality: 'many',
+})
+
+/**
+ * The same, beside a section of the open application: something its owner
+ * has waiting there. Only ever a mark - these entries lead to settings, and
+ * a settings page that is as it should be has nothing to say.
+ */
+export const appNavigationBadge = defineUiSlot({
+  key: 'app-shell/navigation-badge',
   cardinality: 'many',
 })
 
