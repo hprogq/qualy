@@ -13,13 +13,13 @@ import { apiError, emptyManifest, fakeClient, renderScreen } from './support/scr
 const DIGEST = 'a'.repeat(64)
 const SOURCE = '11111111-1111-4111-8111-111111111111'
 const AGREEMENT = '# 服务协议\n\n版本：1\n\n## 1. 范围\n\n1.1 正文'
-const details = { legalName: '示例大学', department: '学生工作部', contact: 'ai@example.edu.cn' }
+const details = { legalName: '示例机构', department: '信息部', contact: 'ai@example.org' }
 
 const state = (over: Partial<CapabilityState> = {}): CapabilityState => ({
-  code: 'test.formula',
-  name: '公式编写',
-  purpose: '起草公式',
-  data: ['公式源码', '示例'],
+  code: 'test.rooms',
+  name: '会议室预订',
+  purpose: '查询和预订会议室',
+  data: ['会议室', '本人的预订'],
   state: 'on',
   enabled: true,
   available: true,
@@ -32,7 +32,7 @@ const state = (over: Partial<CapabilityState> = {}): CapabilityState => ({
   removed: [],
   ...over,
 })
-const items = state({ code: 'test.items', name: '拟题', enabled: false, state: 'off' })
+const items = state({ code: 'test.minutes', name: '会议纪要', enabled: false, state: 'off' })
 const provider: ProviderView = {
   provider: 'one',
   name: '服务商甲',
@@ -51,7 +51,7 @@ const provider: ProviderView = {
   recordVersion: null,
   reviewedAt: null,
   models: [{ name: 'model-a', kind: 'chat', label: '对话' }],
-  capabilities: ['test.formula', 'test.items'],
+  capabilities: ['test.rooms', 'test.minutes'],
 }
 const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   service: state({ code: 'assistant', name: '助手' }),
@@ -128,12 +128,12 @@ describe('turning AI on for the first time', () => {
     await page.getByRole('textbox', { name: '公开联系方式' }).fill(details.contact)
     // no agreement is shown for an institution that opens nothing
     expect(preview).not.toHaveBeenCalled()
-    await page.getByRole('checkbox', { name: '公式编写' }).click()
+    await page.getByRole('checkbox', { name: '会议室预订' }).click()
     await expect.element(page.getByTestId('ai-agreement').getByText(/正文/)).toBeVisible()
     await page.getByTestId('ai-declaration').click()
     await expect.element(enable).toBeEnabled()
 
-    await page.getByRole('checkbox', { name: '拟题' }).click()
+    await page.getByRole('checkbox', { name: '会议纪要' }).click()
     await expect.element(enable).toBeDisabled()
     await expect.poll(() => version).toBe(2)
     await expect.element(page.getByTestId('ai-declaration')).not.toBeChecked()
@@ -143,7 +143,7 @@ describe('turning AI on for the first time', () => {
       {
         kind: 'enable',
         details,
-        capabilities: ['test.formula', 'test.items'],
+        capabilities: ['test.rooms', 'test.minutes'],
         digest: '2'.repeat(64),
         accepted: true,
       },
@@ -162,15 +162,17 @@ describe('an institution that uses AI', () => {
   it('opens an ability only once its terms are ticked', async () => {
     const preview = vi.fn(() =>
       Effect.succeed(
-        answer('### 拟题\n\n| | |\n| --- | --- |\n| 用途 | 起草题目 |\n| 发送给 | 甲公司 |'),
+        answer(
+          '### 会议纪要\n\n| | |\n| --- | --- |\n| 用途 | 整理会议纪要 |\n| 发送给 | 甲公司 |',
+        ),
       ),
     )
     const change = vi.fn(() => Effect.succeed(answer('')))
     await show(view(), { previewSettings: preview, changeSettings: change })
-    await page.getByRole('switch', { name: '拟题' }).click()
+    await page.getByRole('switch', { name: '会议纪要' }).click()
     // the title has said which one, so the terms open on what they say of it
     await expect
-      .element(page.getByRole('dialog').getByRole('heading', { name: '开通「拟题」' }))
+      .element(page.getByRole('dialog').getByRole('heading', { name: '开通「会议纪要」' }))
       .toBeVisible()
     expect(page.getByTestId('ai-terms').getByRole('heading').elements()).toHaveLength(0)
     await expect.element(page.getByRole('rowheader', { name: '发送给' })).toBeVisible()
@@ -182,7 +184,7 @@ describe('an institution that uses AI', () => {
     await page.getByTestId('ai-declaration').click()
     await open.click()
     expect(paid(change)).toEqual([
-      { kind: 'open', capabilities: ['test.items'], digest: DIGEST, accepted: true },
+      { kind: 'open', capabilities: ['test.minutes'], digest: DIGEST, accepted: true },
     ])
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   })
@@ -195,31 +197,33 @@ describe('an institution that uses AI', () => {
       snapshot: () =>
         Effect.succeed([
           { id: SOURCE, locale: 'zh-CN', body: AGREEMENT, digest: DIGEST, version: '1' },
-          { id: DIGEST, locale: 'zh-CN', body: '### 拟题', digest: DIGEST, version: null },
+          { id: DIGEST, locale: 'zh-CN', body: '### 会议纪要', digest: DIGEST, version: null },
         ]),
     })
-    await page.getByRole('switch', { name: '拟题' }).click()
+    await page.getByRole('switch', { name: '会议纪要' }).click()
     await expect.element(page.getByRole('dialog')).toBeVisible()
     await expect.element(page.getByTestId('ai-declaration')).not.toBeInTheDocument()
     await page.getByRole('button', { name: '查看条款' }).click()
     await expect.element(page.getByTestId('ai-snapshot')).toBeVisible()
     // the agreement it was opened under comes first, and its own terms after
-    expect(page.getByTestId('ai-snapshot').element().textContent).toMatch(/正文.*能力条款.*拟题/s)
+    expect(page.getByTestId('ai-snapshot').element().textContent).toMatch(
+      /正文.*能力条款.*会议纪要/s,
+    )
     await page
       .getByRole('dialog')
       .getByRole('button', { name: '关闭', exact: true })
       .first()
       .click()
     await page.getByRole('dialog').getByRole('button', { name: '开通', exact: true }).click()
-    expect(paid(change)).toMatchObject([{ kind: 'open', capabilities: ['test.items'] }])
+    expect(paid(change)).toMatchObject([{ kind: 'open', capabilities: ['test.minutes'] }])
   })
 
   it('closes one ability and leaves the rest alone', async () => {
     const change = vi.fn(() => Effect.succeed(answer('')))
     await show(view(), { changeSettings: change })
-    await page.getByRole('switch', { name: '公式编写' }).click()
+    await page.getByRole('switch', { name: '会议室预订' }).click()
     await page.getByTestId('confirm-accept').click()
-    expect(paid(change)).toEqual([{ kind: 'close', capabilities: ['test.formula'] }])
+    expect(paid(change)).toEqual([{ kind: 'close', capabilities: ['test.rooms'] }])
   })
 
   it('puts the text up again, unticked, when it moved while it was on the screen', async () => {
@@ -227,12 +231,12 @@ describe('an institution that uses AI', () => {
     await show(view(), {
       previewSettings: () =>
         Effect.sync(() => ({
-          ...answer(`## 拟题\n\n第${String(++asked)}版`),
+          ...answer(`## 会议纪要\n\n第${String(++asked)}版`),
           digest: String(asked).repeat(64),
         })),
       changeSettings: () => Effect.fail(apiError('LLM_TENANT_NOTICE_CHANGED')),
     })
-    await page.getByRole('switch', { name: '拟题' }).click()
+    await page.getByRole('switch', { name: '会议纪要' }).click()
     await page.getByTestId('ai-declaration').click()
     await page.getByRole('dialog').getByRole('button', { name: '开通', exact: true }).click()
     await expect.element(page.getByTestId('ai-terms').getByText('第2版')).toBeVisible()
@@ -261,10 +265,10 @@ describe('an institution that uses AI', () => {
       .first()
       .click()
     await page.getByRole('button', { name: '修改', exact: true }).click()
-    await page.getByRole('textbox', { name: '责任部门' }).fill('教务处')
+    await page.getByRole('textbox', { name: '责任部门' }).fill('数据管理部')
     await page.getByRole('button', { name: '保存' }).click()
     expect(paid(change)).toEqual([
-      { kind: 'details', details: { ...details, department: '教务处' } },
+      { kind: 'details', details: { ...details, department: '数据管理部' } },
     ])
   })
 
@@ -284,7 +288,7 @@ describe('an institution that uses AI', () => {
     ['paused', { state: 'paused' }, 'AI 辅助已暂停，重新确认条款后才能开通或关闭能力'],
   ] as const)('says why no switch moves while it is %s', async (_name, service, why) => {
     await show(view({ service: state(service) }))
-    const held = page.getByRole('switch', { name: '公式编写' })
+    const held = page.getByRole('switch', { name: '会议室预订' })
     await expect.element(held).toBeDisabled()
     await held.hover({ force: true })
     await expect.element(page.getByRole('tooltip').getByText(why)).toBeVisible()
@@ -347,14 +351,14 @@ describe('an institution that uses AI', () => {
     const banner = page.getByTestId('ai-paused')
     await expect.element(banner.getByText('甲公司，北京')).toBeVisible()
     await expect.element(banner.getByText('甲公司，上海')).toBeVisible()
-    await expect.element(page.getByRole('switch', { name: '公式编写' })).toBeDisabled()
+    await expect.element(page.getByRole('switch', { name: '会议室预订' })).toBeDisabled()
     await banner.getByRole('button').click()
     await expect.element(page.getByTestId('ai-terms').getByText(/正文/)).toBeVisible()
     expect(paid(preview)).toEqual([{ kind: 'reconfirm' }])
   })
 
   it('pauses one ability without holding up the others', async () => {
-    const preview = vi.fn(() => Effect.succeed(answer('## 拟题')))
+    const preview = vi.fn(() => Effect.succeed(answer('## 会议纪要')))
     await show(
       view({
         capabilities: [
@@ -366,7 +370,7 @@ describe('an institution that uses AI', () => {
     )
     await expect.element(page.getByTestId('ai-paused')).not.toBeInTheDocument()
     await page.getByRole('button', { name: '查看并确认' }).click()
-    expect(paid(preview)).toEqual([{ kind: 'reconfirm', capabilities: ['test.items'] }])
+    expect(paid(preview)).toEqual([{ kind: 'reconfirm', capabilities: ['test.minutes'] }])
   })
 
   it('says what an ability does, and which of it is asked about every time', async () => {
@@ -406,7 +410,7 @@ describe('an institution that uses AI', () => {
   })
 
   it('names two abilities in the list and all of them behind it', async () => {
-    const names = ['拟题', '公式编写', '批次配置']
+    const names = ['会议纪要', '会议室预订', '通知起草']
     const listed = names.map((name) => ({ code: name, name, purpose: '', data: ['甲', '乙'] }))
     const many = row({
       id: '22222222-2222-4222-8222-222222222222',
@@ -426,8 +430,8 @@ describe('an institution that uses AI', () => {
         ),
     })
     const log = page.getByTestId('ai-changes')
-    await expect.element(log.getByText(/拟题.*公式编写.*3/)).toBeVisible()
-    await expect.element(log.getByText(/批次配置/)).not.toBeInTheDocument()
+    await expect.element(log.getByText(/会议纪要.*会议室预订.*3/)).toBeVisible()
+    await expect.element(log.getByText(/通知起草/)).not.toBeInTheDocument()
     // turning everything off has nothing more to say
     expect(log.getByRole('button').elements()).toHaveLength(1)
     await log.getByRole('button').click()
@@ -435,7 +439,7 @@ describe('an institution that uses AI', () => {
     await new Promise((done) => setTimeout(done, 100))
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
     arrive()
-    await expect.element(page.getByTestId('ai-change').getByText('批次配置')).toBeVisible()
+    await expect.element(page.getByTestId('ai-change').getByText('通知起草')).toBeVisible()
   })
 })
 

@@ -234,9 +234,9 @@ export const seed = (slug: string, name = slug) =>
   })
 
 export const DETAILS: TenantDetails = {
-  legalName: '示范大学',
-  department: '学生工作部',
-  contact: 'ai@university.example',
+  legalName: '示例机构',
+  department: '信息部',
+  contact: 'ai@institution.example',
 }
 
 export const auditCodes = (tenantId: string) =>

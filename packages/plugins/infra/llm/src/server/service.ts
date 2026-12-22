@@ -138,7 +138,7 @@ export interface PurposeRequest<A, I extends Record<string, unknown>, R> extends
   I,
   R
 > {
-  /** what the call is for, as a dotted code the caller owns: `assessment-assist.item-proposal` */
+  /** what the call is for, as a dotted code the caller owns: `meetings.minutes` */
   readonly purpose: string
   /** what kind of data the prompt carries, declared by the caller who knows */
   readonly dataClass: DataClass

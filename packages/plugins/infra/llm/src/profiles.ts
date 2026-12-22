@@ -211,8 +211,8 @@ export const PROFILES: readonly ModelProfile[] = [
     developmentOnly: false,
   },
   {
-    // text only: it accepts an image, and what it read from a rule table came
-    // back with every score at zero and the clause text in the cap field
+    // text only: it accepts an image, and what it read from a table came back
+    // with every number at zero and the wording of one column in another
     code: 'tokenhub/hy4-flash',
     provider: 'tokenhub',
     kind: 'chat',

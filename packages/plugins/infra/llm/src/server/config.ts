@@ -64,7 +64,7 @@ export type ProviderAccess =
  *
  * Deployment-level and public: the entity's full name, a contact that takes
  * enquiries, and whether it runs the system for the institutions using it
- * or is the institution itself (a school hosting its own copy).
+ * or is the institution itself (one that hosts its own copy).
  */
 export interface Operator {
   readonly name: string

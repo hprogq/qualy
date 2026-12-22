@@ -28,7 +28,7 @@ export const LlmCall = defineEntity({
   properties: {
     id: p.uuid().primary().defaultRaw('uuidv7()'),
     tenantId: p.uuid(),
-    /** what the caller declared the call was for, e.g. `assessment-assist.item-proposal` */
+    /** what the caller declared the call was for, e.g. `meetings.minutes` */
     purpose: p.string().length(63),
     /** the kind of data the caller declared it was sending */
     dataClass: p.string().length(31),

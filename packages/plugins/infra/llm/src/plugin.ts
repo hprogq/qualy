@@ -14,7 +14,7 @@ import type { DataClass, ModelProfile } from './profiles.ts'
 // confirmed, so the switch asks again.
 
 export interface LlmPurpose {
-  /** a dotted code the declaring plugin owns: `assessment-assist.item-proposal` */
+  /** a dotted code the declaring plugin owns: `meetings.minutes` */
   readonly code: string
   /** the one kind of data calls for this purpose carry */
   readonly dataClass: DataClass

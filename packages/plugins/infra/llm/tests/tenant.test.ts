@@ -719,7 +719,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
       const enable = {
         ...base,
         kind: 'enable' as const,
-        details: { ...DETAILS, department: '教学 | <https://invalid>\n# 标题' },
+        details: { ...DETAILS, department: '会务 | <https://invalid>\n# 标题' },
       }
       const initial = Effect.gen(function* () {
         const f = (yield* LlmFeatures).admin
