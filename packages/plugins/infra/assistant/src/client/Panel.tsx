@@ -1111,7 +1111,14 @@ const words = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 // the assistant's notes to itself, which the work record already keeps
 const unseen = new Set(['set_goal', 'record_decision'])
 
-type Step = { label: string; outcome: string | null; failed: boolean; waiting?: boolean }
+type Step = {
+  label: string
+  outcome: string | null
+  failed: boolean
+  waiting?: boolean
+  /** a step on a formula, marked as one */
+  formula?: boolean
+}
 function failure(value: Record<string, unknown>, ran: boolean) {
   if (value.error === 'tests-failed' && Array.isArray(value.details))
     return m.stepFailing({
@@ -1122,7 +1129,19 @@ function failure(value: Record<string, unknown>, ran: boolean) {
 }
 // One line for one call, in the reader's words: what was done to what, and
 // how it came out. A call this panel has no words for is still a step.
+// the calls on formulas, which wear the formula mark
+const FORMULA_CALLS = new Set([
+  'search_formulas',
+  'read_formula',
+  'trial_formula',
+  'create_formula_draft',
+  'propose_formula_change',
+])
 function describe(call: Part, result: Part, awaited: boolean): Step | null {
+  const step = describeCall(call, result, awaited)
+  return step && FORMULA_CALLS.has(call.name ?? '') ? { ...step, formula: true } : step
+}
+function describeCall(call: Part, result: Part, awaited: boolean): Step | null {
   const params = record(call.params)
   const value = record(result.result)
   const failed = !!result.isFailure
@@ -1330,6 +1349,8 @@ function Timeline({
                     aria-hidden
                     {...stylex.props(s.stepIcon, s.stepFailed)}
                   />
+                ) : step.formula ? (
+                  <FunctionSquareIcon size={14} aria-hidden {...stylex.props(s.stepIcon)} />
                 ) : (
                   <CheckIcon size={14} aria-hidden {...stylex.props(s.stepIcon)} />
                 )}

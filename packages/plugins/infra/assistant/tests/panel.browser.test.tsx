@@ -352,7 +352,7 @@ describe('docked assistant', () => {
     await expect.element(steps.nth(0)).toHaveTextContent('查找公式「考勤」没有找到')
     await expect.element(steps.nth(1)).toHaveTextContent('试算 2 条示例1 条未通过2 次')
     await expect.element(steps.nth(1)).toHaveAttribute('data-failed', 'true')
-    await expect.element(steps.nth(2)).toHaveTextContent('新建草稿「课堂考勤扣分」')
+    await expect.element(steps.nth(2)).toHaveTextContent('新建公式草稿「课堂考勤扣分」')
     expect(steps.elements()).toHaveLength(3)
     // each answer stands under the question it answers, not as a message of the reader's
     const asked = page.getByTestId('assistant-asked')
@@ -540,7 +540,7 @@ describe('docked assistant', () => {
     await expect.element(held.getByText('试算 6 条示例，全部通过')).toBeVisible()
     // the held call reads as waiting, once; the refused second one is not shown
     const steps = page.getByTestId('assistant-step')
-    await expect.element(steps.first()).toHaveTextContent('新建草稿「课堂考勤扣分」等待你确认')
+    await expect.element(steps.first()).toHaveTextContent('新建公式草稿「课堂考勤扣分」等待你确认')
     expect(steps.all()).toHaveLength(1)
     await expect.element(steps.first()).toHaveAttribute('data-failed', 'false')
     await expect.element(tray).not.toBeInTheDocument()
