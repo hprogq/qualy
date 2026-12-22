@@ -172,7 +172,7 @@
   "sharing_saved": "共享范围已更新。",
   "editor_versionsEmpty": "还没有发布版本",
   "editor_remoteMoved": "草稿已在其他位置更新",
-  "editor_remoteMovedHint": "你编辑期间，其他人保存了这份草稿。当前本地内容未被覆盖，放弃本地修改后即可载入最新版本。",
+  "editor_remoteMovedHint": "你编辑期间，这份草稿有了新的保存，可能来自 AI 助手、其他窗口或其他人。你的内容未被覆盖，放弃本地修改后即可载入最新版本。",
   "editor_discardLocal": "放弃本地修改并刷新",
   "editor_keepMineAnyway": "保留我的修改并覆盖保存",
   "editor_remoteMovedSaveHeld": "请先选择保留本地修改，还是放弃后载入最新草稿。",

@@ -13,6 +13,7 @@ import {
   readLocalDrafts,
 } from '../src/client/local-draft.ts'
 import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
+import { useQueryClient } from '@tanstack/react-query'
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -70,6 +71,8 @@ const open = (
     status: [],
   },
   published?: { readonly source: string; readonly tests: unknown },
+  /** a save made to the draft from outside this page, once there is one */
+  elsewhere: { save?: Partial<typeof draft> } = {},
 ) => {
   // the draft as the server holds it, which a save moves on
   let served =
@@ -88,7 +91,7 @@ const open = (
       assessmentFormula: {
         getFormulaFunction: () =>
           Effect.succeed({
-            function: served,
+            function: { ...served, ...elsewhere.save },
             versionCount: 0,
             copiedFrom: null,
           }),
@@ -165,9 +168,28 @@ const open = (
     }),
     route: `/assessment/formulas/${FN_ID}`,
     path: '/assessment/formulas/:functionId',
-    children: <FormulaEditorPage />,
+    children: (
+      <>
+        <Reread />
+        <FormulaEditorPage />
+      </>
+    ),
   })
 }
+
+/** what the assistant does once it has written something: the page reads again */
+function Reread() {
+  const cache = useQueryClient()
+  return (
+    <button
+      type="button"
+      hidden
+      data-testid="reread"
+      onClick={() => void cache.invalidateQueries()}
+    />
+  )
+}
+const reread = () => document.querySelector<HTMLElement>('[data-testid="reread"]')!.click()
 
 /** the model the page's draft editor draws, once it is drawn */
 const draftModel = async (): Promise<monaco.editor.ITextModel> => {
@@ -634,6 +656,45 @@ describe('the formula workbench', () => {
       await page.getByTestId('formula-save').click()
       await vi.waitFor(() => expect(wrote.saves).toHaveLength(1), { timeout: 5_000 })
       expect(wrote.saves[0]).toMatchObject({ draftSourceTs: 'const before_the_restore = 2\n' })
+    } finally {
+      await view.unmount()
+      await forgetLocalDraft(FN_ID)
+    }
+  }, 60_000)
+
+  it('follows a save made elsewhere while nothing here is unsaved', async () => {
+    const elsewhere: { save?: Partial<typeof draft> } = {}
+    const view = await open(undefined, undefined, elsewhere)
+    try {
+      await draftModel()
+      elsewhere.save = {
+        draftRevision: 4,
+        draftSourceTs: 'const by_the_assistant = 4\n',
+        draftTests: [{ name: 'seed', input: { base: '1', bonus: 0 }, expected: '4' }],
+      }
+      reread()
+      await vi.waitFor(
+        async () => expect((await draftModel()).getValue()).toBe('const by_the_assistant = 4\n'),
+        { timeout: 5_000 },
+      )
+      await expect.element(page.getByTestId('formula-remote-moved')).not.toBeInTheDocument()
+      await expect.element(page.getByTestId('formula-save')).toBeDisabled()
+    } finally {
+      await view.unmount()
+    }
+  }, 60_000)
+
+  it('leaves unsaved edits alone when the draft is saved elsewhere, and asks', async () => {
+    const elsewhere: { save?: Partial<typeof draft> } = {}
+    const view = await open(undefined, undefined, elsewhere)
+    try {
+      const model = await draftModel()
+      typeInto(model, 'const mine = 1\n')
+      await expect.element(page.getByTestId('formula-save')).toBeEnabled()
+      elsewhere.save = { draftRevision: 4, draftSourceTs: 'const by_the_assistant = 4\n' }
+      reread()
+      await expect.element(page.getByTestId('formula-remote-moved')).toBeVisible()
+      expect(model.getValue()).toBe('const mine = 1\n' + SAVED)
     } finally {
       await view.unmount()
       await forgetLocalDraft(FN_ID)

@@ -172,7 +172,7 @@
   "sharing_saved": "Sharing updated.",
   "editor_versionsEmpty": "Nothing published yet",
   "editor_remoteMoved": "The draft was changed elsewhere",
-  "editor_remoteMovedHint": "Someone else saved this draft while you were editing. Your text is untouched; discard it to load theirs.",
+  "editor_remoteMovedHint": "This draft was saved while you were editing, by the AI assistant, another window or someone else. Your text is untouched; discard it to load the latest.",
   "editor_discardLocal": "Discard my edits and reload",
   "editor_keepMineAnyway": "Keep mine and save over it",
   "editor_remoteMovedSaveHeld": "Choose first: keep your edits, or discard them and load the latest draft.",

@@ -1341,7 +1341,12 @@ function FormulaEditor({
       return
     }
     if (fn.draftRevision === baseRevision) return
-    if (differsFromServer(fn, { source, tests: bareTests(tests) })) {
+    // Unsaved is told from the draft this editor started on, not from the one
+    // that just arrived, which differs from anything held here by being new.
+    // What already equals the new one has nothing to lose either.
+    const held = draftFingerprint(`${source}\u0000${JSON.stringify(comparableTests(tests))}`)
+    const untouched = unfinishedRows().length === 0 && held === baseFingerprint.current
+    if (!untouched && differsFromServer(fn, { source, tests: bareTests(tests) })) {
       setRemoteMoved(true)
       return
     }
