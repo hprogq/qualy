@@ -16,12 +16,19 @@ export { default, OpenAssistant } from './Panel.tsx'
 export const prefetch: SurfacePrefetch = async () => {
   if (renderRequest().identity === ANONYMOUS_IDENTITY) return undefined
   const params = { code: FEATURE }
+  const open = queryKeyOf('assistant', 'listCapabilities', undefined)
   const key = queryKeyOf('llmFeatures', 'notice', { params })
-  const notice = settle(
-    await readApiExit(client, (api) => api.llmFeatures.notice({ params }), { key }),
-  )
-  if (notice.kind !== 'answer') return undefined
+  const [capabilities, told] = await Promise.all([
+    readApiExit(client, (api) => api.assistant.listCapabilities(), { key: open }).then(settle),
+    readApiExit(client, (api) => api.llmFeatures.notice({ params }), { key }).then(settle),
+  ])
+  if (capabilities.kind !== 'answer') return undefined
   const queries = serverQueries()
+  queries.hold(open, capabilities.value)
+  // with nothing open to the reader there is no assistant to draw
+  if (!capabilities.value.visible || told.kind !== 'answer')
+    return { hydration: queries.dehydrated() }
+  const notice = told
   queries.hold(key, notice.value)
   const dock = dockOf(renderRequest().cookie)
   queries.hold(DOCK_KEY, dock)

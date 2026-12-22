@@ -45,10 +45,8 @@ import {
   PencilIcon,
   FilePlusIcon,
   ChevronRightIcon,
-  CircleAlertIcon,
   MessageCircleQuestionIcon,
   SquarePenIcon,
-  TriangleAlertIcon,
   FileIcon,
   FileTextIcon,
   FileTypeIcon,
@@ -56,11 +54,12 @@ import {
   FileSpreadsheetIcon,
   Trash2Icon,
   HourglassIcon,
+  CircleAlertIcon,
 } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import type { message, Work, Answer, CreationPreview } from '../api.ts'
+import type { message, Work, Answer, Capability, CreationPreview } from '../api.ts'
 import { client } from './api.ts'
 import {
   DEFAULT_DOCK,
@@ -75,7 +74,7 @@ import {
   widthOf,
   type Dock,
 } from './dock.ts'
-import { useLocale } from '@qualy/web-i18n'
+import { useList, useLocale } from '@qualy/web-i18n'
 import * as m from '#messages'
 
 const BAR_BOTTOM = 88
@@ -132,24 +131,26 @@ const s = stylex.create({
   deskOnly: { display: { default: 'contents', [breakpoints.phone]: 'none' } },
   // a view inside the panel: its way back stands where the title began
   headBack: { paddingLeft: 8 },
-  lede: { margin: 0, marginBottom: 20, color: t.surfaceMutedForeground },
+  lede: { margin: 0, marginBottom: 18 },
+  tips: { display: 'flex', flexDirection: 'column', gap: 18, margin: 0, padding: 0 },
+  tip: { display: 'flex', flexDirection: 'column', gap: 3, listStyleType: 'none' },
+  tipTitle: { margin: 0, fontSize: 14, fontWeight: 600 },
+  tipBody: { margin: 0, lineHeight: 1.7, color: t.surfaceMutedForeground },
+  footKey: { flex: '1 1 0' },
+  granted: { display: 'flex', flexDirection: 'column', marginBottom: 24 },
+  grantedTitle: { margin: 0, fontSize: 12, fontWeight: 500, color: t.mutedForeground },
+  grant: {
+    gap: 12,
+    paddingBlock: 10,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: t.divider,
+  },
+  grantData: { fontSize: 13, lineHeight: 1.5, color: t.surfaceMutedForeground },
   terms: { display: 'flex', flexDirection: 'column', gap: 18, margin: 0 },
   term: { display: 'flex', flexDirection: 'column', gap: 4 },
   termName: { fontSize: 12, fontWeight: 500, color: t.mutedForeground },
   termValue: { margin: 0, lineHeight: 1.6 },
-  advice: {
-    alignItems: 'flex-start',
-    gap: 8,
-    marginTop: 22,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: 10,
-    fontSize: 13,
-    lineHeight: 1.6,
-    color: t.warningForeground,
-    backgroundColor: 'color-mix(in srgb, var(--q-warning) 10%, var(--q-surface))',
-  },
-  adviceIcon: { flexShrink: 0, marginTop: 3 },
   foot: {
     flexShrink: 0,
     justifyContent: 'flex-end',
@@ -341,7 +342,7 @@ const s = stylex.create({
   composer: {
     flexShrink: 0,
     paddingInline: 16,
-    paddingBottom: 16,
+    paddingBottom: 12,
   },
   frame: {
     position: 'relative',
@@ -453,7 +454,7 @@ const s = stylex.create({
   },
   label: { fontWeight: 500, lineHeight: 1.45 },
   pill: { fontSize: 13, color: t.mutedForeground, paddingBlock: 5, marginTop: 12 },
-  tool: { fontSize: 14, color: t.mutedForeground, marginBlock: 14 },
+  tool: { fontSize: 13, color: t.surfaceMutedForeground, marginBlock: 14 },
   link: {
     cursor: 'pointer',
     backgroundColor: 'transparent',
@@ -486,7 +487,47 @@ const s = stylex.create({
   },
   stepIcon: { flexShrink: 0, color: t.mutedForeground },
   stepFailed: { color: t.warningForeground },
-  outcome: { flexShrink: 0, color: t.mutedForeground },
+  // how it came out, at the far end of the line
+  outcome: { flexShrink: 0, marginInlineStart: 'auto', color: t.mutedForeground },
+  outcomeNext: { marginInlineStart: 0 },
+  outcomeWarn: { color: t.warningForeground },
+  stepWords: { flexShrink: 0 },
+  // what a step was on, set apart from the words for what was done to it
+  object: {
+    display: 'inline-flex',
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 5,
+    paddingBlock: 2,
+    paddingInline: 7,
+    borderRadius: 6,
+    fontSize: 13,
+    color: t.foreground,
+    backgroundColor: t.surfaceMuted,
+  },
+  objectMark: { flexShrink: 0, color: t.mutedForeground },
+  askTitle: { margin: 0, fontSize: 14, fontWeight: 600 },
+  askFacts: {
+    display: 'grid',
+    gridTemplateColumns: 'max-content minmax(0, 1fr)',
+    columnGap: 12,
+    rowGap: 6,
+    marginBlock: 12,
+    marginInline: 0,
+    fontSize: 13,
+    lineHeight: 1.6,
+  },
+  askName: { color: t.mutedForeground },
+  askValue: { margin: 0 },
+  askNote: { margin: 0, fontSize: 13, lineHeight: 1.7, color: t.surfaceMutedForeground },
+  caution: {
+    margin: 0,
+    marginTop: 8,
+    textAlign: 'center',
+    fontSize: 12,
+    lineHeight: 1.4,
+    color: t.mutedForeground,
+  },
   steps: { marginBlock: 10 },
   asked: {
     display: 'flex',
@@ -670,13 +711,27 @@ const answered = (pick: Pick | undefined, allowText: boolean) =>
   pick?.option !== undefined ||
   (allowText && !!(pick?.other?.trim() || (pick?.other === undefined && pick?.note?.trim())))
 const close = () => updateAssistant({ open: false })
-function useNotice() {
+// What the assistant can do for this reader here. With nothing open to them
+// there is no assistant at all: no key, no panel (§32.111).
+function useCapabilities() {
   const query = useApiQuery(client)
   return useQuery({
-    ...query.llmFeatures.notice.queryOptions({ params: { code } }),
+    ...query.assistant.listCapabilities.queryOptions(),
     retry: false,
-    refetchInterval: 30000,
+    refetchInterval: 60000,
   })
+}
+function useNotice() {
+  const query = useApiQuery(client)
+  const capabilities = useCapabilities()
+  const visible = capabilities.data?.visible === true && !capabilities.isError
+  const notice = useQuery({
+    ...query.llmFeatures.notice.queryOptions({ params: { code } }),
+    enabled: visible,
+    retry: false,
+    refetchInterval: 60000,
+  })
+  return { ...notice, available: visible && !!notice.data && !notice.isError }
 }
 // The assistant's key in the top bar: its mark and its name, pressed while
 // the panel is open. The name gives way to the mark alone where the bar is
@@ -685,7 +740,7 @@ export function OpenAssistant() {
   const notice = useNotice()
   const { open: shown, activity } = useAssistant()
   const open = useDockOpen()
-  if (!notice.data || notice.isError) return null
+  if (!notice.available) return null
   return (
     <Button
       type="button"
@@ -765,7 +820,7 @@ export default function Panel() {
   }, [hydrating, state.open, width, cache])
   const waiting = state.activity === 'questions' || state.activity === 'review'
 
-  const available = !!notice.data && !notice.isError
+  const { available } = notice
   useEffect(() => {
     updateAssistant({ available, ...(available ? {} : { open: false, review: undefined }) })
     return () => updateAssistant({ available: false })
@@ -826,8 +881,7 @@ export default function Panel() {
         {(!ready || info) && (
           <Notice
             first={!ready}
-            conditions={notice.data.conditions}
-            advice={notice.data.advice}
+            tips={notice.data.tips}
             starting={start.isPending}
             onBack={() => show(false)}
             onStart={() => start.mutate(notice.data.digest)}
@@ -838,11 +892,6 @@ export default function Panel() {
   )
 }
 
-// The terms the conversation runs under, read before the first use and again
-// from the menu: each kind of term under its own name, in the order a reader
-// asks about them - what it is for, what is sent, to whom, where, by whom
-// it is run and for how long it is kept.
-const kinds = ['purpose', 'data', 'recipient', 'region', 'operator', 'retention'] as const
 const MAX_FILES = 5
 // what one send carries, taken from the composer when it is sent
 type Draft = {
@@ -851,39 +900,21 @@ type Draft = {
   readonly refs: readonly AssistantReference[]
   readonly answers?: (typeof Answer.Type)['answers']
 }
-const kindNames: Record<string, () => string> = {
-  purpose: m.termPurpose,
-  data: m.termData,
-  recipient: m.termRecipient,
-  region: m.termRegion,
-  operator: m.termOperator,
-  retention: m.termRetention,
-}
-const kindName = (kind: string) => (kindNames[kind] ?? m.termOther)()
+// What a reader should know before the first use, and again from the menu,
+// where the abilities they have allowed can also be taken back.
 function Notice({
   first,
-  conditions,
-  advice,
+  tips,
   starting,
   onBack,
   onStart,
 }: {
   first: boolean
-  conditions: readonly { key: string; label: string }[]
-  advice: string
+  tips: readonly { title: string; body: string }[]
   starting: boolean
   onBack: () => void
   onStart: () => void
 }) {
-  const groups = new Map<string, string[]>()
-  for (const c of conditions) {
-    const kind = c.key.slice(0, c.key.indexOf(':'))
-    groups.set(kind, [...(groups.get(kind) ?? []), c.label])
-  }
-  const order = [
-    ...kinds.filter((k) => groups.has(k)),
-    ...[...groups.keys()].filter((k) => !(kinds as readonly string[]).includes(k)),
-  ]
   return (
     <>
       <div {...stylex.props(s.row, s.head, !first && s.headBack)}>
@@ -892,35 +923,63 @@ function Notice({
         {first && icon(m.close(), <XIcon size={18} />, close)}
       </div>
       <div {...stylex.props(s.scroll)} data-testid="assistant-notice">
-        {first && <p {...stylex.props(s.lede)}>{m.noticeIntro()}</p>}
-        <dl {...stylex.props(s.terms)}>
-          {order.map((kind) => (
-            <div key={kind} {...stylex.props(s.term)}>
-              <dt {...stylex.props(s.termName)}>{kindName(kind)}</dt>
-              {groups.get(kind)!.map((label, i) => (
-                <dd key={i} {...stylex.props(s.termValue)}>
-                  {label}
-                </dd>
-              ))}
-            </div>
+        {first ? <p {...stylex.props(s.lede)}>{m.noticeIntro()}</p> : <Granted />}
+        <ul {...stylex.props(s.tips)}>
+          {tips.map((tip) => (
+            <li key={tip.title} {...stylex.props(s.tip)}>
+              <h2 {...stylex.props(s.tipTitle)}>{tip.title}</h2>
+              <p {...stylex.props(s.tipBody)}>{tip.body}</p>
+            </li>
           ))}
-        </dl>
-        <div {...stylex.props(s.row, s.advice)}>
-          <TriangleAlertIcon size={15} aria-hidden {...stylex.props(s.adviceIcon)} />
-          <span>{advice}</span>
-        </div>
+        </ul>
       </div>
       {first && (
         <div {...stylex.props(s.row, s.foot)}>
-          <Button variant="ghost" onClick={close}>
+          <Button variant="outline" {...stylex.props(s.footKey)} onClick={close}>
             {m.later()}
           </Button>
-          <Button disabled={starting} onClick={onStart}>
+          <Button disabled={starting} {...stylex.props(s.footKey)} onClick={onStart}>
             {m.start()}
           </Button>
         </div>
       )}
     </>
+  )
+}
+
+/** the abilities this reader has allowed; taking one back makes the assistant ask again */
+function Granted() {
+  const capabilities = useCapabilities()
+  const api = useApi(client).assistant
+  const list = useList()
+  const revoke = useApiMutation({
+    mutationFn: (code: string) => api.revokeCapability({ params: { code } }),
+    onError: fail,
+    onSettled: () => capabilities.refetch(),
+  })
+  const allowed = capabilities.data?.allowed ?? []
+  if (allowed.length === 0) return null
+  return (
+    <section {...stylex.props(s.granted)} data-testid="assistant-allowed">
+      <h2 {...stylex.props(s.grantedTitle)}>{m.allowedTitle()}</h2>
+      {allowed.map((x) => (
+        <div key={x.code} {...stylex.props(s.row, s.grant)}>
+          <span {...stylex.props(s.chipWords, s.grow)}>
+            <span {...stylex.props(s.label)}>{x.name}</span>
+            <span {...stylex.props(s.grantData)}>{m.allowedReads({ data: list(x.data) })}</span>
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={m.revokeName({ name: x.name })}
+            disabled={revoke.isPending}
+            onClick={() => revoke.mutate(x.code)}
+          >
+            {m.revoke()}
+          </Button>
+        </div>
+      ))}
+    </section>
   )
 }
 
@@ -1153,13 +1212,18 @@ const words = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 // the assistant's notes to itself, which the work record already keeps
 const unseen = new Set(['set_goal', 'record_decision'])
 
+type Named = { readonly type: string; readonly name: string }
+/**
+ * How a step stands, which is all its mark says: done, waiting on the
+ * reader, gone wrong, or not done because someone said no.
+ */
+type Standing = 'done' | 'waiting' | 'failed' | 'refused'
 type Step = {
   label: string
+  /** what it was done to, shown as a thing of its own beside the words */
+  object?: Named | null
   outcome: string | null
-  failed: boolean
-  waiting?: boolean
-  /** a step on a formula, marked as one */
-  formula?: boolean
+  state: Standing
 }
 function failure(value: Record<string, unknown>, ran: boolean) {
   if (value.error === 'tests-failed' && Array.isArray(value.details))
@@ -1169,25 +1233,22 @@ function failure(value: Record<string, unknown>, ran: boolean) {
   if (value.error === 'stale') return m.stale()
   return ran ? m.stepNotRun() : m.stepFailed()
 }
+const named = (type: string, name: string): Named | null => (name ? { type, name } : null)
+
 // One line for one call, in the reader's words: what was done to what, and
 // how it came out. A call this panel has no words for is still a step.
-// the calls on formulas, which wear the formula mark
-const FORMULA_CALLS = new Set([
-  'search_formulas',
-  'read_formula',
-  'trial_formula',
-  'create_formula_draft',
-  'propose_formula_change',
-])
-function describe(call: Part, result: Part, awaited: boolean): Step | null {
-  const step = describeCall(call, result, awaited)
-  return step && FORMULA_CALLS.has(call.name ?? '') ? { ...step, formula: true } : step
-}
-function describeCall(call: Part, result: Part, awaited: boolean): Step | null {
+function describe(call: Part, result: Part, object: Named | null, awaited: boolean): Step | null {
   const params = record(call.params)
   const value = record(result.result)
   const failed = !!result.isFailure
+  // the reader's own refusal of the ability, which has a line already
+  if (value.error === 'user-declined-capability') return null
+  const closed = value.error === 'capability-unavailable'
   const tests = Array.isArray(params.tests) ? params.tests.length : 0
+  const came = (outcome: string | null, wrong = m.stepFailed()) => ({
+    outcome: closed ? m.stepUnavailable() : failed ? wrong : outcome,
+    state: closed ? ('refused' as const) : failed ? ('failed' as const) : ('done' as const),
+  })
   switch (call.name) {
     case 'search_formulas': {
       const query = words(params.query)
@@ -1199,52 +1260,123 @@ function describeCall(call: Part, result: Part, awaited: boolean): Step | null {
             : 0
       return {
         label: query ? m.stepSearch({ subject: query }) : m.stepBrowse(),
-        outcome: failed ? m.stepFailed() : total ? m.stepFound({ count: total }) : m.stepNone(),
-        failed,
+        ...came(total ? m.stepFound({ count: total }) : m.stepNone()),
       }
     }
     case 'read_formula': {
-      const name = words(value.name)
-      return {
-        label: name ? m.stepRead({ subject: name }) : m.stepReadAny(),
-        outcome: failed ? m.stepFailed() : null,
-        failed,
-      }
+      const read = object ?? named('formula', words(value.name))
+      return { label: read ? m.stepRead() : m.stepReadAny(), object: read, ...came(null) }
     }
     case 'trial_formula':
       return {
         label: m.stepTrial({ count: tests }),
-        outcome: failed ? failure(value, true) : m.stepPassed(),
-        failed,
+        ...came(m.stepPassed(), failure(value, true)),
       }
     case 'create_formula_draft': {
+      const made = object ?? named('formula', words(params.name))
       // held until the reader says yes or no; a request that lapsed made nothing
       if (value.error === 'creation-not-authorized')
         return {
-          label: m.stepCreate({ subject: words(params.name) }),
+          label: m.stepCreate(),
+          object: made,
           outcome: awaited ? m.stepAwaiting() : m.stepNotCreated(),
-          failed: false,
-          waiting: awaited,
+          state: awaited ? 'waiting' : 'refused',
         }
       // a second draft asked for in the same breath, refused before it ran
       if (value.error === 'one-proposal-at-a-time') return null
       // the reader said no: what they chose, not a failure
-      const declined = failed && value.error === 'user-declined-creation'
-      return {
-        label: m.stepCreate({ subject: words(params.name) }),
-        outcome: declined ? m.stepDeclined() : failed ? failure(value, true) : null,
-        failed: failed && !declined,
-      }
+      if (value.error === 'user-declined-creation')
+        return {
+          label: m.stepCreate(),
+          object: made,
+          outcome: m.stepDeclined(),
+          state: 'refused',
+        }
+      return { label: m.stepCreate(), object: made, ...came(null, failure(value, true)) }
     }
     case 'propose_formula_change':
-      return {
-        label: m.stepPropose(),
-        outcome: failed ? failure(value, true) : null,
-        failed,
-      }
+      return { label: m.stepPropose(), object, ...came(null, failure(value, true)) }
     default:
-      return { label: m.stepOther(), outcome: failed ? m.stepFailed() : null, failed }
+      return { label: m.stepOther(), object, ...came(null) }
   }
+}
+
+// The step under way, or the one that was when the reader stopped it.
+type Current = { tool: string; subject: string; count: number; object?: Named | null | undefined }
+function under(step: Current | null | undefined, stopped: boolean): Step {
+  const { object = null, subject = '', count = 0 } = step ?? {}
+  const label = (() => {
+    switch (step?.tool) {
+      case 'search_formulas':
+        return stopped ? (subject ? m.stepSearch({ subject }) : m.stepBrowse()) : stepText(step)
+      case 'read_formula':
+        return object
+          ? stopped
+            ? m.stepRead()
+            : m.reading()
+          : stopped
+            ? m.stepReadAny()
+            : m.read()
+      case 'trial_formula':
+        return stopped ? m.stepTrial({ count }) : stepText(step)
+      case 'create_formula_draft':
+        return stopped ? m.stepCreate() : m.create()
+      case 'propose_formula_change':
+        return stopped ? m.stepPropose() : m.propose()
+      default:
+        return stopped ? m.stepOther() : m.sending()
+    }
+  })()
+  return { label, object, outcome: stopped ? m.stepStopped() : null, state: 'refused' }
+}
+
+const MARKS = {
+  done: { icon: CheckIcon, name: m.standingDone },
+  waiting: { icon: HourglassIcon, name: m.standingWaiting },
+  failed: { icon: CircleAlertIcon, name: m.standingFailed },
+  refused: { icon: XIcon, name: m.standingRefused },
+} as const
+/** what a step was on: a formula wears the formula mark, whatever was done to it */
+function ObjectName({ object }: { object: Named }) {
+  const Mark = object.type === 'formula' ? FunctionSquareIcon : FileIcon
+  return (
+    <span data-testid="assistant-object" {...stylex.props(s.object)}>
+      <Mark size={13} aria-hidden {...stylex.props(s.objectMark)} />
+      <span {...stylex.props(s.clip)}>{object.name}</span>
+    </span>
+  )
+}
+function StepLine({ step, times = 1 }: { step: Step; times?: number }) {
+  const { icon: Mark, name } = MARKS[step.state]
+  const attention = step.state === 'waiting' || step.state === 'failed'
+  return (
+    <div data-testid="assistant-step" data-state={step.state} {...stylex.props(s.row, s.step)}>
+      <Mark
+        size={14}
+        role="img"
+        aria-label={name()}
+        {...stylex.props(s.stepIcon, attention && s.stepFailed, step.state === 'done' && s.success)}
+      />
+      <span {...stylex.props(step.object ? s.stepWords : s.clip)}>{step.label}</span>
+      {step.object && <ObjectName object={step.object} />}
+      {step.outcome && (
+        <span {...stylex.props(s.outcome, attention && s.outcomeWarn)}>{step.outcome}</span>
+      )}
+      {times > 1 && (
+        <span {...stylex.props(s.outcome, !!step.outcome && s.outcomeNext)}>
+          {m.stepTimes({ count: times })}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** the reader's word on an ability, kept in the conversation where it was given */
+const Gate = (artifact: unknown): { name: string; decision: unknown } | null => {
+  const value = record(artifact)
+  return typeof value.capability === 'string' && 'decision' in value
+    ? { name: words(value.name), decision: value.decision }
+    : null
 }
 
 type Pair = { question: string; answer: string }
@@ -1261,15 +1393,49 @@ type Entry =
 // the same way again is counted rather than repeated.
 function entries(messages: readonly Message[], work: Work, awaited?: string): Entry[] {
   const results = new Map<string, Part>()
-  const holder = new Map<string, string>()
+  const holder = new Map<string, Message>()
   for (const item of messages)
     for (const part of partsOf(item))
       if (part.type === 'tool-result' && part.id) {
         results.set(part.id, part)
-        holder.set(part.id, item.id)
+        holder.set(part.id, item)
       }
   const out: Entry[] = []
+  // the same step coming out the same way again is counted, not repeated
+  const took = (key: string, step: Step) => {
+    const last = out.at(-1)
+    if (last?.kind !== 'steps') {
+      out.push({ kind: 'steps', key, steps: [{ ...step, times: 1 }] })
+      return
+    }
+    const before = last.steps.at(-1)!
+    if (
+      before.label === step.label &&
+      before.object?.name === step.object?.name &&
+      before.outcome === step.outcome &&
+      before.state === step.state
+    )
+      before.times++
+    else last.steps.push({ ...step, times: 1 })
+  }
   for (const item of messages) {
+    const gate = Gate(item.artifact)
+    if (gate) {
+      // still asked: the card below asks it
+      if (item.id === awaited) continue
+      const { name, decision } = gate
+      took(item.id, {
+        label:
+          decision === 'allow'
+            ? m.gateAllowed({ name })
+            : decision === 'decline'
+              ? m.gateDeclined({ name })
+              : m.gateUnavailable({ name }),
+        outcome: null,
+        state: decision === 'allow' ? 'done' : 'refused',
+      })
+      continue
+    }
     if (item.role === 'user') {
       const display = item.artifact as { text: string; attachments?: readonly string[] } | null
       const typed = partsOf(item)
@@ -1306,20 +1472,9 @@ function entries(messages: readonly Message[], work: Work, awaited?: string): En
         else out.push({ kind: 'asked', key, pairs: [pair] })
         return
       }
-      const step = describe(part, result, !!awaited && holder.get(part.id) === awaited)
-      if (!step) return
-      if (last?.kind !== 'steps') {
-        out.push({ kind: 'steps', key, steps: [{ ...step, times: 1 }] })
-        return
-      }
-      const before = last.steps.at(-1)!
-      if (
-        before.label === step.label &&
-        before.outcome === step.outcome &&
-        before.failed === step.failed
-      )
-        before.times++
-      else last.steps.push({ ...step, times: 1 })
+      const held = holder.get(part.id)!
+      const step = describe(part, result, held.object ?? null, held.id === awaited)
+      if (step) took(key, step)
     })
     if (work.progress.some((p) => p.messageId === item.id))
       out.push({ kind: 'card', key: `${item.id}:card`, item })
@@ -1373,35 +1528,7 @@ function Timeline({
         return (
           <div key={entry.key} {...stylex.props(s.steps)}>
             {entry.steps.map((step, i) => (
-              <div
-                key={i}
-                data-testid="assistant-step"
-                data-failed={step.failed}
-                {...stylex.props(s.row, s.step)}
-              >
-                {step.failed ? (
-                  <CircleAlertIcon
-                    size={14}
-                    aria-hidden
-                    {...stylex.props(s.stepIcon, s.stepFailed)}
-                  />
-                ) : step.waiting ? (
-                  <HourglassIcon
-                    size={14}
-                    aria-hidden
-                    {...stylex.props(s.stepIcon, s.stepFailed)}
-                  />
-                ) : step.formula ? (
-                  <FunctionSquareIcon size={14} aria-hidden {...stylex.props(s.stepIcon)} />
-                ) : (
-                  <CheckIcon size={14} aria-hidden {...stylex.props(s.stepIcon)} />
-                )}
-                <span {...stylex.props(s.clip)}>{step.label}</span>
-                {step.outcome && <span {...stylex.props(s.outcome)}>{step.outcome}</span>}
-                {step.times > 1 && (
-                  <span {...stylex.props(s.outcome)}>{m.stepTimes({ count: step.times })}</span>
-                )}
-              </div>
+              <StepLine key={i} step={step} times={step.times} />
             ))}
           </div>
         )
@@ -1409,6 +1536,62 @@ function Timeline({
         return <Card key={entry.key} item={entry.item} work={work} review={review} />
     }
   })
+}
+
+// An ability the assistant would use for the first time, held until the
+// reader says yes or no (§32.111): what it reads and who that is sent to.
+function Permission({
+  ability,
+  phone,
+  pending,
+  decide,
+}: {
+  ability: typeof Capability.Type
+  phone: boolean
+  pending: boolean
+  decide: (decision: 'allow' | 'decline') => void
+}) {
+  const list = useList()
+  const size = phone ? 'lg' : 'sm'
+  return (
+    <section
+      aria-labelledby="assistant-permission"
+      data-testid="assistant-permission"
+      {...stylex.props(s.box, s.holding)}
+    >
+      <h2 id="assistant-permission" {...stylex.props(s.askTitle)}>
+        {m.permitTitle({ name: ability.name })}
+      </h2>
+      <dl {...stylex.props(s.askFacts)}>
+        <dt {...stylex.props(s.askName)}>{m.permitReads()}</dt>
+        <dd {...stylex.props(s.askValue)}>{list(ability.data)}</dd>
+        <dt {...stylex.props(s.askName)}>{m.permitSent()}</dt>
+        <dd {...stylex.props(s.askValue)}>
+          {list([...new Set(ability.providers.map((x) => x.name))])}
+        </dd>
+      </dl>
+      <p {...stylex.props(s.askNote)}>{m.permitNote()}</p>
+      <div {...stylex.props(s.cardActions)}>
+        <Button
+          size={size}
+          variant="outline"
+          disabled={pending}
+          {...stylex.props(s.cardAction)}
+          onClick={() => decide('decline')}
+        >
+          {m.permitDecline()}
+        </Button>
+        <Button
+          size={size}
+          disabled={pending}
+          {...stylex.props(s.cardAction)}
+          onClick={() => decide('allow')}
+        >
+          {m.permitAllow()}
+        </Button>
+      </div>
+    </section>
+  )
 }
 
 // A draft the assistant would create, held in the conversation until the
@@ -1773,13 +1956,16 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const processing = running || posting
   // a draft the assistant would create, waiting for the reader's word
   const creating = view?.work.pendingCreation ?? null
+  // an ability it would use, waiting for the same
+  const permitting = view?.work.pendingCapability ?? null
   const reviewing = view?.turn?.status === 'review' && !creating
-  const locked = send.isPending || processing || reviewing || !!creating || (!!id && !view)
+  const locked =
+    send.isPending || processing || reviewing || !!creating || !!permitting || (!!id && !view)
   const activity = processing
     ? 'running'
     : pending.length
       ? 'questions'
-      : reviewing
+      : reviewing || creating || permitting
         ? 'review'
         : view?.turn?.status === 'interrupted'
           ? 'interrupted'
@@ -1790,13 +1976,15 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     ? stepText(view?.turn?.current)
     : activity === 'questions'
       ? m.waiting()
-      : creating
-        ? m.needsCreate()
-        : reviewing
-          ? m.needsReview()
-          : activity === 'interrupted'
-            ? m.interrupted()
-            : m.done()
+      : permitting
+        ? m.needsPermit({ name: permitting.name })
+        : creating
+          ? m.needsCreate()
+          : reviewing
+            ? m.needsReview()
+            : activity === 'interrupted'
+              ? m.interrupted()
+              : m.done()
   useEffect(() => {
     updateAssistant({ activity, progress })
   }, [activity, progress])
@@ -1837,6 +2025,15 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
       api.resolveCreation({
         params: { id },
         payload: { messageId: creating!.messageId, decision },
+      }),
+    onError: fail,
+    onSettled: refresh,
+  })
+  const permit = useApiMutation({
+    mutationFn: (decision: 'allow' | 'decline') =>
+      api.resolveCapability({
+        params: { id },
+        payload: { messageId: permitting!.messageId, decision },
       }),
     onError: fail,
     onSettled: refresh,
@@ -1924,14 +2121,17 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     attach([])
     refer([])
   }
+  const current = under(running ? view?.turn?.current : null, false)
   // why the send key waits, said when the pointer rests on it
   const waitFor = processing
     ? m.busyAnswering()
-    : creating
-      ? m.decideCreate()
-      : reviewing
-        ? m.needsReview()
-        : null
+    : permitting
+      ? m.decidePermit()
+      : creating
+        ? m.decideCreate()
+        : reviewing
+          ? m.needsReview()
+          : null
   const limit = full || view?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
   return (
     <>
@@ -2173,9 +2373,17 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                       <Timeline
                         messages={view.messages}
                         work={view.work}
-                        awaited={creating?.messageId}
+                        awaited={permitting?.messageId ?? creating?.messageId}
                         review={review}
                       />
+                      {permitting && !processing && (
+                        <Permission
+                          ability={permitting}
+                          phone={phone}
+                          pending={permit.isPending}
+                          decide={(decision) => permit.mutate(decision)}
+                        />
+                      )}
                       {creating && !processing && (
                         <Creation
                           preview={creating}
@@ -2209,9 +2417,18 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                       )}
 
                       {view.turn?.stepLimit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
+                      {view.turn?.status === 'interrupted' && view.turn.current && (
+                        <div {...stylex.props(s.steps)}>
+                          <StepLine step={under(view.turn.current, true)} />
+                        </div>
+                      )}
                       {view.turn?.status === 'interrupted' && !limit && (
                         <div {...stylex.props(s.warn)}>
-                          {view.turn.errorCode === 'run-budget' ? m.budget() : m.interrupted()}
+                          {view.turn.errorCode === 'run-budget'
+                            ? m.budget()
+                            : view.turn.errorCode === 'capability-unavailable'
+                              ? m.closedMeanwhile()
+                              : m.interrupted()}
                         </div>
                       )}
                       {limit && (
@@ -2244,7 +2461,10 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                 {processing && (
                   <div data-testid="assistant-current" {...stylex.props(s.row, s.tool)}>
                     <Spinner />
-                    <span {...stylex.props(s.grow, s.clip)}>{progress}</span>
+                    <span {...stylex.props(current.object ? s.stepWords : s.clip)}>
+                      {current.label}
+                    </span>
+                    {current.object && <ObjectName object={current.object} />}
                   </div>
                 )}
               </div>
@@ -2482,6 +2702,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                 </div>
               </div>
             </div>
+            <p {...stylex.props(s.caution)}>{m.caution()}</p>
           </div>
         </>
       )}
