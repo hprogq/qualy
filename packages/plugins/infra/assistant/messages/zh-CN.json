@@ -106,5 +106,16 @@
   "workEmpty": "这个对话还没有记录",
   "answerOwn": "写下你的回答",
   "answerNote": "补充说明（可不填）",
-  "oneFile": "一次只能附带一个文件，已附上第一个。"
+  "skip": "跳过，直接发消息",
+  "needsCreate": "等你确认是否新建草稿",
+  "decideCreate": "先决定是否新建草稿",
+  "createAsk": "新建草稿「{subject}」？",
+  "createTrialPassed": "试算 {count} 条示例，全部通过",
+  "createTrialMixed": "试算 {passed} 条通过，{failed} 条未通过",
+  "createDecline": "不用了",
+  "createConfirm": "新建",
+  "rename": "重命名",
+  "blankNamed": "你好，{name}",
+  "tooManyFiles": "一条消息最多附带 {count} 个文件",
+  "stepDeclined": "你没有同意新建"
 }

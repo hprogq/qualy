@@ -106,5 +106,16 @@
   "workEmpty": "Nothing recorded in this conversation yet",
   "answerOwn": "Write your answer",
   "answerNote": "Add a note (optional)",
-  "oneFile": "One file goes with a message; the first one is attached."
+  "skip": "Skip and write a message",
+  "needsCreate": "Waiting for you to confirm a new draft",
+  "decideCreate": "Decide on the new draft first",
+  "createAsk": "Create the draft “{subject}”?",
+  "createTrialPassed": "{count, plural, one {# example tried, it passed} other {# examples tried, all passed}}",
+  "createTrialMixed": "{passed} passed, {failed} failed",
+  "createDecline": "Not now",
+  "createConfirm": "Create",
+  "rename": "Rename",
+  "blankNamed": "Hello, {name}",
+  "tooManyFiles": "A message carries up to {count} files",
+  "stepDeclined": "you chose not to create it"
 }

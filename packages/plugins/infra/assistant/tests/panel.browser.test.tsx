@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
 import { emptyManifest, fakeClient, renderScreen } from '@qualy/testkit/browser'
 import '../../../../../apps/web/src/app.css'
@@ -56,7 +56,13 @@ describe('docked assistant', () => {
         const stage = phase
 
         return {
-          conversation: { title: '课堂考勤扣分', id, revision: stage },
+          conversation: {
+            title: '课堂考勤扣分',
+            titleSource: 'model',
+            id,
+            revision: stage,
+            lastActiveAt: new Date().toISOString(),
+          },
           next: null,
           turn: {
             id,
@@ -67,6 +73,7 @@ describe('docked assistant', () => {
           },
           work: {
             goal: 'Score',
+            pendingCreation: null,
             decisions: [],
             sources: [],
             objects: [],
@@ -222,9 +229,16 @@ describe('docked assistant', () => {
           listConversations: () =>
             Effect.succeed({
               items: [
-                { id, title: '课堂考勤扣分', lastActiveAt: new Date().toISOString(), revision: 3 },
+                {
+                  id,
+                  title: '课堂考勤扣分',
+                  titleSource: 'model',
+                  lastActiveAt: new Date().toISOString(),
+                  revision: 3,
+                },
               ],
               nextCursor: null,
+              displayName: '张三',
             }),
         },
       }),
@@ -238,6 +252,8 @@ describe('docked assistant', () => {
     await page.getByRole('button', { name: 'AI 助手' }).click()
     await expect.element(page.getByTestId('assistant-notice')).toBeVisible()
     await page.getByRole('button', { name: '开始使用' }).click()
+    // greeted by name
+    await expect.element(page.getByRole('heading', { name: '你好，张三' })).toBeVisible()
     await expect.element(page.getByTestId('assistant-input')).toBeVisible()
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ payload: { code: 'assistant.conversation', digest: 'v' } }),
@@ -274,7 +290,7 @@ describe('docked assistant', () => {
     expect(upload).toHaveBeenCalledOnce()
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        payload: expect.objectContaining({ sources: [object], text: request, attachmentId: id }),
+        payload: expect.objectContaining({ sources: [object], text: request, attachmentIds: [id] }),
       }),
     )
     // the questions stand over the input, which stays
@@ -353,6 +369,133 @@ describe('docked assistant', () => {
       .getByRole('button', { name: /^课堂考勤扣分/ })
       .click()
     await expect.element(card).toBeVisible()
+    updateAssistant({ open: false })
+  })
+
+  it('confirms a draft from the tray, sets questions aside for a message, and renames', async () => {
+    const id = crypto.randomUUID()
+    const asked = crypto.randomUUID()
+    let phase = 0,
+      title = '考勤'
+    const preview = {
+      messageId: asked,
+      type: 'formula',
+      name: '课堂考勤扣分',
+      passed: 6,
+      failed: 0,
+    }
+    const sendMessage = vi.fn(() =>
+      Effect.sync(() => {
+        phase += 1
+        return { id }
+      }),
+    )
+    const resolveCreation = vi.fn(() =>
+      Effect.sync(() => {
+        phase = 2
+        return { id }
+      }),
+    )
+    const answerQuestions = vi.fn(() => Effect.succeed({ id }))
+    const renameConversation = vi.fn((input: { payload: { title: string } }) =>
+      Effect.sync(() => {
+        title = input.payload.title
+        return { id, title, titleSource: 'user', lastActiveAt: '', revision: phase }
+      }),
+    )
+    const getConversation = () =>
+      Effect.sync(() => ({
+        conversation: { id, title, titleSource: 'model', lastActiveAt: '', revision: phase },
+        next: null,
+        turn: {
+          id,
+          current: null,
+          status: ['completed', 'review', 'waiting', 'completed'][phase],
+          stepLimit: false,
+          errorCode: null,
+        },
+        work: {
+          goal: '',
+          decisions: [],
+          sources: [],
+          objects: [],
+          progress: [],
+          pendingCreation: phase === 1 ? preview : null,
+          pending:
+            phase === 2
+              ? [
+                  {
+                    callId: 'q',
+                    question: '迟到怎样计数？',
+                    options: ['合并', '分别'],
+                    allowText: true,
+                  },
+                ]
+              : [],
+        },
+        messages: [],
+      }))
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: {
+          notice: () => Effect.succeed({ seen: true, conditions: [], digest: 'v' }),
+          start: () => Effect.succeed({}),
+        },
+        assistant: {
+          createConversation: () => Effect.succeed({ id }),
+          sendMessage,
+          answerQuestions,
+          resolveCreation,
+          renameConversation,
+          getConversation,
+          listConversations: () =>
+            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
+        },
+      }),
+      children: <Panel />,
+    })
+    updateAssistant({ open: true })
+    const input = page.getByTestId('assistant-input')
+    await input.fill('起草一个考勤公式')
+    await page.getByTestId('assistant-send').click()
+
+    // the draft to confirm rises over the input, which waits
+    const tray = page.getByTestId('assistant-tray')
+    await expect.element(tray.getByText('新建草稿「课堂考勤扣分」？')).toBeVisible()
+    await expect.element(tray.getByText('试算 6 条示例，全部通过')).toBeVisible()
+    await expect.element(input).toBeDisabled()
+    await tray.getByRole('button', { name: '新建', exact: true }).click()
+    expect(resolveCreation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: { id },
+        payload: { messageId: asked, decision: 'create' },
+      }),
+    )
+
+    // questions next; set aside, the input sends a message of the reader's own
+    await expect.element(tray.getByRole('radio', { name: '合并' })).toBeVisible()
+    await tray.getByRole('button', { name: '跳过，直接发消息' }).click()
+    await expect.element(tray).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: '回答' })).toBeVisible()
+    await input.fill('先按合并计数，其余我稍后补充')
+    await page.getByTestId('assistant-send').click()
+    expect(answerQuestions).not.toHaveBeenCalled()
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({ text: '先按合并计数，其余我稍后补充' }),
+      }),
+    )
+
+    // renamed where the title stands
+    await page.getByRole('button', { name: '更多' }).click()
+    await page.getByRole('menuitem', { name: '重命名' }).click()
+    const field = page.getByRole('textbox', { name: '重命名' })
+    await field.fill('课堂考勤')
+    await userEvent.keyboard('{Enter}')
+    expect(renameConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { id }, payload: { revision: 3, title: '课堂考勤' } }),
+    )
     updateAssistant({ open: false })
   })
 })

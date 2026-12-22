@@ -40,6 +40,8 @@ import {
   SquareIcon,
   FunctionSquareIcon,
   CheckIcon,
+  PencilIcon,
+  FilePlusIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   MessageCircleQuestionIcon,
@@ -73,6 +75,11 @@ import * as m from '#messages'
 
 const BAR_BOTTOM = 88
 
+// out from behind the composer's top edge: revealed from its foot up as it rises
+const feeding = stylex.keyframes({
+  from: { clipPath: 'inset(100% -32px 0 -32px)', transform: 'translateY(10px)' },
+  to: { clipPath: 'inset(-32px -32px 0 -32px)', transform: 'none' },
+})
 const waving = stylex.keyframes({
   '0%, 60%, 100%': { transform: 'rotate(0deg)' },
   '10%, 30%': { transform: 'rotate(14deg)' },
@@ -212,6 +219,7 @@ const s = stylex.create({
     gap: 6,
     marginBottom: 16,
   },
+  sentFiles: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 },
   sentBubble: { marginBottom: 0 },
   list: { display: 'flex', flexDirection: 'column', gap: 2, marginInline: -8 },
   entry: {
@@ -303,10 +311,10 @@ const s = stylex.create({
     flexShrink: 0,
     paddingInline: 16,
     paddingBottom: 16,
-    maxHeight: '60%',
-    overflowY: 'auto',
   },
   frame: {
+    position: 'relative',
+    zIndex: 1,
     borderRadius: 14,
     backgroundColor: t.input,
     boxShadow: {
@@ -476,13 +484,56 @@ const s = stylex.create({
   warn: { color: t.warningForeground, fontSize: 12 },
   success: { color: t.successForeground },
 
-  // the questions, at the top of the composer the reply is written in
-  quiz: {
-    marginBottom: 6,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: t.border,
+  // What rises from the top of the composer when the assistant needs the
+  // reader: a sheet a little narrower than the composer, its foot tucked
+  // behind it, fed out upward the way paper leaves a printer.
+  tray: {
+    position: 'relative',
+    zIndex: 0,
+    marginInline: 10,
+    marginBottom: -14,
+    paddingBottom: 14,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderStyle: 'solid',
+    borderColor: t.border,
+    backgroundColor: t.surface,
+    boxShadow: `0 -6px 20px -10px color-mix(in oklch, ${t.foreground} 28%, transparent)`,
+    animationName: { default: feeding, '@media (prefers-reduced-motion: reduce)': 'none' },
+    animationDuration: '360ms',
+    animationTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  },
+  trayBody: { maxHeight: 'min(320px, 42dvh)', overflowY: 'auto', padding: 8, paddingBottom: 4 },
+  creation: { gap: 10, paddingInline: 4, paddingBlock: 2 },
+  trayActions: { display: 'flex', flexShrink: 0, gap: 4 },
+  titleEdit: {
+    minWidth: 0,
+    flexGrow: 1,
+    height: 32,
+    paddingInline: 8,
+    marginLeft: -8,
+    borderRadius: 8,
+    borderWidth: 0,
+    outlineStyle: 'none',
+    boxShadow: `inset 0 0 0 1px ${t.foreground}`,
+    backgroundColor: t.input,
+    color: t.foreground,
+    font: 'inherit',
+    fontSize: 14,
+    fontWeight: 600,
+  },
+  inlineLink: {
+    padding: 0,
+    marginInlineStart: 4,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: t.foreground,
+    font: 'inherit',
+    textDecoration: 'underline',
+    textUnderlineOffset: 3,
+    cursor: 'pointer',
   },
   quizHead: { gap: 2, minHeight: 32, paddingLeft: 6 },
   quizQuestion: { fontSize: 13, fontWeight: 600, lineHeight: 1.5, paddingBlock: 4 },
@@ -708,6 +759,7 @@ export default function Panel() {
 // asks about them - what it is for, what is sent, to whom, where, by whom
 // it is run and for how long it is kept.
 const kinds = ['purpose', 'data', 'recipient', 'region', 'operator', 'retention'] as const
+const MAX_FILES = 5
 const kindNames: Record<string, () => string> = {
   purpose: m.termPurpose,
   data: m.termData,
@@ -822,15 +874,47 @@ function Chip({
   )
 }
 
-// What the reader sent: the file it carried stands above the words, as the
-// same chip it was in the composer, so a file reads as a file
-function Sent({ text, attachment }: { text: string; attachment: string | null }) {
-  if (!attachment) return <div {...stylex.props(s.bubble)}>{text}</div>
+// What the reader sent: the files it carried stand above the words, as the
+// same chips they were in the composer, so a file reads as a file
+function Sent({ text, attachments }: { text: string; attachments: readonly string[] }) {
+  if (!attachments.length) return <div {...stylex.props(s.bubble)}>{text}</div>
   return (
     <div {...stylex.props(s.sent)}>
-      <Chip name={attachment} mark={fileMark(attachment)} />
+      <div {...stylex.props(s.sentFiles)}>
+        {attachments.map((name, i) => (
+          <Chip key={i} name={name} mark={fileMark(name)} />
+        ))}
+      </div>
       {text && <div {...stylex.props(s.bubble, s.sentBubble)}>{text}</div>}
     </div>
+  )
+}
+
+// A conversation's title, edited where it stands: Enter or leaving keeps
+// the words, Escape puts them back.
+function TitleEdit({ title, onDone }: { title: string; onDone: (title: string) => void }) {
+  const [value, set] = useState(title)
+  const done = useRef(false)
+  const finish = (keep: boolean) => {
+    if (done.current) return
+    done.current = true
+    onDone(keep ? value.trim() : '')
+  }
+  return (
+    <input
+      autoFocus
+      aria-label={m.rename()}
+      maxLength={100}
+      value={value}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => set(e.currentTarget.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) finish(true)
+        if (e.key === 'Escape') finish(false)
+      }}
+      {...stylex.props(s.titleEdit)}
+    />
   )
 }
 
@@ -1007,12 +1091,15 @@ function describe(call: Part, result: Part): Step {
         outcome: failed ? failure(value, true) : m.stepPassed(),
         failed,
       }
-    case 'create_formula_draft':
+    case 'create_formula_draft': {
+      // the reader said no: what they chose, not a failure
+      const declined = failed && value.error === 'user-declined-creation'
       return {
         label: m.stepCreate({ subject: words(params.name) }),
-        outcome: failed ? failure(value, true) : null,
-        failed,
+        outcome: declined ? m.stepDeclined() : failed ? failure(value, true) : null,
+        failed: failed && !declined,
       }
+    }
     case 'propose_formula_change':
       return {
         label: m.stepPropose(),
@@ -1026,7 +1113,7 @@ function describe(call: Part, result: Part): Step {
 
 type Pair = { question: string; answer: string }
 type Entry =
-  | { kind: 'user'; key: string; text: string; attachment: string | null }
+  | { kind: 'user'; key: string; text: string; attachments: readonly string[] }
   | { kind: 'text'; key: string; text: string }
   | { kind: 'steps'; key: string; steps: (Step & { times: number })[] }
   | { kind: 'asked'; key: string; pairs: Pair[] }
@@ -1044,7 +1131,7 @@ function entries(messages: readonly Message[], work: Work): Entry[] {
   const out: Entry[] = []
   for (const item of messages) {
     if (item.role === 'user') {
-      const display = item.artifact as { text: string; attachment: string | null } | null
+      const display = item.artifact as { text: string; attachments?: readonly string[] } | null
       const typed = partsOf(item)
         .map((p) => (p.type === 'text' ? (p.text ?? '') : ''))
         .join('')
@@ -1052,7 +1139,7 @@ function entries(messages: readonly Message[], work: Work): Entry[] {
         kind: 'user',
         key: item.id,
         text: display?.text ?? typed,
-        attachment: display?.attachment ?? null,
+        attachments: display?.attachments ?? [],
       })
       continue
     }
@@ -1127,7 +1214,7 @@ function Timeline({
   return entries(messages, work).map((entry) => {
     switch (entry.kind) {
       case 'user':
-        return <Sent key={entry.key} text={entry.text} attachment={entry.attachment} />
+        return <Sent key={entry.key} text={entry.text} attachments={entry.attachments} />
       case 'text':
         return (
           <Markdown key={entry.key} xstyle={s.text}>
@@ -1256,13 +1343,13 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const [outbox, queue] = useState<{
     revision: number
     text: string
-    attachment?: string
+    attachments?: readonly string[]
     pairs?: Pair[]
   } | null>(null)
 
   const [text, edit] = useState('')
   const [refs, refer] = useState<NonNullable<typeof state.request>['sources']>([])
-  const [file, attach] = useState<File>()
+  const [files, attach] = useState<readonly File[]>([])
   const [answers, reply] = useState<Record<string, Reply>>({})
   const [removing, remove] = useState<string>()
   const [full, setFull] = useState(false)
@@ -1272,7 +1359,8 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const busy = useRef(false)
   const history = useInfiniteQuery({
     queryKey: [...q.listConversations.key({ query: {} }), 'history'],
-    enabled: listing,
+    // the first page also says who is asking, for the greeting
+    enabled: true,
     queryFn: ({ pageParam }) =>
       run(api.listConversations({ query: pageParam ? { cursor: pageParam } : {} })),
     ...cursorPages,
@@ -1304,7 +1392,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const refresh = () => cache.invalidateQueries({ queryKey: q.key() })
   const clear = () => {
     edit('')
-    attach(undefined)
+    attach([])
     reply({})
     move(0)
     showWork(false)
@@ -1314,7 +1402,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   // Unsent words are asked about in the panel itself before anything
   // replaces them; nothing else - a page changing beside it - can.
   const [discarding, confirmDiscard] = useState<(() => void) | null>(null)
-  const unsent = !!text.trim() || !!file || Object.keys(answers).length > 0
+  const unsent = !!text.trim() || files.length > 0 || Object.keys(answers).length > 0
   const guard = (go: () => void) => (unsent ? confirmDiscard(() => go) : go())
   const switchTo = (next: string) =>
     guard(() => {
@@ -1333,7 +1421,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     updateAssistant({ request: undefined })
     guard(() => {
       showWork(false)
-      attach(undefined)
+      attach([])
       list(false)
       edit(request.text)
       refer(request.sources)
@@ -1416,20 +1504,21 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
       const params = { id: target }
       key.current ||= crypto.randomUUID()
       const request = { revision, key: key.current }
-      if (pending.length)
+      if (answering)
         return run(
           api.answerQuestions({
             params,
             payload: { ...request, answers: pending.map((p) => answers[p.callId]!) },
           }),
         )
-      let attachmentId: string | undefined
-      if (file) {
-        const ticket = await run(
-          api.prepareText({ payload: { filename: file.name, size: file.size } }),
+      // each file its own upload, one after another, so a failure names one
+      const attachmentIds: string[] = []
+      for (const f of files) {
+        const ticket = await run(api.prepareText({ payload: { filename: f.name, size: f.size } }))
+        await upload(ticket, f, {})
+        attachmentIds.push(
+          (await run(api.completeText({ params: { id: ticket.reservationId } }))).id,
         )
-        await upload(ticket, file, {})
-        attachmentId = (await run(api.completeText({ params: { id: ticket.reservationId } }))).id
       }
       return run(
         api.sendMessage({
@@ -1437,7 +1526,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           payload: {
             ...request,
             text,
-            ...(attachmentId ? { attachmentId } : {}),
+            ...(attachmentIds.length ? { attachmentIds } : {}),
             ...(state.location ? { location: state.location } : {}),
             sources: refs,
           },
@@ -1460,8 +1549,10 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   })
   const posting = !!outbox && revision <= outbox.revision
   const processing = running || posting
-  const reviewing = view?.turn?.status === 'review'
-  const locked = send.isPending || processing || reviewing || (!!id && !view)
+  // a draft the assistant would create, waiting for the reader's word
+  const creating = view?.work.pendingCreation ?? null
+  const reviewing = view?.turn?.status === 'review' && !creating
+  const locked = send.isPending || processing || reviewing || !!creating || (!!id && !view)
   const activity = processing
     ? 'running'
     : pending.length
@@ -1477,11 +1568,13 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     ? stepText(view?.turn?.current)
     : activity === 'questions'
       ? m.waiting()
-      : reviewing
-        ? m.needsReview()
-        : activity === 'interrupted'
-          ? m.interrupted()
-          : m.done()
+      : creating
+        ? m.needsCreate()
+        : reviewing
+          ? m.needsReview()
+          : activity === 'interrupted'
+            ? m.interrupted()
+            : m.done()
   useEffect(() => {
     updateAssistant({ activity, progress })
   }, [activity, progress])
@@ -1498,7 +1591,34 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
   const selected = question && answers[question.callId]
   const canAdvance = selected?.option !== undefined || !!selected?.text?.trim()
   const last = position === pending.length - 1
-  const asking = !!question && !processing
+  // Questions the reader put aside to write their own message instead; the
+  // set is named by its calls, so a new set of questions asks again.
+  const pendingKey = pending.map((p) => p.callId).join(',')
+  const [skipped, skip] = useState('')
+  const answering = pending.length > 0 && skipped !== pendingKey
+  const asking = !!question && !processing && answering
+  // what rises from the top of the composer: the draft to confirm, or the questions
+  const tray = creating && !processing ? creating.messageId : asking ? pendingKey : null
+  const displayName = history.data?.pages[0]?.displayName
+  const [renaming, renameAs] = useState<string>()
+  const rename = useApiMutation({
+    mutationFn: (input: { id: string; revision: number; title: string }) =>
+      api.renameConversation({
+        params: { id: input.id },
+        payload: { revision: input.revision, title: input.title },
+      }),
+    onError: fail,
+    onSettled: refresh,
+  })
+  const resolve = useApiMutation({
+    mutationFn: (decision: 'create' | 'decline') =>
+      api.resolveCreation({
+        params: { id },
+        payload: { messageId: creating!.messageId, decision },
+      }),
+    onError: fail,
+    onSettled: refresh,
+  })
   // an option, with whatever note was written beside it; the same option again
   // takes it back. Then on to the next question not yet answered, if any.
   const choose = (option: number) => {
@@ -1530,27 +1650,36 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     })
   }
   // Files from the chooser, a paste or a drop. One goes with a message.
-  const take = (files: FileList) => {
-    const f = [...files].find(
+  // Files from the chooser, a paste or a drop, added to what is already
+  // attached: up to five text files, the same file once.
+  const take = (list: FileList) => {
+    const fit = [...list].filter(
       (x) => x.size > 0 && x.size <= 131072 && /\.(txt|md|markdown)$/i.test(x.name),
     )
-    if (!f) return toast.error(m.invalidFile())
-    if (files.length > 1) toast.info(m.oneFile())
-    attach(f)
+    if (fit.length < list.length) toast.error(m.invalidFile())
+    const fresh = fit.filter(
+      (x) =>
+        !files.some(
+          (y) => y.name === x.name && y.size === x.size && y.lastModified === x.lastModified,
+        ),
+    )
+    const room = MAX_FILES - files.length
+    if (fresh.length > room) toast.info(m.tooManyFiles({ count: MAX_FILES }))
+    if (fresh.length && room > 0) attach([...files, ...fresh.slice(0, room)])
   }
   const heading = view?.conversation.title || m.newChat()
 
-  const valid = pending.length
+  const valid = answering
     ? pending.every((p) => {
         const a = answers[p.callId]
         return a?.option !== undefined || (p.allowText && a?.text?.trim())
       })
-    : !!text.trim() || !!file
+    : !!text.trim() || files.length > 0
   const submit = () => {
     if (locked || !valid || busy.current) return
     busy.current = true
     queue(
-      pending.length
+      answering
         ? {
             revision,
             text: '',
@@ -1562,7 +1691,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               }
             }),
           }
-        : { revision, text, ...(file ? { attachment: file.name } : {}) },
+        : { revision, text, attachments: files.map((f) => f.name) },
     )
     send.mutate()
   }
@@ -1595,20 +1724,31 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
           <span {...stylex.props(s.phoneOnly)}>
             {icon(m.minimize(), <ChevronLeftIcon size={20} />, close)}
           </span>
-          <button
-            type="button"
-            aria-label={m.history()}
-            title={heading}
-            aria-expanded={listing}
-            {...stylex.props(s.row, s.heading, s.title)}
-            onClick={() => {
-              list(!listing)
-              showWork(false)
-            }}
-          >
-            <span {...stylex.props(s.clip)}>{heading}</span>
-            <ChevronDownIcon size={14} />
-          </button>
+          {renaming === id && view ? (
+            <TitleEdit
+              title={view.conversation.title}
+              onDone={(title) => {
+                renameAs(undefined)
+                if (title && title !== view.conversation.title)
+                  rename.mutate({ id, revision: view.conversation.revision, title })
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label={m.history()}
+              title={heading}
+              aria-expanded={listing}
+              {...stylex.props(s.row, s.heading, s.title)}
+              onClick={() => {
+                list(!listing)
+                showWork(false)
+              }}
+            >
+              <span {...stylex.props(s.clip)}>{heading}</span>
+              <ChevronDownIcon size={14} />
+            </button>
+          )}
           <span {...stylex.props(s.grow)} />
           {icon(m.newChat(), <SquarePenIcon size={17} />, () => switchTo(''), send.isPending)}
           <DropdownMenu>
@@ -1626,6 +1766,9 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                 }}
               >
                 {m.work()}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!view} onSelect={() => renameAs(id)}>
+                {m.rename()}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={showInfo}>{m.info()}</DropdownMenuItem>
             </DropdownMenuContent>
@@ -1709,15 +1852,29 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               .flatMap((p) => p.items)
               .map((x) => (
                 <div key={x.id} {...stylex.props(s.row, s.entry, x.id === id && s.entryCurrent)}>
-                  <button
-                    type="button"
-                    aria-current={x.id === id ? 'true' : undefined}
-                    {...stylex.props(s.entryOpen)}
-                    onClick={() => (x.id === id ? list(false) : switchTo(x.id))}
-                  >
-                    <span {...stylex.props(s.grow, s.clip)}>{x.title || m.newChat()}</span>
-                    <span {...stylex.props(s.entryTime)}>{lastActive(x.lastActiveAt, locale)}</span>
-                  </button>
+                  {renaming === x.id ? (
+                    <TitleEdit
+                      title={x.title}
+                      onDone={(title) => {
+                        renameAs(undefined)
+                        if (title && title !== x.title)
+                          rename.mutate({ id: x.id, revision: x.revision, title })
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      aria-current={x.id === id ? 'true' : undefined}
+                      {...stylex.props(s.entryOpen)}
+                      onClick={() => (x.id === id ? list(false) : switchTo(x.id))}
+                    >
+                      <span {...stylex.props(s.grow, s.clip)}>{x.title || m.newChat()}</span>
+                      <span {...stylex.props(s.entryTime)}>
+                        {lastActive(x.lastActiveAt, locale)}
+                      </span>
+                    </button>
+                  )}
+                  {icon(m.rename(), <PencilIcon size={14} />, () => renameAs(x.id))}
                   {icon(m.erase(), <Trash2Icon size={14} />, () => remove(x.id))}
                 </div>
               ))}
@@ -1751,7 +1908,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                   <span aria-hidden {...stylex.props(s.wave)}>
                     👋
                   </span>
-                  {m.blank()}
+                  {displayName ? m.blankNamed({ name: displayName }) : m.blank()}
                 </h2>
                 <p {...stylex.props(s.helloWords)}>{m.intro()}</p>
               </div>
@@ -1772,6 +1929,15 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                         {...stylex.props(s.stepIcon, s.stepFailed)}
                       />
                       <span>{m.asking({ count: pending.length })}</span>
+                      {!answering && (
+                        <button
+                          type="button"
+                          {...stylex.props(s.inlineLink)}
+                          onClick={() => skip('')}
+                        >
+                          {m.answerNow()}
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1796,7 +1962,7 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               (outbox.pairs ? (
                 <Asked pairs={outbox.pairs} />
               ) : (
-                <Sent text={outbox.text} attachment={outbox.attachment ?? null} />
+                <Sent text={outbox.text} attachments={outbox.attachments ?? []} />
               ))}
             {undelivered?.id === id && reviewing && (
               <Button
@@ -1826,62 +1992,110 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
               take(e.dataTransfer.files)
             }}
           >
-            <div {...stylex.props(s.frame)}>
-              {asking && (
-                <div data-testid="assistant-questions" {...stylex.props(s.quiz)}>
-                  <div {...stylex.props(s.row, s.quizHead)}>
-                    <strong id={`${question.callId}-q`} {...stylex.props(s.grow, s.quizQuestion)}>
-                      {question.question}
-                    </strong>
-                    {pending.length > 1 && (
-                      <>
-                        {icon(
-                          m.previous(),
-                          <ChevronLeftIcon size={16} />,
-                          () => move(position - 1),
-                          position === 0 || locked,
-                        )}
-                        <span {...stylex.props(s.count)}>
-                          {position + 1}/{pending.length}
+            {tray && (
+              <div key={tray} data-testid="assistant-tray" {...stylex.props(s.tray)}>
+                <div {...stylex.props(s.trayBody)}>
+                  {creating ? (
+                    <div data-testid="assistant-creation" {...stylex.props(s.row, s.creation)}>
+                      <span {...stylex.props(s.chipMark)}>
+                        <FilePlusIcon size={16} aria-hidden />
+                      </span>
+                      <span {...stylex.props(s.chipWords, s.grow)}>
+                        <strong {...stylex.props(s.clip, s.quizQuestion)}>
+                          {m.createAsk({ subject: creating.name })}
+                        </strong>
+                        <span {...stylex.props(s.chipDetail, creating.failed > 0 && s.amber)}>
+                          {creating.failed > 0
+                            ? m.createTrialMixed({
+                                passed: creating.passed,
+                                failed: creating.failed,
+                              })
+                            : m.createTrialPassed({ count: creating.passed })}
                         </span>
-                        {icon(
-                          m.next(),
-                          <ChevronRightIcon size={16} />,
-                          () => move(position + 1),
-                          last || locked,
-                        )}
-                      </>
-                    )}
-                  </div>
-                  <div
-                    role="radiogroup"
-                    aria-labelledby={`${question.callId}-q`}
-                    {...stylex.props(s.choices)}
-                  >
-                    {question.options.map((option, i) => {
-                      const on = selected?.option === i
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          disabled={locked}
-                          {...stylex.props(s.row, s.choice, on && s.chosen)}
-                          onClick={() => choose(i)}
+                      </span>
+                      <span {...stylex.props(s.trayActions)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={resolve.isPending}
+                          onClick={() => resolve.mutate('decline')}
                         >
-                          <span aria-hidden {...stylex.props(s.key, on && s.keyOn)}>
-                            {i + 1}
-                          </span>
-                          <span {...stylex.props(s.grow)}>{option}</span>
-                          {on && <CheckIcon size={14} aria-hidden {...stylex.props(s.keyCheck)} />}
-                        </button>
-                      )
-                    })}
-                  </div>
+                          {m.createDecline()}
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={resolve.isPending}
+                          onClick={() => resolve.mutate('create')}
+                        >
+                          {m.createConfirm()}
+                        </Button>
+                      </span>
+                    </div>
+                  ) : question ? (
+                    <div data-testid="assistant-questions">
+                      <div {...stylex.props(s.row, s.quizHead)}>
+                        <strong
+                          id={`${question.callId}-q`}
+                          {...stylex.props(s.grow, s.quizQuestion)}
+                        >
+                          {question.question}
+                        </strong>
+                        {pending.length > 1 && (
+                          <>
+                            {icon(
+                              m.previous(),
+                              <ChevronLeftIcon size={16} />,
+                              () => move(position - 1),
+                              position === 0 || locked,
+                            )}
+                            <span {...stylex.props(s.count)}>
+                              {position + 1}/{pending.length}
+                            </span>
+                            {icon(
+                              m.next(),
+                              <ChevronRightIcon size={16} />,
+                              () => move(position + 1),
+                              last || locked,
+                            )}
+                          </>
+                        )}
+                        {icon(m.skip(), <XIcon size={16} />, () => skip(pendingKey), locked)}
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-labelledby={`${question.callId}-q`}
+                        {...stylex.props(s.choices)}
+                      >
+                        {question.options.map((option, i) => {
+                          const on = selected?.option === i
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              disabled={locked}
+                              {...stylex.props(s.row, s.choice, on && s.chosen)}
+                              onClick={() => choose(i)}
+                            >
+                              <span aria-hidden {...stylex.props(s.key, on && s.keyOn)}>
+                                {i + 1}
+                              </span>
+                              <span {...stylex.props(s.grow)}>{option}</span>
+                              {on && (
+                                <CheckIcon size={14} aria-hidden {...stylex.props(s.keyCheck)} />
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-              )}
-              {(refs.length > 0 || file) && (
+              </div>
+            )}
+            <div {...stylex.props(s.frame)}>
+              {!asking && (refs.length > 0 || files.length > 0) && (
                 <div {...stylex.props(s.chips)}>
                   {refs.map((x) => (
                     <Chip
@@ -1891,14 +2105,15 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                       onRemove={() => refer(refs.filter((y) => y !== x))}
                     />
                   ))}
-                  {file && (
+                  {files.map((f) => (
                     <Chip
-                      name={file.name}
-                      detail={sizeOf(file.size)}
-                      mark={fileMark(file.name)}
-                      onRemove={() => attach(undefined)}
+                      key={`${f.name}:${String(f.size)}:${String(f.lastModified)}`}
+                      name={f.name}
+                      detail={sizeOf(f.size)}
+                      mark={fileMark(f.name)}
+                      onRemove={() => attach(files.filter((y) => y !== f))}
                     />
-                  )}
+                  ))}
                 </div>
               )}
               <textarea
@@ -1912,11 +2127,13 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
                     ? selected?.option !== undefined
                       ? m.answerNote()
                       : m.answerOwn()
-                    : reviewing
-                      ? m.needsReview()
-                      : id
-                        ? m.reply()
-                        : m.prompt()
+                    : creating
+                      ? m.decideCreate()
+                      : reviewing
+                        ? m.needsReview()
+                        : id
+                          ? m.reply()
+                          : m.prompt()
                 }
                 maxLength={asking ? 4000 : 65536}
                 value={asking ? (selected?.text ?? '') : posting ? '' : text}
