@@ -9,10 +9,10 @@ import {
   ShieldCheckIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { useIconSurface, type IconSurface } from './surface.ts'
 import { GithubIcon, GitlabIcon } from './brand-icons.ts'
 import type { BuiltinLoginIcon } from '@qualy/auth-contract/login-icons'
 import type { LoginMethodIcon } from '@qualy/auth-contract/login'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { authUrls } from '../api.ts'
 import type { Message } from '@qualy/i18n-contract'
 import * as m from '#messages'
@@ -29,6 +29,13 @@ import { glyphRoot } from './glyph.stylex.ts'
 // outlined icons take the text colour and need nothing more; a mark in the
 // brand's own colour keeps it where it reads on both grounds, and changes
 // where it does not.
+//
+// A page a server drew cannot know the reader's scheme, so a drawing with two
+// versions is drawn twice and the scheme on the root shows one: the root has
+// it before anything is painted, and a script's answer comes a frame late.
+
+/** the ground a drawing stands on */
+export type IconSurface = 'light' | 'dark'
 
 const OUTLINED: Partial<Record<BuiltinLoginIcon, LucideIcon>> = {
   campus: LandmarkIcon,
@@ -89,6 +96,12 @@ const styles = stylex.create({
     justifyContent: 'center',
     lineHeight: 1,
   },
+  // laid over one another and only one of them shown; the line's own height
+  // is nothing, so the drawing starts at the top of its square
+  layer: { position: 'absolute', inset: 0, lineHeight: 0 },
+  onLightPage: { display: tokens.lightOnly },
+  onDarkPage: { display: tokens.darkOnly },
+  drawing: { verticalAlign: 'top' },
   picture: {
     display: 'block',
     objectFit: 'contain',
@@ -148,26 +161,51 @@ function Squares({ size }: { size: number }) {
   )
 }
 
-/** what one door looks like, at a given size in pixels */
-export function LoginMethodGlyph({
-  code,
-  name,
-  icon,
-  size = 20,
-  tone = 'plain',
-  surface: given,
-}: {
+/** whether this door is drawn differently on a light ground and on a dark one */
+const variesByGround = (icon: LoginMethodIcon) => {
+  if (icon === null) return false
+  if (icon.kind === 'image') return icon.onDark !== null
+  const lettered = LETTERED[icon.key]
+  return lettered !== undefined && lettered.onLight.tile !== lettered.onDark.tile
+}
+
+interface Door {
   code: string
   name: string
   icon: LoginMethodIcon
   size?: number
+}
+
+/** what one door looks like, at a given size in pixels */
+export function LoginMethodGlyph({
+  tone = 'plain',
+  surface,
+  ...door
+}: Door & {
   /** on the page's own ground, or on its inverse (a filled button) */
   tone?: 'plain' | 'inverse'
   /** the ground, when the caller draws it itself - a preview of either */
   surface?: IconSurface
 }) {
-  const derived = useIconSurface(tone)
-  const surface = given ?? derived
+  const { size = 20, icon } = door
+  if (surface !== undefined || !variesByGround(icon))
+    return <Drawing {...door} surface={surface ?? 'light'} />
+  const [light, dark] =
+    tone === 'plain' ? (['light', 'dark'] as const) : (['dark', 'light'] as const)
+  return (
+    <span aria-hidden {...stylex.props(styles.glyph)} style={{ width: size, height: size }}>
+      <span {...stylex.props(styles.layer, styles.onLightPage)}>
+        <Drawing {...door} surface={light} />
+      </span>
+      <span {...stylex.props(styles.layer, styles.onDarkPage)}>
+        <Drawing {...door} surface={dark} />
+      </span>
+    </span>
+  )
+}
+
+/** one door on one ground */
+function Drawing({ code, name, icon, size = 20, surface }: Door & { surface: IconSurface }) {
   const [finished, setFinished] = useState<{ src: string; state: 'loaded' | 'error' } | null>(null)
   const image = useRef<HTMLImageElement | null>(null)
   const initial = (
@@ -251,7 +289,7 @@ export function LoginMethodGlyph({
       data-version={version}
       data-login-glyph-state={icon?.kind === 'image' && src !== undefined ? imageState : undefined}
       suppressHydrationWarning
-      {...stylex.props(styles.glyph, glyphRoot)}
+      {...stylex.props(styles.glyph, styles.drawing, glyphRoot)}
       style={{ width: size, height: size }}
     >
       {body}

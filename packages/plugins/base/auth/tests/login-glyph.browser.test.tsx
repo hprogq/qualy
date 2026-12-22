@@ -96,6 +96,43 @@ describe('uploaded login method image', () => {
       host.remove()
     }
   })
+  it.each(['light', 'dark'] as const)(
+    'shows the %s page its own version in the html a server drew',
+    (mode) => {
+      vi.spyOn(authUrls.loginIcon, 'getLoginMethodIcon').mockReturnValue(PNG)
+      const root = document.documentElement
+      const before = { mode: root.dataset['mode'], dark: root.classList.contains('dark') }
+      root.dataset['mode'] = mode
+      root.classList.toggle('dark', mode === 'dark')
+      const host = document.createElement('div')
+      // drawn without a script: nothing here may wait for one to pick
+      host.innerHTML = renderToString(
+        <ThemeProvider>
+          <LoginMethodGlyph code="school" name="School" icon={icon} />
+          <LoginMethodGlyph code="school" name="School" icon={icon} tone="inverse" />
+          <LoginMethodGlyph code="a" name="Apple" icon={{ kind: 'builtin', key: 'apple' }} />
+        </ThemeProvider>,
+      )
+      document.body.append(host)
+      try {
+        const shown = [...host.querySelectorAll<HTMLElement>('[data-surface]')].filter(
+          (one) => one.getClientRects().length > 0,
+        )
+        const other = mode === 'light' ? 'dark' : 'light'
+        expect(shown.map((one) => one.dataset['surface'])).toEqual([mode, other, mode])
+        for (const one of shown) {
+          const seat = one.parentElement!.parentElement!.getBoundingClientRect()
+          const box = one.getBoundingClientRect()
+          expect([box.width, box.height, box.top - seat.top]).toEqual([20, 20, 0])
+        }
+      } finally {
+        host.remove()
+        if (before.mode === undefined) delete root.dataset['mode']
+        else root.dataset['mode'] = before.mode
+        root.classList.toggle('dark', before.dark)
+      }
+    },
+  )
   it('disables placeholder animation for reduced motion', async () => {
     expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true)
     vi.spyOn(authUrls.loginIcon, 'getLoginMethodIcon').mockReturnValue('/never-loaded')

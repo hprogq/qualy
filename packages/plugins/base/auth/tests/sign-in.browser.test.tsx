@@ -505,7 +505,8 @@ describe('the ways in, as the page lays them out', () => {
     await expect.element(page.getByTestId('sign-in-primary').first()).toBeVisible()
     const [recommended, plain] = page.getByTestId('sign-in-primary').elements()
     // a light page: the filled button is dark, the plain one is not
-    const drawn = (key: Element) => key.querySelector('[data-icon]')!
+    const drawn = (key: Element) =>
+      [...key.querySelectorAll('[data-icon]')].find((one) => one.getClientRects().length > 0)!
     expect(drawn(recommended!).getAttribute('data-surface')).toBe('dark')
     expect(drawn(recommended!).getAttribute('data-version')).toBe('dark-one')
     expect(drawn(plain!).getAttribute('data-surface')).toBe('light')
