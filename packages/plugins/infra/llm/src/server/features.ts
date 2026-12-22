@@ -358,7 +358,9 @@ export const makeFeatures = Effect.gen(function* () {
         }),
       ),
     )
-  return { check, info, list, preview, change }
+  // Exact effective conditions for one-off approvals, independent of display text.
+  const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
+  return { check, info, list, preview, change, conditionKeys }
 })
 export class LlmFeatures extends Context.Service<
   LlmFeatures,

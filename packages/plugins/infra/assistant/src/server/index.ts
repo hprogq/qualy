@@ -18,9 +18,16 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { Operation } from '../actions.ts'
 import { USE } from '../permissions.ts'
 import { AssistantToolDeclarations, type BoundTool, type ToolResult } from '../plugin.ts'
-import type { Answer, Send, Work } from '../api.ts'
+import {
+  CreationPreview,
+  type Answer,
+  type Send,
+  type Work,
+  type creationDecision,
+} from '../api.ts'
 import {
   FEATURE,
+  expireCreations,
   db,
   refuse,
   owned,
@@ -35,6 +42,7 @@ import {
 import {
   registry,
   readWork,
+  decode,
   json,
   blank,
   answer,
@@ -134,6 +142,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
   const { tools, byName, prompt } = registry(contributions)
   const model = yield* Llm
   const features = yield* LlmFeatures
+  const conditions = JSON.stringify(features.conditionKeys(FEATURE))
   const rbac = yield* Rbac
   const storage = yield* Storage
   const audit = yield* Audit
@@ -235,7 +244,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         ? invalid('unknown-tool')
         : asking && tool.level !== 'question'
           ? invalid('answer-required')
-          : tool.level === 'proposal' && proposing
+          : (tool.level === 'proposal' || tool.level === 'draft') && proposing
             ? invalid('one-proposal-at-a-time')
             : yield* tool.run(call.params, {
                 principal: as,
@@ -243,7 +252,10 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
                 turnId,
                 callId: call.id,
               })
-      if (tool?.level === 'proposal' && ('commit' in prepared || !prepared.failure))
+      if (
+        ('commit' in prepared && prepared.confirmation) ||
+        (tool?.level === 'proposal' && ('commit' in prepared || !prepared.failure))
+      )
         proposing = true
       planned.push({ call, tool, prepared })
     }
@@ -255,8 +267,30 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         let sequence = row.revision,
           work = context.work
         yield* append(row, turnId, ++sequence, response)
-        let review = false
+        let review = false,
+          confirm = false
         for (const { call, tool, prepared } of planned) {
+          if ('commit' in prepared && prepared.confirmation) {
+            // Inert until a user decision replaces this result on the original
+            // call. If the request expires this is also the safe replay value.
+            yield* append(
+              row,
+              turnId,
+              ++sequence,
+              toolMessage([resultPart(call.id, call.name, invalid('creation-not-authorized'))]),
+              {
+                value: null,
+                artifact: {
+                  confirmation: prepared.confirmation,
+                  conditions,
+                  callId: call.id,
+                  tool: call.name,
+                },
+              },
+            )
+            confirm = true
+            continue
+          }
           const outcome = 'commit' in prepared ? yield* prepared.commit : prepared
           work = record(work, call.name, outcome, call.id, context.messages)
           if (tool?.level === 'question' && !outcome.failure) continue
@@ -298,8 +332,8 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         }
         yield* store(row, work, sequence)
         steps.delete(turnId)
-        if (review) {
-          yield* end(row, turnId, 'review')
+        if (review || confirm) {
+          yield* end(row, turnId, confirm ? 'confirm' : 'review')
           return true
         }
         const stop = work.pending.length > 0 || !calls.length
@@ -476,7 +510,11 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         if (duplicate) return { id: duplicate.id, start: false }
         if (row.revision !== input.revision) return yield* refuse('conflict')
         const current = yield* latest(row)
-        if (current?.status === 'running' || current?.status === 'review')
+        if (
+          current?.status === 'running' ||
+          current?.status === 'review' ||
+          current?.status === 'confirm'
+        )
           return yield* refuse('busy')
         let work = readWork(row.workRecord)
         const messages = yield* history(row)
@@ -539,6 +577,134 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     return { id: receipt.id }
   })
 
+  const resolveCreation = Effect.fn('Assistant.resolveCreation')(function* (
+    as: Principal,
+    id: string,
+    input: typeof creationDecision.Type,
+    locale: SupportedLocale = 'zh-CN',
+  ) {
+    // Only the receipt ID and the decision come from the browser. The tool
+    // arguments belong to the original model call in this owner's turn.
+    const inspect = Effect.gen(function* () {
+      const row = yield* owned(as, id)
+      const messages = yield* history(row)
+      const msg = messages.find((m) => m.id === input.messageId)
+      if (!msg) return yield* refuse('missing')
+      if (msg.artifact?.['creationDecision'] === input.decision) return
+      const turn = yield* latest(row)
+      if (
+        !turn ||
+        turn.status !== 'confirm' ||
+        turn.id !== msg.turnId ||
+        !msg.artifact?.['confirmation'] ||
+        msg.artifact['conditions'] !== conditions
+      )
+        return yield* refuse('conflict')
+      const call = messages
+        .filter((m) => m.role === 'assistant' && m.turnId === turn.id && m.sequence < msg.sequence)
+        .at(-1)
+      const response = call && decode(call.parts).content[0]
+      const invocation =
+        response?.role === 'assistant'
+          ? response.content.find(
+              (p) => p.type === 'tool-call' && p.id === msg.artifact?.['callId'],
+            )
+          : null
+      if (invocation?.type !== 'tool-call' || invocation.name !== msg.artifact['tool'])
+        return yield* refuse('invalid')
+      return { row, turn, msg, invocation }
+    })
+    const prior = yield* tx(as, inspect)
+    if (!prior) return { id }
+    const { invocation } = prior
+    const tool = byName.get(invocation.name)
+    const approved = input.decision === 'create'
+    // Re-decode, re-authorize and re-run trials outside the write transaction.
+    const prepared = !approved
+      ? invalid('user-declined-creation')
+      : !tool
+        ? invalid('unknown-tool')
+        : yield* tool.run(invocation.params, {
+            principal: as,
+            conversationId: id,
+            turnId: prior.turn.id,
+            callId: invocation.id,
+          })
+    const resume = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const current = yield* inspect
+        if (!current) return
+        const { row, turn, msg } = current
+        const result =
+          'commit' in prepared
+            ? prepared.confirmation
+              ? yield* prepared.commit
+              : invalid('creation-unavailable')
+            : prepared.failure
+              ? prepared
+              : invalid('creation-unavailable')
+        const parts = toolMessage([resultPart(invocation.id, invocation.name, result)])
+        yield* db.query((k) =>
+          k
+            .updateTable('AssistantMessage')
+            .set({
+              parts: { ...encode(parts) },
+              artifact: { ...result.artifact, creationDecision: input.decision },
+            })
+            .where('tenantId', '=', as.tenantId)
+            .where('conversationId', '=', id)
+            .where('id', '=', msg.id)
+            .execute(),
+        )
+        const work = readWork(row.workRecord)
+        const object = result.object
+        const updated = object
+          ? {
+              ...work,
+              objects: [...work.objects, object],
+              progress: [
+                ...work.progress,
+                {
+                  messageId: msg.id,
+                  tool: invocation.name,
+                  object,
+                  status: null,
+                  summary: result.summary ?? '',
+                },
+              ],
+            }
+          : work
+        yield* log(
+          as,
+          row,
+          invocation.name,
+          !approved
+            ? 'creation-declined'
+            : result.failure
+              ? 'creation-approved-failed'
+              : 'creation-approved',
+          object,
+        )
+        yield* store(row, updated, row.revision + 1)
+        yield* db.query((k) =>
+          k
+            .updateTable('AssistantTurn')
+            .set({
+              status: approved ? 'running' : 'completed',
+              finishedAt: approved ? null : new Date(),
+            })
+            .where('tenantId', '=', as.tenantId)
+            .where('id', '=', turn.id)
+            .execute(),
+        )
+        if (approved) return turn.id
+      }),
+      true,
+    )
+    if (resume) yield* launch(as, id, resume, locale)
+    return { id }
+  })
   const report = Effect.fn('Assistant.report')(function* (
     as: Principal,
     id: string,
@@ -681,24 +847,41 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
         if (!Number.isSafeInteger(after) || after < 0) return yield* refuse('invalid')
         const row = yield* owned(as, id),
           messages = yield* history(row, after, 51)
+        const turn = yield* latest(row)
+        const approval =
+          turn?.status === 'confirm'
+            ? (yield* history(row)).find(
+                (m) => m.turnId === turn.id && m.artifact?.['confirmation'],
+              )
+            : undefined
+        const pendingCreation =
+          approval && approval.artifact?.['conditions'] === conditions
+            ? {
+                messageId: approval.id,
+                ...Schema.decodeUnknownSync(CreationPreview)(approval.artifact['confirmation']),
+              }
+            : null
         return {
           conversation: summary(row),
-          work: readWork(row.workRecord),
-          turn: yield* Effect.map(latest(row), (t) =>
-            t
-              ? {
-                  ...t,
-                  status: t.status === 'completed-limit' ? 'completed' : t.status,
-                  current: t.status === 'running' ? (steps.get(t.id) ?? null) : null,
-                  stepLimit: t.status === 'completed-limit',
-                }
-              : null,
-          ),
+          work: { ...readWork(row.workRecord), pendingCreation },
+          turn: turn
+            ? {
+                ...turn,
+                status:
+                  turn.status === 'completed-limit'
+                    ? 'completed'
+                    : turn.status === 'confirm'
+                      ? 'review'
+                      : turn.status,
+                current: turn.status === 'running' ? (steps.get(turn.id) ?? null) : null,
+                stepLimit: turn.status === 'completed-limit',
+              }
+            : null,
           next: messages.length > 50 ? messages[49]!.sequence : null,
           messages: messages.slice(0, 50).map((m) => ({
             ...m,
             parts: json(m.parts),
-            artifact: json(m.artifact),
+            artifact: m.artifact?.['confirmation'] ? null : json(m.artifact),
             status: Schema.decodeUnknownSync(
               Schema.NullOr(Schema.Literals(['pending', 'applied', 'declined', 'stale'])),
             )(m.status),
@@ -707,6 +890,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       }),
     )
   yield* safe(interrupt())
+  yield* safe(expireCreations(conditions))
   yield* safe(purge).pipe(
     Effect.catchCause(() => Effect.logWarning('Assistant retention sweep failed')),
     Effect.repeat(Schedule.spaced('1 hour')),
@@ -738,7 +922,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
       .pipe(Effect.mapError(() => refuse('attachment')))
     return { id }
   })
-  return { list, get, create, send, cancel, report, prepareText, completeText }
+  return { list, get, create, send, cancel, report, resolveCreation, prepareText, completeText }
 })
 export class Assistant extends Context.Service<
   Assistant,

@@ -66,6 +66,16 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
         return yield* (yield* Assistant).cancel(yield* CurrentUser, params.id)
       }),
     )
+    .handle('resolveCreation', ({ params, payload }) =>
+      Effect.gen(function* () {
+        return yield* (yield* Assistant).resolveCreation(
+          yield* CurrentUser,
+          params.id,
+          payload,
+          yield* requestLocale,
+        )
+      }),
+    )
     .handle('reportProposal', ({ params, payload }) =>
       Effect.gen(function* () {
         return yield* (yield* Assistant).report(

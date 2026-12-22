@@ -14,10 +14,32 @@ export const interrupt = (tenant?: string) =>
       const q = k
         .updateTable('AssistantTurn')
         .set({ status: 'interrupted', finishedAt: new Date() })
-        .where('status', '=', 'running')
+        .where('status', 'in', tenant ? ['running', 'confirm'] : ['running'])
       return (tenant ? q.where('tenantId', '=', tenant) : q).execute()
     })
     .pipe(Effect.orDie, Effect.asVoid)
+// Startup compares the actual configured terms, including a narrowing that
+// requires no new tenant confirmation. Ordinary reviews and questions survive.
+export const expireCreations = (conditions: string) =>
+  db.query((k) =>
+    k
+      .updateTable('AssistantTurn')
+      .set({ status: 'interrupted', finishedAt: new Date() })
+      .where('status', '=', 'confirm')
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('AssistantMessage as m')
+              .select('m.id')
+              .whereRef('m.tenantId', '=', 'AssistantTurn.tenantId')
+              .whereRef('m.turnId', '=', 'AssistantTurn.id')
+              .where(sql<boolean>`m.artifact->>'conditions' = ${conditions}`),
+          ),
+        ),
+      )
+      .execute(),
+  )
 export const purge = db.query((k) =>
   k
     .deleteFrom('AssistantConversation')

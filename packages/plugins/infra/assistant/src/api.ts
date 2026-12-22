@@ -20,6 +20,17 @@ const reference = S.Struct({
 })
 const status = S.Literals(['pending', 'applied', 'declined', 'stale'])
 const objectRef = S.Struct({ id: S.String, type: S.String, version: S.String, name: S.String })
+export const creationDecision = S.Struct({
+  messageId: uuid,
+  decision: S.Literals(['create', 'decline']),
+})
+export const CreationPreview = S.Struct({
+  type: S.String,
+  name: S.String,
+  passed: S.Int,
+  failed: S.Int,
+})
+const pendingCreation = S.Struct({ messageId: uuid, ...CreationPreview.fields })
 export const Work = S.Struct({
   goal: S.String,
   sources: S.Array(reference),
@@ -115,7 +126,7 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     query: S.Struct({ after: S.optional(boundedText(12)) }),
     success: S.Struct({
       conversation: summary,
-      work: Work,
+      work: S.Struct({ ...Work.fields, pendingCreation: S.NullOr(pendingCreation) }),
       messages: S.Array(message),
       next: S.NullOr(S.Number),
       turn: S.NullOr(turn),
@@ -137,6 +148,12 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
   Endpoint.post('cancelTurn', '/assistant/conversations/:id/cancel', {
     params,
     payload: S.Struct({ turnId: uuid }),
+    success: ref,
+    error,
+  }).middleware(Authenticated),
+  Endpoint.post('resolveCreation', '/assistant/conversations/:id/creations', {
+    params,
+    payload: creationDecision,
     success: ref,
     error,
   }).middleware(Authenticated),

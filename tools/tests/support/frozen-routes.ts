@@ -61,6 +61,7 @@ export const FROZEN_ROUTES = [
   'POST /assistant/conversations/{id}/messages',
   'POST /assistant/conversations/{id}/answers',
   'POST /assistant/conversations/{id}/cancel',
+  'POST /assistant/conversations/{id}/creations',
   'POST /assistant/conversations/{id}/proposals',
   'DELETE /assistant/conversations/{id}',
   'GET /llm/features',

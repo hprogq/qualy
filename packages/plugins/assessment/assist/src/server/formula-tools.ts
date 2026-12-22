@@ -135,7 +135,7 @@ export const formulaTools = Effect.gen(function* () {
     AssistantTools.define(
       Tool.make('create_formula_draft', {
         description:
-          'Use only when the user requests creation. Save one private unpublished draft with complete source and at least one example after passing trials.',
+          'Use only when the user requests creation. Preview one private unpublished draft with complete source and examples. Only the user can authorize creation after successful trials.',
         parameters: S.Struct({ name: trimmedName(255), source, tests }),
       }),
       'draft',
@@ -143,6 +143,12 @@ export const formulaTools = Effect.gen(function* () {
         const trial = yield* evaluate(input.source, input.tests, ctx.principal)
         if (trial.failure) return trial
         return {
+          confirmation: {
+            type: 'formula',
+            name: input.name,
+            passed: input.tests.length,
+            failed: 0,
+          },
           commit: resolve(library.createDraft(input, ctx.principal), (created) => ({
             value: { ...created, passed: input.tests.length },
             summary: created.name,

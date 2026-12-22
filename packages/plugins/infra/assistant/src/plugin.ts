@@ -1,3 +1,4 @@
+import type { CreationPreview } from './api.ts'
 import type { Text } from '@qualy/text'
 import { ExtensionPoint, Plugin } from '@qualy/plugin-kit'
 import type { Principal } from '@qualy/rbac-contract'
@@ -20,7 +21,9 @@ export interface ToolResult {
 }
 // Expensive preparation (including any sandbox work) precedes the short
 // transaction that commits the write and its matching tool receipt.
-export type Prepared = ToolResult | { commit: Effect.Effect<ToolResult> }
+export type Prepared =
+  | ToolResult
+  | { commit: Effect.Effect<ToolResult>; confirmation?: typeof CreationPreview.Type }
 export interface BoundTool {
   tool: Tool.Any
   level: ToolLevel

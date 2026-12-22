@@ -124,7 +124,38 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
           }
           const receipt = yield* api.send(as, id, input)
           expect(yield* api.send(as, id, input)).toEqual(receipt)
+          const preview = yield* wait
+          const request = preview.work.pendingCreation!
+          expect(preview.turn).toMatchObject({ status: 'review', id: receipt.id })
+          expect(request).toMatchObject({
+            type: 'formula',
+            name: create.name,
+            passed: 1,
+            failed: 0,
+          })
+          expect(preview.work.objects).toEqual([])
+          expect((yield* library.search('', 1, as)).total).toBe(0)
+          expect((yield* api.get(as, id)).work.pendingCreation).toEqual(request)
+          expect(
+            yield* Effect.flip(
+              api.send(as, id, {
+                text: 'new',
+                key: randomUUID(),
+                revision: preview.conversation.revision,
+              }),
+            ),
+          ).toMatchObject({ reason: 'busy' })
+          const approve = { messageId: request.messageId, decision: 'create' as const }
+          yield* Effect.all(
+            [api.resolveCreation(as, id, approve), api.resolveCreation(as, id, approve)],
+            { concurrency: 2 },
+          )
           const created = yield* wait
+          expect(created.work.pendingCreation).toBeNull()
+          expect(created.turn?.id).toBe(receipt.id)
+          expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain(
+            created.work.objects[0]!.id,
+          )
           expect(created.turn).toMatchObject({ status: 'completed' })
           expect(JSON.stringify(provider.requests[3]!.body)).toContain('tests-failed')
           expect((yield* library.search('', 1, as)).total).toBe(1)
@@ -213,6 +244,74 @@ describe.runIf(postgresAvailable)('the unified assistant and the formula library
               ),
             ),
           ).toHaveLength(script.length)
+
+          const prepare = Effect.gen(function* () {
+            script.push(call('create_formula_draft', { ...create, name: 'Another' }))
+            const view = yield* send
+            expect(view.turn?.status).toBe('review')
+            return view.work.pendingCreation!.messageId
+          })
+          const decline = { messageId: yield* prepare, decision: 'decline' as const }
+          yield* api.resolveCreation(as, id, decline)
+          yield* api.resolveCreation(as, id, decline)
+          expect((yield* api.get(as, id)).turn?.status).toBe('completed')
+          expect(provider.requests).toHaveLength(script.length)
+          script.push(done)
+          yield* send
+          expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('user-declined-creation')
+
+          const restart = yield* prepare
+          yield* Effect.scoped(Effect.flatMap(formulaTools, makeAssistant))
+          expect((yield* api.get(as, id)).work.pendingCreation?.messageId).toBe(restart)
+          yield* runSql(
+            sql`update assistant_messages set artifact = jsonb_set(artifact,'{conditions}','"old"') where id=${restart}`,
+          )
+          yield* Effect.scoped(Effect.flatMap(formulaTools, makeAssistant))
+          expect((yield* api.get(as, id)).turn?.status).toBe('interrupted')
+          expect(
+            yield* Effect.flip(api.resolveCreation(as, id, { ...approve, messageId: restart })),
+          ).toMatchObject({ reason: 'conflict' })
+
+          const disabled = yield* prepare
+          yield* f.change(as, { code, action: 'disable' }, 'zh-CN')
+          const renewed = yield* f.preview(as, code, details, 'zh-CN')
+          yield* f.change(as, { code, details, digest: renewed.digest, action: 'confirm' }, 'zh-CN')
+          yield* f.info(as, code, 'zh-CN', (yield* f.info(as, code, 'zh-CN')).digest)
+          expect((yield* api.get(as, id)).work.pendingCreation).toBeNull()
+          expect(
+            yield* Effect.flip(api.resolveCreation(as, id, { ...approve, messageId: disabled })),
+          ).toMatchObject({ reason: 'conflict' })
+
+          const revoked = yield* prepare
+          yield* runSql(
+            sql`update roles set system_key=null,permission_mode='explicit' where tenant_id=${t} and code='admin'`,
+          )
+          yield* runSql(
+            sql`insert into permissions (code,plugin,name,target_kind) values ('assistant.use','assistant','assistant','tenant') on conflict (code) do nothing`,
+          )
+          yield* runSql(
+            sql`insert into role_permissions(tenant_id,role_id,permission_id) select ${t},r.id,p.id from roles r cross join permissions p where r.tenant_id=${t} and r.code='admin' and p.code='assistant.use'`,
+          )
+          script.push(done)
+          yield* api.resolveCreation(as, id, { ...approve, messageId: revoked })
+          expect((yield* wait).turn?.status).toBe('completed')
+          expect(JSON.stringify(provider.requests.at(-1)?.body)).toContain('ACCESS_DENIED')
+          yield* runSql(
+            sql`update roles set system_key='tenant-admin',permission_mode='all-active' where tenant_id=${t} and code='admin'`,
+          )
+          expect((yield* library.search('', 1, as)).total).toBe(1)
+          const events = rows(
+            yield* runSql(
+              sql`select * from audit_events where tenant_id=${t} and action_code='assistant.operation'`,
+            ),
+          )
+          const decisions = events
+            .map((event) => JSON.stringify(event))
+            .filter((s) => s.includes('creation-'))
+          expect(decisions).toHaveLength(3)
+          for (const kind of ['creation-approved', 'creation-approved-failed', 'creation-declined'])
+            expect(decisions.some((s) => s.includes('"' + kind + '"'))).toBe(true)
+          expect(JSON.stringify(decisions)).not.toContain('fromInteger')
         }).pipe(Effect.provide(setup(db.url, provider))),
       )
     } finally {
