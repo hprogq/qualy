@@ -57,9 +57,12 @@ export const Work = S.Struct({
 })
 export type Work = typeof Work.Type
 const request = { revision: S.Int, key: uuid }
+export const AttachmentIds = S.Array(uuid).check(S.isMinLength(1), S.isMaxLength(5))
 export const Send = S.Struct({
   ...request,
   text: boundedText(65536),
+  attachmentIds: S.optional(AttachmentIds),
+  /** Older clients send a single file. Do not combine both fields. */
   attachmentId: S.optional(uuid),
   location: S.optional(reference),
   sources: S.optional(S.Array(reference).check(S.isMaxLength(10))),

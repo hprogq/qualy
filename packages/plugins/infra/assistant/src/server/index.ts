@@ -19,6 +19,7 @@ import { Operation } from '../actions.ts'
 import { USE } from '../permissions.ts'
 import { AssistantToolDeclarations, type BoundTool, type ToolResult } from '../plugin.ts'
 import {
+  AttachmentIds,
   CreationPreview,
   Rename,
   type Answer,
@@ -135,6 +136,12 @@ const append = (
       .returning('id')
       .executeTakeFirstOrThrow(),
   )
+const displayArtifact = ({ role, artifact }: Message) => {
+  if (artifact?.['confirmation']) return null
+  if (role !== 'user' || !artifact || !('attachment' in artifact)) return json(artifact)
+  const { attachment, ...rest } = artifact
+  return json({ ...rest, attachments: typeof attachment === 'string' ? [attachment] : [] })
+}
 const file = (storage: Storage['Service'], as: Principal, attachmentId: string) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -583,10 +590,14 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
     locale: SupportedLocale = 'zh-CN',
   ) {
     yield* requireAccess(as)
-    const attachment =
-      'attachmentId' in input && input.attachmentId
-        ? yield* file(storage, as, input.attachmentId)
-        : null
+    const ids = 'text' in input ? input.attachmentIds : undefined
+    const legacy = 'text' in input ? input.attachmentId : undefined
+    if (ids !== undefined && legacy !== undefined) return yield* refuse('attachment')
+    const requested = ids ?? (legacy === undefined ? undefined : [legacy])
+    if (requested !== undefined && !Schema.is(AttachmentIds)(requested))
+      return yield* refuse('attachment')
+    const unique = new Set(requested?.map((id) => id.toLowerCase()))
+    const attachments = yield* Effect.forEach(unique, (id) => file(storage, as, id))
     const receipt = yield* tx(
       as,
       Effect.gen(function* () {
@@ -626,13 +637,13 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           work = reply.work
           yield* log(as, row, 'ask_user', 'answered')
         } else {
-          if (work.pending.length || (!input.text.trim() && !attachment))
+          if (work.pending.length || (!input.text.trim() && !attachments.length))
             return yield* refuse('invalid')
-          const sources = [...(input.sources ?? []), ...(attachment ? [attachment.ref] : [])]
+          const sources = [...(input.sources ?? []), ...attachments.map((a) => a.ref)]
           work = { ...work, sources: [...work.sources, ...sources] }
           title ||=
             shortTitle(input.text) ||
-            shortTitle(attachment?.ref.name ?? '') ||
+            shortTitle(attachments[0]?.ref.name ?? '') ||
             Array.from(input.text.trim()).slice(0, 16).join('')
           content = Prompt.make(
             [
@@ -640,7 +651,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
               ...(input.location || sources.length
                 ? [JSON.stringify({ location: input.location, sources })]
                 : []),
-              ...(attachment ? [attachment.text] : []),
+              ...attachments.map(({ ref, text }) => JSON.stringify({ attachmentId: ref.id, text })),
             ].join('\n'),
           )
         }
@@ -657,10 +668,10 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
             .executeTakeFirstOrThrow(),
         )
         const display =
-          'text' in input && (input.location || input.sources?.length || attachment)
+          'text' in input && (input.location || input.sources?.length || attachments.length)
             ? {
                 value: null,
-                artifact: { text: input.text, attachment: attachment?.ref.name ?? null },
+                artifact: { text: input.text, attachments: attachments.map((a) => a.ref.name) },
               }
             : undefined
         yield* append(row, turn.id, row.revision + 1, content, display)
@@ -1008,7 +1019,7 @@ export const makeAssistant = Effect.fn('Assistant.make')(function* (
           messages: messages.slice(0, 50).map((m) => ({
             ...m,
             parts: json(m.parts),
-            artifact: m.artifact?.['confirmation'] ? null : json(m.artifact),
+            artifact: displayArtifact(m),
             status: Schema.decodeUnknownSync(
               Schema.NullOr(Schema.Literals(['pending', 'applied', 'declined', 'stale'])),
             )(m.status),

@@ -40,6 +40,7 @@ import {
   scriptedProvider,
   type ProviderReply,
 } from '@qualy/plugin-llm/testkit'
+import { Send } from '../src/api.ts'
 import { assistantFeature } from '../src/index.ts'
 import { permissions } from '../src/permissions.ts'
 import { Operation } from '../src/actions.ts'
@@ -163,6 +164,13 @@ const start = Effect.gen(function* () {
   }
 })
 const backend = memoryBackend()
+const upload = Effect.fn('test.upload')(function* (as: Principal, filename: string, text: string) {
+  const service = yield* Assistant
+  const bytes = Buffer.from(text)
+  const ticket = yield* service.prepareText(as, { filename, size: bytes.length })
+  backend.put('attachments/' + as.tenantId + '/' + ticket.attachmentId, bytes)
+  return (yield* service.completeText(as, ticket.reservationId)).id
+})
 const setup = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
   const storage = storageOnlyLayer.pipe(
     Layer.provideMerge(backendLayer(backend)),
@@ -447,6 +455,111 @@ describe.runIf(postgresAvailable)('assistant conversations', () => {
           revision: paused.conversation.revision,
         })
         expect((yield* finished).turn?.status).toBe('completed')
+      }),
+    )
+  })
+  it('binds each file to its own source once in first appearance order', async () => {
+    const provider = scriptedProvider([title, message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, id, service, finished } = yield* start
+        const a = yield* upload(admin, 'one.txt', 'first rule')
+        const b = yield* upload(admin, 'two.txt', 'other rule')
+        const input = { ...first(), attachmentIds: [b, a, b.toUpperCase(), a, b] }
+        expect(Schema.is(Send)(input)).toBe(true)
+        yield* service.send(admin, id, input)
+        const view = yield* finished
+        expect(view.turn?.status).toBe('completed')
+        expect(view.work.sources.map((s) => [s.id, s.name])).toEqual([
+          [b, 'two.txt'],
+          [a, 'one.txt'],
+        ])
+        expect(view.messages[0]?.artifact).toEqual({
+          text: input.text,
+          attachments: ['two.txt', 'one.txt'],
+        })
+        expect(JSON.stringify(provider.requests[0]?.body)).not.toContain('rule')
+        const parts = decode(view.messages[0]!.parts).content[0]!
+        if (parts.role !== 'user' || parts.content[0]?.type !== 'text')
+          throw new Error('missing user text')
+        const lines = parts.content[0].text.split('\n')
+        expect(JSON.parse(lines[1]!)).toEqual({ sources: view.work.sources })
+        expect(lines.slice(2).map((s) => JSON.parse(s))).toEqual([
+          { attachmentId: b, text: 'other rule' },
+          { attachmentId: a, text: 'first rule' },
+        ])
+        const sent = JSON.stringify(provider.requests[1]?.body['messages'])
+        expect(sent.match(/first rule/g)).toHaveLength(1)
+        expect(sent.match(/other rule/g)).toHaveLength(1)
+      }),
+    )
+  })
+  it('rejects empty, over-limit, ambiguous and partly invalid uploads before admission', async () => {
+    const provider = scriptedProvider([message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, colleague, id, service, read, finished } = yield* start
+        const own = yield* upload(admin, 'own.txt', 'owned')
+        const other = yield* upload(colleague, 'other.txt', 'private')
+        const uncompleted = yield* service.prepareText(admin, { filename: 'waiting.txt', size: 12 })
+        const input = { ...first(), text: '' }
+        const tooMany = Array.from({ length: 6 }, () => randomUUID())
+        for (const attachmentIds of [[], tooMany])
+          expect(Schema.is(Send)({ ...input, attachmentIds })).toBe(false)
+        for (const fields of [
+          { attachmentIds: [] },
+          { attachmentIds: tooMany },
+          { attachmentId: other, attachmentIds: [own] },
+          { attachmentIds: [own, other] },
+          { attachmentIds: [own, uncompleted.attachmentId] },
+        ]) {
+          expect(
+            yield* Effect.flip(service.send(admin, id, { ...input, ...fields })),
+          ).toMatchObject({ reason: 'attachment' })
+        }
+        expect(yield* read).toMatchObject({
+          conversation: { revision: 0 },
+          turn: null,
+          messages: [],
+          work: { sources: [] },
+        })
+        expect(provider.requests).toHaveLength(0)
+        const ids = [own]
+        for (let i = 1; i < 5; i++) ids.push(yield* upload(admin, 'file' + i + '.txt', 'rule ' + i))
+        yield* service.send(admin, id, { ...input, attachmentIds: ids })
+        expect((yield* finished).work.sources.map((s) => s.id)).toEqual(ids)
+      }),
+    )
+  })
+  it('accepts a legacy upload and projects legacy message names without rewriting history', async () => {
+    const provider = scriptedProvider([message])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin, id, service, read, finished } = yield* start
+        const attachmentId = yield* upload(admin, 'old.txt', 'history')
+        const input = { ...first(), text: '', attachmentId }
+        expect(Schema.is(Send)(input)).toBe(true)
+        yield* service.send(admin, id, input)
+        const user = (yield* finished).messages[0]!
+        expect(user.artifact).toEqual({ text: '', attachments: ['old.txt'] })
+        for (const attachment of ['old.txt', null]) {
+          const old = { text: 'original', attachment }
+          yield* runSql(
+            sql`update assistant_messages set artifact=${JSON.stringify(old)}::jsonb where id=${user.id}`,
+          )
+          expect((yield* read).messages[0]?.artifact).toEqual({
+            text: 'original',
+            attachments: attachment ? [attachment] : [],
+          })
+          expect(
+            one<{ artifact: unknown }>(
+              yield* runSql(sql`select artifact from assistant_messages where id=${user.id}`),
+            ).artifact,
+          ).toEqual(old)
+        }
       }),
     )
   })
