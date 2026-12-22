@@ -1,6 +1,6 @@
 'use client'
 
-import { Children, isValidElement } from 'react'
+import { Children, createContext, isValidElement, useContext } from 'react'
 import type * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -171,9 +171,20 @@ const doc = stylex.create({
     borderBlockEndColor: tokens.divider,
   },
   rowName: { width: '32%', paddingInlineEnd: 16, fontWeight: 500 },
+  // a few names and what each one is: a sheet to glance over, not a table to
+  // read across, so it is set without rules
+  sheet: { marginBlock: -6, borderBlockStartWidth: 0, fontSize: 'inherit' },
+  sheetCell: { paddingBlock: 6, borderBlockEndWidth: 0, lineHeight: 1.5 },
+  sheetName: {
+    width: '6em',
+    paddingInlineEnd: 12,
+    fontWeight: 400,
+    whiteSpace: 'nowrap',
+    color: tokens.surfaceMutedForeground,
+  },
 })
 
-type Place = 'meta' | 'meta-last' | 'clause' | 'item' | 'under-clause' | 'under-item'
+type Place = 'sheet' | 'meta' | 'meta-last' | 'clause' | 'item' | 'under-clause' | 'under-item'
 interface Block {
   type: string
   depth?: number
@@ -201,6 +212,12 @@ const placed = () => (tree: Block) => {
     }
   }
   for (const block of tree.children ?? []) {
+    // a table with nothing said in its head only lays names beside values
+    if (
+      block.type === 'table' &&
+      block.children?.[0]?.children?.every((cell) => (cell.children ?? []).length === 0)
+    )
+      say(block, 'sheet')
     if (block.type === 'heading') {
       depth = 'none'
       titled = block.depth === 1
@@ -276,7 +293,9 @@ const PLACES = {
   item: [doc.item],
   'under-clause': [doc.underClause],
   'under-item': [doc.underItem],
-} as const satisfies Record<Place, readonly stylex.StyleXStyles[]>
+} as const satisfies Record<Exclude<Place, 'sheet'>, readonly stylex.StyleXStyles[]>
+
+const InSheet = createContext(false)
 
 const documentComponents: Components = {
   ...components,
@@ -284,7 +303,7 @@ const documentComponents: Components = {
   h2: ({ children }) => <h4 {...stylex.props(doc.heading)}>{children}</h4>,
   h3: ({ children }) => <h5 {...stylex.props(doc.heading, doc.sub)}>{children}</h5>,
   p: ({ children, ...rest }) => {
-    const said = rest as { 'data-place'?: Place; 'data-number'?: string }
+    const said = rest as { 'data-place'?: Exclude<Place, 'sheet'>; 'data-number'?: string }
     const place = said['data-place']
     const number = said['data-number']
     return (
@@ -298,25 +317,36 @@ const documentComponents: Components = {
       </p>
     )
   },
-  table: ({ children }) => (
-    <div {...stylex.props(doc.tableWrap)}>
-      <table {...stylex.props(doc.table)}>{children}</table>
-    </div>
-  ),
+  table: ({ children, ...rest }) => {
+    const sheet = (rest as { 'data-place'?: Place })['data-place'] === 'sheet'
+    return (
+      <div {...stylex.props(doc.tableWrap)}>
+        <table {...stylex.props(doc.table, sheet && doc.sheet)}>
+          <InSheet value={sheet}>{children}</InSheet>
+        </table>
+      </div>
+    )
+  },
   // the rows name themselves, so a head over them would only repeat it
   thead: () => null,
-  tr: ({ children }) => {
+  tr: function Row({ children }) {
+    const sheet = useContext(InSheet)
     const [name, ...rest] = Children.toArray(children)
     return (
       <tr>
-        <th scope="row" {...stylex.props(doc.cell, doc.rowName)}>
+        <th
+          scope="row"
+          {...stylex.props(doc.cell, doc.rowName, sheet && doc.sheetCell, sheet && doc.sheetName)}
+        >
           {isValidElement<{ children?: React.ReactNode }>(name) ? name.props.children : name}
         </th>
         {rest}
       </tr>
     )
   },
-  td: ({ children }) => <td {...stylex.props(doc.cell)}>{children}</td>,
+  td: function Cell({ children }) {
+    return <td {...stylex.props(doc.cell, useContext(InSheet) && doc.sheetCell)}>{children}</td>
+  },
 }
 
 const plugins = [remarkGfm]

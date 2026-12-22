@@ -101,4 +101,19 @@ describe('a document in Markdown', () => {
     expect(root.querySelector('th')?.getAttribute('scope')).toBe('row')
     expect(root.querySelectorAll('tr')).toHaveLength(1)
   })
+
+  it('lays names beside values, without rules, where a table has nothing in its head', async () => {
+    const view = await render(
+      <UiProvider scheme="light">
+        <Markdown variant="document">
+          {'| | |\n| --- | --- |\n| Reads | Drafts |\n\n| Item | Note |\n| --- | --- |\n| A | B |'}
+        </Markdown>
+      </UiProvider>,
+    )
+    const [sheet, table] = [...view.container.querySelectorAll('table')]
+    expect(sheet!.textContent).toBe('ReadsDrafts')
+    const rule = (one: Element) => getComputedStyle(one.querySelector('td')!).borderBottomWidth
+    expect(rule(sheet!)).toBe('0px')
+    expect(rule(table!)).not.toBe('0px')
+  })
 })
