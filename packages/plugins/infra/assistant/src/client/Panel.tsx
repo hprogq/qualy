@@ -712,6 +712,16 @@ export function OpenAssistant() {
 // The dock as this document last had it. The first panel of a document takes
 // the server's reading of the cookie; a panel mounted again by a move to a
 // page in another shell takes this, so it stays as it was.
+// The words, files and references not yet sent, by the document's query
+// cache like the dock below: a move between shells draws a new panel.
+const drafts = new WeakMap<
+  QueryClient,
+  {
+    readonly text: string
+    readonly refs: readonly AssistantReference[]
+    readonly files: readonly File[]
+  }
+>()
 // The dock as this document last left it, by the document's query cache:
 // the panel drawn again under another shell picks up where it was.
 const docks = new WeakMap<QueryClient, Dock>()
@@ -1537,9 +1547,15 @@ function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => voi
     pairs?: Pair[]
   } | null>(null)
 
-  const [text, edit] = useState('')
-  const [refs, refer] = useState<NonNullable<typeof state.request>['sources']>([])
-  const [files, attach] = useState<readonly File[]>([])
+  // what the reader was writing, taken up again when the panel is drawn
+  // anew under another shell of the same document
+  const written = drafts.get(cache)
+  const [text, edit] = useState(written?.text ?? '')
+  const [refs, refer] = useState<NonNullable<typeof state.request>['sources']>(written?.refs ?? [])
+  const [files, attach] = useState<readonly File[]>(written?.files ?? [])
+  useEffect(() => {
+    drafts.set(cache, { text, refs, files })
+  }, [cache, text, refs, files])
   const [answers, reply] = useState<Record<string, Pick>>({})
   const [removing, remove] = useState<string>()
   const [full, setFull] = useState(false)

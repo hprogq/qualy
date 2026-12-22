@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
@@ -665,6 +666,40 @@ describe('docked assistant', () => {
     await page.getByTestId('assistant-latest').click()
     await vi.waitFor(() => expect(inView(card.element())).toBe(true))
     await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
+    updateAssistant({ open: false })
+  })
+
+  it('keeps what was written when the panel is drawn again under another shell', async () => {
+    // a new shell draws a new panel, as a key change does here
+    function Shells() {
+      const [shell, move] = useState(0)
+      return (
+        <>
+          <button type="button" onClick={() => move((n) => n + 1)}>
+            换个布局
+          </button>
+          <Panel key={shell} />
+        </>
+      )
+    }
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: {
+          notice: () => Effect.succeed({ seen: true, conditions: [], digest: 'v' }),
+          start: () => Effect.succeed({}),
+        },
+        assistant: {
+          listConversations: () =>
+            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
+        },
+      }),
+      children: <Shells />,
+    })
+    updateAssistant({ open: true })
+    await page.getByTestId('assistant-input').fill('先写一半')
+    await page.getByRole('button', { name: '换个布局' }).click()
+    await expect.element(page.getByTestId('assistant-input')).toHaveValue('先写一半')
     updateAssistant({ open: false })
   })
 })
