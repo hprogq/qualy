@@ -16,6 +16,15 @@ const GLIDE_MS = 700
 /** what is left above a part once it has been gone to */
 const HEADROOM = 16
 
+/** how far down the form stands, and how it is laid out while it does */
+interface Stand {
+  readonly top: number
+  /** how far it can scroll at all */
+  readonly room: number
+  /** where in it the part begins */
+  readonly seat: number
+}
+
 /** the place in the form a reader was taken to */
 interface Stop {
   readonly element: HTMLElement
@@ -23,9 +32,15 @@ interface Stop {
   readonly area: EditorArea
   /** until when a glide there may still be under way */
   readonly until: number
-  /** how far down the form stood on getting there, or null on the way */
-  stood: number | null
+  /** how the form stood on getting there, or null on the way */
+  stood: Stand | null
 }
+
+const standOf = (port: HTMLElement, element: HTMLElement): Stand => ({
+  top: port.scrollTop,
+  room: port.scrollHeight - port.clientHeight,
+  seat: port.scrollTop + element.getBoundingClientRect().top - port.getBoundingClientRect().top,
+})
 
 /** how far down the form stands once it was taken there, within what it can scroll */
 const topOf = (port: HTMLElement, { element, at }: Pick<Stop, 'element' | 'at'>): number => {
@@ -38,6 +53,15 @@ const topOf = (port: HTMLElement, { element, at }: Pick<Stop, 'element' | 'at'>)
 
 /** the same place, but for what a browser rounds */
 const near = (one: number, other: number) => Math.abs(one - other) <= 2
+
+/**
+ * Whether the reader is where they were left. A form that grew or shrank may
+ * have been moved along by the browser itself, which keeps in place what is
+ * on the screen; only a form that moved and is laid out as before was moved
+ * by somebody.
+ */
+const isLeft = (now: Stand, before: Stand): boolean =>
+  near(now.top, before.top) || !near(now.room, before.room) || !near(now.seat, before.seat)
 
 const stillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -94,19 +118,16 @@ export function useFormAreas({
         // Told by where the form stands, never by how soon the scroll is
         // heard of: a busy page hears of it late, and a part near the foot
         // would then be read as the one above it or below.
-        if (near(port.scrollTop, topOf(port, stop))) {
-          stop.stood = port.scrollTop
+        const now = standOf(port, stop.element)
+        if (near(now.top, topOf(port, stop))) {
+          stop.stood = now
           say(stop.area)
           return
         }
-        if (stop.stood === null) {
-          // the parts passed on the way there are not read
-          if (performance.now() < stop.until) return
-        } else {
-          // the form grew under a reader who has not moved
-          if (near(port.scrollTop, stop.stood)) return
-          taken.current = null
-        }
+        // the parts passed on the way there are not read
+        if (stop.stood === null && performance.now() < stop.until) return
+        if (stop.stood !== null && isLeft(now, stop.stood)) return
+        taken.current = null
       }
       const parts = [...port.querySelectorAll<HTMLElement>('[data-area]')]
       const top = port.getBoundingClientRect().top
@@ -117,9 +138,22 @@ export function useFormAreas({
           parts[0])
       if (here !== undefined) say(here.dataset['area'] as EditorArea)
     }
+    // A form can be laid out anew without a scroll to tell of it; the next one
+    // is the reader's, and has to be held against how the form is by then.
+    const laidOut = new ResizeObserver(() => {
+      const stop = taken.current
+      if (stop === null || stop.stood === null) return
+      const now = standOf(port, stop.element)
+      if (isLeft(now, stop.stood)) stop.stood = now
+    })
     read()
     port.addEventListener('scroll', read, { passive: true })
-    return () => port.removeEventListener('scroll', read)
+    laidOut.observe(port)
+    for (const child of port.children) laidOut.observe(child)
+    return () => {
+      port.removeEventListener('scroll', read)
+      laidOut.disconnect()
+    }
   }, [viewport, shape, say])
 
   const bring = useCallback(
@@ -131,7 +165,7 @@ export function useFormAreas({
       taken.current = {
         ...to,
         until: performance.now() + GLIDE_MS,
-        stood: smooth ? null : port.scrollTop,
+        stood: smooth ? null : standOf(port, to.element),
       }
       say(to.area)
     },

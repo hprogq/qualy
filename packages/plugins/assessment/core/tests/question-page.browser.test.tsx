@@ -289,6 +289,21 @@ describe('the round beside the question', () => {
     port.dispatchEvent(new Event('scroll'))
     await wait(50)
     expect(partRead()).toBe('review')
+    // It grows above the part and below it. Chromium then scrolls the form
+    // along by itself, to keep in place what is on the screen.
+    const grow = (area: string) => {
+      port.querySelector<HTMLElement>(`[data-area="${area}"]`)!.style.paddingBottom = '40px'
+    }
+    const before = port.scrollHeight
+    grow('basics')
+    grow('review')
+    // asked at once, so that the form is laid out before a frame is drawn
+    expect(port.scrollHeight).toBeGreaterThan(before)
+    await wait(100)
+    port.dispatchEvent(new Event('scroll'))
+    await wait(50)
+    expect(partRead()).toBe('review')
+    // one step of the reader's own is enough, right after it grew
     port.scrollTop = 0
     await vi.waitFor(() => expect(partRead()).toBe('basics'))
   })
