@@ -1,5 +1,8 @@
 import { Context, Effect, Scope } from 'effect'
-import type { CollectionDeclaration } from '@qualy/ui-contract'
+import type { SupportedLocale } from '@qualy/i18n-contract'
+import type { Principal } from '@qualy/rbac-contract'
+import type { CollectionDeclaration, PageObject } from '@qualy/ui-contract'
+import type { UiAuthorizer } from './server/authorizer.ts'
 
 // The UI capability, as a contributor consumes it at RUN TIME.
 //
@@ -35,3 +38,42 @@ export class UiContributions extends Context.Service<
     ) => Effect.Effect<void, never, Scope.Scope>
   }
 >()('@qualy/plugin-ui-registry/UiContributions') {}
+
+// What one reader is shown, read rather than added to: the same projection
+// the browser is given, for a plugin that has to speak of pages to somebody
+// and must not name one that person does not have.
+
+export interface ManifestLayout {
+  readonly contract: string
+}
+
+export interface ManifestPage {
+  readonly id: string
+  readonly path: string
+  readonly layout: string
+  /** the one thing it is about, by the path parameter that names it */
+  readonly object?: PageObject
+  /** what a tab should call it, in the reader's language */
+  readonly title?: string
+}
+
+export interface Manifest {
+  /** whether a live session was recognised, and nothing about what it may see */
+  readonly viewer: 'anonymous' | 'authenticated'
+  /** the same for one person in every session, different for two; absent for nobody */
+  readonly identity?: string
+  readonly layouts: readonly ManifestLayout[]
+  readonly pages: readonly ManifestPage[]
+  readonly collections: Readonly<Record<string, readonly unknown[]>>
+  readonly slots: Readonly<Record<string, readonly { id: string; order: number }[]>>
+}
+
+export class UiManifest extends Context.Service<
+  UiManifest,
+  {
+    readonly build: (
+      principal: Principal | undefined,
+      locale: SupportedLocale,
+    ) => Effect.Effect<Manifest, never, UiAuthorizer>
+  }
+>()('@qualy/plugin-ui-registry/UiManifest') {}

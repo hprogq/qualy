@@ -1,6 +1,6 @@
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { render, renderTexts } from '@qualy/text'
-import { Context, Effect, Layer } from 'effect'
+import { Effect, Layer } from 'effect'
 import {
   isVisibleTo,
   navigationCollections,
@@ -9,13 +9,13 @@ import {
   type NamespacedId,
   type NavigationGroup,
   type NavigationItem,
-  type PageObject,
   type ResolvedNavigationItem,
   type UiVisibility,
   type ViewerAccess,
 } from '@qualy/ui-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { identityKeyOf } from '@qualy/auth-contract/identity-key'
+import { UiManifest, type Manifest } from '../service.ts'
 import { UiAuthorizer } from './authorizer.ts'
 import { Ui } from './registry.ts'
 
@@ -33,31 +33,6 @@ import { Ui } from './registry.ts'
 // browser resolves its renderer from that name. It used to be named by the
 // package and source file behind it, which is how `@qualy/plugin-assessment`
 // and `./client/ReviewPage.tsx` became public protocol.
-
-export interface ManifestLayout {
-  readonly contract: string
-}
-
-export interface ManifestPage {
-  readonly id: string
-  readonly path: string
-  readonly layout: string
-  /** the one thing it is about, by the path parameter that names it */
-  readonly object?: PageObject
-  /** what a tab should call it, in the reader's language */
-  readonly title?: string
-}
-
-export interface Manifest {
-  /** whether a live session was recognised, and nothing about what it may see */
-  readonly viewer: 'anonymous' | 'authenticated'
-  /** the same for one person in every session, different for two; absent for nobody */
-  readonly identity?: string
-  readonly layouts: readonly ManifestLayout[]
-  readonly pages: readonly ManifestPage[]
-  readonly collections: Readonly<Record<string, readonly unknown[]>>
-  readonly slots: Readonly<Record<string, readonly { id: string; order: number }[]>>
-}
 
 const sorted = <T extends { order?: number; id: string }>(items: readonly T[]) =>
   [...items].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.id.localeCompare(b.id))
@@ -250,10 +225,5 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
     }),
   }
 })
-
-export class UiManifest extends Context.Service<
-  UiManifest,
-  Effect.Success<ReturnType<typeof make>>
->()('@qualy/plugin-ui-registry/UiManifest') {}
 
 export const layer: Layer.Layer<UiManifest, never, Ui> = Layer.effect(UiManifest, make())

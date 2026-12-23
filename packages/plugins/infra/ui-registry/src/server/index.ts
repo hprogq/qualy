@@ -4,17 +4,17 @@ import { Api } from '@qualy/api-kit/plugin'
 import { CurrentViewer } from '@qualy/auth-contract/session'
 import { appApiGroup } from '@qualy/app-contract'
 import { requestLocale } from '@qualy/api-kit/locale'
-import { UiManifest, layer as manifestLayer } from './manifest.ts'
+import { layer as manifestLayer } from './manifest.ts'
 import { DocumentContext } from '../document-context.ts'
+import { UiManifest } from '../service.ts'
 import { Ui } from './registry.ts'
 
 // The registry as a layer: a projection over declarations, plus the one live
 // service it genuinely needs.
 
 export { UiAuthorizer, denyAll } from './authorizer.ts'
-export { UiManifest } from './manifest.ts'
 export { Ui, registerSurfaces } from './registry.ts'
-export type { Manifest } from './manifest.ts'
+export { UiManifest, type Manifest } from '../service.ts'
 
 // The registry arrives from the prepare phase, already populated: pages are
 // declarations the assembler collected before any service existed, so this

@@ -390,7 +390,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-ui-registry/server/authorizer':
     'the single authorizer slot rbac fills; the shell fails closed without it',
   '@qualy/plugin-ui-registry/service':
-    'the ui capability, and the one contribution a running assembly may make',
+    'the ui capability: the one contribution a running assembly may make, and what a reader is shown',
 
   // contract leaves: what a plugin publishes FOR its neighbours
   '@qualy/plugin-assessment/terms': 'catalog references for assessment terminology',
