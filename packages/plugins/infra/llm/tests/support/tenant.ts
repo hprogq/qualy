@@ -80,7 +80,6 @@ export const feature: AiService = {
   purpose: { id: 'test.assist', label: literal('Help') },
   data: [{ id: 'test.sources', label: literal('Sources'), class: 'synthetic' }],
   retention: [{ id: 'test.history', duration: 'P3Y', label: literal('three years') }],
-  advice: literal('No personal data'),
 }
 
 /** an ability of that service, named after what it is about */

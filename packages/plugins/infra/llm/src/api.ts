@@ -39,7 +39,6 @@ const info = Schema.Struct({
       link: Schema.NullOr(Schema.String),
     }),
   ),
-  advice: Schema.String,
   digest,
   seen: Schema.Boolean,
 })

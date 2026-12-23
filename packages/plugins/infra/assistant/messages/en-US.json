@@ -4,7 +4,6 @@
   "purpose": "Understand requests, generate replies and keep conversation history.",
   "dataMaterials": "Conversation messages, referenced materials and text attachments",
   "retention": "Conversations including attachments, tool calls and results are erased three years after last activity or deletion. Only the system operator may retrieve them for security or dispute resolution. Institution administrators cannot view them.",
-  "advice": "Do not paste or upload other people’s private information, such as identity numbers and contact details.",
   "audit": "Assistant writes and user decisions",
   "blank": "Hello",
   "prompt": "What can Qualy help you with?",

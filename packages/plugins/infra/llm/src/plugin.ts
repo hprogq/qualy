@@ -137,7 +137,6 @@ export interface AiService extends Declared {
   readonly kind: 'service'
   readonly permission: string
   readonly retention: readonly AiRetention[]
-  readonly advice: Text
   readonly onCloseCapability?: (
     tenantId: string,
     code: string,

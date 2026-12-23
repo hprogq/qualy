@@ -6,7 +6,6 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { transaction, withDatabase, QueryFailed, type Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
-import { render } from '@qualy/text'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { featuresApi } from '../api.ts'
 import { capabilitiesIn, FeatureCatalog, serviceIn, type AiFeature } from '../plugin.ts'
@@ -77,10 +76,9 @@ export const makeFeatures = Effect.gen(function* () {
           yield* rbac.require(as, config.feature.permission)
           if (!row?.enabled || !covers(decode(row.conditions), config.terms))
             return yield* new LlmTenantUnavailable()
-          const conditions = config.explain(locale),
-            advice = render(config.feature.advice, { locale })
+          const conditions = config.explain(locale)
           const tips = firstUse(config, locale)
-          const expected = bodyDigest(JSON.stringify([code, conditions, advice, tips]))
+          const expected = bodyDigest(JSON.stringify([code, conditions, tips]))
           if (digest !== undefined) {
             if (expected !== digest) return yield* new LlmTenantNoticeChanged()
             const values = { conditions: [...config.terms], seenAt: new Date() }
@@ -95,7 +93,6 @@ export const makeFeatures = Effect.gen(function* () {
           return {
             conditions,
             tips,
-            advice,
             digest: expected,
             seen: covers(decode((yield* seen(as, code))?.conditions ?? []), config.terms),
           }

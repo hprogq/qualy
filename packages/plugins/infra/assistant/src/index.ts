@@ -26,7 +26,6 @@ export const assistantFeature: AiService = {
   purpose: { id: 'assistant.dialogue', label: text(m.purpose) },
   data: [{ id: 'assistant.materials', label: text(m.dataMaterials), class: 'tenant_content' }],
   retention: [{ id: 'assistant.history', duration: 'P3Y', label: text(m.retention) }],
-  advice: text(m.advice),
   onDisable: closeAll,
   onCloseCapability: closeAbility,
 }
