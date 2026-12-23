@@ -198,6 +198,7 @@ export function QuestionList({
   outline,
   at,
   lead,
+  away = false,
   onOpen,
   onArea,
   onAdd,
@@ -214,6 +215,8 @@ export function QuestionList({
   at: EditorArea | null
   /** what stands over the search: the way back, and the keys to either side */
   lead?: ReactNode
+  /** out of sight for now, because something else needs its room */
+  away?: boolean
   onOpen: (row: StructureRow) => void
   onArea: (area: EditorArea) => void
   /** absent where nothing may be added */
@@ -228,11 +231,12 @@ export function QuestionList({
   const status = unused === 0 ? 'all' : filter
   const shown = shownRows(rows, { term, status, folded: new Set() })
 
-  // the open row stays in sight as the keys step past the edge of the list
+  // the open row stays in sight as the keys step past the edge of the list,
+  // and is there when the list is back from having made way
   const seat = useRef<HTMLLIElement>(null)
   useEffect(() => {
-    seat.current?.scrollIntoView({ block: 'nearest' })
-  }, [open])
+    if (!away) seat.current?.scrollIntoView({ block: 'nearest' })
+  }, [open, away])
 
   return (
     <div {...stylex.props(styles.root)} data-testid="question-list">

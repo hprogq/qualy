@@ -24,6 +24,8 @@ export const bar = stylex.defineConsts({
   narrow: '@container question-work (max-width: 619.98px)',
   /** the panel beside the form gives some of its width up */
   snug: '@container question-work (max-width: 1119.98px)',
-  /** no room for the panel beside the form: it is laid over it instead */
+  /** no room for the panel beside the form, unless somebody asks for it */
   single: '@container question-work (max-width: 979.98px)',
+  /** nor then: it is laid over the form instead */
+  laid: '@container question-work (max-width: 859.98px)',
 })

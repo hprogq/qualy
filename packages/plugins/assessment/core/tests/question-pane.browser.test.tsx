@@ -344,30 +344,67 @@ describe('the room the panel stands in', () => {
     expect(tried).toHaveLength(asked)
   })
 
-  it('comes over the form where there is no room beside it, asking for nothing until then', async () => {
+  const boxOf = (id: string) => page.getByTestId(id).element().getBoundingClientRect()
+
+  it('has the list make way where the three do not fit, asking for nothing until then', async () => {
     await page.viewport(1100, 800)
     const tried: TrialCall[] = []
-    await open({ items: [officerItem()], question: ITEM_ID, pane: '', tried })
+    const second = { ...officerItem(), id: OTHER_ID, title: '文体活动', sortOrder: 1 }
+    await open({ items: [officerItem(), second], question: ITEM_ID, pane: '', tried })
     await expect.element(nameBox()).toBeVisible()
     await expect.element(pane()).not.toBeVisible()
     await new Promise((settle) => setTimeout(settle, 600))
     expect(tried).toEqual([])
+    const list = page.getByTestId('question-column')
+    await list.getByRole('searchbox').fill('任职')
 
     const key = page.getByTestId('question-pane-open')
     await key.click()
-    await expect.element(pane()).toHaveAttribute('data-over', 'true')
+    await expect.element(pane()).toHaveAttribute('data-asked', 'true')
     await expect.element(pane()).toHaveFocus()
     await scoreIs('2.00')
-    // the bar stays in reach above it, and the form in sight beside it
-    const box = pane().element().getBoundingClientRect()
-    expect(box.top).toBeGreaterThanOrEqual(
-      page.getByTestId('question-bar').element().getBoundingClientRect().bottom,
-    )
-    expect(box.right).toBeLessThanOrEqual(1100)
+    // the form is all there beside it, and what the list was good for is in the bar
+    await expect.element(list).not.toBeVisible()
+    expect(boxOf('question-form').right).toBeLessThanOrEqual(boxOf('question-pane').left)
+    expect(boxOf('question-pane').right).toBeLessThanOrEqual(1100)
+    await page.getByRole('button', { name: '下一个项目' }).click()
+    await expect.element(nameBox()).toHaveValue('文体活动')
+    await expect.element(list).not.toBeVisible()
+    await scoreIs('2.00')
+    await page.getByRole('button', { name: '上一个项目' }).click()
+    await expect.element(nameBox()).toHaveValue('学生干部任职')
 
-    await userEvent.keyboard('{Escape}')
+    // put away, it gives the room back, and the list is as it was left
+    await pane().getByRole('button', { name: '收起' }).click()
     await expect.element(pane()).not.toBeVisible()
+    await expect.element(list).toBeVisible()
+    await expect.element(list.getByRole('searchbox')).toHaveValue('任职')
+    await key.click()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(list).toBeVisible()
     await expect.element(key).toHaveFocus()
+    // with room for everything nothing has to make way
+    await key.click()
+    await expect.element(list).not.toBeVisible()
+    await page.viewport(1280, 800)
+    await expect.element(list).toBeVisible()
+    await expect.element(pane()).toBeVisible()
+    await expect.element(pane()).toHaveAttribute('data-asked', 'false')
+  })
+
+  it('is laid over the form where not even the two fit, for that question alone', async () => {
+    await page.viewport(800, 800)
+    const second = { ...officerItem(), id: OTHER_ID, title: '文体活动', sortOrder: 1 }
+    await open({ items: [officerItem(), second], question: ITEM_ID, pane: '' })
+    await page.getByTestId('question-pane-open').click()
+    await scoreIs('2.00')
+    // the bar stays in reach above it, and the form in sight beside it
+    expect(boxOf('question-pane').top).toBeGreaterThanOrEqual(boxOf('question-bar').bottom)
+    expect(boxOf('question-pane').left).toBeGreaterThan(boxOf('question-form').left)
+    expect(boxOf('question-form').right).toBe(800)
+    await page.getByRole('button', { name: '下一个项目' }).click()
+    await expect.element(nameBox()).toHaveValue('文体活动')
+    await expect.element(pane()).not.toBeVisible()
   })
 
   it('takes the whole of the form on a phone, without a scroll sideways', async () => {

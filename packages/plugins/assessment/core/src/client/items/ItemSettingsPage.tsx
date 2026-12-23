@@ -39,6 +39,7 @@ import { DRAFT, draftKey, itemKey, useCompositions } from './compositions.ts'
 import { QuestionDesk, type DeskHandle, type PaneState } from './editor/QuestionDesk.tsx'
 import { copyOf, draftOf, type Draft, type EditorArea } from './editor/model.ts'
 import { usualRoute } from './editor/routes.ts'
+import { usePaneRoom } from './editor/use-pane-room.ts'
 import { type Outline } from './editor/problems.ts'
 import { GroupEditor } from './GroupEditor.tsx'
 import { PaperShare } from './PaperShare.tsx'
@@ -412,6 +413,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
   const onArea = useCallback((area: EditorArea) => setView({ desk, area }), [desk])
   const arriving = areaNamed(panel)
   const area = view?.desk === desk ? view.area : (arriving ?? 'basics')
+  const room = usePaneRoom(open ? desk : null)
 
   const neighbor = (row: StructureRow | undefined) =>
     row === undefined || at < 0 ? null : () => go(row, area)
@@ -426,7 +428,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
     ? undefined
     : () => compose(item?.scoreGroupId ?? compositions.unsaved.get(composing)?.groupId ?? intoGroup)
 
-  const list = (lead: React.ReactNode, done?: () => void) => (
+  const list = (lead: React.ReactNode, away: boolean, done?: () => void) => (
     <QuestionList
       rows={rows}
       unsaved={compositions.unsaved}
@@ -434,6 +436,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
       outline={said?.desk === desk ? said.outline : standing}
       at={area}
       lead={lead}
+      away={away}
       onOpen={(row) => {
         done?.()
         go(row)
@@ -470,37 +473,39 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
                 total: questions.length,
                 testId: 'question-list-sheet',
                 openTestId: 'question-list-open',
-                children: (closeList) => list(undefined, closeList),
+                children: (closeList) => list(undefined, false, closeList),
               }
             : undefined
         }
       />
     )
   }
-  const lead = (
-    <AtWidth below={1024}>
-      <span {...stylex.props(styles.barLead)}>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={m.items_back()}
-          title={m.items_back()}
-          onClick={close}
-        >
-          <ArrowLeftIcon aria-hidden />
-        </Button>
-        <span {...stylex.props(styles.barWalk)}>{walk(true)}</span>
-      </span>
-    </AtWidth>
+  const leadKeys = (
+    <span {...stylex.props(styles.barLead)}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={m.items_back()}
+        title={m.items_back()}
+        onClick={close}
+      >
+        <ArrowLeftIcon aria-hidden />
+      </Button>
+      <span {...stylex.props(styles.barWalk)}>{walk(true)}</span>
+    </span>
   )
+  // in the bar where no list stands beside the desk to hold them
+  const lead = room.asked ? leadKeys : <AtWidth below={1024}>{leadKeys}</AtWidth>
 
   const acts = questionActs(item?.status, batch.status)
   const questionScreen =
     options === undefined || blank === null ? null : (
       <AsideFrame
+        ref={room.frame}
         testId="question-screen"
         asideTestId="question-column"
         label={m.items_listName()}
+        away={room.asked}
         aside={list(
           <div {...stylex.props(styles.listTop)}>
             <Button
@@ -515,6 +520,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
             </Button>
             {walk(false)}
           </div>,
+          room.asked,
         )}
       >
         <Drill
@@ -541,6 +547,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
               begun={begun === desk}
               arriving={arriving}
               pane={pane}
+              room={room}
               lead={lead}
               handle={form}
               onOutline={onOutline}

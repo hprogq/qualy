@@ -19,9 +19,9 @@ import * as m from '#messages'
 // out, and what it was before.
 //
 // Beside the form where there is room for both, so a change and what it
-// does to the score are seen together. Where there is not, it is laid over
-// the form at a press and leaves the bar above in reach, and on a phone it
-// takes the whole of the form's room.
+// does to the score are seen together. Where there is not, it comes at a
+// press: into the room the list of questions gives up, or laid over the form
+// with the bar above still in reach, and on a phone over the whole of it.
 
 export type PaneTab = 'try' | 'versions'
 
@@ -40,21 +40,21 @@ const styles = stylex.create({
   },
   // no room beside the form: gone, unless it was asked for
   hidden: { display: { default: 'flex', [bar.single]: 'none' } },
-  over: {
-    position: { default: 'static', [bar.single]: 'absolute' },
-    zIndex: { default: 'auto', [bar.single]: 2 },
-    insetBlock: { default: 'auto', [bar.single]: 0 },
-    insetInlineEnd: { default: 'auto', [bar.single]: 0 },
+  asked: {
+    position: { default: 'static', [bar.laid]: 'absolute' },
+    zIndex: { default: 'auto', [bar.laid]: 2 },
+    insetBlock: { default: 'auto', [bar.laid]: 0 },
+    insetInlineEnd: { default: 'auto', [bar.laid]: 0 },
     width: {
       default: 400,
       [bar.snug]: 360,
-      [bar.single]: 'min(400px, 100%)',
+      [bar.laid]: 'min(400px, 100%)',
       [bar.narrow]: '100%',
     },
     borderInlineStartWidth: { default: 1, [bar.narrow]: 0 },
     boxShadow: {
       default: 'none',
-      [bar.single]: '0 8px 32px rgb(0 0 0 / 0.16)',
+      [bar.laid]: '0 8px 32px rgb(0 0 0 / 0.16)',
       [bar.narrow]: 'none',
     },
   },
@@ -83,7 +83,7 @@ export function QuestionPane({
   naming,
   materialRange,
   tab,
-  over,
+  asked,
   readOnly,
   onTab,
   onGo,
@@ -95,26 +95,26 @@ export function QuestionPane({
   naming: Naming
   materialRange: { start: string; end: string }
   tab: PaneTab
-  /** asked for where there is no room beside the form, so laid over it */
-  over: boolean
+  /** there on somebody's asking, where something has to make way for it */
+  asked: boolean
   readOnly: boolean
   onTab: (tab: PaneTab) => void
   onGo: (problem: EditorProblem) => void
   onHide: () => void
 }) {
   const pane = useRef<HTMLElement>(null)
-  // laid over the form it takes the keyboard with it, and gives it back
+  // asked for, it takes the keyboard with it, and gives it back
   useEffect(() => {
-    if (!over) return
+    if (!asked) return
     const before = document.activeElement
     pane.current?.focus({ preventScroll: true })
     return () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true })
     }
-  }, [over])
+  }, [asked])
   const onKeyDown = (event: KeyboardEvent) => {
     // a menu or a calendar open inside it has already answered this one
-    if (event.key !== 'Escape' || event.defaultPrevented || !over) return
+    if (event.key !== 'Escape' || event.defaultPrevented || !asked) return
     event.stopPropagation()
     onHide()
   }
@@ -123,11 +123,11 @@ export function QuestionPane({
       ref={pane}
       tabIndex={-1}
       aria-label={m.items_paneName()}
-      {...stylex.props(styles.pane, over ? styles.over : styles.hidden)}
+      {...stylex.props(styles.pane, asked ? styles.asked : styles.hidden)}
       onKeyDown={onKeyDown}
       data-testid="question-pane"
       data-tab={tab}
-      data-over={over}
+      data-asked={asked}
     >
       <Tabs value={tab} onValueChange={(next) => onTab(next as PaneTab)} xstyle={styles.tabs}>
         <div {...stylex.props(styles.head)}>

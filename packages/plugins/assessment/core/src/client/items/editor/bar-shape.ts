@@ -7,8 +7,15 @@
 export const NARROW_BAR = 620
 
 /**
- * The width from which the panel stands beside the form (`bar.single` in
- * form.stylex.ts is the same line from its other side). What the panel asks
- * the server is asked only while it is on screen, so the page has to know.
+ * The width from which the panel stands beside the form without being asked
+ * for (`bar.single` in form.stylex.ts is the same line from its other side).
+ * What the panel asks the server is asked only while it is on screen, so the
+ * page has to know.
  */
 export const BESIDE = 980
+
+/** asked for, it takes room from the form down to this width, and is laid over it below (`bar.laid`) */
+export const SQUEEZED = 860
+
+/** what the list of questions takes beside the form (`column` in AsideFrame.tsx) */
+export const LIST = 280

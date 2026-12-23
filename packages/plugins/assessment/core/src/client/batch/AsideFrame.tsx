@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -36,18 +36,25 @@ const styles = stylex.create({
     borderRightStyle: 'solid',
     borderRightColor: tokens.border,
   },
+  // still there, with whatever was typed into it and how far it was read
+  away: { display: 'none' },
 })
 
 export function AsideFrame({
+  ref,
   aside,
+  away = false,
   label,
   pending = false,
   testId,
   asideTestId,
   children,
 }: {
+  ref?: Ref<HTMLDivElement>
   /** what stands in the column; left out, the work has the whole width and the rail stays */
   aside?: ReactNode
+  /** the column lends its room to the work for now, and the rail does not come back for it */
+  away?: boolean
   /** the column's spoken name */
   label?: string | undefined
   /** the outline of a screen still on its way */
@@ -59,6 +66,7 @@ export function AsideFrame({
   const column = aside !== undefined
   return (
     <div
+      ref={ref}
       data-testid={testId}
       data-screen-aside={column ? '' : undefined}
       aria-busy={pending || undefined}
@@ -66,7 +74,11 @@ export function AsideFrame({
     >
       {column && (
         <AtWidth from={1024}>
-          <aside data-testid={asideTestId} aria-label={label} {...stylex.props(styles.column)}>
+          <aside
+            data-testid={asideTestId}
+            aria-label={label}
+            {...stylex.props(styles.column, away && styles.away)}
+          >
             {aside}
           </aside>
         </AtWidth>

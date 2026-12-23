@@ -297,7 +297,7 @@ describe('a change somebody proposes to the open question', () => {
     const { propose } = await withNeighbour()
     propose()
     const pane = page.getByTestId('question-pane')
-    await expect.element(pane).toHaveAttribute('data-over', 'true')
+    await expect.element(pane).toHaveAttribute('data-asked', 'true')
     await expect.element(listed()).toBeVisible()
     await discard().click()
     await expect.element(pane).not.toBeVisible()

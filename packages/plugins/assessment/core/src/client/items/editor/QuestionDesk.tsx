@@ -4,7 +4,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -36,7 +35,7 @@ import { RoutePart } from './RoutePart.tsx'
 import { FailureList, FailureNotice } from './SaveFailure.tsx'
 import { ScoringPart } from './ScoringPart.tsx'
 import { SubmissionPart } from './SubmissionPart.tsx'
-import { BESIDE, NARROW_BAR } from './bar-shape.ts'
+import { NARROW_BAR } from './bar-shape.ts'
 import { type Naming } from './compare.ts'
 import { bar, form } from './form.stylex.ts'
 import {
@@ -52,6 +51,7 @@ import { QuestionPane, type PaneTab } from './pane/QuestionPane.tsx'
 import { useTrial } from './pane/use-trial.ts'
 import { outlineOf, type Outline } from './problems.ts'
 import { useFormAreas } from './use-form-areas.ts'
+import { type PaneRoom } from './use-pane-room.ts'
 import { useProposal } from './use-proposal.ts'
 import { useQuestionSaving } from './use-question-saving.ts'
 import { useQuestion, type OpenSheet } from './use-question.ts'
@@ -155,6 +155,7 @@ export function QuestionDesk({
   begun,
   arriving,
   pane,
+  room,
   lead,
   handle,
   onOutline,
@@ -188,6 +189,7 @@ export function QuestionDesk({
   /** the part the address asked for */
   arriving: EditorArea | null
   pane: PaneState
+  room: PaneRoom
   /** the way back and to its neighbours, where no column beside the desk holds them */
   lead?: ReactNode
   handle: Ref<DeskHandle>
@@ -308,18 +310,13 @@ export function QuestionDesk({
   const alike = useMemo(() => alikeOn('normal', draft.stages, routes), [draft.stages, routes])
 
   // ---- what stands beside the form ----------------------------------------
-  // The page says whether the panel is wanted; whether there is room for it
-  // is the desk's own width, and where there is none it comes over the form
-  // for as long as it is asked for. Nothing is asked of the server for a
-  // panel nobody sees.
-  const [over, setOver] = useState(false)
-  const beside = width !== null && width >= BESIDE
-  const shown = over || (beside && !pane.off)
+  // Nothing is asked of the server for a panel nobody sees.
+  const { beside, asked: paneAsked, ask: askPane } = room
+  const shown = paneAsked || (beside && !pane.off)
   const trial = useTrial(question, shown && pane.tab === 'try')
-  if (beside && over) setOver(false)
   const showPane = () => {
     if (pane.off) onPane({ ...pane, off: false })
-    if (!beside) setOver(!over)
+    if (!beside) askPane(!paneAsked)
   }
 
   // ---- a change somebody proposes to it ------------------------------------
@@ -334,14 +331,14 @@ export function QuestionDesk({
     // what it would change is read first, wherever there is room for it
     onTaken: () => {
       onPane({ tab: 'versions', off: false })
-      setOver(!beside)
+      askPane(!beside)
     },
   })
   const proposed = question.proposed !== undefined
   useEffect(() => {
     if (!proposed) return
-    return () => setOver(false)
-  }, [proposed])
+    return () => askPane(false)
+  }, [proposed, askPane])
   const asked = useLingering(proposal.waiting)
   const naming = useMemo(
     (): Naming => ({
@@ -473,7 +470,7 @@ export function QuestionDesk({
             </fieldset>
           </div>
         </ScrollArea>
-        {(over || !pane.off) && (
+        {(paneAsked || !pane.off) && (
           <QuestionPane
             question={question}
             trial={trial}
@@ -481,14 +478,14 @@ export function QuestionDesk({
             naming={naming}
             materialRange={materialRange}
             tab={pane.tab}
-            over={over}
+            asked={paneAsked}
             readOnly={readOnly}
             onTab={(tab) => onPane({ ...pane, tab })}
             onGo={(problem) => {
-              setOver(false)
+              askPane(false)
               onProblem(problem)
             }}
-            onHide={() => (over ? setOver(false) : onPane({ ...pane, off: true }))}
+            onHide={() => (paneAsked ? askPane(false) : onPane({ ...pane, off: true }))}
           />
         )}
       </div>
