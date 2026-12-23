@@ -82,7 +82,7 @@ export function Head({
       ) : (
         <button
           type="button"
-          aria-label={m.history()}
+          aria-label={m.historyOf({ title: heading })}
           title={heading}
           aria-expanded={false}
           {...stylex.props(shared.row, s.heading, shared.title)}

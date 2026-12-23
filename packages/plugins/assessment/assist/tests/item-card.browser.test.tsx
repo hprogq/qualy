@@ -263,7 +263,7 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
     ),
   })
   updateAssistant({ open: true })
-  await page.getByRole('button', { name: '对话历史' }).click()
+  await page.getByRole('button', { name: /，对话历史$/ }).click()
   await page
     .getByTestId('assistant-history')
     .getByRole('button', { name: /^秋季测评项目/ })

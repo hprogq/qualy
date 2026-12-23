@@ -9,6 +9,7 @@
   "prompt": "What can Qualy help you with?",
   "newChat": "New conversation",
   "history": "History",
+  "historyOf": "{title}, history",
   "close": "Close assistant",
   "notice": "Using the AI assistant",
   "start": "Get started",

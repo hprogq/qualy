@@ -270,7 +270,7 @@ describe('docked assistant', () => {
     await page.viewport(1500, 900)
     await button('新对话').click()
     await expect.element(page.getByRole('heading', { name: '你好，林知远' })).toBeVisible()
-    await button('对话历史').click()
+    await button('新对话，对话历史').click()
     await page
       .getByTestId('assistant-history')
       .getByRole('button', { name: /^会议安排/ })
@@ -377,7 +377,7 @@ describe('docked assistant', () => {
     await page.getByRole('textbox', { name: '重命名' }).fill('周三例会')
     await userEvent.keyboard('{Enter}')
     // the title is the way to the history as well
-    await expect.element(button('对话历史')).toHaveTextContent('周三例会')
+    await expect.element(button('周三例会，对话历史')).toHaveTextContent('周三例会')
     expect(renameConversation).toHaveBeenCalledWith(
       expect.objectContaining({ params: { id: ID }, payload: { revision: 2, title: '周三例会' } }),
     )

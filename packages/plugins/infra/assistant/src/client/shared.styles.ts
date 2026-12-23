@@ -63,7 +63,7 @@ export const shared = stylex.create({
   amber: {
     color: t.warningForeground,
     borderColor: t.warning,
-    backgroundColor: 'color-mix(in srgb, var(--q-warning) 16%, var(--q-surface))',
+    backgroundColor: 'color-mix(in srgb, var(--q-warning) 12%, var(--q-surface))',
   },
   badge: {
     paddingInline: 8,

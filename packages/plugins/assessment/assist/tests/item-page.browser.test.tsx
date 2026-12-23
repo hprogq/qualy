@@ -358,7 +358,7 @@ const draftKey = () => page.getByRole('button', { name: 'AI 起草' })
 /** the conversation whose one card asks for the change */
 const talk = async () => {
   updateAssistant({ open: true })
-  await page.getByRole('button', { name: '对话历史' }).click()
+  await page.getByRole('button', { name: /，对话历史$/ }).click()
   await page
     .getByTestId('assistant-history')
     .getByRole('button', { name: /^秋季测评项目/ })

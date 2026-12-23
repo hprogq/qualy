@@ -219,7 +219,7 @@ export const show = (
 /** opens the panel on that conversation, from its history */
 export const resume = async (of: Talk) => {
   updateAssistant({ open: true })
-  await page.getByRole('button', { name: '对话历史' }).click()
+  await page.getByRole('button', { name: /，对话历史$/ }).click()
   await page
     .getByTestId('assistant-history')
     .getByRole('button', { name: new RegExp(`^${of.now().conversation.title}`) })

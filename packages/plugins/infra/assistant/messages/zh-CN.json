@@ -9,6 +9,7 @@
   "prompt": "想让 Qualy 帮你做点什么？",
   "newChat": "新对话",
   "history": "对话历史",
+  "historyOf": "{title}，对话历史",
   "close": "关闭助手",
   "notice": "AI 助手使用须知",
   "start": "开始使用",
