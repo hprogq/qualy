@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:0a6074dbb1c5acda4a3cac7fbfe0dd0d3da8c59fd5ac5f800dcd9add5587cbdc",
-  "resolutionHash": "sha256:74d620e9edcb9f3d4492a87d2ceaf9692564c598e6e937cc569caeec837fc8f8",
+  "resolutionHash": "sha256:264ba2594117f629eb9a55075415c0829a702b8b0615fc6de0d053bdcb38e8f6",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -322,21 +322,6 @@
         }
       }
     },
-    "@qualy/plugin-ping": {
-      "version": "0.0.0",
-      "state": "detached",
-      "retainedBy": [
-        "database"
-      ],
-      "contributions": {
-        "database": {
-          "entities": [
-            "PingLog"
-          ],
-          "dependsOn": []
-        }
-      }
-    },
     "@qualy/plugin-rbac": {
       "version": "0.0.0",
       "state": "active",
@@ -463,7 +448,6 @@
           "@qualy/plugin-captcha-altcha",
           "@qualy/plugin-directory-import",
           "@qualy/plugin-llm",
-          "@qualy/plugin-ping",
           "@qualy/plugin-secrets",
           "@qualy/plugin-settings"
         ]

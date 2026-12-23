@@ -532,11 +532,14 @@ try {
   }
 
   // --- an upgrade with a migration pending that does not roll out as
-  // expand: refused, nothing changed. The one hidden predates the rollout
-  // line and says nothing, which counts as maintenance.
+  // expand: refused, nothing changed. The one hidden is where the lineage
+  // starts, which builds everything and says maintenance.
   const ledger = (sql: string) => psql(sql)
   {
-    const holding = '20260809085658_batch-scope-node-set.sql'
+    const holding = fs
+      .readdirSync(path.join(repoRoot, 'db/migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .sort()[0]!
     expectCode(
       'hide a ledger row',
       ledger(`delete from mikro_orm_migrations where name = '${holding}'`),

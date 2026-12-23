@@ -103,7 +103,6 @@ walk(path.join(root, 'deploy'))
 process.stdout.write(JSON.stringify({
   'qualy.yml': sha(path.join(root, 'qualy.yml')),
   'qualy.lock.json': sha(path.join(root, 'qualy.lock.json')),
-  'migration-rollout-overrides.txt': sha(path.join(root, 'db/migration-rollout-overrides.txt')),
   migrations,
   deploy: Object.fromEntries(Object.entries(deploy).sort()),
 }))
@@ -111,7 +110,6 @@ process.stdout.write(JSON.stringify({
 interface ReleaseDigest {
   readonly 'qualy.yml': string
   readonly 'qualy.lock.json': string
-  readonly 'migration-rollout-overrides.txt': string
   readonly migrations: Readonly<Record<string, string>>
   readonly deploy: Readonly<Record<string, string>>
 }
@@ -133,11 +131,7 @@ interface ReleaseDigest {
     )
   }
   if (shipped !== undefined) {
-    for (const file of [
-      'qualy.yml',
-      'qualy.lock.json',
-      'migration-rollout-overrides.txt',
-    ] as const) {
+    for (const file of ['qualy.yml', 'qualy.lock.json'] as const) {
       if (shipped[file] === local[file])
         ok(`${file} is this checkout's (sha256 ${local[file].slice(0, 12)})`)
       else fail(`${file} in the image differs from the checkout`)

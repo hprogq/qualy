@@ -259,6 +259,51 @@ export interface MigrationResult {
   elapsed: number
 }
 
+/** the names a ledger holds from before `lineage` starts, so from a history it is not part of */
+const formerHistory = (executed: readonly string[], lineage: readonly MigrationObject[]) => {
+  const first = lineage[0]?.name
+  return first === undefined ? [] : executed.filter((name) => name < first)
+}
+
+/**
+ * Stops at a database that an earlier history built.
+ *
+ * A lineage can be folded into one new start (docs/architecture/database.md),
+ * and that start creates every table. On a database the former history built
+ * it would fail on the first of them, with an error about a table and nothing
+ * about why; and a start that only validates would call it one migration
+ * behind, which it can never catch up with.
+ *
+ * Names from after this lineage are another matter and are let through: a
+ * release finds them on a database a later one has migrated, which is what a
+ * rollback runs on.
+ */
+const assertOneHistory = (
+  url: string,
+  executed: readonly string[],
+  lineage: readonly MigrationObject[],
+): void => {
+  const former = formerHistory(executed, lineage)
+  if (former.length === 0) return
+  const target = new URL(url)
+  throw new Error(
+    `${target.host}${target.pathname} was built by an earlier migration history: its ledger holds ${String(former.length)} migration(s) from before ${lineage[0]!.name}, where this one starts. It cannot be brought forward. Point DATABASE_URL at an empty database, or keep using the release that built it.`,
+  )
+}
+
+/** the names the ledger holds, or undefined where there is no ledger; writes nothing */
+const ledgerOf = async (migrator: Migrator, orm: MikroORM): Promise<string[] | undefined> => {
+  const { tableName, schemaName } = migrator.getStorage().getTableName()
+  const qualified = schemaName === undefined ? tableName : `${schemaName}.${tableName}`
+  const connection = orm.em.getConnection()
+  const present = await connection.execute<{ here: string | null }[]>(
+    `select to_regclass('${qualified}')::text as here`,
+  )
+  if (present[0]?.here == null) return undefined
+  const executed = await connection.execute<{ name: string }[]>(`select name from ${qualified}`)
+  return executed.map((row) => row.name)
+}
+
 /**
  * Records the whole lineage as applied, without running any of it.
  *
@@ -267,14 +312,20 @@ export interface MigrationResult {
  * squashed underneath it. The caller is responsible for having checked that
  * the schema actually matches - this only writes the ledger, and writing it
  * over a database that does not match hides the mismatch instead of fixing it.
+ * What the ledger holds of a former history goes with it: the schema is the
+ * same, and one history has built it from here on.
  */
 export const adoptMigrations = (url: string, options: MigrationOptions): Promise<string[]> =>
   withMigrationLock(url, () =>
     withMigrator(url, options, async (migrator) => {
       const storage = migrator.getStorage()
       await storage.ensureTable()
+      const lineage = migrationsIn(options.folder)
       const executed = new Set(await storage.executed())
-      const pending = migrationsIn(options.folder).filter((entry) => !executed.has(entry.name))
+      for (const name of formerHistory([...executed], lineage)) {
+        await storage.unlogMigration({ name })
+      }
+      const pending = lineage.filter((entry) => !executed.has(entry.name))
       for (const entry of pending) {
         await storage.logMigration({ name: entry.name })
       }
@@ -296,17 +347,11 @@ export const adoptMigrations = (url: string, options: MigrationOptions): Promise
  */
 export const pendingMigrations = (url: string, options: MigrationOptions): Promise<number> =>
   withMigrator(url, options, async (migrator, orm) => {
-    const { tableName, schemaName } = migrator.getStorage().getTableName()
-    const qualified = schemaName === undefined ? tableName : `${schemaName}.${tableName}`
-    const connection = orm.em.getConnection()
-    const present = await connection.execute<{ here: string | null }[]>(
-      `select to_regclass('${qualified}')::text as here`,
-    )
-    const all = migrationsIn(options.folder)
-    if (present[0]?.here == null) return all.length
-    const executed = await connection.execute<{ name: string }[]>(`select name from ${qualified}`)
-    const ran = new Set(executed.map((row) => row.name))
-    return all.filter((entry) => !ran.has(entry.name)).length
+    const lineage = migrationsIn(options.folder)
+    const executed = (await ledgerOf(migrator, orm)) ?? []
+    assertOneHistory(url, executed, lineage)
+    const ran = new Set(executed)
+    return lineage.filter((entry) => !ran.has(entry.name)).length
   })
 
 export const runMigrations = async (
@@ -318,7 +363,10 @@ export const runMigrations = async (
   // and the refusal for a missing one is the one that names DATABASE_URL
   await assertDatabaseExists(url)
   const applied = await withMigrationLock(url, () =>
-    withMigrator(url, options, async (migrator) => (await migrator.up()).length),
+    withMigrator(url, options, async (migrator, orm) => {
+      assertOneHistory(url, (await ledgerOf(migrator, orm)) ?? [], migrationsIn(options.folder))
+      return (await migrator.up()).length
+    }),
   )
   return { applied, elapsed: Math.round(performance.now() - started) }
 }

@@ -202,6 +202,22 @@ const assemble = async (withoutAI = false) => {
 }
 const normal = await assemble()
 
+/**
+ * A database for the tests that call the demo endpoint. The lineage is the
+ * product's, and ping is not in it, so the one table the demo writes to is
+ * made here.
+ */
+const contextWithPing = async (label: string) => {
+  const db = await createTestContext(label)
+  await db.query(`
+    create table ping_logs (
+      id uuid primary key default uuidv7(),
+      name text not null,
+      created_at timestamptz not null default now()
+    )`)
+  return db
+}
+
 const shell = (url: string, assembled = normal) => {
   const { prepared, services, runtime, above } = assembled
   const routes = Layer.mergeAll(
@@ -411,7 +427,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
     120000,
   )
   it('serves a plugin group at its frozen path and records the call', async () => {
-    const db = await createTestContext('effect-api')
+    const db = await contextWithPing('effect-api')
     const scope = await Effect.runPromise(Scope.make())
     try {
       await Effect.runPromise(Layer.buildWithScope(shell(db.url), scope))
@@ -515,7 +531,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
   }, 120_000)
 
   it('is reachable through a client built from the definition alone', async () => {
-    const db = await createTestContext('effect-api-client')
+    const db = await contextWithPing('effect-api-client')
     const scope = await Effect.runPromise(Scope.make())
     try {
       await Effect.runPromise(Layer.buildWithScope(shell(db.url), scope))

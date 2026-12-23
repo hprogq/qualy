@@ -6,6 +6,7 @@ import { Client } from 'pg'
 import {
   MIGRATION_LOCK_KEY,
   MIGRATION_LOCK_TIMEOUT_VARIABLE,
+  adoptMigrations,
   pendingMigrations,
   runMigrations,
 } from '../src/migrator.ts'
@@ -157,6 +158,68 @@ describe.runIf(postgresAvailable)('applying a lineage', () => {
     } finally {
       await target.dispose()
       fs.rmSync(folder, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  // the start of a new history creates every table, and on a database the old
+  // one built it would stop at the first of them, saying nothing about why
+  it('refuses a database an earlier history built, and leaves it as it was', async () => {
+    const target = await emptyDatabase('migrator-former-history')
+    const former = lineage({
+      '00000000000001_first.sql': 'create table history_probe (id int);\n',
+      '00000000000002_second.sql': 'alter table history_probe add column noted int;\n',
+    })
+    const folded = lineage({
+      '00000000000003_start.sql': 'create table history_probe (id int, noted int);\n',
+    })
+    const named =
+      /was built by an earlier migration history: its ledger holds 2 migration\(s\) from before 00000000000003_start\.sql/
+    try {
+      await runMigrations(target.db.url, { folder: former, entities: [] })
+      await expect(runMigrations(target.db.url, { folder: folded, entities: [] })).rejects.toThrow(
+        named,
+      )
+      await expect(
+        pendingMigrations(target.db.url, { folder: folded, entities: [] }),
+      ).rejects.toThrow(named)
+      const recorded = await target.db.query<{ name: string }>(
+        `select name from ${LEDGER} order by name`,
+      )
+      expect(recorded.rows.map((row) => row.name)).toEqual([
+        '00000000000001_first.sql',
+        '00000000000002_second.sql',
+      ])
+
+      // one whose schema is known to match can be taken over instead, and is
+      // up to date from then on
+      expect(await adoptMigrations(target.db.url, { folder: folded, entities: [] })).toEqual([
+        '00000000000003_start.sql',
+      ])
+      expect(await pendingMigrations(target.db.url, { folder: folded, entities: [] })).toBe(0)
+      expect((await runMigrations(target.db.url, { folder: folded, entities: [] })).applied).toBe(0)
+    } finally {
+      await target.dispose()
+      fs.rmSync(former, { recursive: true, force: true })
+      fs.rmSync(folded, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  // what a rollback runs on: the release before finds what the one after added
+  it('is up to date on a database a later release has migrated further', async () => {
+    const target = await emptyDatabase('migrator-ahead')
+    const files = { '00000000000001_first.sql': 'create table ahead_probe (id int);\n' }
+    const before = lineage(files)
+    const after = lineage({
+      ...files,
+      '00000000000002_second.sql': 'alter table ahead_probe add column noted int;\n',
+    })
+    try {
+      await runMigrations(target.db.url, { folder: after, entities: [] })
+      expect(await pendingMigrations(target.db.url, { folder: before, entities: [] })).toBe(0)
+    } finally {
+      await target.dispose()
+      fs.rmSync(before, { recursive: true, force: true })
+      fs.rmSync(after, { recursive: true, force: true })
     }
   }, 120_000)
 

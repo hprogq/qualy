@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
 import { MIGRATION_FILE } from '../../packages/plugins/infra/database/src/defaults.ts'
 import { rolloutOf } from '../../packages/plugins/infra/database/src/assembly/rollout.ts'
@@ -48,24 +47,6 @@ if (!base) {
 const git = (args: readonly string[]) =>
   execFileSync('git', [...args], { cwd: repoRoot, encoding: 'utf8' }).trim()
 
-const rolloutOverrides = new Map(
-  fs
-    .readFileSync(path.join(repoRoot, 'db/migration-rollout-overrides.txt'), 'utf8')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && !line.startsWith('#'))
-    .map((line) => {
-      const [name, rollout, ...extra] = line.split(/\s+/)
-      if (
-        name === undefined ||
-        (rollout !== 'expand' && rollout !== 'maintenance') ||
-        extra.length > 0
-      )
-        throw new Error(`invalid db/migration-rollout-overrides.txt line: ${line}`)
-      return [name, rollout] as const
-    }),
-)
-
 if (/^0+$/.test(base)) {
   console.log('check-migrations-immutable: no base commit to compare against; nothing to check')
   process.exit(0)
@@ -76,82 +57,6 @@ try {
   console.error(`check-migrations-immutable: ${base} is not a commit in this clone`)
   process.exit(2)
 }
-
-/**
- * Renames made on purpose, each with why it was safe when it was made.
- *
- * A rename is refused because the ledger remembers the old name: a database
- * that applied the file finds the new name pending and runs it a second
- * time. It is safe only while no deployment has applied the file, and even
- * then a development database that did has its ledger row renamed by hand -
- * which is why each entry says how. Only a pure rename passes: git has to
- * report the content identical (R100), so the pair cannot hide an edit.
- */
-const ACKNOWLEDGED_RENAMES: readonly { from: string; to: string; why: string }[] = [
-  {
-    from: 'db/migrations/20260916143334.sql',
-    to: 'db/migrations/20260916143334_administrative-imports.sql',
-    why: "the only migration committed without a name. No deployment had applied it; a development database that did runs: update mikro_orm_migrations set name = '20260916143334_administrative-imports.sql' where name = '20260916143334.sql'",
-  },
-]
-
-/**
- * Rollout metadata repaired after these migrations were committed. New
- * migrations cannot use the external file: they still put the marker in SQL.
- */
-const ACKNOWLEDGED_ROLLOUT_OVERRIDES: ReadonlyMap<string, 'expand' | 'maintenance'> = new Map([
-  ['20260928014855_attachment-storage-version.sql', 'expand'],
-])
-
-for (const [name, rollout] of rolloutOverrides) {
-  if (ACKNOWLEDGED_ROLLOUT_OVERRIDES.get(name) !== rollout) {
-    console.error(`check-migrations-immutable: unacknowledged rollout override: ${name} ${rollout}`)
-    process.exit(1)
-  }
-}
-for (const [name, rollout] of ACKNOWLEDGED_ROLLOUT_OVERRIDES) {
-  if (rolloutOverrides.get(name) !== rollout) {
-    console.error(
-      `check-migrations-immutable: acknowledged rollout override is missing or changed: ${name} ${rollout}`,
-    )
-    process.exit(1)
-  }
-}
-
-const acknowledged = (line: string) => {
-  const [status, from, to] = line.split('\t')
-  return (
-    status === 'R100' &&
-    ACKNOWLEDGED_RENAMES.some((rename) => rename.from === from && rename.to === to)
-  )
-}
-
-// modified, deleted, renamed, type-changed: everything but an addition
-const changed = git([
-  'diff',
-  '--name-status',
-  '--diff-filter=MDRT',
-  `${base}...HEAD`,
-  '--',
-  'db/migrations',
-])
-  .split('\n')
-  .filter((line) => line !== '')
-  .filter((line) => !acknowledged(line))
-
-if (changed.length > 0) {
-  console.error(
-    `check-migrations-immutable: ${String(changed.length)} committed migration(s) changed since ${base}; a migration is fixed forward with a new file, never edited:`,
-  )
-  for (const line of changed) console.error(`  ${line}`)
-  process.exit(1)
-}
-
-const migrationsAt = (ref: string) =>
-  git(['ls-tree', '-r', '--name-only', ref, '--', 'db/migrations'])
-    .split('\n')
-    .filter((line) => line.endsWith('.sql'))
-    .map((line) => path.posix.basename(line))
 
 /** each migration file at a ref, by path, with the blob it holds */
 const blobsAt = (ref: string) =>
@@ -167,36 +72,60 @@ const blobsAt = (ref: string) =>
 const atBase = blobsAt(base)
 const atHead = blobsAt('HEAD')
 
-for (const [name] of rolloutOverrides) {
-  const migration = `db/migrations/${name}`
-  if (!atHead.has(migration)) {
-    console.error(`check-migrations-immutable: rollout override names no HEAD migration: ${name}`)
-    process.exit(1)
-  }
-  if (rolloutOf(git(['show', `HEAD:${migration}`])) !== undefined) {
+/**
+ * The last migration of the history that was folded into one.
+ *
+ * On 2026-12-23 everything before it became one migration that builds the
+ * schema as it then stood: a decision made once, by the owner of the product,
+ * while no database held anything to keep (docs/notes/data-layer-retrospective.md).
+ * A base that still ends here is from before that day, and HEAD against it is
+ * a new start: it holds none of the old files, and what it does hold is
+ * judged as added. Every other base is judged by the rules above.
+ */
+const FOLDED = 'db/migrations/20261222143100_llm-capability-changes.sql'
+const restarted = [...atBase.keys()].sort().at(-1) === FOLDED && !atHead.has(FOLDED)
+if (restarted) {
+  const kept = [...atHead.keys()].filter((file) => atBase.has(file))
+  if (kept.length > 0) {
     console.error(
-      `check-migrations-immutable: ${name} has rollout metadata in both its SQL and the legacy override file`,
+      `check-migrations-immutable: the lineage was started again and still holds ${String(kept.length)} file(s) of the history it replaces:`,
     )
-    process.exit(1)
-  }
-  if (!atBase.has(migration) && !ACKNOWLEDGED_ROLLOUT_OVERRIDES.has(name)) {
-    console.error(
-      `check-migrations-immutable: ${name} is new since ${base}; new migrations put rollout metadata in their SQL, not the legacy override file`,
-    )
+    for (const file of kept) console.error(`  ${file}`)
     process.exit(1)
   }
 }
 
-const addedPaths = git([
+// modified, deleted, renamed, type-changed: everything but an addition
+const changed = git([
   'diff',
-  '--name-only',
-  '--diff-filter=A',
+  '--name-status',
+  '--diff-filter=MDRT',
   `${base}...HEAD`,
   '--',
   'db/migrations',
 ])
   .split('\n')
   .filter((line) => line !== '')
+
+if (changed.length > 0 && !restarted) {
+  console.error(
+    `check-migrations-immutable: ${String(changed.length)} committed migration(s) changed since ${base}; a migration is fixed forward with a new file, never edited:`,
+  )
+  for (const line of changed) console.error(`  ${line}`)
+  process.exit(1)
+}
+
+const migrationsAt = (ref: string) =>
+  git(['ls-tree', '-r', '--name-only', ref, '--', 'db/migrations'])
+    .split('\n')
+    .filter((line) => line.endsWith('.sql'))
+    .map((line) => path.posix.basename(line))
+
+const addedPaths = restarted
+  ? [...atHead.keys()]
+  : git(['diff', '--name-only', '--diff-filter=A', `${base}...HEAD`, '--', 'db/migrations'])
+      .split('\n')
+      .filter((line) => line !== '')
 
 // already on the base: the same file is not an addition, a different one is an edit
 const rewritten = addedPaths.filter(
@@ -240,9 +169,7 @@ if (early.length > 0) {
 }
 
 const silent = added.filter(
-  (name) =>
-    rolloutOf(git(['show', `HEAD:db/migrations/${name}`])) === undefined &&
-    rolloutOverrides.get(name) === undefined,
+  (name) => rolloutOf(git(['show', `HEAD:db/migrations/${name}`])) === undefined,
 )
 if (silent.length > 0) {
   console.error(
@@ -253,5 +180,7 @@ if (silent.length > 0) {
 }
 
 console.log(
-  `check-migrations-immutable: the lineage only grew since ${base}, at its end (${String(added.length)} migration(s) added after ${head ?? 'nothing'}, each carrying rollout metadata)`,
+  restarted
+    ? `check-migrations-immutable: the lineage starts again after ${head ?? 'nothing'} (${String(added.length)} migration(s), each carrying rollout metadata)`
+    : `check-migrations-immutable: the lineage only grew since ${base}, at its end (${String(added.length)} migration(s) added after ${head ?? 'nothing'}, each carrying rollout metadata)`,
 )

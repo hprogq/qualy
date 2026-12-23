@@ -186,7 +186,8 @@ assert_immutable_offsite() {
       simple=$(printf '%s' "$command" | sed 's/"\$1"/__QUALY_BACKUP_DIRECTORY__/g')
       case $simple in
         *'
-'* | *''* | *\#* | *\;* | *\|* | *\&* | *\<* | *\>* | *\(* | *\)* | *\`* | *'$('* | *\'* | *\"* | *'$'* | *\\*)
+'* | *'
+'* | *\#* | *\;* | *\|* | *\&* | *\<* | *\>* | *\(* | *\)* | *\`* | *'$('* | *\'* | *\"* | *'$'* | *\\*)
           refuse "QUALY_BACKUP_OFFSITE uses coscli through unsupported shell syntax; use one simple coscli command"
           ;;
       esac
@@ -401,12 +402,7 @@ lineage_of() {
 not_expand_in() {
   docker run --rm --entrypoint sh "qualy-server:$1" -c \
     'cd db/migrations && for name in *.sql; do
-      if grep -q -E "^--[[:space:]]*rollout:[[:space:]]*expand[[:space:]]*$" "$name"; then continue; fi
-      override=
-      if [ -f ../migration-rollout-overrides.txt ]; then
-        override=$(awk -v name="$name" "\$1 == name { print \$2 }" ../migration-rollout-overrides.txt)
-      fi
-      [ "$override" = expand ] || printf "%s\\n" "$name"
+      grep -q -E "^--[[:space:]]*rollout:[[:space:]]*expand[[:space:]]*$" "$name" || printf "%s\\n" "$name"
     done'
 }
 

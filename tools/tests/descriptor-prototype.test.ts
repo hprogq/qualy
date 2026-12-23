@@ -91,6 +91,11 @@ describe('the descriptor prototype', () => {
       // claim 4: the group layer builds after every service, exactly the
       // phase order the generated host uses - but derived from descriptors
       const db = await createTestContext('descriptor-proto')
+      // the demo's one table: the product's lineage has no such plugin in it
+      await db.query(
+        `create table ping_logs (id uuid primary key default uuidv7(), name text not null,
+           created_at timestamptz not null default now())`,
+      )
       const port = 3199
       const scope = await Effect.runPromise(Scope.make())
       try {

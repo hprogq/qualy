@@ -53,9 +53,8 @@ const remove = (target) => fs.rmSync(target, { recursive: true, force: true })
 for (const entry of fs.readdirSync(root)) {
   if (!TOP_KEEP.has(entry)) remove(path.join(root, entry))
 }
-// The lineage and the external rollout metadata for the one historical
-// migration that cannot be edited in place.
-const DB_KEEP = new Set(['migrations', 'migration-rollout-overrides.txt'])
+// the lineage, and nothing else that may come to stand beside it
+const DB_KEEP = new Set(['migrations'])
 for (const entry of fs.readdirSync(path.join(root, 'db'))) {
   if (!DB_KEEP.has(entry)) remove(path.join(root, 'db', entry))
 }

@@ -874,11 +874,6 @@ describe("a pending migration's rollout", () => {
     )
     fs.writeFileSync(path.join(migrations, '3_silent.sql'), 'create table c (id int);\n')
     fs.writeFileSync(path.join(migrations, '4_mention.sql'), 'select 1; -- rollout: expand\n')
-    fs.writeFileSync(path.join(migrations, '5_legacy.sql'), 'alter table a add column c int;\n')
-    fs.writeFileSync(
-      path.join(migrations, '..', 'migration-rollout-overrides.txt'),
-      '5_legacy.sql expand\n',
-    )
     const ran = run('not_expand_in r2')
     expect(ran.status, ran.stderr).toBe(0)
     expect(ran.stdout.trim().split('\n').sort()).toEqual([
