@@ -96,7 +96,12 @@ const definitions: readonly ScoringDefinition[] = [
   ...builtinAggregators,
 ]
 
-export const stackFor = (url: string, llm: FakeLlm) => {
+export const stackFor = (
+  url: string,
+  llm: FakeLlm,
+  /** what the assistant writes to the audit trail, which has one version of it at a time */
+  assistantActions: Parameters<typeof compileActionCatalog>[0][number]['actions'] = [Operation],
+) => {
   const services = booted(
     rbacLayer.pipe(
       Layer.provideMerge(
@@ -109,7 +114,7 @@ export const stackFor = (url: string, llm: FakeLlm) => {
                 { owner: 'assessment', actions: assessmentActions },
                 { owner: 'assessment-formula', actions: formulaActions },
                 { owner: 'assist', actions: assistActions },
-                { owner: 'assistant', actions: [Operation] },
+                { owner: 'assistant', actions: assistantActions },
                 { owner: 'llm', actions: llmActions },
               ]),
             ),
