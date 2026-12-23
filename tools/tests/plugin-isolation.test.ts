@@ -398,6 +398,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-llm/api': 'the feature notice and user acknowledgement contract',
   '@qualy/plugin-assessment-formula/api':
     'the author archive operation for undoing a new private draft',
+  '@qualy/plugin-assessment-formula/language': 'what a language formulas are written in implements',
   '@qualy/plugin-auth/api': 'a neighbour api group, which is a contract leaf',
   '@qualy/plugin-rbac/api': 'a neighbour api group',
   '@qualy/plugin-auth/db': 'a table closure, which is the schema graph and not the runtime one',

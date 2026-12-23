@@ -1549,6 +1549,9 @@ importers:
       '@qualy/plugin-ui-registry':
         specifier: workspace:*
         version: link:../../infra/ui-registry
+      '@qualy/program':
+        specifier: workspace:*
+        version: link:../../../core/program
       '@qualy/rbac-contract':
         specifier: workspace:*
         version: link:../../../contracts/rbac

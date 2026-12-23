@@ -1,5 +1,5 @@
 import { normalizeAtomicSchema } from './profile.ts'
-import type { AtomicSchema } from './profile.ts'
+import type { NormalizedAtomicSchema } from './profile.ts'
 
 /**
  * What a score is allowed to be, as a value schema.
@@ -19,7 +19,7 @@ export const SCORE_AMOUNT_MAX_SCALE = 4
 
 export const SCORE_AMOUNT_BOUND = '99999999.9999'
 
-export const SCORE_AMOUNT_SCHEMA: AtomicSchema = normalizeAtomicSchema({
+export const SCORE_AMOUNT_SCHEMA: NormalizedAtomicSchema = normalizeAtomicSchema({
   type: 'string',
   format: 'qualy-decimal',
   'x-qualy-maxScale': SCORE_AMOUNT_MAX_SCALE,

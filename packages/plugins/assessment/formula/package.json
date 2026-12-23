@@ -37,13 +37,15 @@
     "./client/use-draft-preview": "./src/client/use-draft-preview.ts",
     "./config": "./src/server/config.ts",
     "./db": "./src/db/entities.ts",
+    "./language": "./src/language.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
     "./terms": "./src/terms.ts",
     "./plugin": "./src/plugin.ts",
     "./server/candidates": "./src/server/candidates.ts",
     "./surfaces": "./src/surfaces.ts",
-    "./testkit": "./src/testkit.ts"
+    "./testkit": "./src/testkit.ts",
+    "./testkit/language-contract": "./src/testkit/language-contract.ts"
   },
   "imports": {
     "#messages": {
@@ -68,6 +70,7 @@
     "@qualy/plugin-sandbox": "workspace:*",
     "@qualy/plugin-storage": "workspace:*",
     "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/program": "workspace:*",
     "@qualy/rbac-contract": "workspace:*",
     "@qualy/sandbox-rpc": "workspace:*",
     "@qualy/telemetry": "workspace:*",
