@@ -93,6 +93,7 @@ export const AssistantTools = {
 export {
   AbilityDeclarations,
   Assistant,
+  MOVED,
   compileAbilities,
   refused,
   type Ability,

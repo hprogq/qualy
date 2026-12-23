@@ -58,7 +58,7 @@ import { Conversations, makeConversations } from '../../src/server/conversations
 import type { ChangeEntry, Entry } from '../../src/view.ts'
 import { people, peopleTools } from './people.ts'
 import { behaviour, createBookings, roomTools, rooms } from './rooms.ts'
-import { abilityIn } from './rows.ts'
+import { abilityIn } from '../../src/testkit.ts'
 
 // The whole engine over a real database, with real permissions, terms and
 // audit records; only the provider and the business are made up.

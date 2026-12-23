@@ -1,5 +1,106 @@
+import { Effect, Schema as S } from 'effect'
+import type { Orm } from '@qualy/plugin-database/server'
+import type { PluginFeature } from '@qualy/plugin-kit'
+import { render, type Text } from '@qualy/text'
+import type {
+  AbilityTool,
+  AbilityTools,
+  OperationHandler,
+  Outcome,
+  ReadHandler,
+  ToolContext,
+} from './capability.ts'
+import { givenOf } from './server/approvals.ts'
+import { decodeParameters } from './server/tools.ts'
+
 export { Assistant, makeAssistant } from './server/index.ts'
 export { assistantFeature } from './index.ts'
-export { Operation } from './actions.ts'
+export { Decided, Operation } from './actions.ts'
 export { entities } from './db/entities.ts'
 export { permissions } from './permissions.ts'
+export { Conversations, makeConversations } from './server/conversations.ts'
+export { closeAbility, closeAll } from './server/closing.ts'
+
+/** what `Assistant.tools` carries into the assembly, for a suite that has none */
+export const abilityIn = (feature: PluginFeature): AbilityTools =>
+  (feature as unknown as { readonly value: AbilityTools }).value
+
+type Given = Readonly<Record<string, unknown>>
+
+/**
+ * The tools of one ability by their names, called as the platform calls them:
+ * what a model sends is decoded, and what comes back is encoded, by what the
+ * tool declares. For the suite of whoever wrote them, with no model and no
+ * conversation; that everything around them holds is the platform's to prove.
+ */
+export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature: PluginFeature) {
+  const { tools, bind } = abilityIn(feature)
+  const handlers = yield* bind as Effect.Effect<Given, never, Services>
+  const tool = <Kind extends AbilityTool['kind']>(name: string, kind: Kind) => {
+    const [key, definition] =
+      Object.entries(tools).find(([, one]) => one.tool.name === name && one.kind === kind) ?? []
+    if (!key || !definition) throw new Error(`there is no ${kind} "${name}"`)
+    return {
+      handler: handlers[key],
+      definition: definition as Extract<AbilityTool, { kind: Kind }>,
+    }
+  }
+  const encoded = <A>(schema: S.Codec<A, unknown>, value: A) =>
+    S.encodeEffect(schema)(value).pipe(Effect.orDie)
+  const operation = (name: string, given: Given) => {
+    const { handler, definition } = tool(name, 'operation')
+    return decodeParameters(definition.parameters, { note: 'Because.', ...given }).pipe(
+      Effect.map((parameters) => ({
+        definition,
+        handler: handler as OperationHandler<unknown, unknown, unknown, unknown>,
+        parameters: givenOf(parameters),
+      })),
+    )
+  }
+  return {
+    read: (name: string, given: Given, context: ToolContext) =>
+      Effect.suspend(() => {
+        const { handler, definition } = tool(name, 'read')
+        return decodeParameters(definition.parameters, given).pipe(
+          Effect.flatMap((parameters) =>
+            (handler as ReadHandler<unknown, unknown>)(parameters, context),
+          ),
+          Effect.flatMap((result) => encoded(definition.result, result)),
+        )
+      }),
+    prepare: (name: string, given: Given, context: ToolContext) =>
+      Effect.gen(function* () {
+        const { definition, handler, parameters } = yield* operation(name, given)
+        const ready = yield* handler.prepare(parameters, context)
+        if (ready === 'unchanged') return ready
+        return {
+          object: ready.object,
+          card: yield* encoded(definition.card, ready.card),
+          detail: definition.detail && (yield* encoded(definition.detail, ready.detail)),
+          commit: ready.commit.pipe(
+            Effect.flatMap(({ object, result }) =>
+              Effect.map(encoded(definition.result, result), (result) => ({ object, result })),
+            ),
+          ),
+        }
+      }),
+    standing: (name: string, given: Given, context: ToolContext) =>
+      Effect.gen(function* () {
+        const { handler, parameters } = yield* operation(name, given)
+        if (!handler.standing) throw new Error(`nothing but its card does "${name}"`)
+        return yield* handler.standing(parameters, context)
+      }),
+    /** the words for a call, in the language given */
+    say: (
+      name: string,
+      parameters: Given,
+      outcome?: Outcome<unknown>,
+      locale: 'zh-CN' | 'en-US' = 'zh-CN',
+    ) => {
+      const definition = Object.values(tools).find((one) => one.tool.name === name)
+      const { doing, label, outcome: came, object } = definition!.say(parameters, outcome)
+      const words = (one: Text) => render(one, { locale })
+      return { doing: words(doing), label: words(label), outcome: came && words(came), object }
+    },
+  }
+})

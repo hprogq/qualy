@@ -1,5 +1,4 @@
 import { Prompt } from 'effect/ai'
-import type { AbilityTools } from '../../src/capability.ts'
 import { artifactOf, digestOf, type Change } from '../../src/server/changes.ts'
 import type { Message } from '../../src/server/db.ts'
 import { encode, resultPart, toolMessage } from '../../src/server/log.ts'
@@ -51,6 +50,3 @@ export const change = (overrides: Partial<Change> = {}): Change => {
 }
 export const kept = (overrides: Partial<Change> = {}, conditions = 'today') =>
   artifactOf(change(overrides), 'rooms.booking', conditions) as Record<string, unknown>
-
-/** what a feature carries, which only its owner reads */
-export const abilityIn = (feature: object) => (feature as { value: AbilityTools }).value

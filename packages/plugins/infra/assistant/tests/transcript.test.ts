@@ -6,7 +6,8 @@ import { SYSTEM, facts, type AbilityFact } from '../src/server/prompt.ts'
 import { opening, outcome } from '../src/server/log.ts'
 import { transcript, type Standing } from '../src/server/transcript.ts'
 import { changesIn } from '../src/server/changes.ts'
-import { answers, abilityIn, asks, calls, kept, written, writes } from './support/rows.ts'
+import { abilityIn } from '../src/testkit.ts'
+import { answers, asks, calls, kept, written, writes } from './support/rows.ts'
 import { installWords, roomTools, rooms } from './support/rooms.ts'
 
 beforeAll(installWords)

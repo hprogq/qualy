@@ -6,7 +6,8 @@ import { project } from '../src/server/entries.ts'
 import { opening, outcome, resultPart, silent, toolMessage } from '../src/server/log.ts'
 import { blank, type Work } from '../src/server/work.ts'
 import type { ChangeEntry } from '../src/view.ts'
-import { abilityIn, answers, asks, calls, kept, written, writes, type Row } from './support/rows.ts'
+import { abilityIn } from '../src/testkit.ts'
+import { answers, asks, calls, kept, written, writes, type Row } from './support/rows.ts'
 import { installWords, roomTools } from './support/rooms.ts'
 
 beforeAll(installWords)

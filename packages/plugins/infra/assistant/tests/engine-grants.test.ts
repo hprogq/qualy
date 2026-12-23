@@ -24,7 +24,7 @@ import {
 } from './support/engine.ts'
 import { peopleTools } from './support/people.ts'
 import { behaviour, installWords, roomTools } from './support/rooms.ts'
-import { abilityIn } from './support/rows.ts'
+import { abilityIn } from '../src/testkit.ts'
 
 // What becomes of a change without anybody deciding on it there and then: what
 // may go on by itself, what lapses, and what takes the place of what
