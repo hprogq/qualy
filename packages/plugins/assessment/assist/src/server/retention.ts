@@ -16,8 +16,7 @@ const db = Db.scope([...entities] as const)
 const KEPT_DAYS = 30
 const BATCH = 100
 
-const daysAfter = (instant: string) =>
-  sql<Date>`${sql.raw(instant)} + make_interval(days => ${KEPT_DAYS})`
+const kept = sql`make_interval(days => ${KEPT_DAYS})`
 
 /**
  * Ends what no worker will ever take again. It counts from when it was asked
@@ -32,7 +31,7 @@ const cancelWaiting = (now: Date) =>
         status: 'cancelled',
         errorCode: 'feature-retired',
         finishedAt: now,
-        expiresAt: daysAfter('created_at'),
+        expiresAt: sql<Date>`created_at + ${kept}`,
         leaseOwner: null,
         leaseExpiresAt: null,
       })
@@ -48,7 +47,7 @@ const cancelWaiting = (now: Date) =>
 const expireEnded = db.query((k) =>
   k
     .updateTable('AssistRun')
-    .set({ expiresAt: daysAfter('coalesce(finished_at, created_at)') })
+    .set({ expiresAt: sql<Date>`coalesce(finished_at, created_at) + ${kept}` })
     .where('status', 'not in', ['queued', 'running'])
     .where('expiresAt', 'is', null)
     .where((eb) =>
