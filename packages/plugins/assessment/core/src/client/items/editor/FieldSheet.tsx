@@ -131,6 +131,17 @@ export function FieldSheet({
       if (next !== undefined) onPage(next.key)
     },
   }
+  const footer = (
+    <>
+      <Button variant="ghost" className={stylex.props(styles.danger).className} onClick={onDelete}>
+        {m.items_formRemove()}
+      </Button>
+      <span {...stylex.props(sheetStyles.footerSpacer)} />
+      <Button variant="outline" onClick={onClose}>
+        {m.items_done()}
+      </Button>
+    </>
+  )
   const link = linkOf(draft, contract, field.id)
   const parameter = link === undefined ? undefined : parameterSchemaOf(contract, link.parameter)
 
@@ -185,14 +196,7 @@ export function FieldSheet({
           tag={m.items_parameterTag()}
           pager={pager}
           onClose={onClose}
-          footer={
-            <>
-              <span {...stylex.props(sheetStyles.footerSpacer)} />
-              <Button variant="outline" onClick={onClose}>
-                {m.items_done()}
-              </Button>
-            </>
-          }
+          footer={footer}
           testId="field-sheet"
         >
           {words}
@@ -217,14 +221,7 @@ export function FieldSheet({
         tag={m.items_linkedTag()}
         pager={pager}
         onClose={onClose}
-        footer={
-          <>
-            <span {...stylex.props(sheetStyles.footerSpacer)} />
-            <Button variant="outline" onClick={onClose}>
-              {m.items_done()}
-            </Button>
-          </>
-        }
+        footer={footer}
         testId="field-sheet"
       >
         {words}
@@ -272,21 +269,7 @@ export function FieldSheet({
       tag={m.items_fieldTag()}
       pager={pager}
       onClose={onClose}
-      footer={
-        <>
-          <Button
-            variant="ghost"
-            className={stylex.props(styles.danger).className}
-            onClick={onDelete}
-          >
-            {m.items_formRemove()}
-          </Button>
-          <span {...stylex.props(sheetStyles.footerSpacer)} />
-          <Button variant="outline" onClick={onClose}>
-            {m.items_done()}
-          </Button>
-        </>
-      }
+      footer={footer}
       testId="field-sheet"
     >
       <FieldSettingsForm

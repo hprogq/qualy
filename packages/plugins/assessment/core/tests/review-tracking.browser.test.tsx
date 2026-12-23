@@ -246,7 +246,7 @@ describe('review tracking entry point', () => {
       },
       children: <ReviewRouteTest batchId={entryId} draft={draft} />,
     })
-    await page.getByRole('button', { name: '测试审核链条', exact: true }).click()
+    await page.getByRole('button', { name: '测试流程', exact: true }).click()
     await page.getByRole('checkbox', { name: '周予安' }).click()
     const person = page.getByTestId('reviewer')
     await expect.element(person).toMatchTextContent('李老师')

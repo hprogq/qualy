@@ -1,7 +1,7 @@
-import { useLocale, useList } from '@qualy/web-i18n'
+import { useLocale } from '@qualy/web-i18n'
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { LinkIcon, LockIcon } from 'lucide-react'
+import { LockIcon } from 'lucide-react'
 
 import {
   choiceLabel,
@@ -34,21 +34,14 @@ import {
   type RecognitionDraft,
   type Standing,
 } from './model.ts'
-import {
-  TYPE_LABEL,
-  boundsWords,
-  fieldBoundsWords,
-  kindWords,
-  linkVerdictOf,
-  type LinkVerdict,
-} from './words.ts'
 import * as m from '#messages'
 
-// One determination, owned here in full: what it is called, what it admits,
-// and which submission field starts it. The field it is linked to keeps its
-// own name and hint - what a participant is asked and what a reviewer
-// determines may be worded differently - and takes its type and range from
-// here.
+// What only a determination has: the name and the words a reviewer reads,
+// and what they may answer, narrowed inside what the formula takes. Which
+// field of the form it starts from is chosen in its own row of the table,
+// where the other rows can be seen; that field keeps its own name and hint -
+// what a participant is asked and what a reviewer determines may be worded
+// differently - and takes its type and range from here.
 
 const styles = stylex.create({
   group: { display: 'flex', flexDirection: 'column', gap: 12 },
@@ -81,49 +74,7 @@ const styles = stylex.create({
   optionLockIcon: { width: 14, height: 14 },
   heldHint: { margin: 0, fontSize: 12, color: tokens.mutedForeground },
   pair: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 },
-  linkBox: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: tokens.surfaceInset,
-  },
-  linkLine: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, flexWrap: 'wrap' },
-  linkIcon: { width: 14, height: 14, flexShrink: 0, color: tokens.foreground },
-  linkName: { fontWeight: 500 },
-  quiet: { fontSize: 12, color: tokens.mutedForeground },
-  quietLine: { margin: 0, fontSize: 12.5, color: tokens.mutedForeground },
-  checkLabel: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, flexWrap: 'wrap' },
-  actions: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   problem: { margin: 0, fontSize: 12, color: tokens.danger },
-  candidates: {
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-    borderRadius: 10,
-    boxShadow: `0 0 0 1px ${tokens.border}`,
-  },
-  candidate: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderBottomWidth: { default: 1, ':last-child': 0 },
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  candidateDim: { color: tokens.mutedForeground },
-  candidateWords: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column', gap: 2 },
-  candidateName: { fontSize: 13.5, fontWeight: 500 },
-  candidateTakes: {
-    fontSize: 12,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  verdict: { fontSize: 12, color: tokens.mutedForeground, whiteSpace: 'nowrap' },
-  verdictDiffers: { color: tokens.warningForeground },
-  hint: { margin: 0, fontSize: 12.5, color: tokens.mutedForeground },
 })
 
 export function RecognitionSheet({
@@ -135,10 +86,6 @@ export function RecognitionSheet({
   standing,
   onPatch,
   onRefinement,
-  onLinkRequired,
-  onUnlink,
-  onLinkNew,
-  onLinkExisting,
   onPage,
   onClose,
 }: {
@@ -152,17 +99,9 @@ export function RecognitionSheet({
   standing: readonly Standing[]
   onPatch: (next: Partial<RecognitionDraft>) => void
   onRefinement: (next: AtomicSchema | null) => void
-  onLinkRequired: (required: boolean) => void
-  onUnlink: () => void
-  onLinkNew: () => void
-  /** a field chosen from the list; the editor decides whether to ask first */
-  onLinkExisting: (fieldId: string, verdict: LinkVerdict) => void
   onPage: (handle: string) => void
   onClose: () => void
 }) {
-  const locale = useLocale()
-  const listJoin = useList()
-  const [choosing, setChoosing] = useState(false)
   const row =
     draft.scoring.language === 'v2'
       ? Object.entries(draft.scoring.bindings).find(
@@ -174,86 +113,8 @@ export function RecognitionSheet({
     draft.scoring.language === 'v2' ? draft.scoring.recognitions[handle] : undefined
   const schema = parameter === undefined ? undefined : parameterSchemaOf(contract, parameter)
   if (recognition === undefined || schema === undefined || parameter === undefined) return null
-  const admitted = admittedSchemaOf(recognition, schema)
-  const linked = draft.fields.find((one) => one.id === recognition.fieldId)
   const at = siblings.indexOf(handle)
   const title = recognition.label.trim() === '' ? m.items_fieldUnnamed() : recognition.label
-
-  if (choosing) {
-    return (
-      <EditorSheet
-        open={open}
-        title={m.items_linkExisting()}
-        onBack={() => setChoosing(false)}
-        onClose={onClose}
-        testId="link-existing-sheet"
-      >
-        <p {...stylex.props(styles.hint)}>
-          {m.items_linkExistingHint({
-            name: title,
-            type: [kindWords(admitted), boundsWords(admitted, locale, listJoin)]
-              .filter((one) => one !== '')
-              .join(m.items_listSeparator()),
-          })}
-        </p>
-        {draft.fields.length === 0 ? (
-          <p {...stylex.props(styles.hint)}>{m.items_linkExistingNone()}</p>
-        ) : (
-          <div {...stylex.props(styles.candidates)}>
-            {draft.fields.map((field) => {
-              const verdict = linkVerdictOf(draft, contract, admitted, field, listJoin, locale)
-              const dim = verdict.kind === 'kind-mismatch' || verdict.kind === 'taken'
-              const name = field.label.trim() === '' ? m.items_fieldUnnamed() : field.label
-              return (
-                <div
-                  key={field.key}
-                  {...stylex.props(styles.candidate, dim && styles.candidateDim)}
-                  data-testid="link-candidate"
-                  data-field-key={field.key}
-                  data-verdict={verdict.kind}
-                >
-                  <span {...stylex.props(styles.candidateWords)}>
-                    <span {...stylex.props(styles.candidateName)}>{name}</span>
-                    <span {...stylex.props(styles.candidateTakes)}>
-                      {TYPE_LABEL[field.type]()} {fieldBoundsWords(field, listJoin)}
-                    </span>
-                  </span>
-                  {verdict.kind === 'fits' && (
-                    <>
-                      <span {...stylex.props(styles.verdict)}>{m.items_linkFits()}</span>
-                      <Button size="sm" onClick={() => onLinkExisting(field.id, verdict)}>
-                        {m.items_linkAction()}
-                      </Button>
-                    </>
-                  )}
-                  {verdict.kind === 'differs' && (
-                    <>
-                      <span {...stylex.props(styles.verdict, styles.verdictDiffers)}>
-                        {m.items_linkDiffers()}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onLinkExisting(field.id, verdict)}
-                      >
-                        {m.items_linkAdjustAction()}
-                      </Button>
-                    </>
-                  )}
-                  {verdict.kind === 'kind-mismatch' && (
-                    <span {...stylex.props(styles.verdict)}>{m.items_linkKindMismatch()}</span>
-                  )}
-                  {verdict.kind === 'taken' && (
-                    <span {...stylex.props(styles.verdict)}>{m.items_linkTaken()}</span>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </EditorSheet>
-    )
-  }
 
   return (
     <EditorSheet
@@ -316,52 +177,6 @@ export function RecognitionSheet({
         standing={standing.find((one) => one.recognitionId === recognition.id)}
         onRefinement={onRefinement}
       />
-
-      <div {...stylex.props(styles.block)}>
-        <span {...stylex.props(styles.blockTitle)}>{m.items_linkSection()}</span>
-        <div
-          {...stylex.props(styles.linkBox)}
-          data-testid="recognition-link"
-          data-linked={linked !== undefined}
-        >
-          {linked === undefined ? (
-            <>
-              <p {...stylex.props(styles.quietLine)}>{m.items_unlinkedHint()}</p>
-              <div {...stylex.props(styles.actions)}>
-                <Button size="sm" onClick={onLinkNew}>
-                  {m.items_linkNew()}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setChoosing(true)}>
-                  {m.items_linkExisting()}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div {...stylex.props(styles.linkLine)}>
-                <LinkIcon aria-hidden {...stylex.props(styles.linkIcon)} />
-                <span {...stylex.props(styles.linkName)} data-testid="recognition-linked-field">
-                  {linked.label.trim() === '' ? m.items_fieldUnnamed() : linked.label}
-                </span>
-                <span {...stylex.props(styles.quiet)}>{m.items_linkedHint()}</span>
-              </div>
-              <label {...stylex.props(styles.checkLabel)}>
-                <Checkbox
-                  checked={linked.required}
-                  onCheckedChange={(next) => onLinkRequired(next === true)}
-                />
-                {m.items_linkRequired()}
-                <span {...stylex.props(styles.quiet)}>{m.items_linkRequiredHint()}</span>
-              </label>
-              <div {...stylex.props(styles.actions)}>
-                <Button size="sm" variant="outline" onClick={onUnlink}>
-                  {m.items_unlink()}
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
     </EditorSheet>
   )
 }

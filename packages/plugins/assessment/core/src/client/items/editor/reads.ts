@@ -1,0 +1,77 @@
+import type { ItemDto } from '../../entry/model.ts'
+import { configOf, itemTypeOf, type Contract, type Draft } from './model.ts'
+
+// What the page asks the server about a question as it is composed, and the
+// name each answer is kept under.
+//
+// One place, because three readers have to agree on those names to the
+// letter: the form asks as things change, the page's first html asks ahead
+// of it, and the list beside the form reads what was answered to mark what
+// is left to do. A name spelled differently in one of them is an answer
+// asked for twice, or a mark that turns up late.
+
+/** the arithmetic as the server takes it: a reference and what it is set to */
+export const calculatorOf = (draft: Draft): { ref: string; config: unknown } =>
+  draft.scoring.language === 'v2'
+    ? draft.scoring.calculator
+    : { ref: 'fixed@1', config: { value: draft.fixedValue } }
+
+/** whether there is a rule to ask about: one chosen, in a language this screen writes */
+export const asksContract = (draft: Draft): boolean =>
+  draft.scoring.language === 'v2' && draft.scoring.configured
+
+/** what the arithmetic takes, asked of the form it would be fed from */
+export const contractRead = (
+  batchId: string,
+  draft: Draft,
+  item: ItemDto | null,
+  locale: string,
+) => {
+  const formConfig = configOf(draft, item, null, locale).formConfig
+  const calculator = calculatorOf(draft)
+  const itemType = itemTypeOf(draft, item)
+  return {
+    /** the form, spelled the way it is compared */
+    form: JSON.stringify(formConfig),
+    /** the key, for the form as it was when it was last asked about */
+    keyOf: (form: string) => [
+      'assessment',
+      'scoring-preview',
+      batchId,
+      item?.id ?? 'new',
+      itemType,
+      form,
+      calculator.ref,
+      JSON.stringify(calculator.config),
+    ],
+    payload: {
+      itemType,
+      formConfig,
+      calculator,
+      ...(item === null ? {} : { itemId: item.id }),
+    },
+  }
+}
+
+/** the whole composition, read by the server the way a save would read it */
+export const checkRead = (
+  batchId: string,
+  draft: Draft,
+  item: ItemDto | null,
+  contract: Contract | null,
+  locale: string,
+) => {
+  const config = configOf(draft, item, contract, locale)
+  const itemType = itemTypeOf(draft, item)
+  return {
+    /** the composition, spelled the way it is compared */
+    saying: JSON.stringify([itemType, draft.scoreGroupId, config]),
+    keyOf: (saying: string) => ['assessment', 'item-check', batchId, item?.id ?? 'new', saying],
+    payload: {
+      itemType,
+      scoreGroupId: draft.scoreGroupId,
+      config,
+      ...(item === null ? {} : { itemId: item.id }),
+    },
+  }
+}

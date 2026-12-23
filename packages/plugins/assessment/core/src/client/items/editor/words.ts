@@ -59,10 +59,13 @@ export const KIND_LABEL: Record<AtomicKind, Message> = {
   boolean: m.items_typeBoolean,
 }
 
+/** the parts of the form, by the name each is drawn under */
 export const AREA_LABEL: Record<EditorArea, Message> = {
   basics: m.items_tabBasics,
-  scoring: m.items_tabForm,
-  rules: m.items_tabRules,
+  scoring: m.items_tabScoring,
+  form: m.items_form,
+  review: m.items_reviewChain,
+  escalation: m.items_escalationTitle,
 }
 
 const PROBLEM_LABEL: Record<string, Message> = {
@@ -153,19 +156,15 @@ const PROBLEM_LABEL: Record<string, Message> = {
 export const problemWords = (problem: EditorProblem): string =>
   ((PROBLEM_LABEL[problem.code] ?? m.items_problemFieldInvalid) as Message)(problem.values ?? {})
 
-/** where in a tab a problem is, as the heading that block is drawn under */
-export const BLOCK_LABEL: Record<EditorBlock, Message> = {
-  basics: m.items_tabBasics,
+/** which setting of a part a problem is in, where the part has more than one to look through */
+export const BLOCK_LABEL: Partial<Record<EditorBlock, Message>> = {
   mode: m.items_mode,
   channels: m.items_channels,
   method: m.items_scoringMethod,
   parameters: m.items_parameters,
-  recognitions: m.items_recognitions,
-  form: m.items_form,
+  recognitions: m.items_parameters,
+  counts: m.items_fieldMax,
   summary: m.items_summaryBlock,
-  counts: m.items_rulesCounts,
-  review: m.items_reviewChain,
-  escalation: m.items_escalationTitle,
 }
 
 /**

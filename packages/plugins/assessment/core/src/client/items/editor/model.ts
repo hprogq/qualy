@@ -453,7 +453,8 @@ export const draftOf = (
     ),
     // the stored spelling, verbatim: rendering an amount for reading would
     // rewrite "2.00" as "2" on the next save, a change nobody made
-    fixedValue: scoring?.calculator?.config?.value ?? '1',
+    // what a record is worth is decided by a person, so nothing is assumed
+    fixedValue: scoring?.calculator?.config?.value ?? '',
     scoring: scoringDraftOf(config?.scoringConfig),
     stages: stagesOf(config?.reviewPolicy, options),
   }
@@ -1174,7 +1175,8 @@ export const fieldComplete = (field: FieldDraft): boolean =>
 
 // ---- what stands between the question and a save -------------------------
 
-export type EditorArea = 'basics' | 'scoring' | 'rules'
+/** the parts of the form, in the order they are read */
+export type EditorArea = 'basics' | 'scoring' | 'form' | 'review' | 'escalation'
 
 export type EditorEntity =
   | { kind: 'parameter'; parameter: string }
@@ -1184,12 +1186,13 @@ export type EditorEntity =
 
 /**
  * One thing standing between the question and a save, said where it is:
- * the tab, the row, and the reason. The same list drives the tab marks,
- * the words on the row, the list under the heading and where a press of
+ * the block, the row, and the reason. The same list drives the marks beside
+ * the form, the words on the row, the list in the bar and where a press of
  * save lands.
  */
 export interface EditorProblem {
-  readonly area: EditorArea
+  /** which block of the form this is in, which says which part of it too */
+  readonly block: EditorBlock
   readonly code: string
   readonly entity?: EditorEntity
   /** a name for the row, when the problem is about one */
@@ -1202,8 +1205,6 @@ export interface EditorProblem {
   readonly tone: 'pending' | 'error'
   /** the numbers the sentence needs: the range, the scale, the count */
   readonly values?: Readonly<Record<string, string | number>>
-  /** which block of the tab this is in, for the summary of a failed save */
-  readonly block?: EditorBlock
   /** the server's own reason word, when the server is who said so */
   readonly reason?: string
 }
@@ -1220,6 +1221,42 @@ export type EditorBlock =
   | 'counts'
   | 'review'
   | 'escalation'
+
+const AREA_OF: Record<EditorBlock, EditorArea> = {
+  basics: 'basics',
+  mode: 'basics',
+  channels: 'basics',
+  method: 'scoring',
+  parameters: 'scoring',
+  recognitions: 'scoring',
+  counts: 'scoring',
+  form: 'form',
+  summary: 'form',
+  review: 'review',
+  escalation: 'escalation',
+}
+
+/** which part of the form a problem is in */
+export const areaOf = (problem: EditorProblem): EditorArea => AREA_OF[problem.block]
+
+/**
+ * Whether a problem holds a save back. A step some unit has nobody for is
+ * worth seeing here and is not this form's to finish: people are appointed
+ * to the round at any time, and a save has never waited for them (§32.83).
+ */
+export const holdsSave = (problem: EditorProblem): boolean => problem.code !== 'stage-uncovered'
+
+/**
+ * The parts a question's form has. One scored by itself asks nobody
+ * anything, and one that counts as it is submitted has no steps to walk, so
+ * neither draws an empty part saying so.
+ */
+export const areasOf = (mode: Mode): readonly EditorArea[] =>
+  mode === 'automatic'
+    ? ['basics', 'scoring']
+    : mode === 'direct'
+      ? ['basics', 'scoring', 'form']
+      : ['basics', 'scoring', 'form', 'review', 'escalation']
 
 /** whether a step says who reviews and where; its name is judged apart */
 export const stageSettled = (stage: StageDraft, options: ItemOptions): boolean =>
@@ -1395,13 +1432,13 @@ export const problemsOf = (input: {
   const { draft, options, contract } = input
   const found: EditorProblem[] = []
   if (draft.title.trim() === '') {
-    found.push({ area: 'basics', block: 'basics', code: 'title-required', tone: 'pending' })
+    found.push({ block: 'basics', code: 'title-required', tone: 'pending' })
   }
   if (draft.scoreGroupId === '') {
-    found.push({ area: 'basics', block: 'basics', code: 'group-required', tone: 'pending' })
+    found.push({ block: 'basics', code: 'group-required', tone: 'pending' })
   }
   if (draft.mode !== 'automatic' && !draft.participant && !draft.administrative) {
-    found.push({ area: 'basics', block: 'channels', code: 'channels-required', tone: 'pending' })
+    found.push({ block: 'channels', code: 'channels-required', tone: 'pending' })
   }
 
   const fieldName = (field: FieldDraft) => field.label.trim()
@@ -1409,7 +1446,7 @@ export const problemsOf = (input: {
     if (draft.mode === 'automatic') break
     const entity = { kind: 'field' as const, key: field.key }
     if (field.label.trim() === '') {
-      found.push({ area: 'scoring', block: 'form', code: 'field-unnamed', entity, tone: 'error' })
+      found.push({ block: 'form', code: 'field-unnamed', entity, tone: 'error' })
       continue
     }
     const linked = linkOf(draft, contract, field.id) !== undefined
@@ -1419,7 +1456,6 @@ export const problemsOf = (input: {
       const live = field.options.filter((option) => option.enabled)
       if (live.length === 0) {
         found.push({
-          area: 'scoring',
           block: 'form',
           code: 'field-options',
           entity,
@@ -1428,7 +1464,6 @@ export const problemsOf = (input: {
         })
       } else if (live.some((option) => option.label.trim() === '')) {
         found.push({
-          area: 'scoring',
           block: 'form',
           code: 'field-option-unnamed',
           entity,
@@ -1437,7 +1472,6 @@ export const problemsOf = (input: {
         })
       } else if (new Set(live.map((option) => option.label.trim())).size < live.length) {
         found.push({
-          area: 'scoring',
           block: 'form',
           code: 'field-option-duplicate',
           entity,
@@ -1451,7 +1485,6 @@ export const problemsOf = (input: {
       const high = field.max.trim()
       if (low !== '' && high !== '' && Number(low) > Number(high)) {
         found.push({
-          area: 'scoring',
           block: 'form',
           code: 'field-range-inverted',
           entity,
@@ -1463,7 +1496,6 @@ export const problemsOf = (input: {
     }
     if (field.type === 'attachment' && !attachmentLimitsHold(field)) {
       found.push({
-        area: 'scoring',
         block: 'form',
         code: 'field-invalid',
         entity,
@@ -1477,7 +1509,6 @@ export const problemsOf = (input: {
       const high = field.maxLength.trim()
       if (low !== '' && high !== '' && Number(low) > Number(high)) {
         found.push({
-          area: 'scoring',
           block: 'form',
           code: 'field-range-inverted',
           entity,
@@ -1496,7 +1527,6 @@ export const problemsOf = (input: {
         normalizeAtomicSchema(schema)
       } catch {
         found.push({
-          area: 'scoring',
           block: 'form',
           code: 'field-invalid',
           entity,
@@ -1516,7 +1546,6 @@ export const problemsOf = (input: {
       if (found.some((one) => one.entity?.kind === 'field' && one.entity.key === field.key))
         continue
       found.push({
-        area: 'scoring',
         block: 'form',
         code:
           issue.reason === 'date-window-empty'
@@ -1536,20 +1565,18 @@ export const problemsOf = (input: {
     const amount = draft.fixedValue.trim()
     if (amount === '') {
       found.push({
-        area: 'scoring',
         block: 'method',
         code: 'fixed-value-required',
         tone: 'pending',
       })
     } else if (!/^-?\d+(\.\d+)?$/.test(amount)) {
-      found.push({ area: 'scoring', block: 'method', code: 'fixed-value-invalid', tone: 'error' })
+      found.push({ block: 'method', code: 'fixed-value-invalid', tone: 'error' })
     }
   } else if (draft.scoring.language === 'v2') {
     if (!draft.scoring.configured) {
-      found.push({ area: 'scoring', block: 'method', code: 'calculator-unset', tone: 'pending' })
+      found.push({ block: 'method', code: 'calculator-unset', tone: 'pending' })
     } else if (contract === null && input.contractRefused) {
       found.push({
-        area: 'scoring',
         block: 'method',
         code: 'contract-refused',
         tone: 'error',
@@ -1562,7 +1589,6 @@ export const problemsOf = (input: {
         const seat = { kind: 'parameter' as const, parameter }
         if (binding === undefined) {
           found.push({
-            area: 'scoring',
             block: 'parameters',
             code: 'parameter-unset',
             entity: seat,
@@ -1579,7 +1605,6 @@ export const problemsOf = (input: {
           if (reason !== undefined) {
             const said = constantProblemOf(schema, reason)
             found.push({
-              area: 'scoring',
               block: 'parameters',
               code: said.code,
               ...(said.values === undefined ? {} : { values: said.values }),
@@ -1593,7 +1618,6 @@ export const problemsOf = (input: {
         const recognition = own(draft.scoring.recognitions, binding.handle)
         if (recognition === undefined) {
           found.push({
-            area: 'scoring',
             block: 'parameters',
             code: 'parameter-unset',
             entity: seat,
@@ -1604,7 +1628,6 @@ export const problemsOf = (input: {
         }
         if (draft.mode === 'automatic') {
           found.push({
-            area: 'scoring',
             block: 'parameters',
             code: 'recognition-in-automatic',
             entity: seat,
@@ -1616,7 +1639,6 @@ export const problemsOf = (input: {
         const fact = { kind: 'recognition' as const, handle: binding.handle }
         if (recognition.label.trim() === '') {
           found.push({
-            area: 'scoring',
             block: 'recognitions',
             code: 'recognition-unnamed',
             entity: fact,
@@ -1626,7 +1648,6 @@ export const problemsOf = (input: {
         }
         if (!narrowingFits(recognition.refinement, schema)) {
           found.push({
-            area: 'scoring',
             block: 'recognitions',
             code: 'refinement-widens',
             entity: fact,
@@ -1639,7 +1660,6 @@ export const problemsOf = (input: {
           (recognition.refinement as ChoiceSchema).enum.length === 0
         ) {
           found.push({
-            area: 'scoring',
             block: 'recognitions',
             code: 'refinement-empty',
             entity: fact,
@@ -1652,7 +1672,6 @@ export const problemsOf = (input: {
           !draft.fields.some((field) => field.id === recognition.fieldId)
         ) {
           found.push({
-            area: 'scoring',
             block: 'recognitions',
             code: 'link-field-missing',
             entity: fact,
@@ -1661,7 +1680,6 @@ export const problemsOf = (input: {
           })
         } else if (draft.mode === 'direct' && recognition.fieldId === null) {
           found.push({
-            area: 'scoring',
             block: 'recognitions',
             code: 'recognition-unlinked',
             entity: fact,
@@ -1673,7 +1691,6 @@ export const problemsOf = (input: {
       for (const parameter of Object.keys(draft.scoring.bindings).sort()) {
         if (!Object.hasOwn(contract.inputSchema.properties, parameter)) {
           found.push({
-            area: 'scoring',
             block: 'parameters',
             code: 'binding-orphan',
             entity: { kind: 'parameter', parameter },
@@ -1688,13 +1705,12 @@ export const problemsOf = (input: {
   if (draft.mode === 'review') {
     const normal = draft.stages.filter((stage) => stage.chain === 'normal')
     if (normal.length === 0) {
-      found.push({ area: 'rules', block: 'review', code: 'stages-required', tone: 'pending' })
+      found.push({ block: 'review', code: 'stages-required', tone: 'pending' })
     }
     // a recorded fact is only ever contested on the escalation route, so a
     // question that records facts needs one (the save says the same)
     if (draft.administrative && draft.stages.every((stage) => stage.chain !== 'escalation')) {
       found.push({
-        area: 'rules',
         block: 'escalation',
         code: 'escalation-required',
         tone: 'pending',
@@ -1705,11 +1721,10 @@ export const problemsOf = (input: {
       const entity = { kind: 'stage' as const, key: stage.key }
       const wanting = stageIssuesOf(stage, options)
       if (wanting.includes('label')) {
-        found.push({ area: 'rules', block, code: 'stage-unnamed', entity, tone: 'error' })
+        found.push({ block, code: 'stage-unnamed', entity, tone: 'error' })
       }
       if (wanting.some((one) => one !== 'label')) {
         found.push({
-          area: 'rules',
           block,
           code: 'stage-unset',
           entity,
@@ -1722,7 +1737,6 @@ export const problemsOf = (input: {
       const route = stagesOn(draft, chain)
       if (route.length > MAX_STAGES_PER_ROUTE) {
         found.push({
-          area: 'rules',
           block: chain === 'normal' ? 'review' : 'escalation',
           code: 'stages-too-many',
           tone: 'error',
@@ -1738,7 +1752,6 @@ export const problemsOf = (input: {
     const last = escalation[escalation.length - 1]
     if (last !== undefined && last.participation === 'all') {
       found.push({
-        area: 'rules',
         block: 'escalation',
         code: 'stage-panel-last',
         entity: { kind: 'stage', key: last.key },
@@ -1754,7 +1767,6 @@ export const problemsOf = (input: {
       Number(draft.maxEntries.trim()) > MAX_ENTRIES_PER_ITEM)
   ) {
     found.push({
-      area: 'rules',
       block: 'counts',
       code: 'max-entries-invalid',
       tone: 'error',
@@ -1766,7 +1778,7 @@ export const problemsOf = (input: {
     draft.folding === 'top-n' &&
     !/^[1-9]\d*$/.test(draft.topN.trim())
   ) {
-    found.push({ area: 'rules', block: 'counts', code: 'top-n-invalid', tone: 'error' })
+    found.push({ block: 'counts', code: 'top-n-invalid', tone: 'error' })
   }
   return found
 }
@@ -1841,7 +1853,6 @@ export const problemsFromIssues = (input: {
         ? draft.fields.find((one) => one.id === recognition.fieldId)
         : undefined
     placed.push({
-      area: 'scoring',
       ...(filed === undefined
         ? { block: 'recognitions' as const, entity: { kind: 'recognition' as const, handle } }
         : { block: 'form' as const, entity: { kind: 'field' as const, key: filed.key } }),
@@ -1877,7 +1888,6 @@ export const problemsFromIssues = (input: {
   const causesSaid = input.issues.some((one) => STRANDS[one.reason] !== undefined)
   if (strandedClaims > 0 && !causesSaid) {
     placed.push({
-      area: 'scoring',
       block: scoring !== null && handles.length > 0 ? 'recognitions' : 'parameters',
       code: 'recognition-strands',
       tone: 'error',
@@ -1896,7 +1906,6 @@ export const problemsFromIssues = (input: {
       if (reason.startsWith('constant-') && schema !== undefined) {
         const said = constantProblemOf(schema, reason.slice('constant-'.length))
         placed.push({
-          area: 'scoring',
           block: 'parameters',
           code: said.code,
           ...(said.values === undefined ? {} : { values: said.values }),
@@ -1918,7 +1927,6 @@ export const problemsFromIssues = (input: {
         if (code !== 'parameter-unset' && recognitionAt(handle, reason, code)) continue
       }
       placed.push({
-        area: 'scoring',
         block: 'parameters',
         code:
           reason === 'binding-missing' || reason === 'recognition-unknown'
@@ -1963,7 +1971,6 @@ export const problemsFromIssues = (input: {
           continue
         }
         placed.push({
-          area: 'scoring',
           block: 'parameters',
           code: 'recognition-strands-removed',
           tone: 'error',
@@ -1999,7 +2006,6 @@ export const problemsFromIssues = (input: {
           : draft.fields.find((one) => one.key === fieldByKey![1])
       if (field !== undefined) {
         placed.push({
-          area: 'scoring',
           block: 'form',
           code:
             reason === 'field-unnamed'
@@ -2024,7 +2030,6 @@ export const problemsFromIssues = (input: {
       const stage = draft.stages.filter((one) => one.chain === stageAt[1])[Number(stageAt[2])]
       if (stage !== undefined) {
         placed.push({
-          area: 'rules',
           block: stage.chain === 'normal' ? 'review' : 'escalation',
           code:
             reason === 'policy-label-invalid'
@@ -2046,7 +2051,6 @@ export const problemsFromIssues = (input: {
     }
     if (path === 'reviewPolicy.normal.stages' && reason === 'policy-stages-required') {
       placed.push({
-        area: 'rules',
         block: 'review',
         code: 'stages-required',
         tone: 'error',
@@ -2056,7 +2060,6 @@ export const problemsFromIssues = (input: {
     }
     if (path === 'reviewPolicy.escalation.stages' && reason === 'policy-escalation-required') {
       placed.push({
-        area: 'rules',
         block: 'escalation',
         code: 'escalation-required',
         tone: 'error',
@@ -2067,7 +2070,6 @@ export const problemsFromIssues = (input: {
     const routeAt = /^reviewPolicy\.(normal|escalation)\b/.exec(path)
     if (routeAt !== null && reason === 'policy-stages-too-many') {
       placed.push({
-        area: 'rules',
         block: routeAt[1] === 'escalation' ? 'escalation' : 'review',
         code: 'stages-too-many',
         tone: 'error',
@@ -2079,7 +2081,6 @@ export const problemsFromIssues = (input: {
     if (path.startsWith('reviewPolicy')) {
       // said on the route it is about, not always on the first one
       placed.push({
-        area: 'rules',
         block: routeAt?.[1] === 'escalation' ? 'escalation' : 'review',
         code: 'policy-refused',
         tone: 'error',
@@ -2089,7 +2090,6 @@ export const problemsFromIssues = (input: {
     }
     if (path === 'entryChannels') {
       placed.push({
-        area: 'basics',
         block: 'channels',
         code: reason === 'entry-channels-frozen' ? 'channels-frozen' : 'channels-required',
         tone: 'error',
@@ -2098,12 +2098,11 @@ export const problemsFromIssues = (input: {
       continue
     }
     if (path === 'scoreGroupId') {
-      placed.push({ area: 'basics', block: 'basics', code: 'group-gone', tone: 'error', reason })
+      placed.push({ block: 'basics', code: 'group-gone', tone: 'error', reason })
       continue
     }
     if (path === 'itemType') {
       placed.push({
-        area: 'basics',
         block: 'mode',
         code: reason === 'item-type-frozen' ? 'mode-frozen' : 'mode-unavailable',
         tone: 'error',
@@ -2113,7 +2112,6 @@ export const problemsFromIssues = (input: {
     }
     if (path.startsWith('displayConfig.entrySummary')) {
       placed.push({
-        area: 'scoring',
         block: 'summary',
         code: 'summary-invalid',
         tone: 'error',
@@ -2123,7 +2121,6 @@ export const problemsFromIssues = (input: {
     }
     if (path.startsWith('scoringConfig.aggregator') || path.startsWith('aggregator')) {
       placed.push({
-        area: 'rules',
         block: 'counts',
         code: 'folding-refused',
         tone: 'error',
@@ -2133,7 +2130,6 @@ export const problemsFromIssues = (input: {
     }
     if (path.startsWith('scoringConfig.recognitions')) {
       placed.push({
-        area: 'scoring',
         block: 'recognitions',
         code:
           reason === 'recognition-without-determiner'
@@ -2146,7 +2142,6 @@ export const problemsFromIssues = (input: {
     }
     if (path.startsWith('scoringConfig.bindings')) {
       placed.push({
-        area: 'scoring',
         block: 'parameters',
         code: 'parameters-refused',
         tone: 'error',
@@ -2156,7 +2151,6 @@ export const problemsFromIssues = (input: {
     }
     if (path.startsWith('scoringConfig') || path.startsWith('calculator')) {
       placed.push({
-        area: 'scoring',
         block: 'method',
         code:
           reason === 'calculator-not-installed'
@@ -2174,7 +2168,7 @@ export const problemsFromIssues = (input: {
     // the whole form, or a configuration too large to keep - which only the
     // form can make it, since every other part is capped where it is typed
     if (path === 'formConfig' || path === 'formConfig.fields' || path === 'config') {
-      placed.push({ area: 'scoring', block: 'form', code: 'form-refused', tone: 'error', reason })
+      placed.push({ block: 'form', code: 'form-refused', tone: 'error', reason })
       continue
     }
     loose.push({ path, reason })
@@ -2188,7 +2182,7 @@ export const mergedProblems = (
   server: readonly EditorProblem[],
 ): readonly EditorProblem[] => {
   const keyOf = (one: EditorProblem) =>
-    `${one.area}:${one.entity === undefined ? (one.block ?? '') : JSON.stringify(one.entity)}`
+    `${one.block}:${one.entity === undefined ? '' : JSON.stringify(one.entity)}`
   const taken = new Set(local.map(keyOf))
   return [...local, ...server.filter((one) => !taken.has(keyOf(one)))]
 }

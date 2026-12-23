@@ -6,18 +6,22 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 
 import { Dot } from './Rows.tsx'
-import type { EditorProblem } from './model.ts'
+import { areaOf, type EditorProblem } from './model.ts'
+import { type Verb } from './use-question-saving.ts'
+import { bar } from './form.stylex.ts'
 import { AREA_LABEL, BLOCK_LABEL, problemWords } from './words.ts'
 import * as m from '#messages'
 
-// Everything still standing between the question and a save, as a capsule by
-// the editor's navigation: how many, and - opened - one line per thing saying
+// Everything still standing between the question and being finished, as a
+// capsule in its bar: how many, and - opened - one line per thing saying
 // where it is and what it is. Pressing one goes there.
 //
 // Amber while things are only waiting to be set; red once something set is
-// wrong, and red with the words "not saved" once a save has been refused.
-// The same list whoever found the fault: a thing the server refused sits in
-// it beside a thing this screen noticed, in one sentence each.
+// wrong, and red with what was refused once a save or a publication has
+// been. The same list whoever found the fault: a thing the server refused
+// sits in it beside a thing this screen noticed, in one sentence each. With
+// nothing left to do there is no capsule: the bar's own keys say what can be
+// done next.
 
 const styles = stylex.create({
   capsule: {
@@ -26,7 +30,6 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 6,
     height: 28,
-    marginBottom: 5,
     paddingInline: 10,
     borderRadius: '9999px',
     borderWidth: 0,
@@ -40,34 +43,10 @@ const styles = stylex.create({
   },
   capsulePending: { color: tokens.warningForeground },
   capsuleError: { color: tokens.danger },
-  capsuleSidebar: {
-    width: 'fit-content',
-    maxWidth: '100%',
-    minWidth: 0,
-    height: 'auto',
-    minHeight: 28,
-    paddingBlock: 6,
-    paddingInline: 10,
-    borderRadius: 6,
-    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
-    boxShadow: 'none',
-    whiteSpace: 'normal',
-    textAlign: 'start',
-  },
-  sidebarWords: { minWidth: 0, flexGrow: 1, overflowWrap: 'anywhere' },
-  // Nothing to do is said on a screen with room for it. A phone's row of
-  // views has none to spare, and the third view was the one pushed out of
-  // sight by a line saying all was well.
-  capsuleOk: {
-    display: { default: 'inline-flex', [breakpoints.phone]: 'none' },
-    color: tokens.mutedForeground,
-    cursor: 'default',
-    fontWeight: 400,
-  },
-  // a phone says how many; the whole sentence heads the list it opens
-  wordsWide: { display: { default: 'inline', [breakpoints.phone]: 'none' } },
+  // a narrow bar says how many; the whole sentence heads the list it opens
+  wordsWide: { display: { default: 'inline', [bar.narrow]: 'none' } },
   countNarrow: {
-    display: { default: 'none', [breakpoints.phone]: 'inline' },
+    display: { default: 'none', [bar.narrow]: 'inline' },
     fontVariantNumeric: 'tabular-nums',
   },
   panel: {
@@ -91,8 +70,6 @@ const styles = stylex.create({
     borderBottomColor: tokens.divider,
   },
   headTitle: { fontSize: 13.5, fontWeight: 600 },
-  spacer: { flexGrow: 1 },
-  headHint: { fontSize: 12, color: tokens.mutedForeground },
   icon12: { width: 12, height: 12, flexShrink: 0 },
 })
 
@@ -139,6 +116,7 @@ const rowStyles = stylex.create({
     paddingBlock: 12,
   },
   compactWhere: { gridColumn: '1 / -1', minWidth: 0, overflowWrap: 'anywhere' },
+  within: { marginInlineStart: 8 },
   what: {
     minWidth: 0,
     overflowWrap: 'anywhere',
@@ -172,6 +150,7 @@ export function ProblemRows({
     <div data-testid="pending-list" {...stylex.props(rowStyles.list)}>
       {problems.map((problem, index) => {
         const words = problemWords(problem)
+        const within = BLOCK_LABEL[problem.block]
         return (
           <button
             key={`${problem.code}:${index}`}
@@ -183,13 +162,8 @@ export function ProblemRows({
             onClick={() => onGo(problem)}
           >
             <span {...stylex.props(rowStyles.where, compact && rowStyles.compactWhere)}>
-              {AREA_LABEL[problem.area]()}
-              {problem.block !== undefined && problem.block !== 'basics' && (
-                <>
-                  {'　'}
-                  {BLOCK_LABEL[problem.block]()}
-                </>
-              )}
+              {AREA_LABEL[areaOf(problem)]()}
+              {within !== undefined && <span {...stylex.props(rowStyles.within)}>{within()}</span>}
             </span>
             <span {...stylex.props(rowStyles.what)}>
               {problem.subject !== undefined && problem.subject !== '' && (
@@ -212,31 +186,24 @@ export function PendingList({
   problems,
   failed,
   onGo,
-  sidebar = false,
 }: {
   problems: readonly EditorProblem[]
-  /** a save was refused, and what it was refused for is still unfixed */
-  failed: boolean
+  /** what was refused for these, while they are still unfixed */
+  failed: Verb | null
   onGo: (problem: EditorProblem) => void
-  /** Let the full status wrap inside a narrow navigation column. */
-  sidebar?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  if (problems.length === 0) {
-    return (
-      <span {...stylex.props(styles.capsule, styles.capsuleOk)} data-testid="pending-none">
-        <Dot tone="ok" />
-        {m.items_pendingNone()}
-      </span>
-    )
-  }
+  if (problems.length === 0) return null
   const wrong = problems.filter((one) => one.tone === 'error').length
   const tone = wrong > 0 ? 'error' : 'pending'
-  const words = failed
-    ? m.items_saveFailedCount({ count: problems.length })
-    : wrong > 0
-      ? m.items_fixCount({ count: problems.length })
-      : m.items_pendingCount({ count: problems.length })
+  const words =
+    failed !== null
+      ? (failed === 'save' ? m.items_saveFailedCount : m.items_publishFailedCount)({
+          count: problems.length,
+        })
+      : wrong > 0
+        ? m.items_fixCount({ count: problems.length })
+        : m.items_pendingCount({ count: problems.length })
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -245,30 +212,25 @@ export function PendingList({
           {...stylex.props(
             styles.capsule,
             tone === 'error' ? styles.capsuleError : styles.capsulePending,
-            sidebar && styles.capsuleSidebar,
           )}
           data-testid="pending-trigger"
           data-count={problems.length}
           data-tone={tone}
-          data-failed={failed}
+          data-failed={failed !== null}
           aria-label={words}
         >
           <Dot tone={tone} />
-          <span {...stylex.props(styles.wordsWide, sidebar && styles.sidebarWords)}>{words}</span>
+          <span {...stylex.props(styles.wordsWide)}>{words}</span>
           <span aria-hidden {...stylex.props(styles.countNarrow)}>
             {problems.length}
           </span>
-          {sidebar ? (
-            <ChevronRightIcon aria-hidden {...stylex.props(styles.icon12)} />
-          ) : (
-            <ChevronDownIcon aria-hidden {...stylex.props(styles.icon12)} />
-          )}
+          <ChevronDownIcon aria-hidden {...stylex.props(styles.icon12)} />
         </button>
       </PopoverTrigger>
       <PopoverContent
-        side={sidebar ? 'right' : 'bottom'}
-        align={sidebar ? 'start' : 'end'}
-        sideOffset={sidebar ? 12 : 8}
+        side="bottom"
+        align="end"
+        sideOffset={8}
         width={384}
         fitViewport
         xstyle={styles.panel}
@@ -276,8 +238,6 @@ export function PendingList({
         <div {...stylex.props(styles.head)}>
           <Dot tone={tone} />
           <span {...stylex.props(styles.headTitle)}>{words}</span>
-          <span {...stylex.props(styles.spacer)} />
-          <span {...stylex.props(styles.headHint)}>{m.items_pendingHint()}</span>
         </div>
         <ProblemRows
           problems={problems}

@@ -1,4 +1,5 @@
 import { Effect, Schema } from 'effect'
+import { BASIS_MOST, DESCRIPTION_MOST } from '../api.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../entry/summary.ts'
 import type { AggregatorDriver, CalculatorDefinition, ItemTypeDriver } from '../plugin.ts'
 import { validateReviewPolicy, type PolicyIssue } from './policy.ts'
@@ -53,12 +54,6 @@ export const CONFIG_BYTES_MOST = 256 * 1024
  * withdrawn question is listed like any other.
  */
 export const ITEMS_PER_BATCH_MOST = 200
-
-/** the question's own words, as the participant reads them above the form */
-export const DESCRIPTION_MOST = 2000
-
-/** the clause a question scores by, long enough for one with its table of amounts */
-export const BASIS_MOST = 4000
 
 const DISPLAY_KEYS: ReadonlySet<string> = new Set(['description', 'basis', 'entrySummary'])
 

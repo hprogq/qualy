@@ -405,6 +405,9 @@ describe('a rule that re-prices what stands', () => {
               unreachable: NOBODY_UNREACHABLE,
             }),
           reviewCoverage: () => Effect.succeed({ nodes: [] }),
+          listUnreachableParticipants: () =>
+            Effect.succeed({ items: [], total: 0, page: 1, pageSize: 10 }),
+          checkItem: () => Effect.succeed({ issues: [], standing: [] }),
           previewScoring: () =>
             Effect.succeed({
               calculator: { ref: 'fixed@1', contractHash: 'contract-1' },
@@ -437,9 +440,9 @@ describe('a rule that re-prices what stands', () => {
   }
 
   const retitleAndSave = async () => {
-    await expect.element(page.getByRole('textbox', { name: '项目名称' })).toBeVisible()
-    await page.getByRole('textbox', { name: '项目名称' }).fill('学生干部任职(改名)')
-    await page.getByRole('button', { name: '保存', exact: false }).click()
+    await expect.element(page.getByRole('textbox', { name: '名称', exact: true })).toBeVisible()
+    await page.getByRole('textbox', { name: '名称', exact: true }).fill('学生干部任职(改名)')
+    await page.getByTestId('item-save').click()
   }
 
   it('tells how many amounts change, and takes the token alone as the answer', async () => {
@@ -496,6 +499,6 @@ describe('a rule that re-prices what stands', () => {
     await expect.element(page.getByRole('alert').first()).toBeVisible()
     expect(document.querySelector('[data-testid="impact-scoring"]')).toBeNull()
     await vi.waitFor(() => expect(sent).toHaveLength(1))
-    await expect.element(page.getByRole('textbox', { name: '项目名称' })).toBeVisible()
+    await expect.element(page.getByRole('textbox', { name: '名称', exact: true })).toBeVisible()
   }, 30_000)
 })

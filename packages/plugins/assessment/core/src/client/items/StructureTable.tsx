@@ -24,7 +24,8 @@ import { Card, CardEmpty, CardHead, SearchField, Status } from '@qualy/ui/screen
 import { Choice } from './Choice.tsx'
 
 import { trimAmount } from '../entry/model.ts'
-import { shownRows, type StructureRow } from './structure.ts'
+import { draftKey, itemKey, type UnsavedQuestion } from './compositions.ts'
+import { questionActs, shownRows, type QuestionActs, type StructureRow } from './structure.ts'
 import * as m from '#messages'
 
 // The whole paper, one row at a time, drawn the way every tree on an
@@ -223,6 +224,14 @@ const styles = stylex.create({
   nameVoided: { color: tokens.mutedForeground, textDecorationLine: 'line-through' },
   nameComposing: { color: tokens.mutedForeground },
   hit: { fontWeight: 600, color: tokens.foreground },
+  unsaved: {
+    flexShrink: 0,
+    marginInlineStart: 10,
+    fontSize: 11,
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    color: tokens.warningForeground,
+  },
   // what a section says about itself, quietly, after its name
   groupFacts: {
     display: { default: 'inline-flex', [STACKED]: 'none' },
@@ -313,6 +322,10 @@ const styles = stylex.create({
 
 type StatusFilter = 'all' | 'draft' | 'active' | 'voided'
 
+/** the key a question's unsaved changes are kept under */
+const unsavedKey = (row: StructureRow) =>
+  row.kind === 'draft' ? draftKey(row.id) : itemKey(row.id)
+
 /** which sections this reader folded, remembered per round on this device */
 const readFolded = (key: string): ReadonlySet<string> => {
   try {
@@ -334,10 +347,12 @@ const writeFolded = (key: string, folded: ReadonlySet<string>) => {
 
 export function StructureTable({
   batchId,
+  batchStatus,
   title,
   note,
   summary,
   rows,
+  unsaved,
   unreachable,
   selectedKey,
   onOpen,
@@ -352,6 +367,8 @@ export function StructureTable({
 }: {
   /** which round this is, so the folds a reader made are its own */
   batchId: string
+  /** where the round stands, which decides what may be done to a question */
+  batchStatus: string
   /** the paper's name, which is what the card is */
   title: ReactNode
   /** what the paper is worth, said quietly beside its name */
@@ -359,6 +376,8 @@ export function StructureTable({
   /** a strip under the head: how much of the paper the sections have been given */
   summary?: ReactNode
   rows: readonly StructureRow[]
+  /** the questions with changes nobody has saved, and what they are called now */
+  unsaved?: ReadonlyMap<string, UnsavedQuestion>
   /** the questions whose route finds some of the roster nowhere, by how many */
   unreachable?: ReadonlyMap<string, { route: 'normal' | 'escalation'; count: number }>
   selectedKey: string | null
@@ -565,11 +584,13 @@ export function StructureTable({
               <ItemRow
                 key={row.key}
                 row={row}
+                acts={questionActs(row.status, batchStatus)}
+                unsaved={unsaved?.has(unsavedKey(row)) === true}
                 reach={row.kind === 'item' ? unreachable?.get(row.id) : undefined}
                 selected={selectedKey === row.key}
                 mark={markOf(row)}
                 handlers={handling(row)}
-                name={found(row.name)}
+                name={found(unsaved?.get(unsavedKey(row))?.title ?? row.name)}
                 onOpen={() => onOpen(row)}
                 onPublish={() => onPublish(row.id)}
                 onVoid={() => onVoid(row.id)}
@@ -760,6 +781,8 @@ function FactRun({ facts }: { facts: readonly string[] }) {
 /** a question, read across the columns it fills */
 function ItemRow({
   row,
+  acts,
+  unsaved,
   reach,
   selected,
   mark,
@@ -772,6 +795,9 @@ function ItemRow({
   onDelete,
 }: {
   row: StructureRow
+  acts: QuestionActs
+  /** it holds changes nobody has saved */
+  unsaved: boolean
   /** how many on the roster its route finds nowhere, and on which route */
   reach: { route: 'normal' | 'escalation'; count: number } | undefined
   selected: boolean
@@ -823,7 +849,7 @@ function ItemRow({
     ) : row.status === 'voided' ? (
       <Status>{m.items_statusVoided()}</Status>
     ) : row.status === 'composing' ? (
-      <Status>{m.items_statusComposing()}</Status>
+      <Status>{m.items_statusDraft()}</Status>
     ) : null
   const reachWords =
     reach === undefined
@@ -858,6 +884,7 @@ function ItemRow({
     <div
       {...handlers}
       data-testid="structure-row"
+      data-row={row.key}
       data-kind={row.kind}
       data-depth={row.depth}
       data-status={row.status}
@@ -883,6 +910,11 @@ function ItemRow({
         >
           {row.name.trim() === '' ? label : name}
         </button>
+        {unsaved && (
+          <span {...stylex.props(styles.unsaved)} data-testid="structure-unsaved">
+            {m.items_listUnsaved()}
+          </span>
+        )}
       </span>
       <span
         {...stylex.props(styles.cell, styles.figure, row.byRule === true && styles.none)}
@@ -915,16 +947,14 @@ function ItemRow({
         {!composing && (
           <RowMenu name={label}>
             <DropdownMenuItem onSelect={onOpen}>{m.items_structureOpen()}</DropdownMenuItem>
-            {row.status === 'draft' && (
+            {acts.publish && (
               <DropdownMenuItem onSelect={onPublish}>{m.items_publish()}</DropdownMenuItem>
             )}
-            {row.status === 'active' && (
-              <DropdownMenuItem onSelect={onVoid}>{m.items_void()}</DropdownMenuItem>
-            )}
-            {row.status === 'voided' && (
+            {acts.void && <DropdownMenuItem onSelect={onVoid}>{m.items_void()}</DropdownMenuItem>}
+            {acts.restore && (
               <DropdownMenuItem onSelect={onRestore}>{m.items_restore()}</DropdownMenuItem>
             )}
-            {row.status === 'draft' && (
+            {acts.delete && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={onDelete}>

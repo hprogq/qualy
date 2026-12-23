@@ -5,8 +5,9 @@ import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc
 import { assessmentApi } from '../api.ts'
 import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
 import { calculatorSummarySlot, calculatorEditorSlot } from '../../surfaces.ts'
-import { configOf, draftOf, itemTypeOf, type Contract } from './editor/model.ts'
+import { draftOf, type Contract } from './editor/model.ts'
 import { coverageRequestsOf } from './editor/coverage.ts'
+import { asksContract, checkRead, contractRead } from './editor/reads.ts'
 import ItemSettingsPage from './ItemSettingsPage.tsx'
 
 export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
@@ -59,58 +60,26 @@ async function prepare(params: Readonly<Record<string, string | undefined>>) {
       if (item !== undefined) {
         const locale = renderRequest().locale
         const draft = draftOf(item, groupResult.value.groups, optionResult.value)
-        const formConfig = configOf(draft, item, null, locale).formConfig
-        const calculator =
-          draft.scoring.language === 'v2'
-            ? draft.scoring.calculator
-            : { ref: 'fixed@1', config: { value: draft.fixedValue } }
         let contract: Contract | null = null
-        if (draft.scoring.language === 'v2' && draft.scoring.configured) {
-          const key = [
-            'assessment',
-            'scoring-preview',
-            batchId,
-            item.id,
-            itemTypeOf(draft, item),
-            JSON.stringify(formConfig),
-            calculator.ref,
-            JSON.stringify(calculator.config),
-          ]
+        if (asksContract(draft)) {
+          const read = contractRead(batchId, draft, item, locale)
+          const key = read.keyOf(read.form)
           const exit = readApiExit(
             assessmentApi,
-            (client) =>
-              client.assessment.previewScoring({
-                ...batch,
-                payload: {
-                  itemId: item.id,
-                  itemType: itemTypeOf(draft, item),
-                  formConfig,
-                  calculator,
-                },
-              }),
+            (client) => client.assessment.previewScoring({ ...batch, payload: read.payload }),
             { key },
           )
           reads.push({ key, exit })
           const answer = settle(await exit)
           if (answer.kind === 'answer') contract = answer.value as Contract
         }
-        const config = configOf(draft, item, contract, locale)
-        const checkKey = JSON.stringify([itemTypeOf(draft, item), draft.scoreGroupId, config])
-        const key = ['assessment', 'item-check', batchId, item.id, checkKey]
+        const read = checkRead(batchId, draft, item, contract, locale)
+        const key = read.keyOf(read.saying)
         reads.push({
           key,
           exit: readApiExit(
             assessmentApi,
-            (client) =>
-              client.assessment.checkItem({
-                ...batch,
-                payload: {
-                  itemId: item.id,
-                  itemType: itemTypeOf(draft, item),
-                  scoreGroupId: draft.scoreGroupId,
-                  config,
-                },
-              }),
+            (client) => client.assessment.checkItem({ ...batch, payload: read.payload }),
             { key },
           ),
         })

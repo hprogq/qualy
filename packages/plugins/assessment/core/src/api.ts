@@ -350,6 +350,12 @@ export const MAX_PLAN_PHASES = 50
  */
 export const MAX_ENTRIES_PER_ITEM = 100
 
+/** the question's own words, as the participant reads them above the form */
+export const DESCRIPTION_MOST = 2000
+
+/** the clause a question scores by, long enough for one with its table of amounts */
+export const BASIS_MOST = 4000
+
 /**
  * The most live claims one participant may hold across a whole round that
  * they filed themselves (or that were filed for them as if by them), on

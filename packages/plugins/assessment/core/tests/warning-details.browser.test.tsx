@@ -223,7 +223,6 @@ describe('warning detail panels', () => {
       try {
         const go = vi.fn()
         const problems: EditorProblem[] = Array.from({ length: 40 }, (_, index) => ({
-          area: 'rules',
           block: 'review',
           code: 'stage-unnamed',
           tone: 'error',
@@ -232,7 +231,7 @@ describe('warning detail panels', () => {
         await renderScreen({
           client: fakeClient({ app: { getManifest: () => Effect.succeed(emptyManifest()) } }),
           routes: [
-            { path: '/', element: <PendingList problems={problems} failed={false} onGo={go} /> },
+            { path: '/', element: <PendingList problems={problems} failed={null} onGo={go} /> },
           ],
           route: '/',
         })

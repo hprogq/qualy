@@ -1,5 +1,5 @@
 import { amountOf, unitsOf, type ItemDto } from '../entry/model.ts'
-import type { TreeDraft, TreeGroup } from './paper.ts'
+import type { Placement, TreeDraft, TreeGroup } from './paper.ts'
 
 // The paper as rows: what the table draws, worked out away from the drawing.
 //
@@ -30,6 +30,84 @@ export interface StructureRow {
   subtotal?: string | undefined
   /** how many questions a group holds, at any depth */
   count?: number | undefined
+}
+
+/** what may be done to a question besides changing it */
+export interface QuestionActs {
+  readonly publish: boolean
+  readonly void: boolean
+  readonly restore: boolean
+  readonly delete: boolean
+}
+
+/**
+ * By where the question and its round stand. One never in use leaves
+ * without a trace, and so does any question of a round nobody has been let
+ * into yet; once the round has run, one in use keeps its record and can
+ * only be withdrawn (§32.8). A round that is closed changes nothing.
+ */
+export const questionActs = (status: string | undefined, batchStatus: string): QuestionActs => {
+  const open = batchStatus !== 'archived'
+  const running = open && batchStatus !== 'draft'
+  return {
+    publish: open && status === 'draft',
+    void: running && status === 'active',
+    restore: open && status === 'voided',
+    delete: open && status !== undefined && (status === 'draft' || batchStatus === 'draft'),
+  }
+}
+
+/** a group and every group above it, outermost first, short of the paper itself */
+export const pathTo = (
+  groups: readonly TreeGroup[],
+  groupId: string | null,
+  paperId: string | null,
+): readonly TreeGroup[] => {
+  const path: TreeGroup[] = []
+  const seen = new Set<string>()
+  let at = groupId
+  while (at !== null && at !== paperId && !seen.has(at)) {
+    seen.add(at)
+    const group = groups.find((one) => one.id === at)
+    if (group === undefined) break
+    path.unshift(group)
+    at = group.parentGroupId
+  }
+  return path
+}
+
+/** a place a question can count in, as its form offers it */
+export interface GroupChoice {
+  readonly id: string
+  readonly label: string
+}
+
+/**
+ * Every place a question can count in, in the order the paper reads them.
+ *
+ * Two sections may well hold a group of the same name, so a group is offered
+ * by the way to it. The paper itself is a place too - a question may count
+ * straight into the total - and stands last, being the exception.
+ */
+export const groupChoicesOf = (
+  groups: readonly TreeGroup[],
+  paperId: string | null,
+  words: { unnamed: string; paper: string },
+): readonly GroupChoice[] => {
+  const choices: GroupChoice[] = []
+  const walk = (parentId: string, above: readonly string[]) => {
+    const inside = groups
+      .filter((one) => one.parentGroupId === parentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+    for (const group of inside) {
+      const path = [...above, group.name.trim() === '' ? words.unnamed : group.name]
+      choices.push({ id: group.id, label: path.join(' / ') })
+      walk(group.id, path)
+    }
+  }
+  if (paperId === null) return choices
+  walk(paperId, [])
+  return [...choices, { id: paperId, label: words.paper }]
 }
 
 const eachOf = (item: ItemDto): string | undefined =>
@@ -122,6 +200,28 @@ export const itemCeiling = (item: ItemDto): number | null => {
   const counted = countedEntries(foldingOf(item), item.maxEntries)
   if (counted === null) return null
   return unitsOf(each) * counted
+}
+
+/** the limits one question's score passes through on its way to the total, nearest first */
+export const placementOf = (
+  groups: readonly TreeGroup[],
+  items: readonly ItemDto[],
+  groupId: string | null,
+  paperId: string | null,
+): Placement => {
+  let subtotal: number | null = 0
+  for (const item of items.filter((one) => one.scoreGroupId === groupId)) {
+    const most = itemCeiling(item)
+    if (most === null) subtotal = null
+    else if (subtotal !== null) subtotal += most
+  }
+  return {
+    sections: pathTo(groups, groupId, paperId)
+      .toReversed()
+      .map(({ id, name, cap }) => ({ id, name, cap })),
+    subtotal: subtotal === null ? null : amountOf(subtotal),
+    total: groups.find((one) => one.id === paperId)?.cap ?? null,
+  }
 }
 
 /** the paper walked into rows, numbered the way a reader would number it */
@@ -251,8 +351,11 @@ export const shownRows = (
     if (row.kind === 'group' && next !== undefined && next.depth > row.depth) holds.add(row.key)
   })
   const named = (row: StructureRow) => term === '' || row.name.toLowerCase().includes(term)
+  // a question never saved is not in use either, and is found with the rest
   const stands = (row: StructureRow) =>
-    filter.status === 'all' || (row.kind === 'item' && row.status === filter.status)
+    filter.status === 'all' ||
+    (row.kind === 'item' && row.status === filter.status) ||
+    (row.kind === 'draft' && filter.status === 'draft')
   const shown: ShownRow[] = []
   // the groups above the row being read, outermost first, and whether the
   // search found each by its own name

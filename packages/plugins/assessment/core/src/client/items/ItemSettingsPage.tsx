@@ -1,781 +1,302 @@
 'use client'
 
-import { PageContainer } from '@qualy/ui/page-container'
-import { scoringIncompatibleValues } from './scoring-refusals.ts'
-import { assertNever, formatPlatformFailure as formatError } from '@qualy/web-i18n'
-import { Effect } from 'effect'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import * as stylex from '@stylexjs/stylex'
+import { ArrowLeftIcon } from 'lucide-react'
 
 import {
-  useApiMutation,
-  useRunApi,
-  useApi,
+  LoadFailure,
+  ScreenFill,
   useApiQuery,
+  useLeaveGuard,
   useLoadFailure,
   usePageQueryState,
   usePageQueryUpdate,
 } from '@qualy/web-runtime'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
-import * as stylex from '@stylexjs/stylex'
-import { PencilIcon } from 'lucide-react'
-
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { AsyncSection, PageHeader, ConfirmDialog } from '@qualy/ui/admin'
+import { AsyncSection, ConfirmDialog, PageHeader } from '@qualy/ui/admin'
+import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { DropdownMenuItem, DropdownMenuSeparator } from '@qualy/ui/dropdown-menu'
+import { PageContainer } from '@qualy/ui/page-container'
 import { Drill, type DrillMove } from '@qualy/ui/reveal'
 import { useLingering } from '@qualy/ui/use-lingering'
-import { Skeleton } from '@qualy/ui/skeleton'
-import { toast } from '@qualy/ui/toast'
-import { assessmentApi } from '../api.ts'
+import * as commonMessages from '@qualy/web-i18n/messages'
 
-import { BatchScreen, BatchBand } from '../batch/BatchScreen.tsx'
-import { ItemEditor } from './editor/ItemEditor.tsx'
+import { assessmentApi } from '../api.ts'
+import { NeighborKeys } from '../NeighborKeys.tsx'
+import { AsideFrame } from '../batch/AsideFrame.tsx'
+import { BatchBand, BatchScreen } from '../batch/BatchScreen.tsx'
+import { type ItemDto } from '../entry/model.ts'
+import { type BatchDto } from '../phase/model.ts'
+import { DRAFT, draftKey, itemKey, useCompositions } from './compositions.ts'
+import { QuestionDesk, type DeskHandle } from './editor/QuestionDesk.tsx'
+import { draftOf, type Draft, type EditorArea } from './editor/model.ts'
+import { type Outline } from './editor/problems.ts'
 import { GroupEditor } from './GroupEditor.tsx'
+import { PaperLimits, PaperShare } from './PaperShare.tsx'
 import { PaperStart } from './PaperStart.tsx'
-import { StructureTable } from './StructureTable.tsx'
-import { itemCeiling, sortOrdersAfterDrop, structureRows, type StructureRow } from './structure.ts'
-import {
-  type GroupTarget,
-  type Placement,
-  type TreeDraft,
-  type TreeGroup,
-  type TreeSelection,
-} from './paper.ts'
-import { type Draft as QuestionDraft } from './editor/model.ts'
+import { QuestionList } from './QuestionList.tsx'
 import { ReasonDialog } from './ReasonDialog.tsx'
 import { ReviewGapNotice } from './ReviewGapNotice.tsx'
+import { StructureTable } from './StructureTable.tsx'
 import { VoidQuestionDialog } from './VoidQuestionDialog.tsx'
-import { amountOf, trimAmount, unitsOf, type ItemDto } from '../entry/model.ts'
-import * as commonMessages from '@qualy/web-i18n/messages'
+import { type GroupTarget, type TreeDraft, type TreeGroup } from './paper.ts'
+import { QuestionSkeleton, StructureSkeleton } from './skeletons.tsx'
+import { questionActs, structureRows, type StructureRow } from './structure.ts'
+import { useStandingOutline } from './use-standing-outline.ts'
+import { useStructureEdits } from './use-structure-edits.ts'
 import * as m from '#messages'
 
 // Composing a round: the paper's structure, and one question opened out.
 //
-// Opening a question is a level down, not a different screen - the structure
-// it was opened from is the same page, and going back lands on the row that
-// was pressed, so the content area travels sideways and says so. Stepping to
-// the next question is a shorter move up or down the same stack. A group is
-// three fields, so it opens in a panel over the structure instead: nothing
-// about it is worth losing sight of the tree for.
+// Opening a question is a level down, not a different screen: the page is
+// the same one, and going back lands on the row that was pressed. While one
+// is open the whole paper stands beside it as a list, so going on to the
+// next is a press rather than a way back and in again. A group is three
+// fields, so it opens in a panel over the structure instead: nothing about
+// it is worth losing sight of the tree for.
 //
-// Which question is open is in the address, so a reload, a shared link and
-// the browser's own back button all land where the reader was. A question
-// still being composed has no id to put there and stays where it is.
-//
-// Which way the screen moved is worked out from where it was a moment ago
-// rather than recorded at each press: back and forward are moves nobody in
-// this file gets told about, and they deserve the same direction as the
-// buttons that do the same thing.
-
-const moveBetween = (from: string, to: string, questions: readonly { id: string }[]): DrillMove => {
-  if (from === to) return 'none'
-  if (from === STRUCTURE) return 'in'
-  if (to === STRUCTURE) return 'out'
-  // a question being composed became the saved question: the reader pressed
-  // save and is looking at the same thing, so nothing arrives
-  if (from.startsWith('draft:') && to.startsWith('item:')) return 'none'
-  const at = (key: string) => questions.findIndex((one) => `item:${one.id}` === key)
-  return at(to) < at(from) ? 'previous' : 'next'
-}
-
-const STRUCTURE = 'structure'
-
-/** the round itself gone: nothing under it is there to read again */
-const BATCH_MISSING = 'ASSESSMENT_BATCH_NOT_FOUND'
-
-/**
- * What a refused publish or restore actually says.
- *
- * The api answers with the save's own refusal, whose sentence is about
- * saving; nobody pressed save. The question's own problems are what the
- * reader needs, so they are named when the refusal carries them.
- */
-const refusedPublish = (error: unknown, fallback: (value: unknown) => string): string => {
-  const issues = (error as { issues?: readonly { path: string; reason: string }[] }).issues
-  return Array.isArray(issues) && issues.length > 0
-    ? issues.map((issue) => `${issue.path}: ${issue.reason}`).join('; ')
-    : fallback(error)
-}
+// Which question is open is in the address - a saved one by its id, one
+// still being composed as `draft:<handle>` with the group it is being
+// composed into beside it - so a reload, a shared link and the browser's own
+// back button all land where the reader was. What is typed into any of them
+// is kept for as long as the page is open, whichever is being looked at;
+// only leaving the page asks what is to become of it.
 
 const styles = stylex.create({
   structureInset: { display: 'flex', flexDirection: 'column', flexGrow: 1, paddingBlock: 24 },
   grow: {
     display: 'flex',
+    minWidth: 0,
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '0%',
     flexDirection: 'column',
   },
+  // a question scrolls inside itself, so what holds it is held to the room it is given
+  bounded: { minHeight: 0 },
   // a reading that failed is a card as tall as what it says, not the
   // height of the paper that did not arrive
   failure: { flexGrow: 0 },
-  structureArea: {
-    gap: 16,
-  },
-  editorColumn: {
-    gap: 20,
-  },
-  // The page as it will be, in outline: a heading over a card of rows, twice.
-  // One slab the height of the screen said only that something large was
-  // coming, and then everything under it moved when it arrived.
-  skeletonStack: { display: 'flex', width: '100%', flexDirection: 'column', gap: 28 },
-  skeletonBlock: { display: 'flex', flexDirection: 'column', gap: 12 },
-  skeletonCard: {
+  structure: { gap: 20 },
+  listTop: {
     display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-    borderRadius: 14,
-    backgroundColor: tokens.background,
-    boxShadow: `0 0 0 1px ${tokens.border}`,
-  },
-  skeletonRow: {
-    display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr)',
-    columnGap: 24,
-    alignItems: 'center',
-    height: 42,
-    paddingInline: 16,
-    borderBottomWidth: { default: 1, ':last-child': 0 },
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  skeletonHeading: { width: 96, height: 14, borderRadius: 4 },
-  skeletonHead: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 52,
-    paddingInline: 16,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  skeletonFill: { flexGrow: 1 },
-  skeletonTool: { width: 160, height: 28, borderRadius: 8 },
-  skeletonButton: { width: 72, height: 28, borderRadius: 8 },
-  skeletonShare: {
-    paddingInline: 16,
-    paddingBlock: 14,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  skeletonShareBar: { width: '60%', height: 6, borderRadius: 9999 },
-  skeletonStrip: {
-    height: 32,
-    backgroundColor: tokens.surfaceInset,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  skeletonLead: { display: 'flex', minWidth: 0 },
-  // the question's three views, standing on their rule the way the real row does
-  skeletonTabs: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 24,
-    height: 39,
-    marginBottom: -4,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.border,
-  },
-  skeletonTab: { height: 12, borderRadius: 4 },
-  skeletonBar: { height: 12, borderRadius: 4 },
-  skeletonBarLong: { width: '62%' },
-  skeletonBarMid: { width: '46%' },
-  skeletonBarShort: { width: '30%' },
-  // The paper's own line inside the structure card: how much of it has been
-  // handed out to sections, and the way to change what it is worth.
-  strip: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    paddingInline: 16,
-    paddingBlock: 10,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  stripLine: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 14,
-    rowGap: 6,
-  },
-  stripBar: { flexGrow: 1, flexShrink: 1, flexBasis: '12rem', minWidth: 0 },
-  stripMeta: {
-    fontSize: 12,
-    fontVariantNumeric: 'tabular-nums',
-    color: tokens.mutedForeground,
-  },
-  editButton: {
-    color: tokens.mutedForeground,
-  },
-  limits: { display: 'inline-flex', alignItems: 'center', gap: 8 },
-  limitRule: {
-    width: 1,
-    height: 10,
+    height: 48,
     flexShrink: 0,
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 12%, transparent)`,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingInlineStart: 8,
+    paddingInlineEnd: 6,
   },
-  bar: {
-    display: 'flex',
-    height: 6,
-    gap: 2,
-    overflow: 'hidden',
-    borderRadius: '9999px',
-    backgroundColor: tokens.surfaceMuted,
-  },
-  // Four steps of one hue, not four unrelated colours: the segments are shares
-  // of a single paper's cap, and what a reader compares is their lengths. The
-  // previous four `var(--chart-N)` were declared by the utility sheet this
-  // product retired, so every segment had been painting transparent.
-  segment0: { backgroundColor: tokens.primary },
-  segment1: { backgroundColor: `color-mix(in oklab, ${tokens.primary} 76%, ${tokens.surface})` },
-  segment2: { backgroundColor: `color-mix(in oklab, ${tokens.primary} 52%, ${tokens.surface})` },
-  segment3: { backgroundColor: `color-mix(in oklab, ${tokens.primary} 30%, ${tokens.surface})` },
-  overNote: {
-    margin: 0,
-    fontSize: 12,
-    fontWeight: 500,
-    color: tokens.danger,
-  },
-  unsetNote: {
-    margin: 0,
-    fontSize: 12,
-    color: tokens.mutedForeground,
-  },
+  back: { paddingInline: 8, fontWeight: 400 },
+  barLead: { display: 'contents' },
+  barWalk: { display: { default: 'inline-flex', '@media (max-width: 639.98px)': 'none' } },
+  missing: { display: 'flex', flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
 })
 
-/** the ramp, in order, so a segment picks its step by position */
-const segments = [styles.segment0, styles.segment1, styles.segment2, styles.segment3] as const
+/** the round itself gone: nothing under it is there to read again */
+const BATCH_MISSING = 'ASSESSMENT_BATCH_NOT_FOUND'
 
-/** a counter, so two things composed in one session never share a handle */
+const AREAS: readonly EditorArea[] = ['basics', 'scoring', 'form', 'review', 'escalation']
+
+/** the part of the form an address asks for; an older address says both routes with one word */
+const areaNamed = (panel: string): EditorArea | null =>
+  panel === 'rules' ? 'review' : (AREAS.find((area) => area === panel) ?? null)
+
+/** a counter, so two things composed in one moment never share a handle */
 let composed = 0
+const freshHandle = () => `${Date.now().toString(36)}${(composed += 1).toString(36)}`
 
-/** how the address spells a question that has no id yet */
-const DRAFT = 'draft:'
-
-const BAR_LENGTH = {
-  long: styles.skeletonBarLong,
-  mid: styles.skeletonBarMid,
-  short: styles.skeletonBarShort,
-} as const
-
-const bar = (length: keyof typeof BAR_LENGTH) => (
-  <Skeleton className={stylex.props(styles.skeletonBar, BAR_LENGTH[length]).className} />
-)
-
-/** one heading over a card of that many rows */
-function SkeletonBlock({ rows }: { rows: number }) {
-  return (
-    <div {...stylex.props(styles.skeletonBlock)}>
-      <Skeleton className={stylex.props(styles.skeletonHeading).className} />
-      <div {...stylex.props(styles.skeletonCard)}>
-        {Array.from({ length: rows }, (_unused, row) => (
-          <div key={row} {...stylex.props(styles.skeletonRow)}>
-            {bar(row % 2 === 0 ? 'long' : 'mid')}
-            {bar(row % 2 === 0 ? 'mid' : 'long')}
-            {bar('short')}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/**
- * The structure in outline while it loads: the card it will be, its head
- * and the paper's line, the grey strip of column words, and rows set in by
- * level the way sections and their questions will be.
- */
-function StructureSkeleton() {
-  const depths = [0, 1, 1, 0, 1, 2, 2]
-  return (
-    <div {...stylex.props(styles.skeletonCard)} aria-hidden data-testid="structure-skeleton">
-      <div {...stylex.props(styles.skeletonHead)}>
-        <Skeleton className={stylex.props(styles.skeletonHeading).className} />
-        <span {...stylex.props(styles.skeletonFill)} />
-        <Skeleton className={stylex.props(styles.skeletonTool).className} />
-        <Skeleton className={stylex.props(styles.skeletonButton).className} />
-      </div>
-      <div {...stylex.props(styles.skeletonShare)}>
-        <Skeleton className={stylex.props(styles.skeletonShareBar).className} />
-      </div>
-      <div {...stylex.props(styles.skeletonStrip)} />
-      {depths.map((depth, row) => (
-        <div key={row} {...stylex.props(styles.skeletonRow)}>
-          <span {...stylex.props(styles.skeletonLead)} style={{ paddingLeft: depth * 20 }}>
-            {bar(depth === 0 ? 'mid' : row % 2 === 0 ? 'long' : 'mid')}
-          </span>
-          {bar('short')}
-          {bar('short')}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/**
- * A question on its way: the row of its three views, then its first view's
- * blocks. The band above keeps the section's own heading until the question
- * can take it over, and the two are one height, so nothing moves when it does.
- */
-function QuestionSkeleton() {
+export default function ItemSettingsPage() {
+  const [question] = usePageQueryState('question', '', { history: 'push' })
+  const open = question !== ''
   return (
     <>
-      <BatchBand state="open">
-        <PageHeader
-          variant="banner"
-          title={<Skeleton width={180} height={28} />}
-          description={<Skeleton width={240} height={20} />}
-        />
-      </BatchBand>
-      <PageContainer xstyle={styles.structureInset}>
-        <div {...stylex.props(styles.skeletonStack)} aria-hidden data-testid="question-skeleton">
-          <div {...stylex.props(styles.skeletonTabs)}>
-            {[56, 72, 64].map((width) => (
-              <Skeleton
-                key={width}
-                className={stylex.props(styles.skeletonTab).className}
-                width={width}
-              />
-            ))}
-          </div>
-          <SkeletonBlock rows={2} />
-          <SkeletonBlock rows={3} />
-        </div>
-      </PageContainer>
+      {open && <ScreenFill from="always" />}
+      <BatchScreen
+        title={m.items_tab()}
+        description={m.items_hint()}
+        fixedNotices
+        chrome="none"
+        fill={open}
+      >
+        {(batch) => <Paper key={batch.id} batch={batch} question={question} />}
+      </BatchScreen>
     </>
   )
 }
 
-export default function ItemSettingsPage() {
-  // Held out here because the band at the top of the page is the one the
-  // open question speaks through, and the page has to know when to give it
-  // up.
-  //
-  // Both kinds live in the address, a saved question by its id and one still
-  // being composed as `draft:<handle>` with the group it is being composed
-  // into beside it. A composition used to be the one thing kept in memory,
-  // which meant a reload - or a shared link, or the back button used once
-  // too often - put the reader back on the structure with no sign that
-  // anything had been open.
-  const [question] = usePageQueryState('question', '', { history: 'push' })
-  const [group] = usePageQueryState('group', '', { history: 'push' })
-  // which tab of the open question is showing; read here only to be put
-  // back (see the hold below)
-  const [panel] = usePageQueryState('panel', '', { history: 'replace' })
-  // One write, two keys. Setting them through two state hooks made the
-  // second overwrite the first's pending address, so a composition arrived
-  // with no group and a close arrived with no question cleared.
-  const address = usePageQueryUpdate()
-  const composing = question.startsWith(DRAFT) ? question.slice(DRAFT.length) : null
-  const setQuestion = (itemId: string) =>
-    address({ question: itemId, group: '' }, { history: 'push' })
-  const setComposing = (localId: string | null, groupId?: string) =>
-    address(
-      localId === null
-        ? { question: '', group: '' }
-        : { question: `${DRAFT}${localId}`, group: groupId ?? group },
-      { history: 'push' },
-    )
-
-  // What is open is what the address says - until the address moves away
-  // from a saved question with unsaved changes. The browser's back button,
-  // the band's arrows and every other move of the address arrive after the
-  // fact, so the question stays on screen until the reader lets its changes
-  // go. A composition needs no such hold: it is kept in the structure.
-  //
-  // Held here rather than in the editor, because the band at the top speaks
-  // for whatever is on screen: a band that followed the address while the
-  // question stayed put changed shape under the question being asked about.
-  // The tab the question was on is kept with it, because the address the
-  // back button left has none - read from there, the question on hold fell
-  // back to its first tab, and staying came back to a different one.
-  const [unsaved, setUnsaved] = useState(false)
-  const [kept, setKept] = useState({ question, composing, panel })
-  const moved = kept.question !== question || kept.composing !== composing
-  const holding = moved && unsaved && kept.composing === null && kept.question !== ''
-  if (moved && !holding) setKept({ question, composing, panel })
-  else if (!moved && kept.panel !== panel) setKept({ ...kept, panel })
-  const shown = holding ? kept.question : question
-  // Staying puts the question back in the address once: the dialog answers
-  // a cancel twice, and a second entry in the history would take the next
-  // back press nowhere.
-  const restoring = useRef(false)
-  useEffect(() => {
-    if (!moved) restoring.current = false
-  }, [moved])
-  const stay = () => {
-    if (restoring.current) return
-    restoring.current = true
-    address({ question: kept.question, group: '', panel: kept.panel }, { history: 'push' })
-  }
-  // the dialog answers a confirm with a cancel as it closes; that one must
-  // not put the discarded question back in the address
-  const letGo = () => {
-    restoring.current = true
-    setUnsaved(false)
-  }
-
-  return (
-    <BatchScreen
-      title={m.items_tab()}
-      fixedNotices
-      description={m.items_hint()}
-      chrome="none"
-      // the round's notes belong to the structure: an address naming a
-      // question drops them at once, so the outline of the question stands
-      // where the question will
-      notes={shown === ''}
-    >
-      {(batch) => (
-        <Editor
-          batchId={batch.id}
-          batchStatus={batch.status}
-          materialRange={batch.materialRange}
-          participantCount={batch.participantCount}
-          canAppoint={batch.capabilities.manage}
-          question={shown}
-          onQuestion={setQuestion}
-          composing={holding ? kept.composing : composing}
-          composingGroup={group}
-          onComposing={setComposing}
-          unsaved={unsaved}
-          onUnsaved={setUnsaved}
-          holding={holding}
-          heldPanel={holding ? kept.panel : undefined}
-          onStay={stay}
-          onLetGo={letGo}
-        />
-      )}
-    </BatchScreen>
-  )
-}
-
-function Editor({
-  batchId,
-  batchStatus,
-  materialRange,
-  participantCount,
-  canAppoint,
-  question,
-  onQuestion,
-  composing: composingId,
-  composingGroup,
-  onComposing,
-  unsaved,
-  onUnsaved,
-  holding,
-  heldPanel,
-  onStay,
-  onLetGo,
-}: {
-  batchId: string
-  batchStatus: string
-  materialRange: { start: string; end: string }
-  /** how many people are on the roster, for a question granted to all of them */
-  participantCount: number
-  /** whether the reader may put people into this round's roles */
-  canAppoint: boolean
-  /** the saved question the address says is open, or '' for the structure */
-  question: string
-  onQuestion: (itemId: string) => void
-  /** the unsaved question being written, which has no id to put in the address */
-  composing: string | null
-  /** which group the composition in the address belongs to */
-  composingGroup: string
-  onComposing: (localId: string | null, groupId?: string) => void
-  /**
-   * Whether the open question holds edits the round has not been told
-   * about. Set by the editor, kept by the page: it decides whether a move
-   * of the address is held.
-   */
-  unsaved: boolean
-  onUnsaved: (unsaved: boolean) => void
-  /** the address has moved on, and the question is held until the reader says */
-  holding: boolean
-  /** the tab the held question was on, which the address no longer says */
-  heldPanel: string | undefined
-  /** keep the held question: it goes back into the address */
-  onStay: () => void
-  /** let the held question's changes go */
-  onLetGo: () => void
-}) {
+/** the paper of one round: its structure, or the question the address names */
+function Paper({ batch, question }: { batch: BatchDto; question: string }) {
+  const batchId = batch.id
   const query = useApiQuery(assessmentApi)
-  const api = useApi(assessmentApi)
-  const run = useRunApi()
   const queryClient = useQueryClient()
-
   const failures = useLoadFailure()
-  const groups = useQuery(query.assessment.listScoreGroups.queryOptions({ params: { batchId } }))
-  const items = useQuery(query.assessment.listItems.queryOptions({ params: { batchId } }))
-  const options = useQuery(query.assessment.itemOptions.queryOptions({ params: { batchId } }))
+
+  const [composingInto] = usePageQueryState('group', '', { history: 'push' })
+  const [panel] = usePageQueryState('panel', '', { history: 'replace' })
+  // one write for every key: two writes in one breath would each be made
+  // from the address as it was before either
+  const address = usePageQueryUpdate()
+
+  const listed = query.assessment.listItems.queryOptions({ params: { batchId } })
+  const groupsRead = useQuery(
+    query.assessment.listScoreGroups.queryOptions({ params: { batchId } }),
+  )
+  const itemsRead = useQuery(listed)
+  const optionsRead = useQuery(query.assessment.itemOptions.queryOptions({ params: { batchId } }))
   const alerts = useQuery({
     ...query.assessment.reviewAlerts.queryOptions({ params: { batchId }, query: {} }),
     refetchInterval: 60_000,
   })
-  // what has been composed and not yet saved. Each press of add puts one more
-  // here, so the tree shows what is waiting rather than swallowing the press.
-  const [drafts, setDrafts] = useState<readonly TreeDraft[]>([])
-  const [held, setHeld] = useState<Readonly<Record<string, QuestionDraft>>>({})
-  const [voiding, setVoiding] = useState<ItemDto | null>(null)
-  // deleting leaves no record behind, so it is asked for out loud
-  const [deleting, setDeleting] = useState<ItemDto | null>(null)
-  // the group whose panel is open over the structure, if any
-  const [group, setGroup] = useState<GroupTarget | null>(null)
-  const lingeringGroup = useLingering(group)
-  const lingeringVoid = useLingering(voiding)
-  // a drop that crosses groups on a running round waits here for its sentence
-  const [pendingMove, setPendingMove] = useState<{
-    itemId: string
-    groupId: string
-    orderedItemIds: readonly string[]
-  } | null>(null)
-  const lingeringMove = useLingering(pendingMove)
-  /** which screen was on show last commit, which is what says which way it moved */
-  const wasAt = useRef(STRUCTURE)
-  // where the reader is, read after a wait: a save's answer arrives with the
-  // round read again, and by then the reader may have gone to another page
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: query.assessment.key() }),
+    [queryClient, query],
+  )
+  const groups = useMemo(
+    () => (groupsRead.data?.groups ?? []) as readonly TreeGroup[],
+    [groupsRead.data],
+  )
+  const items = useMemo(() => (itemsRead.data?.items ?? []) as readonly ItemDto[], [itemsRead.data])
+  const options = optionsRead.data
+  const paper = groups.find((group) => group.parentGroupId === null)
+  const paperId = paper?.id ?? null
+  const sections = groups.filter((group) => group.parentGroupId === paperId)
+
+  // ---- what is open --------------------------------------------------------
+  const compositions = useCompositions()
+  /**
+   * The questions first saved while the page has been open, by the handle
+   * each was composed under. Saving gives a question an id and the address
+   * moves to it, and what is on screen has to stay the same thing.
+   */
+  const [savedAs, setSavedAs] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const handle = question.startsWith(DRAFT)
+    ? question.slice(DRAFT.length)
+    : ([...savedAs].find(([, id]) => id === question)?.[0] ?? null)
+  const itemId = handle === null ? question : (savedAs.get(handle) ?? null)
+  const item = itemId === null ? null : (items.find((one) => one.id === itemId) ?? null)
+  /** the desk the question is on, which its first save does not change */
+  const desk = handle === null ? itemKey(question) : draftKey(handle)
+  /** the name its changes are kept under, which its first save does */
+  const composing = itemId === null ? draftKey(handle ?? '') : itemKey(itemId)
+
+  const intoGroup = groups.some((one) => one.id === composingInto)
+    ? composingInto
+    : sections.length === 0
+      ? (paperId ?? '')
+      : ''
+  const blank = useMemo(
+    (): Draft | null =>
+      options === undefined ? null : { ...draftOf(null, groups, options), scoreGroupId: intoGroup },
+    [groups, options, intoGroup],
+  )
+
+  // ---- the paper as rows, unsaved questions among them ---------------------
+  const waiting = new Map<string, TreeDraft>()
+  for (const [key, one] of compositions.unsaved) {
+    if (!key.startsWith(DRAFT)) continue
+    const localId = key.slice(DRAFT.length)
+    waiting.set(localId, { localId, groupId: one.groupId || (paperId ?? ''), title: one.title })
+  }
+  if (handle !== null && itemId === null && !waiting.has(handle)) {
+    waiting.set(handle, { localId: handle, groupId: intoGroup || (paperId ?? ''), title: '' })
+  }
+  const rows = structureRows(groups, items, [...waiting.values()], paperId)
+  const questions = rows.filter((row) => row.kind !== 'group')
+  const keyOf = (row: StructureRow) => (row.kind === 'draft' ? draftKey(row.id) : itemKey(row.id))
+  const at = questions.findIndex((row) => keyOf(row) === composing)
+
+  // ---- moving about --------------------------------------------------------
+  const go = (row: StructureRow, part: EditorArea | null = null) =>
+    address(
+      {
+        question: row.kind === 'draft' ? draftKey(row.id) : row.id,
+        group: row.kind === 'draft' ? (compositions.unsaved.get(keyOf(row))?.groupId ?? '') : '',
+        panel: part === null || part === 'basics' ? '' : part,
+      },
+      { history: 'push' },
+    )
+  const compose = (groupId: string) =>
+    address({ question: draftKey(freshHandle()), group: groupId, panel: '' }, { history: 'push' })
+  const leave = (history: 'push' | 'replace') =>
+    address({ question: '', group: '', panel: '' }, { history })
+  const close = () => leave('push')
+
+  // Whether the reader is still here, read once a save has answered: the
+  // address is written relative to the page that is open, and by then that
+  // may be another one.
   const { pathname } = useLocation()
-  const here = useRef<string | null>(pathname)
+  const here = useRef<string | null>(null)
   useEffect(() => {
     here.current = pathname
     return () => {
       here.current = null
     }
   }, [pathname])
-
-  const selection: TreeSelection | null =
-    composingId !== null
-      ? { kind: 'draft', localId: composingId }
-      : question !== ''
-        ? { kind: 'item', id: question }
-        : null
-  const drillKey =
-    composingId !== null ? `draft:${composingId}` : question !== '' ? `item:${question}` : STRUCTURE
-
-  // A reload arrives with the address naming a composition this session has
-  // never held, so the row is made again from what the address says. What
-  // was typed into it is gone - that was never anywhere but this tab - but
-  // the reader lands back on the question they were writing rather than on
-  // the structure, wondering whether they imagined it.
+  const asked = useRef(question)
   useEffect(() => {
-    if (composingId === null) return
-    setDrafts((current) =>
-      current.some((one) => one.localId === composingId)
-        ? current
-        : [...current, { localId: composingId, groupId: composingGroup, title: '' }],
-    )
-  }, [composingId, composingGroup])
+    asked.current = question
+  })
 
-  /** leave whatever is open and go back to the structure, its changes let go already */
-  const close = () => {
-    onUnsaved(false)
-    onComposing(null)
-    onQuestion('')
-  }
+  // A question deleted from its own screen may be off the list before the
+  // address has let go of it, and is not called missing in between.
+  const [leaving, setLeaving] = useState<string | null>(null)
+  if (leaving !== null && leaving !== itemId) setLeaving(null)
 
-  // one more question being composed, opened so it can be written straight away
-  const compose = (groupId: string) => {
-    const localId = `local-${(composed += 1)}`
-    setDrafts((current) => [...current, { localId, groupId, title: '' }])
-    onComposing(localId, groupId)
-  }
+  const edits = useStructureEdits({
+    batchId,
+    batchStatus: batch.status,
+    groups,
+    items,
+    version: groupsRead.data?.version ?? null,
+    onChanged: refresh,
+    onDeleted: (gone) => {
+      compositions.drop(itemKey(gone))
+      if (itemId !== gone) return
+      setLeaving(gone)
+      // nothing is left to go back to
+      leave('replace')
+    },
+  })
 
-  const closeDraft = (localId: string) => {
-    setDrafts((current) => current.filter((draft) => draft.localId !== localId))
-    setHeld((current) => {
-      const { [localId]: gone, ...rest } = current
-      return rest
+  /** a question saved from its desk: the paper has it from this moment on */
+  const saved = async (now: ItemDto, sent: Draft, staying: boolean) => {
+    if (options !== undefined) compositions.settle(composing, now, sent, { groups, options })
+    // a read that left before the save would take it away again
+    await queryClient.cancelQueries({ queryKey: listed.queryKey })
+    queryClient.setQueryData(listed.queryKey, (was) => {
+      if (was === undefined) return was
+      const known = was.items.some((one) => one.id === now.id)
+      return {
+        ...was,
+        items: known
+          ? was.items.map((one) => (one.id === now.id ? now : one))
+          : [...was.items, now],
+      } as typeof was
     })
-    if (composingId === localId) onComposing(null)
+    if (handle !== null) setSavedAs((held) => new Map(held).set(handle, now.id))
+    if (staying && here.current === pathname && asked.current === draftKey(handle ?? '')) {
+      address({ question: now.id, group: '' }, { history: 'replace' })
+    }
+    void refresh()
   }
 
-  const hold = useCallback((localId: string, composition: QuestionDraft) => {
-    setHeld((current) => ({ ...current, [localId]: composition }))
-    setDrafts((current) =>
-      current.map((draft) =>
-        draft.localId === localId ? { ...draft, title: composition.title } : draft,
-      ),
-    )
-  }, [])
-
-  const refresh = () => queryClient.invalidateQueries({ queryKey: query.assessment.key() })
-
-  const restore = useApiMutation({
-    mutationFn: (itemId: string) =>
-      api.assessment.setItemStatus({ params: { itemId }, payload: { status: 'active' } }),
-    onSuccess: () => void refresh(),
-    onError: (error) => toast.error(refusedPublish(error, formatError)),
-  })
-
-  // publishing and restoring are the same write; they are separate here
-  // because they answer different questions and say different things
-  const publish = useApiMutation({
-    mutationFn: (itemId: string) =>
-      api.assessment.setItemStatus({ params: { itemId }, payload: { status: 'active' } }),
-    onSuccess: () => {
-      toast.success(m.items_published())
-      void refresh()
-    },
-    onError: (error) => toast.error(refusedPublish(error, formatError)),
-  })
-
-  const remove = useApiMutation({
-    mutationFn: (itemId: string) => api.assessment.deleteItem({ params: { itemId } }),
-    onSuccess: () => {
-      close()
-      void refresh()
-    },
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSESSMENT_BATCH_READ_ONLY':
-          toast.error(m.error_batchReadOnly())
-          return
-        case 'ASSESSMENT_ITEM_ACTION_REFUSED':
-          toast.error(m.error_itemActionRefused())
-          return
-        case 'ASSESSMENT_ITEM_NOT_FOUND':
-          toast.error(m.error_itemNotFound())
-          return
-        default:
-          assertNever(error)
-      }
-    },
-  })
-
-  const allGroups = groups.data?.groups ?? []
-  const allItems = (items.data?.items ?? []) as readonly ItemDto[]
-  // every save states the tree it was composed against; before the first read
-  // lands there is nothing to state, and the api refuses rather than guess
-  const groupsVersion = groups.data?.version ?? null
-
-  // a drop, made durable: only the rows whose place actually changed are
-  // written, so an idle drag costs nothing
-  const moveItem = useApiMutation<
-    void,
-    Effect.Error<ReturnType<typeof api.assessment.updateItem>>,
-    {
-      itemId: string
-      groupId: string
-      orderedItemIds: readonly string[]
-      reason: string | null
-    }
-  >({
-    mutationFn: async (input) => {
-      const sequence = input.orderedItemIds.flatMap((id) => {
-        const current = allItems.find((item) => item.id === id)
-        return current === undefined
-          ? []
-          : [{ id, sortOrder: current.sortOrder, voided: current.status === 'voided' }]
-      })
-      // a voided question keeps the place it had: nothing about it may be
-      // written any more, its place in the order included, so the live ones
-      // are numbered around it
-      const placed = sortOrdersAfterDrop(sequence)
-      for (const id of input.orderedItemIds) {
-        const current = allItems.find((item) => item.id === id)
-        const sortOrder = placed.get(id)
-        if (current === undefined || sortOrder === undefined) continue
-        const movedGroup = id === input.itemId && current.scoreGroupId !== input.groupId
-        if (current.sortOrder !== sortOrder || movedGroup) {
-          await run(
-            api.assessment.updateItem({
-              params: { itemId: id },
-              payload: {
-                sortOrder,
-                ...(movedGroup ? { scoreGroupId: input.groupId } : {}),
-                // where a live question counts is scoring semantics, and the
-                // api refuses to move one on a running round unsaid
-                ...(movedGroup && input.reason !== null ? { reason: input.reason } : {}),
-              },
-            }),
-          )
-        }
-      }
-    },
-    onSettled: () => void refresh(),
-    onError: (error) => {
-      let failure: string
-      switch (error._tag) {
-        case 'ASSESSMENT_BATCH_NOT_FOUND':
-          failure = m.error_batchNotFound()
-          break
-        case 'ASSESSMENT_BATCH_READ_ONLY':
-          failure = m.error_batchReadOnly()
-          break
-        case 'ASSESSMENT_ITEM_CHANGE_DECISION_REQUIRED':
-          failure = m.error_itemChangeDecisionRequired()
-          break
-        case 'ASSESSMENT_ITEM_CONFIG_INVALID':
-          failure = m.error_itemConfigInvalid()
-          break
-        case 'ASSESSMENT_ITEM_NOT_FOUND':
-          failure = m.error_itemNotFound()
-          break
-        case 'ASSESSMENT_ITEM_SCORING_INCOMPATIBLE':
-          failure = m.error_itemScoringIncompatible(scoringIncompatibleValues(error))
-          break
-        case 'ASSESSMENT_SCORING_UNAVAILABLE':
-          failure = m.error_scoringUnavailable()
-          break
-        default:
-          assertNever(error)
-      }
-      toast.error(failure)
-      void refresh()
-    },
-  })
-
-  const reorderGroups = useApiMutation({
-    mutationFn: (input: { parentId: string | null; orderedGroupIds: readonly string[] }) =>
-      api.assessment.replaceScoreGroups({
-        params: { batchId },
-        payload: {
-          groups: allGroups.map((group) => ({
-            id: group.id,
-            parentGroupId: group.parentGroupId,
-            name: group.name,
-            cap: group.cap,
-            floor: group.floor,
-            sortOrder:
-              group.parentGroupId === input.parentId
-                ? input.orderedGroupIds.indexOf(group.id)
-                : group.sortOrder,
-          })),
-          expectedVersion: groupsVersion ?? 0,
-        },
-      }),
-    onSuccess: () => void refresh(),
-    onError: (error) => {
-      let failure: string
-      switch (error._tag) {
-        case 'ASSESSMENT_BATCH_NOT_FOUND':
-          failure = m.error_batchNotFound()
-          break
-        case 'ASSESSMENT_BATCH_READ_ONLY':
-          failure = m.error_batchReadOnly()
-          break
-        case 'ASSESSMENT_SCORE_GROUP_INVALID':
-          failure = m.error_scoreGroupInvalid()
-          break
-        case 'ASSESSMENT_SCORE_GROUP_VERSION_CONFLICT':
-          failure = m.error_scoreGroupVersionConflict()
-          break
-        default:
-          assertNever(error)
-      }
-      toast.error(failure)
-      void refresh()
-    },
-  })
+  // ---- what is asked over the page -----------------------------------------
+  const [voiding, setVoiding] = useState<ItemDto | null>(null)
+  // deleting leaves no record behind, so it is asked for out loud
+  const [deleting, setDeleting] = useState<{ title: string; run: () => void } | null>(null)
+  // the group whose panel is open over the structure, if any
+  const [group, setGroup] = useState<GroupTarget | null>(null)
+  const shownGroup = useLingering(group)
+  const shownVoid = useLingering(voiding)
+  const shownMove = useLingering(edits.pendingMove)
+  const shownDelete = useLingering(deleting)
+  const askToDelete = (row: { id: string; title: string }) =>
+    setDeleting({ title: row.title, run: () => edits.remove(row.id) })
 
   // Each question whose route finds some of the roster nowhere, by how many
   // and on which route: a submission refused is said before an appeal is.
@@ -787,205 +308,242 @@ function Editor({
     }
   }
 
-  const paper = (allGroups as readonly TreeGroup[]).find((group) => group.parentGroupId === null)
-  const roots = (allGroups as readonly TreeGroup[]).filter(
-    (group) => group.parentGroupId === (paper?.id ?? null),
-  )
-  const rows = structureRows(allGroups, allItems, drafts, paper?.id ?? null)
-
-  const selectedItem =
-    selection?.kind === 'item' ? (allItems.find((item) => item.id === selection.id) ?? null) : null
-
-  // every question of the round in the order the structure reads them, which
-  // is the order the arrows in the band step through
-  const everyQuestion = rows.flatMap((row) =>
-    row.kind === 'item' ? [{ id: row.id, title: row.name }] : [],
-  )
-
-  // worked out from where the screen was a moment ago, so the browser's own
-  // back and forward move the same way the buttons that do the same thing do
-  const move = moveBetween(wasAt.current, drillKey, everyQuestion)
+  // ---- which way the screen moved ------------------------------------------
+  // Worked out from where it was a moment ago rather than recorded at each
+  // press: back and forward are moves nobody in this file gets told about,
+  // and they deserve the same direction as the keys that do the same thing.
+  const open = question !== ''
+  const was = useRef({ open, desk, at })
+  const move: DrillMove = was.current.open === open ? 'none' : open ? 'in' : 'out'
+  const step: DrillMove =
+    was.current.desk === desk || !was.current.open
+      ? 'none'
+      : at < was.current.at
+        ? 'previous'
+        : 'next'
   useEffect(() => {
-    wasAt.current = drillKey
-  }, [drillKey])
+    const before = was.current
+    was.current = { open, desk, at }
+    // going back lands on the row that was opened
+    if (!before.open || open) return
+    const row = document.querySelector<HTMLElement>(
+      `[data-row="${CSS.escape(rowKeyOf(before.desk, savedAs))}"]`,
+    )
+    row?.scrollIntoView({ block: 'center' })
+    row
+      ?.querySelector<HTMLElement>('[data-testid="structure-open"]')
+      ?.focus({ preventScroll: true })
+  }, [open, desk, at, savedAs])
 
-  const openRow = (row: StructureRow) => {
-    if (row.kind === 'group') {
-      const found = (allGroups as readonly TreeGroup[]).find((one) => one.id === row.id)
-      if (found !== undefined) setGroup({ kind: 'edit', group: found })
-    } else if (row.kind === 'item') onQuestion(row.id)
-    else onComposing(row.id, drafts.find((one) => one.localId === row.id)?.groupId)
-  }
+  // ---- the question's own screen -------------------------------------------
+  const form = useRef<DeskHandle>(null)
+  const standing = useStandingOutline({ batchId, item, groups, options })
+  const [said, setSaid] = useState<{ desk: string; outline: Outline } | null>(null)
+  const [view, setView] = useState<{ desk: string; area: EditorArea } | null>(null)
+  const onOutline = useCallback((outline: Outline) => setSaid({ desk, outline }), [desk])
+  const onArea = useCallback((area: EditorArea) => setView({ desk, area }), [desk])
+  const arriving = areaNamed(panel)
+  const area = view?.desk === desk ? view.area : (arriving ?? 'basics')
 
-  const parentOf = (row: StructureRow): string | null =>
-    row.kind === 'group'
-      ? ((allGroups.find((one) => one.id === row.id)?.parentGroupId as string | null) ?? null)
-      : ((allItems.find((one) => one.id === row.id)?.scoreGroupId as string | null) ?? null)
-  // A section is reordered among its siblings by dragging, and nothing more:
-  // moving one under another parent changes what its cap covers, and that
-  // is a change the section's own editor asks a reason for.
-  const acceptsDrop = (
-    dragged: StructureRow,
-    target: StructureRow,
-    edge: 'before' | 'after' | 'into',
-  ) => dragged.kind !== 'group' || (edge !== 'into' && parentOf(target) === parentOf(dragged))
+  const neighbor = (row: StructureRow | undefined) =>
+    row === undefined || at < 0 ? null : () => go(row, area)
+  const isUnused = (row: StructureRow) =>
+    keyOf(row) !== composing && (row.kind === 'draft' || row.status === 'draft')
+  const nextUnused = [...questions.slice(at + 1), ...questions.slice(0, Math.max(0, at))].find(
+    isUnused,
+  )
+  const add =
+    batch.status === 'archived'
+      ? undefined
+      : () =>
+          compose(item?.scoreGroupId ?? compositions.unsaved.get(composing)?.groupId ?? intoGroup)
 
-  // a dropped row lands where the line was drawn: inside a group, or beside
-  // the row it was dropped on, in that row's own group
-  const moveRow = (
-    dragged: StructureRow,
-    target: StructureRow,
-    edge: 'before' | 'after' | 'into',
-  ) => {
-    if (dragged.kind === 'draft' || !acceptsDrop(dragged, target, edge)) return
-    const landing = edge === 'into' ? target.id : parentOf(target)
-    if (landing === null) return
-
-    if (dragged.kind === 'item') {
-      const siblings = allItems
-        .filter((one) => one.scoreGroupId === landing && one.id !== dragged.id)
-        .map((one) => one.id)
-      const at = edge === 'into' ? siblings.length : siblings.indexOf(target.id)
-      siblings.splice(at < 0 ? siblings.length : edge === 'before' ? at : at + 1, 0, dragged.id)
-      const moved = allItems.find((one) => one.id === dragged.id)
-      if (moved?.status === 'voided') return
-      if (
-        moved !== undefined &&
-        moved.scoreGroupId !== landing &&
-        batchStatus === 'active' &&
-        moved.status === 'active'
-      ) {
-        setPendingMove({ itemId: dragged.id, groupId: landing, orderedItemIds: siblings })
-        return
+  const list = (lead: React.ReactNode, done?: () => void) => (
+    <QuestionList
+      rows={rows}
+      unsaved={compositions.unsaved}
+      open={composing}
+      outline={said?.desk === desk ? said.outline : standing}
+      at={area}
+      lead={lead}
+      onOpen={(row) => {
+        done?.()
+        go(row)
+      }}
+      onArea={(part) => {
+        done?.()
+        form.current?.goTo(part)
+      }}
+      onAdd={
+        add === undefined
+          ? undefined
+          : () => {
+              done?.()
+              add()
+            }
       }
-      moveItem.mutate({
-        itemId: dragged.id,
-        groupId: landing,
-        orderedItemIds: siblings,
-        reason: null,
-      })
-      return
-    }
-
-    const siblings = (allGroups as readonly TreeGroup[])
-      .filter((one) => one.parentGroupId === landing && one.id !== dragged.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((one) => one.id)
-    const at = edge === 'into' ? siblings.length : siblings.indexOf(target.id)
-    siblings.splice(at < 0 ? siblings.length : edge === 'before' ? at : at + 1, 0, dragged.id)
-    reorderGroups.mutate({ parentId: landing, orderedGroupIds: siblings })
+    />
+  )
+  const walk = (withList: boolean) => {
+    const place = at < 0 ? '' : m.items_place({ position: at + 1, total: questions.length })
+    return (
+      <NeighborKeys
+        label={m.items_neighbors()}
+        testId="question-neighbors"
+        data={{ 'data-position': at < 0 ? '' : at + 1, 'data-total': questions.length }}
+        previous={{ label: m.items_previousQuestion(), onPress: neighbor(questions[at - 1]) }}
+        next={{ label: m.items_nextQuestion(), onPress: neighbor(questions[at + 1]) }}
+        place={place}
+        list={
+          withList
+            ? {
+                heading: m.items_listName(),
+                openLabel: place === '' ? m.items_listName() : m.items_listOpen({ place }),
+                total: questions.length,
+                testId: 'question-list-sheet',
+                openTestId: 'question-list-open',
+                children: (closeList) => list(undefined, closeList),
+              }
+            : undefined
+        }
+      />
+    )
   }
-
-  const writing =
-    composingId === null ? null : (drafts.find((one) => one.localId === composingId) ?? null)
-
-  // stable for as long as the same thing is being composed: the editor keeps
-  // this in an effect's dependencies, and a new function every render would
-  // hand it back its own state forever
-  const onHold = useMemo(
-    () =>
-      composingId === null
-        ? undefined
-        : (composition: QuestionDraft) => hold(composingId, composition),
-    [hold, composingId],
+  const lead = (
+    <AtWidth below={1024}>
+      <span {...stylex.props(styles.barLead)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={m.items_back()}
+          title={m.items_back()}
+          onClick={close}
+        >
+          <ArrowLeftIcon aria-hidden />
+        </Button>
+        <span {...stylex.props(styles.barWalk)}>{walk(true)}</span>
+      </span>
+    </AtWidth>
   )
 
-  const openGroupId = selectedItem?.scoreGroupId ?? writing?.groupId ?? null
-
-  /** a saved question, opened where the reader already is */
-  const opened = async (itemId: string) => {
-    // saved, so nothing on screen is waiting to be let go
-    onUnsaved(false)
-    const from = here.current
-    // the created row has to be in hand before it can be opened, or the
-    // screen has nothing to show between the save and the refetch. The
-    // reader stays where they were, so nothing travels.
-    await refresh()
-    // Gone to another page meanwhile, the reader is not brought back: the
-    // address is written relative to this page, and written now it took
-    // them back to the question they had just left.
-    if (here.current !== from) return
-    // and the question is named before the draft is let go: the other
-    // order leaves one render with neither, which is the structure, so
-    // the screen travels out to the list and back in again on a press
-    // that never left the question. A saved question the address already
-    // names is left as it is.
-    if (question !== itemId) onQuestion(itemId)
-    if (writing !== null) closeDraft(writing.localId)
-  }
-
-  const editorArea =
-    (selectedItem !== null || writing !== null) && options.data !== undefined ? (
-      <ItemEditor
-        key={selectedItem?.id ?? writing?.localId ?? 'item'}
-        batchId={batchId}
-        batchStatus={batchStatus}
-        materialRange={materialRange}
-        participantCount={participantCount}
-        item={selectedItem}
-        groups={allGroups.map((one) => ({ id: one.id, name: one.name }))}
-        trail={trailOf(allGroups, openGroupId)}
-        placement={placementOf(allGroups, allItems, openGroupId, paper?.id ?? null)}
-        paper={everyQuestion}
-        defaultGroupId={writing?.groupId}
-        options={options.data}
-        held={writing === null ? undefined : held[writing.localId]}
-        onHold={onHold}
-        onDirty={onUnsaved}
-        panelHeld={heldPanel}
-        menu={
-          selectedItem === null ? undefined : (
-            <QuestionActions
-              item={selectedItem}
-              batchStatus={batchStatus}
-              busy={restore.isPending || remove.isPending || publish.isPending}
-              unsaved={unsaved}
-              onPublish={() => publish.mutate(selectedItem.id)}
-              onVoid={() => setVoiding(selectedItem)}
-              onRestore={() => restore.mutate(selectedItem.id)}
-              onDelete={() => setDeleting(selectedItem)}
+  const acts = questionActs(item?.status, batch.status)
+  const questionScreen =
+    options === undefined || blank === null ? null : (
+      <AsideFrame
+        testId="question-screen"
+        asideTestId="question-column"
+        label={m.items_listName()}
+        aside={list(
+          <div {...stylex.props(styles.listTop)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={stylex.props(styles.back).className}
+              aria-label={m.items_back()}
+              onClick={close}
+            >
+              <ArrowLeftIcon aria-hidden />
+              {m.items_tab()}
+            </Button>
+            {walk(false)}
+          </div>,
+        )}
+      >
+        <Drill
+          move={step}
+          drillKey={desk}
+          className={stylex.props(styles.grow, styles.bounded).className}
+        >
+          {item === null && itemId !== null ? (
+            leaving !== itemId && <QuestionMissing batchId={batchId} />
+          ) : (
+            <QuestionDesk
+              key={desk}
+              batchId={batchId}
+              batchStatus={batch.status}
+              materialRange={batch.materialRange}
+              item={item}
+              groups={groups}
+              items={items}
+              paperId={paperId}
+              options={options}
+              compositions={compositions}
+              composing={composing}
+              blank={blank}
+              arriving={arriving}
+              lead={lead}
+              handle={form}
+              onOutline={onOutline}
+              onArea={onArea}
+              onReload={refresh}
+              onSaved={(now, sent, staying) => void saved(now, sent, staying)}
+              onNext={nextUnused === undefined ? undefined : () => go(nextUnused)}
+              onVoid={acts.void && item !== null ? () => setVoiding(item) : undefined}
+              onDelete={
+                item === null
+                  ? (written) => {
+                      const discard = () => {
+                        compositions.drop(composing)
+                        close()
+                      }
+                      if (written === null) discard()
+                      else setDeleting({ title: written, run: discard })
+                    }
+                  : acts.delete
+                    ? () => askToDelete(item)
+                    : undefined
+              }
             />
-          )
-        }
-        onCancel={() => (writing === null ? close() : closeDraft(writing.localId))}
-        onReload={refresh}
-        onSaved={(itemId) => void opened(itemId)}
-      />
-    ) : null
+          )}
+        </Drill>
+      </AsideFrame>
+    )
 
-  const structure =
+  const structureScreen =
     paper === undefined ? (
-      <PaperStart batchId={batchId} version={groupsVersion ?? 0} onCreated={() => void refresh()} />
+      <PaperStart
+        batchId={batchId}
+        version={groupsRead.data?.version ?? 0}
+        onCreated={() => void refresh()}
+      />
     ) : (
-      <div {...stylex.props(styles.grow, styles.structureArea)}>
+      <div {...stylex.props(styles.grow)}>
         <StructureTable
           batchId={batchId}
+          batchStatus={batch.status}
           title={paper.name.trim() === '' ? m.items_groupUnnamed() : paper.name}
           note={<PaperLimits paper={paper} />}
           summary={
             <PaperShare
               paper={paper}
-              roots={roots}
+              roots={sections}
               onEdit={() => setGroup({ kind: 'edit', group: paper })}
             />
           }
           rows={rows}
+          unsaved={compositions.unsaved}
           unreachable={unreachable}
           selectedKey={null}
-          onOpen={openRow}
-          onAddGroup={(parentId) => setGroup({ kind: 'new', parentId: parentId ?? paper.id })}
-          onAddItem={(groupId) => compose(groupId ?? paper.id)}
-          onMove={moveRow}
-          accepts={acceptsDrop}
-          onPublish={(itemId) => publish.mutate(itemId)}
-          onVoid={(itemId) => {
-            const item = allItems.find((one) => one.id === itemId)
-            if (item !== undefined) setVoiding(item)
+          onOpen={(row) => {
+            if (row.kind !== 'group') {
+              go(row)
+              return
+            }
+            const found = groups.find((one) => one.id === row.id)
+            if (found !== undefined) setGroup({ kind: 'edit', group: found })
           }}
-          onRestore={(itemId) => restore.mutate(itemId)}
-          onDelete={(itemId) => {
-            const item = allItems.find((one) => one.id === itemId)
-            if (item !== undefined) setDeleting(item)
+          onAddGroup={(parentId) => setGroup({ kind: 'new', parentId: parentId ?? paper.id })}
+          // from the head of the table no section is meant yet, so none is
+          // assumed: where it counts is the first thing the form asks
+          onAddItem={(groupId) => compose(groupId ?? (sections.length === 0 ? paper.id : ''))}
+          onMove={edits.move}
+          accepts={edits.accepts}
+          onPublish={edits.publish}
+          onVoid={(id) => setVoiding(items.find((one) => one.id === id) ?? null)}
+          onRestore={edits.restore}
+          onDelete={(id) => {
+            const found = items.find((one) => one.id === id)
+            if (found !== undefined) askToDelete(found)
           }}
         />
       </div>
@@ -994,63 +552,71 @@ function Editor({
   // The paper, its questions and what a question may be set to are one
   // reading as far as the reader is concerned: a question cannot be opened
   // without the last, and it failing alone left the question a blank pane.
-  const unread = groups.error ?? items.error ?? options.error ?? null
+  const unread = groupsRead.error ?? itemsRead.error ?? optionsRead.error ?? null
   return (
     <AsyncSection
-      pending={groups.isPending || items.isPending || options.isPending}
+      pending={groupsRead.isPending || itemsRead.isPending || optionsRead.isPending}
       error={unread === null ? null : failures.of(unread, { missing: [BATCH_MISSING] })}
       framed
-      retrying={groups.isFetching || items.isFetching || options.isFetching}
+      retrying={groupsRead.isFetching || itemsRead.isFetching || optionsRead.isFetching}
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => {
-        if (groups.isError) void groups.refetch()
-        if (items.isError) void items.refetch()
-        if (options.isError) void options.refetch()
+        if (groupsRead.isError) void groupsRead.refetch()
+        if (itemsRead.isError) void itemsRead.refetch()
+        if (optionsRead.isError) void optionsRead.refetch()
       }}
-      skeleton={question === '' ? <StructureSkeleton /> : <QuestionSkeleton />}
-      xstyle={unread === null ? styles.grow : styles.failure}
+      skeleton={
+        open ? (
+          <QuestionSkeleton lead={lead} />
+        ) : (
+          <>
+            <StructureBand />
+            <PageContainer xstyle={styles.structureInset}>
+              <StructureSkeleton />
+            </PageContainer>
+          </>
+        )
+      }
+      xstyle={unread === null ? [styles.grow, open && styles.bounded] : styles.failure}
     >
-      <div {...stylex.props(styles.grow, styles.editorColumn)}>
-        <Drill move={move} drillKey={drillKey} className={stylex.props(styles.grow).className}>
-          {selection === null ? (
-            <>
-              <BatchBand>
-                <PageHeader variant="banner" title={m.items_tab()} description={m.items_hint()} />
-              </BatchBand>
-              <PageContainer xstyle={styles.structureInset}>{structure}</PageContainer>
-            </>
-          ) : (
-            editorArea
-          )}
-        </Drill>
-        {selection === null && batchStatus !== 'archived' && (
-          <ReviewGapNotice
-            batchId={batchId}
-            groups={alerts.data?.groups ?? []}
-            blocked={alerts.data?.blocked}
-            canAppoint={canAppoint}
-            cannotSubmit={alerts.data?.unreachable.cannotSubmit ?? 0}
-            cannotAppeal={alerts.data?.unreachable.cannotAppeal ?? 0}
-          />
+      <Drill
+        move={move}
+        drillKey={open ? 'question' : 'structure'}
+        className={stylex.props(styles.grow, open && styles.bounded).className}
+      >
+        {open ? (
+          questionScreen
+        ) : (
+          <div {...stylex.props(styles.grow, styles.structure)}>
+            <StructureBand />
+            <PageContainer xstyle={styles.structureInset}>{structureScreen}</PageContainer>
+            {batch.status !== 'archived' && (
+              <ReviewGapNotice
+                batchId={batchId}
+                groups={alerts.data?.groups ?? []}
+                blocked={alerts.data?.blocked}
+                canAppoint={batch.capabilities.manage}
+                cannotSubmit={alerts.data?.unreachable.cannotSubmit ?? 0}
+                cannotAppeal={alerts.data?.unreachable.cannotAppeal ?? 0}
+              />
+            )}
+            {compositions.unsaved.size > 0 && <KeepUnsaved />}
+          </div>
         )}
-      </div>
+      </Drill>
 
-      {/* kept mounted while it shuts, or it would vanish rather than close */}
-      {lingeringGroup !== null && (
+      {/* kept mounted while they shut, or they would vanish rather than close */}
+      {shownGroup !== null && (
         <GroupEditor
-          key={
-            lingeringGroup.kind === 'edit'
-              ? lingeringGroup.group.id
-              : `new:${lingeringGroup.parentId}`
-          }
+          key={shownGroup.kind === 'edit' ? shownGroup.group.id : `new:${shownGroup.parentId}`}
           open={group !== null}
           batchId={batchId}
-          batchStatus={batchStatus}
-          groups={allGroups}
-          version={groupsVersion ?? 0}
-          editing={lingeringGroup.kind === 'edit' ? lingeringGroup.group : null}
-          parentId={lingeringGroup.kind === 'new' ? lingeringGroup.parentId : null}
+          batchStatus={batch.status}
+          groups={groups}
+          version={groupsRead.data?.version ?? 0}
+          editing={shownGroup.kind === 'edit' ? shownGroup.group : null}
+          parentId={shownGroup.kind === 'new' ? shownGroup.parentId : null}
           onClose={() => setGroup(null)}
           onDone={() => {
             setGroup(null)
@@ -1058,54 +624,36 @@ function Editor({
           }}
         />
       )}
-
-      {lingeringMove !== null && (
+      {shownMove !== null && (
         <ReasonDialog
-          open={pendingMove !== null}
+          open={edits.pendingMove !== null}
           title={m.items_moveReasonTitle()}
           description={m.items_reasonHint()}
-          busy={moveItem.isPending}
-          onConfirm={(reason) => {
-            moveItem.mutate({ ...lingeringMove, reason })
-            setPendingMove(null)
-          }}
-          onClose={() => {
-            setPendingMove(null)
-            void refresh()
-          }}
+          busy={edits.moving}
+          onConfirm={edits.onMoveReason}
+          onClose={edits.onMoveStopped}
         />
       )}
-
-      <ConfirmDialog
-        open={holding}
-        tone="destructive"
-        title={m.items_leaveUnsaved()}
-        confirmLabel={m.plan_discard()}
-        cancelLabel={commonMessages.action_cancel()}
-        onConfirm={onLetGo}
-        onCancel={onStay}
-      />
-
       <ConfirmDialog
         open={deleting !== null}
         tone="destructive"
-        title={m.items_deleteConfirm({ title: deleting?.title ?? '' })}
+        title={m.items_deleteConfirm({
+          title: shownDelete === null ? '' : shownDelete.title.trim() || m.items_untitled(),
+        })}
         description={m.items_deleteConfirmHint()}
         confirmLabel={m.items_delete()}
         cancelLabel={commonMessages.action_cancel()}
-        pending={remove.isPending}
+        pending={edits.removing}
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
-          const item = deleting
+          deleting?.run()
           setDeleting(null)
-          if (item !== null) remove.mutate(item.id)
         }}
       />
-
-      {lingeringVoid !== null && (
+      {shownVoid !== null && (
         <VoidQuestionDialog
           open={voiding !== null}
-          item={lingeringVoid}
+          item={shownVoid}
           onClose={() => setVoiding(null)}
           onDone={() => {
             setVoiding(null)
@@ -1117,191 +665,43 @@ function Editor({
   )
 }
 
-/** where something sits, read from the outermost group inwards */
-const trailOf = (groups: readonly TreeGroup[], groupId: string | null): readonly string[] => {
-  const names: string[] = []
-  let at = groupId
-  const seen = new Set<string>()
-  while (at !== null && !seen.has(at)) {
-    seen.add(at)
-    const group = groups.find((one) => one.id === at)
-    if (group === undefined) break
-    names.unshift(group.name)
-    at = group.parentGroupId
-  }
-  return names
+/** the row of a question that was open, by the desk it was on */
+const rowKeyOf = (desk: string, savedAs: ReadonlyMap<string, string>): string => {
+  if (!desk.startsWith(DRAFT)) return `i:${desk.slice('item:'.length)}`
+  const handle = desk.slice(DRAFT.length)
+  const itemId = savedAs.get(handle)
+  return itemId === undefined ? `d:${handle}` : `i:${itemId}`
 }
 
-/** the ceilings one question's score passes through, innermost group first */
-const placementOf = (
-  groups: readonly TreeGroup[],
-  items: readonly ItemDto[],
-  groupId: string | null,
-  paperId: string | null,
-): Placement => {
-  const sections: { id: string; name: string; cap: string | null }[] = []
-  let at = groupId
-  const seen = new Set<string>()
-  while (at !== null && at !== paperId && !seen.has(at)) {
-    seen.add(at)
-    const group = groups.find((one) => one.id === at)
-    if (group === undefined) break
-    sections.push({ id: group.id, name: group.name, cap: group.cap })
-    at = group.parentGroupId
-  }
-
-  let subtotal: number | null = 0
-  for (const item of items.filter((one) => one.scoreGroupId === groupId)) {
-    const most = itemCeiling(item)
-    if (most === null) subtotal = null
-    else if (subtotal !== null) subtotal += most
-  }
-
-  return {
-    sections,
-    subtotal: subtotal === null ? null : amountOf(subtotal),
-    total: groups.find((one) => one.id === paperId)?.cap ?? null,
-  }
-}
-
-/** what the whole paper is worth, and the least it may come to */
-function PaperLimits({ paper }: { paper: TreeGroup }) {
+/** an address that names a question the round does not have */
+function QuestionMissing({ batchId }: { batchId: string }) {
   return (
-    <span {...stylex.props(styles.limits)}>
-      <span>
-        {m.items_paperTotal()}{' '}
-        {paper.cap === null ? m.items_structureUncapped() : trimAmount(paper.cap)}
-      </span>
-      <span aria-hidden {...stylex.props(styles.limitRule)} />
-      <span>
-        {paper.floor === null
-          ? m.items_paperFloorNone()
-          : `${m.items_groupFloor()} ${trimAmount(paper.floor)}`}
-      </span>
-    </span>
-  )
-}
-
-/**
- * How much of the paper has been handed out to its sections, on the card's
- * first line under its name.
- *
- * What the table cannot answer: the bar says it at a glance and the caption
- * puts a number on it. Anything actually wrong - sections adding up past the
- * total, a section with no limit at all - earns a line of its own, because an
- * exception is worth space and a steady state is not.
- */
-function PaperShare({
-  paper,
-  roots,
-  onEdit,
-}: {
-  paper: TreeGroup
-  roots: readonly TreeGroup[]
-  onEdit: () => void
-}) {
-  const capped = roots.length > 0 && roots.every((group) => group.cap !== null)
-  const held = roots.reduce((total, group) => total + unitsOf(group.cap ?? 0), 0)
-  const total = paper.cap === null ? null : unitsOf(paper.cap)
-  const sum = capped ? amountOf(held) : null
-  const over = sum !== null && total !== null && held > total
-
-  return (
-    <div {...stylex.props(styles.strip)} data-testid="paper-share">
-      <div {...stylex.props(styles.stripLine)}>
-        {/* measured against the paper, so the part nobody has handed out yet
-            reads as the part nobody has handed out */}
-        {sum !== null && total !== null && total > 0 ? (
-          <div {...stylex.props(styles.bar, styles.stripBar)} aria-hidden>
-            {roots.map((group, index) => (
-              <div
-                key={group.id}
-                {...stylex.props(segments[index % segments.length])}
-                style={{
-                  width: `${Math.min(100, (unitsOf(group.cap ?? 0) / Math.max(held, total)) * 100)}%`,
-                }}
-              />
-            ))}
-          </div>
-        ) : (
-          <span {...stylex.props(styles.stripBar)}>
-            {sum === null && roots.length > 0 && (
-              <span {...stylex.props(styles.unsetNote)}>{m.items_paperCapUnset()}</span>
-            )}
-          </span>
-        )}
-        {sum !== null && (
-          <span {...stylex.props(styles.stripMeta)}>
-            {total === null
-              ? m.items_paperAllocatedFree({ sum })
-              : m.items_paperAllocated({ sum, total: trimAmount(paper.cap!) })}
-          </span>
-        )}
-        <Button
-          variant="ghost"
-          size="xs"
-          className={stylex.props(styles.editButton).className}
-          onClick={onEdit}
-        >
-          <PencilIcon aria-hidden />
-          {m.items_paperEdit()}
-        </Button>
-      </div>
-      {over && (
-        <p {...stylex.props(styles.overNote)}>
-          {m.items_paperCapOver({ sum: sum, total: trimAmount(paper.cap!) })}
-        </p>
-      )}
+    <div {...stylex.props(styles.missing)} data-testid="question-missing">
+      <LoadFailure
+        size="section"
+        headingLevel={2}
+        failure={{
+          kind: 'missing',
+          title: m.items_missingTitle(),
+          description: m.items_missingHint(),
+          retryable: false,
+        }}
+        back={{ page: 'assessment/batch-items', params: { batchId }, label: m.items_back() }}
+      />
     </div>
   )
 }
 
-/** what can be done to a question, by where it stands in its own life */
-function QuestionActions({
-  item,
-  batchStatus,
-  busy,
-  unsaved,
-  onPublish,
-  onVoid,
-  onRestore,
-  onDelete,
-}: {
-  item: ItemDto
-  batchStatus: string
-  busy: boolean
-  /** the pane holds edits the round has not been told about */
-  unsaved: boolean
-  onPublish: () => void
-  onVoid: () => void
-  onRestore: () => void
-  onDelete: () => void
-}) {
+function StructureBand() {
   return (
-    <>
-      {item.status === 'draft' && (
-        <DropdownMenuItem disabled={busy || unsaved} onSelect={onPublish}>
-          {unsaved ? m.items_publishAfterSave() : m.items_publish()}
-        </DropdownMenuItem>
-      )}
-      {item.status === 'active' && batchStatus !== 'draft' && (
-        <DropdownMenuItem onSelect={onVoid}>{m.items_void()}</DropdownMenuItem>
-      )}
-      {item.status === 'voided' && (
-        <DropdownMenuItem disabled={busy} onSelect={onRestore}>
-          {m.items_restore()}
-        </DropdownMenuItem>
-      )}
-      {/* one never published leaves without a trace; one published keeps its
-          record and can only be withdrawn */}
-      {(item.status === 'draft' || batchStatus === 'draft') && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
-            {m.items_delete()}
-          </DropdownMenuItem>
-        </>
-      )}
-    </>
+    <BatchBand>
+      <PageHeader variant="banner" title={m.items_tab()} description={m.items_hint()} />
+    </BatchBand>
   )
+}
+
+/** changes waiting in questions nobody is looking at: leaving the page still asks about them */
+function KeepUnsaved() {
+  useLeaveGuard({ when: true, blocks: (from, to) => from.pathname !== to.pathname })
+  return null
 }
