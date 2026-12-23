@@ -5,7 +5,13 @@
  */
 
 import type { Json, LanguageConversation, SandboxModule } from '@qualy/sandbox/module'
-import type { FormulaCompilation, FormulaProblem, FormulaText, FormulaToolchain } from './index.ts'
+import {
+  foremostProblems,
+  type FormulaCompilation,
+  type FormulaProblem,
+  type FormulaText,
+  type FormulaToolchain,
+} from './index.ts'
 
 /** a compilation as it crosses to the server */
 export interface CompiledFormula {
@@ -41,7 +47,7 @@ export const languageInSandbox = ({
       const { program, problems, toolchain } = compile(request as unknown as FormulaText)
       const compiled: CompiledFormula = {
         program: program === null ? null : Buffer.from(program).toString('base64'),
-        problems,
+        problems: foremostProblems(problems),
         toolchain,
       }
       return compiled as unknown as Json

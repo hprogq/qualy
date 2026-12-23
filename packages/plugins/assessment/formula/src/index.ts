@@ -22,6 +22,7 @@ import { config } from './server/config.ts'
 import { formulaAuthoringSurfaceLayer } from './server/authoring-surface.ts'
 import { candidatesLayer } from './server/candidates.ts'
 import { formula1 } from './scoring/formula-calculator.ts'
+import { Formulas } from './language/plugin.ts'
 import { formulaAuthoringPolicy } from './scoring/authoring-policy.ts'
 import { Layer } from 'effect'
 import { compositeForeignKeys, entities } from './db/entities.ts'
@@ -77,6 +78,8 @@ const plugin = Plugin.define(
     ],
   }),
   Access.permissions('assessment-formula', permissions),
+  // what formulas are written in: each language is a plugin of its own
+  Formulas.provider,
   // the shipped scoring driver: 7.3's decision, made here and nowhere else
   ...Scoring.calculator(formula1),
   Scoring.authoringPolicy(formulaAuthoringPolicy),

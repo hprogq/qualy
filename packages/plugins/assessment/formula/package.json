@@ -38,6 +38,7 @@
     "./config": "./src/server/config.ts",
     "./db": "./src/db/entities.ts",
     "./language": "./src/language/index.ts",
+    "./language/plugin": "./src/language/plugin.ts",
     "./language/sandbox": "./src/language/sandbox.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",

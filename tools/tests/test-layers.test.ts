@@ -383,10 +383,13 @@ describe('test layering', () => {
 
   it('keeps the testkit out of production code', () => {
     // a testkit is a plugin's own test surface, not a back door into it: no
-    // production entry point, assembly or service may reach for one
+    // production entry point, assembly or service may reach for one. One
+    // testkit may stand on another: what it leads to is then as far out of
+    // production's reach as itself
+    const isTestkit = (file: string) => /\/src\/testkit(?:\.ts$|\/)/.test(posix(file))
     const production = walk('packages')
       .concat(walk('apps'))
-      .filter((file) => !isTestFile(file))
+      .filter((file) => !isTestFile(file) && !isTestkit(file))
     const offenders = breaches(production, [
       {
         // the subpath form too: `/testkit/contract` is as much a back door as

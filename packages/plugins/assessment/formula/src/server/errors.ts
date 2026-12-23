@@ -266,3 +266,22 @@ export class FormulaCompileUnavailable extends Schema.TaggedError<FormulaCompile
   {},
   { httpApiStatus: 503, identifier: 'AssessmentFormulaCompileUnavailable' },
 ) {}
+
+/**
+ * The formula is written in a language this installation does not have.
+ *
+ * What was published of it goes on scoring, which takes no language; it just
+ * cannot be written any further here.
+ */
+export class FormulaLanguageMissing extends Schema.TaggedError<FormulaLanguageMissing>()(
+  'ASSESSMENT_FORMULA_LANGUAGE_MISSING',
+  { language: Schema.String },
+  { httpApiStatus: 409, identifier: 'AssessmentFormulaLanguageMissing' },
+) {}
+
+/** the help an editor gives is not to be had just now, and nothing else depends on it */
+export class FormulaHelpUnavailable extends Schema.TaggedError<FormulaHelpUnavailable>()(
+  'ASSESSMENT_FORMULA_HELP_UNAVAILABLE',
+  {},
+  { httpApiStatus: 503, identifier: 'AssessmentFormulaHelpUnavailable' },
+) {}

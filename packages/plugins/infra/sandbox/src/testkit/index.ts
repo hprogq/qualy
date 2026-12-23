@@ -7,6 +7,8 @@ import { sandboxServer } from '@qualy/sandbox/server'
 import { Effect, Layer } from 'effect'
 import { sandboxLayer, type Sandbox } from '../service.ts'
 
+export { sandboxInProcess } from './in-process.ts'
+
 /** `modules` are the plugins it has something of, each with the url of its `./sandbox` */
 export const sandboxTestLayer = (
   modules: ReadonlyMap<string, string> = new Map(),

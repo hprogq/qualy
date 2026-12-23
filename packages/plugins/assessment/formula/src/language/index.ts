@@ -62,6 +62,42 @@ export interface FormulaCompilation {
   readonly toolchain: FormulaToolchain
 }
 
+/** nobody reads further, and a compiler can have thousands of them to say */
+export const PROBLEMS_LIMIT = 100
+const WORDS_LIMIT = 2_000
+
+/** the problems worth passing on: the errors first, and no more than anybody reads */
+export const foremostProblems = (problems: readonly FormulaProblem[]): readonly FormulaProblem[] =>
+  [
+    ...problems.filter(({ severity }) => severity === 'error'),
+    ...problems.filter(({ severity }) => severity === 'warning'),
+  ]
+    .slice(0, PROBLEMS_LIMIT)
+    .map((one) =>
+      one.message.length > WORDS_LIMIT
+        ? { ...one, message: one.message.slice(0, WORDS_LIMIT) }
+        : one,
+    )
+
+/** a compiler that says nothing itself, because it did not come to an end or fell over */
+export const COMPILER_FAILED = {
+  overrun: {
+    code: 'compiler-overrun',
+    message: 'The compiler did not come to an end with this formula.',
+  },
+  broke: {
+    code: 'compiler-broke',
+    message: 'The compiler could not cope with this formula.',
+  },
+} as const
+
+/** the compilation there is when the compiler itself has failed */
+export const failedCompilation = (how: keyof typeof COMPILER_FAILED): FormulaCompilation => ({
+  program: null,
+  problems: [{ severity: 'error', at: null, ...COMPILER_FAILED[how] }],
+  toolchain: {},
+})
+
 /**
  * How a parameter and an option of one are named: small words joined by single
  * underscores. Every language can take such a name over or turn it into one of
