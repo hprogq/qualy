@@ -1401,6 +1401,8 @@ const reviewDetailView = Schema.Struct({
    */
   context: Schema.NullOr(
     Schema.Struct({
+      /** the clause of the rules the question scores by, where it names one */
+      basis: Schema.NullOr(Schema.String),
       worth: Schema.Struct({
         /** what one approved entry counts, when the question is a fixed amount */
         each: Schema.NullOr(Schema.String),

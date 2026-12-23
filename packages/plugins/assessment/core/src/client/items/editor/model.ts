@@ -145,6 +145,8 @@ export interface Draft {
   title: string
   scoreGroupId: string
   description: string
+  /** the clause of the rules this question scores by, word for word */
+  basis: string
   maxEntries: string
   folding: 'sum' | 'max' | 'top-n'
   topN: string
@@ -436,6 +438,7 @@ export const draftOf = (
     scoreGroupId:
       item !== null && item.scoreGroupId !== '' ? item.scoreGroupId : (groups[0]?.id ?? ''),
     description: said((config?.displayConfig as { description?: unknown })?.description),
+    basis: said((config?.displayConfig as { basis?: unknown })?.basis),
     maxEntries: item === null ? '1' : item.maxEntries === null ? '' : String(item.maxEntries),
     folding: aggregatorRef === 'max@1' ? 'max' : aggregatorRef === 'top-n-sum@1' ? 'top-n' : 'sum',
     topN: String(scoring?.aggregator?.config?.n ?? 2),
@@ -1102,6 +1105,7 @@ export const formConfigOf = (
 
 const displayConfigOf = (draft: Draft) => {
   const description = draft.description.trim()
+  const basis = draft.basis.trim()
   const elected =
     draft.mode === 'automatic'
       ? []
@@ -1110,11 +1114,12 @@ const displayConfigOf = (draft: Draft) => {
             (field) => field.id === id && field.type !== 'attachment' && field.type !== 'boolean',
           ),
         )
-  return description === '' && elected.length === 0
+  return description === '' && basis === '' && elected.length === 0
     ? {}
     : {
         displayConfig: {
           ...(description !== '' ? { description } : {}),
+          ...(basis !== '' ? { basis } : {}),
           ...(elected.length > 0 ? { entrySummary: { fieldIds: elected } } : {}),
         },
       }

@@ -118,6 +118,7 @@ const review = {
     escalation: [],
   },
   context: {
+    basis: '第十二条 市级以上竞赛获奖的，按级别计分。',
     worth: {
       each: '3.00',
       maxEntries: 3,
@@ -491,6 +492,8 @@ describe('one workbench, three widths', () => {
     // the columns get the width first: all three stand, and the queue
     // becomes the key at the left of the header instead of a rail
     expect(parts()).toEqual(['flow', 'filing', 'about'])
+    // the clause heads what the filing is read against
+    await expect.element(page.getByTestId('section-basis')).toMatchTextContent(/第十二条/)
     await expect.element(page.getByTestId('queue-key')).toBeVisible()
     expect(document.querySelector('[data-testid="queue-sheet"]')).toBeNull()
   })

@@ -1,5 +1,4 @@
 import { useList } from '@qualy/web-i18n'
-import { RESERVED } from '../reserved.ts'
 import { memo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { FineHint } from './hint.tsx'
@@ -37,6 +36,8 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: 1.625,
     textWrap: 'pretty',
+    whiteSpace: 'pre-line',
+    overflowWrap: 'anywhere',
     color: tokens.mutedForeground,
   },
   noShrink: {
@@ -331,11 +332,10 @@ function AboutParts({
   // screen's own words.
   return (
     <>
-      {/* the clause. Reserved, not written: nothing in the round carries the
-          wording yet, so the part holds its place. */}
-      {RESERVED.basis && (
+      {/* the clause first: it is what the rest is read against */}
+      {context !== null && context.basis !== null && (
         <WorkbenchSection title={m.entry_basis()} testId="section-basis">
-          <p {...stylex.props(styles.clauseBody)}>{m.entry_basisSoon()}</p>
+          <p {...stylex.props(styles.clauseBody)}>{context.basis}</p>
         </WorkbenchSection>
       )}
 

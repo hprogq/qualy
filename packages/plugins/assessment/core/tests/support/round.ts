@@ -386,6 +386,8 @@ export const runningBatch = (
     escalation?: readonly unknown[]
     /** a question whose score depends on what a reviewer determines */
     scoring?: unknown
+    /** what the question says about itself */
+    display?: unknown
   },
 ) =>
   Effect.gen(function* () {
@@ -457,6 +459,7 @@ export const runningBatch = (
             },
             escalation: { stages: [...(over?.escalation ?? [])] },
           },
+          ...(over?.display === undefined ? {} : { displayConfig: over.display }),
         },
       },
       f.principal(f.admin),

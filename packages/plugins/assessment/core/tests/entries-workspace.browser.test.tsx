@@ -57,7 +57,7 @@ const question = (
     formConfig: { fields: [{ key: 'summary', type: 'text', label: '事项说明', required: true }] },
     scoringConfig: { calculator: { config: { value: '1.00' } } },
     reviewPolicy: { normal: { stages: [{ id: 's1', label: '班委初审' }] } },
-    displayConfig: { description: '按学校规定提交材料' },
+    displayConfig: { description: '按学校规定提交材料', basis: '第七条 按实际参加次数计分。' },
     reason: null,
     createdAt: '2026-03-01T00:00:00.000Z',
     ...revision,
@@ -403,6 +403,8 @@ describe('finding a question', () => {
     await expect.element(sheet.getByTestId('item-requirements')).toBeVisible()
     // the question's own words on how to file travel with it
     await expect.element(sheet.getByText('按学校规定提交材料')).toBeVisible()
+    // and the clause it scores by, quoted
+    await expect.element(sheet.getByTestId('item-basis')).toMatchTextContent(/第七条/)
   })
 
   it.each([

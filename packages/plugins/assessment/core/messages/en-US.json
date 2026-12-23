@@ -1696,7 +1696,6 @@
   "entry_filterTodo": "Action required",
   "entry_filterNone": "Nothing to do here",
   "entry_basis": "Scoring basis",
-  "entry_basisSoon": "No scoring rule has been linked yet.",
   "entry_flow": "Review workflow",
   "entry_flowStep": "Review step {n}",
   "entry_fileDrop": "Drop files here or click to select",

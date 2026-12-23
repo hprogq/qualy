@@ -57,6 +57,11 @@ export const ITEMS_PER_BATCH_MOST = 200
 /** the question's own words, as the participant reads them above the form */
 export const DESCRIPTION_MOST = 2000
 
+/** the clause a question scores by, long enough for one with its table of amounts */
+export const BASIS_MOST = 4000
+
+const DISPLAY_KEYS: ReadonlySet<string> = new Set(['description', 'basis', 'entrySummary'])
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -99,7 +104,7 @@ const displayIssues = (displayConfig: unknown): PolicyIssue[] => {
   if (!isRecord(displayConfig)) return [{ path: 'displayConfig', reason: 'display-not-an-object' }]
   const issues: PolicyIssue[] = []
   for (const key of Object.keys(displayConfig)) {
-    if (key !== 'description' && key !== 'entrySummary') {
+    if (!DISPLAY_KEYS.has(key)) {
       issues.push({ path: `displayConfig.${key}`, reason: 'display-unknown-key' })
     }
   }
@@ -109,6 +114,10 @@ const displayIssues = (displayConfig: unknown): PolicyIssue[] => {
     (typeof description !== 'string' || description.length > DESCRIPTION_MOST)
   ) {
     issues.push({ path: 'displayConfig.description', reason: 'display-description-invalid' })
+  }
+  const basis = displayConfig['basis']
+  if (basis !== undefined && (typeof basis !== 'string' || basis.length > BASIS_MOST)) {
+    issues.push({ path: 'displayConfig.basis', reason: 'display-basis-invalid' })
   }
   const summary = displayConfig['entrySummary']
   if (summary !== undefined) {

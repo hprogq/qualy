@@ -4,6 +4,7 @@ import { Portion } from '@qualy/ui/reveal'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { recordedOnly, type EntryDto, type ItemDto } from '../model.ts'
+import { basisOf, descriptionOf } from '../../../item/display.ts'
 import { useCalcLine } from './calc.ts'
 import { SectionFigure } from './marks.tsx'
 import { meterStyles } from './meter.ts'
@@ -161,10 +162,8 @@ export function Requirements({
   const voided = item.status === 'voided'
   const quiet = item.itemType === 'constant' || recordedOnly(item)
   const used = entries.filter((entry) => entry.status !== 'voided').length
-  const description = String(
-    (item.currentRevision?.displayConfig as { description?: unknown } | undefined)?.description ??
-      '',
-  ).trim()
+  const description = descriptionOf(item.currentRevision?.displayConfig)
+  const basis = basisOf(item.currentRevision?.displayConfig)
   const chain = chainNamesOf(item)
   const stepName = (label: string | null, index: number) =>
     label ?? m.entry_flowStep({ n: index + 1 })
@@ -270,10 +269,17 @@ export function Requirements({
         </div>
       )}
 
-      {description !== '' && (
+      {description !== null && (
         <div {...stylex.props(styles.block, styles.ruled)}>
           <p {...stylex.props(styles.label)}>{m.entries_description()}</p>
           <p {...stylex.props(styles.prose)}>{description}</p>
+        </div>
+      )}
+
+      {basis !== null && (
+        <div {...stylex.props(styles.block, styles.ruled)} data-testid="item-basis">
+          <p {...stylex.props(styles.label)}>{m.entry_basis()}</p>
+          <p {...stylex.props(styles.prose)}>{basis}</p>
         </div>
       )}
 

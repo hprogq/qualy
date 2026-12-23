@@ -1,13 +1,9 @@
-import { RESERVED } from '../reserved.ts'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 
-// The clause a section or a question is scored against.
-//
-// Reserved, not written: nothing in the round carries the wording yet, so
-// the block holds its place and says what will stand here rather than
-// leaving the pane to be rebuilt around it later.
+// The clause of the rules a question is scored by, quoted beside the form
+// that asks for it.
 
 const styles = stylex.create({
   block: {
@@ -33,17 +29,23 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: 1.625,
     textWrap: 'pretty',
+    // a clause keeps the lines it was written in
+    whiteSpace: 'pre-line',
+    overflowWrap: 'anywhere',
     color: tokens.mutedForeground,
   },
 })
 
-export function Basis({ compact = false }: { compact?: boolean }) {
-  // nothing in a round carries the wording yet; the seat is kept, not shown
-  if (!RESERVED.basis) return null
+/** nothing where the question names no clause */
+export function Basis({ text, compact = false }: { text: string | null; compact?: boolean }) {
+  if (text === null) return null
   return (
-    <section {...stylex.props(styles.block, compact && styles.blockCompact)}>
+    <section
+      data-testid="entry-basis"
+      {...stylex.props(styles.block, compact && styles.blockCompact)}
+    >
       <p {...stylex.props(styles.title)}>{m.entry_basis()}</p>
-      <p {...stylex.props(styles.clause)}>{m.entry_basisSoon()}</p>
+      <p {...stylex.props(styles.clause)}>{text}</p>
     </section>
   )
 }

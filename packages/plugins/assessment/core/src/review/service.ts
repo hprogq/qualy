@@ -71,6 +71,7 @@ import {
 } from '../errors.ts'
 import { activeParticipantByUser, lockBatch, lockTenant, oneBatch } from '../server/db.ts'
 import { itemOf, revisionOf } from '../item/db.ts'
+import { basisOf } from '../item/display.ts'
 import {
   advanceReviewInstance,
   entryAttachmentHistory,
@@ -362,6 +363,8 @@ export interface ReviewSiblingView {
 
 /** what stands around the judged filing, resolved only for page reads */
 export interface ReviewContextView {
+  /** the clause the question scores by, where it names one */
+  readonly basis: string | null
   readonly worth: {
     readonly each: string | null
     readonly maxEntries: number | null
@@ -946,6 +949,7 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
             ),
         )
         context = {
+          basis: basisOf(itemRevision?.displayConfig),
           worth: {
             each: typeof each === 'string' ? each : null,
             maxEntries: row.maxEntries,

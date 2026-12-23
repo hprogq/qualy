@@ -1696,7 +1696,6 @@
   "entry_filterTodo": "待我处理",
   "entry_filterNone": "没有待办的项目",
   "entry_basis": "评分依据",
-  "entry_basisSoon": "暂未关联评分依据。",
   "entry_flow": "审核流程",
   "entry_flowStep": "第 {n} 个审核环节",
   "entry_fileDrop": "将文件拖到此区域，或点击选择文件",

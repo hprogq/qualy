@@ -2607,6 +2607,7 @@ describe('judging a submission', () => {
       escalation: [],
     },
     context: {
+      basis: null,
       worth: {
         each: '2.00',
         maxEntries: 1,

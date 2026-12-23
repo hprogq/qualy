@@ -53,6 +53,7 @@ import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../src/plugin.ts'
 import { declarationDriver } from '../src/item/declaration.ts'
 import { ITEMS_PER_BATCH_MOST } from '../src/item/config.ts'
+import { basisOf } from '../src/item/display.ts'
 
 // The configuration gauntlet, end to end: a question is created with its
 // first revision, every later save appends the next one, and a save that
@@ -848,6 +849,8 @@ describe.runIf(postgresAvailable)('item configuration', () => {
           const heavy = yield* create({ displayConfig: { description: 'x'.repeat(300_000) } })
           const smuggled = yield* create({ displayConfig: { description: 'fine', junk: [1] } })
           const wordy = yield* create({ displayConfig: { description: 'x'.repeat(2001) } })
+          const quoted = yield* create({ displayConfig: { basis: 'x'.repeat(4001) } })
+          const shapeless = yield* create({ displayConfig: { basis: ['article twelve'] } })
           const items = yield* assessment.listItems(f.tenant, batch.id, f.principal)
 
           const kept = yield* assessment.createItem(
@@ -858,7 +861,9 @@ describe.runIf(postgresAvailable)('item configuration', () => {
               title: 'kept',
               scoreGroupId: groupId,
               maxEntries: null,
-              config: studentConfig({ displayConfig: { description: 'x'.repeat(2000) } }),
+              config: studentConfig({
+                displayConfig: { description: 'x'.repeat(2000), basis: 'y'.repeat(4000) },
+              }),
             },
             f.principal,
           )
@@ -876,7 +881,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
             ),
           )
           const after = yield* assessment.listItems(f.tenant, batch.id, f.principal)
-          return { heavy, smuggled, wordy, items, swollen, after }
+          return { heavy, smuggled, wordy, quoted, shapeless, items, swollen, after }
         }),
       ),
     )
@@ -891,10 +896,17 @@ describe.runIf(postgresAvailable)('item configuration', () => {
       path: 'displayConfig.description',
       reason: 'display-description-invalid',
     })
+    for (const refused of [result.quoted, result.shapeless]) {
+      expect(issuesOf(refused)).toContainEqual({
+        path: 'displayConfig.basis',
+        reason: 'display-basis-invalid',
+      })
+    }
     // nothing refused was written
     expect(result.items.items).toEqual([])
     expect(issuesOf(result.swollen)).toEqual([{ path: 'config', reason: 'config-too-large' }])
     expect(result.after.items.map((item) => item.currentRevision?.revisionNo)).toEqual([1])
+    expect(basisOf(result.after.items[0]?.currentRevision?.displayConfig)).toBe('y'.repeat(4000))
   })
 
   // A bound on one configuration bounds nothing while the number of them is

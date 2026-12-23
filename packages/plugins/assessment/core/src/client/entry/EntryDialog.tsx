@@ -23,6 +23,7 @@ import { toast } from '@qualy/ui/toast'
 import { Basis } from './Basis.tsx'
 import { EntryStanding } from './EntryStanding.tsx'
 import { EvidenceForm, type EvidencePayload } from './EvidenceForm.tsx'
+import { basisOf } from '../../item/display.ts'
 import { carryPayload, chainNamesOf } from './standing.ts'
 import { useCalcLine } from './workspace/calc.ts'
 import {
@@ -820,7 +821,7 @@ function EntryDialogBody({
           </div>
 
           <aside {...stylex.props(styles.aside)} data-testid="form-aside">
-            <Basis compact />
+            <Basis text={basisOf(asked.currentRevision?.displayConfig)} compact />
             <div {...stylex.props(styles.asideBlock)}>
               <p {...stylex.props(styles.asideLabel)}>{m.entries_scoring()}</p>
               <p {...stylex.props(styles.asideStrong)}>{calc(asked)}</p>

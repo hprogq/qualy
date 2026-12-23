@@ -193,7 +193,10 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           const assessment = yield* Assessment
           const admin = f.principal(f.admin)
           const reviewer = f.principal(f.reviewer)
-          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
+          const g = yield* runningBatch(f, {
+            profile: REVIEW_OPEN,
+            display: { basis: '第十二条 按级别计分' },
+          })
 
           const configured = yield* assessment.updateBatch(
             f.t,
@@ -298,6 +301,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
       groupCap: expect.stringMatching(/^10\.0000$|^10\.00$/) as string,
     })
     expect(context.worth.materialRange).toEqual({ start: '2026-03-01', end: '2026-09-01' })
+    // the clause the question scores by, as the judged revision words it
+    expect(context.basis).toBe('第十二条 按级别计分')
     expect(context.siblings).toHaveLength(1)
     expect(context.siblings[0]!.current).toBe(true)
     // a sibling carries its own answers, so a duplicate can be read against

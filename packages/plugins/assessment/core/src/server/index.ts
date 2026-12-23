@@ -6956,6 +6956,7 @@ const reviewDto = (review: ReviewDetailView) => ({
     review.context === null
       ? null
       : {
+          basis: review.context.basis,
           worth: review.context.worth,
           siblings: review.context.siblings,
           previous:
