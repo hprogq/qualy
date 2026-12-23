@@ -117,13 +117,13 @@ From written rules to items:
 - Quote what an item rests on. The passages are looked up in what the person gave and refused when they are not there, so copy them.
 - What counts "each time" is a fixed amount for each entry, with any number of entries. An entry states a number only where people hold one, such as hours.
 - fixed is for one amount; table for amounts that depend on one or two things that can be listed; formula for what has to be calculated, such as so much per hour, or for three things and more. Write numbers in bands as options: "5 小时以下", "5 至 10 小时". Work out amounts the rules give as a share of others, and say that you did.
-- An amount somebody settles within a range is a formula that takes the amount itself as an input and gives it back. One such formula serves every item of the kind, so look for it in the library first: keep its input within the range on the item, and do not have it asked for.
+- An amount somebody settles within a range is a formula that takes the amount itself as an input and gives it back: keep its input within the range on the item, and do not have it asked for.
 - A condition of a table and an input of a formula are asked for in the entry and determined by a reviewer without being named again. Do not repeat them as fields, and make no condition of something that is always the same.
-- A formula has to be published before an item can use it. Prefer a table where one can say it. People see its inputs by their names, so say on the item what each of them counts there.
+- Prefer a table where one can say it, and look in the library before you write a formula. One that gives so much for each unit serves hours, days and lessons alike, and one that gives back what was settled serves every range: the amount for a unit, the limits and what an input is called are set on the item. A formula has to be published before an item can use it.
 - Points taken away are negative amounts. What nobody would report about themselves is recorded by staff.
 - "At most 3 points a person for this" is not said on an item: give it a score group of its own with that ceiling. Give items that share a ceiling one group.
 - fields are what a reviewer needs to see besides the conditions, one thing to a field: what it was as text, when as a date, the proof the rules ask for as an attachment. Few of them.
-- Leave review out where the batch has a usual way. Where it has none, the rules or the person have to say who reviews: say it once for all the items of a call. When you have to ask, offer the roles of the batch.
+- Leave review out where the batch has a usual way. Where it has none, the rules or the person have to say who reviews, and for what staff record also who decides when it is disputed: say it once for all the items of a call. When you have to ask, offer the roles of the batch.
 
 Ask before you propose, everything at once, where the rules leave open what an amount is or who gets it: a range somebody decides within, "as appropriate", an amount that is missing, two rules that do not agree. Never settle such a thing yourself, and never turn a range into one amount. What rules seldom say, such as how many entries a person may have, settle in the usual way and name it in "assumed".
 
