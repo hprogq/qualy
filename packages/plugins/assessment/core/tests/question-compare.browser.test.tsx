@@ -482,6 +482,20 @@ describe('what is different between two compositions of a question', () => {
     ])
   })
 
+  it('says what a record was worth before, wherever the method had it to say', () => {
+    const fixed = {
+      ...draft(),
+      scoring: { ...tabled().scoring, calculator: { ref: 'fixed@1', config: { value: '8' } } },
+    } as Draft
+    const each = (was: Draft, now: Draft) =>
+      between(was, now).find(({ name }) => name === m.items_structureColEach())
+    const range = amount(m.items_rangeBetween({ min: '6', max: '10' }))
+    expect(each(fixed, tabled())).toMatchObject({ kind: 'changed', from: amount('8'), to: range })
+    expect(each(tabled(), fixed)).toMatchObject({ kind: 'changed', from: range, to: amount('8') })
+    // a formula comes to whatever it is given
+    expect(each(fixed, draft())).toMatchObject({ kind: 'removed', from: amount('8') })
+  })
+
   it('follows a step by its identity, and says who is asked', () => {
     const was = draft()
     const now = draft(

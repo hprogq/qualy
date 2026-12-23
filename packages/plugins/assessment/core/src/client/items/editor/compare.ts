@@ -175,6 +175,10 @@ const worthWords = (calculator: { ref: string; config: unknown }): string => {
   return m.items_ceilingAmount({ value: min === max ? max : m.items_rangeBetween({ min, max }) })
 }
 
+/** what one record is worth, in every way of scoring that has it to say */
+const eachWords = (calculator: { ref: string; config: unknown }): string =>
+  calculator.ref === 'fixed@1' ? amountWords(calculator.config) : worthWords(calculator)
+
 // ---- two score tables -------------------------------------------------------
 
 /** past this many cells the rest are counted rather than said */
@@ -387,16 +391,10 @@ const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
       : !fixed && !tables && !same(before.config, after.config)
         ? [{ area: 'scoring', kind: 'changed', name: method } as const]
         : []),
-    ...(fixed
-      ? said(
-          'scoring',
-          each,
-          before.ref === after.ref ? amountWords(before.config) : '',
-          amountWords(after.config),
-        )
-      : before.ref === after.ref
-        ? []
-        : said('scoring', each, '', worthWords(after))),
+    // two tables are gone through cell by cell instead
+    ...(fixed || before.ref !== after.ref
+      ? said('scoring', each, eachWords(before), eachWords(after))
+      : []),
     ...(tables ? tableChanges(had, holds) : []),
     ...parameters.flatMap((parameter) =>
       parameterChanges(
