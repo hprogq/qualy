@@ -750,6 +750,9 @@ importers:
       '@qualy/plugin-assessment-formula':
         specifier: workspace:*
         version: link:../../packages/plugins/assessment/formula
+      '@qualy/plugin-assistant':
+        specifier: workspace:*
+        version: link:../../packages/plugins/infra/assistant
       '@qualy/plugin-auth':
         specifier: workspace:*
         version: link:../../packages/plugins/base/auth

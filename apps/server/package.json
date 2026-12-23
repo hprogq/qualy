@@ -21,6 +21,7 @@
     "@qualy/message-build": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
+    "@qualy/plugin-assistant": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
     "@qualy/plugin-llm": "workspace:*",

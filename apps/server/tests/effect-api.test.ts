@@ -25,6 +25,7 @@ import { ResendConfig } from '@qualy/plugin-mail-resend/config'
 import { COS_CREDENTIALS_MISSING, CosStorageConfig } from '@qualy/plugin-storage-cos/config'
 import { RumReporting } from '@qualy/plugin-rum/server'
 import { TENCENT_RUM_ID_MISSING, TencentRumConfig } from '@qualy/plugin-rum-tencent/config'
+import { config as assistantConfig } from '@qualy/plugin-assistant/server'
 import { LlmConfig } from '@qualy/plugin-llm/server'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
@@ -263,7 +264,9 @@ const shell = (url: string, assembled = normal) => {
         Layer.succeed(CosStorageConfig, CosStorageConfig.of({ refusal: COS_CREDENTIALS_MISSING })),
         Layer.succeed(RumReporting, RumReporting.of({ on: false })),
         Layer.succeed(TencentRumConfig, TencentRumConfig.of({ refusal: TENCENT_RUM_ID_MISSING })),
-        // the model gateway without a key for any provider, as CI runs it
+        // the assistant with nothing said of it, over the model gateway
+        // without a key for any provider, as CI runs it
+        assembled !== normal ? Layer.empty : assistantConfig({}),
         assembled !== normal
           ? Layer.empty
           : Layer.succeed(
