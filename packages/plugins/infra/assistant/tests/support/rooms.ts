@@ -137,6 +137,22 @@ const book = rooms.operation('book', {
     object: { name: room },
   }),
 })
+const bookAll = rooms.operation('book', {
+  name: 'book_rooms',
+  description: 'Submit bookings of several rooms, with the words that they were asked for in.',
+  parameters: {
+    rooms: S.Array(S.Struct({ room: S.String, time: S.String, words: S.optional(S.String) })),
+  },
+  result: Kept,
+  object: 'booking',
+  card: S.Struct({ time: S.String, words: S.NullOr(S.String) }),
+  component: 'rooms/booked',
+  say: (_, outcome) => ({
+    doing: say('submitting'),
+    label: say('book'),
+    outcome: outcome?.kind === 'done' ? say('version', outcome.result.revision) : refusal(outcome),
+  }),
+})
 const move = rooms.operation('move', {
   name: 'move_booking',
   description: 'Submit a new time for one of my bookings, with the revision that was read.',
@@ -200,6 +216,8 @@ export const behaviour = {
   breaks: false,
   /** says no after it has written */
   refuses: undefined as string | undefined,
+  /** and to nothing but a booking of this room */
+  refusesRoom: undefined as string | undefined,
 }
 
 interface Row {
@@ -212,7 +230,7 @@ interface Row {
 
 export const roomTools = Assistant.tools(
   rooms,
-  { search, read, book, move, release, invite },
+  { search, read, book, bookAll, move, release, invite },
   Effect.gen(function* () {
     const withDb = yield* withDatabase
     const own = (booking: string, { principal }: ToolContext) =>
@@ -265,6 +283,21 @@ export const roomTools = Assistant.tools(
           })
         }),
       )
+    const insert = (room: string, time: string, { principal }: ToolContext) =>
+      withDb(
+        runSql<Row>(sql`insert into test_bookings (tenant_id, owner_id, room, time)
+          values (${principal.tenantId}, ${principal.userId}, ${room}, ${time})
+          returning id, revision`),
+      ).pipe(
+        Effect.flatMap(({ rows: [made] }) =>
+          behaviour.refusesRoom === room
+            ? Effect.fail(refused('taken'))
+            : Effect.succeed({
+                object: { id: made!.id, name: room, version: String(made!.revision) },
+                result: { id: made!.id, revision: made!.revision },
+              }),
+        ),
+      )
     return {
       search: ({ query }) =>
         Effect.as(working, {
@@ -275,29 +308,32 @@ export const roomTools = Assistant.tools(
         }),
       read: ({ id }, context) => own(id, context),
       book: {
-        prepare: ({ room, time }, { principal }) =>
+        prepare: ({ room, time }, context) =>
           Effect.gen(function* () {
             yield* working
+            const { tenantId } = context.principal
             const { rows } = yield* withDb(
-              runSql(sql`select 1 from test_bookings where tenant_id = ${principal.tenantId}
+              runSql(sql`select 1 from test_bookings where tenant_id = ${tenantId}
                 and room = ${room} and time = ${time}`),
             )
             if (rows.length) return yield* refused('taken')
             return {
               object: { name: room },
               card: { time, seats: behaviour.seats },
-              commit: withDb(
-                runSql<Row>(sql`insert into test_bookings (tenant_id, owner_id, room, time)
-                  values (${principal.tenantId}, ${principal.userId}, ${room}, ${time})
-                  returning id, revision`),
-              ).pipe(
-                Effect.map(({ rows: [made] }) => ({
-                  object: { id: made!.id, name: room, version: String(made!.revision) },
-                  result: { id: made!.id, revision: made!.revision },
-                })),
-              ),
+              commit: insert(room, time, context),
             }
           }),
+      },
+      bookAll: {
+        prepare: ({ rooms: wanted }, context) =>
+          Effect.as(
+            working,
+            wanted.map(({ room, time, words }) => ({
+              object: { name: room },
+              card: { time, words: words === undefined ? null : (context.quoted(words) ?? null) },
+              commit: insert(room, time, context),
+            })),
+          ),
       },
       move: {
         prepare: (given, context) =>

@@ -63,6 +63,8 @@ export type Permit = typeof Permit.Type
 export const Decide = S.Struct({
   /** this once, or from now on in this conversation for this object or for all; or not */
   decision: S.Literals(['once', 'object', 'operation', 'decline']),
+  /** the lines that were taken out of a card about several things, from 1 */
+  leaveOut: S.optional(S.Array(S.Int).check(S.isMaxLength(64), S.isUnique())),
 })
 
 export const Rename = S.Struct({ revision: S.Int, title: trimmedName(100) })

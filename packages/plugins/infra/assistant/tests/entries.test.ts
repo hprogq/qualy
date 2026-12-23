@@ -42,7 +42,11 @@ const card = (
   over: Parameters<typeof kept>[0] = {},
   status = 'pending',
   more: Partial<Parameters<typeof project>[0]> = {},
-) => show(submitted(over, status), more).entries[0] as ChangeEntry
+) => {
+  const entry = show(submitted(over, status), more).entries[0] as ChangeEntry
+  // about one thing: with what it says of that thing
+  return { ...entry.lines[0], ...entry }
+}
 
 describe('what a reader gets of a conversation', () => {
   const talk: readonly Row[] = [
@@ -358,6 +362,97 @@ describe('a card', () => {
   })
 })
 
+describe('a card about several things', () => {
+  const thing = (name: string, more: object = {}) => ({
+    object: { type: 'booking', name, ...more },
+  })
+  const [small, large] = [thing('二楼小会议室'), thing('三楼大会议室')]
+  const both = {
+    operation: 'rooms.booking.book',
+    tool: 'book_rooms',
+    lines: [
+      { ...small, card: { time: '周一', words: '周一订二楼' } },
+      { ...large, card: { time: '周二', words: null } },
+    ],
+  } as const
+  const several = (over: Parameters<typeof kept>[0] = {}, status = 'pending') =>
+    show([
+      {
+        says: calls('book_rooms', {
+          rooms: [{ room: '二楼小会议室', time: '周一' }],
+          note: '两间都订',
+        }),
+      },
+      {
+        says: answers('book_rooms', { status: 'pending', change: 2 }),
+        status,
+        artifact: kept({ ...both, ...over }),
+      },
+    ])
+
+  it('has a line for each, and what is said of all of them once', () => {
+    expect(several().entries[0]).toMatchObject({
+      operation: '预订会议室',
+      note: '改到周五',
+      component: 'rooms/booked',
+      // for one of them alone nothing can be allowed
+      choices: ['operation'],
+      detail: false,
+      outcome: null,
+      lines: [
+        { ...small, card: { time: '周一' }, left: false, outcome: null },
+        { ...large, card: { time: '周二' }, left: false, outcome: null },
+      ],
+    })
+    const [first] = both.lines
+    const odd = several({ lines: [first, { ...large, card: { other: 1 } }] })
+    // one that nobody can read any more takes the drawing of all with it
+    expect(odd.entries[0]).toMatchObject({ component: null, lines: [{ card: null }, {}] })
+  })
+
+  it('says what came of each, and which was in the way', () => {
+    const [first, second] = both.lines
+    const made = { type: 'booking', id, name: '二楼小会议室', version: '1' }
+    const done = several(
+      {
+        lines: [
+          { ...first, object: made, result: { id, revision: 1 } },
+          { ...second, left: true },
+        ],
+      },
+      'done',
+    )
+    expect(done.entries[0]).toMatchObject({
+      outcome: null,
+      lines: [
+        { object: { id, version: '第 1 版' }, outcome: '第 1 版', left: false },
+        { object: { id: null }, outcome: null, left: true },
+      ],
+    })
+    expect(done.overview.results).toMatchObject([{ objects: [{ id }], note: '改到周五' }])
+    const reason = { code: 'taken', details: null }
+    expect(several({ reason: { ...reason, line: 2 } }, 'failed').entries[0]).toMatchObject({
+      outcome: null,
+      lines: [{ outcome: null }, { outcome: '这个时间已被占用' }],
+    })
+    // or it was none of them alone
+    expect(several({ reason }, 'failed').entries[0]).toMatchObject({
+      outcome: '这个时间已被占用',
+      lines: [{ outcome: null }, { outcome: null }],
+    })
+  })
+
+  it('says nothing where what is stored can no longer be read', () => {
+    const { lines: _, ...rest } = kept(both)['change'] as Record<string, unknown>
+    const row = {
+      says: answers('book_rooms', { status: 'pending', change: 2 }),
+      status: 'done',
+      artifact: { ...kept(both), change: rest },
+    }
+    expect(show([{ says: calls('book_rooms', {}) }, row]).entries).toEqual([])
+  })
+})
+
 describe('the overview', () => {
   const work: Work = {
     decisions: [{ statement: '哪一间？', evidence: '二楼的' }],
@@ -388,10 +483,10 @@ describe('the overview', () => {
       decisions: [{ statement: '几个人？' }, { statement: '哪一间？' }],
       sources: ['议程.txt'],
       results: [
-        { operation: '预订会议室', object: { id: 'b-9' }, note: '周会用' },
-        { operation: '预订会议室', object: { id, name: '旧名字' }, note: '' },
-        { operation: '调整预订时间', object: { id, name: '二楼小会议室' }, note: '改到周五' },
-        { operation: '调整预订时间', object: { id, name: '二楼小会议室' }, note: '再改到周六' },
+        { operation: '预订会议室', objects: [{ id: 'b-9' }], note: '周会用' },
+        { operation: '预订会议室', objects: [{ id, name: '旧名字' }], note: '' },
+        { operation: '调整预订时间', objects: [{ id, name: '二楼小会议室' }], note: '改到周五' },
+        { operation: '调整预订时间', objects: [{ id, name: '二楼小会议室' }], note: '再改到周六' },
       ],
       grants: [],
     })

@@ -78,9 +78,11 @@ export const summaryOf = (work: Work, begun: string, changes: readonly ChangeRow
     sources: [...(carried?.sources ?? []), ...work.sources],
     results: [
       ...(carried?.results ?? []),
-      ...changes
-        .filter(({ status }) => status === 'done')
-        .map(({ operation, object, note }) => ({ operation, object, note })),
+      ...changes.flatMap(({ status, operation, lines, note }) =>
+        status === 'done'
+          ? lines.flatMap(({ object, left }) => (left ? [] : [{ operation, object, note }]))
+          : [],
+      ),
     ],
   }
 }

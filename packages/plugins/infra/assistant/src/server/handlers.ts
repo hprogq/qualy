@@ -85,7 +85,13 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     .handle('decideChange', ({ params, payload }) =>
       asked.pipe(
         Effect.flatMap(({ service, as, locale }) =>
-          service.decide(as, params.id, Number(params.change), payload.decision, locale),
+          service.decide(
+            as,
+            params.id,
+            Number(params.change),
+            { choice: payload.decision, leaveOut: payload.leaveOut },
+            locale,
+          ),
         ),
       ),
     )

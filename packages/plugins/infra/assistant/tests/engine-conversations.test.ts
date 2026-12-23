@@ -487,7 +487,7 @@ describe.runIf(postgresAvailable)('conversations', () => {
           // in their own words, which no model had to put down for them
           goal: '把例会改个时间',
           decisions: [{ statement: '改到哪天？', evidence: '周五' }],
-          results: [{ operation: '调整预订时间', object: { name: '二楼小会议室' }, note }],
+          results: [{ operation: '调整预订时间', objects: [{ name: '二楼小会议室' }], note }],
         }
         expect(blank.overview).toMatchObject({ ...came, grants: [] })
         // what they begin with here is no other matter

@@ -93,7 +93,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
         expect(after.overview?.results).toEqual([
           {
             operation: '调整预订时间',
-            object: expect.objectContaining({ name: '二楼小会议室' }),
+            objects: [expect.objectContaining({ name: '二楼小会议室' })],
             note,
           },
         ])

@@ -73,6 +73,7 @@ describe.runIf(postgresAvailable)('an ability in a conversation', () => {
           'search_rooms',
           'read_booking',
           'book_room',
+          'book_rooms',
           'move_booking',
           'release_booking',
           'invite_guests',

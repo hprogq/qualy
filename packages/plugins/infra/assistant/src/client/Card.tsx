@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -10,15 +10,14 @@ import {
 } from '@qualy/ui/dropdown-menu'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { Facts } from '@qualy/ui/screen'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { Spinner } from '@qualy/ui/spinner'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
-import { assistantCards, type AssistantCardContext } from '@qualy/ui-contract'
-import { PluginSurface, useHydrating } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { ChangeEntry, ChangeStatus } from '../view.ts'
-import { cardOf } from './card-context.ts'
+import { CardLines } from './CardLines.tsx'
+import { CardPart } from './CardPart.tsx'
 import { icon } from './controls.tsx'
+import { useTakenOut } from './dock-state.ts'
 import { shared } from './shared.styles.ts'
 import { ThingLink } from './Steps.tsx'
 
@@ -36,24 +35,11 @@ const s = stylex.create({
   version: { flexShrink: 0, fontSize: 12, color: t.mutedForeground },
   detail: { fontSize: 12, lineHeight: 1.5, color: t.mutedForeground },
   turned: { transform: 'rotate(180deg)' },
-  body: { marginTop: 12 },
-  loading: { height: 64, borderRadius: 8 },
   words: { margin: 0, marginTop: 12, fontSize: 13, lineHeight: 1.6 },
   warn: { color: t.warningForeground },
-  aside: { color: t.mutedForeground },
   allowed: { gap: 12, marginTop: 12, justifyContent: 'space-between' },
   allowedWords: { fontSize: 13, lineHeight: 1.5, color: t.surfaceMutedForeground },
   allowedKey: { flexShrink: 0 },
-  link: {
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    color: t.foreground,
-    font: 'inherit',
-    textDecoration: 'underline',
-    textUnderlineOffset: 3,
-    cursor: 'pointer',
-  },
   // One key in two halves: what it does, and what else it could do. The word
   // stands in the middle of the whole key, as it does on the one beside it.
   joined: { display: 'flex' },
@@ -75,6 +61,11 @@ const s = stylex.create({
 
 /** what the reader may say to a change */
 export type Choice = 'once' | 'object' | 'operation' | 'decline'
+export interface Said {
+  readonly choice: Choice
+  /** the lines they took out of it first, from 1 */
+  readonly leaveOut?: readonly number[]
+}
 
 const SAID: Record<ChangeStatus, () => string> = {
   pending: m.status_pending,
@@ -87,18 +78,12 @@ const SAID: Record<ChangeStatus, () => string> = {
   expired: m.status_expired,
 }
 
-/** stands where the contents should be, for as long as nobody can read them */
-function Unread({ tell, children }: { tell: (unread: boolean) => void; children?: ReactNode }) {
-  useLayoutEffect(() => {
-    tell(true)
-    return () => tell(false)
-  }, [tell])
-  return children
-}
-
 // One change the assistant asked to make: what is done to what, what comes of
 // it, and the reader's say in it. The contents are the plugin's that declared
 // the operation; everything that decides is drawn here, the same for all.
+//
+// It is headed by the one thing it is about. About several, it is headed by
+// what is done to them, and they stand below it line by line.
 export function Card({
   entry,
   unsaved,
@@ -110,36 +95,55 @@ export function Card({
   onRevoke,
 }: {
   entry: ChangeEntry
-  /** the open page holds changes to the same thing that nobody saved */
-  unsaved: boolean
+  /** what the open page holds changes to that nobody saved, if this is about it as well */
+  unsaved: string | null
   /** what the reader said, while it is being carried out */
   deciding: Choice | null
   revoking: boolean
   /** it is being looked at on the page of its object, and is decided there */
   reviewing: boolean
   onReview: (() => void) | null
-  onDecide: (choice: Choice) => void
+  onDecide: (said: Said) => void
   /** takes back what a card allowed for the conversation */
   onRevoke: (change: number) => void
 }) {
-  const { object, operation, status, choices } = entry
+  const { operation, status, choices, lines } = entry
+  const [only] = lines
+  const { object } = only
+  const count = lines.length
+  const several = count > 1
   const waiting = status === 'pending'
   const [unfolded, unfold] = useState(false)
-  const [unread, tell] = useState(false)
+  /** how many parts of it nobody can read for now */
+  const [unread, tell] = useState(0)
+  const [out, turn] = useTakenOut(entry.id)
+  const kept = count - (waiting ? out.size : lines.filter(({ left }) => left).length)
   const expanded = waiting || unfolded
   const root = useRef<HTMLElement>(null)
   const decide = (choice: Choice) => {
     // the keys go away under the finger that pressed one
     root.current?.focus({ preventScroll: true })
-    onDecide(choice)
+    onDecide(choice === 'decline' ? { choice } : { choice, leaveOut: [...out] })
   }
-  const held = unsaved ? m.heldUnsaved({ name: object.name }) : unread ? m.heldUnread() : null
-  const drawn = { entry, reviewing, onReview: waiting ? onReview : null, tell }
+  const held = unsaved
+    ? m.heldUnsaved({ name: unsaved })
+    : unread
+      ? m.heldUnread()
+      : kept === 0
+        ? m.heldNone()
+        : null
+  const drawn = {
+    entry,
+    line: only,
+    reviewing,
+    onReview: waiting ? onReview : null,
+    tell,
+  }
   return (
     <section
       ref={root}
       tabIndex={-1}
-      aria-label={`${operation} ${object.name}`}
+      aria-label={several ? m.cardSeveral({ operation, count }) : `${operation} ${object.name}`}
       data-testid="assistant-card"
       data-status={status}
       {...stylex.props(shared.box, shared.holding, s.card)}
@@ -148,15 +152,28 @@ export function Card({
         <span {...stylex.props(shared.fx, s.mark)}>
           <NamedIcon name={object.icon} className={stylex.props(s.glyph).className} />
         </span>
-        <span {...stylex.props(shared.chipWords, shared.grow)}>
-          <span {...stylex.props(shared.row, s.naming)}>
-            <ThingLink object={object} xstyle={[[shared.clip, s.name], s.nameLink]}>
-              {object.name}
-            </ThingLink>
-            {object.version && <span {...stylex.props(s.version)}>{object.version}</span>}
+        {several ? (
+          <span {...stylex.props(shared.chipWords, shared.grow)}>
+            <span {...stylex.props(s.name)}>{operation}</span>
+            <span {...stylex.props(s.detail)}>
+              {kept === count || (!waiting && status !== 'done')
+                ? m.cardCount({ count })
+                : waiting
+                  ? m.cardKept({ count, kept })
+                  : m.cardDone({ count, kept })}
+            </span>
           </span>
-          <span {...stylex.props(s.detail)}>{operation}</span>
-        </span>
+        ) : (
+          <span {...stylex.props(shared.chipWords, shared.grow)}>
+            <span {...stylex.props(shared.row, s.naming)}>
+              <ThingLink object={object} xstyle={[[shared.clip, s.name], s.nameLink]}>
+                {object.name}
+              </ThingLink>
+              {object.version && <span {...stylex.props(s.version)}>{object.version}</span>}
+            </span>
+            <span {...stylex.props(s.detail)}>{operation}</span>
+          </span>
+        )}
         <span
           {...stylex.props(
             shared.badge,
@@ -176,20 +193,30 @@ export function Card({
       {entry.outcome && (
         <p {...stylex.props(s.words, status === 'failed' && s.warn)}>{entry.outcome}</p>
       )}
-      {expanded && <Part part="contents" {...drawn} />}
+      {several ? (
+        <CardLines
+          entry={entry}
+          expanded={expanded}
+          out={out}
+          onTurn={deciding === null ? turn : null}
+          tell={tell}
+        />
+      ) : (
+        expanded && <CardPart part="contents" {...drawn} />
+      )}
       {expanded && (
         <Facts
           columns={1}
           xstyle={shared.facts}
           items={[
-            ...(entry.component ? [] : entry.facts),
+            ...(several || entry.component ? [] : only.facts),
             { label: m.cardNote(), value: entry.note },
             { label: m.cardUndo(), value: entry.undo ?? m.cardFinal() },
             ...(entry.shared ? [{ label: m.cardReach(), value: m.cardShared() }] : []),
           ]}
         />
       )}
-      <Part part="keys" {...drawn} />
+      {!several && <CardPart part="keys" {...drawn} />}
       {entry.by === 'grant' && (
         <Allowed words={m.byGrant()} change={entry.under} pending={revoking} revoke={onRevoke} />
       )}
@@ -223,6 +250,7 @@ export function Card({
               {m.permitDecline()}
             </Button>
             <Allow
+              words={several ? m.permitAllowSome({ count: kept }) : m.permitAllow()}
               name={object.name}
               operation={operation}
               choices={choices}
@@ -237,63 +265,9 @@ export function Card({
   )
 }
 
-/**
- * What the change comes to and what can be done with it, in the words and
- * shapes of whoever declared it. Keys that do not come up are not missed: the
- * contents say so already.
- */
-function Part({
-  part,
-  entry,
-  reviewing,
-  onReview,
-  tell,
-}: {
-  part: AssistantCardContext['part']
-  entry: ChangeEntry
-  reviewing: boolean
-  onReview: (() => void) | null
-  tell: (unread: boolean) => void
-}) {
-  // There with the first frame, it is waited for, as the rest of the frame
-  // is. A card that arrives later holds its own place until it can be read.
-  const hydrating = useHydrating()
-  const [first] = useState(hydrating)
-  if (!entry.component) return null
-  const contents = part === 'contents'
-  const missing = (retry?: () => void) =>
-    contents && (
-      <Unread tell={tell}>
-        <p {...stylex.props(s.words, s.aside)}>
-          {m.cardUnread()}{' '}
-          {retry && (
-            <button type="button" {...stylex.props(s.link)} onClick={retry}>
-              {m.retry()}
-            </button>
-          )}
-        </p>
-      </Unread>
-    )
-  const loading = contents && (
-    <Unread tell={tell}>
-      <Skeleton {...stylex.props(s.body, s.loading)} />
-    </Unread>
-  )
-  const drawn = (
-    <PluginSurface
-      surface={{ kind: 'slot', slot: assistantCards.key, id: entry.component }}
-      props={{ context: { ...cardOf(entry), part, reviewing, review: onReview } }}
-      waitForFirstPaint
-      loading={loading}
-      fallback={missing}
-      missing={missing()}
-    />
-  )
-  return first ? drawn : <Suspense fallback={loading}>{drawn}</Suspense>
-}
-
 /** the key that lets it happen, with the ways to be asked less often beside it */
 function Allow({
+  words,
   name,
   operation,
   choices,
@@ -301,6 +275,7 @@ function Allow({
   busy,
   onAllow,
 }: {
+  words: string
   name: string
   operation: string
   choices: ChangeEntry['choices']
@@ -322,7 +297,7 @@ function Allow({
         onClick={() => onAllow('once')}
       >
         {busy && <Spinner />}
-        {m.permitAllow()}
+        {words}
       </Button>
       {more && (
         <DropdownMenu

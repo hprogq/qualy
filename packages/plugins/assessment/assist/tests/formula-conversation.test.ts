@@ -161,13 +161,15 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
               return yield* settled
             })
           const cards = (view: Effect.Success<typeof settled>) =>
-            (view.entries ?? []).filter((entry) => entry.kind === 'change')
+            (view.entries ?? []).flatMap((entry) =>
+              entry.kind === 'change' ? [{ ...entry.lines[0], ...entry }] : [],
+            )
           const steps = (view: Effect.Success<typeof settled>) =>
             (view.entries ?? []).flatMap((entry) =>
               entry.kind === 'step' ? [[entry.label, entry.outcome]] : [],
             )
-          const press = (number: number, decision: 'once' | 'object' | 'operation' | 'decline') =>
-            service.decide(admin, id, number, decision, LOCALE).pipe(Effect.andThen(settled))
+          const press = (number: number, choice: 'once' | 'object' | 'operation' | 'decline') =>
+            service.decide(admin, id, number, { choice }, LOCALE).pipe(Effect.andThen(settled))
           const drafts = library.listFunctions(t, {}, admin)
 
           const asked = yield* say('志愿服务每次 2 分，帮我写一个公式')

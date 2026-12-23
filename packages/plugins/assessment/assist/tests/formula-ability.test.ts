@@ -5,7 +5,7 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
-import { bench } from '@qualy/plugin-assistant/testkit'
+import { bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
 import { FORMULA_IMPORT, formulaTools } from '../src/server/formula-ability.ts'
@@ -38,7 +38,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string) {
   const tools = yield* bench(formulaTools)
   const library = yield* FormulaLibrary
   const conversationId = randomUUID()
-  const by = (principal: Principal) => ({ principal, conversationId })
+  const by = (principal: Principal) => ({ principal, conversationId, quoted: quotedFrom() })
   const draft = Effect.fn('test.draft')(function* (
     name = '志愿服务',
     source = sourceOf('2'),

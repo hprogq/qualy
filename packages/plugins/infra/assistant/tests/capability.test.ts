@@ -96,6 +96,7 @@ describe('an ability of the assistant', () => {
       'search_rooms',
       'read_booking',
       'book_room',
+      'book_rooms',
       'move_booking',
       'release_booking',
       'invite_guests',

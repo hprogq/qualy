@@ -134,5 +134,14 @@
   "look": "View",
   "tryLater": "This cannot be handled right now. Try again in a moment.",
   "permitCan": "Can do",
-  "gateSkipped": "You left the request to use “{name}” unanswered"
+  "gateSkipped": "You left the request to use “{name}” unanswered",
+  "cardSeveral": "{operation}, {count} in all",
+  "cardCount": "{count} in all",
+  "cardKept": "{kept} of {count} selected",
+  "cardDone": "{kept} of {count} done",
+  "permitAllowSome": "Allow {count}",
+  "heldNone": "Select at least one.",
+  "lineLeft": "Left out",
+  "unfoldLine": "Show what is in “{name}”",
+  "foldLine": "Hide what is in “{name}”"
 }

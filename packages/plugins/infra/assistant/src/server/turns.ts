@@ -7,7 +7,14 @@ import type { Principal } from '@qualy/rbac-contract'
 import { render, text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
-import { operationId, refused, type OperationTool, type Refused, type Step } from '../capability.ts'
+import {
+  operationId,
+  refused,
+  type OperationTool,
+  type Refused,
+  type Step,
+  type ToolContext,
+} from '../capability.ts'
 import { ConversationFull, type AssistantRefused } from '../errors.ts'
 import type { Approvals, Worked } from './approvals.ts'
 import {
@@ -16,10 +23,11 @@ import {
   changesIn,
   continues,
   grantFor,
+  isSame,
   statusFor,
   supersededBy,
+  turnedDown,
   untold,
-  type ChangeRow,
 } from './changes.ts'
 import type { Core } from './core.ts'
 import { FEATURE, db, end, latest, owned, refuse, type Conversation } from './db.ts'
@@ -37,6 +45,7 @@ import {
   type Offer,
 } from './log.ts'
 import { NAMING, WRAP_UP, needsOf } from './prompt.ts'
+import { quoting } from './quotes.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
 import { RESULT_BYTES, decodeParameters, isPlatform, platform } from './tools.ts'
@@ -112,6 +121,7 @@ type Ran =
       readonly note: string
       readonly replaces: number | undefined
       readonly remaining: string | undefined
+      readonly context: ToolContext
       readonly worked: Worked
     }
 /** what is said to a call in the end, with what is kept beside it */
@@ -165,7 +175,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     id: string,
     turnId: string,
     call: Prompt.ToolCallPart,
-    { open: opened, declined, standing }: Composed,
+    { open: opened, declined, standing, quoted }: Composed & Pick<ToolContext, 'quoted'>,
     asking: boolean,
   ): Effect.fn.Return<Ran> {
     const definition = catalog.tools.get(call.name)?.definition
@@ -179,7 +189,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     if (!(yield* may(as, ability))) return unavailable(UNAVAILABLE)
     const step = stepOf(definition, call.params, undefined, undefined)
     if (step) under.set(turnId, { type: definition.object ?? null, step })
-    const context = { principal: as, conversationId: id }
+    const context = { principal: as, conversationId: id, quoted }
     return yield* Effect.gen(function* () {
       const given = (yield* decodeParameters(definition.parameters, call.params)) as Record<
         string,
@@ -195,6 +205,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           note: String(given['note']),
           replaces: given['replaces'] as number | undefined,
           remaining: given['remaining'] as string | undefined,
+          context,
           worked,
         } satisfies Ran
       }
@@ -332,17 +343,19 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   ) {
     const changes = changesIn(log.rows)
     const { seen, digest } = worked
-    const wanted = { operation: operationId(tool.ability, tool.operation), object: seen.object }
-    const same = ({ operation, object }: Pick<ChangeRow, 'operation' | 'object'>) =>
-      operation === wanted.operation &&
-      object.type === wanted.object.type &&
-      (wanted.object.id === undefined
-        ? object.id === undefined && object.name === wanted.object.name
-        : object.id === wanted.object.id)
+    const { lines } = seen
+    const wanted = { operation: operationId(tool.ability, tool.operation), lines }
     // they said no and nothing since: it is theirs to bring up again (§32.112 ⑤)
     const spoke = spokeAt(log.rows)
-    if (changes.some((one) => one.status === 'declined' && one.number > spoke && same(one)))
-      return corrected('declined')
+    const refusedThings = changes
+      .filter(({ operation, number }) => operation === wanted.operation && number > spoke)
+      .flatMap(turnedDown)
+    const again = lines.filter(({ object }) => refusedThings.some((one) => isSame(one, object)))
+    if (again.length)
+      return corrected(
+        'declined',
+        lines.length > 1 ? { details: { objects: again.map(({ object }) => object.name) } } : {},
+      )
     const older = [...supersededBy(changes, wanted)]
     if (replaces !== undefined) {
       const named = changes.find((change) => change.number === replaces)
@@ -367,7 +380,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       ),
       artifact: artifactOf(
         {
-          ...wanted,
+          operation: wanted.operation,
           tool: call.name,
           callId: call.id,
           note,
@@ -380,9 +393,10 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       ),
       status: 'pending',
     })
+    const all = changesIn(log.rows)
     return {
-      number,
-      granted: grantFor(changesIn(log.rows), { ...wanted, conditions: terms }) !== undefined,
+      submitted: all.find((one) => one.number === number)!,
+      granted: grantFor(all, { ...wanted, conditions: terms }) !== undefined,
     }
   })
 
@@ -409,7 +423,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         if (log.revision !== row.revision) yield* log.save()
         const composed = yield* compose(as, log.rows, workOf(row), locale)
         if (composed.bytes > REQUEST_BYTES) return yield* new ConversationFull()
-        return { ...composed, held }
+        return { ...composed, held, quoted: quoting(log.rows) }
       }),
     )
     const response =
@@ -499,7 +513,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         // that a page was offered is no news to a model: with its text written, it is done
         let quiet = true
         const questions: Work['pending'][number][] = []
-        const grants: { number: number; tool: OperationTool; sent: unknown; worked: Worked }[] = []
+        const grants: Parameters<Approvals['granted']>[] = []
         const still = new Map<string, boolean>()
         for (const call of calls) {
           const { id: callId, name } = call
@@ -531,12 +545,12 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
               made = unavailable(UNAVAILABLE)
           }
           if ('worked' in made) {
-            const submitted = yield* submit(log, turnId, call, made)
-            if ('number' in submitted) {
-              if (submitted.granted) grants.push({ ...made, number: submitted.number })
+            const put = yield* submit(log, turnId, call, made)
+            if ('submitted' in put) {
+              if (put.granted) grants.push([as, id, put.submitted, made])
               continue
             }
-            made = submitted
+            made = put
           }
           const { came, result } = made
           yield* log.append(turnId, {
@@ -560,8 +574,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       }),
       ran.size > 0,
     )
-    for (const { number, tool, sent, worked } of grants)
-      yield* approvals.granted(as, id, number, tool, sent, worked)
+    for (const grant of grants) yield* approvals.granted(...grant)
     return over
   })
 

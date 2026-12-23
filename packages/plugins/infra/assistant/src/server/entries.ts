@@ -6,8 +6,8 @@ import { isText, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import type { AbilityCatalog, AbilityTool, Outcome, Step, Target } from '../capability.ts'
-import type { ChangeEntry, Entry, Overview, StepEntry, Thing } from '../view.ts'
-import { changesIn, type ChangeRow } from './changes.ts'
+import type { ChangeEntry, Entry, LineEntry, Overview, StepEntry, Thing } from '../view.ts'
+import { changesIn, type ChangeRow, type Line } from './changes.ts'
 import type { Message } from './db.ts'
 import {
   begunWith,
@@ -165,52 +165,70 @@ export const project = (input: {
     }
   }
 
+  /** a thing a change is about, which has a name whatever else is known of it */
+  const about = ({ object }: Line): Thing =>
+    thing(object.type, object) ?? {
+      type: object.type,
+      label: '',
+      icon: 'box',
+      id: null,
+      name: object.name,
+      version: null,
+      within: null,
+    }
   const cardOf = (row: ChangeRow, params: unknown): ChangeEntry => {
-    const tool = catalog.tools.get(row.tool)?.definition
+    const found = catalog.tools.get(row.tool)?.definition
+    const tool = found?.kind === 'operation' ? found : undefined
     const operation = operationOf(row)
     const status = row.status === 'pending' && !holds(row) ? 'expired' : row.status
-    const kept =
-      tool?.kind === 'operation'
-        ? Option.getOrUndefined(S.decodeUnknownOption(tool.card)(row.card))
-        : undefined
-    const drawn = tool?.kind === 'operation' && kept !== undefined ? tool.component : undefined
-    const facts = tool?.kind === 'operation' && kept !== undefined ? tool.facts?.(kept) : undefined
-    const came = status === 'done' ? 'done' : status === 'failed' ? 'refused' : undefined
-    const value =
-      status === 'done'
-        ? row.result
-        : row.reason && { error: row.reason.code, details: row.reason.details }
-    const step = tool && came && stepOf(tool, params, came, value)
+    const kept = row.lines.map(({ card }) =>
+      tool ? Option.getOrUndefined(S.decodeUnknownOption(tool.card)(card)) : undefined,
+    )
+    // one that no longer fits its component is not drawn beside others that do
+    const drawn = kept.every((card) => card !== undefined) ? tool?.component : undefined
+    const { reason } = row
+    const refusal = reason && { error: reason.code, details: reason.details }
+    /** the words for how one of them came out, or all of it */
+    const outcome = (came: 'done' | 'refused', value: unknown) => {
+      const words = tool && stepOf(tool, params, came, value)?.outcome
+      return words ? say(words) : null
+    }
+    const several = row.lines.length > 1
+    const [first, ...others] = row.lines.map((line, at): LineEntry => ({
+      object: about(line),
+      card: drawn ? line.card : null,
+      facts: (kept[at] === undefined ? [] : (tool?.facts?.(kept[at]) ?? [])).map(
+        ({ label, value }) => ({
+          label: say(label),
+          value: isText(value) ? say(value) : String(value),
+        }),
+      ),
+      outcome: !several
+        ? null
+        : status === 'done' && !line.left
+          ? outcome('done', line.result)
+          : status === 'failed' && reason?.line === at + 1
+            ? outcome('refused', refusal)
+            : null,
+      left: !!line.left,
+    }))
     return {
       kind: 'change',
       id: row.messageId,
       change: row.number,
       status,
       operation: nameOf(row),
-      object: thing(row.object.type, row.object) ?? {
-        type: row.object.type,
-        label: '',
-        icon: 'box',
-        id: null,
-        name: row.object.name,
-        version: null,
-        within: null,
-      },
+      lines: [first!, ...others],
       note: row.note,
       undo: operation?.undo ? say(operation.undo) : null,
       shared: operation?.reach === 'shared',
       choices:
         status !== 'pending' || !operation || alwaysAsked(operation)
           ? []
-          : row.object.id === undefined
+          : several || row.lines[0].object.id === undefined
             ? ['operation']
             : ['object', 'operation'],
       component: drawn ?? null,
-      card: drawn ? row.card : null,
-      facts: (facts ?? []).map(({ label, value }) => ({
-        label: say(label),
-        value: isText(value) ? say(value) : String(value),
-      })),
       detail: row.detail !== undefined,
       by: row.decision?.by ?? null,
       under:
@@ -218,7 +236,12 @@ export const project = (input: {
           ? row.decision.grant
           : null,
       grant: row.grant && granting.has(row.number) ? row.grant.scope : null,
-      outcome: step?.outcome ? say(step.outcome) : null,
+      outcome:
+        status === 'done' && !several
+          ? outcome('done', row.lines[0].result)
+          : status === 'failed' && !(several && reason?.line)
+            ? outcome('refused', refusal)
+            : null,
     }
   }
 
@@ -291,6 +314,8 @@ export const project = (input: {
           entries.push(cardOf(change, params))
           continue
         }
+        // one that cannot be read any more: nobody can say what came of it
+        if (row.artifact?.['change']) continue
         const offer = offerOf(row)
         if (offer) {
           const { page, params: needs, object } = offer
@@ -318,16 +343,29 @@ export const project = (input: {
   }
 
   const all = [...changes.values()]
-  const { goal, decisions, sources, results } = summaryOf(work, begunWith(rows), all)
+  const { goal, decisions, sources } = summaryOf(work, begunWith(rows), all)
+  const came = [
+    ...(work.carried?.results ?? []).map(({ object, ...result }) => ({
+      ...result,
+      objects: [object],
+    })),
+    ...all.flatMap(({ status, operation, note, lines }) =>
+      status === 'done'
+        ? [{ operation, note, objects: lines.flatMap((one) => (one.left ? [] : [one.object])) }]
+        : [],
+    ),
+  ]
   return {
     entries,
     overview: {
       goal,
       decisions,
       sources: sources.map(({ name }) => name),
-      results: results.flatMap((result) => {
-        const object = thing(result.object.type, result.object)
-        return object ? [{ operation: nameOf(result), object, note: result.note ?? '' }] : []
+      results: came.flatMap((result) => {
+        const [first, ...others] = result.objects.flatMap((one) => thing(one.type, one) ?? [])
+        return first
+          ? [{ operation: nameOf(result), objects: [first, ...others], note: result.note ?? '' }]
+          : []
       }),
       grants: all.flatMap((row) =>
         row.grant && granting.has(row.number)
@@ -335,7 +373,7 @@ export const project = (input: {
               {
                 change: row.number,
                 operation: nameOf(row),
-                object: row.grant.scope === 'object' ? row.object.name : null,
+                object: row.grant.scope === 'object' ? row.lines[0].object.name : null,
               },
             ]
           : [],

@@ -141,7 +141,10 @@ describe.runIf(postgresAvailable)('the assistant over http', () => {
         yield* ask('POST', at + '/permissions', { messageId, decision: 'allow' })
         const offered = yield* settled
         const card = offered.entries.find(({ kind }: { kind: string }) => kind === 'change')
-        expect(card).toMatchObject({ status: 'pending', object: { name: '二楼小会议室' } })
+        expect(card).toMatchObject({
+          status: 'pending',
+          lines: [{ object: { name: '二楼小会议室' } }],
+        })
         // no name of a tool and nothing it was sent reaches a browser
         expect(JSON.stringify(offered)).not.toMatch(/move_booking|search_rooms|params":\{"id/)
 

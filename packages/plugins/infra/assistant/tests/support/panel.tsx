@@ -5,7 +5,15 @@ import { emptyManifest, fakeClient, renderScreen, type FakeManifest } from '@qua
 import { updateAssistant } from '@qualy/web-runtime'
 import '../../../../../../apps/web/src/app.css'
 import Panel from '../../src/client/Panel.tsx'
-import type { ChangeEntry, Entry, OpenAbility, StepEntry, Thing, View } from '../../src/view.ts'
+import type {
+  ChangeEntry,
+  Entry,
+  LineEntry,
+  OpenAbility,
+  StepEntry,
+  Thing,
+  View,
+} from '../../src/view.ts'
 
 // A server for the panel to talk to: one conversation as its reader gets it,
 // which a case moves on, and one ability made up for it.
@@ -54,24 +62,41 @@ export const step = (label: string, more: Partial<StepEntry> = {}): Entry => ({
   object: null,
   ...more,
 })
-/** a change that waits, of an operation that may be allowed for the conversation */
-export const change = (number: number, more: Partial<ChangeEntry> = {}): ChangeEntry => ({
-  kind: 'change',
-  id: `change:${String(number)}`,
-  change: number,
-  status: 'pending',
-  operation: '修改预订',
+export const line = (more: Partial<LineEntry> = {}): LineEntry => ({
   object: booking(),
-  note: '改到上午十点，仍在大会议室',
-  undo: '可以在预订页恢复到修改前',
-  shared: false,
-  choices: ['object', 'operation'],
-  component: null,
   card: null,
   facts: [
     { label: '时间', value: '周三 10:00' },
     { label: '地点', value: '大会议室' },
   ],
+  outcome: null,
+  left: false,
+  ...more,
+})
+/** what a card says of one booking, or of the lines a case gives */
+export type Changed = Partial<ChangeEntry> & Partial<Pick<LineEntry, 'object' | 'card' | 'facts'>>
+/** a change that waits, of an operation that may be allowed for the conversation */
+export const change = (
+  number: number,
+  { object, card, facts, ...more }: Changed = {},
+): ChangeEntry => ({
+  kind: 'change',
+  id: `change:${String(number)}`,
+  change: number,
+  status: 'pending',
+  operation: '修改预订',
+  lines: [
+    line({
+      ...(object ? { object } : {}),
+      ...(card === undefined ? {} : { card }),
+      ...(facts ? { facts } : {}),
+    }),
+  ],
+  note: '改到上午十点，仍在大会议室',
+  undo: '可以在预订页恢复到修改前',
+  shared: false,
+  choices: ['object', 'operation'],
+  component: null,
   detail: false,
   by: null,
   under: null,

@@ -13,7 +13,7 @@ import {
 import * as m from '#messages'
 import type { ChangeEntry } from '../view.ts'
 import { client } from './api.ts'
-import type { Choice } from './Card.tsx'
+import type { Choice, Said } from './Card.tsx'
 import { fail } from './controls.tsx'
 import type { Thread } from './use-thread.ts'
 
@@ -38,8 +38,11 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     else fail()
   }
   const decide = useApiMutation({
-    mutationFn: ({ of, change, choice }: { of: string; change: number; choice: Choice }) =>
-      api.decideChange({ params: paramsOf(of, change), payload: { decision: choice } }),
+    mutationFn: ({ of, change, choice, leaveOut = [] }: { of: string; change: number } & Said) =>
+      api.decideChange({
+        params: paramsOf(of, change),
+        payload: { decision: choice, ...(leaveOut.length ? { leaveOut } : {}) },
+      }),
     onError: failed,
     onSettled: refresh,
   })
@@ -111,11 +114,18 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     deciding: decide.isPending || check.isPending,
     /** how one card stands with what the reader has done so far */
     of: (entry: ChangeEntry) => {
-      const { change, object } = entry
+      const { change, lines } = entry
+      const [{ object }, ...others] = lines
       const { type, id: at, within } = object
-      const about = at === null ? undefined : { type, id: at, ...(within ? { within } : {}) }
+      // more than one cannot be looked at on the page of one
+      const about =
+        at === null || others.length ? undefined : { type, id: at, ...(within ? { within } : {}) }
       return {
-        unsaved: !!location?.unsaved && location.type === object.type && location.id === object.id,
+        unsaved:
+          location?.unsaved &&
+          lines.some(({ object: one }) => one.type === location.type && one.id === location.id)
+            ? location.name
+            : null,
         deciding: said(change),
         revoking: revoke.isPending,
         reviewing: here && waits && review.change === change,
@@ -125,7 +135,7 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
                 if (!look.isPending) look.mutate({ change, object: about })
               }
             : null,
-        onDecide: (choice: Choice) => decide.mutate({ of: id, change, choice }),
+        onDecide: (said: Said) => decide.mutate({ of: id, change, ...said }),
         onRevoke: (granted: number) => revoke.mutate(granted),
       }
     },

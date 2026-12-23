@@ -782,13 +782,14 @@ export const assistantCards = defineUiSlot({ key: 'assistant/card', cardinality:
 
 export interface AssistantCardContext {
   /**
-   * Which half of it is wanted. A card asks for the two apart, so that what
-   * it says itself can stand between: what the change comes to, asked for
-   * while the card is unfolded, and what the reader can do with it, asked
-   * for either way.
+   * Which part of it is wanted. A card asks for them apart, so that what it
+   * says itself can stand between: `contents`, what the change comes to, asked
+   * for while it is unfolded, and `keys`, what the reader can do with it. A
+   * card about several things asks for each of them, folded: `summary` is
+   * what somebody has to know of one to leave it on, in a line or two.
    */
-  readonly part: 'contents' | 'keys'
-  /** worked out by the server, in the shape its operation declared */
+  readonly part: 'summary' | 'contents' | 'keys'
+  /** what there is to one thing, worked out by the server, in the shape its operation declared */
   readonly card: unknown
   readonly object: {
     readonly type: string

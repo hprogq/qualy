@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAssistant, useHydrating, type AssistantReference } from '@qualy/web-runtime'
 import { DEFAULT_DOCK, DOCK_COOKIE, DOCK_KEY, dockValue, type Dock } from './dock.ts'
@@ -17,6 +18,22 @@ export const drafts = new WeakMap<
     readonly ability: string | undefined
   }
 >()
+/** what was taken out of the cards that wait, line by line, by the document's query cache */
+const takenOut = new WeakMap<QueryClient, Map<string, ReadonlySet<number>>>()
+const NOTHING: ReadonlySet<number> = new Set()
+/** the lines the reader took out of this card, and how one is taken out or put back */
+export function useTakenOut(card: string) {
+  const cache = useQueryClient()
+  const [out, show] = useState(() => takenOut.get(cache)?.get(card) ?? NOTHING)
+  const turn = (line: number) => {
+    const next = new Set(out)
+    if (!next.delete(line)) next.add(line)
+    const cards = takenOut.get(cache) ?? new Map<string, ReadonlySet<number>>()
+    takenOut.set(cache, cards.set(card, next))
+    show(next)
+  }
+  return [out, turn] as const
+}
 // The dock as this document last left it, by the document's query cache:
 // the panel drawn again under another shell picks up where it was.
 const docks = new WeakMap<QueryClient, Kept>()

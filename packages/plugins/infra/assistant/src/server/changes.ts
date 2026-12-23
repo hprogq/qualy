@@ -4,7 +4,8 @@ import { ChangeStatus, Place } from '../view.ts'
 import type { Message } from './db.ts'
 
 // What an operation leaves in a conversation: one request, which a person
-// decides on, and what came of it.
+// decides on, and what came of it. It is about one thing, or about several
+// that are decided on together.
 //
 // It lives in the message that answered the call, so it goes when the
 // conversation goes and there is one place to look. Its number is that
@@ -19,18 +20,28 @@ const Target = S.Struct({
   version: S.optional(S.String),
   within: S.optional(Place),
 })
+type Target = typeof Target.Type
+
+const Line = S.Struct({
+  object: Target,
+  card: S.Json,
+  /** what came of it, once it was done */
+  result: S.optional(S.Json),
+  /** somebody took it out, and allowed the rest */
+  left: S.optional(S.Literal(true)),
+})
+export type Line = typeof Line.Type
 
 export const Change = S.Struct({
   /** `ability.operation`, as in the terms */
   operation: S.String,
   tool: S.String,
   callId: S.String,
-  object: Target,
+  lines: S.NonEmptyArray(Line),
   /** what the model wrote for the person */
   note: S.String,
   /** what they asked for beyond this, which it goes on with once this is done */
   remaining: S.optional(S.String),
-  card: S.Json,
   detail: S.optional(S.Json),
   digest: S.String,
   decision: S.optional(
@@ -45,10 +56,12 @@ export const Change = S.Struct({
   grant: S.optional(
     S.Struct({ scope: S.Literals(['object', 'operation']), revokedAt: S.optional(S.String) }),
   ),
-  result: S.optional(S.Json),
-  reason: S.optional(S.Struct({ code: S.String, details: S.Json })),
+  /** why it was not done, and which of its lines stood in the way, if one did */
+  reason: S.optional(S.Struct({ code: S.String, details: S.Json, line: S.optional(S.Int) })),
 })
 export type Change = typeof Change.Type
+/** what somebody decides on */
+export type Seen = Pick<Change, 'lines' | 'detail'>
 
 /** the parts of an artifact that hold for whatever waits on an ability */
 const Kept = S.Struct({
@@ -112,41 +125,53 @@ const sorted = (value: unknown): unknown =>
       : value
 
 /** what somebody decides on, as one value: anything else in it is another request */
-export const digestOf = (seen: Pick<Change, 'object' | 'card' | 'detail'>): string =>
+export const digestOf = ({ lines, detail }: Seen): string =>
   createHash('sha256')
-    .update(JSON.stringify(sorted({ object: seen.object, card: seen.card, detail: seen.detail })))
+    .update(
+      JSON.stringify(
+        sorted({ lines: lines.map(({ object, card }) => ({ object, card })), detail }),
+      ),
+    )
     .digest('hex')
+
+/** the same thing: by its id, or by its name while it does not exist yet */
+export const isSame = (one: Target, other: Target): boolean =>
+  one.type === other.type &&
+  one.id === other.id &&
+  (one.id !== undefined || one.name === other.name)
+const about = (one: Pick<Change, 'lines'>, thing: Target) =>
+  one.lines.some(({ object }) => isSame(object, thing))
 
 /** the change whose card lets this one through, if one does and still may */
 export const grantFor = (
   changes: readonly ChangeRow[],
-  wanted: Pick<ChangeRow, 'operation' | 'object' | 'conditions'>,
+  wanted: Pick<ChangeRow, 'operation' | 'lines' | 'conditions'>,
 ): ChangeRow | undefined =>
   changes.findLast(
-    ({ grant, operation, object, conditions }) =>
-      grant !== undefined &&
-      grant.revokedAt === undefined &&
-      operation === wanted.operation &&
-      conditions === wanted.conditions &&
-      (grant.scope === 'operation' ||
-        (object.type === wanted.object.type &&
-          object.id !== undefined &&
-          object.id === wanted.object.id)),
+    (one) =>
+      one.grant !== undefined &&
+      one.grant.revokedAt === undefined &&
+      one.operation === wanted.operation &&
+      one.conditions === wanted.conditions &&
+      (one.grant.scope === 'operation' ||
+        wanted.lines.every(({ object }) => object.id !== undefined && about(one, object))),
   )
 
 /** still waiting for somebody, for the same thing done to the same object */
 export const supersededBy = (
   changes: readonly ChangeRow[],
-  wanted: Pick<ChangeRow, 'operation' | 'object'>,
+  wanted: Pick<ChangeRow, 'operation' | 'lines'>,
 ): readonly ChangeRow[] =>
   changes.filter(
-    ({ status: now, operation, object }) =>
-      now === 'pending' &&
-      operation === wanted.operation &&
-      wanted.object.id !== undefined &&
-      object.type === wanted.object.type &&
-      object.id === wanted.object.id,
+    (one) =>
+      one.status === 'pending' &&
+      one.operation === wanted.operation &&
+      wanted.lines.some(({ object }) => object.id !== undefined && about(one, object)),
   )
+
+/** what somebody said no to: all that a change was about, or what they took out of it */
+export const turnedDown = ({ status: now, lines }: ChangeRow): readonly Target[] =>
+  lines.flatMap(({ object, left }) => (now === 'declined' || left ? [object] : []))
 
 /** the numbers a model has been told the end of */
 const told = (rows: readonly Message[]): ReadonlySet<number> =>
@@ -168,15 +193,35 @@ export const untold = (rows: readonly Message[]): readonly ChangeRow[] => {
   )
 }
 
-/** what became of a request, as a model reads it */
-export const statusFor = ({ number, status: now, result, reason }: ChangeRow) => ({
-  change: number,
-  status: now,
-  ...(now === 'done' && result !== undefined ? { result } : {}),
-  ...(now === 'failed' && reason
-    ? { reason: { error: reason.code, details: reason.details } }
-    : {}),
-})
+/** what became of a request, as a model reads it: thing by thing where there were several */
+export const statusFor = ({ number, status: now, lines, reason }: ChangeRow) => {
+  const several = lines.length > 1
+  const [{ result }] = lines
+  const kept = lines.filter(({ left }) => !left)
+  const left = lines.flatMap(({ object, left }) => (left ? [object.name] : []))
+  const at = several && reason?.line ? lines[reason.line - 1]?.object.name : undefined
+  return {
+    change: number,
+    status: now,
+    ...(now !== 'done'
+      ? {}
+      : several
+        ? { objects: kept.map(({ object: { name }, result }) => ({ name, result })) }
+        : result === undefined
+          ? {}
+          : { result }),
+    ...(now === 'failed' && reason
+      ? {
+          reason: {
+            error: reason.code,
+            details: reason.details,
+            ...(at === undefined ? {} : { object: at }),
+          },
+        }
+      : {}),
+    ...(left.length ? { leftOutByThePerson: left } : {}),
+  }
+}
 
 /**
  * Whether the assistant has something to go on with, now that a change of this

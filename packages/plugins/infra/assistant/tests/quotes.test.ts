@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { alongPart } from '../src/server/log.ts'
+import { quoting } from '../src/server/quotes.ts'
+import { Prompt } from 'effect/ai'
+import { answers, asks, calls, written, writes } from './support/rows.ts'
+
+// What counts as a person's own words, and what is handed on of them.
+
+const RULES = `（一）会议室预订
+
+普通会议提前一天预订；"重要会议"
+可提前三天，每次不超过 1.5 小时。
+
+| 会议室 | 座位 |
+| 二楼小会议室 | 8 |
+| 三楼大会议室 | 40 |`
+
+describe('quoting somebody', () => {
+  const find = quoting(written({ says: asks(RULES) }))
+
+  it('gives their passage and not the model’s spelling of it', () => {
+    expect(find('普通会议提前一天预订')).toBe('普通会议提前一天预订')
+    // joined where the page had broken it, with marks of another kind
+    expect(find('“重要会议”可提前三天')).toBe('"重要会议"\n可提前三天')
+    expect(find('每次不超过１．５小时。')).toBe('每次不超过 1.5 小时。')
+    expect(find('二楼小会议室 8')).toBe('二楼小会议室 | 8')
+  })
+
+  it('takes along the marks it was quoted with, and no others', () => {
+    expect(find('（一）会议室预订')).toBe('（一）会议室预订')
+    expect(find('一）会议室')).toBe('一）会议室')
+    expect(find('提前一天预订；')).toBe('提前一天预订；')
+    expect(find('提前一天预订。')).toBe('提前一天预订；')
+    expect(find('提前一天预订')).toBe('提前一天预订')
+  })
+
+  it('finds nothing that is not there', () => {
+    expect(find('提前两天预订')).toBeUndefined()
+    // each of them is there, but not as one passage
+    expect(find('普通会议可提前三天')).toBeUndefined()
+    expect(find('……')).toBeUndefined()
+    expect(find('')).toBeUndefined()
+  })
+})
+
+describe('whose words they are', () => {
+  it('counts what was typed, answered and attached', () => {
+    const file = { name: '制度.txt', text: '走廊的会议角不用预订。' }
+    const find = quoting(
+      written(
+        {
+          says: Prompt.fromMessages([
+            Prompt.makeMessage('user', {
+              content: [
+                Prompt.makePart('text', { text: '按附件来' }),
+                alongPart({ files: [file] }),
+              ],
+            }),
+          ]),
+          artifact: { text: '按附件来', attachments: [file.name] },
+        },
+        { says: calls('ask_user', { question: '午休时间算吗？' }) },
+        { says: answers('ask_user', { choice: '不算', note: '十二点到一点半不开放' }) },
+      ),
+    )
+    expect(find('按附件来')).toBe('按附件来')
+    expect(find('会议角不用预订')).toBe('会议角不用预订')
+    expect(find('十二点到一点半不开放')).toBe('十二点到一点半不开放')
+    // a choice was worded by whoever asked
+    expect(find('不算')).toBeUndefined()
+    expect(find('制度.txt')).toBeUndefined()
+  })
+
+  it('does not count what a model wrote or a tool found', () => {
+    const find = quoting(
+      written(
+        { says: asks('订一间') },
+        { says: writes('最多提前三天。') },
+        { says: calls('search_rooms', { query: '提前三天' }) },
+        { says: answers('search_rooms', { rooms: [{ id: 'r-1', name: '提前三天' }] }) },
+      ),
+    )
+    expect(find('提前三天')).toBeUndefined()
+    expect(find('订一间')).toBe('订一间')
+  })
+})

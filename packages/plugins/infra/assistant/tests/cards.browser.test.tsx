@@ -8,6 +8,7 @@ import type { AssistantCardContext } from '@qualy/ui-contract'
 import {
   PageLink,
   reportReview,
+  updateAssistant,
   useAssistant,
   useAssistantLocation,
   type AssistantReported,
@@ -19,6 +20,7 @@ import {
   ID,
   booking,
   change,
+  line,
   putAway,
   resume,
   said,
@@ -73,6 +75,35 @@ const drawnBy = (Component: ComponentType<{ context: AssistantCardContext }>) =>
 const drawn = { component: 'rooms/card', card: { when: '周三 10:00' }, facts: [] } as const
 const Rooms = ({ context: { part, card } }: { context: AssistantCardContext }) =>
   part === 'contents' ? <p>{(card as { when: string }).when}</p> : <Button>看会议室</Button>
+
+/** three things on one card, each drawn by the same component */
+const thing = (name: string, when: string, seats: number) => ({
+  object: booking(name, { id: null, version: null }),
+  card: { when, seats },
+  facts: [],
+})
+const [small, large, corner] = [
+  thing('二楼小会议室', '周一', 8),
+  thing('三楼大会议室', '周二', 40),
+  thing('走廊会议角', '周三', 4),
+]
+const several: Partial<ChangeEntry> = {
+  operation: '预订会议室',
+  component: 'rooms/card',
+  choices: [],
+  lines: [line(small), line(large), line(corner)],
+}
+const lines = page.getByTestId('assistant-line')
+const Several = ({ context: { part, card } }: { context: AssistantCardContext }) => {
+  const { when, seats } = card as { when: string; seats: number }
+  if (part === 'summary')
+    return (
+      <span>
+        {when}，{seats} 座
+      </span>
+    )
+  return part === 'contents' ? <p>需要提前一天</p> : null
+}
 
 afterEach(async () => {
   putAway()
@@ -171,7 +202,10 @@ describe('a change the assistant asks for', () => {
         overview: {
           ...of.now().overview!,
           goal: '例会推迟半小时',
-          results: [allowed, change(2, { note: '再晚半小时' })],
+          results: [
+            { operation: '修改预订', objects: [booking()], note: allowed.note },
+            { operation: '修改预订', objects: [booking()], note: '再晚半小时' },
+          ],
           grants: [{ change: 1, operation: '修改预订', object: '周三例会' }],
         },
       })
@@ -315,6 +349,107 @@ describe('a change the assistant asks for', () => {
     await expect.element(page.getByText('暂时无法处理，请稍后再试。')).toBeVisible()
     await expect.element(cards.first()).toMatchTextContent('待确认')
     await expect.element(key('允许')).toBeEnabled()
+  })
+
+  it('lists several things, any of which may be left out', async () => {
+    const of = talk({ ...done, entries: [change(1, several)] })
+    const decideChange = decided(of, () => ({
+      status: 'done',
+      by: 'card',
+      choices: [],
+      lines: [
+        line({ ...small, object: { ...small.object, id: 'b-7' }, outcome: '第 1 版' }),
+        line({ ...large, left: true }),
+        line({ ...corner, object: { ...corner.object, id: 'b-8' } }),
+      ],
+    }))
+    await show(of, { ...drawnBy(Several), assistant: { decideChange } })
+    await resume(of)
+    const card = cards.first()
+    await expect.element(card).toHaveAccessibleName('预订会议室，共 3 项')
+    // what is to be known of each is in sight, and the rest of it a press away
+    await expect.element(lines.nth(0)).toMatchTextContent('二楼小会议室周一，8 座')
+    await expect.element(lines.nth(1)).toMatchTextContent('三楼大会议室周二，40 座')
+    await expect.element(card).not.toMatchTextContent('需要提前一天')
+    await key('查看「三楼大会议室」的内容').click()
+    await expect.element(lines.nth(1)).toMatchTextContent('需要提前一天')
+    await expect.element(lines.nth(0)).not.toMatchTextContent('需要提前一天')
+    // said once for all of them
+    expect(card.element().textContent.split('AI 的说明')).toHaveLength(2)
+    await expect.element(key('允许 3 项')).toBeEnabled()
+
+    const boxes = card.getByRole('checkbox')
+    await card.getByRole('checkbox', { name: '三楼大会议室' }).click()
+    await expect.element(card).toMatchTextContent('共 3 项，已选 2 项')
+    // what was taken out is kept while the panel is drawn anew
+    await page.getByRole('button', { name: '关闭助手' }).click()
+    updateAssistant({ open: true })
+    await expect.element(key('允许 2 项')).toBeEnabled()
+    await boxes.nth(0).click()
+    await boxes.nth(2).click()
+    await expect.element(card.getByRole('status')).toHaveTextContent('请至少选择一项。')
+    await expect.element(key('允许 0 项')).toBeDisabled()
+    await boxes.nth(0).click()
+    await boxes.nth(2).click()
+    await key('允许 2 项').click()
+    expect(decideChange).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { decision: 'once', leaveOut: [2] } }),
+    )
+
+    // afterwards each leads to what was made of it, with nothing to unfold first
+    await expect.element(card).toMatchTextContent('共 3 项，完成 2 项')
+    await expect
+      .element(card.getByRole('link', { name: '二楼小会议室' }))
+      .toHaveAttribute('href', '/bookings/b-7')
+    await expect.element(lines.nth(0)).toMatchTextContent('第 1 版')
+    await expect.element(lines.nth(1)).toMatchTextContent('三楼大会议室未选')
+    await expect.element(card.getByRole('link', { name: '三楼大会议室' })).not.toBeInTheDocument()
+    await expect.element(card.getByRole('checkbox')).not.toBeInTheDocument()
+    await expect.element(card).not.toMatchTextContent('AI 的说明')
+    await key('查看内容').click()
+    await expect.element(card).toMatchTextContent('AI 的说明')
+    await expect.element(lines.nth(0)).toMatchTextContent('周一，8 座')
+  })
+
+  it('turns down all of several at once, and shows which one was in the way', async () => {
+    const of = talk({ ...done, entries: [change(1, several), change(2, several)] })
+    const decideChange = decided(of, (choice) =>
+      choice === 'decline'
+        ? { status: 'declined' }
+        : {
+            status: 'failed',
+            by: 'card',
+            lines: [line(small), line({ ...large, outcome: '这个时间已被占用' }), line(corner)],
+          },
+    )
+    await show(of, { ...drawnBy(Several), assistant: { decideChange } })
+    await resume(of)
+    await key('不允许').click()
+    expect(decideChange).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { decision: 'decline' } }),
+    )
+    await expect.element(cards.nth(0)).toMatchTextContent('未允许')
+    await expect.element(cards.nth(0).getByTestId('assistant-line')).not.toBeInTheDocument()
+    await key('允许 3 项', cards.nth(1)).click()
+    await expect.element(cards.nth(1)).toMatchTextContent('未完成')
+    // nothing else on it was in the way, so nothing else is shown
+    const shown = cards.nth(1).getByTestId('assistant-line')
+    await expect.element(shown).toMatchTextContent('三楼大会议室这个时间已被占用')
+    expect(shown.elements()).toHaveLength(1)
+  })
+
+  it('names what there is to each of several where nothing is drawn of them', async () => {
+    const facts = [{ label: '时间', value: '周一' }]
+    const plain = [line({ ...small, card: null, facts }), line({ ...large, card: null, facts: [] })]
+    const of = talk({
+      ...done,
+      entries: [change(1, { ...several, component: null, lines: [plain[0]!, plain[1]!] })],
+    })
+    await show(of)
+    await resume(of)
+    await expect.element(lines.nth(0)).toMatchTextContent('二楼小会议室时间周一')
+    await expect.element(lines.nth(1)).toMatchTextContent('三楼大会议室')
+    await expect.element(key('允许 2 项')).toBeEnabled()
   })
 
   it('is found again when it is out of sight', async () => {

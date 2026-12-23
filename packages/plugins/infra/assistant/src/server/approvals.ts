@@ -1,4 +1,4 @@
-import { Effect, Result, Schema as S } from 'effect'
+import { Data, Effect, Result, Schema as S } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { alwaysAsked } from '@qualy/plugin-llm/plugin'
 import type { ChangeStatus } from '../view.ts'
@@ -10,12 +10,24 @@ import {
   type Done,
   type OperationTool,
   type Refused,
+  type Target,
+  type ToolContext,
 } from '../capability.ts'
-import { changesIn, continues, digestOf, grantFor, type Change, type ChangeRow } from './changes.ts'
+import {
+  changesIn,
+  continues,
+  digestOf,
+  grantFor,
+  type Change,
+  type ChangeRow,
+  type Line,
+  type Seen,
+} from './changes.ts'
 import type { Core } from './core.ts'
 import { latest, owned, refuse, type Conversation, type Message } from './db.ts'
 import { decode, isReply } from './log.ts'
 import { goOn, open, type Log } from './store.ts'
+import { quoting } from './quotes.ts'
 import { decodeParameters } from './tools.ts'
 import type { Standing } from './transcript.ts'
 
@@ -33,20 +45,25 @@ import type { Standing } from './transcript.ts'
 //      looks once more whether the card still waits and may still be decided on.
 //
 // So a card is done at most once whoever presses it how often, and no writing
-// is left without its card saying so, or the other way round.
+// is left without its card saying so, or the other way round. A card about
+// several things is done for all that somebody left on it, or for none.
 
-/** what is on a card may take up; it is there to be read before deciding */
+/** what a card says of one thing, and of all; it is there to be read before deciding */
 const CARD_BYTES = 8 * 1024
+const CARDS_BYTES = 32 * 1024
 
-/** an operation worked out, as its card shows it, with what would do it */
+/** an operation worked out, as its card shows it, with what would do it line by line */
 export interface Worked {
-  readonly seen: Pick<Change, 'object' | 'card' | 'detail'>
+  readonly seen: Seen
   readonly digest: string
-  readonly commit: Effect.Effect<Done<unknown>, Refused>
+  readonly commits: readonly Effect.Effect<Done<unknown>, Refused>[]
 }
 
-/** one press of a button on a card */
-export type Decision = 'once' | 'object' | 'operation' | 'decline'
+/** one press of a button on a card, with the lines that were taken out before, from 1 */
+export interface Decision {
+  readonly choice: 'once' | 'object' | 'operation' | 'decline'
+  readonly leaveOut?: readonly number[] | undefined
+}
 
 /** what became of a change, with the turn that goes on with it */
 export interface Settled {
@@ -65,6 +82,12 @@ type Verdict =
   | { readonly kind: 'later' }
 
 type By = NonNullable<Change['decision']>['by']
+
+/** a line that would not be done; it takes everything of its card with it */
+class Halted extends Data.TaggedError('Halted')<{
+  readonly refusal: Refused
+  readonly line?: number
+}> {}
 
 /** exactly what is stored, so that it reads the same when it comes back */
 const plain = (value: unknown): S.Json => JSON.parse(JSON.stringify(value ?? null)) as S.Json
@@ -91,6 +114,27 @@ const sentFor = (rows: readonly Message[], change: ChangeRow): unknown => {
   )[0]
 }
 
+/** as it is kept: whatever is not known of it is not said */
+const targetOf = (type: string, { id, name, version, within }: Target): Line['object'] => ({
+  type,
+  name,
+  ...(id === undefined ? {} : { id }),
+  ...(version === undefined ? {} : { version }),
+  ...(within === undefined ? {} : { within }),
+})
+
+/** for whom a change is worked out again: they had said no more by then than when it was submitted */
+const contextOf = (
+  as: Principal,
+  id: string,
+  rows: readonly Message[],
+  { number }: ChangeRow,
+): ToolContext => ({
+  principal: as,
+  conversationId: id,
+  quoted: quoting(rows.filter(({ sequence }) => sequence < number)),
+})
+
 /** while one of these is the latest, it takes up the news itself */
 const UNDER_WAY: ReadonlySet<string> = new Set(['running', 'waiting', 'permission'])
 
@@ -99,6 +143,10 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     const definition = catalog.tools.get(name)?.definition
     return definition?.kind === 'operation' ? definition : undefined
   }
+  /** what a card is about, if it is about one thing; only that can be done on a page as well */
+  const onlyOf = ({ lines: [line, ...others] }: ChangeRow) =>
+    others.length ? undefined : line.object
+  const standingFor = (change: ChangeRow) => onlyOf(change) && operations.get(change.tool)?.standing
   const operationOf = ({ operation, ability }: ChangeRow) =>
     Object.entries(catalog.abilities.get(ability)?.operations ?? {}).find(
       ([id]) => operationId(ability, id) === operation,
@@ -107,27 +155,30 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
   const workOut = Effect.fn('Assistant.workOut')(function* (
     tool: OperationTool,
     parameters: Readonly<Record<string, unknown>>,
-    context: { readonly principal: Principal; readonly conversationId: string },
+    context: ToolContext,
   ): Effect.fn.Return<Worked | 'unchanged', Refused> {
     const handler = operations.get(tool.tool.name)
     if (!handler) return yield* refused('unknown-tool')
     const ready = yield* handler.prepare(givenOf(parameters), context)
     if (ready === 'unchanged') return ready
-    const { id, name, version, within } = ready.object
-    const card = yield* encoded(tool.card, ready.card)
-    if (Buffer.byteLength(JSON.stringify(card)) > CARD_BYTES) return yield* refused('too-large')
-    const seen = {
-      object: {
-        type: tool.object,
-        name,
-        ...(id === undefined ? {} : { id }),
-        ...(version === undefined ? {} : { version }),
-        ...(within === undefined ? {} : { within }),
-      },
-      card,
-      ...(tool.detail ? { detail: yield* encoded(tool.detail, ready.detail) } : {}),
+    const all = Array.isArray(ready) ? ready : [ready]
+    const lines: Line[] = []
+    let bytes = 0
+    for (const { object, card } of all) {
+      const shown = yield* encoded(tool.card, card)
+      const size = Buffer.byteLength(JSON.stringify(shown))
+      bytes += size
+      if (size > CARD_BYTES || bytes > CARDS_BYTES) return yield* refused('too-large')
+      lines.push({ object: targetOf(tool.object, object), card: shown })
     }
-    return { seen, digest: digestOf(seen), commit: ready.commit }
+    const [first, ...others] = lines
+    if (!first) return 'unchanged'
+    const detail = tool.detail && !Array.isArray(ready) ? tool.detail : undefined
+    const seen: Seen = {
+      lines: [first, ...others],
+      ...(detail ? { detail: yield* encoded(detail, all[0]!.detail) } : {}),
+    }
+    return { seen, digest: digestOf(seen), commits: all.map(({ commit }) => commit) }
   })
 
   const find = Effect.fn('Assistant.findChange')(function* (
@@ -148,29 +199,34 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       ? may(as, change.ability, lock)
       : Effect.succeed(false)
 
-  const record = (
+  /** one for each thing it was about; those that never came to exist are all one */
+  const record = Effect.fn('Assistant.recordDecision')(function* (
     as: Principal,
     id: string,
     change: ChangeRow,
     result: (typeof Decided)['details']['Type']['result'],
     by: By,
     scope: 'object' | 'operation' | null = null,
-  ) =>
-    audit.record(Decided, {
-      tenantId: as.tenantId,
-      actor: { kind: 'user', userId: as.userId },
-      target: { id },
-      details: {
-        ability: change.ability,
-        operation: change.operation,
-        change: change.number,
-        object: { type: change.object.type, id: change.object.id ?? null },
-        version: change.object.version ?? null,
-        by,
-        scope,
-        result,
-      },
-    })
+    lines: readonly Line[] = change.lines,
+  ) {
+    const things = new Map(lines.map(({ object }) => [object.id ?? null, object]))
+    for (const [thing, { type, version }] of things)
+      yield* audit.record(Decided, {
+        tenantId: as.tenantId,
+        actor: { kind: 'user', userId: as.userId },
+        target: { id },
+        details: {
+          ability: change.ability,
+          operation: change.operation,
+          change: change.number,
+          object: { type, id: thing },
+          version: version ?? null,
+          by,
+          scope,
+          result,
+        },
+      })
+  })
 
   /** a turn for the news, unless one is there that will take it up */
   const carryOn = Effect.fn('Assistant.carryOn')(function* (
@@ -187,12 +243,14 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
   /** what a refusal comes to, once a page has been asked whether it did it */
   const verdictOn = Effect.fn('Assistant.verdictOn')(function* (
     tool: OperationTool,
+    change: ChangeRow,
     given: Readonly<Record<string, unknown>> | undefined,
-    context: { readonly principal: Principal; readonly conversationId: string },
+    context: ToolContext,
     refusal: Refused | undefined,
+    line?: number,
   ): Effect.fn.Return<Verdict> {
     if (refusal?.transient) return { kind: 'later' }
-    const standing = operations.get(tool.tool.name)?.standing
+    const standing = standingFor(change)
     if (standing && given) {
       const stands = yield* Effect.result(standing(givenOf(given), context))
       if (Result.isSuccess(stands) && typeof stands.success === 'object')
@@ -200,7 +258,11 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       if (Result.isFailure(stands) && stands.failure.transient) return { kind: 'later' }
     }
     if (!refusal || refusal.code === MOVED) return { kind: 'over', status: 'moved', set: {} }
-    const reason = { code: refusal.code, details: plain(refusal.details) }
+    const reason = {
+      code: refusal.code,
+      details: plain(refusal.details),
+      ...(line === undefined ? {} : { line }),
+    }
     return { kind: 'over', status: 'failed', set: { reason } }
   })
 
@@ -209,17 +271,18 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     tool: OperationTool,
     change: ChangeRow,
     sent: unknown,
-    context: { readonly principal: Principal; readonly conversationId: string },
+    context: ToolContext,
   ): Effect.fn.Return<Verdict> {
     const given = yield* Effect.result(decodeParameters(tool.parameters, sent))
-    if (Result.isFailure(given)) return yield* verdictOn(tool, undefined, context, given.failure)
+    if (Result.isFailure(given))
+      return yield* verdictOn(tool, change, undefined, context, given.failure)
     const worked = yield* Effect.result(workOut(tool, given.success, context))
     if (Result.isFailure(worked))
-      return yield* verdictOn(tool, given.success, context, worked.failure)
+      return yield* verdictOn(tool, change, given.success, context, worked.failure)
     const { success } = worked
     return success !== 'unchanged' && success.digest === change.digest
       ? { kind: 'commit', worked: success }
-      : yield* verdictOn(tool, given.success, context, undefined)
+      : yield* verdictOn(tool, change, given.success, context, undefined)
   })
 
   /**
@@ -233,7 +296,12 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     verdict: Exclude<Verdict, { kind: 'later' }>,
     how:
       | { readonly by: 'grant' }
-      | { readonly by: 'card'; readonly scope?: 'object' | 'operation' },
+      | {
+          readonly by: 'card'
+          readonly scope?: 'object' | 'operation'
+          /** the lines that somebody took out */
+          readonly without?: ReadonlySet<number>
+        },
   ) =>
     tx(
       as,
@@ -257,24 +325,42 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
           at: new Date().toISOString(),
           ...(grant ? { grant: grant.number } : {}),
         }
-        const given = { decision, ...(scope ? { grant: { scope } } : {}) }
+        const without = how.by === 'card' ? how.without : undefined
+        const [first, ...others] = change.lines.map((line, at): Line =>
+          without?.has(at + 1) ? { ...line, left: true } : line,
+        )
+        const given = {
+          decision,
+          ...(scope ? { grant: { scope } } : {}),
+          // what they took out stays taken out, however the rest came out
+          lines: [first!, ...others] as const,
+        }
         const status = verdict.kind === 'over' ? verdict.status : 'done'
         if (verdict.kind === 'over') {
           yield* log.settle(change, status, { ...given, ...verdict.set })
           yield* record(as, id, change, status, by)
         } else {
-          const done = verdict.kind === 'commit' ? yield* verdict.worked.commit : verdict.done
-          const { id: made, name, version, within } = done.object
-          const object = {
-            type: change.object.type,
-            id: made,
-            name,
-            ...(version === undefined ? {} : { version }),
-            ...(within === undefined ? {} : { within }),
+          const lines: Line[] = []
+          for (const [at, line] of given.lines.entries()) {
+            if (line.left) {
+              lines.push(line)
+              continue
+            }
+            const done =
+              verdict.kind === 'commit'
+                ? yield* verdict.worked.commits[at]!.pipe(
+                    Effect.mapError((refusal) => new Halted({ refusal, line: at + 1 })),
+                  )
+                : verdict.done
+            const object = targetOf(line.object.type, done.object)
+            lines.push({ ...line, object, result: yield* encoded(tool.result, done.result) })
           }
-          const result = yield* encoded(tool.result, done.result)
-          yield* log.settle(change, status, { ...given, object, result })
-          yield* record(as, id, { ...change, object }, status, by)
+          const [made, ...more] = lines
+          yield* log.settle(change, status, { ...given, lines: [made!, ...more] })
+          const kept = lines.filter(({ left }) => !left)
+          yield* record(as, id, change, status, by, null, kept)
+          const out = lines.filter(({ left }) => left)
+          if (out.length) yield* record(as, id, change, 'declined', by, null, out)
         }
         // what they said about later ones holds however this one came out
         if (scope) yield* record(as, id, change, 'granted', 'card', scope)
@@ -292,16 +378,16 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     number: number,
     verdict: Verdict,
     how: Parameters<typeof write>[4],
-    again: (refusal: Refused) => Effect.Effect<Verdict>,
+    again: (halted: Halted) => Effect.Effect<Verdict>,
   ) {
     if (verdict.kind === 'later') return 'later' as const
     return yield* write(as, id, number, verdict, how).pipe(
-      Effect.catchTag('Refused', (refusal) =>
+      Effect.catchTag('Halted', (halted) =>
         Effect.gen(function* () {
-          const second = yield* again(refusal)
+          const second = yield* again(halted)
           if (second.kind === 'later' || second.kind === 'commit') return 'later' as const
           return yield* write(as, id, number, second, how).pipe(
-            Effect.catchTag('Refused', Effect.die),
+            Effect.catchTag('Halted', Effect.die),
           )
         }),
       ),
@@ -313,8 +399,9 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     as: Principal,
     id: string,
     number: number,
-    decision: Decision,
+    { choice, leaveOut = [] }: Decision,
   ) {
+    const without = new Set(leaveOut)
     const first = yield* tx(
       as,
       Effect.gen(function* () {
@@ -325,7 +412,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
           yield* log.save()
           return { over: over('expired') }
         }
-        if (decision === 'decline') {
+        if (choice === 'decline') {
           const at = new Date().toISOString()
           yield* log.settle(change, 'declined', { decision: { by: 'card', at } })
           yield* record(as, id, change, 'declined', 'card')
@@ -336,19 +423,23 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         const operation = operationOf(change)
         const tool = toolOf(change.tool)
         if (!operation || !tool) return yield* refuse('missing')
-        if (decision !== 'once') {
+        if (choice !== 'once') {
           // nobody can leave out being asked where the terms say they are asked
           if (alwaysAsked(operation)) return yield* refuse('invalid')
-          if (decision === 'object' && change.object.id === undefined)
+          if (choice === 'object' && onlyOf(change)?.id === undefined)
             return yield* refuse('invalid')
         }
-        return { change, tool, sent: sentFor(log.rows, change) }
+        // something of it has to be left, and only what is on it can be taken out
+        const { length } = change.lines
+        if (without.size >= length || [...without].some((line) => line < 1 || line > length))
+          return yield* refuse('invalid')
+        const context = contextOf(as, id, log.rows, change)
+        return { change, tool, sent: sentFor(log.rows, change), context }
       }),
       true,
     )
     if (first.over) return first.over
-    const { change, tool, sent } = first
-    const context = { principal: as, conversationId: id }
+    const { change, tool, sent, context } = first
     const settled = yield* settle(
       as,
       id,
@@ -356,22 +447,31 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       yield* judge(tool, change, sent, context),
       {
         by: 'card',
-        ...(decision === 'object' || decision === 'operation' ? { scope: decision } : {}),
+        without,
+        ...(choice === 'object' || choice === 'operation' ? { scope: choice } : {}),
       },
-      (refusal) => judgeRefusal(tool, sent, context, refusal),
+      (halted) => judgeRefusal(tool, change, sent, context, halted),
     )
     return settled === 'later' ? yield* refuse('later') : settled
   })
 
   const judgeRefusal = (
     tool: OperationTool,
+    change: ChangeRow,
     sent: unknown,
-    context: { readonly principal: Principal; readonly conversationId: string },
-    refusal: Refused,
+    context: ToolContext,
+    { refusal, line }: Halted,
   ) =>
     Effect.result(decodeParameters(tool.parameters, sent)).pipe(
       Effect.flatMap((given) =>
-        verdictOn(tool, Result.isSuccess(given) ? given.success : undefined, context, refusal),
+        verdictOn(
+          tool,
+          change,
+          Result.isSuccess(given) ? given.success : undefined,
+          context,
+          refusal,
+          line,
+        ),
       ),
     )
 
@@ -382,13 +482,17 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
   const granted = Effect.fn('Assistant.granted')(function* (
     as: Principal,
     id: string,
-    number: number,
-    tool: OperationTool,
-    sent: unknown,
-    worked: Worked,
+    change: ChangeRow,
+    submitted: {
+      readonly tool: OperationTool
+      readonly sent: unknown
+      readonly context: ToolContext
+      readonly worked: Worked
+    },
   ) {
-    yield* settle(as, id, number, { kind: 'commit', worked }, { by: 'grant' }, (refusal) =>
-      judgeRefusal(tool, sent, { principal: as, conversationId: id }, refusal),
+    const { tool, sent, context, worked } = submitted
+    yield* settle(as, id, change.number, { kind: 'commit', worked }, { by: 'grant' }, (halted) =>
+      judgeRefusal(tool, change, sent, context, halted),
     )
   })
 
@@ -402,18 +506,19 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       Effect.gen(function* () {
         const { log, change } = yield* find(as, id, number)
         const tool = toolOf(change.tool)
-        const standing = operations.get(change.tool)?.standing
+        const standing = standingFor(change)
         if (change.status !== 'pending' || !(yield* holds(as, change)))
           return { over: over(change.status === 'pending' ? 'expired' : change.status) }
         if (!tool || !standing) return yield* refuse('invalid')
-        return { tool, standing, sent: sentFor(log.rows, change) }
+        const context = contextOf(as, id, log.rows, change)
+        return { tool, standing, sent: sentFor(log.rows, change), context }
       }),
     )
     if (first.over) return first.over
-    const { tool, standing, sent } = first
+    const { tool, standing, sent, context } = first
     const stands = yield* Effect.result(
       decodeParameters(tool.parameters, sent).pipe(
-        Effect.flatMap((given) => standing(givenOf(given), { principal: as, conversationId: id })),
+        Effect.flatMap((given) => standing(givenOf(given), context)),
       ),
     )
     if (Result.isFailure(stands) && stands.failure.transient) return yield* refuse('later')

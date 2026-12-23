@@ -68,6 +68,20 @@ const Permission = S.Struct({
   /** null while the reader is asked; `skipped` when they wrote something instead */
   decision: S.NullOr(S.Literals(['allow', 'decline', 'skipped', 'unavailable'])),
 })
+const Fact = S.Struct({ label: S.String, value: S.String })
+/** one thing a change is about */
+const Line = S.Struct({
+  object: Thing,
+  /** what the component of the change draws of it */
+  card: S.NullOr(S.Json),
+  /** or the names and values there are of it */
+  facts: S.Array(Fact),
+  /** how it came out, for one of several, where there is more to say than that it did or did not */
+  outcome: S.NullOr(S.String),
+  /** the reader took it out and allowed the rest */
+  left: S.Boolean,
+})
+export type LineEntry = typeof Line.Type
 const Changed = S.Struct({
   kind: S.Literal('change'),
   id,
@@ -76,7 +90,8 @@ const Changed = S.Struct({
   status: ChangeStatus,
   /** what is to be done, in the words of the institution's terms */
   operation: S.String,
-  object: Thing,
+  /** one thing, or several that are decided on together */
+  lines: S.NonEmptyArray(Line),
   /** what the assistant says of it; all else on a card is worked out by the server */
   note: S.String,
   /** how to take it back; null where nobody can */
@@ -85,10 +100,8 @@ const Changed = S.Struct({
   shared: S.Boolean,
   /** what else may be allowed than this once, while it waits */
   choices: S.Array(S.Literals(['object', 'operation'])),
-  /** the component that draws the contents, with what it draws; or names and values */
+  /** the component that draws the contents; without one they are names and values */
   component: S.NullOr(S.TemplateLiteral([S.String, '/', S.String])),
-  card: S.NullOr(S.Json),
-  facts: S.Array(S.Struct({ label: S.String, value: S.String })),
   /** there is more to see than what is on the card */
   detail: S.Boolean,
   /** who let it through: somebody on the card, on a page, or before, for the conversation */
@@ -114,7 +127,9 @@ export type Entry = typeof Entry.Type
 /** the whole task at a glance, beside the conversation */
 export const Overview = S.Struct({
   goal: S.String,
-  results: S.Array(S.Struct({ operation: S.String, object: Thing, note: S.String })),
+  results: S.Array(
+    S.Struct({ operation: S.String, objects: S.NonEmptyArray(Thing), note: S.String }),
+  ),
   decisions: S.Array(S.Struct({ statement: S.String, evidence: S.String })),
   sources: S.Array(S.String),
   /** what the assistant may go on doing here without asking; for one object, or for all */

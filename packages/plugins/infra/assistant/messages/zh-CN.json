@@ -134,5 +134,14 @@
   "look": "查看",
   "tryLater": "暂时无法处理，请稍后再试。",
   "permitCan": "可执行",
-  "gateSkipped": "你没有回应「{name}」的使用请求"
+  "gateSkipped": "你没有回应「{name}」的使用请求",
+  "cardSeveral": "{operation}，共 {count} 项",
+  "cardCount": "共 {count} 项",
+  "cardKept": "共 {count} 项，已选 {kept} 项",
+  "cardDone": "共 {count} 项，完成 {kept} 项",
+  "permitAllowSome": "允许 {count} 项",
+  "heldNone": "请至少选择一项。",
+  "lineLeft": "未选",
+  "unfoldLine": "查看「{name}」的内容",
+  "foldLine": "收起「{name}」的内容"
 }

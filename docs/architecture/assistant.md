@@ -100,13 +100,13 @@ export const formulaTools = Assistant.tools(
 
 - **被拒绝**：`refused(code, { details, transient })`，错误码和明细交给模型修正。`transient` 表示忙或超时，过一会儿可能成功。错误码里只有 `moved` 对平台有含义：依据的内容已经变了。
 - **没有变化**：返回 `'unchanged'`，如实告诉模型，不出卡片。
-- **准备好了**：
+- **准备好了**，返回下面的内容；一次改多个对象时返回一个列表，每个对象一份（6.5）：
 
 ```ts
 {
   object: { id, name, version, within }, // 还没有建出来的对象没有 id
-  card,    // 卡片要展示的事实，由服务端算出，不超过 8 KB
-  detail,  // 声明了才有
+  card,    // 卡片要展示的事实，由服务端算出，不超过 8 KB，多个对象合计不超过 32 KB
+  detail,  // 声明了才有，只用于一个对象
   commit,  // Effect<{ object, result }, Refused>，真正写入，在平台给的事务里执行
 }
 ```
@@ -120,6 +120,8 @@ export const formulaTools = Assistant.tools(
 平台给每个操作工具统一加三个参数，插件不用自己写：`note`，给人看的一句话，说明这次改什么、为什么，不超过 400 个字符；`replaces`，要取代的那次待批准的变更；`remaining`，使用者要的事在这次变更完成之后还剩什么，没有就不写（第 5 节）。
 
 **卡片上的事实只能由服务端代码算出。** `note` 是模型写的，单独标为 AI 的说明，不能代替事实。
+
+处理函数的 `context` 里有使用者、会话标识和 `quoted(words)`。需要引用使用者原话的工具用它核对：这几个字使用者在本次会话里确实给过（消息、对提问的回答、附件），就返回**他们原文里的那一段**，否则什么也不返回。比较时只看文字和数字，不看空白、标点和全角半角，因为模型抄写时常把换行合并、把表格线换成空格。模型自己写的、工具查到的都不算。
 
 ### 3.3 文字由插件给，界面由平台画
 
@@ -187,6 +189,7 @@ You are the assistant built into Qualy. You help one person at a time, and you c
 - When the next step depends on a pending change, name that step in "remaining", stop there and say what comes after it.
 - To revise a pending change, submit the whole change again and name the one it replaces. To drop it, use withdraw_change.
 - change_status tells you what became of a change. Only "done" means that it happened. After "declined", do not submit it again in any form unless the person asks. After "moved", the thing changed in the meantime: read it again and redo the change on what is there now. After "failed", use the reason to correct it.
+- A change can list several things, and the person may leave some of them out. The result says which. Leave those out from then on, unless the person asks for them.
 - When a change is done, go on only with what the person asked for and is still missing. Add no step they did not ask for: when you notice something else worth changing, mention it in one sentence and leave it to them. If nothing is missing, say so in one sentence.
 
 # Writing
@@ -301,17 +304,16 @@ Pages this person can open:
 一次操作对应一条请求，保存在现有消息的 `artifact` 里，不新建表。编号就是消息序号，短、在会话内唯一，模型和接口都用它。
 
 ```text
-编号、能力、操作、工具调用、对象
+编号、能力、操作、工具调用
+lines       一行一个对象：对象，card（服务端算出的事实），result（完成之后的结果），left（使用者去掉了）
 note        AI 的说明
 remaining   做完之后还剩什么，只交给模型，不在卡片上显示
-card        服务端算出的事实
 detail      打开核对时才取的内容
-digest      对象、card、detail 的摘要
+digest      每一行的对象和 card，以及 detail 的摘要
 conditions  提出时的条款指纹
 decision    什么时候、经卡片、会话内授权还是页面决定的；按授权执行时，是哪张卡片给的授权
 grant       这张卡片给出的会话内授权：范围，是否已收回
-result      完成之后的结果
-reason      执行失败的原因
+reason      执行失败的原因，以及卡在哪一行
 ```
 
 状态：
@@ -357,7 +359,16 @@ reason      执行失败的原因
 
 ### 6.5 一次改多个对象
 
-卡片逐个列出对象，可以取消勾选。提交决定时只传去掉了哪些，服务端核对它们属于这张卡片，在一个事务里执行其余的，模型得到实际执行了哪些。参数仍须逐个写明对象，不接受「所有符合条件的」。这一部分还没有实现，随拟题一起做，那是它的第一个用处。
+一张卡片可以逐行列出多个对象，每行都能取消勾选。插件不用为此声明什么：`prepare` 返回一个列表，每个对象各有自己的 `card` 和 `commit`，其余由平台负责。只有一个对象的卡片就是只有一行的卡片。
+
+- **决定**：只传去掉了哪几行。服务端核对这些行在卡片上，并且至少留下一行；一行也不留就是「不允许」。
+- **执行**：留下的按卡片上的顺序，在一个事务里全部完成，或者全都不做。其中一行被拒绝时，卡片标出是哪一行，模型也得到那一行的名称。
+- **去掉的等于不允许**：在使用者再次提起之前，不能对它再提出同一种操作（6.2）。模型得到做成了哪些、去掉了哪些。
+- **摘要**覆盖全部行，因此任何一行的内容变了，整张卡片都要重新来过。
+- **授权**：没有「仅限该对象」这一项。
+- **审计**：做成的对象各记一条；还没有建出来的对象没有标识，合记一条。
+- 参数仍须逐个写明对象，不接受「所有符合条件的」。
+- 不提供 `detail`，也不能在页面上核对：页面一次只打开一个对象。
 
 ### 6.6 在页面上核对
 
@@ -395,12 +406,13 @@ reason      执行失败的原因
 
 内容属于插件，经 `assistant/card` 槽位提供。槽位条目的标识就是工具上的 `component`，平台用 `PluginSurface` 只画这一个条目。没有 `component` 时，外壳画出插件给的名称和值。
 
-插件的组件会被要两次，由 `part` 区分：
+插件的组件按 `part` 分几次要：
 
 - `contents`：变更的内容，展开时才要。
 - `keys`：使用者能做的事，例如「在编辑器中核对」，或完成之后的「打开」「撤销新建」。收起时也要。
+- `summary`：一张卡片有多个对象时，每一行收起时显示的一两行，写明不展开也必须知道的内容。
 
-平台自己的说明排在两者之间，按钮因此总在最后。组件只知道卡片在等待、已完成还是已结束，不知道批准方式，也不画批准按钮。「打开」「撤销新建」直接调用业务自己的接口，是使用者本人的操作，不经过模型。
+平台自己的说明排在 `contents` 和 `keys` 之间，按钮因此总在最后。多个对象时，勾选框、名称、展开和每行的结果由平台画，说明只写一次，「允许」写明会执行几项；完成之后收起时仍列出每个对象的名称，各自通向自己的页面。组件只知道卡片在等待、已完成还是已结束，不知道批准方式，也不画批准按钮。「打开」「撤销新建」直接调用业务自己的接口，是使用者本人的操作，不经过模型。
 
 - 按钮是「允许」和「不允许」。「允许」旁的下拉只在 6.1 允许时出现。
 - 卡片出现时不抢焦点，不把「允许」设为默认按钮。点击之后按钮消失，焦点移到卡片上。

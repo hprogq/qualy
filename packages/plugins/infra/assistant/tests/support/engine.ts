@@ -55,7 +55,7 @@ import { permissions } from '../../src/permissions.ts'
 import type { Decision } from '../../src/server/approvals.ts'
 
 import { Conversations, makeConversations } from '../../src/server/conversations.ts'
-import type { ChangeEntry, Entry } from '../../src/view.ts'
+import type { Entry } from '../../src/view.ts'
 import { people, peopleTools } from './people.ts'
 import { behaviour, createBookings, roomTools, rooms } from './rooms.ts'
 import { abilityIn } from '../../src/testkit.ts'
@@ -355,8 +355,8 @@ export const join = Effect.fn('test.join')(function* (people: Effect.Success<typ
       /** says something and waits for all that comes of it */
       say: (text: string, more: Partial<Send> = {}) =>
         post(text, more).pipe(Effect.andThen(settled)),
-      press: (change: number, decision: Decision) =>
-        service.decide(as, id, change, decision, LOCALE),
+      press: (change: number, choice: Decision['choice'], leaveOut?: readonly number[]) =>
+        service.decide(as, id, change, { choice, leaveOut }, LOCALE),
       check: (change: number) => service.check(as, id, change, LOCALE),
       permit: (messageId: string, decision: 'allow' | 'decline') =>
         service.permit(as, id, { messageId, decision }, LOCALE),
@@ -515,8 +515,11 @@ const unanswered = ({ body }: RecordedRequest): readonly string[] => {
 
 // what is on the screen
 
+/** the cards of a conversation; one about a single thing with what it says of that thing */
 export const cardsIn = (view: { readonly entries: readonly Entry[] | null }) =>
-  (view.entries ?? []).filter((entry): entry is ChangeEntry => entry.kind === 'change')
+  (view.entries ?? []).flatMap((entry) =>
+    entry.kind === 'change' ? [{ ...entry.lines[0], ...entry }] : [],
+  )
 export const kindsIn = (view: { readonly entries: readonly Entry[] | null }) =>
   (view.entries ?? []).map((entry) =>
     entry.kind === 'change'

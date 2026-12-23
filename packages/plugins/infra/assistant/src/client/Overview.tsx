@@ -20,7 +20,7 @@ const s = stylex.create({
     whiteSpace: 'pre-line',
     overflowWrap: 'anywhere',
   },
-  line: { gap: 8, minHeight: 30 },
+  line: { gap: 8, minHeight: 30, flexWrap: 'wrap' },
   grant: { gap: 12 },
   key: { flexShrink: 0 },
   sectionList: {
@@ -57,11 +57,13 @@ export function Overview({
         {results.length > 0 && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workResults()}</dt>
-            {results.map(({ operation, object, note }, i) => (
+            {results.map(({ operation, objects, note }, i) => (
               <dd key={i} {...stylex.props(shared.pair, s.termValue)}>
                 <span {...stylex.props(shared.row, s.line)}>
                   <span {...stylex.props(shared.stepWords)}>{operation}</span>
-                  <ObjectName object={object} />
+                  {objects.map((object, at) => (
+                    <ObjectName key={at} object={object} />
+                  ))}
                 </span>
                 {note && <span {...stylex.props(shared.question)}>{note}</span>}
               </dd>

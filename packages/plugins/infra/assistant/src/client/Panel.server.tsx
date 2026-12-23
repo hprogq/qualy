@@ -53,7 +53,10 @@ export const prefetch: SurfacePrefetch = async () => {
   for (const entry of thread.value.entries ?? [])
     if (entry.kind === 'change' && entry.component) {
       const drawn = entry.component
-      contexts.set(drawn, [...(contexts.get(drawn) ?? []), cardOf(entry)])
+      contexts.set(drawn, [
+        ...(contexts.get(drawn) ?? []),
+        ...entry.lines.map((line) => cardOf(entry, line)),
+      ])
     }
   return {
     hydration: queries.dehydrated(),

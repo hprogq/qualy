@@ -105,7 +105,7 @@ type OperationOptions<
 > = ToolOptions<Names, Result> & {
   /** the kind of thing it changes, which every card names */
   readonly object: string
-  /** what a person decides on, all of it worked out by the server */
+  /** what a person decides on, of one thing, all of it worked out by the server */
   readonly card: Card
   /** what is only fetched once somebody looks closer */
   readonly detail?: Detail
@@ -167,6 +167,13 @@ export type AbilityTool = ReadTool | OperationTool
 export interface ToolContext {
   readonly principal: Principal
   readonly conversationId: string
+  /**
+   * These words as the person gave them here, in a message, an answer or a
+   * file, up to the moment the tool was called. A model may have spaced or
+   * punctuated them its own way; what comes back is theirs. Undefined where
+   * nobody but the model said it.
+   */
+  readonly quoted: (words: string) => string | undefined
 }
 
 /** what a tool was worked out from is no longer so; a model reads it again and starts over */
@@ -224,6 +231,16 @@ export type Ready<Result, Card, Detail = undefined> = {
   readonly commit: Effect.Effect<Done<Result>, Refused>
 } & (undefined extends Detail ? { readonly detail?: undefined } : { readonly detail: Detail })
 
+/**
+ * What an operation comes to: nothing, one thing, or several on one card. Of
+ * several a person may leave out any, and the rest are done in this order, all
+ * of them or none. What can be looked at closer is one thing.
+ */
+export type Prepared<Result, Card, Detail = undefined> =
+  | 'unchanged'
+  | Ready<Result, Card, Detail>
+  | (undefined extends Detail ? readonly Ready<Result, Card>[] : never)
+
 /** What became of a change that somebody took to a page instead of deciding on it. */
 export type Standing<Result> = 'applies' | 'moved' | Done<Result>
 
@@ -231,8 +248,8 @@ export interface OperationHandler<Parameters, Result, Card, Detail> {
   readonly prepare: (
     parameters: Parameters,
     context: ToolContext,
-  ) => Effect.Effect<Ready<Result, Card, Detail> | 'unchanged', Refused>
-  /** only where a page can do it as well */
+  ) => Effect.Effect<Prepared<Result, Card, Detail>, Refused>
+  /** only where a page can do it as well, for a card about one thing */
   readonly standing?: (
     parameters: Parameters,
     context: ToolContext,

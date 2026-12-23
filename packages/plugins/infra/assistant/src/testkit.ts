@@ -1,4 +1,5 @@
 import { Effect, Schema as S } from 'effect'
+import { Prompt } from 'effect/ai'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { PluginFeature } from '@qualy/plugin-kit'
 import { render, type Text } from '@qualy/text'
@@ -8,9 +9,12 @@ import type {
   OperationHandler,
   Outcome,
   ReadHandler,
+  Ready,
   ToolContext,
 } from './capability.ts'
 import { givenOf } from './server/approvals.ts'
+import { encode } from './server/log.ts'
+import { quoting } from './server/quotes.ts'
 import { decodeParameters } from './server/tools.ts'
 
 export { assistantFeature } from './index.ts'
@@ -24,6 +28,16 @@ export const abilityIn = (feature: PluginFeature): AbilityTools =>
   (feature as unknown as { readonly value: AbilityTools }).value
 
 type Given = Readonly<Record<string, unknown>>
+
+/** the words of a person, for a tool that asks whether something is theirs */
+export const quotedFrom = (...said: readonly string[]): ToolContext['quoted'] =>
+  quoting(
+    said.map((text) => ({
+      role: 'user',
+      parts: { ...encode(Prompt.make(text)) },
+      artifact: null,
+    })),
+  )
 
 /**
  * The tools of one ability by their names, called as the platform calls them:
@@ -55,6 +69,27 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
       })),
     )
   }
+  const prepared = (name: string, given: Given, context: ToolContext) =>
+    Effect.gen(function* () {
+      const { definition, handler, parameters } = yield* operation(name, given)
+      const ready = yield* handler.prepare(parameters, context)
+      const all: readonly Ready<unknown, unknown, unknown>[] =
+        ready === 'unchanged' ? [] : Array.isArray(ready) ? ready : [ready]
+      return yield* Effect.forEach(all, ({ object, card, detail, commit }) =>
+        Effect.gen(function* () {
+          return {
+            object,
+            card: yield* encoded(definition.card, card),
+            detail: definition.detail && (yield* encoded(definition.detail, detail)),
+            commit: commit.pipe(
+              Effect.flatMap(({ object, result }) =>
+                Effect.map(encoded(definition.result, result), (result) => ({ object, result })),
+              ),
+            ),
+          }
+        }),
+      )
+    })
   return {
     read: (name: string, given: Given, context: ToolContext) =>
       Effect.suspend(() => {
@@ -67,21 +102,14 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
         )
       }),
     prepare: (name: string, given: Given, context: ToolContext) =>
-      Effect.gen(function* () {
-        const { definition, handler, parameters } = yield* operation(name, given)
-        const ready = yield* handler.prepare(parameters, context)
-        if (ready === 'unchanged') return ready
-        return {
-          object: ready.object,
-          card: yield* encoded(definition.card, ready.card),
-          detail: definition.detail && (yield* encoded(definition.detail, ready.detail)),
-          commit: ready.commit.pipe(
-            Effect.flatMap(({ object, result }) =>
-              Effect.map(encoded(definition.result, result), (result) => ({ object, result })),
-            ),
-          ),
-        }
-      }),
+      prepared(name, given, context).pipe(
+        Effect.map((all) => {
+          if (all.length > 1) throw new Error(`"${name}" came to ${all.length} things`)
+          return all[0] ?? ('unchanged' as const)
+        }),
+      ),
+    /** for an operation on several things at once, in the order of its card */
+    prepareAll: prepared,
     standing: (name: string, given: Given, context: ToolContext) =>
       Effect.gen(function* () {
         const { handler, parameters } = yield* operation(name, given)
