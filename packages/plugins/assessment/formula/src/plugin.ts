@@ -63,30 +63,6 @@ export interface SavedDraft {
   } | null
 }
 
-// The caller must prove creation and each intervening automatic write
-// with its own receipts. The library checks the saved history under lock.
-// null means that the author must review the proposal instead.
-export type AdvanceDraft = (
-  input: {
-    functionId: string
-    baseRevision: number
-    source: string
-    tests: readonly DraftTest[]
-    ref: string
-  },
-  as: Principal,
-) => Effect.Effect<
-  { functionId: string; draftRevision: number; name: string } | null,
-  | AccessDenied
-  | FormulaFunctionNotFound
-  | FormulaFunctionArchived
-  | FormulaDraftConflict
-  | FormulaDetailsConflict
-  | FormulaSourceTooLarge
-  | FormulaTestsTooLarge
-  | FormulaAuthoringBusy
->
-
 /**
  * Formulas proposed by somebody other than the editor, put through the same
  * compiler and the same evaluator the editor's own try-run goes through.
@@ -107,9 +83,8 @@ export type AdvanceDraft = (
  *
  * `readDraft` is the editor's own read of an author's formula, asked of
  * the principal passed in: somebody else's formula reads as absent. A
- * neighbour may create a new private draft only at the author's request.
- * Only a private draft still on its original chain of automatic revisions
- * may advance without a new review in the author's editor.
+ * neighbour creates a draft, or saves over one, only once its author has
+ * agreed to exactly what is written.
  */
 export class FormulaCandidates extends Context.Service<
   FormulaCandidates,
@@ -134,7 +109,6 @@ export class FormulaCandidates extends Context.Service<
       },
       AccessDenied | BadRequest
     >
-    readonly advanceDraft: AdvanceDraft
     readonly createDraft: (
       input: { name: string; source: string; tests: readonly DraftTest[] },
       as: Principal,

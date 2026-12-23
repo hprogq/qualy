@@ -294,65 +294,6 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
     expect(outcome.full).toBe(MAX_EVALUATION_CASES)
   }, 180_000)
 
-  it('advances a private draft once per baseline and stops at an intervening save', async () => {
-    ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seedFormulaFixture('fc-advance')
-          const as = f.principal(f.authorA)
-          const candidates = yield* FormulaCandidates
-          const library = yield* FormulaLibrary
-          const tests = [{ name: 'three', input: { value: '3.00' }, expected: '3' }]
-          const { functionId } = yield* candidates.createDraft(
-            { name: 'Score', source: IDENTITY, tests },
-            as,
-          )
-          const edit = {
-            functionId,
-            baseRevision: 1,
-            source: '// next\n' + IDENTITY,
-            tests,
-            ref: 'assistant:one',
-          }
-          expect(
-            yield* Effect.flip(candidates.advanceDraft(edit, f.principal(f.authorB))),
-          ).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND' })
-          const results = yield* Effect.all(
-            [edit, { ...edit, source: '// other\n' + IDENTITY }].map((patch) =>
-              Effect.result(candidates.advanceDraft(patch, as)),
-            ),
-            { concurrency: 2 },
-          )
-          expect(results.flatMap((r) => (r._tag === 'Success' ? [r.success] : []))).toMatchObject([
-            { functionId, draftRevision: 2 },
-          ])
-          expect(results.flatMap((r) => (r._tag === 'Failure' ? [r.failure] : []))).toMatchObject([
-            { _tag: 'ASSESSMENT_FORMULA_DRAFT_CONFLICT', draftRevision: 2 },
-          ])
-          expect(yield* library.getDraftRevision(f.t, functionId, 2, as)).toMatchObject({
-            candidate: { ref: edit.ref, edited: false },
-            savedBy: as.userId,
-          })
-          expect(
-            yield* candidates.advanceDraft(
-              { ...edit, baseRevision: 2, ref: 'assistant:other', source: IDENTITY },
-              as,
-            ),
-          ).toBeNull()
-          yield* library.updateDraft(
-            f.t,
-            functionId,
-            { expectedDraftRevision: 2, draftSourceTs: '// manual\n' + IDENTITY },
-            as,
-          )
-          expect(yield* candidates.advanceDraft({ ...edit, baseRevision: 3 }, as)).toBeNull()
-          expect((yield* candidates.readDraft(functionId, as)).draftRevision).toBe(3)
-        }),
-      ),
-    )
-  }, 90000)
-
   it('saves over the revision a change was made from, once, and tells later whose it was', async () => {
     ok(
       await run(

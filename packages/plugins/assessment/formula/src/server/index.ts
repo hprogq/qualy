@@ -62,7 +62,6 @@ import {
   FormulaFunctionRestored,
   FormulaVersionInfoChanged,
 } from '../actions.ts'
-import type { AdvanceDraft } from '../plugin.ts'
 import { formulaApiGroup } from '../api.ts'
 import { FormulaLanguage } from './language.ts'
 import { FormulaLspQuota, bridgeSocket, refuseSeat } from './lsp-bridge.ts'
@@ -602,7 +601,6 @@ interface FormulaLibraryShape {
     },
     AccessDenied | BadRequest
   >
-  readonly advanceCandidateDraft: AdvanceDraft
   readonly createCandidateDraft: (
     input: { name: string; draftSourceTs: string; tests: readonly FormulaTestInput[] },
     as: Principal,
@@ -1910,47 +1908,6 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
     (effect) => transaction(effect, { isolation: 'repeatable read', readOnly: true }),
   )
 
-  // Run only after locking the function. Publication and draft writes take
-  // that same lock. Missing (including pruned) history cannot prove continuity.
-  const continuousDraft = (as: Principal, functionId: string, revision: number, ref: string) =>
-    db
-      .query((k) =>
-        k
-          .selectFrom('FormulaDraftRevision as r')
-          .select((eb) => eb.fn.countAll().as('matching'))
-          .where('r.tenantId', '=', as.tenantId)
-          .where('r.functionId', '=', functionId)
-          .where('r.savedBy', '=', as.userId)
-          .where('r.revisionNo', '<=', revision)
-          .where((eb) =>
-            eb.or([
-              eb.and([eb('r.revisionNo', '=', 1), eb('r.origin', '=', 'created')]),
-              eb.and([
-                eb('r.revisionNo', '>', 1),
-                eb('r.origin', '=', 'saved'),
-                eb('r.candidateRef', '=', ref),
-                eb('r.candidateEdited', '=', false),
-              ]),
-            ]),
-          )
-          .where((eb) =>
-            eb.not(
-              eb.exists(
-                eb
-                  .selectFrom('FormulaVersion')
-                  .select('id')
-                  .where('tenantId', '=', as.tenantId)
-                  .where('functionId', '=', functionId),
-              ),
-            ),
-          )
-          .executeTakeFirstOrThrow(),
-      )
-      .pipe(
-        Effect.orDie,
-        Effect.map((row) => Number(row.matching) === revision),
-      )
-
   const updateDraft = Effect.fn('FormulaLibrary.updateDraft')(function* (
     tenantId: string,
     functionId: string,
@@ -1965,7 +1922,6 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       candidate?: { readonly ref: string; readonly edited: boolean }
     },
     as: Principal,
-    automaticRef?: string,
   ) {
     const row = yield* authoringRow(tenantId, functionId, as)
     if (row.archivedAt !== null) return yield* new FormulaFunctionArchived()
@@ -2023,13 +1979,6 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
           if (locked.archivedAt !== null) return yield* new FormulaFunctionArchived()
           if (Number(locked.draftRevision) !== patch.expectedDraftRevision)
             return yield* new FormulaDraftConflict({ draftRevision: Number(locked.draftRevision) })
-          if (automaticRef !== undefined) {
-            if (
-              locked.detailsRevision !== 1 ||
-              !(yield* continuousDraft(as, functionId, patch.expectedDraftRevision, automaticRef))
-            )
-              return yield* foundRow(tenantId, functionId)
-          }
           // A revision is a change to what could be published - the source or
           // the examples - and nothing else. A save that repeats them, or only
           // renames the formula, moves no revision and leaves no snapshot of
@@ -2882,33 +2831,6 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       admitted(as, evaluateCandidate(sourceTs, cases, as)),
     managedDraft: (tenantId, functionId, as) => withDb(managedDraft(tenantId, functionId, as)),
     listFunctions: (tenantId, page, as) => withDb(listFunctions(tenantId, page, as)),
-    advanceCandidateDraft: ({ functionId, baseRevision, source, tests, ref }, as) =>
-      tests.length > MAX_EVALUATION_CASES
-        ? Effect.fail(new FormulaTestsTooLarge({ limit: TESTS_LIMIT }))
-        : withDb(
-            updateDraft(
-              as.tenantId,
-              functionId,
-              {
-                expectedDraftRevision: baseRevision,
-                draftSourceTs: source,
-                draftTests: tests,
-                candidate: { ref, edited: false },
-              },
-              as,
-              ref,
-            ),
-          ).pipe(
-            Effect.map((row) =>
-              row.draftRevision === baseRevision
-                ? null
-                : {
-                    functionId: row.id,
-                    draftRevision: row.draftRevision,
-                    name: row.name,
-                  },
-            ),
-          ),
     createCandidateDraft: (input, as) =>
       testsTooLarge(input.tests) || input.tests.length > MAX_EVALUATION_CASES
         ? Effect.fail(new FormulaTestsTooLarge({ limit: TESTS_LIMIT }))
