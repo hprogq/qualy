@@ -429,6 +429,28 @@ export const scripted = (options: ScriptOptions, ...replies: readonly Reply[]) =
 }
 export const script = (...replies: readonly Reply[]) => scripted({}, ...replies)
 
+/** whether it was asked for the name of a conversation, and not to take part in it */
+export const isNaming = (request: RecordedRequest) =>
+  sent(request).system.startsWith('You name conversations for a list.')
+/**
+ * A model that is asked for names as well. A name and an answer are asked for
+ * at the same time, so each has a script of its own.
+ */
+export const naming = (
+  names: readonly ProviderReply[],
+  replies: readonly ProviderReply[],
+  options: ScriptOptions = {},
+) => {
+  const left = { names: [...names], replies: [...replies] }
+  return scripted(
+    options,
+    ...[...names, ...replies].map(() => (request: RecordedRequest) => {
+      const next = (isNaming(request) ? left.names : left.replies).shift()
+      if (!next) throw new Error('that script ran out')
+      return next
+    }),
+  )
+}
 /** the numbers of all changes a request speaks of, as they come up in it */
 export const changesIn = (request: RecordedRequest): readonly number[] =>
   [...sent(request).whole.matchAll(/\\"change\\":(\d+)/gu)].map(([, number]) => Number(number))

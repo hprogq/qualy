@@ -1,4 +1,4 @@
-import { Cause, Effect, Fiber, Option, Schema as S, Stream } from 'effect'
+import { Cause, Deferred, Effect, Fiber, Option, Schema as S, Stream } from 'effect'
 import { Prompt } from 'effect/ai'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
@@ -379,6 +379,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     id: string,
     turnId: string,
     locale: SupportedLocale,
+    named: Effect.Effect<void>,
   ) {
     const context = yield* tx(
       as,
@@ -415,6 +416,8 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         // until the gateway has settled the turn and accepted the reply.
         return Prompt.fromResponseParts(parts)
       }))
+    // whoever has the answer on the screen is not told of a title after it
+    yield* named
     const reply = response.content[0]
     if (reply?.role !== 'assistant' || !reply.content.length) return yield* refuse('invalid')
     const calls = reply.content.filter((part) => part.type === 'tool-call')
@@ -555,6 +558,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     id: string,
     turnId: string,
     locale: SupportedLocale,
+    named: Effect.Effect<void>,
   ) {
     const used = yield* tx(
       as,
@@ -563,7 +567,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         return rows.filter((row) => row.turnId === turnId && isReply(row)).length
       }),
     )
-    for (let i = used; i < STEPS; i++) if (yield* step(as, id, turnId, locale)) return
+    for (let i = used; i < STEPS; i++) if (yield* step(as, id, turnId, locale, named)) return
     // out of steps: say where things stand, with nothing left to call
     const context = yield* tx(
       as,
@@ -619,6 +623,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     first: string,
   ) {
     let call: { readonly id: string; readonly profile: string } | undefined
+    const sent = Deferred.makeUnsafe<void>()
     let output = ''
     let finished = false
     yield* withDb(
@@ -627,6 +632,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         maxOutputTokens: 64,
         onCall: (made) => {
           call = made
+          Deferred.doneUnsafe(sent, Effect.void)
         },
         prompt: Prompt.make([
           { role: 'system', content: NAMING },
@@ -642,7 +648,9 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             if (part.type === 'finish') finished = true
           }),
         ),
-        Effect.timeout('3 seconds'),
+        // Counted from when it goes out. How long it waited for its turn says
+        // nothing about the model, and a call broken off is paid for as well.
+        Effect.raceFirst(Effect.andThen(Deferred.await(sent), Effect.sleep('3 seconds'))),
       ),
     ).pipe(Effect.ignore({ log: false }))
     // refused before anything was sent: there is no call to account for
@@ -693,11 +701,21 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     first?: string,
   ) =>
     Effect.gen(function* () {
-      const naming = first
-        ? nameFirst(as, id, turnId, first).pipe(Effect.ignore({ log: false }))
-        : Effect.void
-      const fiber: Fiber.Fiber<void> = yield* naming.pipe(
-        Effect.andThen(loop(as, id, turnId, locale)),
+      const fiber: Fiber.Fiber<void> = yield* Effect.gen(function* () {
+        // It is looked for a name while the answer is worked out, so that nobody
+        // waits for a title. The turn stays open until there is one or none:
+        // what came back is kept with it, however the turn itself ends.
+        const naming = first
+          ? yield* nameFirst(as, id, turnId, first).pipe(
+              Effect.ignore({ log: false }),
+              Effect.forkChild,
+            )
+          : undefined
+        const named = naming ? Fiber.join(naming) : Effect.void
+        yield* loop(as, id, turnId, locale, named).pipe(
+          Effect.catchCause((cause) => Effect.andThen(named, Effect.failCause(cause))),
+        )
+      }).pipe(
         Effect.catchCause((cause) =>
           Effect.gen(function* () {
             // what the person sees is that it was cut off; why is for whoever runs this

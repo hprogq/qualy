@@ -14,8 +14,10 @@ import {
   call,
   calls,
   cardsIn,
+  isNaming,
   kindsIn,
   move,
+  naming,
   note,
   run,
   script,
@@ -44,17 +46,16 @@ const recordOf = (id: string) =>
 
 describe.runIf(postgresAvailable)('a title', () => {
   it('is asked for once, of somebody who takes no part, and says where it came from', async () => {
-    const provider = script(writes('“例会安排检查！”'), writes('好的。'), writes('好的。'))
+    const provider = naming([writes('“例会安排检查！”')], [writes('好的。'), writes('好的。')])
     await run(
       provider,
       Effect.gen(function* () {
         const { say, id } = yield* begin({ named: false })
         const first = yield* say('帮我安排每周例会')
         expect(first.conversation).toMatchObject({ title: '例会安排检查', titleSource: 'model' })
-        const naming = sent(provider.requests[0]!)
-        expect(naming.system).toContain('You name conversations for a list.')
-        expect(naming.tools).toEqual([])
-        expect(naming.facts).toBe(JSON.stringify({ message: '帮我安排每周例会' }))
+        const asked = sent(provider.requests.find(isNaming)!)
+        expect(asked.tools).toEqual([])
+        expect(asked.facts).toBe(JSON.stringify({ message: '帮我安排每周例会' }))
         // every word that came back is kept with the conversation
         expect((yield* recordOf(id)).work_record['naming']).toEqual([
           {
@@ -73,12 +74,9 @@ describe.runIf(postgresAvailable)('a title', () => {
   })
 
   it('goes by the first words until a second try works, and is not tried a third time', async () => {
-    const provider = script(
-      { status: 500 },
-      writes('好的。'),
-      writes('会议室不够用怎么办？可以这样安排。'),
-      writes('好的。'),
-      writes('好的。'),
+    const provider = naming(
+      [{ status: 500 }, writes('会议室不够用怎么办？可以这样安排。')],
+      [writes('好的。'), writes('好的。'), writes('好的。')],
     )
     await run(
       provider,
@@ -104,17 +102,19 @@ describe.runIf(postgresAvailable)('a title', () => {
 
   it('is what its reader calls it, even when a model was still thinking of one', async () => {
     const named = Deferred.makeUnsafe<void>()
-    const provider = scripted(
-      { hold: (index) => (index === 0 ? Deferred.await(named) : undefined) },
-      writes('例会安排'),
-      writes('好的。'),
-    )
+    const provider: ReturnType<typeof naming> = naming([writes('例会安排')], [writes('好的。')], {
+      hold: (index) => (isNaming(provider.requests[index]!) ? Deferred.await(named) : undefined),
+    })
     await run(
       provider,
       Effect.gen(function* () {
         const { post, read, service, admin, id, settled } = yield* begin({ named: false })
         yield* post('帮我安排每周例会')
-        yield* provider.whenReceived(1)
+        // nobody waits for a name before the answer is worked on
+        yield* provider.whenReceived(2)
+        // and the answer is not there before it is known what became of the name
+        yield* Effect.sleep(50)
+        expect(yield* read).toMatchObject({ turn: { status: 'running' } })
         const { revision } = (yield* read).conversation
         const rename = (title: string, at = revision) =>
           service.rename(admin, id, { revision: at, title })
@@ -128,6 +128,76 @@ describe.runIf(postgresAvailable)('a title', () => {
         expect((yield* recordOf(id)).work_record['naming']).toMatchObject([
           { outcome: 'rejected', output: '例会安排' },
         ])
+      }),
+    )
+  })
+
+  // what it takes is counted from when it is asked for: these two last that long
+  const TOO_LONG = 3200
+  it.concurrent('is not given up while it waits behind the answers of others', async () => {
+    const free = Deferred.makeUnsafe<void>()
+    const others = ['一', '二', '三']
+    const provider = naming(
+      [writes('例会安排')],
+      [...others, '四'].map(() => writes('好的。')),
+      { hold: (index) => (index < others.length ? Deferred.await(free) : undefined) },
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, settled, service, admin, within } = yield* begin({ named: false })
+        for (const title of others) {
+          const { id } = yield* service.create(admin)
+          yield* service.rename(admin, id, { revision: 0, title })
+          yield* within(id).post('你好')
+        }
+        yield* provider.whenReceived(others.length)
+        yield* post('帮我安排每周例会')
+        yield* Effect.sleep(TOO_LONG)
+        expect(provider.used).toBe(others.length)
+        yield* Deferred.succeed(free, undefined)
+        expect((yield* settled).conversation).toMatchObject({
+          title: '例会安排',
+          titleSource: 'model',
+        })
+      }),
+    )
+  })
+
+  it.concurrent('is given up when the model takes its time, and the answer is there', async () => {
+    const never = Deferred.makeUnsafe<void>()
+    const provider: ReturnType<typeof naming> = naming([writes('例会安排')], [writes('好的。')], {
+      hold: (index) => (isNaming(provider.requests[index]!) ? Deferred.await(never) : undefined),
+    })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, settled, id } = yield* begin({ named: false })
+        yield* post('帮我安排每周例会')
+        yield* Effect.sleep(TOO_LONG)
+        const view = yield* settled
+        expect(kindsIn(view)).toEqual(['user', 'text'])
+        expect(view.conversation).toMatchObject({ titleSource: 'fallback' })
+        expect((yield* recordOf(id)).work_record['naming']).toMatchObject([
+          { outcome: 'failed', output: '' },
+        ])
+      }),
+    )
+  })
+})
+
+describe.runIf(postgresAvailable)('an answer that fails', () => {
+  it('leaves on record what a model had called the conversation', async () => {
+    const provider = naming([writes('例会安排')], [{ status: 500 }])
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, settled, id } = yield* begin({ named: false })
+        yield* post('帮我安排每周例会')
+        expect((yield* settled).turn?.status).toBe('interrupted')
+        const { title, work_record } = yield* recordOf(id)
+        expect(title).toBe('例会安排')
+        expect(work_record['naming']).toMatchObject([{ outcome: 'used', output: '例会安排' }])
       }),
     )
   })
