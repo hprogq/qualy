@@ -74,10 +74,30 @@ type Viewport = {
   }
 }
 
-/** the viewport's slot name, and whatever the caller adds to it */
-const viewportOf = (given: Viewport['viewportProps']): React.HTMLAttributes<HTMLDivElement> =>
+/** which bars an area has, in the library's own words */
+type Bars = React.ComponentProps<typeof MScrollArea>['scrollbars']
+
+// The library starts every viewport off clipped and lets it scroll once its
+// bars are mounted. What it settles on depends on the bars alone, so it is
+// said from the first render: a served page can be scrolled before it wakes,
+// and a screen that scrolls an area as it opens keeps its place. On that
+// change WebKit took an area holding a query container back to its top.
+const overflowOf = (bars: Bars = 'xy'): React.CSSProperties => ({
+  overflowX: bars === 'x' || bars === 'xy' ? 'scroll' : 'hidden',
+  overflowY: bars === 'y' || bars === 'xy' ? 'scroll' : 'hidden',
+})
+
+/** the viewport's slot name, how it scrolls, and whatever the caller adds to it */
+const viewportOf = (
+  given: Viewport['viewportProps'],
+  overflow: React.CSSProperties,
+): React.HTMLAttributes<HTMLDivElement> =>
   // the prop type is a plain div's, which does not admit data attributes
-  ({ ...given, 'data-slot': 'scroll-area-viewport' }) as React.HTMLAttributes<HTMLDivElement>
+  ({
+    ...given,
+    style: { ...overflow, ...given?.style },
+    'data-slot': 'scroll-area-viewport',
+  }) as React.HTMLAttributes<HTMLDivElement>
 
 // The library writes the viewport's overflow on the element itself, which no
 // stylesheet answers; an area that scrolls only from some width takes it
@@ -110,9 +130,8 @@ function ScrollArea({
       data-slot="scroll-area"
       scrollbarSize={10}
       viewportProps={viewportOf(
-        narrowFlows
-          ? { ...viewportProps, style: { ...viewportProps?.style, ...NO_INLINE_OVERFLOW } }
-          : viewportProps,
+        viewportProps,
+        narrowFlows ? NO_INLINE_OVERFLOW : overflowOf(props.scrollbars),
       )}
       classNames={{
         scrollbar: stylex.props(styles.bar).className,
@@ -149,7 +168,7 @@ function ScrollAreaAutosize({
     <MScrollArea.Autosize
       data-slot="scroll-area"
       scrollbarSize={10}
-      viewportProps={viewportOf(viewportProps)}
+      viewportProps={viewportOf(viewportProps, overflowOf(props.scrollbars))}
       classNames={{
         scrollbar: stylex.props(styles.bar).className,
         thumb: stylex.props(styles.thumb).className,
