@@ -62,6 +62,12 @@ const COLUMNS = 'minmax(0, 1fr) 5.25rem 4.75rem 9rem 8rem 5.5rem 4.5rem'
 const COLUMNS_MIDDLING = 'minmax(0, 1fr) 5.25rem 4.5rem 7.5rem 5rem 4.5rem'
 const INDENT = 20
 const INDENT_NARROW = 12
+/** what stands before a name: the seat of the fold control or the grip, and the gap after each part */
+const SEAT = 22
+const LEAD_GAP = 4
+/** where a row's words begin once stacked, for the line of facts under them */
+const wordsFrom = (depth: number) =>
+  (depth === 0 ? 0 : depth * INDENT_NARROW + LEAD_GAP) + SEAT + LEAD_GAP
 
 const styles = stylex.create({
   menuColumn: { width: 176 },
@@ -154,7 +160,7 @@ const styles = stylex.create({
     display: 'flex',
     minWidth: 0,
     alignItems: 'center',
-    gap: 4,
+    gap: LEAD_GAP,
     gridColumn: { default: null, [STACKED]: 1 },
     gridRow: { default: null, [STACKED]: 1 },
   },
@@ -162,7 +168,7 @@ const styles = stylex.create({
   leadSpan: { gridColumn: { default: '1 / 7', [MIDDLING]: '1 / 6', [STACKED]: 1 } },
   twistie: {
     display: 'flex',
-    width: 22,
+    width: SEAT,
     height: 22,
     flexShrink: 0,
     alignItems: 'center',
@@ -176,7 +182,7 @@ const styles = stylex.create({
   },
   seat: {
     display: 'flex',
-    width: 22,
+    width: SEAT,
     height: 22,
     flexShrink: 0,
     alignItems: 'center',
@@ -790,7 +796,7 @@ function GroupRow({
           <FactRun facts={facts} />
         </span>
       </span>
-      <span {...stylex.props(styles.facts)} style={{ paddingLeft: row.depth * INDENT_NARROW + 26 }}>
+      <span {...stylex.props(styles.facts)} style={{ paddingLeft: wordsFrom(row.depth) }}>
         <FactRun facts={facts} />
       </span>
       {!closed && (
@@ -1034,7 +1040,7 @@ function ItemRow({
         {reachMark ?? review}
       </span>
       <span {...stylex.props(styles.status)}>{standing}</span>
-      <span {...stylex.props(styles.facts)} style={{ paddingLeft: row.depth * INDENT_NARROW + 26 }}>
+      <span {...stylex.props(styles.facts)} style={{ paddingLeft: wordsFrom(row.depth) }}>
         <FactRun facts={facts} />
         {reachMark}
       </span>

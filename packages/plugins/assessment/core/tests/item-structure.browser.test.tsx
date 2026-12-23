@@ -83,6 +83,30 @@ describe('the structure', () => {
     await page.viewport(1280, 800)
   })
 
+  // A step further in brings its own gap with it, which the facts left out:
+  // under every row but the outermost they stood a little to the left.
+  it('stands the facts of a row under its own words on a phone, at every depth', async () => {
+    await page.viewport(390, 844)
+    await withSections([
+      question('66666666-6666-4666-8666-6666666666d2', '学生干部任职', MORAL),
+      question('66666666-6666-4666-8666-6666666666d3', '班级活动组织', CLASSWORK),
+    ])
+    await vi.waitFor(() => expect(shown()).toHaveLength(4))
+    const leftOf = (node: Node) => {
+      const words = document.createRange()
+      words.selectNodeContents(node)
+      return Math.round(words.getBoundingClientRect().left)
+    }
+    for (const row of document.querySelectorAll('[data-testid="structure-row"]')) {
+      const name = row.querySelector('[data-testid="structure-open"]')!
+      // a section's words begin with its number
+      const first = row.getAttribute('data-kind') === 'group' ? name.previousElementSibling! : name
+      const facts = [...row.querySelectorAll('[data-testid="structure-facts"]')].at(-1)!
+      expect(leftOf(facts.firstElementChild!), name.textContent).toBe(leftOf(first))
+    }
+    await page.viewport(1280, 800)
+  })
+
   // In English between 768 and 1024 the head could not hold the paper's
   // name, its limits and the tools on one line: the limits were cut short
   // and the way to add something dropped under the search field.
