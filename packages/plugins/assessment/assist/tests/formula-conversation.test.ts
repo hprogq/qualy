@@ -1,37 +1,19 @@
 import path from 'node:path'
-import { randomUUID } from 'node:crypto'
-import { Effect, Layer, Redacted } from 'effect'
-import { sql } from 'kysely'
+import { Effect } from 'effect'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
-import {
-  Conversations,
-  Decided,
-  abilityIn,
-  assistantFeature,
-  makeConversations,
-} from '@qualy/plugin-assistant/testkit'
-import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
-import { profileByCode } from '@qualy/plugin-llm/profiles'
-import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
-import {
-  featureLayer,
-  scriptedProvider,
-  serviceLayer,
-  type ProviderReply,
-} from '@qualy/plugin-llm/testkit'
-import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
+import { scriptedProvider } from '@qualy/plugin-llm/testkit'
 import { installProductMessages } from '@qualy/text/node'
-import { FORMULA_IMPORT, formulas, formulaTools } from '../src/server/formula-ability.ts'
-import { rows, seed, stackFor } from './support/stack.ts'
+import { FORMULA_IMPORT, formulaTools } from '../src/server/formula-ability.ts'
+import { seed } from './support/stack.ts'
+import { LOCALE, call, decisions, says, talk, talkLayer } from './support/talk.ts'
 
 // The ability in a real conversation, from a request to a saved draft: with
 // the real library, compiler, permissions and terms, and only the model made
 // up. That a card is decided on once, that a grant ends and so on is proved
 // for every ability by the platform's own suites.
 
-const LOCALE = 'zh-CN'
 const sourceOf = (rate: string) => `${FORMULA_IMPORT}
 export default defineFormula({
   input: Schema.input({ count: Schema.integer({ minimum: 1, maximum: 9, title: '次数' }) }),
@@ -43,46 +25,6 @@ const testsAt = (rate: number) => [
   { name: '一次', input: { count: 1 }, expected: String(rate) },
   { name: '三次', input: { count: 3 }, expected: String(rate * 3) },
 ]
-
-const usage = { prompt: 300, completion: 60 }
-const says = (content: string): ProviderReply => ({ content, usage })
-let calls = 0
-const call = (name: string, params: unknown): ProviderReply => ({
-  content: '',
-  calls: [{ id: `call-${++calls}`, name, params }],
-  usage,
-})
-
-const layerOf = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
-  const base = stackFor(url)
-  const gateway = Layer.merge(serviceLayer, featureLayer).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        provider.layer,
-        Layer.succeed(FeatureCatalog, [assistantFeature, formulas.ability.declaration]),
-        Layer.succeed(LlmConfig, {
-          environment: 'development',
-          operator: undefined,
-          defaultProfile: profileByCode('bailian/qwen4-max')!,
-          featureProfiles: new Map(),
-          providers: new Map<'bailian', { apiUrl: string; apiKey: Redacted.Redacted<string> }>([
-            ['bailian', { apiUrl: 'https://provider.test/v1', apiKey: Redacted.make('test') }],
-          ]),
-          budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
-          concurrency: 3,
-          timeoutMs: 30_000,
-          queueTimeoutMs: 30_000,
-        }),
-      ),
-    ),
-    Layer.provide(base),
-  )
-  return Layer.effect(Conversations, makeConversations([abilityIn(formulaTools)])).pipe(
-    Layer.provideMerge(gateway),
-    Layer.provideMerge(manifestLayer),
-    Layer.provideMerge(base),
-  )
-}
 
 describe.runIf(postgresAvailable)('the assistant and the formula library', () => {
   beforeAll(() => installProductMessages(path.resolve(import.meta.dirname, '../../../../..')))
@@ -128,48 +70,12 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
       await Effect.runPromise(
         Effect.gen(function* () {
           const { admin, t } = yield* seed('conversation', { empty: true })
-          const features = yield* LlmFeatures
-          const service = yield* Conversations
           const library = yield* FormulaLibrary
-          const { code } = assistantFeature
-          const input = {
-            kind: 'enable' as const,
-            service: code,
-            details: { legalName: '示例机构', department: '信息部', contact: 'a@example.test' },
-            capabilities: ['assessment.formula'],
-          }
-          const { digest } = yield* features.admin.preview(admin, input, LOCALE)
-          yield* features.admin.change(admin, { ...input, digest }, LOCALE)
-          const told = yield* features.info(admin, code, LOCALE)
-          yield* features.info(admin, code, LOCALE, told.digest)
-          const { id } = yield* service.create(admin)
-          yield* service.rename(admin, id, { revision: 0, title: '计分公式' })
-
-          const settled = Effect.gen(function* () {
-            for (let i = 0; i < 600; i++) {
-              const view = yield* service.get(admin, id, LOCALE)
-              if (view.turn?.status !== 'running') return view
-              yield* Effect.sleep(20)
-            }
-            return yield* Effect.die(new Error('the turn did not end'))
-          })
-          const say = (text: string) =>
-            Effect.gen(function* () {
-              const { conversation } = yield* service.get(admin, id, LOCALE)
-              const { revision } = conversation
-              yield* service.send(admin, id, { key: randomUUID(), revision, text }, LOCALE)
-              return yield* settled
-            })
-          const cards = (view: Effect.Success<typeof settled>) =>
-            (view.entries ?? []).flatMap((entry) =>
-              entry.kind === 'change' ? [{ ...entry.lines[0], ...entry }] : [],
-            )
-          const steps = (view: Effect.Success<typeof settled>) =>
-            (view.entries ?? []).flatMap((entry) =>
-              entry.kind === 'step' ? [[entry.label, entry.outcome]] : [],
-            )
-          const press = (number: number, choice: 'once' | 'object' | 'operation' | 'decline') =>
-            service.decide(admin, id, number, { choice }, LOCALE).pipe(Effect.andThen(settled))
+          const { id, service, settled, say, press, cards, steps } = yield* talk(
+            admin,
+            '计分公式',
+            ['assessment.formula'],
+          )
           const drafts = library.listFunctions(t, {}, admin)
 
           const asked = yield* say('志愿服务每次 2 分，帮我写一个公式')
@@ -181,6 +87,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
               operations: [
                 { label: '新建公式草稿', always: false },
                 { label: '修改公式草稿', always: false },
+                { label: '发布公式', always: true },
               ],
             },
           })
@@ -270,16 +177,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
           const last = JSON.stringify(provider.requests.at(-1)!.body['messages'])
           expect(last).toContain('\\"examples\\":\\"settled\\"')
 
-          const recorded = rows<{ details: Record<string, unknown> }>(
-            yield* runSql(sql`select details from audit_events
-              where tenant_id = ${t} and action_code = ${Decided.code} order by occurred_at, id`),
-          ).map(({ details: { operation, by, result, version } }) => [
-            operation,
-            by,
-            result,
-            version,
-          ])
-          expect(recorded).toEqual([
+          expect(yield* decisions(t)).toEqual([
             [null, 'card', 'allowed', null],
             ['assessment.formula.create', 'card', 'done', '1'],
             ['assessment.formula.change', 'card', 'done', '2'],
@@ -288,7 +186,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
             ['assessment.formula.change', 'card', 'revoked', '2'],
             ['assessment.formula.change', 'page', 'done', '4'],
           ])
-        }).pipe(Effect.provide(layerOf(database.url, provider))),
+        }).pipe(Effect.provide(talkLayer(database.url, provider, [formulaTools]))),
       )
     } finally {
       await database.dispose()

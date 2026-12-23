@@ -76,6 +76,7 @@ const REGISTER: Record<string, unknown> = {
     operations: {
       'assessment.formula.create': 'once or for the conversation',
       'assessment.formula.change': 'once or for the conversation',
+      'assessment.formula.publish': 'every time',
     },
   },
 }

@@ -6,14 +6,23 @@ import { Schema as S } from 'effect'
 /** how many of a kind are named on a card before the rest are only counted */
 export const NAMED = 3
 
-const Created = S.Struct({
-  kind: S.Literal('create'),
+/** what a formula is, for somebody who does not read its source */
+const inFull = {
   /** what somebody fills in for one entry, in the formula's own words */
   inputs: S.Array(S.String),
   moreInputs: S.Int,
   /** all of them came out as expected, or there would be no card */
   passed: S.Int,
   examples: S.Array(S.Struct({ name: S.String, expected: S.String })),
+}
+const Created = S.Struct({ kind: S.Literal('create'), ...inFull })
+const Published = S.Struct({
+  kind: S.Literal('publish'),
+  /** how many times it will then have been published */
+  version: S.Int,
+  name: S.String,
+  notes: S.NullOr(S.String),
+  ...inFull,
 })
 const Changed = S.Struct({
   kind: S.Literal('change'),
@@ -24,7 +33,7 @@ const Changed = S.Struct({
   /** the first of them; `was` and `now` are what each comes to */
   shown: S.Array(S.Struct({ name: S.String, was: S.NullOr(S.String), now: S.NullOr(S.String) })),
 })
-export const FormulaCard = S.Union([Created, Changed])
+export const FormulaCard = S.Union([Created, Changed, Published])
 export type FormulaCard = typeof FormulaCard.Type
 
 const input = S.Record(S.String, S.Json)

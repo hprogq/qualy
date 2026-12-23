@@ -26,7 +26,7 @@
   "cardSame": "没有变化",
   "cardTrial": "试算",
   "cap_formula": "公式编写",
-  "cap_formulaPurpose": "根据计分规则查找、试算、编写个人公式草稿和提出修改建议。",
+  "cap_formulaPurpose": "根据计分规则查找、试算、编写和发布个人公式，提出修改建议。",
   "cap_formulaData": "本人的公式源码、修订及示例",
   "op_create": "新建公式草稿",
   "op_createUndo": "可以把草稿归档",
@@ -34,7 +34,7 @@
   "op_changeUndo": "可以在编辑器的历史里恢复到修改前",
   "object_formula": "公式",
   "object_revision": "修订 {revision}",
-  "cap_formulaOffers": "查找、试算、编写和修改计分公式",
+  "cap_formulaOffers": "查找、试算、编写、修改和发布计分公式",
   "cap_formulaStarterWrite": "根据计分规定写一个公式",
   "cap_formulaStarterCheck": "检查一个公式有没有漏掉的情况",
   "step_searching": "正在查找「{query}」",
@@ -52,5 +52,11 @@
   "step_notRun": "未能运行",
   "step_moved": "草稿已有变化",
   "step_drafting": "正在准备新公式",
-  "step_revising": "正在准备修改"
+  "step_revising": "正在准备修改",
+  "op_publish": "发布公式",
+  "step_publishing": "正在准备发布公式",
+  "cardVersion": "版本",
+  "cardVersionNo": "第 {no} 次发布",
+  "cardVersionName": "版本名称",
+  "cardVersionNotes": "发布说明"
 }

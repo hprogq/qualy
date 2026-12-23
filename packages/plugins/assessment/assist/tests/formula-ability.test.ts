@@ -297,6 +297,66 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
       }),
     ))
 
+  it('submits the draft that was read to be published, once and under a name of its own', () =>
+    run(
+      Effect.gen(function* () {
+        const { tools, draft, library, t, admin, me } = yield* seeded('ability-publish')
+        const functionId = yield* draft()
+        const given = { functionId, revision: 2, name: '首个版本', notes: '' }
+        const prepare = (more: Partial<typeof given> = {}) =>
+          tools.prepare('publish_formula', { ...given, ...more }, me)
+        const ready = yield* prepare()
+        if (ready === 'unchanged') throw new Error('nothing has been published yet')
+        expect(ready.object).toEqual({ id: functionId, name: '志愿服务', version: '2' })
+        expect(ready.card).toEqual({
+          kind: 'publish',
+          version: 1,
+          name: '首个版本',
+          notes: null,
+          inputs: ['次数', '奖项'],
+          moreInputs: 0,
+          passed: 2,
+          examples: [
+            { name: '一次', expected: '2' },
+            { name: '两次', expected: '4' },
+          ],
+        })
+        const read = tools.read('read_formula', { functionId }, me)
+        expect(yield* read).toMatchObject({ latestVersion: null })
+        expect(yield* Effect.flip(prepare({ revision: 1 }))).toMatchObject({
+          code: 'moved',
+          details: { revision: 2, archived: false },
+        })
+        expect(yield* ready.commit).toEqual({
+          object: { id: functionId, name: '志愿服务', version: '2' },
+          result: { functionId, version: 1 },
+        })
+        expect(yield* read).toMatchObject({ latestVersion: 1, revision: 2 })
+        // asked for twice it is there already, and another name makes no other version
+        expect(yield* prepare()).toBe('unchanged')
+        expect(yield* Effect.flip(prepare({ name: '又一版' }))).toMatchObject({
+          code: 'published-already',
+          details: { version: 1, name: '首个版本' },
+        })
+        const save = (expectedDraftRevision: number, rate: string) =>
+          library.updateDraft(
+            t,
+            functionId,
+            { expectedDraftRevision, draftSourceTs: sourceOf(rate), draftTests: [once] },
+            admin,
+          )
+        yield* save(2, '3')
+        expect(yield* Effect.flip(prepare({ revision: 3, name: '每次三分' }))).toMatchObject({
+          code: 'tests-failed',
+          details: [{ name: '一次', passed: false, expected: '2', actual: '3' }],
+        })
+        yield* save(3, '2.0')
+        expect(yield* Effect.flip(prepare({ revision: 4 }))).toMatchObject({
+          code: 'version-name-taken',
+        })
+      }),
+    ))
+
   it.each([
     ['as it was submitted', false, 'as-submitted'],
     ['with examples its author settled otherwise', true, 'settled'],

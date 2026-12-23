@@ -10,5 +10,6 @@ export { Assessment, serviceLayer, type PhaseSpecInput } from './server/index.ts
 export { auditStoredPlans } from './scoring/backfill.ts'
 export { frozenCalculatorOf, readScoringPlan } from './scoring/plan.ts'
 export { builtinAggregators, builtinCalculators, scaledAmount } from './scoring/builtins.ts'
+export { constantDriver } from './item/constant.ts'
 export { scoringRuntimeProvider } from './scoring/runtime-provider.ts'
 export { scoringAuthoringPolicyProvider } from './scoring/authoring-policy-provider.ts'

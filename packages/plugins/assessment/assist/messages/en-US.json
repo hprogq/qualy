@@ -26,7 +26,7 @@
   "cardSame": "No change",
   "cardTrial": "Trial run",
   "cap_formula": "Formula authoring",
-  "cap_formulaPurpose": "Find, test, draft and suggest changes to personal formulas based on scoring rules.",
+  "cap_formulaPurpose": "Find, test, draft and publish personal formulas based on scoring rules, and suggest changes.",
   "cap_formulaData": "Your formula source, revisions and examples",
   "op_create": "Create a formula draft",
   "op_createUndo": "You can archive the draft",
@@ -34,7 +34,7 @@
   "op_changeUndo": "You can restore the earlier version from the editor’s history",
   "object_formula": "Formula",
   "object_revision": "Revision {revision}",
-  "cap_formulaOffers": "find, test, write and change scoring formulas",
+  "cap_formulaOffers": "find, test, write, change and publish scoring formulas",
   "cap_formulaStarterWrite": "Write a formula from a scoring rule",
   "cap_formulaStarterCheck": "Check a formula for cases it misses",
   "step_searching": "Searching for “{query}”",
@@ -52,5 +52,11 @@
   "step_notRun": "Could not run",
   "step_moved": "The draft has changed",
   "step_drafting": "Getting a new formula ready",
-  "step_revising": "Getting the change ready"
+  "step_revising": "Getting the change ready",
+  "op_publish": "Publish a formula",
+  "step_publishing": "Getting the release ready",
+  "cardVersion": "Version",
+  "cardVersionNo": "Publication #{no}",
+  "cardVersionName": "Release name",
+  "cardVersionNotes": "Release notes"
 }

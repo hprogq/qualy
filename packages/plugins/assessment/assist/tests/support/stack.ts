@@ -34,6 +34,7 @@ import {
   Assessment,
   builtinAggregators,
   builtinCalculators,
+  constantDriver,
   scoringAuthoringPolicyProvider,
   scoringRuntimeProvider,
   serviceLayer as assessmentLayer,
@@ -58,7 +59,11 @@ import { entities as llmEntities } from '@qualy/plugin-llm/db'
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
 import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
-import { candidatesTestLayer } from '@qualy/plugin-assessment-formula/testkit'
+import {
+  candidatesTestLayer,
+  formula1,
+  formulaAuthoringPolicy,
+} from '@qualy/plugin-assessment-formula/testkit'
 import { permissions as formulaPermissions } from '@qualy/plugin-assessment-formula/permissions'
 import { formulaActions } from '@qualy/plugin-assessment-formula/actions'
 import { entities as formulaEntities } from '@qualy/plugin-assessment-formula/db'
@@ -84,8 +89,9 @@ const closure = [
 const contributed = <T>(values: readonly T[]): readonly Contributed<T>[] =>
   values.map((value) => ({ pluginId: '@qualy/plugin-assessment-assist-tests', value }))
 
+const calculators = [...builtinCalculators, formula1]
 const definitions: readonly ScoringDefinition[] = [
-  ...builtinCalculators.map(({ kind, ref, configSchema }): ScoringDefinition => ({
+  ...calculators.map(({ kind, ref, configSchema }): ScoringDefinition => ({
     kind,
     ref,
     configSchema,
@@ -126,21 +132,14 @@ export const stackFor = (url: string) => {
     },
   )
   const catalogs = Layer.mergeAll(
-    Layer.succeed(ItemTypeCatalog, new Map([[evidenceDriver.id, evidenceDriver]])),
+    Layer.succeed(
+      ItemTypeCatalog,
+      new Map([evidenceDriver, constantDriver].map((driver) => [driver.id, driver])),
+    ),
     (Scoring.definitionProvider as unknown as ProvideExtension).compile(
       contributed(definitions),
     ) as Layer.Layer<ScoringDefinitionCatalog>,
   )
-  const runtime = Layer.mergeAll(
-    (scoringRuntimeProvider as unknown as ProvideExtension).compile(
-      contributed([...builtinCalculators]),
-    ),
-    (scoringAuthoringPolicyProvider as unknown as ProvideExtension).compile(contributed([])),
-  ).pipe(
-    Layer.provide(catalogs),
-    Layer.provide(assembledLayer),
-    Layer.provide(services),
-  ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>
   const storage = storageOnlyLayer.pipe(
     Layer.provideMerge(backendLayer(memoryBackend())),
     Layer.provideMerge(registryLayer),
@@ -159,10 +158,20 @@ export const stackFor = (url: string) => {
     configurationAccessLayer,
   ).pipe(Layer.provideMerge(assessment))
   // a formula's candidates, tried as the product tries them
-  const formula = candidatesTestLayer.pipe(
-    Layer.provide(sandboxLocalLayer({ size: 1, variant: 'release' })),
-    Layer.provideMerge(services),
-  )
+  const sandbox = sandboxLocalLayer({ size: 1, variant: 'release' })
+  const formula = candidatesTestLayer.pipe(Layer.provide(sandbox), Layer.provideMerge(services))
+  // and scored by it, from the same published version
+  const runtime = Layer.mergeAll(
+    (scoringRuntimeProvider as unknown as ProvideExtension).compile(contributed(calculators)),
+    (scoringAuthoringPolicyProvider as unknown as ProvideExtension).compile(
+      contributed([formulaAuthoringPolicy]),
+    ),
+  ).pipe(
+    Layer.provide(catalogs),
+    Layer.provide(assembledLayer),
+    Layer.provide(sandbox),
+    Layer.provide(formula),
+  ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>
   return formula.pipe(
     Layer.provideMerge(storage.pipe(Layer.provide(services))),
     Layer.provideMerge(faces),
@@ -176,27 +185,10 @@ const phase = (over: Partial<PhaseSpecInput> & { phaseKey: string }): PhaseSpecI
   ...over,
 })
 
-/** a route through one stage, which is all the borrowed review route needs to be */
-export const reviewPolicy = {
-  normal: {
-    stages: [
-      {
-        id: 's1',
-        selector: {
-          kind: 'roleAt',
-          nodeTypeId: '01920000-0000-7000-8000-0000000000d1',
-          roleIds: ['01920000-0000-7000-8000-0000000000d2'],
-        },
-        quorum: { type: 'any' },
-      },
-    ],
-  },
-  escalation: { stages: [] },
-}
-
 /**
- * A tenant, its administrator and a bystander, and a running round with two
- * score groups and one question whose review route a draft can borrow.
+ * A tenant, its administrator and a bystander, and a round with two score
+ * groups that has not begun. Unless it is to be empty there is one question
+ * in it, reviewed by the two roles the round can ask.
  */
 export const seed = (slug: string, options?: { readonly empty?: boolean }) =>
   Effect.gen(function* () {
@@ -242,19 +234,30 @@ export const seed = (slug: string, options?: { readonly empty?: boolean }) =>
     yield* runSql(
       sql`insert into role_grants (tenant_id, user_id, role_id) values (${t}, ${adminId}, ${adminRole})`,
     )
+    const role = (code: string, name: string) =>
+      runSql(sql`
+        insert into roles (tenant_id, code, name, kind, status, anchor_mode)
+        values (${t}, ${code}, ${name}, 'org', 'active', 'allow-list') returning id`).pipe(
+        Effect.map((result) => one<{ id: string }>(result).id),
+      )
+    const reviewerRole = yield* role('reviewer', '初审员')
+    const arbiterRole = yield* role('arbiter', '负责人')
     const principal = (userId: string): Principal => ({ tenantId: t, userId, sessionId: 's' })
     const admin = principal(adminId)
 
     const assessment = yield* Assessment
-    const batch = yield* assessment.createBatch(
-      t,
-      {
-        name: `${slug} batch`,
-        materialRange: { start: '2026-03-01', end: '2026-09-01' },
-        import: { orgNodeIds: [collegeA], userTypeIds: [studentType] },
-      },
-      admin,
-    )
+    /** a round nobody has set up yet */
+    const blankRound = (name: string) =>
+      assessment.createBatch(
+        t,
+        {
+          name,
+          materialRange: { start: '2026-03-01', end: '2026-09-01' },
+          import: { orgNodeIds: [collegeA], userTypeIds: [studentType] },
+        },
+        admin,
+      )
+    const batch = yield* blankRound(`${slug} batch`)
     yield* assessment.replacePlan(
       t,
       batch.id,
@@ -310,7 +313,28 @@ export const seed = (slug: string, options?: { readonly empty?: boolean }) =>
                   calculator: { ref: 'fixed@1', config: { value: '3' } },
                   aggregator: { ref: 'sum@1', config: {} },
                 },
-                reviewPolicy,
+                reviewPolicy: {
+                  normal: {
+                    stages: [
+                      {
+                        id: 's1',
+                        label: '初审',
+                        selector: { kind: 'roleAt', nodeTypeId: college, roleIds: [reviewerRole] },
+                        quorum: { type: 'any' },
+                      },
+                    ],
+                  },
+                  escalation: {
+                    stages: [
+                      {
+                        id: 's2',
+                        label: '复核',
+                        selector: { kind: 'nearestRole', roleId: arbiterRole },
+                        quorum: { type: 'any' },
+                      },
+                    ],
+                  },
+                },
               },
             },
             admin,
@@ -319,7 +343,9 @@ export const seed = (slug: string, options?: { readonly empty?: boolean }) =>
       t,
       admin,
       bystander: principal(bystanderId),
+      blankRound,
       batchId: batch.id,
+      paperGroupId: paperGroup.id,
       moralGroupId: moral,
       sportsGroupId: groups.groups.find((group) => group.name === '文体表现')!.id,
       existingItemId: existing?.id ?? '',

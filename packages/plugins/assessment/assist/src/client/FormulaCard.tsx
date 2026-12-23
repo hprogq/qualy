@@ -65,15 +65,16 @@ const s = stylex.create({
 })
 const client = Api.local(formulaApiGroup)
 
-// What the assistant's card says about a formula: what a new one takes and
-// comes to, or which of its lines and examples a change touches. The server
-// worked all of it out from the source it would save.
+// What the assistant's card says about a formula: what one takes and comes
+// to, when it is new or about to be published, or which of its lines and
+// examples a change touches. The server worked all of it out from the source
+// it would save.
 export default function FormulaCard({ context }: { context: AssistantCardContext }) {
   const { part, object, status, review, reviewing } = context
   const card = context.card as Contents
   if (part === 'contents') {
     if (reviewing) return <HowTo />
-    return card.kind === 'create' ? <Created card={card} /> : <Changed card={card} />
+    return card.kind === 'change' ? <Changed card={card} /> : <InFull card={card} />
   }
   if (status === 'pending' && review && !reviewing)
     return (
@@ -88,7 +89,7 @@ export default function FormulaCard({ context }: { context: AssistantCardContext
   return null
 }
 
-function Created({ card }: { card: Extract<Contents, { kind: 'create' }> }) {
+function InFull({ card }: { card: Exclude<Contents, { kind: 'change' }> }) {
   const list = useList()
   const { inputs, moreInputs, passed, examples } = card
   return (
@@ -96,6 +97,13 @@ function Created({ card }: { card: Extract<Contents, { kind: 'create' }> }) {
       columns={1}
       xstyle={s.facts}
       items={[
+        ...(card.kind === 'publish'
+          ? [
+              { label: m.cardVersion(), value: m.cardVersionNo({ no: card.version }) },
+              { label: m.cardVersionName(), value: card.name },
+              ...(card.notes ? [{ label: m.cardVersionNotes(), value: card.notes }] : []),
+            ]
+          : []),
         {
           label: m.cardInputs(),
           value: moreInputs
