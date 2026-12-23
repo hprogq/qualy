@@ -14,9 +14,7 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import { declaredTitle, inputOrder } from '@qualy/value-schema'
 import type * as M from '#messages'
-import { refusalView, type CandidateFailure } from '../formula-candidate.ts'
 import { FormulaCard, FormulaChange, NAMED } from '../formula-card.ts'
-import { FORMULA_IMPORT } from '../formula-contract.ts'
 import { lineDiff } from '../line-diff.ts'
 
 // What the assistant can do with a person's formulas: find, read and try
@@ -27,6 +25,13 @@ import { lineDiff } from '../line-diff.ts'
 // it, is the platform's (docs/adr/0014-assistant-platform-boundary.md).
 
 const m = messageRefs<typeof M>(import.meta.url)
+
+/**
+ * The one import a formula may have, as a formula writes it. It is text put
+ * in front of a model, not an import of this package, so its quotes are
+ * spelled as escapes that the dependency gates do not read as one.
+ */
+export const FORMULA_IMPORT = 'import { Schema, defineFormula } from \u0027@qualy/formula\u0027'
 
 export const formulas = Assistant.capability({
   code: 'assessment.formula',
@@ -200,14 +205,39 @@ const change = formulas.operation('change', {
   }),
 })
 
+type Failed<K extends 'evaluate' | 'readDraft' | 'createDraft' | 'saveDraft'> = Effect.Error<
+  ReturnType<FormulaCandidates['Service'][K]>
+>
+
+/**
+ * What is wrong with the source itself. Anything a refusal carries beyond
+ * this, such as the words a formula threw while it was read, stays where it
+ * was raised.
+ */
+const findingsOf = (failure: Failed<'evaluate' | 'readDraft' | 'createDraft' | 'saveDraft'>) => {
+  switch (failure._tag) {
+    case 'ASSESSMENT_FORMULA_TYPECHECK_FAILED':
+      return {
+        diagnostics: failure.diagnostics.map(({ line, column, code, message }) => ({
+          line,
+          column,
+          code,
+          message,
+        })),
+      }
+    case 'ASSESSMENT_FORMULA_SOURCE_REFUSED':
+      return { reason: failure.reason, specifier: failure.specifier }
+    case 'ASSESSMENT_FORMULA_CONTRACT_INVALID':
+      return { issues: failure.issues.map(({ path, reason }) => ({ path, reason })) }
+    case 'ASSESSMENT_FORMULA_EXECUTION_LIMIT_EXCEEDED':
+      return { phase: failure.phase }
+    default:
+      return {}
+  }
+}
+
 /** why the formula plugin would not do it, for a model to correct itself by */
-const refusalOf = (
-  failure:
-    | CandidateFailure
-    | Effect.Error<ReturnType<FormulaCandidates['Service']['readDraft']>>
-    | Effect.Error<ReturnType<FormulaCandidates['Service']['createDraft']>>
-    | Effect.Error<ReturnType<FormulaCandidates['Service']['saveDraft']>>,
-) => {
+const refusalOf = (failure: Failed<'evaluate' | 'readDraft' | 'createDraft' | 'saveDraft'>) => {
   switch (failure._tag) {
     case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
     case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
@@ -225,7 +255,9 @@ const refusalOf = (
     case 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE':
       return refused('source-too-large', { details: { bytes: failure.limit } })
     default:
-      return refused('does-not-compile', { details: refusalView(failure) })
+      return refused('does-not-compile', {
+        details: { tag: failure._tag, ...findingsOf(failure) },
+      })
   }
 }
 

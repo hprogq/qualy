@@ -16,7 +16,6 @@ import { FeatureCatalog, LlmPurposeCatalog } from '@qualy/plugin-llm/plugin'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import {
-  fakeLlm,
   featureLayer,
   scriptedProvider,
   serviceLayer,
@@ -24,8 +23,7 @@ import {
 } from '@qualy/plugin-llm/testkit'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import { installProductMessages } from '@qualy/text/node'
-import { FORMULA_IMPORT } from '../src/formula-contract.ts'
-import { formulas, formulaTools } from '../src/server/formula-ability.ts'
+import { FORMULA_IMPORT, formulas, formulaTools } from '../src/server/formula-ability.ts'
 import { rows, seed, stackFor } from './support/stack.ts'
 
 // The ability in a real conversation, from a request to a saved draft: with
@@ -56,10 +54,7 @@ const call = (name: string, params: unknown): ProviderReply => ({
 })
 
 const layerOf = (url: string, provider: ReturnType<typeof scriptedProvider>) => {
-  const base = stackFor(
-    url,
-    fakeLlm(() => ({ invalid: 'no object is asked for here' })),
-  )
+  const base = stackFor(url)
   const gateway = Layer.merge(serviceLayer, featureLayer).pipe(
     Layer.provide(
       Layer.mergeAll(

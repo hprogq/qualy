@@ -1,6 +1,8 @@
 import { defineEntity } from '@mikro-orm/core'
 
-// What assist keeps of the work a model did for somebody.
+// What is kept of the work a model did for somebody before there was an
+// assistant. Nothing makes a new row in any of these tables; the sweep in
+// server/retention.ts takes away what has run out.
 //
 // A run is one request - these rules, for this batch; this formula, for its
 // author - and its progress. The

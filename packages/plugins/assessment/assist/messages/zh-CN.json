@@ -1,9 +1,5 @@
 {
-  "purpose_itemProposal": "题目拟定",
-  "purpose_itemProposalDescription": "发送工作人员选定的章程条文或表格截图，以及本批次的计分组名称，生成题目草稿",
   "audit_candidateAdopt": "采用 AI 题目草稿",
-  "purpose_formulaCandidate": "公式复核与生成",
-  "purpose_formulaCandidateDescription": "发送作者选定的规则原文、公式源码、参数说明和试算用例，复核、修改或生成计分公式候选",
   "cardOpen": "打开",
   "cardCompare": "在编辑器中核对",
   "cardUndo": "撤销新建",

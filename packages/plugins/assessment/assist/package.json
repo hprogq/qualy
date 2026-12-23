@@ -8,21 +8,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
-    "./api": "./src/api.ts",
     "./client/FormulaCard": {
       "react-server": "./src/client/FormulaCard.server.tsx",
       "default": "./src/client/FormulaCard.tsx"
     },
     "./client/FormulaReview": "./src/client/FormulaReview.tsx",
-    "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
-    "./errors": "./src/errors.ts",
-    "./formula-candidate": "./src/formula-candidate.ts",
-    "./formula-contract": "./src/formula-contract.ts",
-    "./package.json": "./package.json",
-    "./proposal": "./src/proposal.ts",
-    "./server": "./src/server/service.ts",
-    "./server/formula-flow": "./src/server/formula-flow.ts"
+    "./package.json": "./package.json"
   },
   "imports": {
     "#messages": {
@@ -37,13 +29,11 @@
     "@mikro-orm/core": "catalog:",
     "@qualy/api-kit": "workspace:*",
     "@qualy/audit-contract": "workspace:*",
-    "@qualy/auth-contract": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
     "@qualy/plugin-assistant": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",
-    "@qualy/plugin-llm": "workspace:*",
     "@qualy/plugin-ui-registry": "workspace:*",
     "@qualy/rbac-contract": "workspace:*",
     "@qualy/text": "workspace:*",
@@ -62,6 +52,7 @@
     "@qualy/plugin-assessment-evidence": "workspace:*",
     "@qualy/plugin-audit": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",
+    "@qualy/plugin-llm": "workspace:*",
     "@qualy/plugin-org": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-sandbox": "workspace:*",

@@ -6,11 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
 import { bench } from '@qualy/plugin-assistant/testkit'
-import { fakeLlm } from '@qualy/plugin-llm/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
-import { FORMULA_IMPORT } from '../src/formula-contract.ts'
-import { formulaTools } from '../src/server/formula-ability.ts'
+import { FORMULA_IMPORT, formulaTools } from '../src/server/formula-ability.ts'
 import { seed, stackFor } from './support/stack.ts'
 
 // What the ability does with a person's formulas, with no conversation around
@@ -56,11 +54,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string) {
 describe.runIf(postgresAvailable)('the formula ability', () => {
   let database: Awaited<ReturnType<typeof createTestContext>>
   let runtime: ManagedRuntime.ManagedRuntime<Services, Layer.Error<ReturnType<typeof layer>>>
-  const layer = () =>
-    stackFor(
-      database.url,
-      fakeLlm(() => ({ invalid: 'no model is asked here' })),
-    )
+  const layer = () => stackFor(database.url)
   type Services = Layer.Success<ReturnType<typeof layer>>
   const run = <A, E>(work: Effect.Effect<A, E, Services>) => runtime.runPromise(work)
 

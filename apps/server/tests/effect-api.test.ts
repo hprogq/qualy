@@ -381,11 +381,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
           expect(await response.json()).toMatchObject({ items: [], total: 0 })
         }
         const routes = JSON.stringify(await (await fetch(base + spec)).json())
-        for (const route of [
-          '/assistant/conversations',
-          '/llm/settings',
-          '/assist/item-candidates',
-        ]) {
+        for (const route of ['/assistant/conversations', '/llm/settings']) {
           if (withoutAI) expect(routes).not.toContain(route)
           else expect(routes).toContain(route)
         }
@@ -401,21 +397,6 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
           expect(
             await (await fetch(api + '/assistant/abilities', { headers })).json(),
           ).toMatchObject({ visible: false, abilities: [], allowed: [] })
-          const probe = async (route: string, payload: unknown) => {
-            const result = await fetch(api + route, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify(payload),
-            })
-            expect(result.status, route).toBe(409)
-            expect(await result.json()).toMatchObject({ _tag: 'ASSIST_UNAVAILABLE' })
-          }
-          await probe('/assist/batches/' + t + '/item-proposals', { text: 'Example' })
-          await probe('/assist/formula-functions/' + t + '/candidates', {
-            intent: 'check',
-            base: { kind: 'editor', source: '', tests: [], draftRevision: 1 },
-          })
-          expect((await db.query('select id from assist_runs')).rows).toHaveLength(0)
         }
       } finally {
         await teardownStaged(withoutAI ? 'no-ai' : 'retired-ai', scope, db)

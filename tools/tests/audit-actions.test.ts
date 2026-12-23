@@ -57,6 +57,9 @@ const RETIRED: ReadonlyMap<string, string> = new Map([
   ['llm.tenant.details-update', 'llm.settings.change and llm_changes'],
   ['llm.tenant.disable', 'llm.settings.change and llm_changes'],
   ['llm.feature.change', 'llm.settings.change and llm_changes'],
+  // the pipeline that proposed questions is gone; which one was taken as which
+  // question is still in its own table
+  ['assist.item-candidate.adopt', 'assist_adoptions'],
   // deletion is final: nothing restores a person, so there is nothing to record
   ['auth.user.restore', 'nothing (a deleted person does not come back)'],
 ])

@@ -1,9 +1,5 @@
 {
-  "purpose_itemProposal": "Question drafting",
-  "purpose_itemProposalDescription": "Sends the rule text or table screenshot staff select, with the batch's score group names, to draft questions",
   "audit_candidateAdopt": "Adopt an AI-drafted question",
-  "purpose_formulaCandidate": "Formula review and writing",
-  "purpose_formulaCandidateDescription": "Sends the rule text the author chose, the formula source, its parameters and test cases, to review, change or write a scoring formula candidate",
   "cardOpen": "Open",
   "cardCompare": "Review in the editor",
   "cardUndo": "Undo creation",

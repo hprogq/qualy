@@ -1,7 +1,6 @@
 // The assembly the assist suites run against: the real assessment service
 // with the evidence question kind and the built-in calculators, the narrow
-// faces assist consumes, a fake gateway, and assist's own service with its
-// worker driven by hand.
+// faces assist consumes, and the formula plugin's own compiler and evaluator.
 
 import { Effect, Layer } from 'effect'
 import { sql } from 'kysely'
@@ -58,7 +57,6 @@ import {
 import { entities as llmEntities } from '@qualy/plugin-llm/db'
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
-import type { FakeLlm } from '@qualy/plugin-llm/testkit'
 import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
 import { candidatesTestLayer } from '@qualy/plugin-assessment-formula/testkit'
 import { permissions as formulaPermissions } from '@qualy/plugin-assessment-formula/permissions'
@@ -66,7 +64,6 @@ import { formulaActions } from '@qualy/plugin-assessment-formula/actions'
 import { entities as formulaEntities } from '@qualy/plugin-assessment-formula/db'
 import { assistActions } from '../../src/actions.ts'
 import { entities } from '../../src/db/entities.ts'
-import { serviceLayer } from '../../src/server/service.ts'
 
 export const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 export const rows = <T>(result: unknown) => (result as { rows: T[] }).rows
@@ -96,7 +93,7 @@ const definitions: readonly ScoringDefinition[] = [
   ...builtinAggregators,
 ]
 
-export const stackFor = (url: string, llm: FakeLlm) => {
+export const stackFor = (url: string) => {
   const services = booted(
     rbacLayer.pipe(
       Layer.provideMerge(
@@ -166,11 +163,9 @@ export const stackFor = (url: string, llm: FakeLlm) => {
     Layer.provide(sandboxLocalLayer({ size: 1, variant: 'release' })),
     Layer.provideMerge(services),
   )
-  return serviceLayer.pipe(
-    Layer.provideMerge(formula),
+  return formula.pipe(
     Layer.provideMerge(storage.pipe(Layer.provide(services))),
     Layer.provideMerge(faces),
-    Layer.provideMerge(llm.layer),
     Layer.provideMerge(runtime),
   )
 }

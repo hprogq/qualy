@@ -1236,9 +1236,6 @@ importers:
       '@qualy/audit-contract':
         specifier: workspace:*
         version: link:../../../contracts/audit
-      '@qualy/auth-contract':
-        specifier: workspace:*
-        version: link:../../../contracts/auth
       '@qualy/plugin-assessment':
         specifier: workspace:*
         version: link:../core
@@ -1254,9 +1251,6 @@ importers:
       '@qualy/plugin-kit':
         specifier: workspace:*
         version: link:../../../core/plugin-kit
-      '@qualy/plugin-llm':
-        specifier: workspace:*
-        version: link:../../infra/llm
       '@qualy/plugin-ui-registry':
         specifier: workspace:*
         version: link:../../infra/ui-registry
@@ -1309,6 +1303,9 @@ importers:
       '@qualy/plugin-auth':
         specifier: workspace:*
         version: link:../../base/auth
+      '@qualy/plugin-llm':
+        specifier: workspace:*
+        version: link:../../infra/llm
       '@qualy/plugin-org':
         specifier: workspace:*
         version: link:../../base/org
