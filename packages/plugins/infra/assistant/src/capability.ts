@@ -388,6 +388,24 @@ export interface AbilityCatalog {
 }
 
 /** every ability checked by itself and against the others, before anything runs */
+/**
+ * Somewhere in these parameters is a number or one of a few words. A model
+ * then writes the number as a word, and goes on doing so however often it is
+ * refused (docs/notes/effect-ai.md). Where any text may stand it is not
+ * refused, and the tool can still read the number out of it.
+ */
+const wordsOrNumbers = (schema: unknown): boolean => {
+  if (typeof schema !== 'object' || schema === null) return false
+  const { anyOf = [] } = schema as { anyOf?: readonly { type?: unknown; enum?: unknown }[] }
+  const texts = anyOf.filter(({ type }) => type === 'string')
+  return (
+    (anyOf.some(({ type }) => type === 'number' || type === 'integer') &&
+      texts.length > 0 &&
+      texts.every((one) => one.enum !== undefined)) ||
+    Object.values(schema).some(wordsOrNumbers)
+  )
+}
+
 export const compileAbilities = (
   contributions: readonly Pick<AbilityTools, 'ability' | 'tools'>[],
 ): AbilityCatalog => {
@@ -425,6 +443,8 @@ export const compileAbilities = (
       const { description = '' } = definition.tool
       if (!description.trim() || Buffer.byteLength(description) > LIMITS.descriptionBytes)
         refuse(`${name} is not described in ${LIMITS.descriptionBytes} bytes`)
+      if (wordsOrNumbers(Tool.getJsonSchema(definition.tool)))
+        refuse(`${name} takes a number or a word in one parameter, and is only ever given words`)
       if (definition.kind === 'operation') carried.add(definition.operation)
       tools.set(name, { key, definition })
     }

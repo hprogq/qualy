@@ -176,20 +176,34 @@ describe('an ability of the assistant', () => {
     expect(refusal(desks, ability('plans.b', {}, ['plan_desk'], 'desk'))).toBeNull()
   })
 
-  it('counts what a description says in bytes', () => {
+  const reading = (
+    description: string,
+    parameters: Record<string, S.Codec<unknown, unknown>> = {},
+  ) => {
     const declared = Assistant.capability(plain('one.a'))
-    const described = (description: string) => ({
-      ability: declared.ability,
-      tools: {
-        x: declared.read({
-          name: 'x',
-          description,
-          parameters: {},
-          result: S.Struct({}),
-          say: () => said,
-        }),
-      },
+    const x = declared.read({
+      name: 'x',
+      description,
+      parameters,
+      result: S.Struct({}),
+      say: () => said,
     })
+    return { ability: declared.ability, tools: { x } }
+  }
+
+  // a model gives "4" for the number, whatever it is told
+  it('takes no parameter that may be a number or one of some words', () => {
+    const refused = (parameter: S.Codec<unknown, unknown>) =>
+      refusal(reading('Reads.', { in: S.Struct({ it: S.optional(parameter) }) }))
+    expect(refused(S.Union([S.Literal('any'), S.Int]))).toContain('only ever given words')
+    expect(refused(S.Number)).toContain('only ever given words')
+    expect(refused(S.Int)).toBeNull()
+    expect(refused(S.NullOr(S.Finite))).toBeNull()
+    expect(refused(S.Union([S.String, S.Finite]))).toBeNull()
+  })
+
+  it('counts what a description says in bytes', () => {
+    const described = (description: string) => reading(description)
     expect(refusal(described('字'.repeat(LIMITS.descriptionBytes / 3)))).toBeNull()
     expect(refusal(described('字'.repeat(LIMITS.descriptionBytes / 3 + 1)))).toContain('described')
     expect(refusal(described(''))).toContain('described')

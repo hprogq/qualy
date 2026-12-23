@@ -19,6 +19,7 @@
 - **数字类型要选对。**
   - `Schema.Number` 会生成 `anyOf: [number, "Infinity" | "-Infinity" | "NaN"]`，等于告诉模型可以输出这三个字符串。结构化输出应使用 `Schema.Finite` 或 `Schema.Int`。
   - `Schema.isBetween` 这类范围检查不会写进 JSON Schema，只在解码时校验。
+  - 一个参数不能写成「几个固定的词，或者一个数字」（例如 `"any"` 或 `4`）。2026-12-23 用 `qwen4-max` 实测：模型把数字写成字符串 `"4"`，被拒绝八次仍然不改，直到放弃。装配时会拒绝这种参数（`compileAbilities`）。允许任意字符串的参数不受影响，工具自己把数字读出来即可。
 - **两种失败的形状相同。** 应答不是 JSON，或不符合 Schema（例如枚举外的值），都以 `AiError` 失败，`reason._tag` 为 `StructuredOutputError`。消息带出错路径，例如 `Expected "moral" | "academic" | "sports" at ["category"]`，可以直接作为下一次请求的修正提示。
 - **文件输入。**
   - PDF 字节编码为 `{ type: 'file', file: { filename, file_data: 'data:application/pdf;base64,…' } }`。
