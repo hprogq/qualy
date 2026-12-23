@@ -150,7 +150,7 @@
   "item_groupCap": "上限 {value} 分",
   "item_groupFloor": "下限 {value} 分",
   "item_groupOpen": "不设上限",
-  "item_stepRead": "在右侧核对修改前后的内容",
+  "item_stepRead": "在「版本」里核对修改前后的内容",
   "item_stepTry": "需要时在「试填」里试算",
   "item_stepDecide": "满意就保存，不需要就点「放弃修改」",
   "op_publish": "发布公式",
@@ -158,5 +158,9 @@
   "cardVersion": "版本",
   "cardVersionNo": "第 {no} 次发布",
   "cardVersionName": "版本名称",
-  "cardVersionNotes": "发布说明"
+  "cardVersionNotes": "发布说明",
+  "entry_items": "AI 起草",
+  "entry_itemsTitle": "从计分规则开始",
+  "entry_itemsHint": "把规则原文交给 AI 助手，整理成分组和项目，核对后写入。",
+  "entry_itemsWords": "请根据下面的计分规则起草项目：\n"
 }

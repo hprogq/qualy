@@ -150,13 +150,17 @@
   "item_groupCap": "Up to {value}",
   "item_groupFloor": "At least {value}",
   "item_groupOpen": "No upper limit",
-  "item_stepRead": "Compare what changes on the right",
-  "item_stepTry": "Try it out under Try if you need to",
+  "item_stepRead": "Compare what changes under Versions",
+  "item_stepTry": "See what it comes to under Try out if you need to",
   "item_stepDecide": "Save it to keep it, or choose Discard changes",
   "op_publish": "Publish a formula",
   "step_publishing": "Getting the release ready",
   "cardVersion": "Version",
   "cardVersionNo": "Publication #{no}",
   "cardVersionName": "Release name",
-  "cardVersionNotes": "Release notes"
+  "cardVersionNotes": "Release notes",
+  "entry_items": "Draft with AI",
+  "entry_itemsTitle": "Start from the scoring rules",
+  "entry_itemsHint": "Give the text of the rules to the AI assistant. It turns them into groups and items, which are added once you have checked them.",
+  "entry_itemsWords": "Draft items from the scoring rules below:\n"
 }

@@ -28,6 +28,7 @@ import { messageRefs } from '@qualy/text/node'
 import { canonicalDecimal } from '@qualy/value-schema'
 import type * as M from '#messages'
 import { FILED_BY, ItemCard, QuestionChange, type ScoreFacts } from '../item-card.ts'
+import { BATCH, ITEM, ITEMS } from '../items.ts'
 import { unsaidAmounts } from '../question/amounts.ts'
 import {
   changed,
@@ -74,11 +75,8 @@ import {
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-const BATCH = 'assessment-batch'
-const ITEM = 'assessment-item'
-
 export const items = Assistant.capability({
-  code: 'assessment.items',
+  code: ITEMS,
   name: text(m.cap_items),
   permission: 'assessment.batch.manage',
   purpose: { id: 'assessment.items.drafting', label: text(m.cap_itemsPurpose) },

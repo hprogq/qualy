@@ -1,0 +1,6 @@
+// What the assistant knows a round's questions by: the ability to set them up,
+// and the things that ability is about.
+
+export const ITEMS = 'assessment.items'
+export const BATCH = 'assessment-batch'
+export const ITEM = 'assessment-item'

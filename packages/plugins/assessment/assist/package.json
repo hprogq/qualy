@@ -8,12 +8,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
+    "./client/DraftItems": "./src/client/DraftItems.tsx",
     "./client/FormulaCard": {
       "react-server": "./src/client/FormulaCard.server.tsx",
       "default": "./src/client/FormulaCard.tsx"
     },
     "./client/FormulaReview": "./src/client/FormulaReview.tsx",
     "./client/ItemCard": "./src/client/ItemCard.tsx",
+    "./client/ItemReview": "./src/client/ItemReview.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json"
   },

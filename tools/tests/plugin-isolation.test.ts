@@ -409,6 +409,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-assessment/worth': 'what one entry comes to under a built-in way of scoring',
   '@qualy/plugin-assessment-formula/surfaces': 'the slot tokens the formula editor publishes',
   '@qualy/plugin-assessment/errors': 'the failures its api declares, which a neighbour api reuses',
+  '@qualy/plugin-assistant/client/ask':
+    'the way into the assistant for a page that offers one of its abilities',
 }
 
 describe('one plugin reaching into another', () => {
