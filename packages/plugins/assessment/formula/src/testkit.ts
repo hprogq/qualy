@@ -25,7 +25,7 @@ import { bindingCatalogLayer } from './server/binding-catalog.ts'
 import { FormulaCompileUnavailable } from './server/errors.ts'
 import { candidatesLayer } from './server/candidates.ts'
 import { FormulaSettings } from './server/config.ts'
-import { layer as formulaLayer } from './server/index.ts'
+import { layer as formulaLayer } from './server/library.ts'
 import { runtimeStoreLayer } from './server/runtime-store.ts'
 import { scoringBudgetLayer } from './scoring/budget.ts'
 
@@ -76,7 +76,7 @@ export const formulaAuthoringLocalLayer: Layer.Layer<FormulaAuthoring> = Layer.s
 )
 
 /** the formula library's services, for tools that author and share formulas through them */
-export { FormulaLibrary } from './server/index.ts'
+export { FormulaLibrary } from './server/library.ts'
 export { FormulaTemplateLibrary } from './server/template-library.ts'
 
 /** what a question is scored by a formula with, for a suite that assembles the engine */

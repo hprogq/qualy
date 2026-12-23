@@ -18,7 +18,7 @@ import type {
   FrozenCalculatorContract,
   RuntimeRef,
 } from '@qualy/plugin-assessment/plugin'
-import { FormulaLibrary, layer as formulaLayer } from '../src/server/index.ts'
+import { FormulaLibrary, layer as formulaLayer } from '../src/server/library.ts'
 import { FormulaRuntimeStore, runtimeStoreLayer } from '../src/server/runtime-store.ts'
 import { BindableFormulaCatalog, bindingCatalogLayer } from '../src/server/binding-catalog.ts'
 import { formula1, formulaConfigSchema } from '../src/scoring/formula-calculator.ts'

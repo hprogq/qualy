@@ -7,12 +7,8 @@ import type { Orm } from '@qualy/plugin-database/server'
 import { sandboxLocalLayer } from '@qualy/plugin-sandbox/engine/testkit'
 import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/testkit'
 import type { Rbac } from '@qualy/rbac-contract/effect'
-import {
-  FormulaLibrary,
-  KEPT_DRAFT_REVISIONS,
-  KEPT_DRAFT_REVISION_BYTES,
-  layer as formulaLayer,
-} from '../src/server/index.ts'
+import { FormulaLibrary, layer as formulaLayer } from '../src/server/library.ts'
+import { KEPT_DRAFT_REVISIONS, KEPT_DRAFT_REVISION_BYTES } from '../src/server/library/history.ts'
 import { seedFormulaFixture, servicesFor } from './support/stack.ts'
 import { scoringBudgetLayer } from '../src/scoring/budget.ts'
 

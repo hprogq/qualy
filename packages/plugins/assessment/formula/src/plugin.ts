@@ -14,15 +14,10 @@ import type {
   FormulaFunctionNotFound,
   FormulaTestsTooLarge,
 } from './server/errors.ts'
-import type {
-  CompileRefusal,
-  DraftPreview,
-  DraftRefusal,
-  EvaluatedCase,
-  EvaluationCaseInput,
-  Publication,
-  PublishRefusal,
-} from './server/index.ts'
+import type { CompileRefusal, DraftRefusal } from './server/library/compiler.ts'
+import type { EvaluatedCase, EvaluationCaseInput } from './server/library/evaluator.ts'
+import type { Publication, PublishRefusal } from './server/library/publication.ts'
+import type { DraftPreview } from './server/library/tries.ts'
 
 export { MAX_EVALUATION_CASES } from './evaluation-limits.ts'
 // the refusals `evaluate` declares, for a caller that tells them apart or

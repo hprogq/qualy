@@ -18,11 +18,9 @@
 import { Effect, Layer, Context } from 'effect'
 import { createHash } from 'node:crypto'
 import { expressionBuilder, sql, type Expression } from 'kysely'
-import { sha256Hex } from './contract-identity.ts'
 import { transaction, withDatabase } from '@qualy/plugin-database/server'
-import { Rbac } from '@qualy/rbac-contract/effect'
+import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { scopeCoverage } from '@qualy/rbac-contract'
-import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
 import { BadRequest, likeContains, pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
 import type { Principal } from '@qualy/rbac-contract'
@@ -30,6 +28,8 @@ import { Audit } from '@qualy/audit-contract/effect'
 import { db, type Schema } from './db.ts'
 import { FormulaTemplateCopied, FormulaVersionSharingChanged } from '../actions.ts'
 import { SOURCE_LIMIT } from '@qualy/sandbox-rpc'
+import { actorOf, makeAuthority } from './library/authority.ts'
+import { appendRevision } from './library/history.ts'
 import {
   FormulaFunctionNotFound,
   FormulaSharingConflict,
@@ -227,19 +227,8 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
   const database = yield* withDatabase
   const rbac = yield* Rbac
   const audit = yield* Audit
-
-  /** Hold authority before any version lock, matching other authoring writes. */
-  const holdAuthor = (as: Principal) =>
-    Effect.gen(function* () {
-      yield* db
-        .query((k) =>
-          k.selectFrom('Tenant').select('id').where('id', '=', as.tenantId).forUpdate().execute(),
-        )
-        .pipe(Effect.orDie)
-      if (!(yield* rbac.hasPermission(as, 'assessment.formula.author'))) {
-        return yield* new AccessDenied({ reason: 'cannot author scoring formulas' })
-      }
-    })
+  // held before any version lock, matching other authoring writes
+  const { holdAuthor } = yield* makeAuthority
 
   /** the version being shared, proven to be one the caller wrote */
   const ownedVersion = (
@@ -577,30 +566,22 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
               .pipe(Effect.orDie)
             const functionId = created.id
             // the new draft's history starts with what it was copied from
-            yield* db
-              .query((k) =>
-                k
-                  .insertInto('FormulaDraftRevision')
-                  .values({
-                    tenantId,
-                    functionId,
-                    revisionNo: 1,
-                    sourceTs: found.sourceTs,
-                    tests: sql`${JSON.stringify(found.tests)}::jsonb`,
-                    sourceSha256: sha256Hex(found.sourceTs),
-                    savedBy: as.userId,
-                    origin: 'copied-from-template',
-                    sourceVersionId: versionId,
-                  } as never)
-                  .execute(),
-              )
-              .pipe(Effect.orDie)
+            yield* appendRevision({
+              tenantId,
+              functionId,
+              revisionNo: 1,
+              sourceTs: found.sourceTs,
+              tests: found.tests,
+              savedBy: as.userId,
+              origin: 'copied-from-template',
+              sourceVersionId: versionId,
+            })
             // one act, recorded once: this IS how the function came to
             // exist, so a separate creation entry beside it would say the
             // same thing twice
             yield* audit.record(FormulaTemplateCopied, {
               tenantId,
-              actor: { kind: 'user', userId: as.userId },
+              actor: actorOf(as),
               target: { id: functionId, label: input.name },
               details: { sourceVersionId: versionId },
             })
@@ -779,7 +760,7 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
             }
             yield* audit.record(FormulaVersionSharingChanged, {
               tenantId,
-              actor: { kind: 'user', userId: as.userId },
+              actor: actorOf(as),
               target: { id: functionId, label: `v${versionNo}` },
               details: { versionId, addedOrgNodeIds: added, removedOrgNodeIds: removed },
             })

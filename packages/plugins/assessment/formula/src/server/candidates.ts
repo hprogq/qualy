@@ -7,7 +7,7 @@ import {
   type BindableFormulaVersion,
 } from './binding-catalog.ts'
 import { FormulaSettings } from './config.ts'
-import { FormulaLibrary } from './index.ts'
+import { FormulaLibrary } from './library.ts'
 
 // The narrow face for a formula somebody else proposes. Evaluation and
 // publication are the library's own, so a candidate is compiled and tried by

@@ -8,7 +8,7 @@ import { sandboxLocalLayer } from '@qualy/plugin-sandbox/engine/testkit'
 import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/testkit'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { Access } from '@qualy/plugin-rbac/server'
-import { FormulaLibrary, layer as formulaLayer } from '../src/server/index.ts'
+import { FormulaLibrary, layer as formulaLayer } from '../src/server/library.ts'
 import {
   FormulaTemplateLibrary,
   sharingToken,
