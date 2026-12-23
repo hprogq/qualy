@@ -72,8 +72,9 @@ const styles = stylex.create({
     // Across a desk the three columns are the bar's own, so this wrapper is
     // not there at all. On a phone it is the head's first row, and three
     // columns of its own: the way back, the name, and the corner the shell
-    // keeps for the account. The outer two are equal, so what is open is
-    // centred on the screen rather than on whatever is left of it.
+    // keeps for its keys, the account and one beside it. The outer two are
+    // equal while there is room, so what is open is centred on the screen
+    // rather than on whatever is left of it.
     display: {
       default: 'contents',
       [breakpoints.phone]: 'grid',
@@ -83,7 +84,7 @@ const styles = stylex.create({
       // the middle may shrink to nothing before it takes either side's
       // room: `auto` floors a track at its content, so a long name grew the
       // middle track until it ran under the way back and the account
-      [breakpoints.phone]: 'minmax(52px, 1fr) minmax(0, auto) minmax(52px, 1fr)',
+      [breakpoints.phone]: 'minmax(52px, 1fr) minmax(0, auto) minmax(76px, 1fr)',
     },
     backgroundColor: { default: null, [breakpoints.phone]: tokens.surface },
     // the same height the product's own bar keeps at this width: on a phone

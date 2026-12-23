@@ -1796,6 +1796,11 @@ describe('the countdown', () => {
             ).toBeNull()
           }
           if (width >= 768) expect(titleBounds.right).toBeLessThan(time.left)
+          else {
+            // the corner the shell lays its two keys over stays clear
+            const named = title.element().closest('button')!.getBoundingClientRect()
+            expect(named.right, `${width}px`).toBeLessThanOrEqual(width - 16 - 72)
+          }
         }
       } finally {
         await page.viewport(1280, 800)
