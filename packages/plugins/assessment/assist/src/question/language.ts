@@ -31,7 +31,7 @@ const passages = (description: string) =>
   )
 export const Origin = S.Struct({
   rules: passages(
-    'Passages of written rules the person typed or attached: the clause the item and its amounts rest on, the rows of a table with its heading. They stay on the item as its basis, for participants and reviewers to read, so leave out what is only about who files or reviews and by when.',
+    'Passages of written rules the person typed or attached, a clause they say now reads differently among them: the clause the item and its amounts rest on, the rows of a table with its heading. They stay on the item as its basis, for participants and reviewers to read, so leave out what is only about who files or reviews and by when, and the words that only bring a clause up.',
   ),
   said: passages(
     'What the person only said here that settles something about it: words they typed, or an answer they picked. It is not kept.',
