@@ -41,6 +41,7 @@ import {
 } from '../question/compose.ts'
 import { groupRows, groupsFrom } from '../question/groups.ts'
 import {
+  COUNTS_TOLD,
   Groups,
   ITEMS_MOST,
   Origin,
@@ -48,6 +49,7 @@ import {
   Proposal,
   READ_MOST,
   Review,
+  SaidCounts,
   SaidQuestion,
   SaidReview,
   type Patch,
@@ -59,6 +61,7 @@ import {
   differencesOf,
   factsOf,
   namesOf,
+  saidCounts,
   saidOf,
   saidReview,
   type Names,
@@ -114,9 +117,9 @@ From written rules to items:
 - Quote what an item rests on. The passages are looked up in what the person gave and refused when they are not there, so copy them.
 - What counts "each time" is a fixed amount for each entry, with any number of entries. An entry states a number only where people hold one, such as hours.
 - fixed is for one amount; table for amounts that depend on one or two things that can be listed; formula for what has to be calculated, such as so much per hour, or for three things and more. Write numbers in bands as options: "5 小时以下", "5 至 10 小时". Work out amounts the rules give as a share of others, and say that you did.
-- An amount somebody settles within a range is a formula that takes the amount itself as an input: keep that input within the range, and do not have it asked for.
+- An amount somebody settles within a range is a formula that takes the amount itself as an input and gives it back. One such formula serves every item of the kind, so look for it in the library first: keep its input within the range on the item, and do not have it asked for.
 - A condition of a table and an input of a formula are asked for in the entry and determined by a reviewer without being named again. Do not repeat them as fields, and make no condition of something that is always the same.
-- A formula has to be published before an item can use it. Prefer a table where one can say it. People see its inputs by their names, so give one that counts hours here a name that says hours.
+- A formula has to be published before an item can use it. Prefer a table where one can say it. People see its inputs by their names, so say on the item what each of them counts there.
 - Points taken away are negative amounts. What nobody would report about themselves is recorded by staff.
 - "At most 3 points a person for this" is not said on an item: give it a score group of its own with that ceiling. Give items that share a ceiling one group.
 - fields are what a reviewer needs to see besides the conditions, one thing to a field: what it was as text, when as a date, the proof the rules ask for as an attachment. Few of them.
@@ -127,6 +130,8 @@ Ask before you propose, everything at once, where the rules leave open what an a
 Score groups come first, all in one call, with only those the rules have; when the batch has none, begin the list with the outermost one. Items follow once their groups exist, at most ${ITEMS_MOST} in one call, the rest in "remaining".
 
 New items are not published: nobody files under them until somebody has published them on the page of the batch's items. An item that is published in a running batch is changed on its own page, where the person sees what that does to entries; so is publishing, taking out and deleting.
+
+Asked to check a batch against rules, name what does not agree, item by item with what it is and what it should be, and what is missing. What agrees needs no list.
 
 When the items are there, say in a few words what in the rules they do not see to: what only a reviewer can tell, such as the same work filed twice, and what no item holds, such as a deadline. Name nothing that the rules do not have. An item keeps its basis when somebody only says here what is to be different: when its amounts are then no longer what the basis says, say so.`,
   terms: { ...assessmentTerms, ...formulaTerms },
@@ -190,8 +195,7 @@ const findBatches = items.read({
 const ITEMS_A_PAGE = 100
 const readBatch = items.read({
   name: 'read_batch',
-  description:
-    'Read how a batch is set up: its score groups, its items in short, the ways items are reviewed in it, and the roles and kinds of unit a review may name.',
+  description: `Read how a batch is set up: its score groups, its items in short, the ways items are reviewed in it, and the roles and kinds of unit a review may name. ${COUNTS_TOLD}`,
   parameters: {
     batchId: uuidInput,
     page: S.optional(positive.annotate({ description: `Of ${ITEMS_A_PAGE} items each.` })),
@@ -219,8 +223,7 @@ const readBatch = items.read({
         /** an amount, "2 to 8", or how it is scored where that says no amount */
         score: S.String,
         filedBy: S.Literals(FILED_BY),
-        entries: S.Int,
-        counted: S.optional(S.Int),
+        ...SaidCounts.fields,
       }),
     ),
     totalItems: S.Int,
@@ -241,8 +244,7 @@ const readBatch = items.read({
 })
 const readItems = items.read({
   name: 'read_items',
-  description:
-    'Read items of a batch in full, each with the version a change has to name and the ids of its fields.',
+  description: `Read items of a batch in full, each with the version a change has to name and the ids of its fields. ${COUNTS_TOLD}`,
   parameters: { batchId: uuidInput, itemIds },
   result: S.Struct({ items: S.Array(SaidQuestion) }),
   object: ITEM,
@@ -556,7 +558,6 @@ export const itemTools = Assistant.tools(
               })),
               items: all.slice((page - 1) * ITEMS_A_PAGE, page * ITEMS_A_PAGE).map((item) => {
                 const question = questionOf(item)
-                const counted = countedOf(question.scoring)
                 return {
                   id: item.id,
                   title: item.title,
@@ -564,8 +565,7 @@ export const itemTools = Assistant.tools(
                   state: itemState(item.status),
                   score: scoreInShort(question.scoring),
                   filedBy: filedBy(question),
-                  entries: item.maxEntries ?? 0,
-                  ...(counted === null ? {} : { counted }),
+                  ...saidCounts(item.maxEntries, countedOf(question.scoring)),
                 }
               }),
               totalItems: all.length,
@@ -728,9 +728,10 @@ export const itemTools = Assistant.tools(
             card: {
               kind: 'change',
               ...differencesOf(had.facts, has.facts),
+              // the basis it has was somebody's own words before any of this
               unsaid: unsaidAmounts(
                 amountsIn(has.facts.score).filter((amount) => !known.has(amount)),
-                passages,
+                [...passages, was.basis],
               ),
             },
             detail: {

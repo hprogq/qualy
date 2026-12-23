@@ -594,6 +594,26 @@ export default defineFormula({
       }),
     ))
 
+  it('takes an amount from the basis the question has as said', () =>
+    run(
+      Effect.gen(function* () {
+        const f = yield* seeded('ability-basis')
+        const { tools, me, honour, make, read } = f
+        const [itemId = ''] = yield* make({ ...honour, score: { fixed: 7 } })
+        const [was] = yield* read(itemId)
+        const to = (fixed: number) =>
+          tools
+            .prepare(
+              'change_item',
+              { itemId, version: was!.version, source: { said: ['照依据改'] }, score: { fixed } },
+              me,
+            )
+            .pipe(Effect.map((ready) => (ready === 'unchanged' ? null : ready.card)))
+        expect(yield* to(8)).toMatchObject({ unsaid: [], differences: [{ now: '8' }] })
+        expect(yield* to(6)).toMatchObject({ unsaid: ['6'] })
+      }),
+    ))
+
   it('knows a change that was saved on the page from one that something else overtook', () =>
     run(
       Effect.gen(function* () {

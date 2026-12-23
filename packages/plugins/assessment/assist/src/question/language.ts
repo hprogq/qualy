@@ -31,7 +31,7 @@ const passages = (description: string) =>
   )
 export const Origin = S.Struct({
   rules: passages(
-    'Passages of written rules the person typed or attached: the clause the item and its amounts rest on, the rows of a table with its heading. They stay on the item as its basis, for participants and reviewers to read, so leave out the clause about who reviews.',
+    'Passages of written rules the person typed or attached: the clause the item and its amounts rest on, the rows of a table with its heading. They stay on the item as its basis, for participants and reviewers to read, so leave out what is only about who files or reviews and by when.',
   ),
   said: passages(
     'What the person only said here that settles something about it: words they typed, or an answer they picked. It is not kept.',
@@ -45,7 +45,7 @@ export type Origin = typeof Origin.Type
 const asked = S.optional(
   S.Boolean.annotate({
     description:
-      'false: whoever files is not asked for it, and a reviewer determines it alone, as with an amount at their discretion.',
+      'false: whoever files is not asked for it, and a reviewer determines it alone. Only for what nobody could state about themselves, such as an amount at somebody’s discretion.',
   }),
 )
 const Table = S.Struct({
@@ -66,7 +66,7 @@ const Input = S.Struct({
   name: S.optional(
     trimmedName(100).annotate({
       description:
-        'What it is called on this item, where its title in the source says something else.',
+        'What it is called on this item, wherever the title it has in the source is not the very thing counted here: an input titled 次数 is 课时数 where lessons are counted, and 天数 where days are.',
     }),
   ),
   least: S.optional(S.Finite.annotate({ description: 'The least a number may be here.' })),
@@ -261,6 +261,11 @@ export const SaidReview = S.Struct({
   escalation: S.optional(S.Array(Said)),
 })
 
+/** how many entries, as a model is told; not how many count where another kind of rule says so */
+export const SaidCounts = S.Struct({ entries: S.Int, counted: S.optional(S.Int) })
+/** what the two noughts say to whoever only reads them */
+export const COUNTS_TOLD = 'An "entries" of 0 is any number, and a "counted" of 0 adds up all.'
+
 /** a question as a model is told it, in the words it would propose one in */
 export const SaidQuestion = S.Struct({
   itemId: S.String,
@@ -269,8 +274,7 @@ export const SaidQuestion = S.Struct({
   groupId: S.String,
   state: S.Literals(['unpublished', 'published', 'withdrawn']),
   filedBy: S.Literals(FILED_BY),
-  entries: S.Int,
-  counted: S.optional(S.Int),
+  ...SaidCounts.fields,
   description: S.optional(S.String),
   basis: S.optional(S.String),
   /** none of the three where only its page can show how it is scored */

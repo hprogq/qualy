@@ -320,7 +320,12 @@ describe('a question made from a proposal', () => {
   })
 
   it('is given to everybody where nobody files it, with nobody to check it', () => {
-    const question = made({ filedBy: 'nobody', score: { fixed: 10 }, entries: 0, counted: 0 })
+    const question = made({
+      filedBy: 'nobody',
+      score: { fixed: 10 },
+      entries: 0,
+      counted: 0,
+    })
     expect(inputOf(question)).toMatchObject({
       itemType: 'constant',
       maxEntries: 1,

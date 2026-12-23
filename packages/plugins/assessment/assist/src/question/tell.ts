@@ -20,7 +20,7 @@ import type {
   StepFacts,
 } from '../item-card.ts'
 import { countedOf, filedBy } from './compose.ts'
-import type { Input, SaidQuestion } from './language.ts'
+import type { Input, SaidCounts, SaidQuestion } from './language.ts'
 import { ownLimits } from './limits.ts'
 import { fieldId, type FormField, type Question } from './question.ts'
 
@@ -253,6 +253,15 @@ const saidScore = (
 }
 
 /** a question in the words a model would propose one in, with what it goes by */
+/** how many entries somebody may have, and how many of them count */
+export const saidCounts = (
+  most: number | null,
+  counted: number | null,
+): typeof SaidCounts.Type => ({
+  entries: most ?? 0,
+  ...(counted === null ? {} : { counted }),
+})
+
 export const saidOf = (
   { itemId, version, state }: Pick<SaidQuestion, 'itemId' | 'version' | 'state'>,
   question: Question,
@@ -265,8 +274,7 @@ export const saidOf = (
   title: facts.title,
   groupId: question.groupId,
   filedBy: facts.filedBy,
-  entries: facts.entries ?? 0,
-  ...(facts.counted === null ? {} : { counted: facts.counted }),
+  ...saidCounts(facts.entries, facts.counted),
   ...(facts.description === null ? {} : { description: facts.description }),
   ...(facts.basis === null ? {} : { basis: facts.basis }),
   score: saidScore(facts, question, formula),
