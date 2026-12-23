@@ -20,7 +20,16 @@ import { recover } from './closing.ts'
 import { makeCore } from './core.ts'
 import { FEATURE, db, latest, owned, purge, refuse, type Conversation, type Message } from './db.ts'
 import { project } from './entries.ts'
-import { alongPart, fileIn, gateOf, opening, resultPart, toolMessage, type Said } from './log.ts'
+import {
+  alongPart,
+  begunWith,
+  fileIn,
+  gateOf,
+  opening,
+  resultPart,
+  toolMessage,
+  type Said,
+} from './log.ts'
 import { begin, open } from './store.ts'
 import { shortTitle } from './title.ts'
 import { REQUEST_BYTES, openedIn } from './transcript.ts'
@@ -446,7 +455,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
       as,
       Effect.gen(function* () {
         const from = carryFrom ? yield* owned(as, carryFrom) : undefined
-        const carried = from && summaryOf(workOf(from), changesIn((yield* open(from)).rows))
+        const said = from && (yield* open(from)).rows
+        const carried = from && said && summaryOf(workOf(from), begunWith(said), changesIn(said))
         return yield* db.query((k) =>
           k
             .insertInto('AssistantConversation')

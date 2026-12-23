@@ -123,6 +123,12 @@ const SUBMISSION = {
       description: 'The number of the pending change that this one replaces. Leave it out if none.',
     }),
   ),
+  remaining: Schema.optional(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)).annotate({
+      description:
+        'Only when the person asked for more than this change: what is still to be done after it. You are called again for exactly that once the change is done. Leave it out if nothing is left; it is not for suggestions, nor for their decision.',
+    }),
+  ),
 }
 export type Submission = Values<typeof SUBMISSION>
 
@@ -341,8 +347,6 @@ export const PLATFORM_TOOLS = [
   'offer_page',
   'change_status',
   'withdraw_change',
-  'set_goal',
-  'record_decision',
 ] as const
 
 /** how much an ability may say; a model reads all of it whenever it is open */

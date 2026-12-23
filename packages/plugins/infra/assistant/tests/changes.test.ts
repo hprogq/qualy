@@ -123,24 +123,32 @@ describe('what became of it', () => {
     expect(of('declined', {})).toEqual({ change: 1, status: 'declined' })
   })
 
+  // `+`: the person asked for more than this change
+  const left = (status: string, more: Omit<Row, 'status'> = {}): Row => ({
+    status: status.replace('+', ''),
+    ...(status.endsWith('+') ? { artifact: kept({ remaining: '再通知大家' }) } : {}),
+    ...more,
+  })
   it.each([
-    ['all of it done', ['done', 'done'], true],
-    ['one still waiting', ['done', 'pending'], false],
-    ['all of it turned down', ['declined', 'declined'], false],
-    ['some of it turned down', ['done', 'declined'], true],
+    ['all of it done and nothing left', ['done', 'done'], false],
+    ['done, with more to do', ['done+', 'done'], true],
+    ['one still waiting', ['done+', 'pending'], false],
+    ['all of it turned down', ['declined+', 'declined'], false],
+    ['some of it turned down', ['done+', 'declined'], true],
+    ['the one turned down that more was to follow', ['done', 'declined+'], false],
     ['one that failed', ['failed'], true],
     ['one that had moved', ['moved'], true],
-    ['one taken back', ['withdrawn'], false],
-    ['one that expired', ['expired'], false],
+    ['one taken back', ['withdrawn+'], false],
+    ['one that expired', ['expired+'], false],
   ])('sets the assistant going again or not: %s', (_, statuses, goes) => {
-    expect(continues(rows(...statuses.map((status) => ({ status }))), 'turn-1')).toBe(goes)
+    expect(continues(rows(...statuses.map((status) => left(status))), 'turn-1')).toBe(goes)
   })
 
   it('sets it going for this turn’s news alone', () => {
     // done under a grant and told, and then the other card was turned down
-    const mixed = rows({ status: 'done' }, { status: 'declined' }, { status: '', told: 1 })
+    const mixed = rows(left('done+'), left('declined'), { status: '', told: 1 })
     expect(continues(mixed, 'turn-1')).toBe(false)
-    const turns = rows({ status: 'done', turn: 'turn-2' }, { status: 'pending' })
+    const turns = rows(left('done+', { turn: 'turn-2' }), left('pending'))
     expect(continues(turns, 'turn-2')).toBe(true)
     expect(continues(turns, 'turn-1')).toBe(false)
   })

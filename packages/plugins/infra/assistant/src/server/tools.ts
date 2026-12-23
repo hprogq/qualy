@@ -45,19 +45,6 @@ export const platform = {
     description: 'Withdraw a pending change you submitted.',
     parameters: S.Struct({ change }),
   }),
-  set_goal: Tool.make('set_goal', {
-    description:
-      'Note what the person wants to achieve, for their overview of this conversation. Call it along with other tools, never by itself.',
-    parameters: S.Struct({ goal: sentence }),
-  }),
-  record_decision: Tool.make('record_decision', {
-    description:
-      'Note something the person decided, for their overview of this conversation. Call it along with other tools, never by itself.',
-    parameters: S.Struct({
-      statement: sentence,
-      evidence: sentence.annotate({ description: 'Their own words, exactly as they wrote them.' }),
-    }),
-  }),
 } satisfies Record<(typeof PLATFORM_TOOLS)[number], Tool.Any>
 
 export type PlatformTool = keyof typeof platform

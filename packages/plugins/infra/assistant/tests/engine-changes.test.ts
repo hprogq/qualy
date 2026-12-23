@@ -33,13 +33,13 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
     let id = ''
     const provider = script(
       () => calls(move(id, '周五')),
-      writes('已提交，等您确认。'),
-      writes('已改到周五。'),
+      writes('会从周四改到周五。'),
+      writes('只有这一个。'),
     )
     await run(
       provider,
       Effect.gen(function* () {
-        const { card, view, stored, press, settled, audited } = yield* waiting(
+        const { card, view, stored, press, settled, audited, say } = yield* waiting(
           (made) => (id = made),
         )
         expect(view.turn).toMatchObject({ status: 'completed' })
@@ -68,17 +68,15 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
         expect(both).toEqual([{ status: 'done' }, { status: 'done' }])
         const after = yield* settled
         expect(yield* stored).toMatchObject({ time: '周五', revision: 2 })
-        expect(kindsIn(after)).toEqual(['user', 'change done', 'text', 'text'])
+        // that was all they had asked for: the card says so, and no model is asked again
+        expect(kindsIn(after)).toEqual(['user', 'change done', 'text'])
+        expect(after.turn?.status).toBe('completed')
+        expect(provider.used).toBe(2)
         expect(cardsIn(after)[0]).toMatchObject({
           by: 'card',
           choices: [],
           object: { version: '第 2 版' },
         })
-        // told once, and it went on once
-        expect(provider.used).toBe(3)
-        const told = sent(provider.requests[2]!).said
-        expect(told.at(-1)).toContain(`"change":${card.change},`)
-        expect(told.filter((line) => line.includes('"status":"done"'))).toHaveLength(1)
         expect(yield* press(card.change, 'decline')).toEqual({ status: 'done' })
         expect(yield* audited).toEqual([
           {
@@ -93,8 +91,47 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
           },
         ])
         expect(after.overview?.results).toEqual([
-          { operation: '调整预订时间', object: expect.objectContaining({ name: '二楼小会议室' }) },
+          {
+            operation: '调整预订时间',
+            object: expect.objectContaining({ name: '二楼小会议室' }),
+            note,
+          },
         ])
+        // it hears of it with the next thing they say, once
+        yield* say('还有别的预订吗？')
+        const { said } = sent(provider.requests[2]!)
+        expect(said.at(-1)).toBe('user 还有别的预订吗？')
+        expect(said.at(-2)).toContain(`"change":${card.change},`)
+        expect(said.filter((line) => line.includes('"status":"done"'))).toHaveLength(1)
+      }),
+    )
+  })
+
+  it('is gone on from when they had asked for more, once and with what is left', async () => {
+    let id = ''
+    const remaining = '再告诉我还有哪些预订'
+    const provider = script(
+      () => calls(move(id, '周五', 1, { remaining })),
+      writes('会从周四改到周五，之后告诉你还有哪些预订。'),
+      writes('只有这一个。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { card, press, settled, stored } = yield* waiting((made) => (id = made))
+        // what follows is between the assistant and the platform, and no part of what is done
+        expect(card).not.toHaveProperty('remaining')
+        yield* Effect.all([press(card.change, 'once'), press(card.change, 'once')], {
+          concurrency: 2,
+        })
+        const after = yield* settled
+        expect(yield* stored).toMatchObject({ time: '周五', revision: 2 })
+        expect(kindsIn(after)).toEqual(['user', 'change done', 'text', 'text'])
+        expect(provider.used).toBe(3)
+        const told = sent(provider.requests[2]!).said
+        expect(told.at(-1)).toContain(`"change":${card.change},`)
+        expect(told.at(-1)).toContain(`"remaining":"${remaining}"`)
+        expect(told.filter((line) => line.includes('"status":"done"'))).toHaveLength(1)
       }),
     )
   })
@@ -103,7 +140,6 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
     const provider = script(
       calls(call('book_room', { room: '三楼大会议室', time: '周一', note })),
       writes('请确认。'),
-      writes('订好了。'),
     )
     await run(
       provider,
@@ -295,11 +331,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
 
   it('is done already when somebody saved exactly that on its page', async () => {
     let id = ''
-    const provider = script(
-      () => calls(move(id, '周五')),
-      writes('请确认。'),
-      writes('您已经在页面上改好了。'),
-    )
+    const provider = script(() => calls(move(id, '周五')), writes('请确认。'))
     await run(
       provider,
       Effect.gen(function* () {
@@ -312,7 +344,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
         expect(yield* press(card.change, 'once')).toEqual({ status: 'done' })
         expect(yield* stored).toMatchObject({ time: '周五', revision: 2 })
         expect(cardsIn(yield* settled)[0]).toMatchObject({ status: 'done', by: 'page' })
-        expect(provider.used).toBe(3)
+        expect(provider.used).toBe(2)
         expect((yield* audited).map(({ result, by }) => [result, by])).toEqual([['done', 'page']])
       }),
     )
@@ -320,7 +352,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
 
   it('finds out for itself that it was done on the page', async () => {
     let id = ''
-    const provider = script(() => calls(move(id, '周五')), writes('请确认。'), writes('好的。'))
+    const provider = script(() => calls(move(id, '周五')), writes('请确认。'))
     await run(
       provider,
       Effect.gen(function* () {
@@ -367,11 +399,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
 
   it('stays as it is while the business is busy, and nothing is kept of the click', async () => {
     let id = ''
-    const provider = script(
-      () => calls(move(id, '周五')),
-      writes('请确认。'),
-      writes('已改到周五。'),
-    )
+    const provider = script(() => calls(move(id, '周五')), writes('请确认。'))
     await run(
       provider,
       Effect.gen(function* () {
@@ -395,7 +423,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
 
   it('leaves nothing behind when the business breaks after it has written', async () => {
     let id = ''
-    const provider = script(() => calls(move(id, '周五')), writes('请确认。'), writes('好了。'))
+    const provider = script(() => calls(move(id, '周五')), writes('请确认。'))
     await run(
       provider,
       Effect.gen(function* () {
@@ -437,7 +465,11 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
 
   it('goes through to its end when the page is closed on the click', async () => {
     let id = ''
-    const provider = script(() => calls(move(id, '周五')), writes('请确认。'), writes('已改好。'))
+    const provider = script(
+      () => calls(move(id, '周五', 1, { remaining: '再看看别的' })),
+      writes('请确认。'),
+      writes('已改好，没有别的了。'),
+    )
     await run(
       provider,
       Effect.gen(function* () {

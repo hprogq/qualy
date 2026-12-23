@@ -27,6 +27,8 @@ export const Change = S.Struct({
   object: Target,
   /** what the model wrote for the person */
   note: S.String,
+  /** what they asked for beyond this, which it goes on with once this is done */
+  remaining: S.optional(S.String),
   card: S.Json,
   detail: S.optional(S.Json),
   digest: S.String,
@@ -177,14 +179,19 @@ export const statusFor = ({ number, status: now, result, reason }: ChangeRow) =>
 
 /**
  * Whether the assistant has something to go on with, now that a change of this
- * turn has an end: so has everything it asked for along with it, and there is
- * news in it. Being turned down is none; the person says what comes next.
+ * turn has an end: so has everything it asked for along with it, and one of
+ * them has to be put right, or was not all that the person asked for.
+ *
+ * Asked again with nothing left to do, a model finds itself something: it says
+ * what the card says, or changes what nobody spoke of. Being turned down is no
+ * news either; the person says what comes next.
  */
 export const continues = (rows: readonly Message[], turnId: string): boolean =>
   !changesIn(rows).some((change) => change.turnId === turnId && change.status === 'pending') &&
   untold(rows).some(
-    ({ turnId: turn, status: now }) =>
-      turn === turnId && (now === 'done' || now === 'failed' || now === 'moved'),
+    ({ turnId: turn, status: now, remaining }) =>
+      turn === turnId &&
+      (now === 'failed' || now === 'moved' || (now === 'done' && remaining !== undefined)),
   )
 
 /** how many may wait at once: more is no longer something a person decides on one by one */

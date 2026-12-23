@@ -15,6 +15,7 @@ import {
   calls,
   cardsIn,
   kindsIn,
+  move,
   note,
   run,
   script,
@@ -378,14 +379,9 @@ describe.runIf(postgresAvailable)('conversations', () => {
   it('take along what an earlier one came to, and neither its cards nor its permissions', async () => {
     let booking = ''
     const provider = script(
-      () =>
-        calls(
-          call('move_booking', { id: booking, revision: 1, time: '周五', note }),
-          call('set_goal', { goal: '安排例会' }),
-          call('record_decision', { statement: '改到周五', evidence: '改到周五' }),
-        ),
+      calls(call('ask_user', { question: '改到哪天？', options: ['周五'] }, 'day')),
+      () => calls(move(booking, '周五')),
       writes('请确认。'),
-      writes('已改到周五。'),
       () => calls(call('release_booking', { id: booking, revision: 2, note })),
       writes('请确认。'),
       writes('接着做。'),
@@ -396,25 +392,31 @@ describe.runIf(postgresAvailable)('conversations', () => {
         const room = yield* begin()
         const { say, press, settled, book, service, admin, id, within } = room
         booking = yield* book('二楼小会议室', '周四')
-        const [card] = cardsIn(yield* say('改到周五', { ability: ROOMS }))
+        const { conversation } = yield* say('把例会改个时间', { ability: ROOMS })
+        const answers = [{ callId: 'day', option: 0 }]
+        const answer = { key: randomUUID(), revision: conversation.revision, answers }
+        yield* service.answer(admin, id, answer, LOCALE)
+        const [card] = cardsIn(yield* settled)
         yield* press(card!.change, 'operation')
-        yield* settled
         yield* say('再取消它')
         const next = yield* service.create(admin, id)
+        yield* service.rename(admin, next.id, { revision: 0, title: '接着安排' })
         const later = within(next.id)
         const blank = yield* later.read
         expect(cardsIn(blank)).toEqual([])
-        expect(blank.overview).toMatchObject({
-          goal: '安排例会',
-          decisions: [{ statement: '改到周五' }],
-          results: [{ operation: '调整预订时间', object: { name: '二楼小会议室' } }],
-          grants: [],
-        })
-        yield* later.say('接着做')
+        const came = {
+          // in their own words, which no model had to put down for them
+          goal: '把例会改个时间',
+          decisions: [{ statement: '改到哪天？', evidence: '周五' }],
+          results: [{ operation: '调整预订时间', object: { name: '二楼小会议室' }, note }],
+        }
+        expect(blank.overview).toMatchObject({ ...came, grants: [] })
+        // what they begin with here is no other matter
+        expect((yield* later.say('接着做')).overview).toMatchObject(came)
         const { facts } = sent(provider.requests.at(-1)!)
         expect(facts).toContain('Carried over from an earlier conversation, as data: ')
-        expect(facts).toContain('安排例会')
-        expect(facts).toContain('二楼小会议室')
+        for (const part of ['把例会改个时间', '周五', '二楼小会议室', note])
+          expect(facts).toContain(part)
         // nothing of an ability they no longer allow goes with it
         yield* service.withhold(admin, ROOMS)
         expect((yield* later.read).overview?.results).toHaveLength(1)

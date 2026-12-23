@@ -104,8 +104,6 @@ describe('what is sent of a conversation', () => {
       'offer_page',
       'change_status',
       'withdraw_change',
-      'set_goal',
-      'record_decision',
     ])
     expect(includes).toEqual([])
     expect(JSON.stringify(prompt)).not.toContain(rooms.ability.guide.slice(0, 40))
@@ -113,7 +111,7 @@ describe('what is sent of a conversation', () => {
 
   it('has the guide, the words and the tools once it is opened, all as they are today', () => {
     const { names, includes, messages } = send(written(...read))
-    expect(names.slice(7)).toEqual([
+    expect(names.slice(5)).toEqual([
       'search_rooms',
       'read_booking',
       'book_room',
@@ -198,7 +196,7 @@ describe('what is sent of a conversation', () => {
     ]) {
       const { names, includes, messages } = send(rows, { standing: new Map([[ROOMS, standing]]) })
       const said = JSON.stringify(messages.slice(2))
-      expect(names).toHaveLength(7)
+      expect(names).toHaveLength(5)
       expect(includes).toEqual([])
       for (const gone of ['二楼小会议室', '周五', '机密', rooms.ability.guide])
         expect(said).not.toContain(gone)
@@ -230,7 +228,7 @@ describe('what is sent of a conversation', () => {
       standing: new Map([[ROOMS, { usable: true, allowed: false }]]),
       declined: new Set([ROOMS]),
     })
-    expect(names).toHaveLength(7)
+    expect(names).toHaveLength(5)
     expect(messages.at(-1)).toMatchObject({
       content: [{ isFailure: true, result: { error: 'user-declined' } }],
     })

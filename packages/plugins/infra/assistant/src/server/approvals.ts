@@ -73,7 +73,7 @@ const encoded = <A>(schema: S.Codec<A, unknown>, value: A) =>
 
 /** what a plugin is given of a call: the rest of it is the platform's own */
 export const givenOf = (parameters: Readonly<Record<string, unknown>>) => {
-  const { note: _, replaces: _r, ...given } = parameters
+  const { note: _, replaces: _r, remaining: _m, ...given } = parameters
   return given
 }
 

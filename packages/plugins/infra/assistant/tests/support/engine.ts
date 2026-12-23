@@ -303,8 +303,8 @@ export const attach = Effect.fn('test.attach')(function* (
 })
 
 /** what a model calls to move a booking it knows at this revision */
-export const move = (id: string, time: string, revision = 1) =>
-  call('move_booking', { id, revision, time, note })
+export const move = (id: string, time: string, revision = 1, more: object = {}) =>
+  call('move_booking', { id, revision, time, note, ...more })
 
 /** a conversation in which a model has just been told about one booking */
 export const waiting = Effect.fn('test.waiting')(function* (ready: (id: string) => void) {
@@ -420,14 +420,15 @@ const later = (make: () => ProviderReply): ProviderReply => {
 }
 export const scripted = (options: ScriptOptions, ...replies: readonly Reply[]) => {
   const provider: ReturnType<typeof scriptedProvider> = scriptedProvider(
-    replies.map((reply) =>
-      typeof reply === 'function' ? later(() => reply(provider.requests.at(-1)!)) : reply,
+    replies.map((reply, index) =>
+      typeof reply === 'function' ? later(() => reply(provider.requests[index]!)) : reply,
     ),
     options,
   )
   return provider
 }
 export const script = (...replies: readonly Reply[]) => scripted({}, ...replies)
+
 /** the numbers of all changes a request speaks of, as they come up in it */
 export const changesIn = (request: RecordedRequest): readonly number[] =>
   [...sent(request).whole.matchAll(/\\"change\\":(\d+)/gu)].map(([, number]) => Number(number))

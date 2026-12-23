@@ -339,7 +339,6 @@ describe('a card', () => {
 
 describe('the overview', () => {
   const work: Work = {
-    goal: '',
     decisions: [{ statement: '哪一间？', evidence: '二楼的' }],
     sources: [{ type: 'file', id: 'f-1', name: '议程.txt' }],
     pending: [],
@@ -351,24 +350,40 @@ describe('the overview', () => {
         {
           operation: 'rooms.booking.book',
           object: { type: 'booking', id: 'b-9', name: '三楼大会议室' },
+          note: '周会用',
         },
         { operation: 'rooms.booking.book', object: { type: 'booking', id, name: '旧名字' } },
       ],
     },
   }
 
-  it('has the last thing done to each object, with what was brought along', () => {
-    const { overview } = show([...submitted({}, 'done'), ...submitted({}, 'declined')], { work })
+  it('has everything that was done, in order, with what was brought along', () => {
+    const done = [{ note: '改到周五' }, { note: '再改到周六' }].flatMap((one) =>
+      submitted(one, 'done'),
+    )
+    const { overview } = show([...done, ...submitted({}, 'declined')], { work })
     expect(overview).toMatchObject({
       goal: '安排周会',
       decisions: [{ statement: '几个人？' }, { statement: '哪一间？' }],
       sources: ['议程.txt'],
       results: [
-        { operation: '预订会议室', object: { id: 'b-9' } },
-        { operation: '调整预订时间', object: { id, name: '二楼小会议室' } },
+        { operation: '预订会议室', object: { id: 'b-9' }, note: '周会用' },
+        { operation: '预订会议室', object: { id, name: '旧名字' }, note: '' },
+        { operation: '调整预订时间', object: { id, name: '二楼小会议室' }, note: '改到周五' },
+        { operation: '调整预订时间', object: { id, name: '二楼小会议室' }, note: '再改到周六' },
       ],
       grants: [],
     })
+  })
+
+  it('is for what the person began with, as far as that fits', () => {
+    const goal = (...said: readonly string[]) =>
+      show(said.map((text) => ({ says: asks(text) }))).overview.goal
+    expect(goal()).toBe('')
+    expect(goal(' 改到周五 ', '算了')).toBe('改到周五')
+    // it may be a whole document
+    const long = goal('😀'.repeat(1001))
+    expect([Array.from(long).length, long.endsWith('😀…')]).toEqual([1001, true])
   })
 
   it('lists what may go on without asking, for as long as it may', () => {

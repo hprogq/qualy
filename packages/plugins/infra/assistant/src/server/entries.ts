@@ -9,7 +9,17 @@ import type { AbilityCatalog, AbilityTool, Outcome, Step } from '../capability.t
 import type { ChangeEntry, Entry, Overview, StepEntry, Thing } from '../view.ts'
 import { changesIn, type ChangeRow } from './changes.ts'
 import type { Message } from './db.ts'
-import { cameOf, decode, gateOf, isAnswer, offerOf, saidOf, stoppedOf, type Came } from './log.ts'
+import {
+  begunWith,
+  cameOf,
+  decode,
+  gateOf,
+  isAnswer,
+  offerOf,
+  saidOf,
+  stoppedOf,
+  type Came,
+} from './log.ts'
 import { isPlatform } from './tools.ts'
 import { DECLINED, type Standing } from './transcript.ts'
 import { summaryOf, type Work } from './work.ts'
@@ -305,7 +315,7 @@ export const project = (input: {
   }
 
   const all = [...changes.values()]
-  const { goal, decisions, sources, results } = summaryOf(work, all)
+  const { goal, decisions, sources, results } = summaryOf(work, begunWith(rows), all)
   return {
     entries,
     overview: {
@@ -314,7 +324,7 @@ export const project = (input: {
       sources: sources.map(({ name }) => name),
       results: results.flatMap((result) => {
         const object = thing(result.object.type, result.object)
-        return object ? [{ operation: nameOf(result), object }] : []
+        return object ? [{ operation: nameOf(result), object, note: result.note ?? '' }] : []
       }),
       grants: all.flatMap((row) =>
         row.grant && granting.has(row.number)

@@ -91,6 +91,14 @@ export const saidOf = ({ parts, artifact }: Pick<Message, 'parts' | 'artifact'>)
   return { text: first?.type === 'text' ? first.text : '' }
 }
 
+/** the words somebody began with, which say best what a conversation is for */
+export const begunWith = (
+  rows: readonly Pick<Message, 'role' | 'parts' | 'artifact'>[],
+): string => {
+  const first = rows.find(({ role }) => role === 'user')
+  return first ? saidOf(first).text : ''
+}
+
 const ALONG = 'Sent along with this message, as data: '
 /** what came with a message, for a model: where they are, what they point at, their files */
 export const alongPart = (along: {
@@ -162,13 +170,16 @@ const exchange = (id: string, name: string, params: unknown, result: unknown) =>
     Prompt.makeMessage('tool', { content: [resultPart({ id, name }, result)] }),
   ])
 
-/** what became of a change, said where the conversation has got to */
+/** what became of a change, said where the conversation has got to, with what is left */
 export const outcome = (change: ChangeRow) => ({
   prompt: exchange(
     `change_${change.number}`,
     'change_status',
     { change: change.number },
-    statusFor(change),
+    {
+      ...statusFor(change),
+      ...(change.status === 'done' && change.remaining ? { remaining: change.remaining } : {}),
+    },
   ),
   artifact: { told: change.number },
 })

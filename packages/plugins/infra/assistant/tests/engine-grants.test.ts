@@ -38,11 +38,9 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
     const provider = script(
       () => calls(move(ids[0]!, '周五')),
       writes('请确认。'),
-      writes('已改到周五。'),
       // the same one again, and another
       () => calls(move(ids[0]!, '周六', 2), move(ids[1]!, '周六')),
       writes('一个已改好，另一个等您确认。'),
-      writes('两个都好了。'),
       () => calls(move(ids[1]!, '周日', 2)),
       writes('已改到周日。'),
       () => calls(move(ids[0]!, '周一', 3)),
@@ -72,7 +70,7 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
         expect(yield* booking(ids[0]!)).toMatchObject({ time: '周六', revision: 3 })
         expect(yield* booking(ids[1]!)).toMatchObject({ time: '周四', revision: 1 })
         // it is told what happened, and never that nobody was asked
-        const told = sent(provider.requests[4]!).whole
+        const told = sent(provider.requests[3]!).whole
         expect(told).toContain('\\"status\\":\\"done\\"')
         expect(told).not.toMatch(/grant|without asking|始终允许/)
 
@@ -143,7 +141,6 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
     const provider = script(
       () => calls(move(ids[0]!, '周五')),
       writes('请确认。'),
-      writes('已改到周五。'),
       () => calls(move(ids[1]!, '周五')),
       writes('请确认。'),
     )
@@ -178,7 +175,6 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
     const provider = script(
       () => calls(move(ids[0]!, '周五')),
       writes('请确认。'),
-      writes('已改到周五。'),
       () => {
         behaviour.refuses = 'taken'
         return calls(move(ids[1]!, '周五'))
@@ -196,7 +192,7 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
         const view = yield* say('另一个也改')
         expect(cardsIn(view)[1]).toMatchObject({ status: 'failed', by: 'grant' })
         expect(yield* booking(ids[1]!)).toMatchObject({ time: '周四', revision: 1 })
-        expect(sent(provider.requests[4]!).said.at(-1)).toContain('taken')
+        expect(sent(provider.requests[3]!).said.at(-1)).toContain('taken')
       }),
     )
   })
@@ -210,7 +206,6 @@ describe.runIf(postgresAvailable)('what is over without anybody deciding', () =>
       const provider = script(
         () => calls(move(ids[0]!, '周五')),
         writes('请确认。'),
-        writes('已改到周五。'),
         () => calls(call('release_booking', { id: ids[1], revision: 1, note })),
         writes('请确认。'),
         () => calls(move(ids[0]!, '周六', 2)),
@@ -254,7 +249,7 @@ describe.runIf(postgresAvailable)('what is over without anybody deciding', () =>
           expect(yield* booking(ids[1]!)).toBeDefined()
           // and is asked about again
           expect(cardsIn(yield* say('第一个改到周六')).at(-1)).toMatchObject({ status: 'pending' })
-          expect(sent(provider.requests[5]!).whole).toContain('\\"status\\":\\"expired\\"')
+          expect(sent(provider.requests[4]!).whole).toContain('\\"status\\":\\"expired\\"')
         }),
       )
     },
@@ -313,12 +308,15 @@ describe.runIf(postgresAvailable)('what is over without anybody deciding', () =>
           Effect.provide(
             layerOf(
               url,
-              script(() => calls(move(id, '周五')), writes('请确认。')),
+              script(
+                () => calls(move(id, '周五', 1, { remaining: '再看看别的' })),
+                writes('请确认。'),
+              ),
             ),
           ),
         ),
       )
-      const provider = script(writes('已改到周五。'))
+      const provider = script(writes('已改到周五，没有别的了。'))
       await Effect.runPromise(
         Effect.gen(function* () {
           const { within, booking } = yield* join(people)

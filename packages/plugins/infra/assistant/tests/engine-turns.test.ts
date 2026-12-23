@@ -28,14 +28,17 @@ beforeAll(installWords)
 const search = (query = '') => call('search_rooms', { query })
 
 describe.runIf(postgresAvailable)('a turn', () => {
-  it('looks once more when something was decided while it wrote', async () => {
+  it.each([
+    ['looks once more', { remaining: '再看看别的' }, ['text', 'text']],
+    ['is over', {}, ['text']],
+  ])('%s when something was decided while it wrote', async (_, left, wrote) => {
     let booking = ''
     const decided = Deferred.makeUnsafe<void>()
     const provider = scripted(
       { hold: (index) => (index === 1 ? Deferred.await(decided) : undefined) },
-      () => calls(move(booking, '周五')),
-      writes('请在卡片上确认。'),
-      writes('已改到周五。'),
+      () => calls(move(booking, '周五', 1, left)),
+      writes('会改到周五。'),
+      writes('没有别的了。'),
     )
     await run(
       provider,
@@ -48,7 +51,8 @@ describe.runIf(postgresAvailable)('a turn', () => {
         expect(yield* press(card!.change, 'once')).toEqual({ status: 'done' })
         yield* Deferred.succeed(decided, undefined)
         const view = yield* settled
-        expect(kindsIn(view)).toEqual(['user', 'change done', 'text', 'text'])
+        expect(kindsIn(view)).toEqual(['user', 'change done', ...wrote])
+        expect(provider.used).toBe(1 + wrote.length)
         // all in the one turn: nobody else began another for it
         const turns = yield* runSql(sql`select status from assistant_turns`)
         expect(turns.rows).toEqual([{ status: 'completed' }])
@@ -202,35 +206,6 @@ describe.runIf(postgresAvailable)('a turn', () => {
         // a button with a sentence to it is an answer: nobody is asked again
         expect(kindsIn(after).slice(-4)).toEqual(['user', 'step done', 'text', 'page'])
         expect(provider.used).toBe(4)
-      }),
-    )
-  })
-
-  it('notes what the person decided only in their own words', async () => {
-    const decision = (statement: string, evidence: string) =>
-      call('record_decision', { statement, evidence })
-    const provider = script(
-      {
-        ...calls(
-          call('set_goal', { goal: '每周例会' }),
-          decision('时间定在周五', '就周五吧'),
-          decision('预算不限', '随便花'),
-        ),
-        content: '记下了。',
-      },
-      writes('明白。'),
-    )
-    await run(
-      provider,
-      Effect.gen(function* () {
-        const { say } = yield* begin()
-        const done = yield* say('每周例会，就周五吧')
-        expect(done.overview).toMatchObject({
-          goal: '每周例会',
-          decisions: [{ statement: '时间定在周五', evidence: '就周五吧' }],
-        })
-        expect(sent(provider.requests[1]!).said.at(-1)).toContain('"error":"evidence-required"')
-        expect(kindsIn(done)).toEqual(['user', 'text', 'text'])
       }),
     )
   })

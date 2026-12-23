@@ -11,6 +11,15 @@ const s = stylex.create({
   term: { display: 'flex', flexDirection: 'column', gap: 4 },
   termName: { fontSize: 12, fontWeight: 500, color: t.mutedForeground },
   termValue: { margin: 0, lineHeight: 1.6 },
+  // their own words, which can be a whole document
+  goal: {
+    display: '-webkit-box',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 4,
+    overflow: 'hidden',
+    whiteSpace: 'pre-line',
+    overflowWrap: 'anywhere',
+  },
   line: { gap: 8, minHeight: 30 },
   grant: { gap: 12 },
   key: { flexShrink: 0 },
@@ -42,16 +51,19 @@ export function Overview({
         {goal && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workGoal()}</dt>
-            <dd {...stylex.props(s.termValue)}>{goal}</dd>
+            <dd {...stylex.props(s.termValue, s.goal)}>{goal}</dd>
           </div>
         )}
         {results.length > 0 && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workResults()}</dt>
-            {results.map(({ operation, object }, i) => (
-              <dd key={i} {...stylex.props(shared.row, s.termValue, s.line)}>
-                <span {...stylex.props(shared.stepWords)}>{operation}</span>
-                <ObjectName object={object} />
+            {results.map(({ operation, object, note }, i) => (
+              <dd key={i} {...stylex.props(shared.pair, s.termValue)}>
+                <span {...stylex.props(shared.row, s.line)}>
+                  <span {...stylex.props(shared.stepWords)}>{operation}</span>
+                  <ObjectName object={object} />
+                </span>
+                {note && <span {...stylex.props(shared.question)}>{note}</span>}
               </dd>
             ))}
           </div>

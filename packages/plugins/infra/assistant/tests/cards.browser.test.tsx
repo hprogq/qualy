@@ -170,6 +170,8 @@ describe('a change the assistant asks for', () => {
         ],
         overview: {
           ...of.now().overview!,
+          goal: '例会推迟半小时',
+          results: [allowed, change(2, { note: '再晚半小时' })],
           grants: [{ change: 1, operation: '修改预订', object: '周三例会' }],
         },
       })
@@ -205,6 +207,11 @@ describe('a change the assistant asks for', () => {
     // and at a glance
     await page.getByRole('button', { name: '更多', exact: true }).click()
     await page.getByRole('menuitem', { name: '任务概览' }).click()
+    const work = page.getByTestId('assistant-work')
+    await expect.element(work).toMatchTextContent('目标例会推迟半小时')
+    // both of them, each with what it was for
+    await expect.element(work).toMatchTextContent('改到上午十点，仍在大会议室')
+    await expect.element(work).toMatchTextContent('再晚半小时')
     const grants = page.getByTestId('assistant-grants')
     await expect.element(grants).toMatchTextContent('修改预订，仅限「周三例会」')
     await expect.element(grants.getByRole('button', { name: '收回授权' })).toBeVisible()

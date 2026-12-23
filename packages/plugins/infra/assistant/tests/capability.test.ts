@@ -108,7 +108,7 @@ describe('an ability of the assistant', () => {
       }
     expect(Object.keys(parameters('search_rooms').properties)).toEqual(['query'])
     const book = parameters('book_room')
-    expect(Object.keys(book.properties)).toEqual(['room', 'time', 'note', 'replaces'])
+    expect(Object.keys(book.properties)).toEqual(['room', 'time', 'note', 'replaces', 'remaining'])
     expect(book.required).toEqual(['room', 'time', 'note'])
     expect(JSON.stringify(book.properties.note)).toContain('One sentence for the person')
   })
@@ -127,6 +127,7 @@ describe('an ability of the assistant', () => {
       })
     expect(named('note')).toThrow('names a parameter "note"')
     expect(named('replaces')).toThrow('names a parameter "replaces"')
+    expect(named('remaining')).toThrow('names a parameter "remaining"')
     expect(refusal(ability('one.a', {}, ['ask_user']))).toContain('a tool "ask_user" already')
     expect(refusal(ability('one.a', { guide: 'First use ask_user.' }))).toContain(
       'speaks of ask_user',

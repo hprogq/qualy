@@ -110,7 +110,7 @@ export type Entry = typeof Entry.Type
 /** the whole task at a glance, beside the conversation */
 export const Overview = S.Struct({
   goal: S.String,
-  results: S.Array(S.Struct({ operation: S.String, object: Thing })),
+  results: S.Array(S.Struct({ operation: S.String, object: Thing, note: S.String })),
   decisions: S.Array(S.Struct({ statement: S.String, evidence: S.String })),
   sources: S.Array(S.String),
   /** what the assistant may go on doing here without asking; for one object, or for all */

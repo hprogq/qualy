@@ -282,7 +282,6 @@ describe.runIf(postgresAvailable)('a question', () => {
           ask('改到哪天？', ['周五', '周六'], 'day'),
           ask('要通知谁？', undefined, 'who'),
           move(booking, '周五'),
-          call('set_goal', { goal: '改期' }),
         ),
       writes('明白。'),
     )
@@ -300,9 +299,7 @@ describe.runIf(postgresAvailable)('a question', () => {
             { callId: 'who', question: '要通知谁？', options: [] },
           ],
         })
-        // nothing was submitted, and what it noted for itself was
         expect(kindsIn(asked)).toEqual(['user'])
-        expect(asked.overview?.goal).toBe('改期')
 
         const answer = (answers: readonly object[], more: object = {}) =>
           service.answer(

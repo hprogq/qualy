@@ -117,19 +117,18 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
         tests: testsAt(2),
         note: '每次 2 分，最多 9 次',
       }),
-      says('请在卡片上决定是否新建。'),
-      says('已建好。'),
+      says('每次 2 分，最多 9 次。'),
       // the second message: a change its card is asked about
       change(3, 1),
-      says('等你决定。'),
-      says('已改好。'),
+      says('会改为每次 3 分。'),
       // the third: one that may go on by itself
       change(4, 2),
       says('也改好了。'),
       // the fourth: decided on in the editor
       change(5, 3),
-      says('等你决定。'),
-      says('你已经在编辑器里保存了。'),
+      says('会改为每次 5 分。'),
+      // the fifth asks what holds now
+      says('每次 5 分，示例以你保存的为准。'),
     ])
     try {
       await Effect.runPromise(
@@ -271,6 +270,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
             object: { version: '修订 4' },
           })
           // it is told that the examples are not the ones it had sent
+          yield* say('现在是怎么算的？')
           const last = JSON.stringify(provider.requests.at(-1)!.body['messages'])
           expect(last).toContain('\\"examples\\":\\"settled\\"')
 

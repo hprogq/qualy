@@ -70,9 +70,6 @@ const CALLS = 12
  */
 const BUDGET_MICROS = 3_000_000n
 
-/** what they return is no news to a model: with its text written, the reply is complete */
-const QUIET: ReadonlySet<string> = new Set(['offer_page', 'set_goal', 'record_decision'])
-
 const failureCode = (cause: Cause.Cause<unknown>): string => {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause))
   if (!error || typeof error !== 'object' || !('_tag' in error)) return 'interrupted'
@@ -113,6 +110,7 @@ type Ran =
       readonly sent: unknown
       readonly note: string
       readonly replaces: number | undefined
+      readonly remaining: string | undefined
       readonly worked: Worked
     }
 /** what is said to a call in the end, with what is kept beside it */
@@ -120,8 +118,6 @@ interface Said {
   readonly result: unknown
   readonly failed?: boolean
   readonly artifact?: object
-  /** what the conversation is about from now on, where the call was to say so */
-  readonly work?: Work
 }
 const corrected = (error: string, more: object = {}): Extract<Ran, { came: Came }> => ({
   came: 'corrected',
@@ -197,6 +193,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           sent: call.params,
           note: String(given['note']),
           replaces: given['replaces'] as number | undefined,
+          remaining: given['remaining'] as string | undefined,
           worked,
         } satisfies Ran
       }
@@ -222,7 +219,6 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   const answer = Effect.fn('Assistant.answer')(function* (
     call: Prompt.ToolCallPart & { readonly name: keyof typeof platform },
     log: Log,
-    work: Work,
     { abilities, open: opened, declined, pages }: Composed,
   ): Effect.fn.Return<
     Said | { readonly asks: Work['pending'][number] },
@@ -312,21 +308,6 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         yield* log.settle(change, 'withdrawn')
         return { result: { change: number, status: 'withdrawn' } }
       }
-      case 'set_goal': {
-        const { goal } = yield* given(call.name)
-        return { result: { status: 'noted' }, work: { ...work, goal } }
-      }
-      case 'record_decision': {
-        const decision = yield* given(call.name)
-        const theirs = log.rows.some(
-          (row) => row.role === 'user' && saidOf(row).text.includes(decision.evidence),
-        )
-        if (!theirs) return yield* refused('evidence-required')
-        return {
-          result: { status: 'noted' },
-          work: { ...work, decisions: [...work.decisions, decision] },
-        }
-      }
     }
   })
 
@@ -335,7 +316,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     log: Log,
     turnId: string,
     call: Prompt.ToolCallPart,
-    { tool, note, replaces, worked }: Extract<Ran, { worked: Worked }>,
+    { tool, note, replaces, remaining, worked }: Extract<Ran, { worked: Worked }>,
   ) {
     const changes = changesIn(log.rows)
     const { seen, digest } = worked
@@ -373,7 +354,15 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         }),
       ),
       artifact: artifactOf(
-        { ...wanted, tool: call.name, callId: call.id, note, digest, ...seen },
+        {
+          ...wanted,
+          tool: call.name,
+          callId: call.id,
+          note,
+          ...(remaining === undefined ? {} : { remaining }),
+          digest,
+          ...seen,
+        },
         tool.ability,
         terms,
       ),
@@ -492,7 +481,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         // the active turn says anything in it, and from what is there now.
         const log = yield* open(row)
         yield* log.append(turnId, { prompt: response })
-        let work = workOf(row)
+        // that a page was offered is no news to a model: with its text written, it is done
         let quiet = true
         const questions: Work['pending'][number][] = []
         const grants: { number: number; tool: OperationTool; sent: unknown; worked: Worked }[] = []
@@ -500,7 +489,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         for (const call of calls) {
           const { id: callId, name } = call
           if (isPlatform(name)) {
-            const said = yield* answer({ ...call, name }, log, work, context).pipe(
+            const said = yield* answer({ ...call, name }, log, context).pipe(
               Effect.catchTag('Refused', (refusal) =>
                 Effect.succeed<Said>({ result: refusalOf(refusal).result, failed: true }),
               ),
@@ -509,8 +498,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
               questions.push(said.asks)
               continue
             }
-            if (said.work) work = said.work
-            if (said.failed || !QUIET.has(name)) quiet = false
+            if (said.failed || name !== 'offer_page') quiet = false
             yield* log.append(turnId, {
               prompt: toolMessage(resultPart(call, said.result, !!said.failed)),
               artifact: said.artifact ?? null,
@@ -541,7 +529,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             artifact: { came },
           })
         }
-        log.note(questions.length ? { ...work, pending: questions } : work)
+        if (questions.length) log.note({ ...workOf(row), pending: questions })
         yield* log.save()
         under.delete(turnId)
         if (questions.length) {
