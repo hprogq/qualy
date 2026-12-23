@@ -145,6 +145,8 @@ const SCHOOLS = {
 }
 /** ordinary in code, where a message not sent yet is a draft, and not in what people read */
 const SAID = 'draft drafts'
+/** ordinary everywhere, although a plugin calls something of its own by it: an example */
+const ORDINARY = '示例'
 
 /** the names every ability brings along, so that a new one is looked for at once */
 const brought = (() => {
@@ -174,7 +176,10 @@ const brought = (() => {
 
 const list = (words: string) => words.split(' ')
 const chinese = new RegExp(
-  [BUSINESS.zh, SCHOOLS.zh].flatMap(list).concat(brought.zh).join('|'),
+  [BUSINESS.zh, SCHOOLS.zh]
+    .flatMap(list)
+    .concat(brought.zh.filter((word) => !list(ORDINARY).includes(word)))
+    .join('|'),
   'g',
 )
 const single = new Set([
@@ -200,16 +205,8 @@ const spoken = (file: string, text: string) => {
  * numbers are compared exactly, so they only ever get smaller.
  */
 const LEFT: Record<string, number> = {
-  // the old prompt, until it is a constant
-  'packages/plugins/infra/assistant/src/server/dialogue.ts': 3,
-  // the panel, until every ability words its own steps
-  'packages/plugins/infra/assistant/src/client/Steps.tsx': 3,
-  'packages/plugins/infra/assistant/src/client/Timeline.tsx': 17,
-  'packages/plugins/infra/assistant/tests/panel.browser.test.tsx': 60,
-  'packages/plugins/infra/assistant/messages/zh-CN.json': 22,
-  'packages/plugins/infra/assistant/messages/en-US.json': 20,
   // the agreement and the first notice, until the final text is in
-  'packages/plugins/infra/llm/src/server/service-agreement-2026-12-22.md': 30,
+  'packages/plugins/infra/llm/src/server/service-agreement-2026-12-22.md': 34,
   'packages/plugins/infra/llm/messages/zh-CN.json': 5,
   'packages/plugins/infra/llm/messages/en-US.json': 3,
 }

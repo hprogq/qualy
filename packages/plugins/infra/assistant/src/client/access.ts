@@ -5,18 +5,18 @@ import { FEATURE } from './dock.ts'
 
 // What the assistant can do for this reader here. With nothing open to them
 // there is no assistant at all: no key, no panel (§32.111).
-export function useCapabilities() {
+export function useAbilities() {
   const query = useApiQuery(client)
   return useQuery({
-    ...query.assistant.listCapabilities.queryOptions(),
+    ...query.assistant.listAbilities.queryOptions(),
     retry: false,
     refetchInterval: 60000,
   })
 }
 export function useNotice() {
   const query = useApiQuery(client)
-  const capabilities = useCapabilities()
-  const visible = capabilities.data?.visible === true && !capabilities.isError
+  const abilities = useAbilities()
+  const visible = abilities.data?.visible === true && !abilities.isError
   const notice = useQuery({
     ...query.llmFeatures.notice.queryOptions({ params: { code: FEATURE } }),
     enabled: visible,

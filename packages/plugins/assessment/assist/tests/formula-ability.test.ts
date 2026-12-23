@@ -55,7 +55,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string) {
 
 describe.runIf(postgresAvailable)('the formula ability', () => {
   let database: Awaited<ReturnType<typeof createTestContext>>
-  let runtime: ManagedRuntime.ManagedRuntime<Services, never>
+  let runtime: ManagedRuntime.ManagedRuntime<Services, Layer.Error<ReturnType<typeof layer>>>
   const layer = () =>
     stackFor(
       database.url,

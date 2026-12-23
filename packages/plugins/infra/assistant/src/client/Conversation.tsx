@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
+import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { toast } from '@qualy/ui/toast'
 import { upload } from '@qualy/plugin-storage/client'
 import {
@@ -11,36 +12,59 @@ import {
   useApiQuery,
   useAssistant,
   useHydrating,
+  useOpenPage,
   useRunApi,
   type AssistantReference,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { Answer } from '../api.ts'
 import type { AssistantRefused, ConversationFull, SensitiveInput } from '../errors.ts'
+import type { Answer, Send } from '../input.ts'
+import { useAbilities } from './access.ts'
 import { client } from './api.ts'
-import { Composer, unsendable, useDraft } from './Composer.tsx'
+import { Card } from './Card.tsx'
+import { Composer } from './Composer.tsx'
 import { fail } from './controls.tsx'
 import { historyKey } from './dock.ts'
 import { dockIn, keep } from './dock-state.ts'
 import { BackHead, Head } from './Head.tsx'
 import { History } from './History.tsx'
 import { Overview } from './Overview.tsx'
-import { useQuiz } from './Questions.tsx'
+import { Permission } from './Permission.tsx'
 import { Thread, type Outbox } from './Thread.tsx'
-import { useThread } from './use-thread.ts'
-import { stepText } from './Timeline.tsx'
+import { useChanges } from './use-changes.ts'
+import { unsendable, useDraft } from './use-draft.ts'
+import { useQuiz } from './use-quiz.ts'
+import { useThread, waitingIn } from './use-thread.ts'
+import { Welcome } from './Welcome.tsx'
 
 // what one send carries, taken from the composer when it is sent
-type Sending = {
-  readonly text: string
-  readonly files: readonly File[]
-  readonly refs: readonly AssistantReference[]
-  readonly answers?: (typeof Answer.Type)['answers']
-}
+type Sending =
+  | { readonly answers: Answer['answers'] }
+  | {
+      readonly answers?: undefined
+      readonly text: string
+      readonly files: readonly File[]
+      readonly refs: readonly AssistantReference[]
+      readonly ability: string | undefined
+      readonly page: Send['page']
+    }
 type Failure = AssistantRefused | ConversationFull | SensitiveInput
 /** what a message says, to tell whether it has been touched since */
 const contentOf = (text: string, files: readonly File[]) =>
   JSON.stringify([text, files.map((f) => [f.name, f.size, f.lastModified])])
+
+/** where the reader is, for a message to be read by: the page, and what it is about */
+function useWhereabouts(): Send['page'] {
+  const open = useOpenPage()
+  const { location } = useAssistant()
+  if (!open) return undefined
+  const { id, params, object } = open
+  const named =
+    location?.type === object?.type && location?.id === object?.id ? location : undefined
+  if (!named) return { id, params }
+  const { unsaved: _, ...about } = named
+  return { id, params, object: about }
+}
 
 export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => void }) {
   const state = useAssistant()
@@ -56,6 +80,8 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const [outbox, queue] = useState<Outbox | null>(null)
   const draft = useDraft()
   const { text, edit, refs, refer, files, attach } = draft
+  const page = useWhereabouts()
+  const abilities = useAbilities().data?.abilities ?? []
   const [full, setFull] = useState(false)
   // what the last message was stopped for, and what it said then
   const [stopped, stop] = useState<{
@@ -73,10 +99,17 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     ...cursorPages,
   })
   const detail = useThread(id)
-  const view = detail.data
-  // Something the assistant made shows on the pages that list it without a
+  const thread = detail.data
+  const asked = thread?.waiting
+  const questions = asked?.kind === 'questions' ? asked.questions : []
+  // an ability the assistant would use, waiting for the reader's word
+  const permitting = asked?.kind === 'permission' ? asked : null
+  const deciding = waitingIn(thread).length
+  // Something the assistant did shows on the pages that list it without a
   // reload: what is on screen outside the panel is read again.
-  const made = view?.work.progress.length ?? 0
+  const made =
+    thread?.entries.filter((entry) => entry.kind === 'change' && entry.status === 'done').length ??
+    0
   const seen = useRef<{ id: string; made: number } | null>(null)
   useEffect(() => {
     const was = seen.current
@@ -84,17 +117,15 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     if (was?.id === id && made > was.made)
       void cache.invalidateQueries({ predicate: (x) => x.queryKey[0] !== 'assistant' })
   }, [id, made, cache])
-  const running = view?.turn?.status === 'running'
-  const pending = view?.work.pending ?? []
-  const revision = view?.conversation.revision ?? 0
-  const quiz = useQuiz(pending)
+  const running = thread?.turn?.status === 'running'
+  const revision = thread?.conversation.revision ?? 0
+  const quiz = useQuiz(questions)
   const refresh = () => cache.invalidateQueries({ queryKey: q.key() })
+  const changes = useChanges(id, thread, refresh)
   const clear = () => {
-    edit('')
-    attach([])
+    draft.clear()
     quiz.reset()
     showWork(false)
-    refer([])
     setFull(false)
   }
   // Unsent words are asked about in the panel itself before anything
@@ -112,7 +143,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     })
   // a page's request is taken once, when it arrives, and is the reader's to
   // finish: the input has the focus, with the caret after the words
-  const [asked, ask] = useState(0)
+  const [handed, hand] = useState(0)
   const taken = useRef<typeof state.request>(undefined)
   useEffect(() => {
     const request = state.request
@@ -121,11 +152,11 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     updateAssistant({ request: undefined })
     guard(() => {
       showWork(false)
-      attach([])
       list(false)
+      draft.clear()
       edit(request.text)
-      refer(request.sources)
-      ask((n) => n + 1)
+      refer(request.references)
+      hand((n) => n + 1)
     })
   })
   useEffect(() => {
@@ -133,7 +164,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   }, [state.open, listing, id])
   useEffect(() => {
     const el = input.current
-    if (!asked || !el) return
+    if (!handed || !el) return
     const settle = () => {
       el.focus()
       el.setSelectionRange(el.value.length, el.value.length)
@@ -152,36 +183,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     })
     watch.observe(behind, { attributeFilter: ['inert'] })
     return () => watch.disconnect()
-  }, [asked])
-  type Decision = { id: string; messageId: string; status: 'applied' | 'declined' | 'stale' }
-  const [undelivered, retain] = useState<Decision>()
-  const report = useApiMutation({
-    mutationFn: (payload: Decision) =>
-      api.reportProposal({
-        params: { id: payload.id },
-        payload: { messageId: payload.messageId, status: payload.status },
-      }),
-    onError: (_error, data) => {
-      retain(data)
-      fail()
-    },
-    onSuccess: () => retain(undefined),
-    onSettled: refresh,
-  })
-  const review = (messageId: string) => {
-    const object = view?.work.progress.find((x) => x.messageId === messageId)?.object
-    const artifact = view?.messages.find((x) => x.id === messageId)?.artifact
-    if (object && artifact)
-      updateAssistant({
-        review: {
-          conversationId: id,
-          object,
-          artifact,
-          report: (status) => report.mutate({ id, messageId, status }),
-        },
-        open: !window.matchMedia('(max-width: 1199px)').matches,
-      })
-  }
+  }, [handed])
   const cancel = useApiMutation({
     mutationFn: (turnId: string) => api.cancelTurn({ params: { id }, payload: { turnId } }),
     onError: fail,
@@ -218,8 +220,8 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
       const params = { id: target }
       key.current ||= crypto.randomUUID()
       const request = { revision, key: key.current }
-      if (draft.answers)
-        return run(api.answerQuestions({ params, payload: { ...request, answers: draft.answers } }))
+      const { answers } = draft
+      if (answers) return run(api.answerQuestions({ params, payload: { ...request, answers } }))
       // each file its own upload, one after another, so a failure names one
       const attachmentIds: string[] = []
       for (const f of draft.files) {
@@ -236,8 +238,9 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
             ...request,
             text: draft.text,
             ...(attachmentIds.length ? { attachmentIds } : {}),
-            ...(state.location ? { location: state.location } : {}),
-            sources: draft.refs,
+            ...(draft.refs.length ? { references: draft.refs } : {}),
+            ...(draft.page ? { page: draft.page } : {}),
+            ...(draft.ability ? { ability: draft.ability } : {}),
           },
         }),
       )
@@ -246,9 +249,8 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
       key.current = ''
       if (draft.answers) quiz.reset()
     },
-    onError: (error, draft) => {
+    onError: (refusal: Failure, draft) => {
       queue(null)
-      const refusal = error as Failure
       // what was sent comes back, unless something new was written meanwhile
       if (!draft.answers) {
         edit((now) => now || draft.text)
@@ -271,37 +273,36 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   })
   const posting = !!outbox && revision <= outbox.revision
   const processing = running || posting
-  // a draft the assistant would create, waiting for the reader's word
-  const creating = view?.work.pendingCreation ?? null
-  // an ability it would use, waiting for the same
-  const permitting = view?.work.pendingCapability ?? null
-  const reviewing = view?.turn?.status === 'review' && !creating
+  const permit = useApiMutation({
+    mutationFn: ({ messageId, decision }: { messageId: string; decision: 'allow' | 'decline' }) =>
+      api.permitAbility({ params: { id }, payload: { messageId, decision } }),
+    onError: fail,
+    onSettled: refresh,
+  })
+  // Nothing that waits for the reader keeps them from writing; what is
+  // being carried out does, since the conversation goes on from it.
   const locked =
-    send.isPending || processing || reviewing || !!creating || !!permitting || (!!id && !view)
+    send.isPending || processing || permit.isPending || changes.deciding || (!!id && !thread)
   const activity = processing
     ? 'running'
-    : pending.length
-      ? 'questions'
-      : reviewing || creating || permitting
-        ? 'review'
-        : view?.turn?.status === 'interrupted'
-          ? 'interrupted'
-          : view?.turn
-            ? 'done'
-            : undefined
+    : asked || deciding
+      ? 'waiting'
+      : thread?.turn?.status === 'interrupted'
+        ? 'interrupted'
+        : thread?.turn
+          ? 'done'
+          : undefined
   const progress = processing
-    ? stepText(view?.turn?.current)
-    : activity === 'questions'
+    ? (thread?.turn?.current?.label ?? m.sending())
+    : questions.length
       ? m.waiting()
       : permitting
-        ? m.needsPermit({ name: permitting.name })
-        : creating
-          ? m.needsCreate()
-          : reviewing
-            ? m.needsReview()
-            : activity === 'interrupted'
-              ? m.interrupted()
-              : m.done()
+        ? m.needsPermit({ name: permitting.ability.name })
+        : deciding
+          ? m.toDecide({ count: deciding })
+          : activity === 'interrupted'
+            ? m.interrupted()
+            : m.done()
   useEffect(() => {
     updateAssistant({ activity, progress })
   }, [activity, progress])
@@ -310,12 +311,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   // something to come back to: a turn that has not finished, whose key goes
   // on saying so, or a phone, where the panel is put away to see the page.
   const resume =
-    state.open ||
-    phone ||
-    detail.isLoading ||
-    activity === 'running' ||
-    activity === 'questions' ||
-    activity === 'review'
+    state.open || phone || detail.isLoading || activity === 'running' || activity === 'waiting'
   useEffect(() => {
     if (!hydrating) keep(cache, { conversation: id || undefined, resume })
   }, [hydrating, resume, id, cache])
@@ -325,13 +321,12 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   }, [posting, outbox])
   // Questions the reader put aside to write their own message instead; the
   // set is named by its calls, so a new set of questions asks again.
-  const pendingKey = pending.map((p) => p.callId).join(',')
+  const pendingKey = questions.map((p) => p.callId).join(',')
   const [skipped, skip] = useState('')
-  const answering = pending.length > 0 && skipped !== pendingKey
+  const answering = questions.length > 0 && skipped !== pendingKey
   const asking = !!quiz.question && !processing && answering
   const stoppedFor =
     stopped?.content === (asking ? quiz.content : contentOf(text, files)) ? stopped.found : []
-  // what rises from the top of the composer: the draft to confirm, or the questions
   const tray = asking ? pendingKey : null
   const displayName = history.data?.pages[0]?.displayName
   const rename = useApiMutation({
@@ -343,71 +338,39 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     onError: fail,
     onSettled: refresh,
   })
-  const resolve = useApiMutation({
-    mutationFn: (decision: 'create' | 'decline') =>
-      api.resolveCreation({
-        params: { id },
-        payload: { messageId: creating!.messageId, decision },
-      }),
-    onError: fail,
-    onSettled: refresh,
-  })
-  const permit = useApiMutation({
-    mutationFn: (decision: 'allow' | 'decline') =>
-      api.resolveCapability({
-        params: { id },
-        payload: { messageId: permitting!.messageId, decision },
-      }),
-    onError: fail,
-    onSettled: refresh,
-  })
-
   const valid = answering ? quiz.valid : !!text.trim() || files.length > 0
   const submit = () => {
     if (locked || !valid || busy.current) return
     busy.current = true
-    queue(
-      answering
-        ? {
-            revision,
-            text: '',
-            pairs: pending.map((p, i) => {
-              const r = quiz.replies()[i]!
-              const choice = r.option === undefined ? '' : p.options[r.option]
-              return {
-                question: p.question,
-                answer: [choice, r.text].filter(Boolean).join('\n'),
-              }
-            }),
-          }
-        : { revision, text, attachments: files.map((f) => f.name) },
-    )
     if (answering) {
-      send.mutate({
+      const answers = quiz.replies()
+      queue({
+        revision,
         text: '',
-        files: [],
-        refs: [],
-        answers: quiz.replies(),
+        pairs: questions.map(({ question, options }, i) => {
+          const { option, text } = answers[i]!
+          const choice = option === undefined ? '' : options[option]
+          return { question, answer: [choice, text].filter(Boolean).join('\n') }
+        }),
       })
+      send.mutate({ answers })
       return
     }
+    queue({ revision, text, files: files.map((f) => f.name) })
     // the input is free for the next message as soon as this one is on its way
-    send.mutate({ text, files, refs })
-    edit('')
-    attach([])
-    refer([])
+    send.mutate({ text, files, refs, page, ability: draft.ability })
+    draft.clear()
   }
-  // why the send key waits, said when the pointer rests on it
-  const waitFor = processing
-    ? m.busyAnswering()
-    : permitting
-      ? m.decidePermit()
-      : creating
-        ? m.decideCreate()
-        : reviewing
-          ? m.needsReview()
-          : null
-  const limit = full || view?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
+  const save = useApiMutation({
+    mutationFn: ({ message, index }: { message: string; index: number }) =>
+      api.getFile({ params: { id, message, file: String(index + 1) } }),
+    onSuccess: ({ name, text }) => downloadText({ filename: fileNameOf([name], ''), text }),
+    onError: fail,
+  })
+  const icons = new Map(
+    abilities.flatMap(({ objects }) => objects.map(({ type, icon }) => [type, icon] as const)),
+  )
+  const limit = full || thread?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
   return (
     <>
       <ConfirmDialog
@@ -423,7 +386,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
         }}
         onCancel={() => confirmDiscard(null)}
       />
-      {listing || (work && view) ? (
+      {listing || (work && thread) ? (
         <BackHead
           title={listing ? m.history() : m.work()}
           onBack={() => {
@@ -433,8 +396,8 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
         />
       ) : (
         <Head
-          title={view?.conversation.title ?? ''}
-          begun={!!view}
+          title={thread?.conversation.title ?? ''}
+          begun={!!thread}
           busy={send.isPending}
           onHistory={() => {
             list(true)
@@ -449,8 +412,8 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
           onInfo={showInfo}
         />
       )}
-      {view && work ? (
-        <Overview work={view.work} />
+      {thread && work ? (
+        <Overview work={thread.overview} revoking={changes.revoking} onRevoke={changes.onRevoke} />
       ) : listing ? (
         <History
           id={id}
@@ -466,37 +429,53 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
         <>
           <Thread
             id={id}
-            view={view}
+            thread={thread}
             failed={detail.isError}
             onRetry={() => void detail.refetch()}
-            displayName={displayName}
+            welcome={
+              <Welcome
+                displayName={displayName}
+                abilities={abilities}
+                onStart={({ ability, words }) => {
+                  edit(words)
+                  draft.begin(ability)
+                  hand((n) => n + 1)
+                }}
+              />
+            }
             open={state.open}
-            phone={phone}
             outbox={posting ? outbox : null}
             processing={processing}
-            progress={progress}
             answering={answering}
             onAnswer={() => skip('')}
             limit={limit}
             onCarry={carry.isPending ? undefined : () => carry.mutate()}
-            permit={{ pending: permit.isPending, decide: (as) => permit.mutate(as) }}
-            create={{ pending: resolve.isPending, decide: (as) => resolve.mutate(as) }}
-            review={review}
-            onReport={
-              undelivered?.id === id && reviewing
-                ? { pending: report.isPending, retry: () => report.mutate(undelivered) }
-                : null
+            permission={
+              permitting && (
+                <Permission
+                  ability={permitting.ability}
+                  pending={permit.isPending}
+                  decide={(decision) =>
+                    permit.mutate({ messageId: permitting.messageId, decision })
+                  }
+                />
+              )
             }
+            change={(entry) => <Card entry={entry} {...changes.of(entry)} />}
+            onFile={(message, index) => {
+              if (!save.isPending) save.mutate({ message, index })
+            }}
           />
           <Composer
             draft={draft}
+            iconOf={(type) => icons.get(type) ?? 'box'}
             quiz={quiz}
             asking={asking}
             tray={tray}
             begun={!!id}
             locked={locked}
             valid={valid}
-            waitFor={waitFor}
+            waitFor={processing ? m.busyAnswering() : null}
             stoppedFor={stoppedFor}
             processing={processing}
             input={input}
@@ -504,7 +483,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
             onStop={
               running && !cancel.isPending
                 ? () => {
-                    if (view?.turn) cancel.mutate(view.turn.id)
+                    if (thread.turn) cancel.mutate(thread.turn.id)
                   }
                 : undefined
             }

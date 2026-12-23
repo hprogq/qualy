@@ -63,10 +63,11 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
         ])
 
         const mixed = yield* say('两个都改到周六')
-        expect(cardsIn(mixed).map(({ status, by }) => [status, by])).toEqual([
-          ['done', 'card'],
-          ['done', 'grant'],
-          ['pending', null],
+        // the one that went through by itself says which card let it, to be taken back there
+        expect(cardsIn(mixed).map(({ status, by, under }) => [status, by, under])).toEqual([
+          ['done', 'card', null],
+          ['done', 'grant', first!.change],
+          ['pending', null, null],
         ])
         expect(yield* booking(ids[0]!)).toMatchObject({ time: '周六', revision: 3 })
         expect(yield* booking(ids[1]!)).toMatchObject({ time: '周四', revision: 1 })
@@ -86,7 +87,9 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
           // pressed twice, it is taken back once
           yield* service.revokeGrant(admin, id, change)
         }
-        expect((yield* read).overview?.grants).toEqual([])
+        const after = yield* read
+        expect(after.overview?.grants).toEqual([])
+        expect(cardsIn(after).map(({ under }) => under)).toEqual([null, null, null, null])
         const asked = yield* say('第一个改到周一')
         expect(cardsIn(asked).at(-1)).toMatchObject({ status: 'pending' })
         expect(yield* booking(ids[0]!)).toMatchObject({ time: '周六', revision: 3 })

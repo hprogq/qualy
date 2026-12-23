@@ -49,12 +49,11 @@ const s = stylex.create({
 export function MiniBar({
   activity,
   progress,
-  waiting,
 }: {
   activity: string
   progress: string | undefined
-  waiting: boolean
 }) {
+  const waiting = activity === 'waiting'
   const place = 'assistant-bar-offset'
   const [offset, setOffset] = useState(() => {
     try {
@@ -102,13 +101,7 @@ export function MiniBar({
         <CheckIcon size={17} {...stylex.props(shared.success)} />
       )}
       <span {...stylex.props(shared.grow, shared.clip)}>{progress}</span>
-      {waiting ? (
-        <span {...stylex.props(s.answer)}>
-          {activity === 'questions' ? m.answerNow() : m.reviewNow()}
-        </span>
-      ) : (
-        <ChevronUpIcon size={18} />
-      )}
+      {waiting ? <span {...stylex.props(s.answer)}>{m.look()}</span> : <ChevronUpIcon size={18} />}
     </button>
   )
 }

@@ -1,17 +1,10 @@
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import {
-  DownloadIcon,
-  FileIcon,
-  FileJsonIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FileTypeIcon,
-  XIcon,
-} from 'lucide-react'
-import { downloadText, fileNameOf } from '@qualy/ui/download'
+import { DownloadIcon, XIcon } from 'lucide-react'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 import { icon } from './controls.tsx'
+import { fileMark } from './file-mark.tsx'
 import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
@@ -59,40 +52,24 @@ const s = stylex.create({
   sentBubble: { marginBottom: 0 },
 })
 
-// A file the reader attached, by its kind: the mark of its type, its name,
-// and its size while it is still on this side.
-export const fileMark = (name: string) => {
-  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
-  return ext === 'md' || ext === 'markdown'
-    ? FileTypeIcon
-    : ext === 'csv'
-      ? FileSpreadsheetIcon
-      : ext === 'json'
-        ? FileJsonIcon
-        : ext === 'txt'
-          ? FileTextIcon
-          : FileIcon
-}
-export const sizeOf = (bytes: number) =>
-  bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`
+// Something that goes with a message, a file or a thing pointed at: its mark,
+// its name, and a file's size while it is still on this side.
 export function Chip({
   name,
   detail,
-  mark: Mark,
+  mark,
   onRemove,
   onDownload,
 }: {
   name: string
   detail?: string | undefined
-  mark: typeof FileIcon
+  mark: ReactNode
   onRemove?: (() => void) | undefined
   onDownload?: (() => void) | undefined
 }) {
   const said = (
     <>
-      <span {...stylex.props(s.chipMark)}>
-        <Mark size={16} aria-hidden />
-      </span>
+      <span {...stylex.props(s.chipMark)}>{mark}</span>
       <span {...stylex.props(shared.chipWords)}>
         <span {...stylex.props(shared.clip, s.chipName)}>{name}</span>
         {detail && <span {...stylex.props(s.chipDetail)}>{detail}</span>}
@@ -118,39 +95,29 @@ export function Chip({
   )
 }
 
-// A file sent with a message, and the text it held. The message keeps that
-// text whole, one line for each file after the reader's own words, so what
-// is saved is what the assistant was given.
-export type Attached = { readonly name: string; readonly content?: string | undefined }
-export function attachedTo(names: readonly string[], sent: string): Attached[] {
-  const lines = names.length > 0 ? sent.split('\n').slice(-names.length) : []
-  return names.map((name, i) => {
-    try {
-      const { attachmentId, text } = JSON.parse(lines[i] ?? '') as Record<string, unknown>
-      return { name, content: attachmentId && typeof text === 'string' ? text : undefined }
-    } catch {
-      return { name }
-    }
-  })
-}
-
 // What the reader sent: the files it carried stand above the words, as the
-// same chips they were in the composer, so a file reads as a file
-export function Sent({ text, attachments }: { text: string; attachments: readonly Attached[] }) {
-  if (!attachments.length) return <div {...stylex.props(shared.bubble)}>{text}</div>
+// same chips they were in the composer, so a file reads as a file. What one
+// holds is what the assistant was given, and is saved from there.
+export function Sent({
+  text,
+  files,
+  onFile,
+}: {
+  text: string
+  files: readonly string[]
+  /** saves one of them; none while the message is on its way */
+  onFile?: (index: number) => void
+}) {
+  if (!files.length) return <div {...stylex.props(shared.bubble)}>{text}</div>
   return (
     <div {...stylex.props(s.sent)}>
       <div {...stylex.props(s.sentFiles)}>
-        {attachments.map(({ name, content }, i) => (
+        {files.map((name, i) => (
           <Chip
             key={i}
             name={name}
             mark={fileMark(name)}
-            onDownload={
-              content === undefined
-                ? undefined
-                : () => downloadText({ filename: fileNameOf([name], ''), text: content })
-            }
+            onDownload={onFile && (() => onFile(i))}
           />
         ))}
       </div>

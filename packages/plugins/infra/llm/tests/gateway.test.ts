@@ -768,7 +768,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         { maxOutputTokens: 0 },
         { maxOutputTokens: 1.5 },
         { maxOutputTokens: 16385 },
-        { purpose: '张三的申报' },
+        { purpose: '张三的预约' },
         { purpose: 'test.undeclared' },
         { dataClass: 'public' as const },
         { run: { ref: '20240001 张三', budgetMicros: 1n } },

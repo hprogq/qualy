@@ -1,26 +1,19 @@
-import { AssistantTools } from '@qualy/plugin-assistant/plugin'
-import { FORMULA_CAPABILITY, formulaTools } from './server/formula-tools.ts'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { Ai, type AiConversation } from '@qualy/plugin-llm/plugin'
-import { changeActions, permissionOf } from '@qualy/ui-contract'
+import { assistantCards, permissionOf } from '@qualy/ui-contract'
 import { formulaEditorPanelSlot } from '@qualy/plugin-assessment-formula/surfaces'
-import { text } from '@qualy/text'
-import { messageRefs } from '@qualy/text/node'
-import type * as M from '#messages'
 import { assistActions } from './actions.ts'
 import { assistApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
+import { formulas, formulaTools } from './server/formula-ability.ts'
 import { assistApiHandlers } from './server/handlers.ts'
 import { historyLayer } from './server/service.ts'
 
-// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
-const m = messageRefs<typeof M>(import.meta.url)
-
-// Formula tools and review contributions for the unified assistant.
+// What assessment brings to the assistant: the ability to work on formulas,
+// with the card a change of one is decided on and its review in the editor.
 // Keep legacy data and the retention process, without a generation worker.
 //
 // Everything a draft becomes, it becomes through the owning plugin's own
@@ -28,28 +21,6 @@ const m = messageRefs<typeof M>(import.meta.url)
 // through the formula plugin's compiler, evaluator and draft save. Nothing
 // here writes either by any other road.
 
-export const formulaCapability: AiConversation = {
-  kind: 'conversation',
-  code: FORMULA_CAPABILITY,
-  name: text(m.cap_formula),
-  permission: 'assessment.formula.author',
-  purpose: { id: 'assessment.formula.drafting', label: text(m.cap_formulaPurpose) },
-  data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData), class: 'tenant_content' }],
-  operations: [
-    {
-      id: 'assessment.formula.create',
-      label: text(m.op_create),
-      undo: text(m.op_createUndo),
-      reach: 'own',
-    },
-    {
-      id: 'assessment.formula.change',
-      label: text(m.op_change),
-      undo: text(m.op_changeUndo),
-      reach: 'own',
-    },
-  ],
-}
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-assist',
   {
@@ -65,22 +36,22 @@ const plugin = Plugin.define(
     ],
   },
   Db.entities([...entities]),
-  Ai.declare(formulaCapability),
-  AssistantTools.declare(formulaTools),
+  formulas,
+  formulaTools,
   Audit.actions('assist', assistActions),
   Ui.surfaces({
     slots: [
       {
-        key: changeActions.key,
-        id: 'assessment-assist/change-actions',
-        component: Ui.react('./client/Change'),
+        key: assistantCards.key,
+        id: 'assessment-assist/formula-card',
+        component: Ui.react('./client/FormulaCard'),
         visibility: permissionOf('assessment.formula.author'),
         order: 10,
       },
       {
         key: formulaEditorPanelSlot.key,
         id: 'assessment-assist/review',
-        component: Ui.react('./client/Change', 'Review'),
+        component: Ui.react('./client/FormulaReview'),
         visibility: permissionOf('assessment.formula.author'),
         order: 20,
       },

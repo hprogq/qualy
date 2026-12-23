@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { Effect } from 'effect'
 import type { Prompt } from 'effect/ai'
-import { changed, untold, type Change, type ChangeRow, type ChangeStatus } from './changes.ts'
+import type { ChangeStatus } from '../view.ts'
+import { changed, untold, type Change, type ChangeRow } from './changes.ts'
 import { db, history, type Conversation, type Message } from './db.ts'
 import { encode, outcome } from './log.ts'
 import type { Work } from './work.ts'
@@ -76,7 +77,9 @@ export const open = Effect.fn('Assistant.open')(function* (row: Conversation) {
   })
   return {
     /** everything said so far, with what this transaction adds */
-    rows: rows as readonly Message[],
+    get rows(): readonly Message[] {
+      return rows
+    },
     get revision() {
       return revision
     },

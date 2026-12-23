@@ -9,7 +9,7 @@ import { useList } from '@qualy/web-i18n'
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as m from '#messages'
-import { useCapabilities } from './access.ts'
+import { useAbilities } from './access.ts'
 import { client } from './api.ts'
 import { close, fail, icon } from './controls.tsx'
 import { FEATURE } from './dock.ts'
@@ -147,15 +147,15 @@ function Linked({ body, words }: { body: string; words: string }) {
 
 /** the abilities this reader has allowed; taking one back makes the assistant ask again */
 function Granted() {
-  const capabilities = useCapabilities()
+  const abilities = useAbilities()
   const api = useApi(client).assistant
   const list = useList()
   const revoke = useApiMutation({
-    mutationFn: (code: string) => api.revokeCapability({ params: { code } }),
+    mutationFn: (code: string) => api.withholdAbility({ params: { code } }),
     onError: fail,
-    onSettled: () => capabilities.refetch(),
+    onSettled: () => abilities.refetch(),
   })
-  const allowed = capabilities.data?.allowed ?? []
+  const allowed = abilities.data?.allowed ?? []
   if (allowed.length === 0) return null
   return (
     <section {...stylex.props(s.granted)} data-testid="assistant-allowed">

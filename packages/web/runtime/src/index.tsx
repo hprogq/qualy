@@ -105,7 +105,9 @@ export {
   type PlatformFailureOptions,
 } from './data/api-hooks.ts'
 export {
+  useObjectVisit,
   useOpenObject,
+  useOpenPage,
   usePageNavigate,
   usePageQueryState,
   usePageQueryUpdate,

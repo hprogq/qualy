@@ -14,6 +14,7 @@ export const drafts = new WeakMap<
     readonly text: string
     readonly refs: readonly AssistantReference[]
     readonly files: readonly File[]
+    readonly ability: string | undefined
   }
 >()
 // The dock as this document last left it, by the document's query cache:

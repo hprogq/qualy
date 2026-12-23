@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Schema as S } from 'effect'
+import { ChangeStatus } from '../view.ts'
 import type { Message } from './db.ts'
 
 // What an operation leaves in a conversation: one request, which a person
@@ -10,20 +11,6 @@ import type { Message } from './db.ts'
 // message's place in the conversation. What the model was told at the time is
 // never edited; what became of a request is added at the end
 // (docs/plans/assistant-platform.md, 4.5 and 6).
-
-const status = S.Literals([
-  'pending',
-  'done',
-  'failed',
-  /** what it was worked out from had changed by the time somebody decided */
-  'moved',
-  'declined',
-  'withdrawn',
-  'replaced',
-  /** its ability was closed, or came to have other terms */
-  'expired',
-])
-export type ChangeStatus = typeof status.Type
 
 const Target = S.Struct({
   type: S.String,
@@ -78,7 +65,7 @@ export interface ChangeRow extends Change {
 }
 
 const decodeKept = S.decodeUnknownOption(Kept)
-const isStatus = S.is(status)
+const isStatus = S.is(ChangeStatus)
 
 export const changesIn = (rows: readonly Message[]): readonly ChangeRow[] =>
   rows.flatMap((row) => {

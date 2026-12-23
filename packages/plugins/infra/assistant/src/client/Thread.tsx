@@ -1,25 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowDownIcon, MessageCircleQuestionIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Spinner } from '@qualy/ui/spinner'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
-import { Creation } from './Creation.tsx'
+import type { ChangeEntry } from '../view.ts'
 import { Sent } from './Files.tsx'
-import { Permission } from './Permission.tsx'
-import { ObjectName, StepLine } from './Steps.tsx'
-import { Asked, Timeline, under, type Pair } from './Timeline.tsx'
-import type { View } from './use-thread.ts'
+import { ObjectName } from './Steps.tsx'
+import { Asked, Timeline } from './Timeline.tsx'
+import { waitingIn, type Thread as View } from './use-thread.ts'
 import { shared } from './shared.styles.ts'
 
-const waving = stylex.keyframes({
-  '0%, 60%, 100%': { transform: 'rotate(0deg)' },
-  '10%, 30%': { transform: 'rotate(14deg)' },
-  '20%': { transform: 'rotate(-8deg)' },
-  '40%': { transform: 'rotate(-4deg)' },
-  '50%': { transform: 'rotate(10deg)' },
-})
 const s = stylex.create({
   // The conversation scrolls from its foot: the browser opens it on the
   // newest line before any script runs, and it stays there while what is
@@ -34,14 +26,19 @@ const s = stylex.create({
   fromFoot: { display: 'flex', flexDirection: 'column-reverse' },
   // a short conversation still starts at the top
   thread: { flexGrow: 1, flexShrink: 0 },
-  latest: {
+  // what leads to a place out of sight floats over the foot of the thread
+  afloat: {
     position: 'absolute',
     bottom: 12,
     left: '50%',
     transform: 'translateX(-50%)',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+  },
+  lead: {
     display: 'grid',
     placeItems: 'center',
-    width: 32,
     height: 32,
     borderRadius: 999,
     borderWidth: 1,
@@ -49,28 +46,19 @@ const s = stylex.create({
     borderColor: t.border,
     backgroundColor: t.surface,
     color: t.foreground,
+    font: 'inherit',
     boxShadow: `0 4px 14px -6px color-mix(in oklch, ${t.foreground} 35%, transparent)`,
     cursor: 'pointer',
   },
-  hello: {
+  latest: { width: 32 },
+  toDecide: {
     display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
+    alignItems: 'center',
     gap: 8,
-    height: '100%',
-    minHeight: 170,
-    paddingInline: 4,
+    paddingInline: 14,
+    fontSize: 13,
+    whiteSpace: 'nowrap',
   },
-  helloLine: { gap: 10, margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.3 },
-  // a wave on arrival, once; still for a reader who asked for less motion
-  wave: {
-    display: 'inline-block',
-    transformOrigin: '70% 80%',
-    animationName: { default: waving, '@media (prefers-reduced-motion: reduce)': 'none' },
-    animationDuration: '1.4s',
-    animationTimingFunction: 'ease-in-out',
-  },
-  helloWords: { margin: 0, color: t.surfaceMutedForeground },
   hint: { fontSize: 12, color: t.mutedForeground, whiteSpace: 'pre-wrap' },
   tool: { fontSize: 13, color: t.surfaceMutedForeground, marginBlock: 14 },
   asks: { marginBlock: 10 },
@@ -92,65 +80,101 @@ const s = stylex.create({
 export interface Outbox {
   readonly revision: number
   readonly text: string
-  readonly attachments?: readonly string[]
-  readonly pairs?: Pair[]
+  readonly files?: readonly string[]
+  readonly pairs?: readonly { readonly question: string; readonly answer: string }[]
+}
+
+/** the cards that wait for the reader and are not on the screen, the first one first */
+function useOutOfSight(frame: RefObject<HTMLElement | null>, waiting: string) {
+  const [out, set] = useState<readonly HTMLElement[]>([])
+  useEffect(() => {
+    const root = frame.current
+    const cards = [
+      ...(waiting && root ? root.querySelectorAll<HTMLElement>('[data-status="pending"]') : []),
+    ]
+    const away = new Set<Element>()
+    set([])
+    if (!root || !cards.length) return
+    const watch = new IntersectionObserver(
+      (changes) => {
+        for (const { target, isIntersecting } of changes)
+          if (isIntersecting) away.delete(target)
+          else away.add(target)
+        set(cards.filter((card) => away.has(card)))
+      },
+      // a sliver of one at the edge is no card anybody has read
+      { root, rootMargin: '-32px 0px' },
+    )
+    for (const card of cards) watch.observe(card)
+    return () => watch.disconnect()
+  }, [frame, waiting])
+  return out
 }
 
 export function Thread({
   id,
-  view,
+  thread,
   failed,
   onRetry,
-  displayName,
+  welcome,
   open,
-  phone,
   outbox,
   processing,
-  progress,
   answering,
   onAnswer,
   limit,
   onCarry,
-  permit,
-  create,
-  review,
-  onReport,
+  permission,
+  change,
+  onFile,
 }: {
   id: string
-  view: View | undefined
+  thread: View | undefined
   failed: boolean
   onRetry: () => void
-  displayName: string | undefined
+  /** what stands here before anything was said */
+  welcome: ReactNode
   open: boolean
-  phone: boolean
   outbox: Outbox | null
   processing: boolean
-  progress: string
   /** the questions are on top of the composer */
   answering: boolean
   onAnswer: () => void
   /** nothing more fits in this conversation */
   limit: boolean
   onCarry: (() => void) | undefined
-  permit: { readonly pending: boolean; readonly decide: (as: 'allow' | 'decline') => void }
-  create: { readonly pending: boolean; readonly decide: (as: 'create' | 'decline') => void }
-  review: (id: string) => void
-  /** tells the assistant again what came of a review, when that did not arrive */
-  onReport: { readonly pending: boolean; readonly retry: () => void } | null
+  permission: ReactNode
+  change: (entry: ChangeEntry) => ReactNode
+  onFile: (message: string, index: number) => void
 }) {
   const scroll = useRef<HTMLDivElement>(null)
-  // the thread reads from its foot (s.fromFoot): 0 is the newest line
+  // the thread reads from its foot (s.fromFoot): 0 is the newest line, and
+  // whoever reads further up is left where they are
   const [away, stray] = useState(false)
-  const revision = view?.conversation.revision ?? 0
   const posting = outbox !== null
   useEffect(() => {
     const el = scroll.current
     if (el) el.scrollTop = 0
-  }, [revision, id, open, processing, progress, posting])
-  const pending = view?.work.pending ?? []
-  const creating = view?.work.pendingCreation ?? null
-  const permitting = view?.work.pendingCapability ?? null
-  const current = under(view?.turn?.status === 'running' ? view.turn.current : null, false)
+  }, [id, open, posting])
+  const unseen = useOutOfSight(
+    scroll,
+    waitingIn(thread)
+      .map((entry) => entry.id)
+      .join(','),
+  )
+  const lead = (card: HTMLElement) => {
+    const el = scroll.current
+    if (!el) return
+    const frame = el.getBoundingClientRect()
+    const box = card.getBoundingClientRect()
+    // in the middle, or from its head where it is taller than the thread
+    const above = Math.max(16, (frame.height - box.height) / 2)
+    el.scrollBy({ top: box.top - frame.top - above, behavior: 'smooth' })
+    card.focus({ preventScroll: true })
+  }
+  const turn = thread?.turn
+  const current = turn?.status === 'running' ? turn.current : null
+  const questions = thread?.waiting?.kind === 'questions' ? thread.waiting.questions.length : 0
   return (
     <div {...stylex.props(s.threadFrame)}>
       <div
@@ -165,46 +189,22 @@ export function Thread({
       >
         <div {...stylex.props(s.thread)}>
           {!id && !posting ? (
-            <div {...stylex.props(s.hello)}>
-              <h2 {...stylex.props(shared.row, s.helloLine)}>
-                <span aria-hidden {...stylex.props(s.wave)}>
-                  👋
-                </span>
-                {displayName ? m.blankNamed({ name: displayName }) : m.blank()}
-              </h2>
-              <p {...stylex.props(s.helloWords)}>{m.intro()}</p>
-            </div>
+            welcome
           ) : failed ? (
             <Button variant="outline" onClick={onRetry}>
               {m.retry()}
             </Button>
           ) : (
-            view && (
+            thread && (
               <>
                 <Timeline
-                  messages={view.messages}
-                  work={view.work}
-                  awaited={permitting?.messageId ?? creating?.messageId}
-                  review={review}
+                  entries={thread.entries}
+                  permission={permission}
+                  change={change}
+                  onFile={onFile}
                 />
-                {permitting && !processing && (
-                  <Permission
-                    ability={permitting}
-                    phone={phone}
-                    pending={permit.pending}
-                    decide={permit.decide}
-                  />
-                )}
-                {creating && !processing && (
-                  <Creation
-                    preview={creating}
-                    phone={phone}
-                    pending={create.pending}
-                    decide={create.decide}
-                  />
-                )}
                 {/* the questions wait below, so the thread says they were asked */}
-                {pending.length > 0 && !processing && (
+                {questions > 0 && !processing && (
                   <div
                     data-testid="assistant-asking"
                     {...stylex.props(shared.row, shared.step, s.asks)}
@@ -214,7 +214,7 @@ export function Thread({
                       aria-hidden
                       {...stylex.props(shared.stepIcon, shared.stepFailed)}
                     />
-                    <span>{m.asking({ count: pending.length })}</span>
+                    <span>{m.asking({ count: questions })}</span>
                     {!answering && (
                       <button type="button" {...stylex.props(s.inlineLink)} onClick={onAnswer}>
                         {m.answerNow()}
@@ -222,22 +222,14 @@ export function Thread({
                     )}
                   </div>
                 )}
-
-                {view.turn?.stepLimit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
-                {view.turn?.status === 'interrupted' && view.turn.current && (
-                  <div {...stylex.props(shared.steps)}>
-                    <StepLine step={under(view.turn.current, true)} />
-                  </div>
-                )}
-                {view.turn?.status === 'interrupted' && !limit && (
+                {turn?.limit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
+                {turn?.status === 'interrupted' && !limit && (
                   <div
-                    {...stylex.props(
-                      view.turn.errorCode === 'capability-unavailable' ? s.hint : s.warn,
-                    )}
+                    {...stylex.props(turn.errorCode === 'capability-unavailable' ? s.hint : s.warn)}
                   >
-                    {view.turn.errorCode === 'run-budget'
+                    {turn.errorCode === 'run-budget'
                       ? m.budget()
-                      : view.turn.errorCode === 'capability-unavailable'
+                      : turn.errorCode === 'capability-unavailable'
                         ? m.closedMeanwhile()
                         : m.interrupted()}
                   </div>
@@ -257,43 +249,45 @@ export function Thread({
             (outbox.pairs ? (
               <Asked pairs={outbox.pairs} />
             ) : (
-              <Sent
-                text={outbox.text}
-                attachments={(outbox.attachments ?? []).map((name) => ({ name }))}
-              />
+              <Sent text={outbox.text} files={outbox.files ?? []} />
             ))}
-          {onReport && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={onReport.pending}
-              onClick={onReport.retry}
-            >
-              {m.retryReport()}
-            </Button>
-          )}
           {processing && (
             <div data-testid="assistant-current" {...stylex.props(shared.row, s.tool)}>
               <Spinner />
-              <span {...stylex.props(current.object ? shared.stepWords : shared.clip)}>
-                {current.label}
+              <span {...stylex.props(current?.object ? shared.stepWords : shared.clip)}>
+                {current?.label ?? m.sending()}
               </span>
-              {current.object && <ObjectName object={current.object} />}
+              {current?.object && <ObjectName object={current.object} />}
             </div>
           )}
         </div>
       </div>
-      {away && (
-        <button
-          type="button"
-          aria-label={m.toLatest()}
-          title={m.toLatest()}
-          data-testid="assistant-latest"
-          {...stylex.props(s.latest)}
-          onClick={() => scroll.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-        >
-          <ArrowDownIcon size={16} aria-hidden />
-        </button>
+      {(away || unseen[0]) && (
+        <div {...stylex.props(s.afloat)}>
+          {unseen[0] && (
+            <button
+              type="button"
+              data-testid="assistant-to-decide"
+              {...stylex.props(s.lead, s.toDecide)}
+              onClick={() => lead(unseen[0]!)}
+            >
+              <span aria-hidden {...stylex.props(shared.dot)} />
+              {m.toDecide({ count: unseen.length })}
+            </button>
+          )}
+          {away && (
+            <button
+              type="button"
+              aria-label={m.toLatest()}
+              title={m.toLatest()}
+              data-testid="assistant-latest"
+              {...stylex.props(s.lead, s.latest)}
+              onClick={() => scroll.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            >
+              <ArrowDownIcon size={16} aria-hidden />
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

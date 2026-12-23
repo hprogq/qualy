@@ -7,23 +7,25 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import { sensitiveIn } from '@qualy/plugin-llm/server'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
+import { render, type Text } from '@qualy/text'
 import { Decided } from '../actions.ts'
 import type { AbilityTools } from '../capability.ts'
 import { ConversationFull, SensitiveInput } from '../errors.ts'
 import { AttachmentIds, Rename, type Answer, type Permit, type Send } from '../input.ts'
-import type { Waiting } from '../view.ts'
-import { makeApprovals, type Decision } from './approvals.ts'
+import { USE } from '../permissions.ts'
+import { TurnStatus, type View } from '../view.ts'
+import { makeApprovals, type Decision, type Settled } from './approvals.ts'
 import { changesIn } from './changes.ts'
 import { recover } from './closing.ts'
 import { makeCore } from './core.ts'
 import { FEATURE, db, latest, owned, purge, refuse, type Conversation, type Message } from './db.ts'
 import { project } from './entries.ts'
-import { gateOf, opening, resultPart, toolMessage, type Said } from './log.ts'
+import { alongPart, fileIn, gateOf, opening, resultPart, toolMessage, type Said } from './log.ts'
 import { begin, open } from './store.ts'
 import { shortTitle } from './title.ts'
 import { REQUEST_BYTES, openedIn } from './transcript.ts'
 import { makeTurns, titleSource } from './turns.ts'
-import { blank, summaryOf, workOf } from './work.ts'
+import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
 
 // The conversations of one person: what they may ask of the assistant, and
 // what they see of it.
@@ -33,6 +35,7 @@ import { blank, summaryOf, workOf } from './work.ts'
 // could be left behind that says it is under way and that nobody runs.
 
 const PAGE = 'assistant.history'
+const isTurnStatus = Schema.is(TurnStatus)
 
 const summary = (row: Conversation) => ({
   id: row.id,
@@ -194,7 +197,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const { page, references = [] } = input
         const wanted = [
           input.ability,
-          page?.object && catalog.objects.get(page.object.type)?.ability,
+          ...[page?.object, ...references].map((it) => it && catalog.objects.get(it.type)?.ability),
         ]
         for (const code of new Set(wanted)) {
           if (!code || openedIn(log.rows).includes(code)) continue
@@ -217,13 +220,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             Prompt.makeMessage('user', {
               content: [
                 ...(input.text.trim() ? [Prompt.makePart('text', { text: input.text })] : []),
-                ...(more
-                  ? [
-                      Prompt.makePart('text', {
-                        text: 'Sent along with this message, as data: ' + JSON.stringify(along),
-                      }),
-                    ]
-                  : []),
+                ...(more ? [alongPart(along)] : []),
               ],
             }),
           ]),
@@ -238,7 +235,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         })
         work = {
           ...work,
-          sources: [...work.sources, ...references, ...files.map(({ ref }) => ref)],
+          sources: sourcesWith(work, [...references, ...files.map(({ ref }) => ref)]),
         }
         const { bytes } = yield* compose(as, log.rows, work, locale)
         if (bytes > REQUEST_BYTES) return yield* new ConversationFull()
@@ -400,7 +397,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
 
   const goingOn =
     (as: Principal, id: string, locale: SupportedLocale) =>
-    ({ status, next }: { readonly status: string; readonly next?: string | undefined }) =>
+    ({ status, next }: Settled) =>
       (next ? turns.launch(as, id, next, locale) : Effect.void).pipe(Effect.as({ status }))
 
   const decide = (
@@ -546,6 +543,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const turn = yield* latest(row)
         const asked = askedOn(rows, turn, standing)
         const lapsed = turn?.status === 'permission' && !asked
+        const limit = turn?.status === 'completed-limit'
+        const status = limit ? 'completed' : turn?.status
         const at = turn?.status === 'running' ? turns.underWay(turn.id) : undefined
         const { entries, overview, running } = project({
           rows,
@@ -557,11 +556,11 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           locale,
         })
         const ability = abilities.find(({ code }) => code === asked?.gate.requiresCapability)
-        const waiting: Waiting | null =
+        const waiting =
           asked && ability
-            ? { kind: 'permission', messageId: asked.row.id, ability }
+            ? ({ kind: 'permission', messageId: asked.row.id, ability } as const)
             : turn?.status === 'waiting' && work.pending.length
-              ? { kind: 'questions', questions: [...work.pending] }
+              ? ({ kind: 'questions', questions: work.pending } as const)
               : null
         const same = since === row.revision
         return {
@@ -569,12 +568,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           turn: turn
             ? {
                 id: turn.id,
-                status: lapsed
-                  ? 'interrupted'
-                  : turn.status === 'completed-limit'
-                    ? 'completed'
-                    : turn.status,
-                limit: turn.status === 'completed-limit',
+                status: !lapsed && isTurnStatus(status) ? status : 'interrupted',
+                limit,
                 errorCode: lapsed ? 'capability-unavailable' : turn.errorCode,
                 current: running,
               }
@@ -582,7 +577,18 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           waiting,
           entries: same ? null : entries,
           overview: same ? null : overview,
-        }
+        } satisfies View
+      }),
+    )
+
+  /** a file somebody sent, to be saved again */
+  const file = (as: Principal, id: string, messageId: string, index: number) =>
+    tx(
+      as,
+      Effect.gen(function* () {
+        const { rows } = yield* open(yield* owned(as, id))
+        const sent = rows.find((row) => row.id === messageId && row.role === 'user')
+        return (sent && fileIn(sent, index)) ?? (yield* refuse('missing'))
       }),
     )
 
@@ -590,17 +596,34 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     as: Principal,
     locale: SupportedLocale,
   ) {
-    yield* rbac.require(as, 'assistant.use')
+    yield* rbac.require(as, USE)
     const all = yield* access(as, locale)
-    const usable = all.filter((one) => one.usable)
+    const say = (words: Text) => render(words, { locale })
+    const offered = all.flatMap((one) => {
+      const declared = one.usable ? catalog.abilities.get(one.code) : undefined
+      if (!declared) return []
+      const { offers, starters = [], objects } = declared
+      return [
+        {
+          ...one,
+          offers: say(offers),
+          starters: starters.map(say),
+          objects: Object.entries(objects).map(([type, { label, icon }]) => ({
+            type,
+            label: say(label),
+            icon,
+          })),
+        },
+      ]
+    })
     return {
-      visible: usable.length > 0,
-      abilities: usable,
+      visible: offered.length > 0,
+      abilities: offered,
       allowed: all.filter((one) => one.granted),
     }
   })
   const withhold = Effect.fn('Assistant.withhold')(function* (as: Principal, code: string) {
-    yield* rbac.require(as, 'assistant.use')
+    yield* rbac.require(as, USE)
     yield* features
       .revoke(as, FEATURE, code)
       .pipe(Effect.catchTag('LLM_TENANT_UNAVAILABLE', () => refuse('unavailable')))
@@ -654,6 +677,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     detail: approvals.detail,
     revokeGrant: approvals.revoke,
     cancel,
+    file,
     abilities: abilitiesOf,
     withhold,
     prepareText,

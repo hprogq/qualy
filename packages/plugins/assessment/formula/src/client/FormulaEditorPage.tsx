@@ -787,7 +787,6 @@ function FormulaEditor({
   })
   const fn = detail.data?.function
   const { available } = useAssistant()
-  useAssistantLocation(fn?.name, fn?.draftRevision.toString())
   // Not there, not this reader's, or never read at all: the page says so
   // in place of the workbench. Somebody else's formula answers exactly as a
   // missing one does, so the words do not tell the two apart either.
@@ -1482,6 +1481,7 @@ function FormulaEditor({
       : unfinishedRows().length > 0 ||
         JSON.stringify(comparableTests(tests)) !== JSON.stringify(comparableTests(seededTests(fn)))
   const dirty = (): boolean => sourceDirty() || testsDirty()
+  useAssistantLocation(fn?.name, fn?.draftRevision.toString(), dirty())
 
   /** the cases as a neighbour reads them: those whose input is readable json */
   const readableTests = () => {

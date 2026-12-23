@@ -103,7 +103,11 @@ export const shared = stylex.create({
   clip: { whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' },
   success: { color: t.successForeground },
   holding: { padding: 14 },
+  facts: { marginTop: 12 },
   cardActions: { display: 'flex', gap: 8, marginTop: 14 },
   cardAction: { flex: '1 1 0', minWidth: 0 },
+  // as tall as a finger needs on a phone, said by the stylesheet so the
+  // first frame already is
+  cardKey: { height: { default: 32, [breakpoints.phone]: 40 } },
   file: { display: 'none' },
 })

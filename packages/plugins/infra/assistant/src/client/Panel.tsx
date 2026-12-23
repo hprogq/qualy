@@ -49,7 +49,7 @@ const s = stylex.create({
     flexDirection: 'column',
     flexShrink: 0,
     borderLeftStyle: 'solid',
-    borderLeftWidth: 1,
+    borderLeftWidth: { default: 1, [breakpoints.phone]: 0 },
     borderLeftColor: t.border,
     backgroundColor: t.surface,
     color: t.foreground,
@@ -128,9 +128,7 @@ export function OpenAssistant() {
       <span {...stylex.props(s.face, working && s.sweep)}>
         <span {...stylex.props(s.status)}>
           <SparklesIcon size={16} aria-hidden />
-          {(activity === 'questions' || activity === 'review') && (
-            <span {...stylex.props(shared.dot, s.ping)} />
-          )}
+          {activity === 'waiting' && <span {...stylex.props(shared.dot, s.ping)} />}
         </span>
         <span {...stylex.props(s.launcherName)}>{m.name()}</span>
       </span>
@@ -157,7 +155,6 @@ export default function Panel() {
   useEffect(() => {
     if (!hydrating) keep(cache, { open: state.open, width })
   }, [hydrating, state.open, width, cache])
-  const waiting = state.activity === 'questions' || state.activity === 'review'
 
   const { available } = notice
   useEffect(() => {
@@ -180,7 +177,7 @@ export default function Panel() {
   return (
     <>
       {phone && !open && state.activity && (
-        <MiniBar activity={state.activity} progress={state.progress} waiting={waiting} />
+        <MiniBar activity={state.activity} progress={state.progress} />
       )}
       <aside
         style={{ ['--assistant-width' as string]: `${String(width)}px` }}

@@ -91,6 +91,25 @@ export const saidOf = ({ parts, artifact }: Pick<Message, 'parts' | 'artifact'>)
   return { text: first?.type === 'text' ? first.text : '' }
 }
 
+const ALONG = 'Sent along with this message, as data: '
+/** what came with a message, for a model: where they are, what they point at, their files */
+export const alongPart = (along: {
+  readonly page?: { readonly id: string; readonly object?: Reference }
+  readonly references?: readonly Reference[]
+  readonly files?: readonly { readonly name: string; readonly text: string }[]
+}) => Prompt.makePart('text', { text: ALONG + JSON.stringify(along) })
+const Files = S.fromJsonString(
+  S.Struct({ files: S.Array(S.Struct({ name: S.String, text: S.String })) }),
+)
+/** a file that was sent with a message, as a model was given it */
+export const fileIn = ({ parts }: Pick<Message, 'parts'>, index: number) => {
+  const [message] = decode(parts).content
+  const last = message?.role === 'user' ? message.content.at(-1) : undefined
+  if (last?.type !== 'text' || !last.text.startsWith(ALONG)) return undefined
+  const read = S.decodeUnknownOption(Files)(last.text.slice(ALONG.length))
+  return read._tag === 'Some' ? read.value.files[index] : undefined
+}
+
 /** what somebody answered to a question; one that was set aside has neither */
 export const Answer = S.Struct({ choice: S.NullOr(S.String), note: S.NullOr(S.String) })
 export const isAnswer = S.is(Answer)

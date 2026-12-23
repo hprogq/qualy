@@ -10,12 +10,13 @@ import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { permissions, USE } from './permissions.ts'
 import { entities, compositeForeignKeys } from './db/entities.ts'
-import { FEATURE, interrupt, interruptCapability } from './server/db.ts'
+import { FEATURE } from './server/db.ts'
+import { closeAbility, closeAll } from './server/closing.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { assistantApi } from './api.ts'
 import { provider } from './server/index.ts'
 import { apiHandlers } from './server/handlers.ts'
-import { Operation } from './actions.ts'
+import { Decided } from './actions.ts'
 const m = messageRefs<typeof M>(import.meta.url)
 export const assistantFeature: AiService = {
   kind: 'service',
@@ -26,8 +27,8 @@ export const assistantFeature: AiService = {
   data: [{ id: 'assistant.materials', label: text(m.dataMaterials), class: 'tenant_content' }],
   retention: [{ id: 'assistant.history', duration: 'P3Y', label: text(m.retention) }],
   advice: text(m.advice),
-  onDisable: interrupt,
-  onCloseCapability: interruptCapability,
+  onDisable: closeAll,
+  onCloseCapability: closeAbility,
 }
 export default Plugin.define(
   '@qualy/plugin-assistant',
@@ -43,7 +44,7 @@ export default Plugin.define(
   },
   Db.entities([...entities], { compositeForeignKeys }),
   Access.permissions('assistant', permissions),
-  Audit.actions('assistant', [Operation]),
+  Audit.actions('assistant', [Decided]),
   Ai.declare(assistantFeature),
   Ui.surfaces({
     slots: [

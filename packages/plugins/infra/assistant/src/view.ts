@@ -18,6 +18,21 @@ export const Thing = S.Struct({
 })
 export type Thing = typeof Thing.Type
 
+/** what became of a change that was submitted, or that it still waits */
+export const ChangeStatus = S.Literals([
+  'pending',
+  'done',
+  'failed',
+  /** what it was worked out from had changed by the time somebody decided */
+  'moved',
+  'declined',
+  'withdrawn',
+  'replaced',
+  /** its ability was closed, or came to have other terms */
+  'expired',
+])
+export type ChangeStatus = typeof ChangeStatus.Type
+
 const id = S.String
 const Said = S.Struct({
   kind: S.Literal('user'),
@@ -54,16 +69,7 @@ const Changed = S.Struct({
   id,
   /** its number in this conversation, which every interface about it takes */
   change: S.Int,
-  status: S.Literals([
-    'pending',
-    'done',
-    'failed',
-    'moved',
-    'declined',
-    'withdrawn',
-    'replaced',
-    'expired',
-  ]),
+  status: ChangeStatus,
   /** what is to be done, in the words of the institution's terms */
   operation: S.String,
   object: Thing,
@@ -76,13 +82,15 @@ const Changed = S.Struct({
   /** what else may be allowed than this once, while it waits */
   choices: S.Array(S.Literals(['object', 'operation'])),
   /** the component that draws the contents, with what it draws; or names and values */
-  component: S.NullOr(S.String),
+  component: S.NullOr(S.TemplateLiteral([S.String, '/', S.String])),
   card: S.NullOr(S.Json),
   facts: S.Array(S.Struct({ label: S.String, value: S.String })),
   /** there is more to see than what is on the card */
   detail: S.Boolean,
   /** who let it through: somebody on the card, on a page, or before, for the conversation */
   by: S.NullOr(S.Literals(['card', 'grant', 'page'])),
+  /** the change on whose card that was allowed before, while it still lets more go on */
+  under: S.NullOr(S.Int),
   /** what its card lets the assistant go on doing, until it is taken back */
   grant: S.NullOr(S.Literals(['object', 'operation'])),
   outcome: S.NullOr(S.String),
@@ -121,6 +129,18 @@ export const Ability = S.Struct({
   providers: S.Array(S.Struct({ name: S.String, company: S.String, region: S.String })),
 })
 
+/** an ability that is open to the reader, with what they may begin with */
+export const OpenAbility = S.Struct({
+  ...Ability.fields,
+  /** completes “I can help you …” */
+  offers: S.String,
+  starters: S.Array(S.String),
+  /** the kinds of thing it is about, for one that is pointed at before anything was said */
+  objects: S.Array(S.Struct({ type: S.String, label: S.String, icon: S.String })),
+})
+
+export type OpenAbility = typeof OpenAbility.Type
+
 /** what the assistant cannot go on without */
 export const Waiting = S.Union([
   S.Struct({
@@ -132,3 +152,42 @@ export const Waiting = S.Union([
   S.Struct({ kind: S.Literal('permission'), messageId: S.String, ability: Ability }),
 ])
 export type Waiting = typeof Waiting.Type
+
+/** a conversation in a list of them */
+export const Summary = S.Struct({
+  id: S.String,
+  title: S.String,
+  titleSource: S.Literals(['user', 'model', 'fallback']),
+  lastActiveAt: S.String,
+  /** moves on with whatever changes what a reader sees */
+  revision: S.Int,
+})
+
+/** `waiting` for answers, or for a `permission` */
+export const TurnStatus = S.Literals([
+  'running',
+  'waiting',
+  'permission',
+  'completed',
+  'interrupted',
+])
+
+export const View = S.Struct({
+  conversation: Summary,
+  turn: S.NullOr(
+    S.Struct({
+      id: S.String,
+      status: TurnStatus,
+      /** it used up its steps */
+      limit: S.Boolean,
+      errorCode: S.NullOr(S.String),
+      /** the step under way */
+      current: S.NullOr(S.Struct({ label: S.String, object: S.NullOr(Thing) })),
+    }),
+  ),
+  waiting: S.NullOr(Waiting),
+  /** both are null when they are the same as at the revision that was asked from */
+  entries: S.NullOr(S.Array(Entry)),
+  overview: S.NullOr(Overview),
+})
+export type View = typeof View.Type

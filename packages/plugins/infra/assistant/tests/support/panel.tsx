@@ -1,0 +1,210 @@
+import type { ReactNode } from 'react'
+import { Effect } from 'effect'
+import { page } from 'vitest/browser'
+import { emptyManifest, fakeClient, renderScreen, type FakeManifest } from '@qualy/testkit/browser'
+import { updateAssistant } from '@qualy/web-runtime'
+import '../../../../../../apps/web/src/app.css'
+import Panel from '../../src/client/Panel.tsx'
+import type { ChangeEntry, Entry, OpenAbility, StepEntry, Thing, View } from '../../src/view.ts'
+
+// A server for the panel to talk to: one conversation as its reader gets it,
+// which a case moves on, and one ability made up for it.
+
+export const ID = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e6f'
+
+export const rooms: OpenAbility = {
+  code: 'demo.rooms',
+  name: '会议室预订',
+  purpose: '查看会议室并代为预订。',
+  data: ['会议室安排', '本人的预订'],
+  operations: [
+    { label: '预订会议室', always: false },
+    { label: '取消预订', always: true },
+  ],
+  providers: [{ name: '服务商甲', company: '甲公司', region: '北京' }],
+  offers: '查看和预订会议室',
+  starters: ['帮我订一间会议室', '看看我这周的预订'],
+  objects: [{ type: 'booking', label: '预订', icon: 'calendar-clock' }],
+}
+
+export const booking = (name = '周三例会', more: Partial<Thing> = {}): Thing => ({
+  type: 'booking',
+  label: '预订',
+  icon: 'calendar-clock',
+  id: 'b-1',
+  name,
+  version: '第 3 版',
+  ...more,
+})
+
+export const said = (text: string, files: readonly string[] = []): Entry => ({
+  kind: 'user',
+  id: `said:${text}`,
+  text,
+  files,
+})
+export const wrote = (text: string): Entry => ({ kind: 'text', id: `wrote:${text}`, text })
+export const step = (label: string, more: Partial<StepEntry> = {}): Entry => ({
+  kind: 'step',
+  id: `step:${label}`,
+  state: 'done',
+  label,
+  outcome: null,
+  object: null,
+  ...more,
+})
+/** a change that waits, of an operation that may be allowed for the conversation */
+export const change = (number: number, more: Partial<ChangeEntry> = {}): ChangeEntry => ({
+  kind: 'change',
+  id: `change:${String(number)}`,
+  change: number,
+  status: 'pending',
+  operation: '修改预订',
+  object: booking(),
+  note: '改到上午十点，仍在大会议室',
+  undo: '可以在预订页恢复到修改前',
+  shared: false,
+  choices: ['object', 'operation'],
+  component: null,
+  card: null,
+  facts: [
+    { label: '时间', value: '周三 10:00' },
+    { label: '地点', value: '大会议室' },
+  ],
+  detail: false,
+  by: null,
+  under: null,
+  grant: null,
+  outcome: null,
+  ...more,
+})
+
+type Turn = NonNullable<View['turn']>
+export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => ({
+  id: 'turn',
+  status,
+  limit: false,
+  errorCode: null,
+  current: null,
+  ...more,
+})
+const nothing: View['overview'] = {
+  goal: '',
+  results: [],
+  decisions: [],
+  sources: [],
+  grants: [],
+}
+
+/** the conversation, and how a case moves it on: whatever is seen moves its revision */
+export const talk = (start: Partial<Omit<View, 'conversation'>> = {}, title = '会议安排') => {
+  let view: View = {
+    conversation: {
+      id: ID,
+      title,
+      titleSource: 'model',
+      lastActiveAt: new Date().toISOString(),
+      revision: 1,
+    },
+    turn: null,
+    waiting: null,
+    entries: [],
+    overview: nothing,
+    ...start,
+  }
+  return {
+    now: () => view,
+    go: (next: Partial<Omit<View, 'conversation'>>, conversation: { title?: string } = {}) => {
+      const { revision } = view.conversation
+      view = {
+        ...view,
+        ...next,
+        conversation: { ...view.conversation, ...conversation, revision: revision + 1 },
+      }
+    },
+    /** the change of this number, as it has come to stand */
+    settle: (number: number, more: Partial<ChangeEntry>) => {
+      view = {
+        ...view,
+        entries: view.entries!.map((entry) =>
+          entry.kind === 'change' && entry.change === number ? { ...entry, ...more } : entry,
+        ),
+        conversation: { ...view.conversation, revision: view.conversation.revision + 1 },
+      }
+    },
+    /** what is the same as at the revision asked from is left out, as the server does it */
+    read: ({ query }: { query: { since?: string } }) =>
+      Effect.sync(() =>
+        query.since === String(view.conversation.revision)
+          ? { ...view, entries: null, overview: null }
+          : view,
+      ),
+  }
+}
+export type Talk = ReturnType<typeof talk>
+
+type Screen = Parameters<typeof renderScreen>[0]
+/** the panel beside `children`, over that conversation; what a case answers itself comes last */
+export const show = (
+  of: Talk,
+  {
+    abilities = [rooms],
+    manifest,
+    assistant,
+    llmFeatures,
+    client,
+    children = <Panel />,
+    ...screen
+  }: Partial<Omit<Screen, 'client' | 'children'>> & {
+    readonly abilities?: readonly OpenAbility[]
+    readonly manifest?: Partial<FakeManifest>
+    readonly assistant?: Record<string, unknown>
+    readonly llmFeatures?: Record<string, unknown>
+    readonly client?: Record<string, Record<string, unknown>>
+    readonly children?: ReactNode
+  } = {},
+) =>
+  renderScreen({
+    client: fakeClient({
+      ...client,
+      app: { getManifest: () => Effect.succeed({ ...emptyManifest(), ...manifest }) },
+      llmFeatures: {
+        notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }),
+        ...llmFeatures,
+      },
+      assistant: {
+        listAbilities: () => Effect.succeed({ visible: true, abilities, allowed: [] }),
+        listConversations: () =>
+          Effect.sync(() => ({
+            items: [of.now().conversation],
+            nextCursor: null,
+            displayName: '林知远',
+          })),
+        createConversation: () => Effect.succeed({ id: ID }),
+        sendMessage: () => Effect.succeed({ id: ID }),
+        getConversation: of.read,
+        ...assistant,
+      },
+    }),
+    ...screen,
+    children,
+  })
+
+/** opens the panel on that conversation, from its history */
+export const resume = async (of: Talk) => {
+  updateAssistant({ open: true })
+  await page.getByRole('button', { name: '对话历史' }).click()
+  await page
+    .getByTestId('assistant-history')
+    .getByRole('button', { name: new RegExp(`^${of.now().conversation.title}`) })
+    .click()
+}
+/** what is on the screen besides the panel keeps its place in the module; a case leaves none of it */
+export const putAway = () =>
+  updateAssistant({
+    open: false,
+    request: undefined,
+    review: undefined,
+    report: undefined,
+    location: undefined,
+  })

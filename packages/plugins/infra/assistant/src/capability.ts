@@ -4,6 +4,7 @@ import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { Ai, type AiConversation, type AiOperation } from '@qualy/plugin-llm/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import type { Text } from '@qualy/text'
+import type { NamespacedId } from '@qualy/ui-contract'
 
 // What a plugin writes for the assistant to be able to use it
 // (docs/adr/0014-assistant-platform-boundary.md).
@@ -95,7 +96,7 @@ interface ToolOptions<Names extends Fields, Result extends Plain> {
 
 /** What a person decides on is drawn by the plugin's own component, or is a list of facts. */
 type Shown<Card> =
-  | { readonly component: string; readonly facts?: undefined }
+  | { readonly component: NamespacedId; readonly facts?: undefined }
   | { readonly facts: (card: Card) => readonly Fact[]; readonly component?: undefined }
 
 type OperationOptions<
@@ -152,7 +153,7 @@ export interface OperationTool<
   readonly parameters: Schema.Codec<Parameters & Submission, unknown>
   readonly card: Schema.Codec<Card, unknown>
   readonly detail: Schema.Codec<Detail, unknown> | undefined
-  readonly component: string | undefined
+  readonly component: NamespacedId | undefined
   readonly facts: ((card: Card) => readonly Fact[]) | undefined
 }
 
@@ -415,6 +416,5 @@ export const Assistant = {
     { ability }: { readonly ability: DeclaredAbility },
     tools: Declared,
     bind: Effect.Effect<HandlersOf<Declared>, never, Services>,
-  ): PluginFeature =>
-    Plugin.contribute(AbilityDeclarations, { ability, tools, bind: bind as AbilityTools['bind'] }),
+  ): PluginFeature => Plugin.contribute(AbilityDeclarations, { ability, tools, bind }),
 }

@@ -52,6 +52,12 @@ export const blank: Work = { goal: '', decisions: [], sources: [], pending: [] }
 const decode = S.decodeUnknownSync(Work)
 export const workOf = (row: Pick<Conversation, 'workRecord'>): Work => decode(row.workRecord)
 
+/** what was brought, once each, as it was the last time */
+export const sourcesWith = (work: Work, added: readonly Reference[]): readonly Reference[] => {
+  const keyOf = ({ type, id }: Reference) => JSON.stringify([type, id])
+  return [...new Map([...work.sources, ...added].map((one) => [keyOf(one), one])).values()]
+}
+
 /** all of it, with what was brought along; the last thing done to each object */
 export const summaryOf = (work: Work, changes: readonly ChangeRow[]): Summary => {
   const { carried } = work

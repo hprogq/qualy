@@ -120,6 +120,8 @@ interface Said {
   readonly result: unknown
   readonly failed?: boolean
   readonly artifact?: object
+  /** what the conversation is about from now on, where the call was to say so */
+  readonly work?: Work
 }
 const corrected = (error: string, more: object = {}): Extract<Ran, { came: Came }> => ({
   came: 'corrected',
@@ -223,7 +225,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     work: Work,
     { abilities, open: opened, declined, pages }: Composed,
   ): Effect.fn.Return<
-    (Said & { readonly work?: Work }) | { readonly asks: Work['pending'][number] },
+    Said | { readonly asks: Work['pending'][number] },
     Refused | Effect.Error<ReturnType<Log['settle']>>,
     Effect.Services<ReturnType<Log['settle']>>
   > {
@@ -499,11 +501,8 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           const { id: callId, name } = call
           if (isPlatform(name)) {
             const said = yield* answer({ ...call, name }, log, work, context).pipe(
-              Effect.catchTag('Refused', ({ code, details }) =>
-                Effect.succeed({
-                  result: { error: code, ...(details === null ? {} : { details }) },
-                  failed: true,
-                } as Said & { readonly work?: Work }),
+              Effect.catchTag('Refused', (refusal) =>
+                Effect.succeed<Said>({ result: refusalOf(refusal).result, failed: true }),
               ),
             )
             if ('asks' in said) {

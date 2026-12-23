@@ -204,7 +204,7 @@ function Reread() {
 /** what the page has asked the assistant, which no panel here takes up */
 function Asked() {
   const { request } = useAssistant()
-  return <output data-testid="asked">{request?.sources.map((x) => x.id).join() ?? ''}</output>
+  return <output data-testid="asked">{request?.references.map((x) => x.id).join() ?? ''}</output>
 }
 const reread = () => document.querySelector<HTMLElement>('[data-testid="reread"]')!.click()
 

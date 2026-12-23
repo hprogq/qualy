@@ -1,11 +1,15 @@
+import { Fragment, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { ArrowRightIcon } from 'lucide-react'
+import { Button } from '@qualy/ui/button'
 import { Markdown } from '@qualy/ui/markdown'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import type { NamespacedId } from '@qualy/ui-contract'
+import { PageLink, uncoverPage, useManifest } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { Work, message } from '../api.ts'
-import { Card } from './Card.tsx'
-import { Sent, attachedTo, type Attached } from './Files.tsx'
-import { StepLine, type Named, type Step } from './Steps.tsx'
+import type { ChangeEntry, Entry } from '../view.ts'
+import { Sent } from './Files.tsx'
+import { StepLine, type Line } from './Steps.tsx'
 import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
@@ -22,282 +26,70 @@ const s = stylex.create({
     borderStyle: 'solid',
     borderColor: t.border,
   },
+  offer: { display: 'flex', marginBlock: 10 },
+  offered: { maxWidth: '100%' },
+  about: { fontWeight: 400, color: t.mutedForeground },
 })
 
-export type Message = typeof message.Type
-export function stepText(step?: { tool: string; subject: string; count: number } | null) {
-  if (!step) return m.sending()
-  const { subject, count } = step
-  switch (step.tool) {
-    case 'search_formulas':
-      return subject ? m.searchFor({ subject }) : m.search()
-    case 'read_formula':
-      return subject ? m.readName({ subject }) : m.read()
-    case 'trial_formula':
-      return count ? m.tryCount({ count }) : m.trial()
-    case 'create_formula_draft':
-      return subject ? m.createName({ subject }) : m.create()
-    case 'propose_formula_change':
-      return subject ? m.changeName({ subject }) : m.propose()
-    default:
-      return m.sending()
+const GATES = {
+  allow: m.gateAllowed,
+  decline: m.gateDeclined,
+  skipped: m.gateSkipped,
+  unavailable: m.gateUnavailable,
+}
+/** what is one line among others: a step, or the reader's word on an ability */
+const lineOf = (entry: Entry): Line | undefined => {
+  if (entry.kind === 'step') return entry
+  if (entry.kind !== 'permission' || entry.decision === null) return undefined
+  const { decision, name } = entry
+  return {
+    state: decision === 'allow' ? 'done' : 'refused',
+    label: GATES[decision]({ name }),
+    outcome: null,
+    object: null,
   }
 }
-type Part = {
-  type: string
-  id?: string
-  text?: string
-  name?: string
-  params?: unknown
-  result?: unknown
-  isFailure?: boolean
-}
-// A message's parts, whichever way the prompt encoding wrote them: what the
-// reader typed is stored as one string, everything else as a list of parts.
-const partsOf = (item: Message): Part[] =>
-  (item.parts as { content: { content: string | Part[] }[] }).content.flatMap((x) =>
-    typeof x.content === 'string' ? [{ type: 'text', text: x.content }] : x.content,
-  )
-const record = (v: unknown) =>
-  v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {}
-const words = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-// the assistant's notes to itself, which the work record already keeps
-const unseen = new Set(['set_goal', 'record_decision'])
+const same = (a: Line, b: Line) =>
+  a.state === b.state &&
+  a.label === b.label &&
+  a.outcome === b.outcome &&
+  a.object?.type === b.object?.type &&
+  a.object?.id === b.object?.id &&
+  a.object?.name === b.object?.name
 
-function failure(value: Record<string, unknown>, ran: boolean) {
-  if (value.error === 'tests-failed' && Array.isArray(value.details))
-    return m.stepFailing({
-      count: value.details.filter((r) => record(r).passed !== true).length,
-    })
-  if (value.error === 'stale') return m.stale()
-  return ran ? m.stepNotRun() : m.stepFailed()
-}
-const named = (type: string, name: string, id?: string): Named | null =>
-  name ? { type, name, id } : null
+type Block =
+  | { readonly kind: 'steps'; readonly id: string; readonly lines: { step: Line; times: number }[] }
+  | Exclude<Entry, { kind: 'step' }>
 
-// One line for one call, in the reader's words: what was done to what, and
-// how it came out. A call this panel has no words for is still a step.
-function describe(
-  call: Part,
-  result: Part,
-  object: Named | null,
-  awaited: boolean,
-  about?: string,
-): Step | null {
-  const params = record(call.params)
-  const value = record(result.result)
-  const failed = !!result.isFailure
-  // the reader's own refusal of the ability, which has a line already
-  if (value.error === 'user-declined-capability') return null
-  const closed = value.error === 'capability-unavailable'
-  const tests = Array.isArray(params.tests) ? params.tests.length : 0
-  const came = (outcome: string | null, wrong = m.stepFailed()) => ({
-    outcome: closed ? m.stepUnavailable() : failed ? wrong : outcome,
-    state: closed ? ('refused' as const) : failed ? ('failed' as const) : ('done' as const),
-  })
-  switch (call.name) {
-    case 'search_formulas': {
-      const query = words(params.query)
-      const total =
-        typeof value.total === 'number'
-          ? value.total
-          : Array.isArray(value.items)
-            ? value.items.length
-            : 0
-      return {
-        label: query ? m.stepSearch({ subject: query }) : m.stepBrowse(),
-        ...came(total ? m.stepFound({ count: total }) : m.stepNone()),
-      }
+// The conversation as the reader follows it. A run of steps is one block, and
+// the same one coming out the same way again is counted, not repeated.
+const blocksOf = (entries: readonly Entry[]): readonly Block[] => {
+  const blocks: Block[] = []
+  for (const entry of entries) {
+    const step = lineOf(entry)
+    if (!step) {
+      if (entry.kind !== 'step') blocks.push(entry)
+      continue
     }
-    case 'read_formula': {
-      const read = object ?? named('formula', words(value.name), about)
-      return { label: read ? m.stepRead() : m.stepReadAny(), object: read, ...came(null) }
-    }
-    case 'trial_formula':
-      return {
-        label: m.stepTrial({ count: tests }),
-        ...came(m.stepPassed(), failure(value, true)),
-      }
-    case 'create_formula_draft': {
-      const made = object ?? named('formula', words(params.name))
-      // held until the reader says yes or no; a request that lapsed made nothing
-      if (value.error === 'creation-not-authorized')
-        return {
-          label: m.stepCreate(),
-          object: made,
-          outcome: awaited ? m.stepAwaiting() : m.stepNotCreated(),
-          state: awaited ? 'waiting' : 'refused',
-        }
-      // a second draft asked for in the same breath, refused before it ran
-      if (value.error === 'one-proposal-at-a-time') return null
-      // the reader said no: what they chose, not a failure
-      if (value.error === 'user-declined-creation')
-        return {
-          label: m.stepCreate(),
-          object: made,
-          outcome: m.stepDeclined(),
-          state: 'refused',
-        }
-      return { label: m.stepCreate(), object: made, ...came(null, failure(value, true)) }
-    }
-    case 'propose_formula_change':
-      return { label: m.stepPropose(), object, ...came(null, failure(value, true)) }
-    default:
-      return { label: m.stepOther(), object, ...came(null) }
-  }
-}
-
-// The step under way, or the one that was when the reader stopped it.
-type Current = { tool: string; subject: string; count: number; object?: Named | null | undefined }
-export function under(step: Current | null | undefined, stopped: boolean): Step {
-  const { object = null, subject = '', count = 0 } = step ?? {}
-  const label = (() => {
-    switch (step?.tool) {
-      case 'search_formulas':
-        return stopped ? (subject ? m.stepSearch({ subject }) : m.stepBrowse()) : stepText(step)
-      case 'read_formula':
-        return object
-          ? stopped
-            ? m.stepRead()
-            : m.reading()
-          : stopped
-            ? m.stepReadAny()
-            : m.read()
-      case 'trial_formula':
-        return stopped ? m.stepTrial({ count }) : stepText(step)
-      case 'create_formula_draft':
-        return stopped ? m.stepCreate() : m.create()
-      case 'propose_formula_change':
-        return stopped ? m.stepPropose() : m.propose()
-      default:
-        return stopped ? m.stepOther() : m.sending()
-    }
-  })()
-  return { label, object, outcome: stopped ? m.stepStopped() : null, state: 'refused' }
-}
-
-/** the reader's word on an ability, kept in the conversation where it was given */
-const Gate = (artifact: unknown): { name: string; decision: unknown } | null => {
-  const value = record(artifact)
-  return typeof value.capability === 'string' && 'decision' in value
-    ? { name: words(value.name), decision: value.decision }
-    : null
-}
-
-export type Pair = { question: string; answer: string }
-type Entry =
-  | { kind: 'user'; key: string; text: string; attachments: readonly Attached[] }
-  | { kind: 'text'; key: string; text: string }
-  | { kind: 'steps'; key: string; steps: (Step & { times: number })[] }
-  | { kind: 'asked'; key: string; pairs: Pair[] }
-  | { kind: 'card'; key: string; item: Message }
-
-// The conversation as the reader follows it. A question and the answer it
-// got are one entry, since the answer alone reads as something the reader
-// never wrote; a run of calls is one block, and the same call coming out
-// the same way again is counted rather than repeated.
-function entries(messages: readonly Message[], work: Work, awaited?: string): Entry[] {
-  const results = new Map<string, Part>()
-  const holder = new Map<string, Message>()
-  for (const item of messages)
-    for (const part of partsOf(item))
-      if (part.type === 'tool-result' && part.id) {
-        results.set(part.id, part)
-        holder.set(part.id, item)
-      }
-  const out: Entry[] = []
-  // the same step coming out the same way again is counted, not repeated
-  const took = (key: string, step: Step) => {
-    const last = out.at(-1)
+    const last = blocks.at(-1)
     if (last?.kind !== 'steps') {
-      out.push({ kind: 'steps', key, steps: [{ ...step, times: 1 }] })
-      return
-    }
-    const before = last.steps.at(-1)!
-    if (
-      before.label === step.label &&
-      before.object?.name === step.object?.name &&
-      before.outcome === step.outcome &&
-      before.state === step.state
-    )
-      before.times++
-    else last.steps.push({ ...step, times: 1 })
-  }
-  for (const item of messages) {
-    const gate = Gate(item.artifact)
-    if (gate) {
-      // still asked: the card below asks it
-      if (item.id === awaited) continue
-      const { name, decision } = gate
-      took(item.id, {
-        label:
-          decision === 'allow'
-            ? m.gateAllowed({ name })
-            : decision === 'decline'
-              ? m.gateDeclined({ name })
-              : m.gateUnavailable({ name }),
-        outcome: null,
-        state: decision === 'allow' ? 'done' : 'refused',
-      })
+      blocks.push({ kind: 'steps', id: entry.id, lines: [{ step, times: 1 }] })
       continue
     }
-    if (item.role === 'user') {
-      const display = item.artifact as { text: string; attachments?: readonly string[] } | null
-      const typed = partsOf(item)
-        .map((p) => (p.type === 'text' ? (p.text ?? '') : ''))
-        .join('')
-      out.push({
-        kind: 'user',
-        key: item.id,
-        text: display?.text ?? typed,
-        attachments: attachedTo(display?.attachments ?? [], typed),
-      })
-      continue
-    }
-    partsOf(item).forEach((part, i) => {
-      const key = `${item.id}:${i}`
-      const last = out.at(-1)
-      if (part.type === 'text' && part.text?.trim()) {
-        out.push({ kind: 'text', key, text: part.text })
-        return
-      }
-      if (part.type !== 'tool-call' || !part.id || unseen.has(part.name ?? '')) return
-      const result = results.get(part.id)
-      if (!result) return
-      if (part.name === 'ask_user') {
-        if (result.isFailure) return
-        const value = record(result.result)
-        // set aside for a message of the reader's own, which says the rest
-        if (value.skipped === true) return
-        const pair = {
-          question: words(record(part.params).question),
-          answer: [words(value.choice), words(value.note)].filter(Boolean).join('\n'),
-        }
-        if (last?.kind === 'asked') last.pairs.push(pair)
-        else out.push({ kind: 'asked', key, pairs: [pair] })
-        return
-      }
-      const held = holder.get(part.id)!
-      // which one it was: what the step made or changed, or what it was given
-      const made = work.progress.find((p) => p.messageId === held.id)?.object?.id
-      const given = record(part.params).functionId
-      const about = made ?? (typeof given === 'string' ? given : undefined)
-      const step = describe(
-        part,
-        result,
-        held.object ? { ...held.object, id: about } : null,
-        held.id === awaited,
-        about,
-      )
-      if (step) took(key, step)
-    })
-    if (work.progress.some((p) => p.messageId === item.id))
-      out.push({ kind: 'card', key: `${item.id}:card`, item })
+    const before = last.lines.at(-1)!
+    if (same(before.step, step)) before.times++
+    else last.lines.push({ step, times: 1 })
   }
-  return out
+  return blocks
 }
 
-export function Asked({ pairs }: { pairs: readonly Pair[] }) {
+// each answer stands under the question it answers: alone it would read as
+// something the reader never wrote
+export function Asked({
+  pairs,
+}: {
+  pairs: readonly { readonly question: string; readonly answer: string }[]
+}) {
   return (
     <div
       data-testid="assistant-asked"
@@ -315,40 +107,75 @@ export function Asked({ pairs }: { pairs: readonly Pair[] }) {
   )
 }
 
+/** a page the assistant leads to, by the name it has in this product */
+function Offer({ entry }: { entry: Extract<Entry, { kind: 'page' }> }) {
+  const page = useManifest().pages.find(({ id }) => id === entry.page)
+  // only a page with a name is offered; one the reader may no longer open is not
+  if (!page?.title) return null
+  return (
+    <div {...stylex.props(s.offer)}>
+      <Button asChild size="sm" variant="outline" {...stylex.props(s.offered)}>
+        <PageLink
+          page={page.id as NamespacedId}
+          params={entry.params}
+          unavailable={null}
+          onClick={uncoverPage}
+        >
+          <span {...stylex.props(shared.clip)}>{page.title}</span>
+          {entry.object && <span {...stylex.props(shared.clip, s.about)}>{entry.object.name}</span>}
+          <ArrowRightIcon size={14} aria-hidden />
+        </PageLink>
+      </Button>
+    </div>
+  )
+}
+
 export function Timeline({
-  messages,
-  work,
-  awaited,
-  review,
+  entries,
+  permission,
+  change,
+  onFile,
 }: {
-  messages: readonly Message[]
-  work: Work
-  /** the message holding a draft until the reader says yes or no */
-  awaited?: string | undefined
-  review: (id: string) => void
+  entries: readonly Entry[]
+  /** asks the reader about an ability, at the place it came up */
+  permission: ReactNode
+  change: (entry: ChangeEntry) => ReactNode
+  /** saves a file the reader sent, by the message it came with and its place there */
+  onFile: (message: string, index: number) => void
 }) {
-  return entries(messages, work, awaited).map((entry) => {
-    switch (entry.kind) {
+  return blocksOf(entries).map((block) => {
+    switch (block.kind) {
       case 'user':
-        return <Sent key={entry.key} text={entry.text} attachments={entry.attachments} />
+        return (
+          <Sent
+            key={block.id}
+            text={block.text}
+            files={block.files}
+            onFile={(index) => onFile(block.id, index)}
+          />
+        )
       case 'text':
         return (
-          <Markdown key={entry.key} xstyle={s.text}>
-            {entry.text}
+          <Markdown key={block.id} xstyle={s.text}>
+            {block.text}
           </Markdown>
         )
-      case 'asked':
-        return <Asked key={entry.key} pairs={entry.pairs} />
+      case 'answers':
+        return <Asked key={block.id} pairs={block.pairs} />
       case 'steps':
         return (
-          <div key={entry.key} {...stylex.props(shared.steps)}>
-            {entry.steps.map((step, i) => (
-              <StepLine key={i} step={step} times={step.times} />
+          <div key={block.id} {...stylex.props(shared.steps)}>
+            {block.lines.map(({ step, times }, i) => (
+              <StepLine key={i} step={step} times={times} />
             ))}
           </div>
         )
-      case 'card':
-        return <Card key={entry.key} item={entry.item} work={work} review={review} />
+      case 'permission':
+        return <Fragment key={block.id}>{permission}</Fragment>
+      case 'change':
+        return <Fragment key={block.id}>{change(block)}</Fragment>
+      case 'page':
+        return <Offer key={block.id} entry={block} />
     }
   })
 }

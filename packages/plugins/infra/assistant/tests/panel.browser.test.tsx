@@ -1,274 +1,136 @@
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
-import { apiError, emptyManifest, fakeClient, renderScreen } from '@qualy/testkit/browser'
-import '../../../../../apps/web/src/app.css'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { apiError } from '@qualy/testkit/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
-import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
-import { openAssistant, updateAssistant } from '@qualy/web-runtime'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
+import { openAssistant, updateAssistant } from '@qualy/web-runtime'
+import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
+import type { Entry } from '../src/view.ts'
+import {
+  ID,
+  booking,
+  putAway,
+  resume,
+  rooms,
+  said,
+  show,
+  step,
+  talk,
+  turn,
+  wrote,
+} from './support/panel.tsx'
 
-const formula = {
-  code: 'test.formula',
-  name: '公式编写',
-  purpose: '起草公式',
-  data: ['公式源码', '示例'],
-  providers: [{ name: '服务商甲', company: '甲公司', region: '北京' }],
+// The panel over a server that answers as scripted: how a conversation begins
+// and goes on, and what stands of it when the page around it changes.
+
+const button = (name: string) => page.getByRole('button', { name, exact: true })
+const input = page.getByTestId('assistant-input')
+const send = page.getByTestId('assistant-send')
+const asks = (...questions: readonly [string, string, readonly string[]][]) => ({
+  kind: 'questions' as const,
+  questions: questions.map(([callId, question, options]) => ({ callId, question, options })),
+})
+
+/** the panel drawn again, as a move to a page in another shell does it */
+function Shells({ children }: { children: React.ReactNode }) {
+  const [shell, move] = useState(0)
+  return (
+    <div key={shell}>
+      <button type="button" onClick={() => move((n) => n + 1)}>
+        换个布局
+      </button>
+      {children}
+    </div>
+  )
 }
-const listCapabilities = () =>
-  Effect.succeed({ visible: true, capabilities: [formula], allowed: [] })
+
+afterEach(async () => {
+  putAway()
+  await page.viewport(1280, 800)
+})
 
 describe('docked assistant', () => {
-  it('acknowledges the displayed terms, polls, answers by call id and restores a card from history', async () => {
-    const id = crypto.randomUUID()
-    const upload = vi.fn(async () => {})
-    const dispose = registerUploadDriver({ driver: 'test-text', upload })
-    let seen = false,
-      phase = 0
-    const request =
-      '课堂考勤按旷课次数扣分，迟到或早退三次折算一次旷课。第 5 次起每次扣 1 分，最多扣 6 分。'
-    // the server's own encoding: what the reader typed is one string,
-    // everything else a list of parts
-    const words = (role: string, text: string) => ({
-      id: role,
-      role,
-      parts: { content: [{ content: role === 'user' ? text : [{ type: 'text', text }] }] },
-      status: null,
-    })
-    const parts = (id: string, role: string, content: object[]) => ({
-      id,
-      role,
-      status: null,
-      parts: { content: [{ content }] },
-    })
-    const failing = { error: 'tests-failed', details: [{ passed: false }, { passed: true }] }
-    const trial = { tests: [{}, {}] }
-    const object = { type: 'formula', name: '课堂考勤扣分', id, version: '1' }
+  it('takes note of the terms, sends a request with all that goes with it, and answers what it is asked', async () => {
+    const of = talk()
+    const request = '把周三的例会挪到上午，参加的人不变，地点照旧。'
+    const object = { type: 'booking', id: 'b-1', name: '周三例会', version: '3' }
+    let seen = false
     const start = vi.fn(() =>
       Effect.sync(() => {
         seen = true
         return {}
       }),
     )
+    const upload = vi.fn(async () => {})
+    const dispose = registerUploadDriver({ driver: 'test-text', upload })
     const sendMessage = vi.fn(() =>
       Effect.sync(() => {
-        phase = 1
-        return { id }
+        of.go({
+          entries: [said(request, ['参会名单.txt'])],
+          turn: turn('running', { current: { label: '正在查看空闲时间', object: null } }),
+        })
+        return { id: ID }
       }),
     )
     const answerQuestions = vi.fn(() =>
       Effect.sync(() => {
-        phase = 3
-        return { id }
+        const found = step('查看空闲时间', { outcome: '没有空闲' })
+        const refused = step('预订会议室', {
+          state: 'failed',
+          outcome: '时间冲突',
+          object: booking('例会', { id: null, version: null }),
+        })
+        of.go({
+          waiting: null,
+          turn: turn('completed'),
+          entries: [
+            ...of.now().entries!,
+            {
+              kind: 'answers',
+              id: 'answers',
+              pairs: [
+                { question: '挪到几点？', answer: '十点' },
+                { question: '会议室有人怎么办？', answer: '换一间\n要有投影' },
+              ],
+            },
+            found,
+            refused,
+            { ...refused, id: 'again' },
+            wrote('十点没有合适的会议室。'),
+          ],
+        })
+        return { id: ID }
       }),
     )
-    const getConversation = () =>
-      Effect.sync(() => {
-        const stage = phase
-
-        return {
-          conversation: {
-            title: '课堂考勤扣分',
-            titleSource: 'model',
-            id,
-            revision: stage,
-            lastActiveAt: new Date().toISOString(),
-          },
-          next: null,
-          turn: {
-            id,
-            current: stage === 1 ? { tool: 'trial_formula', count: 10, subject: '' } : null,
-            status: ['completed', 'running', 'waiting', 'completed'][stage],
-            stepLimit: false,
-            errorCode: null,
-          },
-          work: {
-            goal: 'Score',
-            pendingCreation: null,
-            decisions: [],
-            sources: [],
-            objects: [],
-            pending:
-              stage === 2
-                ? [
-                    {
-                      callId: 'q',
-                      question: '迟到和早退怎样计数？',
-                      options: ['合并计数', '分别计数'],
-                      allowText: true,
-                    },
-                    {
-                      callId: 'q2',
-                      question: '不足三次如何处理？',
-                      options: ['忽略', '折算'],
-                      allowText: true,
-                    },
-                  ]
-                : [],
-            progress:
-              stage === 3
-                ? [
-                    {
-                      object,
-                      messageId: id,
-                      status: null,
-                      tool: 'create_formula_draft',
-                      summary: 'Do not use as UI text',
-                    },
-                  ]
-                : [],
-          },
-          messages: [
-            ...(stage ? [words('user', request)] : []),
-            ...(stage === 2 ? [words('assistant', '写公式前，有两处计分规则需要你确认。')] : []),
-            ...(stage === 3
-              ? [
-                  parts('calls', 'assistant', [
-                    {
-                      type: 'tool-call',
-                      id: 's',
-                      name: 'search_formulas',
-                      params: { query: '考勤' },
-                    },
-                    {
-                      type: 'tool-call',
-                      id: 'q',
-                      name: 'ask_user',
-                      params: { question: '迟到和早退怎样计数？' },
-                    },
-                    {
-                      type: 'tool-call',
-                      id: 'q2',
-                      name: 'ask_user',
-                      params: { question: '不足三次如何处理？' },
-                    },
-                    { type: 'tool-call', id: 'g', name: 'set_goal', params: { goal: 'Score' } },
-                  ]),
-                  parts('results', 'tool', [
-                    {
-                      type: 'tool-result',
-                      id: 's',
-                      name: 'search_formulas',
-                      result: { items: [], total: 0 },
-                    },
-                    {
-                      type: 'tool-result',
-                      id: 'q',
-                      name: 'ask_user',
-                      result: { choice: '合并计数', note: null },
-                    },
-                    {
-                      type: 'tool-result',
-                      id: 'q2',
-                      name: 'ask_user',
-                      result: { choice: null, note: 'custom' },
-                    },
-                    { type: 'tool-result', id: 'g', name: 'set_goal', result: { goal: 'Score' } },
-                  ]),
-                  parts('t1', 'assistant', [
-                    { type: 'tool-call', id: 't1', name: 'trial_formula', params: trial },
-                  ]),
-                  parts('r1', 'tool', [
-                    {
-                      type: 'tool-result',
-                      id: 't1',
-                      name: 'trial_formula',
-                      result: failing,
-                      isFailure: true,
-                    },
-                  ]),
-                  parts('t2', 'assistant', [
-                    { type: 'tool-call', id: 't2', name: 'trial_formula', params: trial },
-                    {
-                      type: 'tool-call',
-                      id: 'c',
-                      name: 'create_formula_draft',
-                      params: { name: '课堂考勤扣分', tests: [] },
-                    },
-                  ]),
-                  parts('r2', 'tool', [
-                    {
-                      type: 'tool-result',
-                      id: 't2',
-                      name: 'trial_formula',
-                      result: failing,
-                      isFailure: true,
-                    },
-                  ]),
-                  {
-                    id,
-                    role: 'tool',
-                    status: null,
-                    parts: {
-                      content: [
-                        {
-                          content: [
-                            {
-                              type: 'tool-result',
-                              id: 'c',
-                              name: 'create_formula_draft',
-                              result: { passed: 2 },
-                            },
-                          ],
-                        },
-                      ],
-                    },
-                    artifact: { trial: { passed: 2 } },
-                  },
-                ]
-              : []),
-            ...(stage === 3 ? [words('assistant', '已新建私有草稿，10 条示例全部通过。')] : []),
-          ],
-        }
-      })
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: {
-          notice: () =>
-            Effect.sync(() => ({
-              seen,
-              tips: [{ title: 'Tip', body: 'See the annex.', link: 'the annex' }],
-              digest: 'v',
-            })),
-          deployment: () =>
-            Effect.succeed({
-              title: 'Annex',
-              body: '| a | b |\n| --- | --- |\n| Provider | Somebody |',
-            }),
-          start,
-        },
-        assistant: {
-          listCapabilities,
-          createConversation: () => Effect.succeed({ id }),
-          prepareText: () =>
-            Effect.succeed({ reservationId: id, grant: { driver: 'test-text', payload: {} } }),
-          completeText: () => Effect.succeed({ id }),
-          sendMessage,
-          answerQuestions,
-          getConversation,
-          listConversations: () =>
-            Effect.succeed({
-              items: [
-                {
-                  id,
-                  title: '课堂考勤扣分',
-                  titleSource: 'model',
-                  lastActiveAt: new Date().toISOString(),
-                  revision: 3,
-                },
-              ],
-              nextCursor: null,
-              displayName: '张三',
-            }),
-        },
-      }),
+    await show(of, {
+      assistant: {
+        prepareText: () =>
+          Effect.succeed({ reservationId: ID, grant: { driver: 'test-text', payload: {} } }),
+        completeText: () => Effect.succeed({ id: ID }),
+        sendMessage,
+        answerQuestions,
+      },
+      llmFeatures: {
+        notice: () =>
+          Effect.sync(() => ({
+            seen,
+            tips: [{ title: 'Tip', body: 'See the annex.', link: 'the annex' }],
+            digest: 'v',
+          })),
+        deployment: () =>
+          Effect.succeed({
+            title: 'Annex',
+            body: '| a | b |\n| --- | --- |\n| Provider | Somebody |',
+          }),
+        start,
+      },
       children: (
         <>
           <OpenAssistant />
@@ -276,62 +138,75 @@ describe('docked assistant', () => {
         </>
       ),
     })
-    await page.getByRole('button', { name: 'AI 助手' }).click()
+    await button('AI 助手').click()
     await expect.element(page.getByTestId('assistant-notice')).toBeVisible()
-    await page.getByRole('button', { name: 'the annex' }).click()
+    await button('the annex').click()
     await expect
       .element(page.getByTestId('assistant-deployment').getByText('Somebody'))
       .toBeVisible()
     await page.getByRole('dialog').getByRole('button').click()
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-    await page.getByRole('button', { name: '开始使用' }).click()
-    // greeted by name
-    await expect.element(page.getByRole('heading', { name: '你好，张三' })).toBeVisible()
-    await expect.element(page.getByTestId('assistant-input')).toBeVisible()
+    await button('开始使用').click()
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ payload: { code: 'assistant.conversation', digest: 'v' } }),
     )
+    // greeted by name, and told what there is to be had here
+    await expect.element(page.getByRole('heading', { name: '你好，林知远' })).toBeVisible()
+    await expect
+      .element(page.getByText('我是 Qualy 助手，可以帮你查看和预订会议室。'))
+      .toBeVisible()
+
     openAssistant(request, [object])
-    await expect.element(page.getByTestId('assistant-input')).toHaveValue(request)
-    const attachment = new File(['test material'], 'rules.txt', { type: 'text/plain' })
+    await expect.element(input).toHaveValue(request)
     const files = new DataTransfer()
-    files.items.add(attachment)
+    files.items.add(new File(['test material'], '参会名单.txt', { type: 'text/plain' }))
     const chooser = document.querySelector<HTMLInputElement>('input[type="file"]')!
     chooser.files = files.files
     chooser.dispatchEvent(new Event('change', { bubbles: true }))
-    await expect.element(page.getByText('rules.txt')).toBeVisible()
+    await expect.element(page.getByText('参会名单.txt')).toBeVisible()
     await page.viewport(390, 820)
-    await page.getByTestId('assistant-send').click()
+    await send.click()
     await expect.element(page.getByText(request, { exact: true })).toBeVisible()
-    const bar = page.getByTestId('assistant-bar')
-    const button = (name: string) => page.getByRole('button', { name, exact: true })
     await expect
       .element(page.getByTestId('assistant-current'))
-      .toHaveTextContent('正在试算 10 条示例')
+      .toHaveTextContent('正在查看空闲时间')
+    dispose()
+    expect(upload).toHaveBeenCalledOnce()
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: { id: ID },
+        payload: expect.objectContaining({
+          references: [object],
+          text: request,
+          attachmentIds: [ID],
+        }),
+      }),
+    )
+
+    const bar = page.getByTestId('assistant-bar')
     await button('收起对话').click()
     await expect.element(bar).toHaveAttribute('data-state', 'running')
-    phase = 2
-
-    await expect.element(bar).toHaveAttribute('data-state', 'questions')
-
+    of.go({
+      turn: turn('waiting'),
+      waiting: asks(
+        ['q', '挪到几点？', ['十点', '十一点']],
+        ['q2', '会议室有人怎么办？', ['换一间', '另选时间']],
+      ),
+      entries: [...of.now().entries!, wrote('挪之前有两处需要你确认。')],
+    })
+    await expect.element(bar).toHaveAttribute('data-state', 'waiting')
+    await expect.element(bar).toMatchTextContent('助手需要你回答')
     await bar.click()
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
     await expect
       .element(page.getByTestId('assistant-asking'))
       .toHaveTextContent('AI 向你提出了 2 个问题')
-    dispose()
-    expect(upload).toHaveBeenCalledOnce()
-    expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ sources: [object], text: request, attachmentIds: [id] }),
-      }),
-    )
     // the questions stand over the input, which stays
-    await expect.element(page.getByTestId('assistant-input')).toBeVisible()
+    await expect.element(input).toBeVisible()
     await expect.element(button('提交')).toBeDisabled()
-    await expect.element(page.getByRole('radio', { name: '合并计数' })).not.toBeChecked()
+    await expect.element(page.getByRole('radio', { name: '十点' })).not.toBeChecked()
     // choosing moves on to the question not yet answered
-    await page.getByRole('radio', { name: '合并计数' }).click()
+    await page.getByRole('radio', { name: '十点' }).click()
     await expect.element(page.getByText('2/2')).toBeVisible()
 
     await page.viewport(1500, 900)
@@ -353,470 +228,243 @@ describe('docked assistant', () => {
     await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.360'))
     await page.viewport(960, 820)
     await vi.waitFor(() => expect(getComputedStyle(dock.element()).position).toBe('fixed'))
-    localStorage.removeItem('assistant-width')
 
     await page.viewport(390, 820)
     await expect.element(button('提交')).toBeDisabled()
     // Other opens a field of its own; the input below stays for a note
     await page.getByRole('radio', { name: '其他' }).click()
-    await page.getByRole('textbox', { name: '其他' }).fill('custom')
-    await page.getByTestId('assistant-input').fill('note')
+    await page.getByRole('textbox', { name: '其他' }).fill('换一间')
+    await input.fill('要有投影')
     await button('上一题').click()
-    await expect.element(page.getByRole('radio', { name: '合并计数' })).toBeChecked()
+    await expect.element(page.getByRole('radio', { name: '十点' })).toBeChecked()
     await button('下一题').click()
     await button('提交').click()
-    const card = page.getByTestId('assistant-card')
-    await expect.element(card.getByText('课堂考勤扣分', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('十点没有合适的会议室。')).toBeVisible()
     expect(answerQuestions).toHaveBeenCalledWith(
       expect.objectContaining({
         payload: expect.objectContaining({
           answers: [
             { callId: 'q', option: 0 },
-            { callId: 'q2', text: 'custom\nnote' },
+            { callId: 'q2', text: '换一间\n要有投影' },
           ],
         }),
       }),
     )
-    expect(card.element().textContent).not.toContain('Do not use as UI text')
 
-    // every call shows as a line, the same failure twice as one; the notes
-    // the assistant keeps for itself do not
+    // what was done shows a line each, the same failure twice as one
     const steps = page.getByTestId('assistant-step')
-    await expect.element(steps.nth(0)).toHaveTextContent('查找公式「考勤」没有找到')
-    await expect.element(steps.nth(1)).toHaveTextContent('试算 2 条示例1 条未通过2 次')
+    await expect.element(steps.nth(0)).toHaveTextContent('查看空闲时间没有空闲')
+    await expect.element(steps.nth(1)).toHaveTextContent('预订会议室例会时间冲突2 次')
     await expect.element(steps.nth(1)).toHaveAttribute('data-state', 'failed')
-    await expect.element(steps.nth(2)).toHaveTextContent('新建草稿课堂考勤扣分')
-    expect(steps.elements()).toHaveLength(3)
+    expect(steps.elements()).toHaveLength(2)
     // each answer stands under the question it answers, not as a message of the reader's
-    const asked = page.getByTestId('assistant-asked')
     await expect
-      .element(asked)
-      .toHaveTextContent('迟到和早退怎样计数？合并计数不足三次如何处理？custom')
+      .element(page.getByTestId('assistant-asked'))
+      .toHaveTextContent('挪到几点？十点会议室有人怎么办？换一间 要有投影')
     expect(page.getByText(request, { exact: true }).elements()).toHaveLength(1)
     await button('收起对话').click()
     await expect.element(bar).toHaveAttribute('data-state', 'done')
 
     await bar.click()
     await page.viewport(1500, 900)
-    await page.getByRole('button', { name: '新对话' }).click()
-    await page.getByRole('button', { name: '对话历史' }).click()
+    await button('新对话').click()
+    await expect.element(page.getByRole('heading', { name: '你好，林知远' })).toBeVisible()
+    await button('对话历史').click()
     await page
       .getByTestId('assistant-history')
-      .getByRole('button', { name: /^课堂考勤扣分/ })
+      .getByRole('button', { name: /^会议安排/ })
       .click()
-    await expect.element(card).toBeVisible()
-    updateAssistant({ open: false })
+    await expect.element(page.getByText('十点没有合适的会议室。')).toBeVisible()
   })
 
-  it('confirms a draft from the tray, sets questions aside for a message, and renames', async () => {
-    const id = crypto.randomUUID()
-    const asked = crypto.randomUUID()
-    let phase = 0,
-      title = '考勤'
-    const preview = {
-      messageId: asked,
-      type: 'formula',
-      name: '课堂考勤扣分',
-      passed: 6,
-      failed: 0,
-    }
+  it('offers something to begin with, the first of every ability first, and says which it was', async () => {
+    const of = talk()
     const sendMessage = vi.fn(() =>
       Effect.sync(() => {
-        phase += 1
-        return { id }
+        of.go({ entries: [said('帮我查一位同事的电话')], turn: turn('completed') })
+        return { id: ID }
       }),
     )
-    const resolveCreation = vi.fn(() =>
-      Effect.sync(() => {
-        phase = 2
-        return { id }
-      }),
-    )
-    const answerQuestions = vi.fn(() => Effect.succeed({ id }))
-    const renameConversation = vi.fn((input: { payload: { title: string } }) =>
-      Effect.sync(() => {
-        title = input.payload.title
-        return { id, title, titleSource: 'user', lastActiveAt: '', revision: phase }
-      }),
-    )
-    const getConversation = () =>
-      Effect.sync(() => ({
-        conversation: { id, title, titleSource: 'model', lastActiveAt: '', revision: phase },
-        next: null,
-        turn: {
-          id,
-          current: null,
-          status: ['completed', 'review', 'waiting', 'completed'][phase],
-          stepLimit: false,
-          errorCode: null,
+    await show(of, {
+      abilities: [
+        { ...rooms, starters: [...rooms.starters, '取消一次预订'] },
+        {
+          ...rooms,
+          code: 'demo.people',
+          name: '通讯录',
+          offers: '查找同事',
+          starters: ['查一位同事的电话', '谁在前台值班'],
         },
-        work: {
-          goal: '',
-          decisions: [],
-          sources: [],
-          objects: [],
-          progress: [],
-          pendingCreation: phase === 1 ? preview : null,
-          pending:
-            phase === 2
-              ? [
-                  {
-                    callId: 'q',
-                    question: '迟到怎样计数？',
-                    options: ['合并', '分别'],
-                    allowText: true,
-                  },
-                ]
-              : [],
-        },
-        messages:
-          phase === 1
-            ? [
-                {
-                  id: 'calls',
-                  role: 'assistant',
-                  status: null,
-                  parts: {
-                    content: [
-                      {
-                        content: [
-                          {
-                            type: 'tool-call',
-                            id: 'c1',
-                            name: 'create_formula_draft',
-                            params: { name: '课堂考勤扣分' },
-                          },
-                          {
-                            type: 'tool-call',
-                            id: 'c2',
-                            name: 'create_formula_draft',
-                            params: { name: '课堂考勤扣分' },
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                },
-                {
-                  id: asked,
-                  role: 'tool',
-                  status: null,
-                  parts: {
-                    content: [
-                      {
-                        content: [
-                          {
-                            type: 'tool-result',
-                            id: 'c1',
-                            name: 'create_formula_draft',
-                            isFailure: true,
-                            result: { error: 'creation-not-authorized' },
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                },
-                {
-                  id: 'refused',
-                  role: 'tool',
-                  status: null,
-                  parts: {
-                    content: [
-                      {
-                        content: [
-                          {
-                            type: 'tool-result',
-                            id: 'c2',
-                            name: 'create_formula_draft',
-                            isFailure: true,
-                            result: { error: 'one-proposal-at-a-time' },
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                },
-              ]
-            : [],
-      }))
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: {
-          notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }),
-          start: () => Effect.succeed({}),
-        },
-        assistant: {
-          listCapabilities,
-          createConversation: () => Effect.succeed({ id }),
-          sendMessage,
-          answerQuestions,
-          resolveCreation,
-          renameConversation,
-          getConversation,
-          listConversations: () =>
-            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
-        },
-      }),
-      children: <Panel />,
+      ],
+      assistant: { sendMessage },
     })
     updateAssistant({ open: true })
-    const input = page.getByTestId('assistant-input')
-    await input.fill('起草一个考勤公式')
-    await page.getByTestId('assistant-send').click()
-
-    // the draft to confirm stands in the conversation; the input stays open
-    // for what comes next, and sending waits for the reader's word
-    const tray = page.getByTestId('assistant-tray')
-    const held = page.getByTestId('assistant-creation')
-    await expect.element(held.getByText('课堂考勤扣分', { exact: true })).toBeVisible()
-    await expect.element(held.getByText('试算 6 条示例，全部通过')).toBeVisible()
-    // the held call reads as waiting, once; the refused second one is not shown
-    const steps = page.getByTestId('assistant-step')
-    await expect.element(steps.first()).toHaveTextContent('新建草稿课堂考勤扣分等待你确认')
-    expect(steps.all()).toHaveLength(1)
-    await expect.element(steps.first()).toHaveAttribute('data-state', 'waiting')
-    await expect.element(tray).not.toBeInTheDocument()
-    await expect.element(input).toBeEnabled()
-    await expect.element(page.getByTestId('assistant-send')).toBeDisabled()
-    await held.getByRole('button', { name: '新建草稿' }).click()
-    expect(resolveCreation).toHaveBeenCalledWith(
+    const starters = page.getByTestId('assistant-starter')
+    await expect.element(starters.nth(3)).toBeVisible()
+    expect(starters.elements().map((one) => one.textContent)).toEqual([
+      '帮我订一间会议室',
+      '查一位同事的电话',
+      '看看我这周的预订',
+      '谁在前台值班',
+    ])
+    const offered = page.getByRole('listitem')
+    await expect.element(offered.nth(0)).toHaveTextContent('查看和预订会议室')
+    await expect.element(offered.nth(1)).toHaveTextContent('查找同事')
+    // it is the reader's to finish, and theirs to send
+    await starters.nth(1).click()
+    await expect.element(input).toHaveValue('查一位同事的电话')
+    await expect.element(input).toHaveFocus()
+    expect(sendMessage).not.toHaveBeenCalled()
+    await userEvent.keyboard('，姓林')
+    await send.click()
+    expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: { id },
-        payload: { messageId: asked, decision: 'create' },
+        payload: expect.objectContaining({
+          text: '查一位同事的电话，姓林',
+          ability: 'demo.people',
+        }),
       }),
     )
-
-    // questions next; set aside, the input sends a message of the reader's own
-    await expect.element(tray.getByRole('radio', { name: '合并' })).toBeVisible()
-    await tray.getByRole('button', { name: '跳过，直接发消息' }).click()
-    await expect.element(tray).not.toBeInTheDocument()
-    await expect.element(page.getByRole('button', { name: '回答' })).toBeVisible()
-    await input.fill('先按合并计数，其余我稍后补充')
-    await page.getByTestId('assistant-send').click()
-    expect(answerQuestions).not.toHaveBeenCalled()
+    // which belonged to those words, and not to the next message
+    await expect.element(page.getByText('帮我查一位同事的电话')).toBeVisible()
+    await input.fill('不用了')
+    await send.click()
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
     expect(sendMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        payload: expect.objectContaining({ text: '先按合并计数，其余我稍后补充' }),
+        payload: expect.not.objectContaining({ ability: 'demo.people' }),
       }),
+    )
+  })
+
+  it('sets questions aside for a message of the reader’s own, and renames', async () => {
+    const of = talk(
+      { turn: turn('waiting'), waiting: asks(['q', '迟到的人要等吗？', ['等', '不等']]) },
+      '例会',
+    )
+    const answerQuestions = vi.fn(() => Effect.succeed({ id: ID }))
+    const sendMessage = vi.fn(() =>
+      Effect.sync(() => {
+        of.go({ turn: turn('completed'), waiting: null, entries: [said('先不等')] })
+        return { id: ID }
+      }),
+    )
+    const renameConversation = vi.fn((input: { payload: { title: string } }) =>
+      Effect.sync(() => {
+        of.go({}, { title: input.payload.title })
+        return of.now().conversation
+      }),
+    )
+    await show(of, { assistant: { answerQuestions, sendMessage, renameConversation } })
+    await resume(of)
+    const tray = page.getByTestId('assistant-tray')
+    await expect.element(tray.getByRole('radio', { name: '等', exact: true })).toBeVisible()
+    await tray.getByRole('button', { name: '跳过，直接发消息' }).click()
+    await expect.element(tray).not.toBeInTheDocument()
+    await expect.element(button('回答')).toBeVisible()
+    await input.fill('先不等')
+    await send.click()
+    await expect.element(page.getByText('先不等')).toBeVisible()
+    expect(answerQuestions).not.toHaveBeenCalled()
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ payload: expect.objectContaining({ text: '先不等' }) }),
     )
 
     // renamed where the title stands
-    await page.getByRole('button', { name: '更多' }).click()
+    await button('更多').click()
     await page.getByRole('menuitem', { name: '重命名' }).click()
-    const field = page.getByRole('textbox', { name: '重命名' })
-    await field.fill('课堂考勤')
+    await page.getByRole('textbox', { name: '重命名' }).fill('周三例会')
     await userEvent.keyboard('{Enter}')
+    // the title is the way to the history as well
+    await expect.element(button('对话历史')).toHaveTextContent('周三例会')
     expect(renameConversation).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { id }, payload: { revision: 3, title: '课堂考勤' } }),
+      expect.objectContaining({ params: { id: ID }, payload: { revision: 2, title: '周三例会' } }),
     )
-    updateAssistant({ open: false })
   })
 
-  it('says a change made on its own updated the draft, with no decision of the reader', async () => {
-    const id = crypto.randomUUID()
-    const made = crypto.randomUUID()
-    const object = { type: 'formula', name: '课堂考勤扣分', id, version: '3' }
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: {
-          notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }),
-          start: () => Effect.succeed({}),
-        },
-        assistant: {
-          listCapabilities,
-          listConversations: () =>
-            Effect.succeed({
-              items: [{ id, title: '考勤', titleSource: 'model', lastActiveAt: '', revision: 2 }],
-              nextCursor: null,
-              displayName: '张三',
-            }),
-          getConversation: () =>
-            Effect.succeed({
-              conversation: {
-                id,
-                title: '考勤',
-                titleSource: 'model',
-                lastActiveAt: '',
-                revision: 2,
-              },
-              next: null,
-              turn: { id, current: null, status: 'completed', stepLimit: false, errorCode: null },
-              work: {
-                goal: '',
-                decisions: [],
-                sources: [],
-                objects: [object],
-                pending: [],
-                pendingCreation: null,
-                progress: [
-                  {
-                    tool: 'propose_formula_change',
-                    object,
-                    messageId: made,
-                    summary: '',
-                    status: 'auto-applied',
-                  },
-                ],
-              },
-              messages: [
-                ...Array.from({ length: 30 }, (_, i) => ({
-                  id: `line-${String(i)}`,
-                  role: 'assistant',
-                  status: null,
-                  parts: {
-                    content: [{ content: [{ type: 'text', text: `第 ${String(i + 1)} 段说明` }] }],
-                  },
-                })),
-                { id: made, role: 'tool', status: 'auto-applied', parts: { content: [] } },
-              ],
-            }),
-        },
-      }),
-      children: <Panel />,
-    })
-    updateAssistant({ open: true })
-    await page.getByRole('button', { name: '对话历史' }).click()
-    await page.getByTestId('assistant-history').getByRole('button', { name: /^考勤/ }).click()
-    const card = page.getByTestId('assistant-card')
-    await expect.element(card.getByText('已自动更新为修订 3')).toBeVisible()
-    await expect.element(page.getByTestId('assistant-decision')).not.toBeInTheDocument()
-
-    // a long conversation opens on its newest line; scrolled up, a key leads back
+  it('opens a long conversation on its newest line, and leaves a reader who went up where they are', async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => wrote(`第 ${String(i + 1)} 段说明`))
+    const of = talk({ turn: turn('running'), entries: lines })
+    await show(of)
+    await resume(of)
     const thread = page.getByTestId('assistant-thread').element()
-    const inView = (node: Element) => {
-      const box = node.getBoundingClientRect()
+    const inView = (text: string) => {
+      const box = page.getByText(text, { exact: true }).element().getBoundingClientRect()
       const frame = thread.getBoundingClientRect()
       return box.bottom <= frame.bottom + 1 && box.top >= frame.top - 1
     }
+    await expect.element(page.getByText('第 40 段说明')).toBeInTheDocument()
     expect(thread.scrollHeight).toBeGreaterThan(thread.clientHeight)
-    await vi.waitFor(() => expect(inView(card.element())).toBe(true))
-    await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(inView('第 40 段说明')).toBe(true))
+    const latest = page.getByTestId('assistant-latest')
+    await expect.element(latest).not.toBeInTheDocument()
     thread.scrollTop = -thread.scrollHeight
     thread.dispatchEvent(new Event('scroll'))
-    await expect.element(page.getByTestId('assistant-latest')).toBeVisible()
-    await page.getByTestId('assistant-latest').click()
-    await vi.waitFor(() => expect(inView(card.element())).toBe(true))
-    await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
-    updateAssistant({ open: false })
+    await expect.element(latest).toBeVisible()
+    await vi.waitFor(() => expect(inView('第 1 段说明')).toBe(true))
+    // more comes in at the foot; nobody is taken there
+    of.go({ entries: [...lines, wrote('写好了')], turn: turn('completed') })
+    await expect.element(page.getByText('写好了')).toBeInTheDocument()
+    expect(inView('第 1 段说明')).toBe(true)
+    await latest.click()
+    await vi.waitFor(() => expect(inView('写好了')).toBe(true))
+    await expect.element(latest).not.toBeInTheDocument()
   })
 
-  it('leads to what a step was about, saves a file sent with a message, and says what lapsed', async () => {
-    const id = crypto.randomUUID()
-    const formula = crypto.randomUUID()
-    const proposed = crypto.randomUUID()
-    const object = { type: 'formula', name: '学术讲座', id: formula, version: '3' }
-    const part = (key: string, role: string, content: unknown[], more = {}) => ({
-      id: key,
-      role,
-      status: null,
-      parts: { content: [{ content }] },
+  it('leads to the things and the pages it speaks of, saves a file, and says what lapsed', async () => {
+    const of = talk({
+      turn: turn('interrupted', { errorCode: 'capability-unavailable' }),
+      entries: [
+        said('看下这份名单', ['名单.txt']),
+        step('读取预订', { object: booking() }),
+        step('读取预订', { object: booking('没有页面', { type: 'floor' }) }),
+        { kind: 'page', id: 'p1', page: 'rooms/list', params: {}, object: null },
+        {
+          kind: 'page',
+          id: 'p2',
+          page: 'rooms/booking',
+          params: { bookingId: 'b-1' },
+          object: booking(),
+        },
+        // one the reader may not open any more
+        { kind: 'page', id: 'p3', page: 'rooms/admin', params: {}, object: null },
+      ],
+    })
+    const getFile = vi.fn(() => Effect.succeed({ name: '名单.txt', text: '第一行\n第二行' }))
+    const page_ = (id: string, path: string, title: string, more: object = {}) => ({
+      id,
+      path,
+      title,
+      layout: 'app-shell/v1',
       ...more,
     })
-    await renderScreen({
-      client: fakeClient({
-        app: {
-          getManifest: () =>
-            Effect.succeed({
-              ...emptyManifest(),
-              pages: [
-                {
-                  id: 'probe/formula',
-                  path: '/formulas/:formulaId',
-                  layout: 'app-shell/v1',
-                  object: { type: 'formula', param: 'formulaId' },
-                },
-              ],
-            }),
-        },
-        llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
-        assistant: {
-          listCapabilities,
-          listConversations: () =>
-            Effect.succeed({
-              items: [{ id, title: '讲座', titleSource: 'model', lastActiveAt: '', revision: 2 }],
-              nextCursor: null,
-              displayName: '张三',
-            }),
-          getConversation: () =>
-            Effect.sync(() => ({
-              conversation: {
-                id,
-                title: '讲座',
-                titleSource: 'model',
-                lastActiveAt: '',
-                revision: 2,
-              },
-              next: null,
-              turn: {
-                id,
-                current: null,
-                status: 'interrupted',
-                stepLimit: false,
-                errorCode: 'capability-unavailable',
-              },
-              work: {
-                goal: '',
-                decisions: [],
-                sources: [],
-                objects: [object],
-                pending: [],
-                pendingCreation: null,
-                pendingCapability: null,
-                progress: [
-                  {
-                    tool: 'propose_formula_change',
-                    object,
-                    messageId: proposed,
-                    summary: '',
-                    status: 'expired',
-                  },
-                ],
-              },
-              messages: [
-                part(
-                  'user',
-                  'user',
-                  [
-                    {
-                      type: 'text',
-                      text: `看下这份规则\n${JSON.stringify({ sources: [] })}\n${JSON.stringify({ attachmentId: 'a', text: '第一行\n第二行' })}`,
-                    },
-                  ],
-                  { artifact: { text: '看下这份规则', attachments: ['规则.txt'] } },
-                ),
-                part('calls', 'assistant', [
-                  {
-                    type: 'tool-call',
-                    id: 'r',
-                    name: 'read_formula',
-                    params: { functionId: formula },
-                  },
-                ]),
-                part('read', 'tool', [{ type: 'tool-result', id: 'r', result: {} }], {
-                  object: { type: 'formula', name: '学术讲座' },
-                }),
-                { id: proposed, role: 'tool', status: 'expired', parts: { content: [] } },
-              ],
-            })),
-        },
-      }),
-      children: <Panel />,
+    await show(of, {
+      manifest: {
+        pages: [
+          page_('rooms/list', '/bookings', '我的预订'),
+          page_('rooms/booking', '/bookings/:bookingId', '预订详情', {
+            object: { type: 'booking', param: 'bookingId' },
+          }),
+        ],
+      },
+      assistant: { getFile },
     })
-    updateAssistant({ open: true })
-    await page.getByRole('button', { name: '对话历史' }).click()
-    await page.getByTestId('assistant-history').getByRole('button', { name: /^讲座/ }).click()
-    // by the id the call was given, though the step itself carries only a name
+    await resume(of)
+    const steps = page.getByTestId('assistant-step')
     await expect
-      .element(page.getByTestId('assistant-step').getByRole('link', { name: '学术讲座' }))
-      .toHaveAttribute('href', `/formulas/${formula}`)
-
-    const card = page.getByTestId('assistant-card')
-    await expect.element(card.getByText('已失效')).toBeVisible()
-    // the reader decided nothing, and nothing says they did
-    await expect.element(page.getByTestId('assistant-decision')).not.toBeInTheDocument()
+      .element(steps.nth(0).getByRole('link', { name: '周三例会' }))
+      .toHaveAttribute('href', '/bookings/b-1')
+    // a thing with no page of its own is only named
+    await expect.element(steps.nth(1)).toMatchTextContent('没有页面')
+    await expect.element(steps.nth(1).getByRole('link')).not.toBeInTheDocument()
+    const thread = page.getByTestId('assistant-thread')
+    await expect
+      .element(thread.getByRole('link', { name: '我的预订' }))
+      .toHaveAttribute('href', '/bookings')
+    await expect
+      .element(thread.getByRole('link', { name: '预订详情 周三例会' }))
+      .toHaveAttribute('href', '/bookings/b-1')
+    expect(thread.getByRole('link').elements()).toHaveLength(3)
     await expect.element(page.getByText(/可继续发送消息/)).toBeVisible()
 
     const made = vi.spyOn(URL, 'createObjectURL')
@@ -826,104 +474,47 @@ describe('docked assistant', () => {
     ) {
       saved.push(this.download)
     })
-    await page.getByRole('button', { name: /规则\.txt/ }).click()
-    expect(saved).toEqual(['规则.txt'])
+    await page.getByRole('button', { name: /名单\.txt/ }).click()
+    await vi.waitFor(() => expect(saved).toEqual(['名单.txt']))
+    expect(getFile).toHaveBeenCalledWith({
+      params: { id: ID, message: 'said:看下这份名单', file: '1' },
+    })
     expect(await (made.mock.calls[0]![0] as Blob).text()).toBe('第一行\n第二行')
     click.mockRestore()
     made.mockRestore()
-    updateAssistant({ open: false })
   })
 
   it('keeps what was written when the panel is drawn again under another shell', async () => {
-    // a new shell draws a new panel, as a key change does here
-    function Shells() {
-      const [shell, move] = useState(0)
-      return (
-        <>
-          <button type="button" onClick={() => move((n) => n + 1)}>
-            换个布局
-          </button>
-          <Panel key={shell} />
-        </>
-      )
-    }
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: {
-          notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }),
-          start: () => Effect.succeed({}),
-        },
-        assistant: {
-          listCapabilities,
-          listConversations: () =>
-            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
-        },
-      }),
-      children: <Shells />,
+    await show(talk(), {
+      children: (
+        <Shells>
+          <Panel />
+        </Shells>
+      ),
     })
     updateAssistant({ open: true })
-    await page.getByTestId('assistant-input').fill('先写一半')
-    await page.getByRole('button', { name: '换个布局' }).click()
-    await expect.element(page.getByTestId('assistant-input')).toHaveValue('先写一半')
-    updateAssistant({ open: false })
+    await input.fill('先写一半')
+    await button('换个布局').click()
+    await expect.element(input).toHaveValue('先写一半')
   })
 
   it('points at what may not be sent for as long as it is still in the message', async () => {
-    const id = crypto.randomUUID()
-    const sendMessage = vi.fn(() =>
-      Effect.fail(
-        apiError('ASSISTANT_SENSITIVE_INPUT', {
-          found: [
-            { kind: 'identity', file: null, excerpt: '1101…002X' },
-            { kind: 'secret', file: '说明.txt', excerpt: 'sk-Ab3d…' },
-          ],
-        }),
-      ),
-    )
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: {
-          notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }),
-          start: () => Effect.succeed({}),
-        },
-        assistant: {
-          listCapabilities,
-          listConversations: () =>
-            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
-          createConversation: () => Effect.succeed({ id }),
-          getConversation: () =>
-            Effect.succeed({
-              conversation: {
-                id,
-                title: '',
-                titleSource: 'fallback',
-                revision: 0,
-                lastActiveAt: new Date().toISOString(),
-              },
-              next: null,
-              turn: null,
-              messages: [],
-              work: {
-                goal: '',
-                pendingCreation: null,
-                decisions: [],
-                sources: [],
-                objects: [],
-                pending: [],
-                progress: [],
-              },
+    await show(talk(), {
+      assistant: {
+        sendMessage: () =>
+          Effect.fail(
+            apiError('ASSISTANT_SENSITIVE_INPUT', {
+              found: [
+                { kind: 'identity', file: null, excerpt: '1101…002X' },
+                { kind: 'secret', file: '说明.txt', excerpt: 'sk-Ab3d…' },
+              ],
             }),
-          sendMessage,
-        },
-      }),
-      children: <Panel />,
+          ),
+      },
     })
     updateAssistant({ open: true })
-    const input = page.getByTestId('assistant-input')
     await input.fill('我的证件号码是 11010519491231002X')
-    await page.getByTestId('assistant-send').click()
+    await send.click()
     const alert = page.getByRole('alert')
     await expect.element(alert).toMatchTextContent('消息中有证件号码（1101…002X），删除后才能发送')
     await expect
@@ -933,78 +524,34 @@ describe('docked assistant', () => {
     await expect.element(input).toHaveValue('我的证件号码是 11010519491231002X')
     await input.fill('请核对我的信息')
     await expect.element(alert).not.toBeInTheDocument()
-    updateAssistant({ open: false })
   })
 
   it('goes on saying an answer is on its way under another shell, with the panel put away', async () => {
-    const id = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e6f'
-    let status = 'running'
-    function Shells() {
-      const [shell, move] = useState(0)
-      return (
-        <div key={shell}>
-          <button type="button" onClick={() => move((n) => n + 1)}>
-            换个布局
-          </button>
+    const of = talk({ turn: turn('running') })
+    await show(of, {
+      children: (
+        <Shells>
           <OpenAssistant />
           <Panel />
-        </div>
-      )
-    }
-    const conversation = {
-      id,
-      title: '讲座',
-      titleSource: 'model',
-      lastActiveAt: new Date().toISOString(),
-      revision: 1,
-    }
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
-        assistant: {
-          listCapabilities,
-          listConversations: () =>
-            Effect.succeed({ items: [conversation], nextCursor: null, displayName: '张三' }),
-          getConversation: () =>
-            Effect.sync(() => ({
-              conversation,
-              messages: [],
-              next: null,
-              turn: { id: 'turn', status, errorCode: null, current: null },
-              work: { goal: '', decisions: [], objects: [], pending: [], progress: [] },
-            })),
-        },
-      }),
-      children: <Shells />,
+        </Shells>
+      ),
     })
     const key = page.getByTestId('assistant-key')
-    await key.click()
-    await page.getByRole('button', { name: '对话历史' }).click()
-    await page.getByText('讲座').click()
+    await resume(of)
     await expect.element(key).toHaveAttribute('data-state', 'running')
     await key.click()
     await expect.element(page.getByTestId('assistant-panel')).not.toBeVisible()
-    await page.getByRole('button', { name: '换个布局' }).click()
+    await button('换个布局').click()
     await expect.element(key).toHaveAttribute('data-state', 'running')
     // a reload would find it as well, until there is nothing to wait for
-    expect(document.cookie).toContain(id)
-    status = 'completed'
+    expect(document.cookie).toContain(ID)
+    of.go({ turn: turn('completed') })
     await expect.element(key).toHaveAttribute('data-state', 'done')
-    await vi.waitFor(() => expect(document.cookie).not.toContain(id))
+    await vi.waitFor(() => expect(document.cookie).not.toContain(ID))
   })
 
   it('hands a request chosen from a menu to the reader, with the caret after it', async () => {
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
-        assistant: {
-          listCapabilities,
-          listConversations: () =>
-            Effect.succeed({ items: [], nextCursor: null, displayName: '张三' }),
-        },
-      }),
+    await show(talk(), {
       children: (
         <>
           <DropdownMenu>
@@ -1022,9 +569,8 @@ describe('docked assistant', () => {
     })
     const key = page.getByTestId('assistant-key')
     await expect.element(key).toBeVisible()
-    const input = page.getByTestId('assistant-input')
     const choose = async () => {
-      await page.getByRole('button', { name: '快捷' }).click()
+      await button('快捷').click()
       await page.getByRole('menuitem', { name: '解释' }).click()
     }
     const ready = async () => {
@@ -1050,152 +596,93 @@ describe('docked assistant', () => {
     // over something unsent, which is asked about first
     await input.fill('写到一半的话')
     await choose()
-    await page.getByRole('button', { name: '舍弃', exact: true }).click()
+    await button('舍弃').click()
     await ready()
-    updateAssistant({ open: false })
   })
 
   it('asks before an ability is used, keeps the answer where it was given, and takes it back', async () => {
-    const id = crypto.randomUUID()
-    const gate = crypto.randomUUID()
-    let decision: 'allow' | 'decline' | null = null
-    const resolveCapability = vi.fn((input: { payload: { decision: 'allow' | 'decline' } }) =>
-      Effect.sync(() => {
-        decision = input.payload.decision
-        return { id }
-      }),
-    )
-    const revokeCapability = vi.fn(() =>
-      Effect.sync(() => {
-        decision = null
-        return { code: formula.code }
-      }),
-    )
-    const notice = vi.fn(() =>
-      Effect.succeed({
-        seen: true,
-        tips: [{ title: '输出仅供参考', body: '请核对', link: null }],
-        digest: 'v',
-      }),
-    )
-    const part = (key: string, role: string, content: object[], more: object = {}) => ({
-      id: key,
-      role,
-      status: null,
-      artifact: null,
-      parts: { content: [{ content }] },
-      ...more,
+    const { starters: _, objects: __, offers: ___, ...ability } = rooms
+    const asked: Entry = { kind: 'permission', id: 'gate', name: rooms.name, decision: null }
+    const of = talk({
+      turn: turn('permission'),
+      waiting: { kind: 'permission', messageId: 'gate', ability },
+      entries: [asked],
     })
-    const client = fakeClient({
-      app: { getManifest: () => Effect.succeed(emptyManifest()) },
-      llmFeatures: { notice, start: () => Effect.succeed({}) },
+    let allowed: readonly (typeof ability)[] = []
+    const permitAbility = vi.fn(() =>
+      Effect.sync(() => {
+        allowed = [ability]
+        of.go({
+          turn: turn('completed'),
+          waiting: null,
+          entries: [{ ...asked, decision: 'allow' }, step('读取预订', { object: booking() })],
+        })
+        return { id: ID }
+      }),
+    )
+    const withholdAbility = vi.fn(() =>
+      Effect.sync(() => {
+        allowed = []
+        return { code: rooms.code }
+      }),
+    )
+    await show(of, {
       assistant: {
-        listCapabilities: () =>
-          Effect.sync(() => ({
-            visible: true,
-            capabilities: [formula],
-            allowed: decision === 'allow' ? [formula] : [],
-          })),
-        resolveCapability,
-        revokeCapability,
-        createConversation: () => Effect.succeed({ id }),
-        sendMessage: () => Effect.succeed({ id }),
-        listConversations: () =>
+        listAbilities: () => Effect.sync(() => ({ visible: true, abilities: [rooms], allowed })),
+        permitAbility,
+        withholdAbility,
+      },
+      llmFeatures: {
+        notice: () =>
           Effect.succeed({
-            items: [{ id, title: '讲座', titleSource: 'model', lastActiveAt: '', revision: 1 }],
-            nextCursor: null,
-            displayName: '张三',
+            seen: true,
+            tips: [{ title: '输出仅供参考', body: '请核对', link: null }],
+            digest: 'v',
           }),
-        getConversation: () =>
-          Effect.sync(() => ({
-            conversation: {
-              id,
-              title: '讲座',
-              titleSource: 'model',
-              lastActiveAt: '',
-              revision: decision === null ? 1 : 2,
-            },
-            next: null,
-            turn: {
-              id,
-              status: decision === null ? 'permission' : 'completed',
-              current: null,
-              stepLimit: false,
-              errorCode: null,
-            },
-            work: {
-              goal: '',
-              decisions: [],
-              sources: [],
-              objects: [],
-              progress: [],
-              pending: [],
-              pendingCreation: null,
-              pendingCapability: decision === null ? { messageId: gate, ...formula } : null,
-            },
-            messages: [
-              part(gate, 'assistant', [], {
-                parts: { content: [] },
-                artifact: { capability: formula.code, name: formula.name, decision },
-              }),
-              ...(decision === 'allow'
-                ? [
-                    part('calls', 'assistant', [
-                      { type: 'tool-call', id: 'r', name: 'read_formula', params: {} },
-                    ]),
-                    part('results', 'tool', [{ type: 'tool-result', id: 'r', result: {} }], {
-                      object: { type: 'formula', name: '学术讲座' },
-                    }),
-                  ]
-                : []),
-            ],
-          })),
       },
     })
-    await renderScreen({ client, children: <Panel /> })
-    updateAssistant({ open: true })
-    await page.getByRole('button', { name: '对话历史' }).click()
-    await page.getByTestId('assistant-history').getByRole('button', { name: /^讲座/ }).click()
+    await resume(of)
     const card = page.getByTestId('assistant-permission')
-    await expect.element(card.getByText('服务商甲')).toBeVisible()
-    // the card is the question; no line repeats it, and nothing is sent past it
+    await expect
+      .element(card.getByRole('heading', { name: '允许助手使用「会议室预订」？' }))
+      .toBeVisible()
+    await expect.element(card).toMatchTextContent('会议室安排、本人的预订')
+    await expect.element(card).toMatchTextContent('预订会议室、取消预订')
+    await expect.element(card).toMatchTextContent('服务商甲')
+    // the card is the question; no line repeats it, and whoever would rather
+    // write something is free to
     await expect.element(page.getByTestId('assistant-step')).not.toBeInTheDocument()
-    await page.getByTestId('assistant-input').fill('接着说')
-    await expect.element(page.getByTestId('assistant-send')).toBeDisabled()
+    await input.fill('接着说')
+    await expect.element(send).toBeEnabled()
+    await input.fill('')
     await card.getByRole('button', { name: '允许', exact: true }).click()
-    expect(resolveCapability).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { id },
-        payload: { messageId: gate, decision: 'allow' },
-      }),
-    )
+    expect(permitAbility).toHaveBeenCalledWith({
+      params: { id: ID },
+      payload: { messageId: 'gate', decision: 'allow' },
+    })
     await expect.element(card).not.toBeInTheDocument()
     const steps = page.getByTestId('assistant-step')
-    await expect.element(steps.nth(0)).toHaveTextContent('你已允许使用「公式编写」')
-    // the mark says how it went; the formula is named beside it
+    await expect.element(steps.nth(0)).toHaveTextContent('你已允许使用「会议室预订」')
+    // the mark says how it went; what it was on is named beside it
     await expect.element(steps.nth(1)).toHaveAttribute('data-state', 'done')
-    await expect.element(steps.nth(1).getByTestId('assistant-object')).toHaveTextContent('学术讲座')
+    await expect.element(steps.nth(1).getByTestId('assistant-object')).toHaveTextContent('周三例会')
 
-    await page.getByRole('button', { name: '更多' }).click()
+    await button('更多').click()
     await page.getByRole('menuitem', { name: 'AI 使用说明' }).click()
     await expect.element(page.getByText('输出仅供参考')).toBeVisible()
     await page.getByTestId('assistant-allowed').getByRole('button').click()
-    expect(revokeCapability).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { code: formula.code } }),
-    )
+    expect(withholdAbility).toHaveBeenCalledWith({ params: { code: rooms.code } })
     await expect.element(page.getByTestId('assistant-allowed')).not.toBeInTheDocument()
-    updateAssistant({ open: false })
   })
 
   it('is not there at all while no ability is open to the reader', async () => {
     const notice = vi.fn(() => Effect.succeed({ seen: true, tips: [], digest: 'v' }))
-    const asked = vi.fn(() => Effect.succeed({ visible: false, capabilities: [], allowed: [] }))
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        llmFeatures: { notice },
-        assistant: { listCapabilities: asked },
-      }),
+    const listAbilities = vi.fn(() =>
+      Effect.succeed({ visible: false, abilities: [], allowed: [] }),
+    )
+    await show(talk(), {
+      assistant: { listAbilities },
+      llmFeatures: { notice },
       children: (
         <>
           <OpenAssistant />
@@ -1203,7 +690,7 @@ describe('docked assistant', () => {
         </>
       ),
     })
-    await expect.poll(() => asked.mock.calls.length).toBeGreaterThan(0)
+    await expect.poll(() => listAbilities.mock.calls.length).toBeGreaterThan(0)
     await expect.element(page.getByTestId('assistant-key')).not.toBeInTheDocument()
     // and nothing is asked about it either
     expect(notice).not.toHaveBeenCalled()

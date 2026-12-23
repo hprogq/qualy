@@ -82,7 +82,7 @@ export interface UiCollectionToken<TContribution, TResolved = Rendered<TContribu
 export interface UiSlotContextTypes {
   'app-shell/header-actions': undefined
   'app-shell/dock': undefined
-  'assistant/change-actions': ChangeContext
+  'assistant/card': AssistantCardContext
   'app-shell/user-menu': undefined
   'app-shell/drawer-identity': undefined
   'app-shell/drawer-account': undefined
@@ -769,11 +769,42 @@ export interface OrgNodePickerViewContext extends OrgNodePickerContext {
   orgTypes?: readonly { id: string; name: string }[]
 }
 
-export interface ChangeContext {
-  object: { id: string; type: string; name: string; version: string }
-  artifact: unknown
-  status: string | null
-  review: () => void
+/**
+ * What is on a card of the assistant's: the contents of one change it asks
+ * to make, drawn by the plugin that declared the operation.
+ *
+ * What stands around them - what is done to which thing, how it is taken
+ * back, the keys that decide - is the assistant's, and the same for every
+ * operation. The item's id is what the operation declared as its component,
+ * and a card draws that one item.
+ */
+export const assistantCards = defineUiSlot({ key: 'assistant/card', cardinality: 'many' })
+
+export interface AssistantCardContext {
+  /**
+   * Which half of it is wanted. A card asks for the two apart, so that what
+   * it says itself can stand between: what the change comes to, asked for
+   * while the card is unfolded, and what the reader can do with it, asked
+   * for either way.
+   */
+  readonly part: 'contents' | 'keys'
+  /** worked out by the server, in the shape its operation declared */
+  readonly card: unknown
+  readonly object: {
+    readonly type: string
+    /** null while it does not exist yet */
+    readonly id: string | null
+    readonly name: string
+  }
+  /** it waits for the reader; it was carried out; or it is over and nothing came of it */
+  readonly status: 'pending' | 'done' | 'closed'
+  /**
+   * Opens the whole of it on the page of what it changes. Null where there
+   * is no more to it than the card, or no such page for this reader.
+   */
+  readonly review: (() => void) | null
+  /** it is being looked at there: say how to go on instead of drawing the contents */
+  readonly reviewing: boolean
 }
-export const changeActions = defineUiSlot({ key: 'assistant/change-actions', cardinality: 'many' })
+
 export const appDock = defineUiSlot({ key: 'app-shell/dock', cardinality: 'many' })

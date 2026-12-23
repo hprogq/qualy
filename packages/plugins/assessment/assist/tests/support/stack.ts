@@ -53,7 +53,7 @@ import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
   entities as assistantEntities,
   permissions as assistantPermissions,
-  Operation,
+  Decided,
 } from '@qualy/plugin-assistant/testkit'
 import { entities as llmEntities } from '@qualy/plugin-llm/db'
 import { llmActions } from '@qualy/plugin-llm/actions'
@@ -96,12 +96,7 @@ const definitions: readonly ScoringDefinition[] = [
   ...builtinAggregators,
 ]
 
-export const stackFor = (
-  url: string,
-  llm: FakeLlm,
-  /** what the assistant writes to the audit trail, which has one version of it at a time */
-  assistantActions: Parameters<typeof compileActionCatalog>[0][number]['actions'] = [Operation],
-) => {
+export const stackFor = (url: string, llm: FakeLlm) => {
   const services = booted(
     rbacLayer.pipe(
       Layer.provideMerge(
@@ -114,7 +109,7 @@ export const stackFor = (
                 { owner: 'assessment', actions: assessmentActions },
                 { owner: 'assessment-formula', actions: formulaActions },
                 { owner: 'assist', actions: assistActions },
-                { owner: 'assistant', actions: assistantActions },
+                { owner: 'assistant', actions: [Decided] },
                 { owner: 'llm', actions: llmActions },
               ]),
             ),

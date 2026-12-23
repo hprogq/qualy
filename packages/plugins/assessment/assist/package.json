@@ -9,10 +9,11 @@
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
-    "./client/Change": {
-      "react-server": "./src/client/Change.server.tsx",
-      "default": "./src/client/Change.tsx"
+    "./client/FormulaCard": {
+      "react-server": "./src/client/FormulaCard.server.tsx",
+      "default": "./src/client/FormulaCard.tsx"
     },
+    "./client/FormulaReview": "./src/client/FormulaReview.tsx",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
@@ -49,6 +50,7 @@
     "@qualy/ui": "workspace:*",
     "@qualy/ui-contract": "workspace:*",
     "@qualy/value-schema": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
     "@qualy/web-rsc": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
     "@stylexjs/stylex": "catalog:",

@@ -4,7 +4,8 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import { Audit } from '@qualy/audit-contract/effect'
 import { QueryFailed, transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
-import { UiAuthorizer, UiManifest } from '@qualy/plugin-ui-registry/server'
+import { UiAuthorizer } from '@qualy/plugin-ui-registry/server/authorizer'
+import { UiManifest } from '@qualy/plugin-ui-registry/service'
 import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { primaryNavigation, type NavigationItem } from '@qualy/ui-contract'
@@ -132,10 +133,10 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
         : [],
     )
     if (named.length <= PAGES) return named
-    const menu = new Set(
+    const menu = new Set<string>(
       (collections[primaryNavigation.key] ?? []).flatMap((item) => {
         const { target } = item as NavigationItem
-        return target.kind === 'page' ? [target.pageId as string] : []
+        return target.kind === 'page' ? [target.pageId] : []
       }),
     )
     return named.filter(({ id }) => menu.has(id)).slice(0, PAGES)

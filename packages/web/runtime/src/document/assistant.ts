@@ -1,26 +1,44 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useOpenObject } from '../routing/page-hooks.ts'
+import { useOpenObject, type OpenObject } from '../routing/page-hooks.ts'
 
-export interface AssistantReference {
-  type: string
-  id: string
-  name: string
-  version?: string
+// What an assistant and the pages beside it know of each other. Neither is
+// on the screen because of the other: a page says what it shows and asks for
+// the panel, and a panel hands a page a change to look at.
+
+/** something the assistant is pointed to, by its name and version on screen */
+export interface AssistantReference extends OpenObject {
+  readonly name: string
+  readonly version?: string
 }
-interface Selection {
-  conversationId: string
-  object: AssistantReference
-  artifact: unknown
-  report: (status: 'applied' | 'declined' | 'stale') => void
+interface Location extends AssistantReference {
+  /** there is something in it that nobody has saved yet */
+  readonly unsaved: boolean
 }
+/** a change of the assistant's, looked at on the page of what it is about */
+export interface AssistantReview {
+  readonly conversationId: string
+  readonly change: number
+  readonly object: OpenObject
+  /** in the shape its own plugin declared */
+  readonly detail: unknown
+}
+export type AssistantReported = 'applied' | 'declined' | 'stale'
 interface State {
-  activity?: 'running' | 'questions' | 'review' | 'done' | 'interrupted' | undefined
-  progress?: string | undefined
-  available: boolean
-  open: boolean
-  location?: AssistantReference | undefined
-  request?: { text: string; sources: readonly AssistantReference[] } | undefined
-  review?: Selection | undefined
+  /** `waiting` is for the reader: an answer, a permission or a decision */
+  readonly activity?: 'running' | 'waiting' | 'done' | 'interrupted' | undefined
+  readonly progress?: string | undefined
+  readonly available: boolean
+  readonly open: boolean
+  readonly location?: Location | undefined
+  readonly request?:
+    | { readonly text: string; readonly references: readonly AssistantReference[] }
+    | undefined
+  /** for as long as it is looked at */
+  readonly review?: AssistantReview | undefined
+  /** what a page made of one, until whichever panel is on the screen takes it up */
+  readonly report?:
+    | { readonly review: AssistantReview; readonly status: AssistantReported }
+    | undefined
 }
 const empty: State = { available: false, open: false }
 let state = empty
@@ -43,30 +61,46 @@ export function updateAssistant(change: Partial<State>) {
   state = { ...state, ...change }
   for (const listen of listeners) listen()
 }
-export function openAssistant(text = '', sources: readonly AssistantReference[] = []) {
+export function openAssistant(text = '', references: readonly AssistantReference[] = []) {
   if (!state.available) return
   // What was pressed is often a row of a menu, which hands the focus back to
   // its trigger as it closes. Opened after that, the panel's input keeps it.
   setTimeout(() =>
     updateAssistant({
       open: true,
-      ...(text || sources.length ? { request: { text, sources } } : {}),
+      ...(text || references.length ? { request: { text, references } } : {}),
     }),
   )
 }
 /**
- * What the open page's object is called and which version is on screen, for
- * the assistant to be told with a message. Which object it is comes from the
- * page's declaration (`useOpenObject`).
+ * For the page a change was looked at on, once that is over. It is a reason
+ * for the assistant to look and not the fact: whether the change was made, it
+ * asks the business.
  */
-export function useAssistantLocation(name: string | undefined, version?: string) {
+export function reportReview(review: AssistantReview, status: AssistantReported) {
+  updateAssistant({ review: undefined, report: { review, status } })
+}
+/**
+ * For whoever goes on on the page after a press in the panel: where the panel
+ * lies over the page instead of beside it, it makes way.
+ */
+export function uncoverPage() {
+  if (window.matchMedia('(max-width: 1199.98px)').matches) updateAssistant({ open: false })
+}
+/**
+ * What the open page's object is called, which version is on screen and
+ * whether anything in it is unsaved, for the assistant to be told with a
+ * message. Which object it is comes from the page's declaration
+ * (`useOpenObject`).
+ */
+export function useAssistantLocation(name: string | undefined, version?: string, unsaved = false) {
   const { type, id } = useOpenObject() ?? {}
   useEffect(() => {
     if (!name || !type || !id) return
-    const location = { type, id, name, ...(version ? { version } : {}) }
+    const location = { type, id, name, ...(version ? { version } : {}), unsaved }
     updateAssistant({ location })
     return () => {
       if (state.location === location) updateAssistant({ location: undefined })
     }
-  }, [type, id, name, version])
+  }, [type, id, name, version, unsaved])
 }

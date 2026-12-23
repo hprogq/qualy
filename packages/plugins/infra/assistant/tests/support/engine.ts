@@ -53,7 +53,7 @@ import { assistantFeature } from '../../src/index.ts'
 import type { Send } from '../../src/input.ts'
 import { permissions } from '../../src/permissions.ts'
 import type { Decision } from '../../src/server/approvals.ts'
-import { closeAbility, closeAll } from '../../src/server/closing.ts'
+
 import { Conversations, makeConversations } from '../../src/server/conversations.ts'
 import type { ChangeEntry, Entry } from '../../src/view.ts'
 import { people, peopleTools } from './people.ts'
@@ -161,7 +161,7 @@ export const layerOf = (
       Layer.mergeAll(
         provider.layer,
         Layer.succeed(FeatureCatalog, [
-          { ...assistantFeature, onDisable: closeAll, onCloseCapability: closeAbility },
+          assistantFeature,
           ...abilities.map(({ ability }) => ability.declaration),
         ]),
         Layer.succeed(LlmPurposeCatalog, []),

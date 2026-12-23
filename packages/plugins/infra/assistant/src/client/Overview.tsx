@@ -1,7 +1,9 @@
 import * as stylex from '@stylexjs/stylex'
+import { Button } from '@qualy/ui/button'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
-import type { Work } from '../api.ts'
+import type { Overview as Work } from '../view.ts'
+import { ObjectName } from './Steps.tsx'
 import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
@@ -9,6 +11,9 @@ const s = stylex.create({
   term: { display: 'flex', flexDirection: 'column', gap: 4 },
   termName: { fontSize: 12, fontWeight: 500, color: t.mutedForeground },
   termValue: { margin: 0, lineHeight: 1.6 },
+  line: { gap: 8, minHeight: 30 },
+  grant: { gap: 12 },
+  key: { flexShrink: 0 },
   sectionList: {
     display: 'flex',
     flexDirection: 'column',
@@ -20,56 +25,66 @@ const s = stylex.create({
 })
 
 // The whole task at a glance: what it is for, what came of it, what was
-// decided and what was brought.
-export function Overview({ work }: { work: Work }) {
+// decided, what was brought, and what may go on without asking.
+export function Overview({
+  work,
+  revoking,
+  onRevoke,
+}: {
+  work: Work
+  revoking: boolean
+  onRevoke: (change: number) => void
+}) {
+  const { goal, results, decisions, sources, grants } = work
   return (
     <div {...stylex.props(shared.scroll)} data-testid="assistant-work">
       <dl {...stylex.props(s.terms)}>
-        {work.goal && (
+        {goal && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workGoal()}</dt>
-            <dd {...stylex.props(s.termValue)}>{work.goal}</dd>
+            <dd {...stylex.props(s.termValue)}>{goal}</dd>
           </div>
         )}
-        {work.progress.some((x) => x.object) && (
+        {results.length > 0 && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workResults()}</dt>
-            {work.progress.map(
-              (x) =>
-                x.object && (
-                  <dd key={x.messageId} {...stylex.props(shared.row, s.termValue)}>
-                    <span {...stylex.props(shared.grow, shared.clip)}>{x.object.name}</span>
-                    <span
-                      {...stylex.props(
-                        shared.badge,
-                        (!x.status || x.status === 'applied' || x.status === 'auto-applied') &&
-                          shared.green,
-                        x.status === 'pending' && shared.amber,
-                      )}
-                    >
-                      {x.status === 'auto-applied'
-                        ? m.updatedTo({ version: x.object.version })
-                        : x.status
-                          ? {
-                              pending: m.pending,
-                              applied: m.applied,
-                              declined: m.declined,
-                              stale: m.stale,
-                              expired: m.expired,
-                            }[x.status]()
-                          : m.created()}
-                    </span>
-                  </dd>
-                ),
-            )}
+            {results.map(({ operation, object }, i) => (
+              <dd key={i} {...stylex.props(shared.row, s.termValue, s.line)}>
+                <span {...stylex.props(shared.stepWords)}>{operation}</span>
+                <ObjectName object={object} />
+              </dd>
+            ))}
           </div>
         )}
-        {work.decisions.length > 0 && (
+        {grants.length > 0 && (
+          <div {...stylex.props(s.term)} data-testid="assistant-grants">
+            <dt {...stylex.props(s.termName)}>{m.workGrants()}</dt>
+            {grants.map(({ change, operation, object }) => (
+              <dd key={change} {...stylex.props(shared.row, s.termValue, s.grant)}>
+                <span {...stylex.props(shared.grow)}>
+                  {object === null
+                    ? m.grantAll({ operation })
+                    : m.grantOnly({ operation, name: object })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={revoking}
+                  {...stylex.props(s.key)}
+                  onClick={() => onRevoke(change)}
+                >
+                  {m.revoke()}
+                </Button>
+              </dd>
+            ))}
+          </div>
+        )}
+        {decisions.length > 0 && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workDecisions()}</dt>
             <dd {...stylex.props(s.termValue)}>
               <ul {...stylex.props(s.sectionList)}>
-                {work.decisions.map((x, i) => (
+                {decisions.map((x, i) => (
                   <li key={i} {...stylex.props(shared.pair)}>
                     <span {...stylex.props(shared.question)}>{x.statement}</span>
                     <span {...stylex.props(shared.reply)}>{x.evidence}</span>
@@ -79,18 +94,18 @@ export function Overview({ work }: { work: Work }) {
             </dd>
           </div>
         )}
-        {work.sources.length > 0 && (
+        {sources.length > 0 && (
           <div {...stylex.props(s.term)}>
             <dt {...stylex.props(s.termName)}>{m.workSources()}</dt>
-            {work.sources.map((x, i) => (
+            {sources.map((name, i) => (
               <dd key={i} {...stylex.props(s.termValue)}>
-                {x.name}
+                {name}
               </dd>
             ))}
           </div>
         )}
       </dl>
-      {!work.goal && !work.decisions.length && !work.sources.length && !work.progress.length && (
+      {!goal && [results, grants, decisions, sources].every((list) => list.length === 0) && (
         <p {...stylex.props(shared.quiet)}>{m.workEmpty()}</p>
       )}
     </div>

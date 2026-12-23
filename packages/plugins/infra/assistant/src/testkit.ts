@@ -13,13 +13,11 @@ import type {
 import { givenOf } from './server/approvals.ts'
 import { decodeParameters } from './server/tools.ts'
 
-export { Assistant, makeAssistant } from './server/index.ts'
 export { assistantFeature } from './index.ts'
-export { Decided, Operation } from './actions.ts'
+export { Decided } from './actions.ts'
 export { entities } from './db/entities.ts'
 export { permissions } from './permissions.ts'
 export { Conversations, makeConversations } from './server/conversations.ts'
-export { closeAbility, closeAll } from './server/closing.ts'
 
 /** what `Assistant.tools` carries into the assembly, for a suite that has none */
 export const abilityIn = (feature: PluginFeature): AbilityTools =>

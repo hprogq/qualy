@@ -399,8 +399,8 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
             needsAttention: false,
           })
           expect(
-            await (await fetch(api + '/assistant/capabilities', { headers })).json(),
-          ).toMatchObject({ visible: false, allowed: [] })
+            await (await fetch(api + '/assistant/abilities', { headers })).json(),
+          ).toMatchObject({ visible: false, abilities: [], allowed: [] })
           const probe = async (route: string, payload: unknown) => {
             const result = await fetch(api + route, {
               method: 'POST',

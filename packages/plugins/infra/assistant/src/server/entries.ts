@@ -116,6 +116,9 @@ export const project = (input: {
     return !!now?.usable && now.allowed && now.conditions === conditions
   }
   const changes = new Map(changesIn(rows).map((row) => [row.messageId, row]))
+  /** what its card allowed goes on being allowed */
+  const inForce = (row: ChangeRow) => (row.grant && !row.grant.revokedAt && holds(row)) || false
+  const granting = new Set([...changes.values()].filter(inForce).map(({ number }) => number))
 
   const lineOf = (
     id: string,
@@ -198,7 +201,11 @@ export const project = (input: {
       })),
       detail: row.detail !== undefined,
       by: row.decision?.by ?? null,
-      grant: row.grant && !row.grant.revokedAt && holds(row) ? row.grant.scope : null,
+      under:
+        row.decision?.grant !== undefined && granting.has(row.decision.grant)
+          ? row.decision.grant
+          : null,
+      grant: row.grant && granting.has(row.number) ? row.grant.scope : null,
       outcome: step?.outcome ? say(step.outcome) : null,
     }
   }
@@ -310,7 +317,7 @@ export const project = (input: {
         return object ? [{ operation: nameOf(result), object }] : []
       }),
       grants: all.flatMap((row) =>
-        row.grant && !row.grant.revokedAt && holds(row)
+        row.grant && granting.has(row.number)
           ? [
               {
                 change: row.number,

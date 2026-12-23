@@ -59,7 +59,6 @@ const layerOf = (url: string, provider: ReturnType<typeof scriptedProvider>) => 
   const base = stackFor(
     url,
     fakeLlm(() => ({ invalid: 'no object is asked for here' })),
-    [Decided],
   )
   const gateway = Layer.merge(serviceLayer, featureLayer).pipe(
     Layer.provide(

@@ -1,6 +1,7 @@
 import { Effect, Result, Schema as S } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { alwaysAsked } from '@qualy/plugin-llm/plugin'
+import type { ChangeStatus } from '../view.ts'
 import { Decided } from '../actions.ts'
 import {
   MOVED,
@@ -10,15 +11,7 @@ import {
   type OperationTool,
   type Refused,
 } from '../capability.ts'
-import {
-  changesIn,
-  continues,
-  digestOf,
-  grantFor,
-  type Change,
-  type ChangeRow,
-  type ChangeStatus,
-} from './changes.ts'
+import { changesIn, continues, digestOf, grantFor, type Change, type ChangeRow } from './changes.ts'
 import type { Core } from './core.ts'
 import { latest, owned, refuse, type Conversation, type Message } from './db.ts'
 import { decode, isReply } from './log.ts'
@@ -60,6 +53,8 @@ export interface Settled {
   readonly status: ChangeStatus
   readonly next?: string | undefined
 }
+
+const over = (status: ChangeStatus, next?: string): Settled => ({ status, next })
 
 /** what is to be written, now that it has been worked out again */
 type Verdict =
@@ -243,7 +238,6 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       as,
       Effect.gen(function* () {
         const { row, log, change } = yield* find(as, id, number)
-        const over = (status: ChangeStatus): Settled => ({ status })
         if (change.status !== 'pending') return over(change.status)
         if (!(yield* holds(as, change, true))) {
           yield* log.settle(change, 'expired')
@@ -284,7 +278,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         if (scope) yield* record(as, id, change, 'granted', 'card', scope)
         const next = yield* carryOn(row, log, change)
         yield* log.save()
-        return { status, next } satisfies Settled
+        return over(status, next)
       }),
       true,
     )
@@ -323,11 +317,11 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       as,
       Effect.gen(function* () {
         const { row, log, change } = yield* find(as, id, number)
-        if (change.status !== 'pending') return { over: { status: change.status } as Settled }
+        if (change.status !== 'pending') return { over: over(change.status) }
         if (!(yield* holds(as, change))) {
           yield* log.settle(change, 'expired')
           yield* log.save()
-          return { over: { status: 'expired' } as Settled }
+          return { over: over('expired') }
         }
         if (decision === 'decline') {
           const at = new Date().toISOString()
@@ -335,7 +329,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
           yield* record(as, id, change, 'declined', 'card')
           const next = yield* carryOn(row, log, change)
           yield* log.save()
-          return { over: { status: 'declined', next } as Settled }
+          return { over: over('declined', next) }
         }
         const operation = operationOf(change)
         const tool = toolOf(change.tool)
@@ -408,7 +402,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         const tool = toolOf(change.tool)
         const standing = operations.get(change.tool)?.standing
         if (change.status !== 'pending' || !(yield* holds(as, change)))
-          return { over: { status: change.status === 'pending' ? 'expired' : change.status } }
+          return { over: over(change.status === 'pending' ? 'expired' : change.status) }
         if (!tool || !standing) return yield* refuse('invalid')
         return { tool, standing, sent: sentFor(log.rows, change) }
       }),
@@ -422,7 +416,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     )
     if (Result.isFailure(stands) && stands.failure.transient) return yield* refuse('later')
     if (Result.isSuccess(stands)) {
-      if (stands.success === 'applies') return { status: 'pending' } as Settled
+      if (stands.success === 'applies') return over('pending')
       if (stands.success !== 'moved') {
         const done = yield* settle(
           as,
@@ -440,10 +434,10 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       as,
       Effect.gen(function* () {
         const { log, change } = yield* find(as, id, number)
-        if (change.status !== 'pending') return { status: change.status } as Settled
+        if (change.status !== 'pending') return over(change.status)
         yield* log.settle(change, 'moved')
         yield* log.save()
-        return { status: 'moved' } as Settled
+        return over('moved')
       }),
     )
   })

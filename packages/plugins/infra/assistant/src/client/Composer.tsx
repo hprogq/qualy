@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useRef, type RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowUpIcon, FunctionSquareIcon, PaperclipIcon, SquareIcon } from 'lucide-react'
+import { ArrowUpIcon, PaperclipIcon, SquareIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
-import { toast } from '@qualy/ui/toast'
-import type { AssistantReference } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { SensitiveInput } from '../errors.ts'
-import { Held, icon } from './controls.tsx'
-import { drafts } from './dock-state.ts'
-import { Chip, fileMark, sizeOf } from './Files.tsx'
-import { Questions, type Quiz } from './Questions.tsx'
+import { icon } from './controls.tsx'
+import { fileMark, sizeOf } from './file-mark.tsx'
+import { Chip } from './Files.tsx'
+import { Held } from './Held.tsx'
+import { Questions } from './Questions.tsx'
 import { shared } from './shared.styles.ts'
+import { unsendable, type Draft, type Found } from './use-draft.ts'
+import type { Quiz } from './use-quiz.ts'
 
 const s = stylex.create({
+  mark: { width: 16, height: 16 },
   chips: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: 4, paddingBottom: 2 },
   composer: {
     flexShrink: 0,
@@ -84,45 +85,11 @@ const s = stylex.create({
   },
 })
 
-const MAX_FILES = 5
-type Found = SensitiveInput['found'][number]
-export const unsendable = ({ kind, file, excerpt }: Found) =>
-  m.unsendable({ kind, place: file === null ? 'message' : 'file', file: file ?? '', excerpt })
-
-// What the reader is writing, taken up again when the panel is drawn anew
-// under another shell of the same document.
-export function useDraft() {
-  const cache = useQueryClient()
-  const written = drafts.get(cache)
-  const [text, edit] = useState(written?.text ?? '')
-  const [refs, refer] = useState<readonly AssistantReference[]>(written?.refs ?? [])
-  const [files, attach] = useState<readonly File[]>(written?.files ?? [])
-  useEffect(() => {
-    drafts.set(cache, { text, refs, files })
-  }, [cache, text, refs, files])
-  // Files from the chooser, a paste or a drop, added to what is already
-  // attached: up to five text files, the same file once.
-  const take = (list: FileList) => {
-    const fit = [...list].filter(
-      (x) => x.size > 0 && x.size <= 131072 && /\.(txt|md|markdown)$/i.test(x.name),
-    )
-    if (fit.length < list.length) toast.error(m.invalidFile())
-    const fresh = fit.filter(
-      (x) =>
-        !files.some(
-          (y) => y.name === x.name && y.size === x.size && y.lastModified === x.lastModified,
-        ),
-    )
-    const room = MAX_FILES - files.length
-    if (fresh.length > room) toast.info(m.tooManyFiles({ count: MAX_FILES }))
-    if (fresh.length && room > 0) attach([...files, ...fresh.slice(0, room)])
-  }
-  return { text, edit, refs, refer, files, attach, take }
-}
-export type Draft = ReturnType<typeof useDraft>
+const mark = stylex.props(s.mark).className
 
 export function Composer({
   draft,
+  iconOf,
   quiz,
   asking,
   tray,
@@ -138,6 +105,8 @@ export function Composer({
   onSubmit,
 }: {
   draft: Draft
+  /** the mark of a kind of thing, by its type */
+  iconOf: (type: string) => string
   quiz: Quiz
   /** the input takes the answer to a question rather than a message */
   asking: boolean
@@ -185,7 +154,7 @@ export function Composer({
                 <Chip
                   key={x.id}
                   name={x.name}
-                  mark={FunctionSquareIcon}
+                  mark={<NamedIcon name={iconOf(x.type)} className={mark} />}
                   onRemove={() => refer(refs.filter((y) => y !== x))}
                 />
               ))}

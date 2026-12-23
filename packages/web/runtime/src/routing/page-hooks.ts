@@ -19,26 +19,40 @@ export interface OpenObject {
   readonly id: string
 }
 
+/** a page as somebody has it open: which one, and what its path was filled in with */
+export interface OpenPage {
+  readonly id: string
+  readonly params: Readonly<Record<string, string>>
+  readonly object?: OpenObject | undefined
+}
+
 /**
- * What the reader has open: the thing the page is about, for a page that
- * declared one. Told by the address, so whatever stands beside the page - an
- * assistant, say - knows it in the server's html, before the page has run.
+ * What the reader has open. Told by the address, so whatever stands beside
+ * the page - an assistant, say - knows it in the server's html, before the
+ * page has run.
  */
-export function useOpenObject(): OpenObject | undefined {
+export function useOpenPage(): OpenPage | undefined {
   const manifest = useManifest()
   const { pathname } = useLocation()
   return useMemo(() => {
     // the page the router opens for it, never a neighbour whose parameter
     // would take the same words
     const at = matchRoutes(
-      manifest.pages.map(({ path, object }) => ({ path, handle: object })),
+      manifest.pages.map((page) => ({ path: page.path, handle: page })),
       pathname,
     )?.at(-1)
-    const object = at?.route.handle
-    const id = object && at.params[object.param]
-    return object && id ? { type: object.type, id } : undefined
+    if (!at) return undefined
+    const { id, object } = at.route.handle
+    const params = Object.fromEntries(
+      Object.entries(at.params).flatMap(([name, value]) => (value ? [[name, value]] : [])),
+    )
+    const about = object && params[object.param]
+    return { id, params, object: object && about ? { type: object.type, id: about } : undefined }
   }, [manifest, pathname])
 }
+
+/** the thing the open page is about, for a page that declared one */
+export const useOpenObject = (): OpenObject | undefined => useOpenPage()?.object
 
 /** the address of the page about a thing, where this viewer has one */
 export function useObjectHref(): (object: OpenObject) => string | undefined {
@@ -49,6 +63,19 @@ export function useObjectHref(): (object: OpenObject) => string | undefined {
       return page?.object && pagePath(page, { [page.object.param]: id })
     },
     [manifest],
+  )
+}
+
+/** goes to the page about a thing; undefined where this viewer has none */
+export function useObjectVisit(): (object: OpenObject) => (() => void) | undefined {
+  const navigate = useNavigate()
+  const hrefOf = useObjectHref()
+  return useCallback(
+    (object) => {
+      const href = hrefOf(object)
+      return href === undefined ? undefined : () => void navigate(href)
+    },
+    [navigate, hrefOf],
   )
 }
 

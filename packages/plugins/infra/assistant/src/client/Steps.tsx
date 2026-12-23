@@ -1,20 +1,12 @@
 import * as stylex from '@stylexjs/stylex'
-import {
-  CheckIcon,
-  CircleAlertIcon,
-  FileIcon,
-  FunctionSquareIcon,
-  HourglassIcon,
-  XIcon,
-} from 'lucide-react'
+import { CheckIcon, CircleAlertIcon, XIcon } from 'lucide-react'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
-import { ObjectLink } from '@qualy/web-runtime'
+import { ObjectLink, uncoverPage } from '@qualy/web-runtime'
 import * as m from '#messages'
-import { close } from './controls.tsx'
+import type { StepEntry, Thing } from '../view.ts'
 import { shared } from './shared.styles.ts'
 
-/** narrower than this, the panel floats over the page instead of beside it */
-const AFLOAT = '(max-width: 1199.98px)'
 const s = stylex.create({
   // how it came out, at the far end of the line
   outcome: { flexShrink: 0, marginInlineStart: 'auto', color: t.mutedForeground },
@@ -38,68 +30,64 @@ const s = stylex.create({
     cursor: 'pointer',
     backgroundColor: { default: t.surfaceMuted, ':hover': t.selectedSurface },
   },
-  objectMark: { flexShrink: 0, color: t.mutedForeground },
+  objectMark: { flexShrink: 0, width: 13, height: 13, color: t.mutedForeground },
 })
 
-export type Named = {
-  readonly type: string
-  readonly name: string
-  readonly id?: string | undefined
-}
 /**
- * How a step stands, which is all its mark says: done, waiting on the
- * reader, gone wrong, or not done because someone said no.
+ * One line of what was done. Its mark says how it stands: done, gone wrong,
+ * or not done because somebody said no or stopped it.
  */
-type Standing = 'done' | 'waiting' | 'failed' | 'refused'
-export type Step = {
-  label: string
-  /** what it was done to, shown as a thing of its own beside the words */
-  object?: Named | null
-  outcome: string | null
-  state: Standing
-}
-
+export type Line = Omit<StepEntry, 'kind' | 'id'>
 const MARKS = {
   done: { icon: CheckIcon, name: m.standingDone },
-  waiting: { icon: HourglassIcon, name: m.standingWaiting },
   failed: { icon: CircleAlertIcon, name: m.standingFailed },
   refused: { icon: XIcon, name: m.standingRefused },
+  stopped: { icon: XIcon, name: m.standingRefused },
 } as const
-/** what a step was on: a formula wears the formula mark, whatever was done to it */
-export function ObjectName({ object }: { object: Named }) {
-  const Mark = object.type === 'formula' ? FunctionSquareIcon : FileIcon
-  const { type, id, name } = object
-  const shown = (
-    <>
-      <Mark size={13} aria-hidden {...stylex.props(s.objectMark)} />
-      <span {...stylex.props(shared.clip)}>{name}</span>
-    </>
-  )
+
+/** the name of a thing, which leads to its page where the reader has one */
+export function ThingLink({
+  object: { type, id, name },
+  xstyle,
+  children,
+}: {
+  object: Pick<Thing, 'type' | 'id' | 'name'>
+  /** how it looks, and what a link adds to that */
+  xstyle: readonly [plain: stylex.StyleXStyles, link: stylex.StyleXStyles]
+  children: React.ReactNode
+}) {
+  const [look, link] = xstyle
   const plain = (
-    <span data-testid="assistant-object" {...stylex.props(s.object)}>
-      {shown}
+    <span data-testid="assistant-object" title={name} {...stylex.props(look)}>
+      {children}
     </span>
   )
-  if (id === undefined) return plain
+  if (id === null) return plain
   return (
     <ObjectLink
       object={{ type, id }}
       unavailable={plain}
       data-testid="assistant-object"
       title={m.openObject({ name })}
-      {...stylex.props(s.object, s.objectLink)}
+      {...stylex.props(look, link)}
       onClick={(e) => {
-        // over the page rather than beside it, the panel makes way
-        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && window.matchMedia(AFLOAT).matches) close()
+        if (!e.metaKey && !e.ctrlKey && !e.shiftKey) uncoverPage()
       }}
     >
-      {shown}
+      {children}
     </ObjectLink>
   )
 }
-export function StepLine({ step, times = 1 }: { step: Step; times?: number }) {
+export const ObjectName = ({ object }: { object: Thing }) => (
+  <ThingLink object={object} xstyle={[s.object, s.objectLink]}>
+    <NamedIcon name={object.icon} className={stylex.props(s.objectMark).className} />
+    <span {...stylex.props(shared.clip)}>{object.name}</span>
+  </ThingLink>
+)
+
+export function StepLine({ step, times = 1 }: { step: Line; times?: number }) {
   const { icon: Mark, name } = MARKS[step.state]
-  const attention = step.state === 'waiting' || step.state === 'failed'
+  const failed = step.state === 'failed'
   return (
     <div
       data-testid="assistant-step"
@@ -112,14 +100,14 @@ export function StepLine({ step, times = 1 }: { step: Step; times?: number }) {
         aria-label={name()}
         {...stylex.props(
           shared.stepIcon,
-          attention && shared.stepFailed,
+          failed && shared.stepFailed,
           step.state === 'done' && shared.success,
         )}
       />
       <span {...stylex.props(step.object ? shared.stepWords : shared.clip)}>{step.label}</span>
       {step.object && <ObjectName object={step.object} />}
       {step.outcome && (
-        <span {...stylex.props(s.outcome, attention && s.outcomeWarn)}>{step.outcome}</span>
+        <span {...stylex.props(s.outcome, failed && s.outcomeWarn)}>{step.outcome}</span>
       )}
       {times > 1 && (
         <span {...stylex.props(s.outcome, !!step.outcome && s.outcomeNext)}>

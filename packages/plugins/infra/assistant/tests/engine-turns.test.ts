@@ -51,7 +51,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
         expect(kindsIn(view)).toEqual(['user', 'change done', 'text', 'text'])
         // all in the one turn: nobody else began another for it
         const turns = yield* runSql(sql`select status from assistant_turns`)
-        expect((turns as unknown as { rows: unknown[] }).rows).toEqual([{ status: 'completed' }])
+        expect(turns.rows).toEqual([{ status: 'completed' }])
       }),
     )
   })
