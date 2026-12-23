@@ -7,6 +7,7 @@ import { atRest } from './support/motion.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 import {
   BATCH_ID,
+  BOTH_CALCULATORS,
   CALCULATOR_SURFACES,
   ITEM_ID,
   NOBODY_UNREACHABLE,
@@ -280,22 +281,36 @@ describe('the structure', () => {
     const direct = question('66666666-6666-4666-8666-6666666666d3', '志愿服务', PAPER_ID, {
       currentRevision: { ...officerItem().currentRevision, reviewPolicy: { mode: 'none' } },
     })
+    const formula = {
+      ...formulaItem(),
+      id: '66666666-6666-4666-8666-6666666666d4',
+      scoreGroupId: PAPER_ID,
+    }
+    const granted = question('66666666-6666-4666-8666-6666666666d5', '基础分', PAPER_ID, {
+      itemType: 'constant',
+      maxEntries: null,
+    })
     await open({
-      items: [
-        { ...officerWithAppeals(), scoreGroupId: PAPER_ID },
-        direct,
-        { ...formulaItem(), id: '66666666-6666-4666-8666-6666666666d4', scoreGroupId: PAPER_ID },
-      ],
+      items: [{ ...officerWithAppeals(), scoreGroupId: PAPER_ID }, direct, formula, granted],
+      surfaces: BOTH_CALCULATORS,
     })
     await vi.waitFor(() =>
-      expect(document.querySelectorAll('[data-testid="structure-review"]')).toHaveLength(3),
+      expect(document.querySelectorAll('[data-testid="structure-review"]')).toHaveLength(4),
     )
     const said = (test: string, attribute: string) =>
       [...document.querySelectorAll(`[data-testid="${test}"]`)].map((cell) =>
         cell.getAttribute(attribute),
       )
-    expect(said('structure-review', 'data-review')).toEqual(['1+1', 'direct', '1+0'])
-    expect(said('structure-each', 'data-each')).toEqual(['2.00', '2.00', 'rule'])
+    expect(said('structure-review', 'data-review')).toEqual(['1+1', 'direct', '1+0', 'automatic'])
+    expect(said('structure-each', 'data-each')).toEqual(['2.00', '2.00', 'formula@1', '2.00'])
+    // nobody files what everybody is given, so how often says nothing there
+    const often = page.getByTestId('structure-most').elements()
+    expect(often.map((cell) => cell.textContent !== '')).toEqual([true, true, true, false])
+    // no amount to say, so what works it out is named as it is where it is chosen
+    const offered = BOTH_CALCULATORS.collections['assessment/calculator-authoring-options']
+    await expect
+      .element(page.getByTestId('structure-each').nth(2))
+      .toHaveTextContent(offered.at(-1)!.label)
   })
 
   // A table's amounts can all be read off it, so a question scored by one

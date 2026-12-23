@@ -23,8 +23,8 @@ export interface StructureRow {
   channels?: readonly ('participant' | 'administrative')[] | undefined
   /** how a question's records are settled: its two routes' lengths, or no review at all */
   review?: ReviewShape | undefined
-  /** a question scored by a rule whose amounts nobody can read off it */
-  byRule?: boolean | undefined
+  /** the way a question is scored, where no amount can be read off it */
+  method?: string | undefined
   status?: 'draft' | 'active' | 'voided' | 'composing' | undefined
   cap?: string | null
   /** what the questions inside a group add up to at most, for a group */
@@ -157,9 +157,9 @@ const reviewOf = (item: ItemDto): ReviewShape | undefined => {
     : undefined
 }
 
-const byRuleOf = (item: ItemDto): boolean => {
+const methodOf = (item: ItemDto): string | undefined => {
   const ref = calculatorOf(item)?.ref
-  return ref !== undefined && ref !== 'fixed@1' && eachOf(item) === undefined
+  return ref === 'fixed@1' || eachOf(item) !== undefined ? undefined : ref
 }
 
 /** which of a person's entries a question's rule can ever count */
@@ -280,7 +280,7 @@ export const structureRows = (
         most: item.maxEntries === null ? undefined : String(item.maxEntries),
         channels: item.currentRevision?.entryChannels,
         review: reviewOf(item),
-        byRule: byRuleOf(item),
+        method: methodOf(item),
         status: item.status as StructureRow['status'],
       })
     }

@@ -21,10 +21,12 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 import { Card, CardEmpty, SearchField, Status } from '@qualy/ui/screen'
+import { useUiCollection } from '@qualy/web-runtime'
 import { Choice } from './Choice.tsx'
 import { StructureHead } from './StructureHead.tsx'
 import { paperPage } from './page-shape.stylex.ts'
 
+import { calculatorAuthoringOptions } from '../../surfaces.ts'
 import { trimAmount } from '../entry/model.ts'
 import { draftKey, itemKey, type UnsavedQuestion } from './compositions.ts'
 import {
@@ -432,6 +434,12 @@ export function StructureTable({
   // a round that is closed is read here and changed nowhere
   const closed = batchStatus === 'archived'
 
+  // a way of scoring goes by the name it is chosen under; one nobody offers
+  // any more has none here
+  const calculators = useUiCollection(calculatorAuthoringOptions)
+  const called = (method: string) =>
+    calculators.find(({ ref }) => ref === method)?.label ?? m.items_structureEachByRule()
+
   const term = search.trim()
   const filtering = term !== '' || status !== 'all'
   const shown = shownRows(rows, { term, status, folded })
@@ -653,6 +661,7 @@ export function StructureTable({
                   row={row}
                   acts={questionActs(row.status, batchStatus)}
                   unsaved={unsaved?.has(unsavedKey(row)) === true}
+                  method={row.method === undefined ? undefined : called(row.method)}
                   reach={row.kind === 'item' ? unreachable?.get(row.id) : undefined}
                   selected={selectedKey === row.key}
                   mark={markOf(row)}
@@ -856,6 +865,7 @@ function ItemRow({
   row,
   acts,
   unsaved,
+  method,
   reach,
   selected,
   mark,
@@ -872,6 +882,8 @@ function ItemRow({
   acts: QuestionActs
   /** it holds changes nobody has saved */
   unsaved: boolean
+  /** what the way it is scored is called, where that says no amount */
+  method: string | undefined
   /** how many on the roster its route finds nowhere, and on which route */
   reach: Reach | undefined
   selected: boolean
@@ -889,17 +901,17 @@ function ItemRow({
   const label = row.name.trim() === '' ? m.items_untitled() : row.name
   const each = composing
     ? ''
-    : row.byRule === true
-      ? m.items_structureEachByRule()
-      : row.each === undefined
-        ? ''
-        : row.each.least === row.each.most
-          ? trimAmount(row.each.most)
-          : m.items_rangeBetween({
-              min: trimAmount(row.each.least),
-              max: trimAmount(row.each.most),
-            })
-  const most = composing ? '' : row.most === undefined ? m.items_structureUnlimited() : row.most
+    : row.each === undefined
+      ? (method ?? '')
+      : row.each.least === row.each.most
+        ? trimAmount(row.each.most)
+        : m.items_rangeBetween({
+            min: trimAmount(row.each.least),
+            max: trimAmount(row.each.most),
+          })
+  // points everybody is given are filed by nobody, so nothing limits how often
+  const most =
+    composing || row.review?.kind === 'automatic' ? '' : (row.most ?? m.items_structureUnlimited())
   const source =
     row.channels === undefined || row.channels.length === 0
       ? ''
@@ -997,13 +1009,16 @@ function ItemRow({
         )}
       </span>
       <span
-        {...stylex.props(styles.cell, styles.figure, row.byRule === true && styles.none)}
+        {...stylex.props(styles.cell, styles.figure, method !== undefined && styles.none)}
         data-testid="structure-each"
-        data-each={row.byRule === true ? 'rule' : (row.each?.most ?? '')}
+        data-each={row.each?.most ?? row.method ?? ''}
       >
         {each}
       </span>
-      <span {...stylex.props(styles.cell, styles.figure, row.most === undefined && styles.none)}>
+      <span
+        {...stylex.props(styles.cell, styles.figure, row.most === undefined && styles.none)}
+        data-testid="structure-most"
+      >
         {most}
       </span>
       <span {...stylex.props(styles.cell, styles.cellSource)}>{source}</span>
