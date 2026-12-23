@@ -61,6 +61,19 @@ const styles = stylex.create({
     columnGap: 24,
     rowGap: 12,
   },
+  // One fact a line, each beside its name: for a narrow place, such as a card.
+  // The names have a width in common, so that lists one below another line up.
+  factsOne: {
+    gridTemplateColumns: 'minmax(4.5em, max-content) minmax(0, 1fr)',
+    columnGap: 12,
+    rowGap: 6,
+    margin: 0,
+    fontSize: 13,
+    lineHeight: 1.6,
+  },
+  factLine: { display: 'contents' },
+  factName: { color: tokens.mutedForeground },
+  factSaid: { minWidth: 0, margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
   factsTwo: {
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   },
@@ -252,13 +265,16 @@ export function SectionHead({
   )
 }
 
-/** what is true about the open thing, as a row of short label-value pairs */
+/**
+ * What is true about the open thing, as a row of short label-value pairs, or
+ * as one line each in a place too narrow for a row.
+ */
 export function Facts({
   columns = 4,
   items,
   xstyle,
 }: {
-  columns?: 2 | 3 | 4
+  columns?: 1 | 2 | 3 | 4
   items: readonly { label: string; value: ReactNode }[]
   xstyle?: StyleXStyles
 }) {
@@ -266,6 +282,7 @@ export function Facts({
     <dl
       {...stylex.props(
         styles.facts,
+        columns === 1 && styles.factsOne,
         columns === 2 && styles.factsTwo,
         columns === 3 && styles.factsThree,
         columns === 4 && styles.factsFour,
@@ -273,9 +290,13 @@ export function Facts({
       )}
     >
       {items.map((item) => (
-        <div key={item.label} {...stylex.props(styles.fact)}>
-          <dt {...stylex.props(styles.factLabel)}>{item.label}</dt>
-          <dd {...stylex.props(styles.factValue)}>{item.value}</dd>
+        <div key={item.label} {...stylex.props(columns === 1 ? styles.factLine : styles.fact)}>
+          <dt {...stylex.props(columns === 1 ? styles.factName : styles.factLabel)}>
+            {item.label}
+          </dt>
+          <dd {...stylex.props(columns === 1 ? styles.factSaid : styles.factValue)}>
+            {item.value}
+          </dd>
         </div>
       ))}
     </dl>

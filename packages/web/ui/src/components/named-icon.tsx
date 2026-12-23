@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from 'react'
 import {
   BookAIcon,
+  BoxIcon,
   BriefcaseIcon,
   Building2Icon,
   CalendarClockIcon,
@@ -41,6 +42,7 @@ import {
 
 const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   'book-a': BookAIcon,
+  box: BoxIcon,
   briefcase: BriefcaseIcon,
   'building-2': Building2Icon,
   'calendar-clock': CalendarClockIcon,
