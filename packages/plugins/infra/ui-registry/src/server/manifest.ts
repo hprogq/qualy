@@ -216,6 +216,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
             path: page.declaration.page.path,
             layout: page.declaration.layout,
             ...(page.declaration.object === undefined ? {} : { object: page.declaration.object }),
+            ...(page.declaration.within === undefined ? {} : { within: page.declaration.within }),
             ...(title === undefined ? {} : { title: render(title, { locale }) }),
           }
         }),

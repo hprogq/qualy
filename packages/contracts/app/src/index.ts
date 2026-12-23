@@ -32,8 +32,17 @@ const page = Schema.Struct({
   id: namespaced,
   path: Schema.String,
   layout: namespaced,
-  // the one thing the page is about, by the path parameter that names it
-  object: Schema.optional(Schema.Struct({ type: Schema.String, param: Schema.String })),
+  // the one thing the page is about, by the parameter that names it: one of
+  // the path, unless it says that it is in the query
+  object: Schema.optional(
+    Schema.Struct({
+      type: Schema.String,
+      param: Schema.String,
+      in: Schema.optional(Schema.Literal('query')),
+    }),
+  ),
+  // what the page is a part of, by the path parameter that names it
+  within: Schema.optional(Schema.Struct({ type: Schema.String, param: Schema.String })),
   // what a tab calls the page, in the reader's language
   title: Schema.optional(Schema.String),
 })

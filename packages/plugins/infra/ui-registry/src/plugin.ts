@@ -9,6 +9,7 @@ import {
   type LayoutDeclaration,
   type NamespacedId,
   type PageObject,
+  type PagePlace,
   type PageRef,
   type SlotDeclaration,
   type UiSurfaces,
@@ -96,8 +97,10 @@ export interface PageOptions {
   readonly component: ClientComponentRef
   readonly layout: LayoutContractId
   readonly visibility: UiVisibility
-  /** the one thing it is about, by the path parameter that names it */
+  /** the one thing it is about, by the parameter that names it */
   readonly object?: PageObject
+  /** what it is a part of, by the path parameter that names it */
+  readonly within?: PagePlace
   /** what a browser tab calls it; a page with a menu entry inherits its words */
   readonly title?: Text
   readonly navigation?: {
@@ -122,8 +125,14 @@ export const Ui = {
    */
   page: (options: PageOptions): PageFeature => {
     const page = definePage({ id: options.id, path: options.path })
-    if (options.object && !options.path.split('/').includes(`:${options.object.param}`))
-      throw new Error(`page ${options.id} is about :${options.object.param}, not in its path`)
+    const { object, within } = options
+    const has = (param: string) => options.path.split('/').includes(`:${param}`)
+    if (object && has(object.param) === (object.in === 'query'))
+      throw new Error(
+        `page ${options.id} is about "${object.param}", which is ${object.in === 'query' ? 'in' : 'not in'} its path`,
+      )
+    if (within && !has(within.param))
+      throw new Error(`page ${options.id} is within "${within.param}", which is not in its path`)
     const feature = Plugin.contribute(UiSurfaceDeclarations, {
       pages: [
         {
@@ -131,7 +140,8 @@ export const Ui = {
           component: options.component,
           layout: options.layout,
           visibility: options.visibility,
-          ...(options.object === undefined ? {} : { object: options.object }),
+          ...(object === undefined ? {} : { object }),
+          ...(within === undefined ? {} : { within }),
           ...(options.title === undefined ? {} : { title: options.title }),
           ...(options.navigation === undefined ? {} : { navigation: options.navigation }),
         },

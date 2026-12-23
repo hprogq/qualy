@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { matchRoutes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { NamespacedId } from '@qualy/ui-contract'
-import { buildPageHref, pagePath, type PageHrefOptions } from './pages.ts'
+import { buildPageHref, objectHref, type OpenPlace, type PageHrefOptions } from './pages.ts'
 import { useManifest } from '../runtime-context.tsx'
 
 // the manifest entry for a page reference, or undefined when the viewer
@@ -14,9 +14,9 @@ declare const process: { env?: Record<string, string | undefined> } | undefined
 const isDev = () => typeof process === 'undefined' || process.env?.['NODE_ENV'] !== 'production'
 
 /** the thing the open page is about, as its declaration and the address say it */
-export interface OpenObject {
-  readonly type: string
-  readonly id: string
+export interface OpenObject extends OpenPlace {
+  /** what it is kept in, where its page is one of that */
+  readonly within?: OpenPlace | undefined
 }
 
 /** a page as somebody has it open: which one, and what its path was filled in with */
@@ -24,6 +24,7 @@ export interface OpenPage {
   readonly id: string
   readonly params: Readonly<Record<string, string>>
   readonly object?: OpenObject | undefined
+  readonly within?: OpenPlace | undefined
 }
 
 /**
@@ -33,7 +34,7 @@ export interface OpenPage {
  */
 export function useOpenPage(): OpenPage | undefined {
   const manifest = useManifest()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   return useMemo(() => {
     // the page the router opens for it, never a neighbour whose parameter
     // would take the same words
@@ -42,13 +43,29 @@ export function useOpenPage(): OpenPage | undefined {
       pathname,
     )?.at(-1)
     if (!at) return undefined
-    const { id, object } = at.route.handle
+    const page = at.route.handle
     const params = Object.fromEntries(
       Object.entries(at.params).flatMap(([name, value]) => (value ? [[name, value]] : [])),
     )
-    const about = object && params[object.param]
-    return { id, params, object: object && about ? { type: object.type, id: about } : undefined }
-  }, [manifest, pathname])
+    const within = placed(page.within, params)
+    const object = placed(
+      page.object,
+      page.object?.in === 'query' ? Object.fromEntries(new URLSearchParams(search)) : params,
+    )
+    return {
+      id: page.id,
+      params,
+      object: object && { ...object, ...(within ? { within } : {}) },
+      within,
+    }
+  }, [manifest, pathname, search])
+}
+const placed = (
+  place: { readonly type: string; readonly param: string } | undefined,
+  values: Readonly<Record<string, string>>,
+): OpenPlace | undefined => {
+  const id = place && values[place.param]
+  return place && id ? { type: place.type, id } : undefined
 }
 
 /** the thing the open page is about, for a page that declared one */
@@ -58,9 +75,9 @@ export const useOpenObject = (): OpenObject | undefined => useOpenPage()?.object
 export function useObjectHref(): (object: OpenObject) => string | undefined {
   const manifest = useManifest()
   return useCallback(
-    ({ type, id }) => {
-      const page = manifest.pages.find((candidate) => candidate.object?.type === type)
-      return page?.object && pagePath(page, { [page.object.param]: id })
+    (object) => {
+      const page = manifest.pages.find((candidate) => candidate.object?.type === object.type)
+      return page && objectHref(page, object)
     },
     [manifest],
   )

@@ -79,9 +79,15 @@ browser:  pageComponents["assessment/batches"]      → import(...) → 组件
 布局声明还可以列出它渲染的槽位(`Ui.layout({ ..., slots: [token, ...] })`),collector 生成 `layoutSlots` 表,
 `RuntimeLoader` 在 manifest 到达时对当前页面所用布局的这些槽位、取 manifest 里该用户可见的条目开始预取,不等待它们。
 
-页面声明可以写明它是关于哪个对象的(`Ui.page({ ..., object: { type, param } })`,`param` 是路径里的参数名)。manifest 随页面下发这一项,
-因此服务端首屏和浏览器都能只凭地址得知当前打开的对象(`useOpenObject`),指向某个对象的链接也按它找到页面(`ObjectLink`),
-没有对应页面或用户看不到该页面时不成为链接。页面旁边的界面(例如助手)不需要页面在水合后再登记一次自己是谁。
+页面声明可以写明两件事,manifest 随页面下发:
+
+- `object: { type, param }`:它是关于哪个对象的,`param` 是路径里的参数名。一个页面列出许多对象、在同一页里打开其中一个时,
+  对象由查询参数指出,写作 `object: { type, param, in: 'query' }`;地址里没有这个参数,就没有打开任何一个。
+- `within: { type, param }`:它是哪个对象的一部分。例如批次的概览是关于批次的,阶段安排、参评名单、项目配置都属于批次。
+
+因此服务端首屏和浏览器都能只凭地址得知当前打开的对象和它所在的位置(`useOpenPage`、`useOpenObject`),指向某个对象的链接也按 `object`
+找到页面(`ObjectLink`)。页面属于另一个对象时,链接必须同时给出那个对象(`within`),不能用读者当前所在的位置代替,否则会指向别处。
+没有对应页面、用户看不到该页面或缺少这一项时不成为链接。页面旁边的界面(例如助手)不需要页面在水合后再登记一次自己是谁。
 
 以前 manifest 发的是 `componentKey(pluginId, ref)` 派生的 `<插件>/<源文件名>`——
 `assessment/ReviewPage`、`auth-local/LoginMethod`——那是把包布局和源码文件名变成了公开协议,

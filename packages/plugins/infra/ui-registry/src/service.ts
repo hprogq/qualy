@@ -1,7 +1,7 @@
 import { Context, Effect, Scope } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
-import type { CollectionDeclaration, PageObject } from '@qualy/ui-contract'
+import type { CollectionDeclaration, PageObject, PagePlace } from '@qualy/ui-contract'
 import type { UiAuthorizer } from './server/authorizer.ts'
 
 // The UI capability, as a contributor consumes it at RUN TIME.
@@ -51,8 +51,10 @@ export interface ManifestPage {
   readonly id: string
   readonly path: string
   readonly layout: string
-  /** the one thing it is about, by the path parameter that names it */
+  /** the one thing it is about, by the parameter that names it */
   readonly object?: PageObject
+  /** what it is a part of, by the path parameter that names it */
+  readonly within?: PagePlace
   /** what a tab should call it, in the reader's language */
   readonly title?: string
 }

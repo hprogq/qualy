@@ -1,10 +1,18 @@
-import type { NamespacedId } from '@qualy/ui-contract'
+import type { NamespacedId, PageObject, PagePlace } from '@qualy/ui-contract'
 import { safeReturnPath } from '@qualy/ui-contract/return-path'
+
+/** what a thing is a part of, or a page is */
+export interface OpenPlace {
+  readonly type: string
+  readonly id: string
+}
 
 /** what href building needs of a page: the manifest's wire shape suffices */
 export interface PageEntry {
   readonly id: string
   readonly path: string
+  readonly object?: PageObject | undefined
+  readonly within?: PagePlace | undefined
 }
 
 // building an internal url from a page entry. Kept free of react so it can
@@ -38,9 +46,6 @@ function fillPath(page: PageEntry, params: Record<string, string> | undefined): 
     .join('/')
 }
 
-/** a page's path alone, with its parameters filled in */
-export const pagePath = (page: PageEntry, params?: Record<string, string>) => fillPath(page, params)
-
 export function buildPageHref(page: PageEntry, options: PageHrefOptions = {}): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(options.search ?? {})) {
@@ -54,6 +59,28 @@ export function buildPageHref(page: PageEntry, options: PageHrefOptions = {}): s
   const query = params.toString()
   const hash = options.hash ? `#${options.hash}` : ''
   return `${fillPath(page, options.params)}${query ? `?${query}` : ''}${hash}`
+}
+
+/**
+ * The address of the page about one thing. There is none where it cannot be
+ * told from the thing: a page kept inside something else needs to know that
+ * too, and never guesses it from where the reader happens to be.
+ */
+export function objectHref(
+  page: PageEntry,
+  { id, within }: { readonly id: string; readonly within?: OpenPlace | undefined },
+): string | undefined {
+  const { object } = page
+  if (!object) return undefined
+  const known: Record<string, string> = {}
+  if (page.within && within?.type === page.within.type) known[page.within.param] = within.id
+  if (object.in !== 'query') known[object.param] = id
+  const needs = page.path.split('/').filter((segment) => segment.startsWith(':'))
+  if (needs.some((segment) => !Object.hasOwn(known, segment.slice(1)))) return undefined
+  return buildPageHref(page, {
+    params: known,
+    ...(object.in === 'query' ? { search: { [object.param]: id } } : {}),
+  })
 }
 
 // where the browser lands after an identity change. 'home' is the host's own

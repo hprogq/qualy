@@ -18,10 +18,19 @@ import type { UiVisibility } from './visibility.ts'
 // The one genuine registration is the authorizer, which is a live function
 // rbac supplies and the manifest calls per request. It stays a service.
 
-/** what a page is about: a kind of thing, and the path parameter naming which */
-export interface PageObject {
+/** a thing an address names: its kind, and the path parameter that says which */
+export interface PagePlace {
   readonly type: string
   readonly param: string
+}
+
+/**
+ * What a page is about. One that lists many things and opens one of them
+ * beside or over the rest names it in the query, where changing it does not
+ * leave the page; without that key it is about none of them.
+ */
+export interface PageObject extends PagePlace {
+  readonly in?: 'query'
 }
 
 /**
@@ -34,11 +43,18 @@ export interface PageObject {
 export interface PageDeclaration {
   /**
    * The one thing the page is about, where it is about one: its type, and
-   * the path parameter that holds its id. Said here, it is known from the
-   * address alone - by the server drawing the document as much as by the
-   * browser - and the page is also where a link to such a thing leads.
+   * the parameter that holds its id. Said here, it is known from the address
+   * alone - by the server drawing the document as much as by the browser -
+   * and the page is also where a link to such a thing leads.
    */
   readonly object?: PageObject
+  /**
+   * What the page is a part of, for one of several screens of the same
+   * thing: a round's roster, its schedule. It says where a reader is, and is
+   * what a link to something kept inside needs to be complete; a link to the
+   * thing itself leads to the page that is about it.
+   */
+  readonly within?: PagePlace
   readonly page: PageRef
   readonly component: ClientComponentRef
   readonly layout: LayoutContractId

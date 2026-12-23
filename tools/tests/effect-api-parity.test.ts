@@ -85,20 +85,26 @@ describe('the Effect api against the frozen surface', () => {
       // who is signed in, as an opaque key: whether a page that lost its
       // session is being carried on by the same person
       'identity',
+      // whether that parameter stands in the query rather than in the path
+      'in',
       'layout',
       'layouts',
-      // what kind of thing a page is about, and which of its path's parameters
-      // says which one: `object: { type, param }`
+      // what kind of thing a page is about, and which of its parameters says
+      // which one: `object: { type, param }`
       'object',
       'order',
       'pages',
+      'param',
       'param',
       'path',
       'slots',
       'title',
       'type',
+      'type',
       // whether anybody is signed in: which way an unplaceable address goes
       'viewer',
+      // what a page is a part of: `within: { type, param }`
+      'within',
     ])
   })
 
