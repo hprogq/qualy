@@ -120,7 +120,8 @@ type OperationOptions<
 /** the parameters every operation takes, which only the platform reads */
 const SUBMISSION = {
   note: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)).annotate({
-    description: 'One sentence for the person: what this does and why.',
+    description:
+      'One short sentence for the person: what this is for or rests on. The card lists what is in it, so do not.',
   }),
   replaces: Schema.optional(
     Schema.Int.annotate({
@@ -176,7 +177,6 @@ export interface ToolContext {
   readonly quoted: Quoted
 }
 
-/** what a tool was worked out from is no longer so; a model reads it again and starts over */
 /**
  * These words as the person gave them here, in a message, an answer or a
  * file, up to the moment the tool was called. A model may have spaced or
@@ -189,6 +189,7 @@ export interface ToolContext {
  */
 export type Quoted = (words: string, among?: { readonly picked: boolean }) => string | undefined
 
+/** what a tool was worked out from is no longer so; a model reads it again and starts over */
 export const MOVED = 'moved'
 
 /**

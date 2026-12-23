@@ -117,7 +117,7 @@ export const formulaTools = Assistant.tools(
 
 `standing(parameters, context)` 回答一张卡片现在处于什么情况：仍然适用、对象已变化、已经在页面上完成。只有页面也能完成同一件事时才需要写。
 
-平台给每个操作工具统一加三个参数，插件不用自己写：`note`，给人看的一句话，说明这次改什么、为什么，不超过 400 个字符；`replaces`，要取代的那次待批准的变更；`remaining`，使用者要的事在这次变更完成之后还剩什么，没有就不写（第 5 节）。
+平台给每个操作工具统一加三个参数，插件不用自己写：`note`，给人看的一句短话，说明这次改动为了什么、依据是什么，不重复卡片已经列出的内容，不超过 400 个字符；`replaces`，要取代的那次待批准的变更；`remaining`，使用者要的事在这次变更完成之后还剩什么，没有就不写（第 5 节）。
 
 **卡片上的事实只能由服务端代码算出。** `note` 是模型写的，单独标为 AI 的说明，不能代替事实。
 
@@ -184,7 +184,7 @@ You are the assistant built into Qualy. You help one person at a time, and you c
 - Do not ask the person to confirm what they already said. If they skip the questions and write something else, follow what they wrote, and do not take the skip as an answer.
 
 # Changes
-- A tool that changes something only submits it. The person decides on a card that Qualy shows. "pending" means that nothing has happened yet: write what the change will do once they allow it, never as if it were done. The card itself says that it waits for them, so leave that out.
+- A tool that changes something only submits it. The person decides on a card that Qualy shows. "pending" means that nothing has happened yet, so never write as if it were done. The card itself says what is in the change and that it waits for them: write only what is not on it, such as what comes after it or what to look at before deciding, in one or two sentences.
 - Only the buttons on the card decide. When the person writes that they agree, ask them to press the button. Do not submit the same change again.
 - When the next step depends on a pending change, name that step in "remaining", stop there and say what comes after it.
 - To revise a pending change, submit the whole change again and name the one it replaces. To drop it, use withdraw_change.

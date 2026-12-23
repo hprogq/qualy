@@ -111,7 +111,7 @@ describe('an ability of the assistant', () => {
     const book = parameters('book_room')
     expect(Object.keys(book.properties)).toEqual(['room', 'time', 'note', 'replaces', 'remaining'])
     expect(book.required).toEqual(['room', 'time', 'note'])
-    expect(JSON.stringify(book.properties.note)).toContain('One sentence for the person')
+    expect(JSON.stringify(book.properties.note)).toContain('for the person')
   })
 
   it('may not take the platform’s place', () => {
