@@ -54,6 +54,19 @@ export class FormulaNotBindable extends Data.TaggedError('ASSESSMENT_FORMULA_NOT
   readonly reason: NotBindableReason
 }> {}
 
+/** why there is nothing of a formula to point a question at */
+export type NotOfferedReason =
+  | 'function-not-found'
+  | 'function-archived'
+  | 'never-published'
+  | 'version-not-found'
+  /** new bindings are closed on this deployment, whatever was published */
+  | 'binding-closed'
+
+export class FormulaNotOffered extends Data.TaggedError('ASSESSMENT_FORMULA_NOT_OFFERED')<{
+  readonly reason: NotOfferedReason
+}> {}
+
 export class BindableFormulaCatalog extends Context.Service<
   BindableFormulaCatalog,
   {
@@ -75,6 +88,17 @@ export class BindableFormulaCatalog extends Context.Service<
         }
       },
     ) => Effect.Effect<BindablePage>
+    /**
+     * One of those by its formula, for a caller that was told which: the
+     * version of that number, or the newest there is. The author is a filter
+     * here as well, so somebody else's formula reads as absent.
+     */
+    readonly offeredOf: (
+      tenantId: string,
+      authorUserId: string,
+      functionId: string,
+      versionNo?: number,
+    ) => Effect.Effect<BindableFormulaVersion, FormulaNotOffered>
     /**
      * One exact version as a question's history, not as an option.
      *
@@ -206,6 +230,60 @@ export const make = Effect.fn('BindableFormulaCatalog.make')(function* () {
                 },
           more: all.length > size,
         }
+      }),
+
+    offeredOf: (tenantId, authorUserId, functionId, versionNo) =>
+      Effect.gen(function* () {
+        const holder = yield* database(
+          db.query((k) =>
+            k
+              .selectFrom('FormulaFunction')
+              .select(['id', 'name', 'description', 'archivedAt'])
+              .where('tenantId', '=', tenantId)
+              .where('id', '=', functionId)
+              .where('createdBy', '=', authorUserId)
+              .executeTakeFirst(),
+          ),
+        ).pipe(Effect.orDie)
+        if (holder === undefined)
+          return yield* new FormulaNotOffered({ reason: 'function-not-found' })
+        if (holder.archivedAt !== null) {
+          return yield* new FormulaNotOffered({ reason: 'function-archived' })
+        }
+        const version = yield* database(
+          db.query((k) => {
+            const published = k
+              .selectFrom('FormulaVersion')
+              .select([
+                'id as versionId',
+                'functionId',
+                'versionNo',
+                'releaseName',
+                'releaseNotes',
+                'publishedAt',
+                'contractSha256',
+                'inputSchema',
+                'outputSchema',
+              ])
+              .where('tenantId', '=', tenantId)
+              .where('functionId', '=', functionId)
+            return (
+              versionNo === undefined
+                ? published.orderBy('versionNo', 'desc').limit(1)
+                : published.where('versionNo', '=', versionNo)
+            ).executeTakeFirst()
+          }),
+        ).pipe(Effect.orDie)
+        if (version === undefined) {
+          return yield* new FormulaNotOffered({
+            reason: versionNo === undefined ? 'never-published' : 'version-not-found',
+          })
+        }
+        return toBindable({
+          ...(version as unknown as Omit<CandidateRow, 'functionName' | 'functionDescription'>),
+          functionName: holder.name,
+          functionDescription: holder.description ?? null,
+        })
       }),
 
     currentBinding: (tenantId, versionId, viewerUserId) =>

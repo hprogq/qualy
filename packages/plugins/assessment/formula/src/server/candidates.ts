@@ -1,15 +1,32 @@
 import { Effect, Layer } from 'effect'
-import { FormulaCandidates, type DraftPreview } from '../plugin.ts'
+import { FormulaCandidates, type DraftPreview, type ScoringFormula } from '../plugin.ts'
+import { decodeFormulaConfig, FORMULA_REF } from '../scoring/formula-calculator.ts'
+import {
+  BindableFormulaCatalog,
+  FormulaNotOffered,
+  type BindableFormulaVersion,
+} from './binding-catalog.ts'
+import { FormulaSettings } from './config.ts'
 import { FormulaLibrary } from './index.ts'
 
-// The narrow face for a formula somebody else proposes. Evaluation is the
-// library's own, so a candidate is compiled and tried by exactly the code
-// that compiles and tries an author's draft: there is no second road into
-// the compiler and no second evaluator for a source that did not start in
-// the editor.
+// The narrow face for a formula somebody else proposes. Evaluation and
+// publication are the library's own, so a candidate is compiled and tried by
+// exactly the code that compiles and tries an author's draft: there is no
+// second road into the compiler and no second evaluator for a source that
+// did not start in the editor.
+
+const scoringBy = (version: BindableFormulaVersion): ScoringFormula => ({
+  functionId: version.functionId,
+  name: version.functionName,
+  versionNo: version.versionNo,
+  inputSchema: version.inputSchema,
+  calculator: { ref: FORMULA_REF, config: { versionId: version.versionId } },
+})
 
 export const make = Effect.fn('FormulaCandidates.make')(function* () {
   const library = yield* FormulaLibrary
+  const catalog = yield* BindableFormulaCatalog
+  const { authoring } = yield* FormulaSettings
   return FormulaCandidates.of({
     search: (search, page, as) =>
       library.listFunctions(as.tenantId, { search, page: String(page), limit: '20' }, as).pipe(
@@ -98,6 +115,31 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
                 },
         }
       }),
+    publication: ({ functionId, revision, name, notes }, as) =>
+      library.publication(
+        as.tenantId,
+        functionId,
+        { expectedDraftRevision: revision, releaseName: name, releaseNotes: notes },
+        as,
+      ),
+    bindable: (functionId, versionNo, as) =>
+      authoring
+        ? catalog
+            .offeredOf(as.tenantId, as.userId, functionId, versionNo)
+            .pipe(Effect.map(scoringBy))
+        : Effect.fail(new FormulaNotOffered({ reason: 'binding-closed' })),
+    bound: ({ ref, config }, as) => {
+      const names = ref === FORMULA_REF ? decodeFormulaConfig(config) : undefined
+      if (names === undefined) return Effect.succeed(null)
+      return Effect.map(
+        catalog.currentBinding(as.tenantId, names.versionId, as.userId),
+        (current) =>
+          current && {
+            ...scoringBy(current.version),
+            own: authoring && current.bindableForNew,
+          },
+      )
+    },
   })
 })
 

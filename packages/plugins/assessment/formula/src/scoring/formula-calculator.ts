@@ -49,7 +49,7 @@ import { FormulaScoringBudget } from './budget.ts'
 import { invokeForScore } from './invoke.ts'
 import { SUPPORTED_VALUE_SCHEMA_PROFILES } from '../server/runtime-compatibility.ts'
 
-const REF = 'formula@1'
+export const FORMULA_REF = 'formula@1'
 export const RUNTIME_REF_KIND = 'formula-version'
 const UUIDV7_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -315,7 +315,7 @@ export const formula1: CalculatorRegistration<
   FormulaRuntimeStore | BindableFormulaCatalog | Sandbox | FormulaSettings | FormulaScoringBudget
 > = {
   kind: 'calculator',
-  ref: REF,
+  ref: FORMULA_REF,
   configSchema: formulaConfigSchema,
   bind: Effect.gen(function* () {
     const store = yield* FormulaRuntimeStore
@@ -454,7 +454,7 @@ export const formula1: CalculatorRegistration<
       })
 
     const bound: BoundCalculator = {
-      ref: REF,
+      ref: FORMULA_REF,
       compile,
       verify: (frozen, context) => resolveFrozenWith(store, frozen, context).pipe(Effect.asVoid),
       prepare: (frozen, context) =>

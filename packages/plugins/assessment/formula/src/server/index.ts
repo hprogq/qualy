@@ -496,7 +496,7 @@ interface CompiledFormula {
   readonly report: readonly TestReportRow[]
 }
 
-type CompileRefusal =
+export type CompileRefusal =
   | FormulaSourceTooLarge
   | FormulaSourceRefused
   | FormulaTypecheckFailed
@@ -516,6 +516,41 @@ export interface DraftPreview {
 
 /** why a source that is only being tried did not become something that runs */
 export type DraftRefusal = Exclude<CompileRefusal, FormulaTestFailed>
+
+/** which draft to publish, by the revision it was read at, and what to call it */
+export interface PublishRequest {
+  readonly expectedDraftRevision: number
+  readonly releaseName: string
+  readonly releaseNotes?: string | null
+}
+
+/** why a draft that compiles and answers as it should is still not published */
+export type PublishRefusal =
+  | AccessDenied
+  | FormulaFunctionNotFound
+  | FormulaFunctionArchived
+  | FormulaDraftConflict
+  | FormulaReleaseNameTaken
+  | FormulaVersionUnchanged
+
+/** a publication worked out and proved, and not written yet */
+export interface Publication {
+  /** what the formula is called; the publication has a name of its own */
+  readonly name: string
+  readonly releaseName: string
+  readonly releaseNotes: string | null
+  /** the number it gets as things stand, or has: `made` says it was written before */
+  readonly versionNo: number
+  readonly made: boolean
+  readonly inputSchema: NormalizedInputSchema
+  /** how many named examples came out as they say */
+  readonly examples: number
+  /**
+   * Writes it, in a transaction of the caller's where there is one. Quick:
+   * it compiles nothing, and asks again only what may have changed since.
+   */
+  readonly write: Effect.Effect<{ readonly id: string; readonly versionNo: number }, PublishRefusal>
+}
 
 /** a published version tried: its frozen contract, and what it answered */
 export interface VersionEvaluation {
@@ -677,23 +712,22 @@ interface FormulaLibraryShape {
   readonly publish: (
     tenantId: string,
     functionId: string,
-    request: {
-      readonly expectedDraftRevision: number
-      readonly releaseName: string
-      readonly releaseNotes?: string | null
-    },
+    request: PublishRequest,
     as: Principal,
   ) => Effect.Effect<
     ReturnType<typeof versionDetailDto>,
-    | AccessDenied
-    | FormulaFunctionNotFound
-    | FormulaFunctionArchived
-    | FormulaDraftConflict
-    | FormulaReleaseNameTaken
-    | FormulaVersionUnchanged
-    | CompileRefusal
-    | FormulaAuthoringBusy
+    PublishRefusal | CompileRefusal | FormulaAuthoringBusy
   >
+  /**
+   * The same with a person in between: everything but the writing done, and
+   * the writing given back to be run once they agree.
+   */
+  readonly publication: (
+    tenantId: string,
+    functionId: string,
+    request: PublishRequest,
+    as: Principal,
+  ) => Effect.Effect<Publication, PublishRefusal | CompileRefusal | FormulaAuthoringBusy>
   readonly listVersions: (
     tenantId: string,
     functionId: string,
@@ -2207,14 +2241,10 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
     return { deleted: true }
   })
 
-  const publish = Effect.fn('FormulaLibrary.publish')(function* (
+  const publication = Effect.fn('FormulaLibrary.publication')(function* (
     tenantId: string,
     functionId: string,
-    request: {
-      readonly expectedDraftRevision: number
-      readonly releaseName: string
-      readonly releaseNotes?: string | null
-    },
+    request: PublishRequest,
     as: Principal,
   ) {
     const expectedDraftRevision = request.expectedDraftRevision
@@ -2280,7 +2310,70 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       ].join('|'),
     )
 
-    const inserted = yield* withDb(
+    /**
+     * What publications there are mean for this one: that it is made already,
+     * that it cannot be, or the number it gets. Asked before anything is
+     * promised, and again of rows that hold still.
+     */
+    const among = Effect.gen(function* () {
+      const existing = yield* db
+        .query((k) =>
+          k
+            .selectFrom('FormulaVersion')
+            .selectAll()
+            .where('tenantId', '=', tenantId)
+            .where('functionId', '=', functionId)
+            .where('publishFingerprint', '=', fingerprint)
+            .executeTakeFirst(),
+        )
+        .pipe(Effect.orDie)
+      // the same bytes, already published. A retry of the very same
+      // request is answered with the version it made; a press that means
+      // something else - a new name for code that did not change - is
+      // refused rather than minting a version claiming a rule moved
+      if (existing !== undefined) {
+        const same =
+          existing['releaseName'] === releaseName && existing['releaseNotes'] === releaseNotes
+        if (same)
+          return {
+            made: true as const,
+            version: { id: String(existing['id']), versionNo: Number(existing['versionNo']) },
+          }
+        return yield* new FormulaVersionUnchanged({
+          versionNo: Number(existing['versionNo']),
+          releaseName: existing['releaseName'] ?? null,
+        })
+      }
+      // a different publication wearing the name already: the function
+      // row is held, so no second publish can take it meanwhile
+      const named = yield* db
+        .query((k) =>
+          k
+            .selectFrom('FormulaVersion')
+            .select('id')
+            .where('tenantId', '=', tenantId)
+            .where('functionId', '=', functionId)
+            .where('releaseName', '=', releaseName)
+            .executeTakeFirst(),
+        )
+        .pipe(Effect.orDie)
+      if (named !== undefined) return yield* new FormulaReleaseNameTaken()
+      const top = yield* db
+        .query((k) =>
+          k
+            .selectFrom('FormulaVersion')
+            .select(sql<number | null>`max(version_no)`.as('top'))
+            .where('tenantId', '=', tenantId)
+            .where('functionId', '=', functionId)
+            .executeTakeFirst(),
+        )
+        .pipe(Effect.orDie)
+      return { made: false as const, version: { versionNo: Number(top?.top ?? 0) + 1 } }
+    })
+
+    // what stands in its way is said now, not once somebody has agreed to it
+    const ahead = yield* among
+    const write = withDb(
       transaction(
         Effect.gen(function* () {
           yield* holdAuthor(as)
@@ -2310,62 +2403,16 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
             return yield* new FormulaDraftConflict({
               draftRevision: locked.draftRevision,
             })
-          const existing = yield* db
-            .query((k) =>
-              k
-                .selectFrom('FormulaVersion')
-                .selectAll()
-                .where('tenantId', '=', tenantId)
-                .where('functionId', '=', functionId)
-                .where('publishFingerprint', '=', fingerprint)
-                .executeTakeFirst(),
-            )
-            .pipe(Effect.orDie)
-          // the same bytes, already published. A retry of the very same
-          // request is answered with the version it made; a press that means
-          // something else - a new name for code that did not change - is
-          // refused rather than minting a version claiming a rule moved
-          if (existing !== undefined) {
-            const same =
-              existing['releaseName'] === releaseName && existing['releaseNotes'] === releaseNotes
-            if (same) return existing
-            return yield* new FormulaVersionUnchanged({
-              versionNo: Number(existing['versionNo']),
-              releaseName: existing['releaseName'] ?? null,
-            })
-          }
-          // a different publication wearing the name already: the function
-          // row is held, so no second publish can take it meanwhile
-          const named = yield* db
-            .query((k) =>
-              k
-                .selectFrom('FormulaVersion')
-                .select('id')
-                .where('tenantId', '=', tenantId)
-                .where('functionId', '=', functionId)
-                .where('releaseName', '=', releaseName)
-                .executeTakeFirst(),
-            )
-            .pipe(Effect.orDie)
-          if (named !== undefined) return yield* new FormulaReleaseNameTaken()
-          const top = yield* db
-            .query((k) =>
-              k
-                .selectFrom('FormulaVersion')
-                .select(sql<number | null>`max(version_no)`.as('top'))
-                .where('tenantId', '=', tenantId)
-                .where('functionId', '=', functionId)
-                .executeTakeFirst(),
-            )
-            .pipe(Effect.orDie)
-          return yield* db
+          const place = yield* among
+          if (place.made) return place.version
+          const { id } = yield* db
             .query((k) =>
               k
                 .insertInto('FormulaVersion')
                 .values({
                   tenantId,
                   functionId,
-                  versionNo: Number(top?.top ?? 0) + 1,
+                  versionNo: place.version.versionNo,
                   sourceTs: row.draftSourceTs,
                   runtimeJs: compiled.artifact,
                   inputSchema: sql`${JSON.stringify(compiled.inputSchema)}::jsonb`,
@@ -2396,10 +2443,31 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
                 .executeTakeFirstOrThrow(),
             )
             .pipe(Effect.orDie)
+          return { id, versionNo: place.version.versionNo }
         }),
       ),
     )
-    const published = yield* versionRow(tenantId, { versionId: inserted.id })
+    return {
+      name: row.name,
+      versionNo: ahead.version.versionNo,
+      made: ahead.made,
+      releaseName,
+      releaseNotes,
+      inputSchema: compiled.inputSchema,
+      examples: row.draftTests.length,
+      write,
+    }
+  })
+
+  const publish = Effect.fn('FormulaLibrary.publish')(function* (
+    tenantId: string,
+    functionId: string,
+    request: PublishRequest,
+    as: Principal,
+  ) {
+    const { write } = yield* publication(tenantId, functionId, request, as)
+    const { id } = yield* write
+    const published = yield* versionRow(tenantId, { versionId: id })
     if (published === undefined) return yield* Effect.die(new Error('a published version vanished'))
     return versionDetailDto(published)
   })
@@ -2845,6 +2913,8 @@ export const make = Effect.fn('FormulaLibrary.make')(function* () {
       withDb(deleteFunction(tenantId, functionId, expectedDraftRevision, as)),
     publish: (tenantId, functionId, request, as) =>
       admitted(as, withDb(publish(tenantId, functionId, request, as))),
+    publication: (tenantId, functionId, request, as) =>
+      admitted(as, withDb(publication(tenantId, functionId, request, as))),
     getVersion: (tenantId, functionId, versionNo, as) =>
       withDb(getVersion(tenantId, functionId, versionNo, as)),
     updateVersionInfo: (tenantId, functionId, versionNo, request, as) =>

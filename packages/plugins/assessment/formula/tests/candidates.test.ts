@@ -3,14 +3,16 @@ import { Deferred, Effect, Exit, Fiber, Layer, Ref } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
-import type { Orm } from '@qualy/plugin-database/server'
+import { transaction, type Orm } from '@qualy/plugin-database/server'
 import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
 import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/testkit'
 import { SOURCE_LIMIT } from '@qualy/sandbox-rpc'
 import type { Rbac } from '@qualy/rbac-contract/effect'
 import { FormulaCandidates, MAX_EVALUATION_CASES } from '../src/plugin.ts'
 import { FormulaAuthoring } from '../src/server/authoring.ts'
+import { bindingCatalogLayer } from '../src/server/binding-catalog.ts'
 import { candidatesLayer } from '../src/server/candidates.ts'
+import { FormulaSettings } from '../src/server/config.ts'
 import { FormulaLibrary, TESTS_LIMIT, layer as formulaLayer } from '../src/server/index.ts'
 import { one, seedFormulaFixture, servicesFor } from './support/stack.ts'
 import { scoringBudgetLayer } from '../src/scoring/budget.ts'
@@ -19,6 +21,8 @@ import { scoringBudgetLayer } from '../src/scoring/budget.ts'
 // and the narrow face tries it. What is held here is that the face is the
 // editor's own try-run and nothing beside it - the same capability, the same
 // compiler and evaluator, the same allowance - and that trying keeps nothing.
+// A publication and a binding go the same way: worked out by the library,
+// for its author alone, and written only when it is said to be.
 
 /**
  * Holds a source that carries GATED inside the compiler until the gate
@@ -56,7 +60,7 @@ const gatedAuthoring = (gate: Gate | undefined) =>
         }),
       ).pipe(Layer.provide(formulaAuthoringLocalLayer))
 
-const stack = (url: string, gate?: Gate) =>
+const stack = (url: string, gate?: Gate, authoring = true) =>
   candidatesLayer.pipe(
     Layer.provideMerge(
       formulaLayer.pipe(
@@ -64,6 +68,8 @@ const stack = (url: string, gate?: Gate) =>
         Layer.provide(gatedAuthoring(gate)),
       ),
     ),
+    Layer.provideMerge(bindingCatalogLayer),
+    Layer.provideMerge(Layer.succeed(FormulaSettings, FormulaSettings.of({ authoring }))),
     Layer.provideMerge(servicesFor(url)),
     Layer.provideMerge(scoringBudgetLayer),
   )
@@ -72,7 +78,11 @@ const run = <A, E>(
   url: string,
   effect: Effect.Effect<A, E, FormulaCandidates | FormulaLibrary | Rbac | Orm>,
   gate?: Gate,
-) => Effect.runPromiseExit(Effect.provide(effect, stack(url, gate) as never) as Effect.Effect<A, E>)
+  authoring?: boolean,
+) =>
+  Effect.runPromiseExit(
+    Effect.provide(effect, stack(url, gate, authoring) as never) as Effect.Effect<A, E>,
+  )
 
 const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isSuccess(exit)) return exit.value
@@ -423,6 +433,207 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
       inputSchema: { properties: { value: expect.objectContaining({ title: '分值' }) } },
     })
     expect(outcome.strangerRead._tag).toBe('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND')
+  }, 180_000)
+
+  it('works a publication out without writing it, and writes it when it is said to', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-publication')
+          const candidates = yield* FormulaCandidates
+          const library = yield* FormulaLibrary
+          const as = f.principal(f.authorA)
+          const tests = [{ name: '三分', input: { value: '3.00' }, expected: '3' }]
+          const { functionId, draftRevision } = yield* candidates.createDraft(
+            { name: '认定分值', source: IDENTITY, tests },
+            as,
+          )
+          const versions = Effect.map(library.listVersions(f.t, functionId, {}, as), ({ items }) =>
+            items.map(({ versionNo, releaseName }) => [versionNo, releaseName]),
+          )
+          const ask = (name: string, revision = draftRevision, who = as) =>
+            candidates.publication({ functionId, revision, name, notes: null }, who)
+          const { write, ...worked } = yield* ask('初版')
+          const before = yield* versions
+          // whoever asked keeps their own side of it in the same transaction
+          const undone = yield* Effect.flip(
+            transaction(Effect.andThen(write, Effect.fail('not kept' as const))),
+          )
+          const undoneLeft = yield* versions
+          const written = yield* write
+          const again = yield* ask('初版')
+          const renamed = yield* Effect.flip(ask('二版'))
+          const stranger = yield* Effect.flip(ask('初版', draftRevision, f.principal(f.authorB)))
+
+          // another draft over it: the name is taken, and one that moves
+          // while somebody makes up their mind is not what they agreed to
+          const next = yield* library.updateDraft(
+            f.t,
+            functionId,
+            {
+              expectedDraftRevision: draftRevision,
+              draftSourceTs: IDENTITY.replace("'10.00'", "'20.00'"),
+            },
+            as,
+          )
+          const taken = yield* Effect.flip(ask('初版', next.draftRevision))
+          const second = yield* ask('二版', next.draftRevision)
+          yield* library.updateDraft(
+            f.t,
+            functionId,
+            {
+              expectedDraftRevision: next.draftRevision,
+              draftSourceTs: IDENTITY.replace("'10.00'", "'30.00'"),
+            },
+            as,
+          )
+          const moved = yield* Effect.flip(second.write)
+          return {
+            worked,
+            before,
+            undone,
+            undoneLeft,
+            written,
+            again: { versionNo: again.versionNo, made: again.made },
+            renamed,
+            stranger,
+            taken,
+            second: { versionNo: second.versionNo, made: second.made },
+            moved,
+            left: yield* versions,
+          }
+        }),
+      ),
+    )
+    expect(outcome.worked).toMatchObject({
+      name: '认定分值',
+      releaseName: '初版',
+      releaseNotes: null,
+      versionNo: 1,
+      made: false,
+      examples: 1,
+    })
+    expect(Object.keys(outcome.worked.inputSchema.properties)).toEqual(['value'])
+    expect(outcome.before).toEqual([])
+    expect(outcome.undone).toBe('not kept')
+    expect(outcome.undoneLeft).toEqual([])
+    expect(outcome.written.versionNo).toBe(1)
+    expect(outcome.again).toEqual({ versionNo: 1, made: true })
+    expect(outcome.renamed._tag).toBe('ASSESSMENT_FORMULA_VERSION_UNCHANGED')
+    expect(outcome.stranger._tag).toBe('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND')
+    expect(outcome.taken._tag).toBe('ASSESSMENT_FORMULA_RELEASE_NAME_TAKEN')
+    expect(outcome.second).toEqual({ versionNo: 2, made: false })
+    expect(outcome.moved._tag).toBe('ASSESSMENT_FORMULA_DRAFT_CONFLICT')
+    expect(outcome.left).toEqual([[1, '初版']])
+  }, 180_000)
+
+  it('offers an author what they published, and says what a question is scored by', async () => {
+    const work = Effect.fn('test.binding')(function* (slug: string) {
+      const f = yield* seedFormulaFixture(slug)
+      const candidates = yield* FormulaCandidates
+      const library = yield* FormulaLibrary
+      const as = f.principal(f.authorA)
+      const tests = [{ name: '三分', input: { value: '3.00' }, expected: '3' }]
+      const { functionId } = yield* candidates.createDraft(
+        { name: '认定分值', source: IDENTITY, tests },
+        as,
+      )
+      const publish = (revision: number, name: string) =>
+        Effect.flatMap(
+          candidates.publication({ functionId, revision, name, notes: null }, as),
+          ({ write }) => write,
+        )
+      const offered = (versionNo?: number, who = as) =>
+        candidates.bindable(functionId, versionNo, who)
+      return { f, candidates, library, as, functionId, publish, offered }
+    })
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const { f, candidates, library, as, functionId, publish, offered } =
+            yield* work('fc-binding')
+          const unpublished = yield* Effect.flip(offered())
+          yield* publish(1, '初版')
+          yield* library.updateDraft(
+            f.t,
+            functionId,
+            {
+              expectedDraftRevision: 1,
+              draftSourceTs: IDENTITY.replace("'10.00'", "'20.00'"),
+            },
+            as,
+          )
+          yield* publish(2, '二版')
+          const newest = yield* offered()
+          const first = yield* offered(1)
+          const missing = yield* Effect.flip(offered(3))
+          const stranger = yield* Effect.flip(offered(undefined, f.principal(f.authorB)))
+          const bound = {
+            mine: yield* candidates.bound(first.calculator, as),
+            theirs: yield* candidates.bound(first.calculator, f.principal(f.authorB)),
+            fixed: yield* candidates.bound({ ref: 'fixed@1', config: { value: '3' } }, as),
+            unreadable: yield* candidates.bound({ ref: 'formula@1', config: {} }, as),
+          }
+          // who may write formulas is one thing, who may use their own another
+          yield* f.revokeAuthoring(f.authorA)
+          const afterwards = yield* offered()
+          yield* runSql(
+            sql`update assessment_formula_functions set archived_at = now() where id = ${functionId}`,
+          )
+          const archived = yield* Effect.flip(offered())
+          const kept = yield* candidates.bound(first.calculator, as)
+          return {
+            unpublished,
+            newest,
+            first,
+            missing,
+            stranger,
+            bound,
+            afterwards,
+            archived,
+            kept,
+            functionId,
+          }
+        }),
+      ),
+    )
+    expect(outcome.unpublished.reason).toBe('never-published')
+    expect(outcome.newest).toMatchObject({
+      functionId: outcome.functionId,
+      name: '认定分值',
+      versionNo: 2,
+      inputSchema: { properties: { value: { title: '分值' } } },
+      calculator: { ref: 'formula@1' },
+    })
+    expect(outcome.first.versionNo).toBe(1)
+    expect(outcome.missing.reason).toBe('version-not-found')
+    expect(outcome.stranger.reason).toBe('function-not-found')
+    expect(outcome.bound).toMatchObject({
+      mine: { name: '认定分值', versionNo: 1, own: true, calculator: outcome.first.calculator },
+      theirs: { name: '认定分值', versionNo: 1, own: false },
+      fixed: null,
+      unreadable: null,
+    })
+    expect(outcome.afterwards.versionNo).toBe(2)
+    expect(outcome.archived.reason).toBe('function-archived')
+    // a question that runs it goes on saying so
+    expect(outcome.kept).toMatchObject({ name: '认定分值', own: false })
+
+    const closed = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const { publish, offered } = yield* work('fc-binding-closed')
+          yield* publish(1, '初版')
+          return yield* Effect.flip(offered())
+        }),
+        undefined,
+        false,
+      ),
+    )
+    expect(closed.reason).toBe('binding-closed')
   }, 180_000)
 
   it("draws on the allowance a person's own runs draw on, and no one else's", async () => {

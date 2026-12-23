@@ -21,9 +21,12 @@ import {
   CompileTypecheckTimeout,
 } from '@qualy/sandbox-rpc'
 import { FormulaAuthoring, fromWire } from './server/authoring.ts'
+import { bindingCatalogLayer } from './server/binding-catalog.ts'
 import { FormulaCompileUnavailable } from './server/errors.ts'
 import { candidatesLayer } from './server/candidates.ts'
+import { FormulaSettings } from './server/config.ts'
 import { layer as formulaLayer } from './server/index.ts'
+import { runtimeStoreLayer } from './server/runtime-store.ts'
 import { scoringBudgetLayer } from './scoring/budget.ts'
 
 export const formulaAuthoringLocalLayer: Layer.Layer<FormulaAuthoring> = Layer.succeed(
@@ -76,13 +79,20 @@ export const formulaAuthoringLocalLayer: Layer.Layer<FormulaAuthoring> = Layer.s
 export { FormulaLibrary } from './server/index.ts'
 export { FormulaTemplateLibrary } from './server/template-library.ts'
 
+/** what a question is scored by a formula with, for a suite that assembles the engine */
+export { formula1 } from './scoring/formula-calculator.ts'
+export { formulaAuthoringPolicy } from './scoring/authoring-policy.ts'
+
 /**
  * The candidates face over the real library, for another plugin's suites:
  * the same compiler, evaluator and draft saves the product runs, with the
- * in-process compiler above. The suite brings what the library stands on -
- * a Sandbox, rbac, audit, and a database holding this plugin's tables.
+ * in-process compiler above, and new bindings open. The suite brings what
+ * the library stands on - a Sandbox, rbac, audit, and a database holding
+ * this plugin's tables.
  */
 export const candidatesTestLayer = candidatesLayer.pipe(
   Layer.provideMerge(formulaLayer.pipe(Layer.provide(formulaAuthoringLocalLayer))),
+  Layer.provideMerge(Layer.merge(bindingCatalogLayer, runtimeStoreLayer)),
   Layer.provideMerge(scoringBudgetLayer),
+  Layer.provideMerge(Layer.succeed(FormulaSettings, FormulaSettings.of({ authoring: true }))),
 )
