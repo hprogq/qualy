@@ -46,6 +46,7 @@ export const formulas = Assistant.capability({
   operations: {
     create: { label: text(m.op_create), undo: text(m.op_createUndo), reach: 'own' },
     change: { label: text(m.op_change), undo: text(m.op_changeUndo), reach: 'own' },
+    publish: { label: text(m.op_publish), undo: null, reach: 'own' }, // 每次都要批准
   },
   guide: `…`, // 给模型看的说明，英文
   terms: { ...assessmentTerms, ...formulaTerms },
@@ -215,7 +216,7 @@ Interface language: zh-CN
 Buttons on a card: 允许, 不允许
 Abilities:
 - assessment.formula | 公式编写 | 根据计分规则查找、试算、编写…… | available
-- assessment.items | 题目编写 | …… | unavailable: 本机构没有开通这项能力
+- assessment.items | 项目编写 | …… | unavailable: 本机构没有开通这项能力
 Pages this person can open:
 - assessment-formula/list | 公式库
 - assessment/batch-reviews | 审核 | needs within (assessment-batch)
@@ -373,12 +374,15 @@ reason      执行失败的原因，以及卡在哪一行
 
 ### 6.6 在页面上核对
 
-有的变更适合放到原来的编辑器里看，例如逐行比较公式源码、逐条决定示例。这时卡片上除「允许」「不允许」外，插件给出「在编辑器中核对」。
+有的变更适合放到原来的编辑器里看，例如逐行比较公式源码、逐条决定示例，或者把改动放进项目的表单里试填。这时卡片上除「允许」「不允许」外，插件给出「在编辑器中核对」。
 
 1. 使用者点击后，平台取来 `detail`，打开这个对象的页面，把变更交给页面。打开哪一页取自页面声明的 `object`，插件不写路径。手机上面板会让开。
 2. 核对期间，卡片上的「允许」「不允许」收起，改为提示接下来在页面上怎么做，避免两处同时决定。
 3. 使用者保存或放弃之后，页面用 `reportReview` 告诉面板，面板请平台重新核对这张卡片。平台调用 `standing`，确认确实已经保存，卡片才变为完成。**页面说了不算，以业务数据为准。**
 4. 使用者改动之后保存成了别的内容，卡片记为内容已变化，助手不自动接着做，因为使用者正在自己处理。
+5. 页面没有接手时用 `leaveReview` 说明，例如使用者不愿放下自己还没保存的内容，或者没看完就离开了页面。这不算决定，卡片照常等待。
+
+保存的 `detail` 不符合现在的结构时（升级之后可能出现），平台不把它交给页面，只提示未能完成，变更仍然可以在卡片上决定。
 
 页面用 `useAssistantLocation` 说明自己打开的是什么、有没有没保存的内容。有未保存的内容，而卡片改的正是这个对象时，「允许」暂时不能点，并写明原因，避免两边互相覆盖。这由平台统一判断，插件的卡片内容不用管。
 
@@ -428,7 +432,9 @@ reason      执行失败的原因，以及卡在哪一行
 
 ### 7.4 开场与入口
 
-开场白由使用者当前可用的能力拼成，每项能力给自己的一句和几个示例问题，合计最多显示四个。点击示例只填进输入框，由使用者自己发送。没有开通的不出现。业务页面打开助手时可以指明能力，网关照常核对。
+开场白由使用者当前可用的能力拼成，每项能力给自己的一句和几个示例问题，合计最多显示四个。点击示例只填进输入框，由使用者自己发送。没有开通的不出现。
+
+业务页面可以给一项能力设自己的入口。`@qualy/plugin-assistant/client/ask` 的 `useAsk(能力标识)` 返回打开面板的函数，带上预填的一句话和指向的对象；使用者用不了这项能力时返回空值，页面就不画入口。能不能用随文档一起下发，所以入口第一帧就在，或者一直没有。入口指明了能力，网关仍然照常核对。入口只写文字，不使用助手的图标。
 
 ### 7.5 面板的结构
 
