@@ -166,9 +166,9 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
             operation: '新建分组',
             object: { type: 'assessment-batch', id: round.id, name: '秋季测评' },
             // it reaches others, so it is asked about every time
-            affects: '本批次的其他管理员也会看到',
+            affects: '本批次其他管理员可见',
             choices: [],
-            undo: '可以在项目配置页删除',
+            undo: '可在项目配置页删除',
           })
           expect(yield* stored).toMatchObject({ groups: [], items: [] })
 

@@ -139,7 +139,7 @@ const open = (
       },
     ],
     note: '科研成果按双倍基础分计分',
-    undo: '可以在编辑器的历史里恢复到修改前',
+    undo: '可在公式的「版本」中恢复修改前的草稿',
     affects: null,
     choices: [] as string[],
     component: 'assessment-assist/formula-card',
@@ -185,7 +185,7 @@ const open = (
         getConversation: () =>
           Effect.sync(() => ({
             conversation: conversation(),
-            turn: { id: 'turn', status: 'completed', limit: false, errorCode: null, current: null },
+            turn: { id: 'turn', status: 'completed', broken: null, current: null },
             waiting: null,
             entries: [{ ...card }],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },
@@ -405,7 +405,7 @@ describe('a formula on the assistant’s cards', () => {
     await expect.element(button('打开')).not.toBeInTheDocument()
     // taking it back asks in the product's own dialog, and keeping it closes that
     await button('撤销新建').click()
-    const asked = page.getByRole('alertdialog', { name: '要归档刚创建的私有公式草稿吗？' })
+    const asked = page.getByRole('alertdialog', { name: '归档刚创建的公式草稿？' })
     await asked.getByRole('button', { name: '保留' }).click()
     await expect.element(asked).not.toBeInTheDocument()
     expect(setFormulaFunctionStatus).not.toHaveBeenCalled()
@@ -482,7 +482,7 @@ describe('a formula on the assistant’s cards', () => {
     await expect.element(button('允许')).toBeDisabled()
     await expect
       .element(card.getByRole('status'))
-      .toHaveTextContent(`页面上的「${NAME}」有未保存的修改，保存或放弃后才能允许。`)
+      .toHaveTextContent(`页面上的「${NAME}」有未保存的修改。请先保存或放弃，再允许执行。`)
     model.setValue(BEFORE)
     await expect.element(button('允许')).toBeEnabled()
   })

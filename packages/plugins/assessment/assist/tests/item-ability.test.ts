@@ -732,7 +732,7 @@ export default defineFormula({
             { itemId: batchId },
             { kind: 'refused', code: 'moved', details: null },
           ),
-        ).toMatchObject({ outcome: '项目已有变化' })
+        ).toMatchObject({ outcome: '项目已变更' })
       }),
     ))
 })

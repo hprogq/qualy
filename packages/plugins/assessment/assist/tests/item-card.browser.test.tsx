@@ -2,7 +2,7 @@ import Panel from '@qualy/plugin-assistant/client/Panel'
 import { updateAssistant } from '@qualy/web-runtime'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import ItemCard from '../src/client/ItemCard.tsx'
 import type {
   FieldFacts,
@@ -83,24 +83,23 @@ const contest = question('学科竞赛与技能竞赛获奖', {
     field('获奖证书', { type: 'attachment', files: 3, hint: '需能看清姓名、奖项和盖章。' }),
   ],
 })
+const volunteering = question('志愿服务', {
+  group: ['实践活动', '志愿服务'],
+  score: {
+    by: 'formula',
+    name: '志愿服务时长',
+    version: 2,
+    settings: [{ name: '每小时分值', value: '0.5' }],
+  },
+  determined: [
+    { id: 'hours', name: '服务时长', least: null, most: null, asked: true },
+    { id: 'grade', name: '表现评分', least: '1', most: '3', asked: false },
+  ],
+  fields: [field('服务内容'), field('服务时长', { type: 'decimal', condition: true }), proof],
+})
 const SEVERAL = [
   asked(contest, { unsaid: ['0.5'], assumed: ['entries'] }),
-  asked(
-    question('志愿服务', {
-      group: ['实践活动', '志愿服务'],
-      score: {
-        by: 'formula',
-        name: '志愿服务时长',
-        version: 2,
-        settings: [{ name: '每小时分值', value: '0.5' }],
-      },
-      determined: [
-        { id: 'hours', name: '服务时长', least: null, most: null, asked: true },
-        { id: 'grade', name: '表现评分', least: '1', most: '3', asked: false },
-      ],
-      fields: [field('服务内容'), field('服务时长', { type: 'decimal', condition: true }), proof],
-    }),
-  ),
+  asked(volunteering),
   asked(
     question('无故缺席集体活动', {
       group: ['品德表现'],
@@ -192,8 +191,8 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
       left: false,
     })),
     note: '按第六条到第九条各建一个项目，相同级别的不同奖项合在一个项目里。',
-    undo: '发布之前可以在项目配置页删除',
-    affects: '本批次的其他管理员也会看到',
+    undo: '发布前可在项目配置页删除',
+    affects: '本批次其他管理员可见，发布前参评人不可见',
     choices: [],
     component: 'assessment-assist/item-card',
     detail: false,
@@ -223,7 +222,7 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
         getConversation: () =>
           Effect.succeed({
             conversation,
-            turn: { id: 'turn', status: 'completed', limit: false, errorCode: null, current: null },
+            turn: { id: 'turn', status: 'completed', broken: null, current: null },
             waiting: null,
             entries: [card],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },
@@ -306,6 +305,8 @@ describe('the items on a card', () => {
 
     // the amounts as the rules have them, below what they were taken from
     await lines.nth(0).getByRole('button').last().click()
+    await expect.element(lines.nth(0)).toMatchTextContent('每条 0.5 到 20 分')
+    await lines.nth(0).getByRole('button', { name: '分值表' }).click()
     await expect.element(table(card).nth(2)).toMatchTextContent('国家级151296')
     expect(table(card).elements()).toHaveLength(1 + LEVELS.length)
     await expect.element(lines.nth(0)).toMatchTextContent('同一作品多次获奖的，只计最高一次')
@@ -327,6 +328,54 @@ describe('the items on a card', () => {
     await expect.element(card).toMatchTextContent('复核（逐级向上、负责人）')
     // only what no field says: how far it may go, and that whoever files is not asked
     await expect.element(card).toMatchTextContent('审核认定表现评分1 到 3录入时不填写审核流程')
+  })
+
+  it('keeps what is long to a line of it until somebody opens it', async () => {
+    const settings = LEVELS.map((name, at) => ({ name: `${name}分值`, value: String(5 - at) }))
+    const { card } = await open({
+      operation: '新建项目',
+      lines: [
+        {
+          name: '学科竞赛',
+          card: asked({
+            ...contest,
+            score: { by: 'formula', name: '竞赛计分', version: 1, settings },
+          }),
+        },
+      ],
+    })
+    const clause = card.getByText(/^第六条/)
+    const more = card.getByRole('button', { name: '评分依据' })
+    await expect.element(more).toHaveAttribute('aria-expanded', 'false')
+    const tall = () => clause.element().getBoundingClientRect().height
+    const line = tall()
+    expect(line).toBeLessThan(24)
+    // the line itself opens it, and the key that did is still the one in hand
+    const { left, top } = clause.element().getBoundingClientRect()
+    await userEvent.click(document.elementFromPoint(left + 40, top + 10)!)
+    await expect.element(more).toHaveAttribute('aria-expanded', 'true')
+    expect(tall()).toBeGreaterThan(line * 3)
+    expect(clause.element().getBoundingClientRect().left).toBe(left)
+    await expect.element(more).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(more).toHaveAttribute('aria-expanded', 'false')
+    expect(tall()).toBe(line)
+
+    await expect.element(card).toMatchTextContent('公式「竞赛计分」，第 1 次发布5 项参数')
+    expect(card.element().textContent).not.toContain('国家级分值')
+    await card.getByRole('button', { name: '5 项参数' }).click()
+    await expect.element(card).toMatchTextContent('国家级分值：4')
+  })
+
+  it('says a short clause and a few settings as they are', async () => {
+    const basis = '第八条 参加志愿服务的，每小时计 0.5 分。'
+    const { card } = await open({
+      operation: '新建项目',
+      lines: [{ name: '志愿服务', card: asked({ ...volunteering, basis }) }],
+    })
+    await expect.element(card.getByText(basis)).toBeVisible()
+    await expect.element(card).toMatchTextContent('每小时分值：0.5')
+    expect(card.element().querySelectorAll('dl [aria-expanded]')).toHaveLength(0)
   })
 
   it('names nothing to file or review for one that everybody is given', async () => {

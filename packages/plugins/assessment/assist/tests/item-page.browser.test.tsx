@@ -140,8 +140,8 @@ const open = async ({
     operation: '修改项目',
     lines: [line],
     note: '每次改为 1 分，最多申报 6 次',
-    undo: '可以在版本里恢复到修改前',
-    affects: '本批次的其他管理员也会看到，参评人目前看不到',
+    undo: '可在项目页改回，或恢复此前的版本',
+    affects: '本批次其他管理员可见，参评人目前不可见',
     choices: [],
     component: 'assessment-assist/item-card',
     detail: true,
@@ -222,7 +222,7 @@ const open = async ({
         getConversation: () =>
           Effect.sync(() => ({
             conversation: conversation(),
-            turn: { id: 'turn', status: 'completed', limit: false, errorCode: null, current: null },
+            turn: { id: 'turn', status: 'completed', broken: null, current: null },
             waiting: null,
             entries: [{ ...card }],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },

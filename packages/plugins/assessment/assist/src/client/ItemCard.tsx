@@ -1,6 +1,7 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { ChevronDownIcon } from 'lucide-react'
 import type { AssistantCardContext } from '@qualy/ui-contract'
 import { compareDecimal, parseDecimal } from '@qualy/value-schema'
 import { Button } from '@qualy/ui/button'
@@ -29,13 +30,15 @@ const s = stylex.create({
   // what somebody else wrote, line for line as they did
   words: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
   quote: {
+    display: 'block',
     paddingInlineStart: 10,
     borderInlineStartWidth: 2,
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: t.border,
-    maxHeight: 200,
-    overflowY: 'auto',
   },
+  // a page of it scrolls in its own place, or stands for itself by one line
+  page: { maxHeight: 200, overflowY: 'auto' },
+  excerpt: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   // several short things that are not one sentence
   apart: { display: 'flex', flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
   brief: { fontSize: 13, lineHeight: '20px', color: t.mutedForeground },
@@ -151,6 +154,7 @@ function Unsaid({ amounts }: { amounts: readonly string[] }) {
 }
 
 function Question({ card }: { card: Of<'question'> }) {
+  const [drawn, draw] = useState(false)
   const { question, unsaid, assumed } = card
   const { group, filedBy, entries, counted, description, basis, score, fields, review } = question
   const everybody = filedBy === 'nobody'
@@ -169,18 +173,27 @@ function Question({ card }: { card: Of<'question'> }) {
     ) : (
       value
     )
-  const first = only([
-    unsaid.length > 0 && { label: m.item_toCheck(), value: <Unsaid amounts={unsaid} /> },
-    basis !== null && {
-      label: m.item_basis(),
-      value: <Quoted words={basis} />,
-    },
-    !table && { label: m.item_score(), value: <Score score={score} everybody={everybody} /> },
-  ])
   return (
     <>
-      {first.length > 0 && <Facts columns={1} xstyle={s.facts} items={first} />}
-      {table && <Table score={table} />}
+      <Facts
+        columns={1}
+        xstyle={s.facts}
+        items={only([
+          unsaid.length > 0 && { label: m.item_toCheck(), value: <Unsaid amounts={unsaid} /> },
+          basis !== null && { label: m.item_basis(), value: <Quoted words={basis} /> },
+          {
+            label: m.item_score(),
+            value: table ? (
+              <Fold name={m.item_table()} open={drawn} onTurn={() => draw(!drawn)}>
+                <Score score={table} everybody={everybody} />
+              </Fold>
+            ) : (
+              <Score score={score} everybody={everybody} />
+            ),
+          },
+        ])}
+      />
+      {table && drawn && <Table score={table} />}
       <Facts
         columns={1}
         xstyle={s.facts}
@@ -226,27 +239,117 @@ function Question({ card }: { card: Of<'question'> }) {
   )
 }
 
-const Quoted = ({ words }: { words: string }) => (
-  <div tabIndex={0} {...stylex.props(s.words, s.quote, s.quiet)}>
-    {words}
-  </div>
-)
+/** a line or two as it is, where a character of Chinese is as wide as two of Latin */
+const isBrief = (words: string) =>
+  !words.includes('\n') && words.length + (words.match(/[\u2e80-\uffff]/g)?.length ?? 0) <= 40
 
-function Score({ score, everybody }: { score: ScoreFacts; everybody: boolean }) {
+/** the words it was made from, by their first line: the server found them in the rules */
+function Quoted({ words }: { words: string }) {
+  const [open, show] = useState(false)
+  if (isBrief(words)) return <span {...stylex.props(s.words, s.quote, s.quiet)}>{words}</span>
+  return (
+    <Fold name={m.item_basis()} open={open} onTurn={() => show(!open)}>
+      <span
+        tabIndex={open ? 0 : undefined}
+        {...stylex.props(s.words, s.quote, s.quiet, open ? s.page : s.excerpt)}
+      >
+        {words}
+      </span>
+    </Fold>
+  )
+}
+
+/** as many settings as take no more room than the line that would stand for them */
+const FEW = 2
+
+function Score({
+  score,
+  everybody,
+  whole = false,
+}: {
+  score: ScoreFacts
+  everybody: boolean
+  /** with nothing folded away, where it is what a change is about */
+  whole?: boolean
+}) {
+  const [open, show] = useState(false)
   if (score.by !== 'formula')
     return <span {...stylex.props(s.number)}>{worth(score, everybody)}</span>
   const { name, version, settings } = score
+  const folds = !whole && settings.length > FEW
+  const counted = m.item_settings({ count: settings.length })
   return (
     <span {...stylex.props(s.lines)}>
       <span>{m.item_formula({ name, version })}</span>
-      {settings.map(({ name: input, value }) => (
-        <span key={input} {...stylex.props(s.quiet)}>
-          {m.item_setting({
-            name: input,
-            value: typeof value === 'string' ? value : value ? m.item_yes() : m.item_no(),
-          })}
-        </span>
-      ))}
+      {folds && (
+        <Fold name={counted} open={open} onTurn={() => show(!open)}>
+          <span {...stylex.props(s.quiet)}>{counted}</span>
+        </Fold>
+      )}
+      {(open || !folds) &&
+        settings.map(({ name: input, value }) => (
+          <span key={input} {...stylex.props(s.quiet)}>
+            {m.item_setting({
+              name: input,
+              value: typeof value === 'string' ? value : value ? m.item_yes() : m.item_no(),
+            })}
+          </span>
+        ))}
+    </span>
+  )
+}
+
+const fold = stylex.create({
+  row: { position: 'relative', display: 'flex', alignItems: 'flex-start', columnGap: 8 },
+  shown: { flexGrow: 1, minWidth: 0 },
+  // as tall as its line, and as wide as the key of the item it is under
+  key: {
+    display: 'grid',
+    placeItems: 'center',
+    flexShrink: 0,
+    width: 32,
+    height: '1.6em',
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 6,
+    backgroundColor: 'transparent',
+    fontSize: 'inherit',
+    color: { default: t.mutedForeground, ':hover': t.foreground },
+    cursor: 'pointer',
+    // a finger has the whole line to open it by, and some room around the key
+    // to close it by
+    '::after': { content: '""', position: 'absolute', top: -4, insetInlineEnd: 0, height: 30 },
+  },
+  closed: { '::after': { width: '100%' } },
+  opened: { '::after': { width: 40 } },
+  turned: { transform: 'rotate(180deg)' },
+})
+
+/** one line of something longer, with a key at its end that shows the rest */
+function Fold({
+  name,
+  open,
+  onTurn,
+  children,
+}: {
+  name: string
+  open: boolean
+  onTurn: () => void
+  children: ReactNode
+}) {
+  return (
+    <span {...stylex.props(fold.row)}>
+      <span {...stylex.props(fold.shown)}>{children}</span>
+      <button
+        type="button"
+        aria-label={name}
+        aria-expanded={open}
+        title={open ? m.item_fold() : m.item_unfold()}
+        {...stylex.props(fold.key, open ? fold.opened : fold.closed)}
+        onClick={onTurn}
+      >
+        <ChevronDownIcon aria-hidden size={16} {...stylex.props(open && fold.turned)} />
+      </button>
     </span>
   )
 }
@@ -486,7 +589,9 @@ function useDifference() {
         const { was, now } = difference
         return {
           label: m.item_score(),
-          value: <Turn was={worth(was, false)} now={<Score score={now} everybody={false} />} />,
+          value: (
+            <Turn was={worth(was, false)} now={<Score score={now} everybody={false} whole />} />
+          ),
           below: now.by === 'table' && <Table score={now} />,
         }
       }

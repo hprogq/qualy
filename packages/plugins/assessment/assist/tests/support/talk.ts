@@ -7,7 +7,7 @@ import {
   Decided,
   abilityIn,
   assistantFeature,
-  makeConversations,
+  conversationsLayer,
 } from '@qualy/plugin-assistant/testkit'
 import type { PluginFeature } from '@qualy/plugin-kit'
 import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
@@ -70,7 +70,7 @@ export const talkLayer = (
     ),
     Layer.provide(base),
   )
-  return Layer.effect(Conversations, makeConversations(abilities)).pipe(
+  return conversationsLayer(abilities).pipe(
     Layer.provideMerge(gateway),
     Layer.provideMerge(manifestLayer),
     Layer.provideMerge(base),

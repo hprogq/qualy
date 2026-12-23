@@ -95,14 +95,14 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
           const { messageId } = asked.waiting
           yield* service.permit(admin, id, { messageId, decision: 'allow' }, LOCALE)
           const offered = yield* settled
-          expect(steps(offered)).toEqual([['查找公式「志愿」', '没有找到']])
+          expect(steps(offered)).toEqual([['查找公式「志愿」', '未找到']])
           const [first] = cards(offered)
           expect(first).toMatchObject({
             status: 'pending',
             operation: '新建公式草稿',
             object: { type: 'formula', label: '公式', id: null, name: '志愿服务', version: null },
             note: '每次 2 分，最多 9 次',
-            undo: '可以把草稿归档',
+            undo: '可归档该草稿',
             affects: null,
             choices: ['operation'],
             component: 'assessment-assist/formula-card',
