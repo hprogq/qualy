@@ -115,6 +115,8 @@ describe('what a reader gets of a conversation', () => {
       outcome: '未能使用',
     })
     expect(came('corrected', { error: 'invalid-parameters' })).toBeUndefined()
+    // they said no themselves, which has a line of its own
+    expect(came('unavailable', { error: 'user-declined' })).toBeUndefined()
   })
 
   it('has a line for what no declaration has words for any more', () => {

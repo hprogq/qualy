@@ -36,6 +36,11 @@ export interface Standing {
 /** why a tool of an ability did not run, as a model reads it */
 export const DECLINED = 'user-declined'
 export const UNAVAILABLE = 'unavailable'
+export const UNKNOWN = 'unknown-tool'
+export const NOT_OPEN = 'ability-not-open'
+export const ANSWER_FIRST = 'answer-required'
+/** said before the tool was reached, so that nothing of its ability's is in them */
+const OWN: ReadonlySet<string> = new Set([DECLINED, UNKNOWN, NOT_OPEN, ANSWER_FIRST])
 
 const Opened = S.Struct({ ability: S.String })
 const isOpened = S.is(Opened)
@@ -120,8 +125,7 @@ export const transcript = (input: {
       return resultPart(part, { change: result.change, error: UNAVAILABLE }, true)
     }
     if (isPlatform(name) || include(catalog.tools.get(name)?.definition.ability)) return part
-    // that somebody said no is no data of the ability's, and still the reason
-    const kept = isFailed(result) && result.error === DECLINED ? DECLINED : UNAVAILABLE
+    const kept = isFailed(result) && OWN.has(result.error) ? result.error : UNAVAILABLE
     return resultPart(part, { error: kept }, true)
   }
   const history = sent(rows).map((message) => {

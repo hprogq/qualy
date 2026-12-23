@@ -91,6 +91,29 @@ export const saidOf = ({ parts, artifact }: Pick<Message, 'parts' | 'artifact'>)
   return { text: first?.type === 'text' ? first.text : '' }
 }
 
+/** what somebody answered to a question; one that was set aside has neither */
+export const Answer = S.Struct({ choice: S.NullOr(S.String), note: S.NullOr(S.String) })
+export const isAnswer = S.is(Answer)
+
+/**
+ * The message in which the person last said something, on their own account or
+ * in answer to a question. What they turned down before it may come up again.
+ */
+export const spokeAt = (rows: readonly Pick<Message, 'role' | 'parts' | 'sequence'>[]): number =>
+  rows.findLast(
+    ({ role, parts }) =>
+      role === 'user' ||
+      (role === 'tool' &&
+        decode(parts).content.some(
+          (message) =>
+            message.role === 'tool' &&
+            message.content.some(
+              (part) =>
+                part.type === 'tool-result' && part.name === 'ask_user' && isAnswer(part.result),
+            ),
+        )),
+  )?.sequence ?? 0
+
 /** a step of the model's own, among the rows it did not write */
 export const isReply = ({ role, artifact }: Pick<Message, 'role' | 'artifact'>): boolean =>
   role === 'assistant' && artifact === null

@@ -120,6 +120,7 @@ describe('an ability of the assistant', () => {
         description: 'x',
         parameters: { [name]: S.String },
         result: S.Struct({}),
+        object: 'booking',
         card: S.Struct({}),
         facts: () => [],
         say: () => said,

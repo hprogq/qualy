@@ -9,9 +9,9 @@ import type { AbilityCatalog, AbilityTool, Outcome, Step } from '../capability.t
 import type { ChangeEntry, Entry, Overview, StepEntry, Thing } from '../view.ts'
 import { changesIn, type ChangeRow } from './changes.ts'
 import type { Message } from './db.ts'
-import { cameOf, decode, gateOf, offerOf, saidOf, stoppedOf, type Came } from './log.ts'
+import { cameOf, decode, gateOf, isAnswer, offerOf, saidOf, stoppedOf, type Came } from './log.ts'
 import { isPlatform } from './tools.ts'
-import type { Standing } from './transcript.ts'
+import { DECLINED, type Standing } from './transcript.ts'
 import { summaryOf, type Work } from './work.ts'
 
 // What a reader gets of a conversation (docs/plans/assistant-platform.md, 7.1).
@@ -24,8 +24,6 @@ import { summaryOf, type Work } from './work.ts'
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-const Reply = S.Struct({ choice: S.NullOr(S.String), note: S.NullOr(S.String) })
-const isReply = S.is(Reply)
 const Refusal = S.Struct({ error: S.String, details: S.optional(S.Unknown) })
 const isRefusal = S.is(Refusal)
 
@@ -126,8 +124,9 @@ export const project = (input: {
     came: Came,
     value: unknown,
   ): StepEntry | null => {
-    // it never got to run, and what it was sent is put right in the next step
-    if (came === 'corrected') return null
+    // it never got to run, and what it was sent is put right in the next step;
+    // and that the reader themselves said no is a line of its own already
+    if (came === 'corrected' || (isRefusal(value) && value.error === DECLINED)) return null
     const step = definition && stepOf(definition, params, came, value)
     const own = step?.outcome && say(step.outcome)
     const line = (state: StepEntry['state'], outcome: string | null): StepEntry => ({
@@ -258,7 +257,7 @@ export const project = (input: {
         const params = calls.get(part.id)?.params
         if (part.name === 'ask_user') {
           // set aside for a message of the reader's own, which says the rest
-          if (part.isFailure || !isReply(part.result)) continue
+          if (part.isFailure || !isAnswer(part.result)) continue
           const { choice, note } = part.result
           const question = (params as { question?: unknown } | undefined)?.question
           pairs.push({

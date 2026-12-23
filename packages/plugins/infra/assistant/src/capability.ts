@@ -104,6 +104,8 @@ type OperationOptions<
   Card extends Plain,
   Detail extends Plain,
 > = ToolOptions<Names, Result> & {
+  /** the kind of thing it changes, which every card names */
+  readonly object: string
   /** what a person decides on, all of it worked out by the server */
   readonly card: Card
   /** what is only fetched once somebody looks closer */
@@ -144,6 +146,7 @@ export interface OperationTool<
   Detail = any,
 > extends Defined<Parameters, Result> {
   readonly kind: 'operation'
+  readonly object: string
   /** which of the ability's operations it carries out */
   readonly operation: string
   readonly parameters: Schema.Codec<Parameters & Submission, unknown>
@@ -161,9 +164,15 @@ export interface ToolContext {
   readonly conversationId: string
 }
 
+/** what a tool was worked out from is no longer so; a model reads it again and starts over */
+export const MOVED = 'moved'
+
 /**
  * A tool that will not do what it was asked: the code and details go to the
  * model, which corrects itself, and to `say`, which has the words for a reader.
+ *
+ * One code means something to the platform: `MOVED`, for an operation on
+ * something that has changed since it was read.
  */
 export class Refused extends Data.TaggedError('Refused')<{
   readonly code: string

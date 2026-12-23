@@ -41,6 +41,7 @@ const WORDS = {
   taken: ['这个时间已被占用', 'Taken at that time'],
   time: ['时间', 'Time'],
   guests: ['参会人', 'Guests'],
+  seats: ['座位', 'Seats'],
 } as const
 const say = (key: keyof typeof WORDS, value: string | number = ''): Text =>
   text({ namespace: 'rooms', key }, { value } as never)
@@ -124,8 +125,11 @@ const book = rooms.operation('book', {
   parameters: { room: S.String, time: S.String },
   result: Kept,
   object: 'booking',
-  card: S.Struct({ time: S.String }),
-  facts: (card) => [{ label: say('time'), value: card.time }],
+  card: S.Struct({ time: S.String, seats: S.Int }),
+  facts: (card) => [
+    { label: say('time'), value: card.time },
+    { label: say('seats'), value: card.seats },
+  ],
   say: ({ room }, outcome) => ({
     doing: say('submitting'),
     label: say('book'),
@@ -186,12 +190,16 @@ export const createBookings = runSql(sql`create table if not exists test_booking
 
 /** what a suite changes to see how the platform takes it */
 export const behaviour = {
-  /** how often something was worked out */
-  prepared: 0,
+  /** how many people a room takes, which nothing says a version of */
+  seats: 8,
+  /** happens once, while something is being looked up or worked out */
+  meanwhile: undefined as Effect.Effect<void> | undefined,
   /** refuses every operation for the moment */
   busy: false,
   /** breaks after it has written */
   breaks: false,
+  /** says no after it has written */
+  refuses: undefined as string | undefined,
 }
 
 interface Row {
@@ -216,8 +224,14 @@ export const roomTools = Assistant.tools(
         Effect.flatMap(({ rows: [row] }) => (row ? Effect.succeed(row) : refused('not-found'))),
       )
     const working = Effect.suspend(() => {
-      behaviour.prepared++
-      return behaviour.busy ? Effect.fail(refused('busy', { transient: true })) : Effect.void
+      const { meanwhile = Effect.void } = behaviour
+      behaviour.meanwhile = undefined
+      return Effect.andThen(
+        meanwhile,
+        Effect.suspend(() =>
+          behaviour.busy ? Effect.fail(refused('busy', { transient: true })) : Effect.void,
+        ),
+      )
     })
     /** what is to be changed, as long as it is still what was read */
     const current = (
@@ -243,6 +257,7 @@ export const roomTools = Assistant.tools(
       ).pipe(
         Effect.flatMap(({ rows: [written] }) => {
           if (behaviour.breaks) return Effect.die(new Error('the room service went away'))
+          if (behaviour.refuses) return Effect.fail(refused(behaviour.refuses))
           if (!written) return Effect.fail(refused('moved'))
           return Effect.succeed({
             object: target(row, 1),
@@ -252,7 +267,7 @@ export const roomTools = Assistant.tools(
       )
     return {
       search: ({ query }) =>
-        Effect.succeed({
+        Effect.as(working, {
           rooms: [
             { id: 'r-1', name: '二楼小会议室' },
             { id: 'r-2', name: '三楼大会议室' },
@@ -270,7 +285,7 @@ export const roomTools = Assistant.tools(
             if (rows.length) return yield* refused('taken')
             return {
               object: { name: room },
-              card: { time },
+              card: { time, seats: behaviour.seats },
               commit: withDb(
                 runSql<Row>(sql`insert into test_bookings (tenant_id, owner_id, room, time)
                   values (${principal.tenantId}, ${principal.userId}, ${room}, ${time})

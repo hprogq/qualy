@@ -9,6 +9,8 @@ export class AssistantRefused extends Schema.TaggedError<AssistantRefused>()(
       'invalid',
       'attachment',
       'busy',
+      /** the same request may well succeed in a moment; nothing has changed */
+      'later',
     ]),
   },
   { httpApiStatus: 409, identifier: 'AssistantRefused' },
