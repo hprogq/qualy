@@ -12,7 +12,8 @@ export type ProviderReply =
   | {
       /** the assistant message content, usually JSON text */
       readonly calls?: readonly { id: string; name: string; params: unknown }[]
-      readonly incomplete?: boolean
+      /** a stream that breaks off without a word, or an answer that ran into its limit */
+      readonly incomplete?: true | 'length'
       readonly content: string
       /** omit to answer without a usage block */
       readonly usage?: {
@@ -114,9 +115,15 @@ export const scriptedProvider = (
               finish_reason: null,
             },
           ]) +
-          (reply.incomplete
+          (reply.incomplete === true
             ? ''
-            : event([{ index: 0, delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' }]) +
+            : event([
+                {
+                  index: 0,
+                  delta: {},
+                  finish_reason: reply.incomplete ?? (calls ? 'tool_calls' : 'stop'),
+                },
+              ]) +
               (reply.usage
                 ? event([], {
                     prompt_tokens: reply.usage.prompt,

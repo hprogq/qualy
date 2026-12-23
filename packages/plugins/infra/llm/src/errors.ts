@@ -66,6 +66,8 @@ export type LlmFailureKind =
   | 'rejected'
   /** the connection broke or the call ran out of time; whether it was billed is unknown */
   | 'unreachable'
+  /** the model answered and never came to an end: it ran into its limit, or was broken off */
+  | 'incomplete'
 
 /**
  * The model answered, and the answer was thrown away: what the call was made

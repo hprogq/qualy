@@ -7,7 +7,7 @@ export {
   type GenerateObjectResult,
   type LlmService,
 } from './service.ts'
-export { LlmConfig, yuanToMicros } from './config.ts'
+export { LlmConfig, Yuan, yuanToMicros } from './config.ts'
 export type { TokenUsage } from './cost.ts'
 export {
   LlmOutputInvalid,

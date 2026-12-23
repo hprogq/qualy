@@ -84,7 +84,12 @@ export interface TurnRequest {
    */
   readonly capabilities?: readonly { code: string; allowed: boolean }[]
   readonly maxOutputTokens: number
-  readonly run: { ref: string; budgetMicros: bigint }
+  /**
+   * The turn this request belongs to, and what all of it may come to. Without
+   * an amount only what one call and an institution may spend holds it back:
+   * that is for the last word of a turn that has spent what it was given.
+   */
+  readonly run: { readonly ref: string; readonly budgetMicros?: bigint }
   /** told which ledger row the call is, once there is one, for the caller's own record of it */
   readonly onCall?: (call: { readonly id: string; readonly profile: string }) => void
 }
@@ -546,7 +551,7 @@ export const make = Effect.fn('Llm.make')(function* () {
           used.flatMap((x) => (x.allowed ? [x.code] : [])),
         )
         if (!classes) return yield* misuse('a turn with something nobody declared')
-        if (!RUN_REF.test(run.ref) || run.budgetMicros <= 0n)
+        if (!RUN_REF.test(run.ref) || (run.budgetMicros !== undefined && run.budgetMicros <= 0n))
           return yield* misuse('invalid run or budget')
         const profile = route(feature, ...classes)
         if (typeof profile === 'string')
@@ -644,8 +649,10 @@ export const make = Effect.fn('Llm.make')(function* () {
               Effect.fnUntraced(function* (part) {
                 if (part.type === 'finish') {
                   usage = usageOf(part.usage)
-                  if (part.reason !== 'stop' && part.reason !== 'tool-calls')
-                    return yield* Effect.fail(failed)
+                  if (part.reason !== 'stop' && part.reason !== 'tool-calls') {
+                    yield* finish(callId, 'invalid_output', 'incomplete')
+                    return yield* Effect.fail(new LlmProviderFailed({ callId, kind: 'incomplete' }))
+                  }
                   yield* finish(callId, 'succeeded', null)
                   if (!(yield* features.validate(as, feature, used, false)))
                     return yield* Effect.fail(new LlmResultDiscarded({ callId }))

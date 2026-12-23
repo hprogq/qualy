@@ -26,7 +26,7 @@ import {
 const YUAN = /^\d{1,9}(?:\.\d{1,6})?$/
 
 /** an amount of yuan, as configuration writes it: "2", "0.5" */
-const Yuan = Schema.String.check(Schema.isPattern(YUAN))
+export const Yuan = Schema.String.check(Schema.isPattern(YUAN))
 
 export const LlmManifestConfig = Schema.Struct({
   /** the profile that answers for everything not named below */

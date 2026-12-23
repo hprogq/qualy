@@ -259,6 +259,73 @@ it.runIf(postgresAvailable)(
 )
 
 it.runIf(postgresAvailable)(
+  'holds a turn to what it was given except for its last word, and says when an answer never ended',
+  async () => {
+    const db = await createTestContext('llm-turn-budget')
+    try {
+      const usage = { prompt: 36, completion: 8 }
+      const provider = scriptedProvider([
+        { content: 'half of', incomplete: 'length', usage },
+        { content: 'the last word', usage },
+      ])
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('spent')
+            const f = yield* LlmFeatures
+            const { digest } = yield* f.admin.preview(admin, enableSettings, 'zh-CN')
+            yield* f.admin.change(admin, { ...enableSettings, digest }, 'zh-CN')
+            const notice = yield* f.info(admin, feature.code, 'zh-CN')
+            yield* f.info(admin, feature.code, 'zh-CN', notice.digest)
+            const model = yield* Llm
+            const ref = 'assistant:' + randomUUID()
+            const turn = (budget: { readonly budgetMicros?: bigint }) =>
+              Stream.runDrain(
+                model.streamTurn({
+                  feature: feature.code,
+                  as: admin,
+                  prompt: Prompt.make('test'),
+                  tools: [],
+                  maxOutputTokens: 256,
+                  run: { ref, ...budget },
+                }),
+              )
+            expect(yield* Effect.flip(turn({ budgetMicros: 100000n }))).toMatchObject({
+              _tag: 'LLM_PROVIDER_FAILED',
+              kind: 'incomplete',
+            })
+            expect(yield* Effect.flip(turn({ budgetMicros: 1n }))).toMatchObject({
+              _tag: 'LLM_REFUSED',
+              reason: 'run-budget',
+            })
+            yield* turn({})
+            const calls = rows<Record<string, unknown>>(
+              yield* runSql(sql`select run_ref, status, error_code, output_tokens
+                from llm_calls order by created_at, id`),
+            )
+            // the first was answered and is charged for; both belong to the one turn
+            expect(calls).toEqual([
+              {
+                run_ref: ref,
+                status: 'invalid_output',
+                error_code: 'incomplete',
+                output_tokens: 8,
+              },
+              { run_ref: ref, status: 'succeeded', error_code: null, output_tokens: 8 },
+            ])
+          }),
+          { provider, ...options },
+        ),
+      )
+      expect(provider.used).toBe(2)
+    } finally {
+      await db.dispose()
+    }
+  },
+)
+
+it.runIf(postgresAvailable)(
   'charges discarded turns, settles cancellation and preserves awareness across an off/on cycle',
   async () => {
     const db = await createTestContext('llm-turn-switch')
