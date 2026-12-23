@@ -1,10 +1,10 @@
 # 施工方案：把 AI 底座和业务分开
 
-> 状态：实施中（2026-12-23）。第 13 节的第 1 至 5 步已经完成，各节按实际代码写；还剩协议文字、真实模型验收和旧链路退役。分工的理由见 [ADR 0014](../adr/0014-assistant-platform-boundary.md)，授权规则见 [assessment-design.md](../assessment-design.md) §32.112，个人信息与审核建议见 §32.113。完成后改写成 `docs/architecture` 下的现行说明。
+> 状态：实施中（2026-12-23）。第 13 节的第 1 至 7 步已经完成，各节按实际代码写；还剩旧链路退役。分工的理由见 [ADR 0014](../adr/0014-assistant-platform-boundary.md)，授权规则见 [assessment-design.md](../assessment-design.md) §32.112，个人信息与审核建议见 §32.113。完成后改写成 `docs/architecture` 下的现行说明。
 
 ## 1. 要解决什么
 
-改造之前，两个平台插件里写进了公式业务。下表除服务协议与首次提示的文字（第 6 步）之外，都已经处理完：
+改造之前，两个平台插件里写进了公式业务。下表都已经处理完：
 
 | 位置                                            | 当时写了什么                                                | 去处                                    |
 | ----------------------------------------------- | ----------------------------------------------------------- | --------------------------------------- |
@@ -130,7 +130,7 @@ export const formulaTools = Assistant.tools(
 
 `standing(parameters, context)` 回答一张卡片现在处于什么情况：仍然适用、对象已变化、已经在页面上完成。只有页面也能完成同一件事时才需要写。
 
-平台给每个操作工具统一加两个参数，插件不用自己写：`note`，给人看的一句话，说明这次改什么、为什么，不超过 400 个字符；`replaces`，要取代的那次待批准的变更。
+平台给每个操作工具统一加三个参数，插件不用自己写：`note`，给人看的一句话，说明这次改什么、为什么，不超过 400 个字符；`replaces`，要取代的那次待批准的变更；`remaining`，使用者要的事在这次变更完成之后还剩什么，没有就不写（第 5 节）。
 
 **卡片上的事实只能由服务端代码算出。** `note` 是模型写的，单独标为 AI 的说明，不能代替事实。
 
@@ -151,14 +151,12 @@ export const formulaTools = Assistant.tools(
 | `offer_page`      | 给出一个打开页面的按钮         | 由使用者点击，助手不自行跳转    |
 | `change_status`   | 查看一次变更的结果             | 平台也用它把结果写进会话（4.5） |
 | `withdraw_change` | 撤回自己提出、还没有批准的变更 | 不影响业务数据，不需要批准      |
-| `set_goal`        | 记录目标                       | 现有行为不变                    |
-| `record_decision` | 记录使用者的决定，须引用原话   | 现有行为不变                    |
 
-`offer_page`、`set_goal`、`record_decision` 的结果模型不需要再看。一条回复里已经有文字，又只调用了这几个工具并且都成功时，直接结束本轮。对 `offer_page` 的实测表明，这样可以避免同一句话说两遍，也少一次调用。
+`offer_page` 的结果模型不需要再看。一条回复里已经有文字，又只调用了它并且成功时，直接结束本轮。实测表明，这样可以避免同一句话说两遍，也少一次调用。
 
 `offer_page` 给出页面标识，关于某个对象的页面再给出对象标识。标识必须在会话里出现过，模型编出来的不接受。缺少打开页面所需的参数时告诉模型缺哪一个，不出按钮。
 
-`set_goal` 和 `record_decision` 不在 2026-12-23 的实测里。任务记录不再发给模型之后（4.5），它们只服务于界面上的任务概览。第 13 节第 7 步要确认它们不会让每次对话多走一步；如果会，就取消这两个工具，目标取第一条消息，决定取提问的答复和卡片上的选择。
+原来还有记录目标和记录决定的两个工具，只服务于界面上的任务概览。真实运行中，模型常为它们单独走一步，已经取消，见[实测笔记](../notes/effect-ai.md#助手完整流程的真实模型运行2026-12-23)。
 
 ## 4. 发给模型的内容
 
@@ -175,7 +173,7 @@ export const formulaTools = Assistant.tools(
 
 ### 4.2 系统提示词
 
-**它是一个常量，不接受任何拼接。** 无论装了哪些插件、开通了哪些能力、使用哪种语言，每个字节都相同。能力说明、机构用词、当前语言、当前页面都不进入这里。以下全文已用虚构的能力在 `qwen4-max` 上实测：
+**它是一个常量，不接受任何拼接。** 无论装了哪些插件、开通了哪些能力、使用哪种语言，每个字节都相同。能力说明、机构用词、当前语言、当前页面都不进入这里。以下全文已在 `qwen4-max` 上实测：
 
 ```text
 You are the assistant built into Qualy. You help one person at a time, and you can do only what that person is allowed to do.
@@ -197,9 +195,9 @@ You are the assistant built into Qualy. You help one person at a time, and you c
 - Do not ask the person to confirm what they already said. If they skip the questions and write something else, follow what they wrote, and do not take the skip as an answer.
 
 # Changes
-- A tool that changes something only submits it. The person decides on a card that Qualy shows. "pending" means that nothing has happened yet: say that it waits for their decision on the card.
+- A tool that changes something only submits it. The person decides on a card that Qualy shows. "pending" means that nothing has happened yet: write what the change will do once they allow it, never as if it were done. The card itself says that it waits for them, so leave that out.
 - Only the buttons on the card decide. When the person writes that they agree, ask them to press the button. Do not submit the same change again.
-- When the next step depends on a pending change, stop there and say what comes after it.
+- When the next step depends on a pending change, name that step in "remaining", stop there and say what comes after it.
 - To revise a pending change, submit the whole change again and name the one it replaces. To drop it, use withdraw_change.
 - change_status tells you what became of a change. Only "done" means that it happened. After "declined", do not submit it again in any form unless the person asks. After "moved", the thing changed in the meantime: read it again and redo the change on what is there now. After "failed", use the reason to correct it.
 - When a change is done, go on only with what the person asked for and is still missing. Add no step they did not ask for: when you notice something else worth changing, mention it in one sentence and leave it to them. If nothing is missing, say so in one sentence.
@@ -267,7 +265,8 @@ Pages this person can open:
 - **使用者的消息**附带发送时的情况：当前页面和它的对象、引用、附件的正文，编码成 JSON 放在消息的最后一部分，保存后不再改动。不附带时间，目前没有能力需要它。
 - **变更的结果**以一对 `change_status` 调用和结果追加在后面，不回头修改当时的「待批准」。这样模型看到的顺序与实际发生的顺序一致，继续处理时最后一条是工具结果，各家提供方都能接受。结果里可能带有业务数据，放在工具结果里而不是系统消息里，不会抬高它的地位。
 - **结果由下一步写入。** 点击卡片只改变请求的状态。还没有告诉模型的结果，在下一次调用模型之前补写；使用者先发了新消息时，写在这条消息的前面。这样它不会插进一组还没有配齐结果的工具调用中间，模型最后看到的也总是使用者的话或工具结果。
-- **任务记录不再每步发送。** 它的内容都已经在会话里。只有从旧会话带着任务概览新开的会话，才在会话事实里给一次。界面上的任务概览照常显示。
+- **任务记录不再每步发送。** 它的内容都已经在会话里。只有从旧会话带着任务概览新开的会话，才在会话事实里给一次。
+- **任务概览不靠模型记录**，直接取自会话：目标是第一条消息的原话，成果是每一次完成的变更和它卡片上的说明，决定是提问的答复。
 
 ### 4.6 不再可用的内容
 
@@ -302,9 +301,10 @@ Pages this person can open:
   - 等待允许使用时直接发消息，等于这次先不决定：被搁下的那条回复不发给模型，当作没有说过，开始新的一轮，以后再需要时重新询问。这样做没有损失，因为还没有读取任何内容。
   - 待批准的变更不受新消息影响，卡片一直留着。
 - **不允许使用某项能力之后**，在使用者再次发言之前，不再提供它的工具，也不重复询问。说明仍留在会话里。
-- **自动继续**：一轮里提出的变更全部有了结果，其中至少一项是完成、执行失败，或点击允许时发现对象已变化，助手就自动接着做。全部是不允许、撤回或作废时，不调用模型，等使用者下一条消息。使用者停止了一轮之后再点击允许，也按这条规则开始新的一轮。
-- **收尾前多看一眼**：最后一步运行期间，如果有变更在这时得到了结果，模型还没有看到，就再走一步，不直接结束。
+- **自动继续**：一轮里提出的变更全部有了结果之后，只有以下情况才再调用模型：有一项已经完成，并且提交时写明了还剩什么；有一项执行失败；点击允许时发现对象已变化。其余情况由卡片说明结果，等使用者下一条消息，模型到那时才得知。使用者停止了一轮之后再点击允许，也按这条规则。
+- **收尾前多看一眼**：最后一步运行期间，如果有变更在这时得到了结果，按同一条规则需要接着做，就再走一步，不直接结束。
 - 自动继续是新的一轮，标识由会话和变更编号算出，重复点击或并发请求只会启动一次。
+- **标题**：第一条消息发出后，起标题和回答同时进行，回答在标题有结果之后写入，此后列表和版本号不会再变。起标题的调用发出 3 秒没有结果就放弃，先用第一句话，下一条消息再试一次。
 
 ## 6. 操作与批准
 
@@ -326,6 +326,7 @@ Pages this person can open:
 ```text
 编号、能力、操作、工具调用、对象
 note        AI 的说明
+remaining   做完之后还剩什么，只交给模型，不在卡片上显示
 card        服务端算出的事实
 detail      打开核对时才取的内容
 digest      对象、card、detail 的摘要
@@ -466,14 +467,14 @@ reason      执行失败的原因
 
 ## 10. 协议与使用者提示
 
-协议改写涉及第 1.1、2.1 至 2.4、4.2、4.5、5.2、5.3 条，去掉公式、草稿、批次等说法，改为按「能力」和「操作」约束。双方责任有实质变化，发布时换版本号，已经开通的机构重新确认一次。正文已经定稿（2026-12-23），在第 13 节第 6 步放进代码：协议写明各项操作都要确认，第 5 步完成之后才属实，两者须在同一次发布里上线（§32.113 ⑦）。使用者首次看到的提示同样改成通用说法。协议、提示和平台文案都不写死机构的类型。
+协议改写了第 1.1、2.1 至 2.4、4.2、4.5、5.2、5.3 条，去掉公式、草稿、批次等说法，改为按「能力」和「操作」约束，附表列出每项能力可以执行的操作。双方责任有实质变化，版本换为 2026-12-23，已经开通的机构需要重新确认一次。协议写明各项操作都要确认，这在第 13 节第 5 步之后才属实，两者须在同一次发布里上线（§32.113 ⑦）。使用者首次看到的提示同样改成通用说法。协议、提示和平台文案都不写死机构的类型。
 
 ## 11. 门禁
 
 规则写进文档不够，这次的问题就出在规则没有检查。检查写在 `tools/tests/ai-platform.test.ts` 和助手自己的测试里：
 
 1. **提示词是常量**：没有能力、打开一项能力、换语言，系统提示词都逐字节相同。
-2. **平台没有业务词**：检查网关和助手的源码、测试、消息和服务协议。词表从所有能力的声明里自动收集：能力和对象的名称、操作名称、工具名、机构用词，再加两份固定名单，一份是综测的概念，一份是只属于某一类机构的称呼。新增一项能力，它的词自动进入检查。现有的例外逐个文件记数，数目必须完全一致，因此只会减少，现在只剩服务协议与首次提示的文字。反过来，能力的说明里不能出现平台自带工具的名字，那是在替平台立规则。
+2. **平台没有业务词**：检查网关和助手的源码、测试、消息和服务协议。词表从所有能力的声明里自动收集：能力和对象的名称、操作名称、工具名、机构用词，再加两份固定名单，一份是综测的概念，一份是只属于某一类机构的称呼。新增一项能力，它的词自动进入检查。没有例外。词表里有几个词本来就是日常用语，只在列出的几种说法里允许，每一种都写明理由。反过来，能力的说明里不能出现平台自带工具的名字，那是在替平台立规则。
 3. **平台测试只用虚构能力**：助手和网关的测试里不出现综测的对象，证明不靠业务也能走通全部状态。
 4. **能力登记册**：所有能力的权限、数据种类和类别、操作、是否每次都要确认，冻结在一处。改动声明必须同时改它；标为个人信息的条目必须写明依据的裁决。
 5. **卡片画得出来**：每个操作声明的卡片组件都有插件提供，而且能使用这项能力的人都看得到。否则「允许」永远不能点，变更只能一直等着。
@@ -496,13 +497,13 @@ reason      执行失败的原因
 |   3 | 新引擎：固定提示词、会话事实、打开能力、只往后追加的会话、条目、变更与批准，写在旧引擎旁边，只用虚构能力测试 | 虚构能力覆盖第 5、6 节的每个状态，包括并发点击和重启；提示词逐字节相同                             | 已完成 |
 |   4 | 面板拆分，两边共用的图标表                                                                                   | 只移动，行为不变                                                                                   | 已完成 |
 |   5 | 切换：公式能力改用新声明，接口、面板、卡片、编辑器里的核对一起换到新引擎，删除旧引擎                         | 助手里没有按工具名和参数名的分支；例外清单只剩协议；水合前后一致；真实应用走通整个流程             | 已完成 |
-|   6 | 协议和提示的新文字                                                                                           | 定稿放进代码，例外清单清空                                                                         | 未开始 |
-|   7 | 用真实模型走完整流程                                                                                         | 下面列出的情形逐项通过，记录费用和缓存                                                             | 未开始 |
+|   6 | 协议和提示的新文字                                                                                           | 定稿放进代码，例外清单清空                                                                         | 已完成 |
+|   7 | 用真实模型走完整流程                                                                                         | 下面列出的情形逐项通过，记录费用和缓存                                                             | 已完成 |
 |   8 | 旧的生成链路退役                                                                                             | `LlmPurposes` 与旧的调用方删除，`generateObject` 只按能力调用；历史数据的读取与清理另行核对        | 未开始 |
 
 原来打算把声明、批准、发给模型的内容分三步，每一步都从服务端做到界面。实际上三者共用同一份存储格式和同一个循环，分开切换要为每一步写一套过渡代码，再逐一删掉。因此改为先把新引擎写完、测完，再一次切换。
 
-第 7 步包括[实测笔记](../notes/effect-ai.md#固定系统提示词与消息顺序探测2026-12-23)里的全部情形，以及那次没有覆盖的：真实的公式说明、`set_goal` 和 `record_decision`、带参数的页面按钮、较长会话里只往后追加的缓存命中率。换模型或加服务商之前都要重跑，系统提示词和消息形状目前只在 `qwen4-max` 上验证过。
+第 7 步包括[提示词探测](../notes/effect-ai.md#固定系统提示词与消息顺序探测2026-12-23)里的情形，以及那次没有覆盖的：真实的公式说明、带参数的页面按钮、会话内授权和较长的会话。结果、费用和没有解决的问题见[真实模型运行](../notes/effect-ai.md#助手完整流程的真实模型运行2026-12-23)。换模型或加服务商之前都要重跑，系统提示词和消息形状目前只在 `qwen4-max` 上验证过。
 
 整体完成的标准：写一个与综测无关的能力，只靠声明，不改网关和助手的一行代码，就有目录、说明、步骤文字、卡片、批准、授权、留痕和开场白；再写一项后台能力，也不改网关。助手测试里预订会议室的能力就是照这个标准写的。
 
