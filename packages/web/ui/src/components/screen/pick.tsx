@@ -151,6 +151,17 @@ const styles = stylex.create({
     transitionDuration: '150ms',
     transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
   },
+  // a name with something under it: the box stays beside the name
+  rowTall: { alignItems: 'flex-start' },
+  named: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 6 },
+  // on the name's own line, whose box is taller than the letters in it
+  namedLine: { paddingBlock: 3 },
+  detail: {
+    fontSize: '0.75rem',
+    lineHeight: '1rem',
+    overflowWrap: 'anywhere',
+    color: tokens.mutedForeground,
+  },
   note: {
     minWidth: 0,
     flexShrink: 1,
@@ -243,6 +254,9 @@ export function PickGrid({
  * than for a row - a permission catalog, mainly. The header carries how many
  * of the group are on, so the shape of a role is legible without reading
  * every box.
+ *
+ * A row's `note` is a word at its end; its `detail` is a sentence under the
+ * name, for what somebody should know before ticking it.
  */
 export function PickList({
   title,
@@ -257,7 +271,12 @@ export function PickList({
   title: string
   /** how many of this group are on, as the caller wants it worded */
   count?: React.ReactNode
-  options: readonly { value: string; label: string; note?: React.ReactNode }[]
+  options: readonly {
+    value: string
+    label: string
+    note?: React.ReactNode
+    detail?: React.ReactNode
+  }[]
   selected: readonly string[]
   onChange: (next: string[]) => void
   toggleAllLabel: string
@@ -272,7 +291,8 @@ export function PickList({
         <h3 {...stylex.props(styles.listTitle)}>{title}</h3>
         {count !== undefined && <span {...stylex.props(styles.tally)}>{count}</span>}
         <span {...stylex.props(styles.spacer)} />
-        {!disabled && (
+        {/* one box is its own select-all */}
+        {!disabled && options.length > 1 && (
           <button
             type="button"
             {...stylex.props(styles.toggleAll)}
@@ -295,7 +315,11 @@ export function PickList({
           <label
             key={option.value}
             data-picked={on}
-            {...stylex.props(styles.row, disabled ? styles.cellDisabled : styles.cellLive)}
+            {...stylex.props(
+              styles.row,
+              option.detail !== undefined && styles.rowTall,
+              disabled ? styles.cellDisabled : styles.cellLive,
+            )}
           >
             <Checkbox
               checked={on}
@@ -308,7 +332,14 @@ export function PickList({
                 )
               }
             />
-            <span {...stylex.props(styles.cellName)}>{option.label}</span>
+            {option.detail === undefined ? (
+              <span {...stylex.props(styles.cellName)}>{option.label}</span>
+            ) : (
+              <span {...stylex.props(styles.named)}>
+                <span {...stylex.props(styles.cellName, styles.namedLine)}>{option.label}</span>
+                <span {...stylex.props(styles.detail)}>{option.detail}</span>
+              </span>
+            )}
             <span {...stylex.props(styles.spacer)} />
             {option.note !== undefined && <span {...stylex.props(styles.note)}>{option.note}</span>}
           </label>
