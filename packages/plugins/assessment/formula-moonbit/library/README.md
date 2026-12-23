@@ -1,13 +1,14 @@
 # 公式用的标准库
 
-这两个文件由 `scripts/library.ts` 生成，不手改：
+`compiler.library.gz` 由 `scripts/library.ts` 生成，不手改。它是编译公式时用的标准库：官方 `moonbitlang/core` 里精确计算要用到的包，加上 `moonbit/` 下的数、日期、拒绝计分和收发数据的部分。
 
-- `compiler.library.gz`：编译公式用，由依赖里那一版官方编译器从 `moonbitlang/core` 的源码编出。
-- `editor.library.gz`：只给编辑器的语言服务器看。官方的浏览器版语言服务器停在 2026 年 6 月，只认同一时期的库，所以由那一时期的编译器另编一份。它不参与编译，也不判断对错。
+编译器、标准库和编辑器的语言服务器必须出自同一个构建，否则编译器读不了标准库，补全也会给出编译器没有的东西。构建号和校验值只写在 `scripts/official.ts` 一处：
 
-两份都在标准库之上加了 `moonbit/` 下的包：公式直接能用的数、日期和拒绝计分，以及收发数据的部分。
+- 编译器来自 npm 的 `@moonbit/moonc-worker`，浏览器和沙箱用同一份；
+- 标准库源码取自官方为这个构建发布的包，由上面这个编译器编出；
+- 语言服务器等原生程序由 `scripts/toolchain.ts` 从官方下载，不进仓库。
 
-编译器版本、源码提交和校验值都写在脚本里。换版本、或者改了 `moonbit/` 下的任何文件之后重新生成：
+换构建，或者改了 `moonbit/` 下的任何文件之后重新生成：
 
 ```sh
 pnpm --filter @qualy/plugin-assessment-formula-moonbit library
@@ -15,4 +16,4 @@ pnpm --filter @qualy/plugin-assessment-formula-moonbit library
 
 `tests/library.test.ts` 会核对这里的文件与源码、与已安装的编译器是否一致。
 
-`moonbitlang/core` 按 Apache License 2.0 发布，未作修改；许可全文见 `LICENSE`，原附声明见 `NOTICE`。
+`moonbitlang/core` 按 Apache License 2.0 发布，编译时未作修改；许可全文见 `LICENSE`，原附声明见 `NOTICE`。

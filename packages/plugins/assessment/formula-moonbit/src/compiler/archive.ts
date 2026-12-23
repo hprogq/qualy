@@ -2,9 +2,9 @@
  * A few named files in one: how long the list is, the list, and the files one
  * after another.
  *
- * The compiler and the editor's language server read the standard library as
- * files that are made here once (`scripts/library.ts`). In one file they are
- * one download, one read, and one thing to check.
+ * The compiler reads the standard library as files that are made here once
+ * (`scripts/library.ts`). In one file they are one download, one read, and one
+ * thing to check.
  */
 
 export interface Archive<About> {

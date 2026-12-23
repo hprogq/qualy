@@ -37,29 +37,19 @@ const typeOf = (name: string, schema: AtomicSchema, known: ReadonlySet<string>):
   return kind === 'choice' ? typeName(name, known) : VALUE_TYPES[kind]
 }
 
-/** the choices among the parameters, each with its enum's name */
-const choicesOf = (parameters: InputSchema, names: readonly string[], known: ReadonlySet<string>) =>
-  names.flatMap((name) => {
-    const schema = parameters.properties[name]!
-    return kindOf(schema) === 'choice'
-      ? [{ type: typeName(name, known), schema: schema as ChoiceSchema }]
-      : []
-  })
-
 /** an enum for every choice and `Input`, in the order and with the words people gave them */
 export const givenSource = (parameters: InputSchema, known: ReadonlySet<string>): string => {
   const names = inputOrder(parameters)
-  const enums = choicesOf(parameters, names, known).map(
-    ({ type, schema }) =>
-      explained(schema.title) +
-      `priv enum ${type} {\n` +
-      schema.enum
-        .map(
-          (option) => explained(schema[ENUM_LABELS]?.[option], '  ') + `  ${memberName(option)}\n`,
-        )
-        .join('') +
-      '}\n',
-  )
+  const enums = names.flatMap((name) => {
+    const schema = parameters.properties[name]!
+    if (kindOf(schema) !== 'choice') return []
+    const { title, enum: options, [ENUM_LABELS]: labels } = schema as ChoiceSchema
+    const members = options.map(
+      (option) => explained(labels?.[option], '  ') + `  ${memberName(option)}\n`,
+    )
+    // compared, and looked up in a map
+    return `${explained(title)}#derive(Eq, Hash)\npriv enum ${typeName(name, known)} {\n${members.join('')}}\n`
+  })
   const fields = names.map((name) => {
     const schema = parameters.properties[name]!
     return (
@@ -70,23 +60,6 @@ export const givenSource = (parameters: InputSchema, known: ReadonlySet<string>)
   })
   return [...enums, `priv struct Input {\n${fields.join('')}}\n`].join('\n')
 }
-
-/**
- * Two options compared, and one looked up in a map. Written out, because how a
- * compiler wants to be asked for this has changed between the two that read it.
- */
-export const comparedSource = (parameters: InputSchema, known: ReadonlySet<string>): string =>
-  choicesOf(parameters, parameterOrder(parameters), known)
-    .map(
-      ({ type, schema }) =>
-        `fn ${type}::place(self : ${type}) -> Int {\n  match self {\n` +
-        schema.enum.map((option, at) => `    ${memberName(option)} => ${at}\n`).join('') +
-        '  }\n}\n\n' +
-        `impl Eq for ${type} with fn equal(a, b) {\n  a.place() == b.place()\n}\n\n` +
-        `impl Hash for ${type} with fn hash_combine(self, hasher) {\n` +
-        '  hasher.combine(self.place())\n}\n\n',
-    )
-    .join('')
 
 /** the exported functions, by what the program interface calls them */
 export const EXPORTED = ['program_put:put', 'program_run:run', 'program_take:take']
@@ -119,7 +92,6 @@ export const wireSource = (parameters: InputSchema, known: ReadonlySet<string>):
   })
   const fields = names.map((name, at) => `${fieldName(name)}: value${at}, `)
   return (
-    comparedSource(parameters, known) +
     'pub fn program_put(unit : Int) -> Unit {\n  @wire.put(unit)\n}\n\n' +
     'pub fn program_take() -> Int {\n  @wire.take()\n}\n\n' +
     `pub fn program_run() -> Int {\n${read.join('')}  let given = Input::{ ${fields.join('')}}\n` +

@@ -3,62 +3,61 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { Maker, makeOurs, oursSha256, preludeTypes } from '../scripts/library.ts'
+import { Maker } from '../scripts/library.ts'
+import { BUILD, SOURCES } from '../scripts/official.ts'
+import { oursSha256, ourPackages, preludeTypes } from '../scripts/packages.ts'
 import { readArchive } from '../src/compiler/archive.ts'
 import type { LibraryAbout } from '../src/compiler/library.ts'
 import { freshCompiler } from '../src/compiler/node.ts'
 
-// The two files under library/ are made by scripts/library.ts and committed.
-// These say when they no longer are what the sources would make.
+// The compiler comes from npm, its library and the native tools from the
+// makers' own host, and the library is made here and committed. These say
+// when the four are no longer one.
 
-const read = (name: string) =>
-  readArchive<LibraryAbout & { readonly withdrawn?: readonly string[] }>(
-    gunzipSync(fs.readFileSync(new URL(`../library/${name}`, import.meta.url))),
-  )
+const { version } = JSON.parse(
+  fs.readFileSync(
+    path.join(
+      path.dirname(createRequire(import.meta.url).resolve('@moonbit/moonc-worker')),
+      'package.json',
+    ),
+    'utf8',
+  ),
+) as { version: string }
+
+const { about, files } = readArchive<LibraryAbout>(
+  gunzipSync(fs.readFileSync(new URL('../library/compiler.library.gz', import.meta.url))),
+)
 
 describe('the library formulas are compiled with', () => {
-  it('was made by the compiler that is installed', () => {
-    const installed = createRequire(import.meta.url).resolve('@moonbit/moonc-worker')
-    const { version } = JSON.parse(
-      fs.readFileSync(path.join(path.dirname(installed), 'package.json'), 'utf8'),
-    ) as { version: string }
-    expect(read('compiler.library.gz').about.compiler).toBe(version)
+  it('is of the same build as the compiler and the native tools', () => {
+    const revision = (one: string) => one.slice(one.indexOf('+') + 1)
+    expect(revision(version)).toBe(revision(BUILD))
+    expect(about.compiler).toBe(version)
+    expect(about.sources).toBe(SOURCES.sha256)
   })
 
-  it.each(['compiler.library.gz', 'editor.library.gz'])(
-    'was made of the packages beside it: %s',
-    (name) => {
-      const { about } = read(name)
-      expect(about.ours).toBe(oursSha256())
-      expect(about.types).toEqual(preludeTypes())
-    },
-  )
+  it('was made of the packages beside it', () => {
+    expect(about.ours).toBe(oursSha256())
+    expect(about.types).toEqual(preludeTypes())
+  })
 
   it('has in it, byte for byte, what those packages compile to', () => {
-    const { about, files } = read('compiler.library.gz')
     const kept = (name: string) => ({
       mi: files.get(`${name}.mi`)!,
       core: files.get(`${name}.core`)!,
     })
-    const standard = about.packages.filter((name) => /\/(?:builtin|bigint)$/.test(name))
-    expect(standard).toHaveLength(2)
+    const ours = ourPackages()
+    const official = about.packages.filter((name) => !ours.some((one) => one.name === name))
+    expect(official).toEqual(['moonbitlang/core/builtin', 'moonbitlang/core/bigint'])
     const maker = new Maker(
       freshCompiler,
-      standard.map((name) => [name, kept(name)] as const),
+      official.map((name) => [name, kept(name)] as const),
     )
-    makeOurs(maker, [])
+    for (const one of ours) maker.make(one)
     for (const name of about.packages) {
       const made = maker.built.get(name)!
       expect(Buffer.compare(made.mi, kept(name).mi), `${name}.mi`).toBe(0)
       expect(Buffer.compare(made.core, kept(name).core), `${name}.core`).toBe(0)
     }
-  })
-
-  it('knows what the editor must not suggest any more', () => {
-    const { about } = read('editor.library.gz')
-    // renamed between the two: `has_prefix` now
-    expect(about.withdrawn).toContain('Array::starts_with')
-    expect(about.withdrawn).not.toContain('Array::push')
-    expect(about.withdrawn).not.toContain('Int::max')
   })
 })

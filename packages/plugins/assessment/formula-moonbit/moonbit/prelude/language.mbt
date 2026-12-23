@@ -6,6 +6,19 @@ pub using @bigint {type BigInt}
 
 ///|
 pub using @builtin {
+  type Unit,
+  type Bool,
+  type Char,
+  type Int,
+  type Int32,
+  type Int64,
+  type String,
+  type StringView,
+  type Error,
+  type Option,
+  type Result,
+  type FixedArray,
+  type ReadOnlyArray,
   ignore,
   trait Eq,
   trait Compare,

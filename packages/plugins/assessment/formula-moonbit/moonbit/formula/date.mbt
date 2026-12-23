@@ -109,3 +109,6 @@ pub impl Show for Date with fn output(self, logger) {
     padded(self.year, 4) + "-" + padded(self.month, 2) + "-" + padded(self.day, 2),
   )
 }
+
+///|
+pub extend Date with Show::{to_string}

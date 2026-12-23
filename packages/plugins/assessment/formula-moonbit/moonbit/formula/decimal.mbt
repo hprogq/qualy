@@ -256,3 +256,6 @@ fn Decimal::digits(self : Decimal) -> String {
 pub impl Show for Decimal with fn output(self, logger) {
   logger.write_string(self.digits())
 }
+
+///|
+pub extend Decimal with Show::{to_string}

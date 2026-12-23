@@ -9,7 +9,7 @@ import { readArchive } from './archive.ts'
 export interface LibraryAbout {
   /** the compiler that made these files and the only one that reads them */
   readonly compiler: string
-  /** the commit of moonbitlang/core they were made from */
+  /** a hash over the published archive of the sources they were made from */
   readonly sources: string
   /** a hash over this plugin's own packages under `moonbit/` */
   readonly ours: string
