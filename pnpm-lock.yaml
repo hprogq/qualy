@@ -1172,6 +1172,8 @@ importers:
         specifier: 'catalog:'
         version: 4.2.1
 
+  packages/core/program: {}
+
   packages/core/sandbox-engine:
     dependencies:
       '@jitl/quickjs-wasmfile-release-sync':
