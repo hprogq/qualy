@@ -62,6 +62,13 @@ const portOf = () => {
   return node
 }
 
+/** the part the list says is being read */
+const partRead = () =>
+  document
+    .querySelector('[data-testid="question-part"][aria-current="location"]')
+    ?.getAttribute('data-part')
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 afterEach(() => page.viewport(1280, 800))
 
 describe('the bar over a question', () => {
@@ -256,11 +263,7 @@ describe('the round beside the question', () => {
     await vi.waitFor(() => {
       port.scrollTop = 0
       port.dispatchEvent(new Event('scroll'))
-      expect(
-        document
-          .querySelector('[data-testid="question-part"][aria-current="location"]')
-          ?.getAttribute('data-part'),
-      ).toBe('basics')
+      expect(partRead()).toBe('basics')
     })
   })
 
@@ -268,6 +271,26 @@ describe('the round beside the question', () => {
     await open({ ...round, question: ITEM_ID, panel: 'rules', inShell: true })
     await expect.element(await partKey('review')).toHaveAttribute('aria-current', 'location')
     expect(portOf().scrollTop).toBeGreaterThan(0)
+  })
+
+  // In a window this tall the part cannot reach the top, so where it stands
+  // says nothing of its being the one that was asked for; and the form still
+  // grows once it is there, which the page hears of as a scroll of its own.
+  it('stays on the part it opened at until the reader moves on', async () => {
+    await page.viewport(1280, 1000)
+    await open({ ...round, question: ITEM_ID, panel: 'rules', inShell: true })
+    await expect.element(await partKey('review')).toBeInTheDocument()
+    const port = portOf()
+    await vi.waitFor(() => expect(port.scrollTop).toBeGreaterThan(0))
+    const part = port.querySelector<HTMLElement>('[data-area="review"]')!
+    expect(part.getBoundingClientRect().top - port.getBoundingClientRect().top).toBeGreaterThan(100)
+    // heard of late, as a page with much to do hears of it
+    await wait(200)
+    port.dispatchEvent(new Event('scroll'))
+    await wait(50)
+    expect(partRead()).toBe('review')
+    port.scrollTop = 0
+    await vi.waitFor(() => expect(partRead()).toBe('basics'))
   })
 
   it('marks the parts that still want something, and what is set wrongly apart from it', async () => {
