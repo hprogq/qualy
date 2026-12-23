@@ -23,7 +23,15 @@ describe('quoting somebody', () => {
     // joined where the page had broken it, with marks of another kind
     expect(find('“重要会议”可提前三天')).toBe('"重要会议"\n可提前三天')
     expect(find('每次不超过１．５小时。')).toBe('每次不超过 1.5 小时。')
-    expect(find('二楼小会议室 8')).toBe('二楼小会议室 | 8')
+  })
+
+  it('gives the rows of a table with the bars around them', () => {
+    const rows = '| 二楼小会议室 | 8 |\n| 三楼大会议室 | 40 |'
+    expect(find(rows)).toBe(rows)
+    expect(find('二楼小会议室 8\n三楼大会议室 40')).toBe(rows)
+    // as far as the cells go that were quoted
+    expect(find('二楼小会议室')).toBe('| 二楼小会议室')
+    expect(find('8 | 三楼大会议室')).toBe('8 |\n| 三楼大会议室')
   })
 
   it('takes along the marks it was quoted with, and no others', () => {

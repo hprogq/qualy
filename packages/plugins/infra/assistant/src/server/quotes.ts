@@ -66,6 +66,9 @@ const marksAt = (signs: readonly string[], wanted = Infinity) => {
 }
 /** more marks in a row than any passage begins or ends with */
 const NEAR = 8
+/** a row of a table that is quoted from its first cell, or up to its last, has the bar there too */
+const BAR_BEFORE = /(?<=^|\n)[^\S\n]*([|｜][^\S\n]*)$/u
+const BAR_AFTER = /^[^\S\n]*[|｜](?=[^\S\n]*(?:\n|$))/u
 
 /** finds words in what the person gave, from what was there when it was asked for */
 export const quoting = (rows: readonly Row[]): ((words: string) => string | undefined) => {
@@ -79,12 +82,14 @@ export const quoting = (rows: readonly Row[]): ((words: string) => string | unde
       const at = letters.indexOf(wanted)
       if (at < 0) continue
       const [start, end] = [from[at]!, to[at + wanted.length - 1]!]
+      const [before, after] = [text.slice(0, start), text.slice(end)]
+      const [bar, last] = [BAR_BEFORE.exec(before)?.[1], BAR_AFTER.exec(after)?.[0]]
       // a bracket or a full stop that was quoted along with it comes along
-      const before = Array.from(text.slice(Math.max(0, start - NEAR), start)).toReversed()
-      const after = Array.from(text.slice(end, end + NEAR))
+      const opening = marksAt(Array.from(before.slice(-NEAR)).toReversed(), marksAt(signs).count)
+      const closing = marksAt(Array.from(after.slice(0, NEAR)), marksAt(signs.toReversed()).count)
       return text.slice(
-        start - marksAt(before, marksAt(signs).count).length,
-        end + marksAt(after, marksAt(signs.toReversed()).count).length,
+        start - (bar?.length ?? opening.length),
+        end + (last?.length ?? closing.length),
       )
     }
     return undefined
