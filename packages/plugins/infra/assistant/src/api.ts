@@ -10,7 +10,7 @@ import {
   positiveIntParam,
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
-import { AssistantRefused, ConversationFull, SensitiveInput } from './errors.ts'
+import { AssistantRefused, ConversationFull } from './errors.ts'
 import { Answer, Decide, Permit, Rename, Send } from './input.ts'
 import { Ability, ChangeStatus, OpenAbility, Summary, View } from './view.ts'
 
@@ -20,7 +20,7 @@ import { Ability, ChangeStatus, OpenAbility, Summary, View } from './view.ts'
 // fixed when it was submitted, and what a page says about it counts for nothing.
 
 const error = [BadRequest, AccessDenied, AssistantRefused]
-const written = [...error, ConversationFull, SensitiveInput]
+const written = [...error, ConversationFull]
 const one = { id: uuid }
 const params = S.Struct(one)
 const change = S.Struct({ ...one, change: positiveIntParam })

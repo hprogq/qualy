@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { apiError } from '@qualy/testkit/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
 import {
   DropdownMenu,
@@ -497,34 +496,6 @@ describe('docked assistant', () => {
     await input.fill('先写一半')
     await button('换个布局').click()
     await expect.element(input).toHaveValue('先写一半')
-  })
-
-  it('points at what may not be sent for as long as it is still in the message', async () => {
-    await show(talk(), {
-      assistant: {
-        sendMessage: () =>
-          Effect.fail(
-            apiError('ASSISTANT_SENSITIVE_INPUT', {
-              found: [
-                { kind: 'identity', file: null, excerpt: '1101…002X' },
-                { kind: 'secret', file: '说明.txt', excerpt: 'sk-Ab3d…' },
-              ],
-            }),
-          ),
-      },
-    })
-    updateAssistant({ open: true })
-    await input.fill('我的证件号码是 11010519491231002X')
-    await send.click()
-    const alert = page.getByRole('alert')
-    await expect.element(alert).toMatchTextContent('消息中有证件号码（1101…002X），删除后才能发送')
-    await expect
-      .element(alert)
-      .toMatchTextContent('文件「说明.txt」中有密钥（sk-Ab3d…），删除后才能发送')
-    // what was written is back to be corrected
-    await expect.element(input).toHaveValue('我的证件号码是 11010519491231002X')
-    await input.fill('请核对我的信息')
-    await expect.element(alert).not.toBeInTheDocument()
   })
 
   it('goes on saying an answer is on its way under another shell, with the panel put away', async () => {

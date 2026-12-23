@@ -11,7 +11,7 @@ import { Chip } from './Files.tsx'
 import { Held } from './Held.tsx'
 import { Questions } from './Questions.tsx'
 import { shared } from './shared.styles.ts'
-import { unsendable, type Draft, type Found } from './use-draft.ts'
+import type { Draft } from './use-draft.ts'
 import type { Quiz } from './use-quiz.ts'
 
 const s = stylex.create({
@@ -58,16 +58,6 @@ const s = stylex.create({
     lineHeight: 1.4,
     color: t.mutedForeground,
   },
-  stopped: {
-    margin: 0,
-    paddingBlock: 4,
-    paddingInline: 6,
-    listStyle: 'none',
-    fontSize: 12,
-    lineHeight: 1.6,
-    color: t.warningForeground,
-    overflowWrap: 'anywhere',
-  },
   // What stands on top of the composer when the assistant needs the reader:
   // a sheet as wide as the composer, rounded above and joined to it below,
   // casting its shade upward over the conversation.
@@ -97,7 +87,6 @@ export function Composer({
   locked,
   valid,
   waitFor,
-  stoppedFor,
   processing,
   input,
   onSkip,
@@ -118,7 +107,6 @@ export function Composer({
   valid: boolean
   /** why the send key waits, said when the pointer rests on it */
   waitFor: string | null
-  stoppedFor: readonly Found[]
   processing: boolean
   input: RefObject<HTMLTextAreaElement | null>
   onSkip: () => void
@@ -168,13 +156,6 @@ export function Composer({
                 />
               ))}
             </div>
-          )}
-          {stoppedFor.length > 0 && (
-            <ul role="alert" {...stylex.props(s.stopped)} data-testid="assistant-stopped">
-              {stoppedFor.map((x) => (
-                <li key={JSON.stringify(x)}>{unsendable(x)}</li>
-              ))}
-            </ul>
           )}
           <textarea
             data-testid="assistant-input"

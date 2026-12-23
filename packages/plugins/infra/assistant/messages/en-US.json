@@ -34,7 +34,6 @@
   "info": "About AI",
   "cancel": "Cancel",
   "invalidFile": "Choose a text file up to 128 KiB.",
-  "unsendable": "{place, select, file {The file “{file}”} other {The message}} contains {kind, select, identity {an identity number} other {a key}} ({excerpt}). Delete it before sending.",
   "waiting": "Your answer is needed",
   "retry": "Reload",
   "startOver": "The input still holds words you haven't sent. Continuing discards them.",

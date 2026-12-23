@@ -341,21 +341,20 @@ describe.runIf(postgresAvailable)('a message', () => {
     )
   })
 
-  it('is stopped with a number or a key in it, and nothing of it is kept', async () => {
+  it('goes on as it was written, whatever is in it', async () => {
+    // what may not be entered is in the agreement; it is not looked for here
+    const provider = script(writes('好的。'))
     await run(
-      script(),
+      provider,
       Effect.gen(function* () {
-        const { say, admin, id, read } = yield* begin({ named: false })
+        const { say, admin } = yield* begin()
         const number = '11010519491231002X'
         const file = yield* attach(admin, '名单.txt', `小周 ${number}`)
-        const found = yield* Effect.flip(say(`证件号 ${number}`, { attachmentIds: [file] }))
-        expect(found).toMatchObject({
-          _tag: 'ASSISTANT_SENSITIVE_INPUT',
-          found: [{ file: null }, { file: '名单.txt' }],
-        })
-        expect(JSON.stringify(found)).not.toContain(number)
-        expect(yield* recordOf(id)).toMatchObject({ title: '', revision: 0 })
-        expect((yield* read).turn).toBeNull()
+        const { turn } = yield* say(`编号 ${number}`, { attachmentIds: [file] })
+        expect(turn).toMatchObject({ status: 'completed' })
+        const { said } = sent(provider.requests[0]!)
+        expect(said.join('\n')).toContain(`编号 ${number}`)
+        expect(said.join('\n')).toContain(`小周 ${number}`)
       }),
     )
   })

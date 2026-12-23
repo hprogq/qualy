@@ -3,15 +3,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '@qualy/ui/toast'
 import type { AssistantReference } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { SensitiveInput } from '../errors.ts'
 import { drafts } from './dock-state.ts'
 
 const MAX_FILES = 5
-
-/** what may not be sent, and where it stands */
-export type Found = SensitiveInput['found'][number]
-export const unsendable = ({ kind, file, excerpt }: Found) =>
-  m.unsendable({ kind, place: file === null ? 'message' : 'file', file: file ?? '', excerpt })
 
 // What the reader is writing, taken up again when the panel is drawn anew
 // under another shell of the same document.

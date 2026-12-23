@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { downloadText, fileNameOf } from '@qualy/ui/download'
-import { toast } from '@qualy/ui/toast'
 import { upload } from '@qualy/plugin-storage/client'
 import {
   cursorPages,
@@ -17,7 +16,7 @@ import {
   type AssistantReference,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { AssistantRefused, ConversationFull, SensitiveInput } from '../errors.ts'
+import type { AssistantRefused, ConversationFull } from '../errors.ts'
 import type { Answer, Send } from '../input.ts'
 import { useAbilities } from './access.ts'
 import { client } from './api.ts'
@@ -32,7 +31,7 @@ import { Overview } from './Overview.tsx'
 import { Permission } from './Permission.tsx'
 import { Thread, type Outbox } from './Thread.tsx'
 import { useChanges } from './use-changes.ts'
-import { unsendable, useDraft } from './use-draft.ts'
+import { useDraft } from './use-draft.ts'
 import { useQuiz } from './use-quiz.ts'
 import { useThread, waitingIn } from './use-thread.ts'
 import { Welcome } from './Welcome.tsx'
@@ -48,10 +47,7 @@ type Sending =
       readonly ability: string | undefined
       readonly page: Send['page']
     }
-type Failure = AssistantRefused | ConversationFull | SensitiveInput
-/** what a message says, to tell whether it has been touched since */
-const contentOf = (text: string, files: readonly File[]) =>
-  JSON.stringify([text, files.map((f) => [f.name, f.size, f.lastModified])])
+type Failure = AssistantRefused | ConversationFull
 
 /** where the reader is, for a message to be read by: the page, and what it is about */
 function useWhereabouts(): Send['page'] {
@@ -84,11 +80,6 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const page = useWhereabouts()
   const abilities = useAbilities().data?.abilities ?? []
   const [full, setFull] = useState(false)
-  // what the last message was stopped for, and what it said then
-  const [stopped, stop] = useState<{
-    readonly found: SensitiveInput['found']
-    readonly content: string
-  }>()
   const input = useRef<HTMLTextAreaElement>(null)
   const busy = useRef(false)
   const history = useInfiniteQuery({
@@ -260,13 +251,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
         refer((now) => (now.length ? now : draft.refs))
       }
       if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
-      else if (refusal._tag === 'ASSISTANT_SENSITIVE_INPUT') {
-        const { found } = refusal
-        const content = draft.answers ? quiz.content : contentOf(draft.text, draft.files)
-        stop({ found, content })
-        // with something new in its place there is nothing left to point at
-        if (!draft.answers && (text || files.length) && found[0]) toast.error(unsendable(found[0]))
-      } else fail()
+      else fail()
     },
     onSettled: () => {
       busy.current = false
@@ -327,8 +312,6 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const [skipped, skip] = useState('')
   const answering = questions.length > 0 && skipped !== pendingKey
   const asking = !!quiz.question && !processing && answering
-  const stoppedFor =
-    stopped?.content === (asking ? quiz.content : contentOf(text, files)) ? stopped.found : []
   const tray = asking ? pendingKey : null
   const displayName = history.data?.pages[0]?.displayName
   const rename = useApiMutation({
@@ -478,7 +461,6 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
             locked={locked}
             valid={valid}
             waitFor={processing ? m.busyAnswering() : null}
-            stoppedFor={stoppedFor}
             processing={processing}
             input={input}
             onSkip={() => skip(pendingKey)}

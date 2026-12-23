@@ -59,8 +59,6 @@ export function useQuiz(pending: Pending) {
     note,
     /** something has been answered already, which leaving would lose */
     touched: Object.keys(answers).length > 0,
-    /** what has been written, to tell whether it has been touched since */
-    content: JSON.stringify(answers),
     canAdvance: !!question && answered(selected),
     valid: pending.every((p) => answered(answers[p.callId])),
     replies: () => pending.map((p) => answerOf(p.callId, answers[p.callId])),

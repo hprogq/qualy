@@ -4,13 +4,12 @@ import { sql } from 'kysely'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { sensitiveIn } from '@qualy/plugin-llm/server'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { render, type Text } from '@qualy/text'
 import { Decided } from '../actions.ts'
 import type { AbilityTools } from '../capability.ts'
-import { ConversationFull, SensitiveInput } from '../errors.ts'
+import { ConversationFull } from '../errors.ts'
 import { AttachmentIds, Rename, type Answer, type Permit, type Send } from '../input.ts'
 import { USE } from '../permissions.ts'
 import { TurnStatus, type View } from '../view.ts'
@@ -84,15 +83,6 @@ const fileOf = (storage: Storage['Service'], as: Principal, attachmentId: string
     }),
   ).pipe(Effect.mapError(() => refuse('attachment')))
 
-/** stops what nobody should have to send to a provider, and says where it is */
-const inspect = (brought: readonly { readonly file: string | null; readonly text: string }[]) =>
-  Effect.gen(function* () {
-    const found = brought.flatMap(({ file, text }) =>
-      sensitiveIn(text).map(({ kind, excerpt }) => ({ file, kind, excerpt })),
-    )
-    if (found.length) return yield* new SensitiveInput({ found: found.slice(0, 5) })
-  })
-
 /** the turn before ends where it waited, since the person went on */
 const conclude = (row: Conversation, turnId: string) =>
   db.query((k) =>
@@ -160,12 +150,6 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
       (one) => fileOf(storage, as, one),
     )
     if (!input.text.trim() && !files.length) return yield* refuse('invalid')
-    // before anything is kept: what a person brings in is looked at here,
-    // what a tool reads is its own ability's to answer for
-    yield* inspect([
-      { file: null, text: input.text },
-      ...files.map(({ ref, text }) => ({ file: ref.name, text: ref.name + '\n' + text })),
-    ])
     const begun = yield* tx(
       as,
       Effect.gen(function* () {
@@ -277,7 +261,6 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     locale: SupportedLocale,
   ) {
     yield* requireAccess(as)
-    yield* inspect(input.answers.map(({ text = '' }) => ({ file: null, text })))
     const begun = yield* tx(
       as,
       Effect.gen(function* () {
