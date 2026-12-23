@@ -10,10 +10,18 @@ import {
 } from '@qualy/value-schema'
 import type { ScoringFormula } from '@qualy/plugin-assessment-formula/plugin'
 import type { ItemFrame, PolicyStage } from '@qualy/plugin-assessment/plugin'
-import { LOOKUP_REF, tableOf } from '@qualy/plugin-assessment/score-table'
-import type { Difference, FieldFacts, QuestionFacts, ScoreFacts, StepFacts } from '../item-card.ts'
+import { LOOKUP_REF, tableInputSchema, tableOf } from '@qualy/plugin-assessment/score-table'
+import type {
+  DeterminedFacts,
+  Difference,
+  FieldFacts,
+  QuestionFacts,
+  ScoreFacts,
+  StepFacts,
+} from '../item-card.ts'
 import { countedOf, filedBy } from './compose.ts'
-import type { SaidQuestion } from './language.ts'
+import type { Input, SaidQuestion } from './language.ts'
+import { ownLimits } from './limits.ts'
 import { fieldId, type FormField, type Question } from './question.ts'
 
 // A question said by the names people know: for the card somebody decides
@@ -94,6 +102,35 @@ const scoreOf = (
   }
 }
 
+/** what the arithmetic of a question has to be told, where that is known here */
+const inputsOf = (
+  { scoring: { calculator } }: Question,
+  formula: ScoringFormula | null,
+): readonly { readonly key: string; readonly schema: AtomicSchema }[] => {
+  const table = calculator.ref === LOOKUP_REF ? tableOf(calculator.config) : null
+  const input = table ? tableInputSchema(table) : formula?.inputSchema
+  return input ? inputOrder(input).map((key) => ({ key, schema: input.properties[key]! })) : []
+}
+
+const determinedOf = (
+  question: Question,
+  formula: ScoringFormula | null,
+): readonly DeterminedFacts[] =>
+  inputsOf(question, formula).flatMap(({ key, schema }) => {
+    const { sources } = question.scoring
+    const source = Object.hasOwn(sources, key) ? sources[key] : undefined
+    return source?.kind === 'recognition'
+      ? [
+          {
+            id: key,
+            name: source.label.trim() || displayTitle(schema, key, ''),
+            ...ownLimits(source.refinement, schema),
+            asked: source.fieldId !== null,
+          },
+        ]
+      : []
+  })
+
 const fieldFacts = (field: FormField, conditions: ReadonlySet<string>): FieldFacts => ({
   id: fieldId(field),
   label: field.label,
@@ -140,6 +177,7 @@ export const factsOf = (
     description: question.description || null,
     basis: question.basis || null,
     score: scoreOf(question, formula),
+    determined: determinedOf(question, formula),
     fields: question.fields.map((field) => fieldFacts(field, conditions)),
     review:
       review === 'none'
@@ -167,8 +205,19 @@ export const saidReview = (review: QuestionFacts['review']): SaidQuestion['revie
       }
     : { none: true }
 
+/** what is not as the formula has it, for an input determined entry by entry */
+const saidInput = (
+  { id, name, least, most, asked }: DeterminedFacts,
+  { inputSchema: { properties } }: ScoringFormula,
+): Input => ({
+  ...(name === displayTitle(properties[id]!, id, '') ? {} : { name }),
+  ...(least === null ? {} : { least: Number(least) }),
+  ...(most === null ? {} : { most: Number(most) }),
+  ...(asked ? {} : { asked }),
+})
+
 const saidScore = (
-  score: ScoreFacts,
+  { score, determined }: QuestionFacts,
   { scoring: { sources } }: Question,
   formula: ScoringFormula | null,
 ): SaidQuestion['score'] => {
@@ -176,7 +225,10 @@ const saidScore = (
   if (score.by === 'table')
     return {
       table: {
-        conditions: score.conditions,
+        conditions: score.conditions.map((condition, at) => ({
+          ...condition,
+          ...(determined[at]?.asked === false ? { asked: false } : {}),
+        })),
         amounts: score.amounts.map((row) => row.map(Number)),
       },
     }
@@ -185,12 +237,17 @@ const saidScore = (
   const settings = Object.entries(sources).flatMap(([key, source]) =>
     source.kind === 'constant' ? [[key, source.value as string | number | boolean] as const] : [],
   )
+  const inputs = determined.flatMap((one) => {
+    const said = saidInput(one, formula)
+    return Object.keys(said).length ? [[one.id, said] as const] : []
+  })
   return {
     formula: {
       functionId: formula.functionId,
       name: formula.name,
       version: formula.versionNo,
       ...(settings.length ? { settings: Object.fromEntries(settings) } : {}),
+      ...(inputs.length ? { inputs: Object.fromEntries(inputs) } : {}),
     },
   }
 }
@@ -212,7 +269,7 @@ export const saidOf = (
   ...(facts.counted === null ? {} : { counted: facts.counted }),
   ...(facts.description === null ? {} : { description: facts.description }),
   ...(facts.basis === null ? {} : { basis: facts.basis }),
-  score: saidScore(facts.score, question, formula),
+  score: saidScore(facts, question, formula),
   fields: facts.fields.map(
     ({ id, label, type, required, hint, options, files, inMaterialPeriod, condition }) => ({
       id,
@@ -263,6 +320,19 @@ const scoreDifferences = (was: ScoreFacts, now: ScoreFacts): readonly Difference
   return cells.length ? cells : [{ of: 'score', was, now }]
 }
 
+/** what is determined otherwise, or determined where nothing else on the card says so */
+const determinedDifferences = (
+  was: readonly DeterminedFacts[],
+  now: readonly DeterminedFacts[],
+): readonly Difference[] =>
+  now.flatMap((one): readonly Difference[] => {
+    const before = was.find(({ id }) => id === one.id) ?? null
+    const plain = one.asked && one.least === null && one.most === null
+    return (before ? isDeepStrictEqual(before, one) : plain)
+      ? []
+      : [{ of: 'determined', was: before, now: one }]
+  })
+
 const fieldDifferences = (
   was: readonly FieldFacts[],
   now: readonly FieldFacts[],
@@ -311,6 +381,7 @@ export const differencesOf = (
       ...words('description'),
       ...words('basis'),
       ...(fits ? score : score.slice(0, CELLS_SAID)),
+      ...determinedDifferences(was.determined, now.determined),
       ...number('entries'),
       ...number('counted'),
       ...fieldDifferences(was.fields, now.fields),

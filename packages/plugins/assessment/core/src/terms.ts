@@ -12,4 +12,5 @@ export const assessmentTerms = {
   participant: text(terms.phase_scopePeople),
   reviewer: text(terms.term_reviewer),
   draft: text(terms.status_draft),
+  unpublished: text(terms.items_statusDraft),
 }

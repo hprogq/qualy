@@ -45,6 +45,7 @@ const question = (title: string, more: Partial<QuestionFacts> = {}): QuestionFac
   description: null,
   basis: null,
   score: { by: 'fixed', amount: '2' },
+  determined: [],
   fields: [proof],
   review: reviewed,
   ...more,
@@ -83,7 +84,7 @@ const contest = question('学科竞赛与技能竞赛获奖', {
   ],
 })
 const SEVERAL = [
-  asked(contest, { assumed: ['entries'] }),
+  asked(contest, { unsaid: ['0.5'], assumed: ['entries'] }),
   asked(
     question('志愿服务', {
       group: ['实践活动', '志愿服务'],
@@ -93,6 +94,10 @@ const SEVERAL = [
         version: 2,
         settings: [{ name: '每小时分值', value: '0.5' }],
       },
+      determined: [
+        { id: 'hours', name: '服务时长', least: null, most: null, asked: true },
+        { id: 'grade', name: '表现评分', least: '1', most: '3', asked: false },
+      ],
       fields: [field('服务内容'), field('服务时长', { type: 'decimal', condition: true }), proof],
     }),
   ),
@@ -103,7 +108,7 @@ const SEVERAL = [
       score: { by: 'fixed', amount: '-1' },
       fields: [field('活动名称')],
     }),
-    { unsaid: ['-1'] },
+    { assumed: ['filedBy', 'counted'] },
   ),
   asked(
     question('基础分', {
@@ -138,6 +143,11 @@ const CHANGE: Contents = {
     { of: 'amount', where: ['单位级', '优秀奖'], was: null, now: '0.5' },
     { of: 'entries', was: 3, now: null },
     { of: 'counted', was: 0, now: 1 },
+    {
+      of: 'determined',
+      was: { id: 'grade', name: '表现评分', least: '1', most: '3', asked: true },
+      now: { id: 'grade', name: '表现评分', least: '1', most: '5', asked: false },
+    },
     { of: 'field', was: null, now: field('指导人', { required: false }) },
     { of: 'field', was: field('备注'), now: null },
     {
@@ -288,7 +298,9 @@ describe('the items on a card', () => {
   it('says of each new one what there is to know, and the rest once it is unfolded', async () => {
     const { card, decide } = await open(several)
     await expect.element(lines.nth(0)).toMatchTextContent('0.5')
-    await expect.element(lines.nth(0)).toMatchTextContent('20')
+    await expect.element(lines.nth(0)).toMatchTextContent('1 处需要核对')
+    // what the rules leave open is said where it stands, and asks for nobody's eye
+    expect(lines.nth(2).element().textContent).not.toContain('需要核对')
     await expect.element(lines.nth(1)).toMatchTextContent('实践活动 / 志愿服务')
     expect(card.getByTestId('item-card-table').elements()).toHaveLength(0)
 
@@ -298,6 +310,7 @@ describe('the items on a card', () => {
     expect(table(card).elements()).toHaveLength(1 + LEVELS.length)
     await expect.element(lines.nth(0)).toMatchTextContent('同一作品多次获奖的，只计最高一次')
     await expect.element(lines.nth(0)).toMatchTextContent('需能看清姓名、奖项和盖章。')
+    await expect.element(lines.nth(0)).toMatchTextContent('不限条数原文未写明')
 
     // the one that is left out is not carried out with the others
     await lines.nth(2).getByRole('checkbox').click()
@@ -312,6 +325,8 @@ describe('the items on a card', () => {
     await expect.element(card).toMatchTextContent('每小时分值：0.5')
     await expect.element(card).toMatchTextContent('初审（部门、初审员）')
     await expect.element(card).toMatchTextContent('复核（逐级向上、负责人）')
+    // only what no field says: how far it may go, and that whoever files is not asked
+    await expect.element(card).toMatchTextContent('审核认定表现评分1 到 3录入时不填写审核流程')
   })
 
   it('names nothing to file or review for one that everybody is given', async () => {
@@ -329,7 +344,10 @@ describe('the items on a card', () => {
     await expect.element(rows.nth(0)).toMatchTextContent('2.5')
     await expect.element(rows.nth(1)).toHaveTextContent('学科竞赛获奖 → 学科竞赛与技能竞赛获奖')
     await expect.element(rows.nth(3)).toHaveTextContent('2 → 2.5')
-    await expect.element(rows.nth(9)).toMatchTextContent('国际级')
+    await expect
+      .element(rows.nth(7))
+      .toHaveTextContent('表现评分1 到 3 → 表现评分1 到 5录入时不填写')
+    await expect.element(rows.nth(10)).toMatchTextContent('国际级')
     await expect.element(card.getByRole('button', { name: '在编辑器中核对' })).toBeVisible()
   })
 

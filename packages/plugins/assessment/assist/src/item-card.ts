@@ -58,6 +58,19 @@ export const FieldFacts = S.Struct({
 })
 export type FieldFacts = typeof FieldFacts.Type
 
+/** something a reviewer determines about an entry, for the score to be worked out from */
+export const DeterminedFacts = S.Struct({
+  /** what the arithmetic knows it by */
+  id: S.String,
+  name: S.String,
+  /** how far it may go on this question, where that is less than the arithmetic takes */
+  least: S.NullOr(S.String),
+  most: S.NullOr(S.String),
+  /** whoever files states it first; otherwise it is left to the reviewer alone */
+  asked: S.Boolean,
+})
+export type DeterminedFacts = typeof DeterminedFacts.Type
+
 export const StepFacts = S.Struct({
   name: S.String,
   /** the roles it asks, those that still exist */
@@ -87,6 +100,7 @@ export const QuestionFacts = S.Struct({
   description: S.NullOr(S.String),
   basis: S.NullOr(S.String),
   score: ScoreFacts,
+  determined: S.Array(DeterminedFacts),
   fields: S.Array(FieldFacts),
   /** null where nobody reviews it */
   review: S.NullOr(ReviewFacts),
@@ -128,6 +142,12 @@ export const Difference = S.Union([
     where: S.Array(S.String),
     was: S.NullOr(S.String),
     now: S.NullOr(S.String),
+  }),
+  /** what a reviewer determines, where no field says it */
+  S.Struct({
+    of: S.Literal('determined'),
+    was: S.NullOr(DeterminedFacts),
+    now: DeterminedFacts,
   }),
   S.Struct({
     of: S.Literal('field'),

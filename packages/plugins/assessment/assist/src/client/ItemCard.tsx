@@ -10,6 +10,7 @@ import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { useList } from '@qualy/web-i18n'
 import * as m from '#messages'
 import type {
+  DeterminedFacts,
   Difference,
   FieldFacts,
   FieldType,
@@ -101,13 +102,6 @@ const TYPED: Record<FieldType, () => string> = {
   boolean: m.item_typeBoolean,
   attachment: m.item_typeAttachment,
 }
-const SETTLED = {
-  group: m.item_group,
-  filedBy: m.item_filedBy,
-  entries: m.item_entries,
-  counted: m.item_counted,
-}
-
 const entriesWords = (entries: number | null) =>
   entries === null ? m.item_entriesAny() : m.item_entriesSome({ count: entries })
 const countedWords = (counted: number | null) =>
@@ -135,34 +129,25 @@ const worth = (score: ScoreFacts, everybody: boolean): string => {
 // ---- a new question ---------------------------------------------------------------
 
 /** what somebody has to know of it to leave it in */
-function InShort({ card: { question, unsaid, assumed } }: { card: Of<'question'> }) {
+function InShort({ card: { question, unsaid } }: { card: Of<'question'> }) {
   const { group, score, filedBy, entries } = question
   const everybody = filedBy === 'nobody'
-  const checks = (unsaid.length ? 1 : 0) + (assumed.length ? 1 : 0)
   return (
     <div {...stylex.props(s.apart, s.brief)}>
       <span>{wayTo(group)}</span>
       <span {...stylex.props(s.number)}>{worth(score, everybody)}</span>
       {!everybody && <span>{entriesWords(entries)}</span>}
-      {checks > 0 && <span {...stylex.props(s.warn)}>{m.item_checks({ count: checks })}</span>}
+      {unsaid.length > 0 && (
+        <span {...stylex.props(s.warn)}>{m.item_checks({ count: unsaid.length })}</span>
+      )}
     </div>
   )
 }
 
-/** what nobody but the reader can tell: said first, and in the color of what waits */
-function Unsure({
-  unsaid,
-  assumed = [],
-}: Pick<Of<'question'>, 'unsaid'> & Partial<Of<'question'>>) {
+/** amounts nobody gave, which only the reader can tell are right: first, and in amber */
+function Unsaid({ amounts }: { amounts: readonly string[] }) {
   const list = useList()
-  return (
-    <span {...stylex.props(s.lines, s.warn)}>
-      {unsaid.length > 0 && <span>{m.item_unsaid({ amounts: list(unsaid) })}</span>}
-      {assumed.length > 0 && (
-        <span>{m.item_assumed({ parts: list(assumed.map((part) => SETTLED[part]())) })}</span>
-      )}
-    </span>
-  )
+  return <span {...stylex.props(s.warn)}>{m.item_unsaid({ amounts: list(amounts) })}</span>
 }
 
 function Question({ card }: { card: Of<'question'> }) {
@@ -170,11 +155,22 @@ function Question({ card }: { card: Of<'question'> }) {
   const { group, filedBy, entries, counted, description, basis, score, fields, review } = question
   const everybody = filedBy === 'nobody'
   const table = score.by === 'table' ? score : undefined
+  // what a field says already is not said again
+  const determined = question.determined.filter(
+    ({ asked, least, most }) => !asked || least !== null || most !== null,
+  )
+  /** a part that rules seldom speak of says so itself where these did not */
+  const settled = (part: Of<'question'>['assumed'][number], value: ReactNode): ReactNode =>
+    assumed.includes(part) ? (
+      <span {...stylex.props(s.apart)}>
+        <span>{value}</span>
+        <span {...stylex.props(s.quiet)}>{m.item_notSaid()}</span>
+      </span>
+    ) : (
+      value
+    )
   const first = only([
-    (unsaid.length > 0 || assumed.length > 0) && {
-      label: m.item_toCheck(),
-      value: <Unsure unsaid={unsaid} assumed={assumed} />,
-    },
+    unsaid.length > 0 && { label: m.item_toCheck(), value: <Unsaid amounts={unsaid} /> },
     basis !== null && {
       label: m.item_basis(),
       value: <Quoted words={basis} />,
@@ -189,11 +185,28 @@ function Question({ card }: { card: Of<'question'> }) {
         columns={1}
         xstyle={s.facts}
         items={only([
-          { label: m.item_group(), value: wayTo(group) },
-          { label: m.item_filedBy(), value: FILED[filedBy]() },
-          !everybody && { label: m.item_entries(), value: entriesWords(entries) },
-          !everybody && entries !== 1 && { label: m.item_counted(), value: countedWords(counted) },
+          { label: m.item_group(), value: settled('group', wayTo(group)) },
+          { label: m.item_filedBy(), value: settled('filedBy', FILED[filedBy]()) },
+          !everybody && {
+            label: m.item_entries(),
+            value: settled('entries', entriesWords(entries)),
+          },
+          !everybody &&
+            entries !== 1 && {
+              label: m.item_counted(),
+              value: settled('counted', countedWords(counted)),
+            },
           !everybody && { label: m.item_fields(), value: <Fields fields={fields} /> },
+          determined.length > 0 && {
+            label: m.item_determined(),
+            value: (
+              <span {...stylex.props(s.lines)}>
+                {determined.map((one) => (
+                  <Determined key={one.id} one={one} />
+                ))}
+              </span>
+            ),
+          },
           !everybody && {
             label: m.item_steps(),
             value: review ? <Steps steps={review.steps} /> : m.item_stepsNone(),
@@ -265,6 +278,27 @@ function Field({ field }: { field: FieldFacts }) {
       {/* the ones of a condition stand in the table */}
       {!condition && options.length > 0 && <span {...stylex.props(s.hint)}>{list(options)}</span>}
       {hint !== null && <span {...stylex.props(s.hint)}>{hint}</span>}
+    </span>
+  )
+}
+
+/** what a reviewer settles, how far it may go, and that nobody else is asked for it */
+function Determined({ one: { name, least, most, asked } }: { one: DeterminedFacts }) {
+  const limits =
+    least !== null && most !== null
+      ? m.item_between({ least, most })
+      : least !== null
+        ? m.item_atLeast({ least })
+        : most !== null
+          ? m.item_atMost({ most })
+          : null
+  return (
+    <span {...stylex.props(s.pair)}>
+      <span>{name}</span>
+      <span {...stylex.props(s.apart, s.quiet, s.number)}>
+        {limits !== null && <span>{limits}</span>}
+        {!asked && <span>{m.item_notAsked()}</span>}
+      </span>
     </span>
   )
 }
@@ -456,6 +490,17 @@ function useDifference() {
           below: now.by === 'table' && <Table score={now} />,
         }
       }
+      case 'determined': {
+        const { was, now } = difference
+        return {
+          label: m.item_determined(),
+          value: was ? (
+            <Turn was={<Determined one={was} />} now={<Determined one={now} />} />
+          ) : (
+            <Determined one={now} />
+          ),
+        }
+      }
       case 'field': {
         const { was, now } = difference
         if (was === null) return { label: m.item_fieldNew(), value: <Field field={now!} /> }
@@ -494,7 +539,7 @@ function Changed({ card: { differences, more, unsaid } }: { card: Of<'change'> }
   return (
     <dl {...stylex.props(change.list)}>
       {only([
-        unsaid.length > 0 && { label: m.item_toCheck(), value: <Unsure unsaid={unsaid} /> },
+        unsaid.length > 0 && { label: m.item_toCheck(), value: <Unsaid amounts={unsaid} /> },
         ...differences.map(said),
         more > 0 && { label: m.item_score(), value: m.item_more({ count: more }) },
       ]).map(({ label, value, below }, at) => (

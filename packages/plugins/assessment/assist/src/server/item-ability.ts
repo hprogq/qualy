@@ -105,20 +105,22 @@ export const items = Assistant.capability({
       affects: text(m.op_changeItemAffects),
     },
   },
-  guide: `A batch holds items. An item is one thing people are given points for, or lose them by; an entry is one claim filed under it. The amounts of a score group add up, within the ceiling and the floor of that group, into the group it is in, and one outermost group holds everything.
+  guide: `A batch holds items. An item is one thing people are given points for, or lose them by. An entry is one occurrence of it: one award, one absence, one activity. The amounts of a score group add up, within the ceiling and the floor of that group, into the group it is in, and one outermost group holds everything.
 
 Read the batch before you propose anything in it, and read an item before you change it.
 
 From written rules to items:
 - One item for each thing that is given points for by itself, in the order of the rules. Levels, places and ranks of the same thing are conditions of one item, never items of their own.
 - Quote what an item rests on. The passages are looked up in what the person gave and refused when they are not there, so copy them.
+- What counts "each time" is a fixed amount for each entry, with any number of entries. An entry states a number only where people hold one, such as hours.
 - fixed is for one amount; table for amounts that depend on one or two things that can be listed; formula for what has to be calculated, such as so much per hour, or for three things and more. Write numbers in bands as options: "5 小时以下", "5 至 10 小时". Work out amounts the rules give as a share of others, and say that you did.
+- An amount somebody settles within a range is a formula that takes the amount itself as an input: keep that input within the range, and do not have it asked for.
 - A condition of a table and an input of a formula are asked for in the entry and determined by a reviewer without being named again. Do not repeat them as fields, and make no condition of something that is always the same.
-- A formula has to be published before an item can use it. Prefer a table where one can say it.
+- A formula has to be published before an item can use it. Prefer a table where one can say it. People see its inputs by their names, so give one that counts hours here a name that says hours.
 - Points taken away are negative amounts. What nobody would report about themselves is recorded by staff.
 - "At most 3 points a person for this" is not said on an item: give it a score group of its own with that ceiling. Give items that share a ceiling one group.
-- fields are what a reviewer needs to see besides the conditions: what it was, when, the proof the rules ask for as an attachment. Few of them.
-- Leave review out where the batch has a usual way. Where it has none, the person has to say who reviews; offer them the roles of the batch.
+- fields are what a reviewer needs to see besides the conditions, one thing to a field: what it was as text, when as a date, the proof the rules ask for as an attachment. Few of them.
+- Leave review out where the batch has a usual way. Where it has none, the rules or the person have to say who reviews: say it once for all the items of a call. When you have to ask, offer the roles of the batch.
 
 Ask before you propose, everything at once, where the rules leave open what an amount is or who gets it: a range somebody decides within, "as appropriate", an amount that is missing, two rules that do not agree. Never settle such a thing yourself, and never turn a range into one amount. What rules seldom say, such as how many entries a person may have, settle in the usual way and name it in "assumed".
 
@@ -126,7 +128,7 @@ Score groups come first, all in one call, with only those the rules have; when t
 
 New items are not published: nobody files under them until somebody has published them on the page of the batch's items. An item that is published in a running batch is changed on its own page, where the person sees what that does to entries; so is publishing, taking out and deleting.
 
-When the items are there, say in a few words what the rules contain that no item holds, such as deadlines and who confirms what.`,
+When the items are there, say in a few words what in the rules they do not see to: what only a reviewer can tell, such as the same work filed twice, and what no item holds, such as a deadline. Name nothing that the rules do not have. An item keeps its basis when somebody only says here what is to be different: when its amounts are then no longer what the basis says, say so.`,
   terms: { ...assessmentTerms, ...formulaTerms },
   offers: text(m.cap_itemsOffers),
   starters: [text(m.cap_itemsStarterDraft), text(m.cap_itemsStarterCheck)],
@@ -417,12 +419,20 @@ export const itemTools = Assistant.tools(
       say: Say,
     ) {
       const { frame, groupId, staff, now } = place
-      const passages = given.source.passages.flatMap((words) => {
-        const theirs = quoted(words)
-        if (theirs === undefined) say('not-in-what-was-given', { passage: words.slice(0, 80) })
-        return theirs ?? []
+      const { rules = [], said = [] } = given.source
+      if (!rules.length && !said.length) say('nothing-quoted')
+      const clauses = rules.flatMap((words) => {
+        const found = quoted(words)
+        if (found === undefined) say('not-in-what-was-given', { passage: words.slice(0, 80) })
+        return found ?? []
       })
-      const basis = given.source.rules ? passages.join('\n') : undefined
+      // These are not kept, so there is nothing to correct about one that is
+      // not there: an amount that rests on it is shown as nobody's but the model's.
+      const passages = [
+        ...clauses,
+        ...said.flatMap((words) => quoted(words, { picked: true }) ?? []),
+      ]
+      const basis = clauses.length ? clauses.join('\n') : undefined
       if (basis && basis.length > BASIS_MOST) say('passages-too-long', { most: BASIS_MOST })
       const wanted = given.score?.formula
       const formula =
@@ -650,7 +660,7 @@ export const itemTools = Assistant.tools(
               if (question.itemType !== GRANTED && !grounds.review && !(proposal.review ?? review))
                 say('review-needed', { roles: frame.roles.map(({ name }) => name) })
               if (!problems.length) yield* judged(question, frame, undefined, principal, say)
-              return { title, question, passages, problems, assumed: proposal.assumed ?? [] }
+              return { title, question, passages, problems, assumed: proposal.assumed }
             }),
           )
           const wrong = worked.filter(({ problems }) => problems.length)

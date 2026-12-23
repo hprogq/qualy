@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
 import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
+import type { ToolContext } from '@qualy/plugin-assistant/plugin'
 import { bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
@@ -34,7 +35,7 @@ const CONTEST = `第八条 文体竞赛获奖
 | 级别 | 一等奖 | 二等奖 |
 | 省级 | 6 | 4 |
 | 市级 | 3 | 2 |`
-const from = (...passages: readonly string[]) => ({ passages, rules: true })
+const from = (...rules: readonly string[]) => ({ rules })
 
 type Problems = readonly {
   readonly item?: string
@@ -67,6 +68,7 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string, empty = false) 
       { label: '称号名称', type: 'text', required: true },
       { label: '证书', type: 'attachment', required: true },
     ],
+    assumed: [],
   }
   const contest = {
     ...honour,
@@ -266,7 +268,13 @@ export default defineFormula({
           title: '志愿服务',
           source: from('参加志愿服务，每小时 0.5 分。'),
           counted: 0,
-          score: { formula: { functionId, settings: { rate: 0.5 } } },
+          score: {
+            formula: {
+              functionId,
+              settings: { rate: 0.5 },
+              inputs: { hours: { name: '服务小时数', most: 80 } },
+            },
+          },
         }
         const refused = yield* Effect.flip(
           tools.prepareAll('create_items', { batchId, items: [byHours] }, me),
@@ -308,19 +316,44 @@ export default defineFormula({
             entries: 1,
             counted: 0,
             score: { fixed: 5 },
+            assumed: [],
+          },
+          // an amount somebody settles: nobody who files is asked for it
+          {
+            ...byHours,
+            title: '突出表现',
+            score: {
+              formula: {
+                functionId,
+                settings: { hours: 1 },
+                inputs: { rate: { name: '认定分值', least: 1, most: 3, asked: false } },
+              },
+            },
           },
         )
-        const [hours, absence, base] = yield* read(...ids)
+        const [hours, absence, base, settled] = yield* read(...ids)
         expect(hours).toMatchObject({
           score: {
-            formula: { functionId, name: '志愿服务时长', version: 1, settings: { rate: '0.5' } },
+            formula: {
+              functionId,
+              name: '志愿服务时长',
+              version: 1,
+              settings: { rate: '0.5' },
+              inputs: { hours: { name: '服务小时数', most: 80 } },
+            },
           },
         })
         expect(hours!.fields.map(({ label, type, ofScore }) => [label, type, ofScore])).toEqual([
           ['称号名称', 'text', undefined],
-          ['服务时长', 'decimal', true],
+          ['服务小时数', 'decimal', true],
           ['证书', 'attachment', undefined],
         ])
+        expect(settled).toMatchObject({
+          score: {
+            formula: { inputs: { rate: { name: '认定分值', least: 1, most: 3, asked: false } } },
+          },
+          fields: [{ label: '称号名称' }, { label: '证书' }],
+        })
         expect(absence).toMatchObject({ filedBy: 'staff', score: { fixed: -1 } })
         expect(absence!.review.escalation).toHaveLength(1)
         expect(base).toMatchObject({
@@ -344,12 +377,14 @@ export default defineFormula({
           { ...contest, groupId: randomUUID() },
           contest,
           { ...contest, review: { steps: [{ name: '初审', role: '主任' }] } },
+          { ...honour, source: {} },
         ])
         expect(wrong.code).toBe('to-correct')
         expect(problemsOf(wrong)).toEqual([
           ['not-in-what-was-given', 'already-there'],
           ['no-such-group'],
           ['no-such-role', 'said-twice'],
+          ['nothing-quoted'],
         ])
         expect(yield* attempt([honour], by(bystander))).toMatchObject({ code: 'forbidden' })
         // what is wrong for core and has no word here is passed on as core says it
@@ -366,6 +401,37 @@ export default defineFormula({
           me,
         )
         expect(unsure!.card).toMatchObject({ unsaid: ['7'], assumed: ['entries'] })
+        // what the person only said or picked here settles an amount, and is not made a rule
+        const picked = '每个称号 7 分'
+        const answered = {
+          ...me,
+          quoted: ((words, among) =>
+            among?.picked && words === picked
+              ? words
+              : me.quoted(words)) satisfies ToolContext['quoted'],
+        }
+        const seven = (said: string, who = me) =>
+          tools
+            .prepareAll(
+              'create_items',
+              {
+                batchId,
+                items: [
+                  { ...honour, score: { fixed: 7 }, source: { rules: [HONOUR], said: [said] } },
+                ],
+              },
+              who,
+            )
+            .pipe(Effect.map(([one]) => one!.card))
+        expect(yield* seven(picked, answered)).toMatchObject({
+          unsaid: [],
+          question: { basis: HONOUR },
+        })
+        // one that nobody said is no reason to refuse: the amount is then nobody's
+        expect(yield* seven(picked)).toMatchObject({ unsaid: ['7'], question: { basis: HONOUR } })
+        expect(
+          problemsOf(yield* attempt([{ ...honour, source: { rules: [picked] } }], answered)),
+        ).toEqual([['not-in-what-was-given']])
       }),
     ))
 
@@ -465,7 +531,7 @@ export default defineFormula({
         const patch = {
           itemId,
           version: was!.version,
-          source: { passages: ['市级 3 分'], rules: false },
+          source: { said: ['市级 3 分'] },
           title: '荣誉表彰',
           groupId: sportsGroupId,
           entries: 2,
@@ -538,7 +604,7 @@ export default defineFormula({
         const patch = {
           itemId,
           version: was!.version,
-          source: { passages: ['只计最高一次'], rules: false },
+          source: { said: ['只计最高一次'] },
           description: '以证书日期为准。',
           entries: 3,
         }

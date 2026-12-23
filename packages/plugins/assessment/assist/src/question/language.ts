@@ -23,20 +23,34 @@ const listOf = <Item extends S.Constraint>(item: Item, most: number, least = 0) 
   S.Array(item).check(S.isMinLength(least), S.isMaxLength(most))
 const count = S.Int.check(S.isGreaterThanOrEqualTo(0), S.isLessThanOrEqualTo(100))
 
+const passages = (description: string) =>
+  S.optional(
+    listOf(boundedText(PASSAGE_MOST).check(S.isMinLength(1)), PASSAGES_MOST).annotate({
+      description: `${description} At most ${PASSAGES_MOST}.`,
+    }),
+  )
 export const Origin = S.Struct({
-  passages: listOf(boundedText(PASSAGE_MOST).check(S.isMinLength(1)), PASSAGES_MOST, 1).annotate({
-    description: `Word for word what the person typed or attached that this rests on, at most ${PASSAGES_MOST} passages: the clause, the rows of a table with its heading. Copy, never sum up. An answer they picked is worded by you, so it is none.`,
-  }),
-  rules: S.Boolean.annotate({
-    description:
-      'true: the passages are from written rules, and are kept on the item as its basis. false: the person only said so here.',
-  }),
+  rules: passages(
+    'Passages of written rules the person typed or attached: the clause the item and its amounts rest on, the rows of a table with its heading. They stay on the item as its basis, for participants and reviewers to read, so leave out the clause about who reviews.',
+  ),
+  said: passages(
+    'What the person only said here that settles something about it: words they typed, or an answer they picked. It is not kept.',
+  ),
+}).annotate({
+  description:
+    'What it rests on, one passage at least, word for word. Copy, never sum up: each is looked up in what the person gave.',
 })
 export type Origin = typeof Origin.Type
 
+const asked = S.optional(
+  S.Boolean.annotate({
+    description:
+      'false: whoever files is not asked for it, and a reviewer determines it alone, as with an amount at their discretion.',
+  }),
+)
 const Table = S.Struct({
   conditions: S.Array(
-    S.Struct({ name: trimmedName(100), options: S.Array(trimmedName(100)) }),
+    S.Struct({ name: trimmedName(100), options: S.Array(trimmedName(100)), asked }),
   ).annotate({
     description:
       'One or two things the amount depends on, such as level and place. The options of the first are the rows, of the second the columns.',
@@ -47,6 +61,20 @@ const Table = S.Struct({
   }),
 })
 const settings = S.Record(S.String, S.Union([S.String, S.Finite, S.Boolean]))
+/** an input of a formula as it is on this question, where the formula has it otherwise */
+const Input = S.Struct({
+  name: S.optional(
+    trimmedName(100).annotate({
+      description:
+        'What it is called on this item, where its title in the source says something else.',
+    }),
+  ),
+  least: S.optional(S.Finite.annotate({ description: 'The least a number may be here.' })),
+  most: S.optional(S.Finite.annotate({ description: 'The most a number may be here.' })),
+  asked,
+})
+export type Input = typeof Input.Type
+const inputs = S.Record(S.String, Input)
 
 export const Score = S.Struct({
   fixed: S.optional(S.Finite.annotate({ description: 'The one amount of every entry.' })),
@@ -57,7 +85,13 @@ export const Score = S.Struct({
       settings: S.optional(
         settings.annotate({
           description:
-            'Inputs of the formula that are the same for every entry, by their names in its source. All others are determined by a reviewer.',
+            'Inputs of the formula that are the same for every entry, by their names in its source. All others are asked for in the entry and determined by a reviewer.',
+        }),
+      ),
+      inputs: S.optional(
+        inputs.annotate({
+          description:
+            'What is different about one of those others on this item, by its name in the source. Whatever is not said here stays as the formula or the item has it.',
         }),
       ),
     }),
@@ -161,7 +195,8 @@ const parts = {
   }),
   entries: count.annotate({ description: 'How many entries one person may have, 0 for any.' }),
   counted: count.annotate({
-    description: 'How many of them count: 0 adds up all, 1 takes the highest, n the n highest.',
+    description:
+      'How many of the entries of one person count, whatever they are for: 0 adds up all, 1 takes the highest, n the n highest. "Only the highest for the same work" is not this: entries for other work still add up, and which are for the same work is for a reviewer to tell.',
   }),
   fields: listOf(Field, FIELDS_MOST).annotate({
     description:
@@ -180,11 +215,10 @@ export const Proposal = S.Struct({
   score: Score,
   fields: S.optional(parts.fields),
   review: S.optional(Review),
-  assumed: S.optional(
-    S.Array(S.Literals(SETTLED)).annotate({
-      description: 'Which of these you settled yourself because nothing the person gave says so.',
-    }),
-  ),
+  assumed: S.Array(S.Literals(SETTLED)).annotate({
+    description:
+      'Which of these nothing the person gave settles, so that you settled it. None where all of it was said.',
+  }),
 })
 export type Proposal = typeof Proposal.Type
 
@@ -244,7 +278,7 @@ export const SaidQuestion = S.Struct({
     fixed: S.optional(S.Finite),
     table: S.optional(
       S.Struct({
-        conditions: S.Array(S.Struct({ name: S.String, options: S.Array(S.String) })),
+        conditions: S.Array(S.Struct({ name: S.String, options: S.Array(S.String), asked })),
         amounts: S.Array(S.Array(S.Finite)),
       }),
     ),
@@ -254,6 +288,7 @@ export const SaidQuestion = S.Struct({
         name: S.String,
         version: S.Int,
         settings: S.optional(settings),
+        inputs: S.optional(inputs),
       }),
     ),
   }),

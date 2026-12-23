@@ -64,11 +64,12 @@ const proposal = (over: Record<string, unknown>): Proposal =>
   S.decodeUnknownSync(Proposal)({
     title: '学科竞赛获奖',
     groupId: PLACE,
-    source: { passages: ['省级一等奖 8 分'], rules: true },
+    source: { rules: ['省级一等奖 8 分'] },
     filedBy: 'participants',
     entries: 0,
     counted: 0,
     score: { fixed: 2 },
+    assumed: [],
     ...over,
   })
 const patch = (over: Record<string, unknown>): Patch => S.decodeUnknownSync(Patch)(over)
@@ -182,6 +183,15 @@ const hours: ScoringFormula = {
   } as unknown as ScoringFormula['inputSchema'],
 }
 const byHours = { formula: { functionId: hours.functionId, settings: { rate: 0.5 } } }
+/** the same formula, with these of its inputs not as it has them */
+const timed = (inputs?: Record<string, unknown>) => ({
+  score: { formula: { functionId: hours.functionId, ...(inputs ? { inputs } : {}) } },
+})
+/** time on duty instead of service, paid at a rate that somebody settles */
+const DUTY = {
+  hours: { name: '值班时长', most: 40 },
+  rate: { least: 1, most: 3, asked: false },
+}
 
 describe('a question made from a proposal', () => {
   it('asks for what an amount depends on, before the proof and after what it was', () => {
@@ -244,6 +254,58 @@ describe('a question made from a proposal', () => {
       { label: '服务时长', type: 'decimal', maxScale: 1, min: '0', max: '200' },
     ])
     expect(question.scoring.sources['rate']).toEqual({ kind: 'constant', value: '0.5' })
+  })
+
+  it('takes an input as it is meant here, and asks nobody for what a reviewer settles', () => {
+    const question = made(timed(DUTY), { review: route, formula: hours })
+    expect(question.fields).toMatchObject([
+      { label: '服务类别', type: 'choice' },
+      { label: '值班时长', type: 'decimal', min: '0', max: '40' },
+    ])
+    expect(question.fields).toHaveLength(2)
+    expect(question.scoring.sources).toMatchObject({
+      hours: {
+        label: '值班时长',
+        refinement: { 'x-qualy-maxScale': 1, 'x-qualy-minimum': '0', 'x-qualy-maximum': '40' },
+        fieldId: question.fields[1]!.id,
+      },
+      rate: {
+        label: '每小时分值',
+        refinement: { 'x-qualy-minimum': '1', 'x-qualy-maximum': '3' },
+        fieldId: null,
+      },
+    })
+    const graded = {
+      table: {
+        conditions: [{ name: '成果质量', options: ['优秀', '良好'], asked: false }],
+        amounts: [[5], [3]],
+      },
+    }
+    const judged = again(made({ score: graded }))
+    expect(judged.fields).toEqual([])
+    const facts = factsOf(judged, names, null)
+    expect(facts.determined).toMatchObject([{ name: '成果质量', asked: false }])
+    expect(
+      saidOf({ itemId: 'i', version: 'v', state: 'unpublished' }, judged, facts, null).score,
+    ).toEqual(graded)
+  })
+
+  it('takes no limit past what the formula takes, and none on what is no number', () => {
+    const wrong = (inputs: Record<string, unknown>, settings = {}) =>
+      composed(
+        proposal({ score: { formula: { functionId: hours.functionId, settings, inputs } } }),
+        { review: route, formula: hours },
+      ).problems
+    const beyond = { problem: 'limits-do-not-fit', input: 'hours', least: '0', most: '200' }
+    expect(wrong({ hours: { most: 500 } })).toEqual([beyond])
+    expect(wrong({ hours: { least: 5, most: 2 } })).toEqual([beyond])
+    expect(wrong({ kind: { most: 2 } })).toEqual([
+      { problem: 'limits-do-not-fit', input: 'kind', least: null, most: null },
+    ])
+    expect(wrong({ speed: { most: 2 } })).toMatchObject([{ problem: 'no-such-input' }])
+    expect(wrong({ rate: { most: 2 } }, { rate: 1 })).toEqual([
+      { problem: 'fixed-and-determined', inputs: ['rate'] },
+    ])
   })
 
   it('counts the highest, or all of them where that is the same', () => {
@@ -442,6 +504,34 @@ describe('a question changed', () => {
     expect(refinement([country!, province!])).toBeNull()
   })
 
+  it('asks for an input again or no longer, and it stays the determination it was', () => {
+    const duty = again(made(timed(DUTY), { review: route, formula: hours }))
+    // what is not spoken of stays as it is, down to its limits
+    expect(inputOf(altered(duty, timed(), { formula: hours }))).toEqual(inputOf(duty))
+    const next = altered(duty, timed({ hours: { asked: false }, rate: { asked: true } }), {
+      formula: hours,
+    })
+    const [kind, rate] = next.fields
+    expect(next.fields).toHaveLength(2)
+    expect(rate).toMatchObject({ label: '每小时分值', min: '1', max: '3' })
+    expect(next.scoring.sources).toEqual({
+      kind: { ...duty.scoring.sources['kind'], fieldId: kind!.id },
+      hours: { ...duty.scoring.sources['hours'], fieldId: null },
+      rate: { ...duty.scoring.sources['rate'], fieldId: rate!.id },
+    })
+    const { differences } = differencesOf(factsOf(duty, names, hours), factsOf(next, names, hours))
+    expect(differences).toMatchObject([
+      {
+        of: 'determined',
+        was: { asked: true },
+        now: { name: '值班时长', most: '40', asked: false },
+      },
+      { of: 'determined', was: { asked: false }, now: { name: '每小时分值', asked: true } },
+      { of: 'field', was: null, now: { label: '每小时分值' } },
+      { of: 'field', was: { label: '值班时长' }, now: null },
+    ])
+  })
+
   it('changes a field without losing what it is known by, or what nobody here has a word for', () => {
     const [name] = was.fields
     const kept = {
@@ -577,7 +667,21 @@ describe('a question told', () => {
       ],
     })
     // one it may not look at is only known to be scored some other way
-    expect(factsOf(question, names, null).score).toEqual({ by: 'other' })
+    expect(factsOf(question, names, null)).toMatchObject({ score: { by: 'other' }, determined: [] })
+  })
+
+  it('says what is not as the formula has it, the way it was said', () => {
+    const question = again(made(timed(DUTY), { review: route, formula: hours }))
+    const facts = factsOf(question, names, hours)
+    expect(facts.determined).toEqual([
+      { id: 'kind', name: '服务类别', least: null, most: null, asked: true },
+      { id: 'hours', name: '值班时长', least: null, most: '40', asked: true },
+      { id: 'rate', name: '每小时分值', least: '1', most: '3', asked: false },
+    ])
+    const { functionId, name, versionNo: version } = hours
+    expect(
+      saidOf({ itemId: 'i', version: 'v', state: 'unpublished' }, question, facts, hours).score,
+    ).toEqual({ formula: { functionId, name, version, inputs: DUTY } })
   })
 
   it('counts the cells past a dozen instead of saying every one', () => {

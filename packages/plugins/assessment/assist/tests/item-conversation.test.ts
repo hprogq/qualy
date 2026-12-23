@@ -21,7 +21,7 @@ const RULES = `二、实践活动（满分 20 分）
 | 省级 | 6 | 4 |
 | 市级 | 3 | 2 |
 3. 无故缺席集体活动，每次扣 1 分。`
-const from = (...passages: readonly string[]) => ({ passages, rules: true })
+const from = (...rules: readonly string[]) => ({ rules })
 const contest = (secondPrizeInTheCity: number) => ({
   table: {
     conditions: [
@@ -54,6 +54,7 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
       {
         title: '志愿服务',
         groupId: groupId('志愿服务'),
+        assumed: [],
         source: from('志愿服务每次 2 分，每人最多计 10 分。'),
         filedBy: 'participants',
         entries: 0,
@@ -64,6 +65,7 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
       {
         title: '竞赛获奖',
         groupId: groupId('实践活动'),
+        assumed: [],
         source: from('竞赛获奖\n级别 一等奖 二等奖\n省级 6 4\n市级 3 2'),
         filedBy: 'participants',
         entries: 0,
@@ -74,6 +76,7 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
       {
         title: '无故缺席',
         groupId: groupId('实践活动'),
+        assumed: [],
         source: from('无故缺席集体活动，每次扣 1 分。'),
         filedBy: 'staff',
         entries: 0,
@@ -133,7 +136,7 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
         get version() {
           return told('"version":"([0-9a-f]{12})"')
         },
-        source: { passages: ['市级二等奖改成 2.5 分'], rules: false },
+        source: { said: ['市级二等奖改成 2.5 分'] },
         score: contest(2.5),
         note: '市级二等奖改为 2.5 分',
       }),

@@ -30,7 +30,8 @@ import {
   type ScoreTable,
 } from '@qualy/plugin-assessment/score-table'
 import type { FiledBy } from '../item-card.ts'
-import type { Field, Patch, Proposal, Score } from './language.ts'
+import type { Field, Input, Patch, Proposal, Score } from './language.ts'
+import { keptWithin, limitsOf } from './limits.ts'
 import { named } from './named.ts'
 import {
   blank,
@@ -205,6 +206,8 @@ interface Asked {
   readonly key: string
   readonly title: string
   readonly schema: AtomicSchema
+  /** how it is to be on this question, as far as anybody says so */
+  readonly said?: Input | undefined
 }
 
 /**
@@ -213,7 +216,7 @@ interface Asked {
  * another field, whatever it is called.
  */
 const fieldFor = (
-  { title, schema, key }: Asked,
+  { title, schema, key, said }: Asked,
   held: FormField | undefined,
   linked: boolean,
   taken: ReadonlySet<string>,
@@ -225,7 +228,7 @@ const fieldFor = (
     id,
     key: stays ? held.key : id,
     type,
-    label: held?.label ?? title,
+    label: said?.name ?? held?.label ?? title,
     ...(held?.description === undefined ? {} : { description: held.description }),
     ...(!stays || held.required ? { required: true } : {}),
   }
@@ -295,25 +298,26 @@ const narrowed = (
 
 /**
  * The question scored by this. What the arithmetic asked for before and
- * still does stays as it was set; what is new is stated by whoever files and
- * determined by a reviewer; and a field that was only there for something no
- * longer asked for goes with it.
+ * still does stays as it was set, but for what is said of it now; what is
+ * new is stated by whoever files and determined by a reviewer; and a field
+ * that was only there for something no longer asked for goes with it.
  */
 const seated = (
   question: Question,
   calculator: Scoring['calculator'],
   asked: readonly Asked[],
+  say: Say,
   /** the ones that are the same for every entry; what was fixed stays so without it */
   settings?: Readonly<Record<string, unknown>>,
   before: Readonly<Record<string, AtomicSchema>> = {},
 ): Question => {
-  const { sources: had, aggregator } = question.scoring
+  const { sources: sourced, aggregator } = question.scoring
   const linked = linkedIn(question.scoring)
   const fields = [...question.fields]
   const sources: Record<string, Source> = {}
   for (const one of asked) {
-    const { key, title, schema } = one
-    const held = own(had, key)
+    const { key, title, schema, said = {} } = one
+    const held = own(sourced, key)
     if (settings ? Object.hasOwn(settings, key) : held?.kind === 'constant') {
       sources[key] = settings ? { kind: 'constant', value: settings[key] } : held!
       continue
@@ -322,24 +326,36 @@ const seated = (
     const at = fields.findIndex((field) =>
       was
         ? fieldId(field) === was.fieldId
-        : field.label.trim() === title && !linked.has(fieldId(field)),
+        : field.label.trim() === (said.name ?? title) && !linked.has(fieldId(field)),
     )
-    // determined with nothing filed for it, as somebody set it up
-    if (was && at < 0) {
-      sources[key] = { ...was, refinement: narrowed(was.refinement, own(before, key), schema) }
+    // what was narrowed for a value of another kind says nothing of this one
+    const had = was?.refinement && kindOf(was.refinement) === kindOf(schema) ? was.refinement : null
+    const refinement = keptWithin(schema, narrowed(had, own(before, key), schema), said)
+    if (refinement === undefined) {
+      say('limits-do-not-fit', { input: key, ...limitsOf(schema) })
       continue
     }
-    const field = fieldFor(one, fields[at], was !== undefined, namesIn(question.fields))
-    const stays = was !== undefined && fieldId(field) === was.fieldId
+    const known = (stays: boolean) => ({
+      kind: 'recognition' as const,
+      id: stays ? was!.id : null,
+      label: said.name ?? (stays ? was!.label : title),
+      refinement,
+    })
+    // left to the reviewer: as is said now, or as somebody set it up
+    if (said.asked === false || (said.asked === undefined && was && at < 0)) {
+      sources[key] = { ...known(was !== undefined), fieldId: null }
+      continue
+    }
+    const field = fieldFor(
+      { ...one, schema: refinement ?? schema },
+      fields[at],
+      was !== undefined,
+      namesIn(question.fields),
+    )
+    const id = fieldId(field)
+    sources[key] = { ...known(was !== undefined && (at < 0 || id === was.fieldId)), fieldId: id }
     if (at < 0) fields.splice(beforeFiles(fields), 0, field)
     else fields[at] = field
-    sources[key] = {
-      kind: 'recognition',
-      id: stays ? was.id : null,
-      label: stays ? was.label : title,
-      refinement: stays ? narrowed(was.refinement, own(before, key), schema) : null,
-      fieldId: fieldId(field),
-    }
   }
   const scoring: Scoring = { calculator, aggregator, sources }
   const left = linkedIn(scoring)
@@ -466,7 +482,7 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
     if (!isAmount(fixed)) say('not-an-amount', { amounts: [fixed] })
     const { value } = (calculator.config ?? {}) as { value?: unknown }
     const was = calculator.ref === 'fixed@1' && typeof value === 'string' ? value : undefined
-    return seated(question, { ref: 'fixed@1', config: { value: spelled(fixed, was) } }, [])
+    return seated(question, { ref: 'fixed@1', config: { value: spelled(fixed, was) } }, [], say)
   }
   if (table !== undefined) {
     if (!isTable(table, say)) return question
@@ -481,7 +497,13 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
     return seated(
       question,
       { ref: LOOKUP_REF, config: next },
-      next.axes.map(({ key, title }) => ({ key, title, schema: properties[key]! })),
+      next.axes.map(({ key, title }, at) => ({
+        key,
+        title,
+        schema: properties[key]!,
+        said: { asked: table.conditions[at]!.asked },
+      })),
+      say,
       undefined,
       was ? tableInputSchema(was).properties : {},
     )
@@ -489,12 +511,16 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
   // why there is none was said where it was looked for
   if (!formula) return question
   const { properties } = formula.inputSchema
-  const given = score.formula?.settings ?? {}
-  const unknown = Object.keys(given).filter((key) => !Object.hasOwn(properties, key))
+  const { settings: given = {}, inputs = {} } = score.formula ?? {}
+  const unknown = Object.keys({ ...given, ...inputs }).filter(
+    (key) => !Object.hasOwn(properties, key),
+  )
   if (unknown.length) {
     say('no-such-input', { given: unknown, inputs: Object.keys(properties) })
     return question
   }
+  const both = Object.keys(inputs).filter((key) => Object.hasOwn(given, key))
+  if (both.length) say('fixed-and-determined', { inputs: both })
   return seated(
     question,
     formula.calculator,
@@ -502,7 +528,9 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
       key,
       title: displayTitle(properties[key]!, key, ''),
       schema: properties[key]!,
+      said: own(inputs, key),
     })),
+    say,
     Object.fromEntries(
       Object.entries(given).map(([key, value]) => [key, settingOf(properties[key]!, value)]),
     ),
