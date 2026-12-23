@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazy, useEffect, type ComponentType } from 'react'
 import { Link, Route, Routes, useNavigate } from 'react-router'
 import { expect, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -7,6 +7,7 @@ import WorkspaceShell from '@qualy/plugin-layout-default/client/WorkspaceShell'
 import type { ReviewGap } from '../../src/client/items/ReviewGapNotice.tsx'
 import ItemSettingsPage from '../../src/client/items/ItemSettingsPage.tsx'
 import { LOOKUP_REF, tableOf, type ScoreTable } from '../../src/scoring/score-table.ts'
+import type { QuestionMakingContext, QuestionReviewContext } from '../../src/surfaces.ts'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 
 // A round's questions as whoever sets them up meets them: the structure, one
@@ -457,6 +458,18 @@ const worthEach = (asked: TrialCall) => {
 
 const REVISIONS_PER_PAGE = 2
 
+/** somebody beside the page who proposes changes to the open question, at a case's word */
+export interface Neighbour {
+  context?: QuestionReviewContext
+}
+const seated = (neighbour: Neighbour): ComponentType<{ context: QuestionReviewContext }> =>
+  function Seated({ context }) {
+    useEffect(() => {
+      neighbour.context = context
+    })
+    return null
+  }
+
 const addressOf = (had: { question?: string; panel?: string; pane?: string }): string => {
   const query = new URLSearchParams()
   if (had.question !== undefined) query.set('question', had.question)
@@ -541,6 +554,9 @@ export const open = (
     optionsRead?: () => Effect.Effect<unknown, unknown>
     /** inside the workspace shell the product draws, its rail open */
     inShell?: boolean
+    /** another way to make questions, as another plugin brings one */
+    making?: ComponentType<{ context: QuestionMakingContext }>
+    neighbour?: Neighbour
   } = {},
 ) => {
   // what the server holds, so a save is read back as it was stored
@@ -578,6 +594,15 @@ export const open = (
             ...emptyManifest(),
             pages: PAGES,
             ...surfaces,
+            slots: {
+              ...surfaces.slots,
+              ...(had.making === undefined
+                ? {}
+                : { 'assessment/question-making': [{ id: 'neighbour/making', order: 10 }] }),
+              ...(had.neighbour === undefined
+                ? {}
+                : { 'assessment/question-review': [{ id: 'neighbour/review', order: 10 }] }),
+            },
             collections: {
               ...surfaces.collections,
               ...(had.inShell === true ? SHELL_COLLECTIONS : {}),
@@ -766,6 +791,16 @@ export const open = (
               (() => import('@qualy/plugin-assessment-formula/client/CalculatorEditor'))() as never,
           ),
         },
+        ...(had.making === undefined
+          ? {}
+          : { 'assessment/question-making': { 'neighbour/making': had.making as never } }),
+        ...(had.neighbour === undefined
+          ? {}
+          : {
+              'assessment/question-review': {
+                'neighbour/review': seated(had.neighbour) as never,
+              },
+            }),
       },
     },
     route: addressOf(had),

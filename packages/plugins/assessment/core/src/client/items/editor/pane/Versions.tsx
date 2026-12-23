@@ -103,7 +103,7 @@ export function Versions({
   /** nothing can be put back into a question nobody may change */
   readOnly: boolean
 }) {
-  const { draft, item, dirty, groups, options } = question
+  const { draft, item, dirty, written, proposed, groups, options } = question
   const standing = useMemo(
     () => (item === null ? null : draftOf(item, groups, options)),
     [item, groups, options],
@@ -125,13 +125,20 @@ export function Versions({
           <p {...stylex.props(styles.quiet)}>{m.items_versionsNone()}</p>
         ) : (
           <>
-            {dirty && (
+            {(dirty || proposed !== undefined) && (
               <section {...stylex.props(styles.unsaved)} data-testid="version-unsaved">
                 <div {...stylex.props(styles.head)}>
-                  <h3 {...stylex.props(styles.name)}>{m.items_versionUnsaved()}</h3>
+                  <h3 {...stylex.props(styles.name)}>
+                    {proposed?.title ?? m.items_versionUnsaved()}
+                  </h3>
                   <span {...stylex.props(styles.spring)} />
                   {!readOnly && (
-                    <Button variant="ghost" size="xs" onClick={() => setAsking({ version: null })}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      // nothing written here is lost with what somebody else proposed
+                      onClick={() => (written ? setAsking({ version: null }) : question.discard())}
+                    >
                       {m.items_versionDiscard()}
                     </Button>
                   )}
@@ -143,7 +150,7 @@ export function Versions({
               question={question}
               itemId={item.id}
               naming={naming}
-              onPutBack={readOnly ? undefined : putBack}
+              onPutBack={readOnly || proposed !== undefined ? undefined : putBack}
             />
           </>
         )}

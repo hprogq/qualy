@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
 import ItemSettingsPage from '../src/client/items/ItemSettingsPage.tsx'
+import type { QuestionMakingContext } from '../src/surfaces.ts'
 import { atRest } from './support/motion.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 import {
@@ -311,6 +312,58 @@ describe('the structure', () => {
     await expect.element(each.nth(0)).toMatchTextContent('-1.5 到 8')
     await expect.element(each.nth(1)).toMatchTextContent('3')
     await expect.element(each.nth(1)).not.toMatchTextContent('到')
+  })
+})
+
+// A way of making questions that another plugin brings stands where the
+// page's own ways are, drawn like them, and only where something can be made.
+describe('a way to make questions that another plugin brings', () => {
+  const asked: unknown[] = []
+  const Way = ({ context: { batch: round, draw } }: { context: QuestionMakingContext }) =>
+    draw({
+      action: '导入旧项目',
+      title: '从上一批次开始',
+      hint: '沿用上一批次的分组和项目。',
+      run: () => asked.push(round),
+    })
+  const key = () => page.getByRole('button', { name: '导入旧项目' })
+  afterEach(() => {
+    asked.length = 0
+  })
+
+  it('stands on the line beside the key that makes one by hand', async () => {
+    await open({ items: [officerItem()], making: Way })
+    const head = page.getByTestId('structure-head')
+    await expect.element(head.getByRole('button', { name: '新建' })).toBeVisible()
+    await expect.element(head.getByRole('button', { name: '导入旧项目' })).toBeVisible()
+    await expect.element(page.getByText('从上一批次开始')).not.toBeInTheDocument()
+    await key().click()
+    expect(asked).toEqual([{ id: BATCH_ID, name: batch().name }])
+  })
+
+  it('is one more way to begin where nothing is set up yet', async () => {
+    await open({ groups: [], making: Way })
+    await expect.element(page.getByRole('button', { name: '开始设置' })).toBeVisible()
+    await expect.element(page.getByText('从上一批次开始')).toBeVisible()
+    await expect.element(page.getByText('沿用上一批次的分组和项目。')).toBeVisible()
+    await key().click()
+    expect(asked).toEqual([{ id: BATCH_ID, name: batch().name }])
+  })
+
+  it.each([
+    ['with everything it had', [paper], [officerItem()]],
+    ['that never had anything', [], []],
+  ])('is not offered in a closed round %s', async (_, groups, items) => {
+    await open({ status: 'archived', groups, items, making: Way })
+    const head = page.getByTestId('structure-head')
+    await expect.element(head).toBeVisible()
+    if (items.length === 0) {
+      await expect.element(page.getByText('没有分组或项目', { exact: true })).toBeVisible()
+      await expect.element(page.getByRole('button', { name: '开始设置' })).not.toBeInTheDocument()
+    }
+    await expect.element(key()).not.toBeInTheDocument()
+    // and the line keeps no room for keys it does not have
+    for (const one of head.element().children) expect(one.childNodes.length).toBeGreaterThan(0)
   })
 })
 

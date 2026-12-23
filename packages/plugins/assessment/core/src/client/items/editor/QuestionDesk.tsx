@@ -9,10 +9,14 @@ import {
   type Ref,
 } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { UiSlot } from '@qualy/web-runtime'
+import * as commonMessages from '@qualy/web-i18n/messages'
+import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { ScrollArea } from '@qualy/ui/scroll-area'
 import { useLingering } from '@qualy/ui/use-lingering'
 
+import { questionReviewSlot } from '../../../surfaces.ts'
 import { type ItemDto } from '../../entry/model.ts'
 import { useWidthOf } from '../../entry/workspace/layout.ts'
 import { useFinePointer } from '../../review/pointer.ts'
@@ -48,6 +52,7 @@ import { QuestionPane, type PaneTab } from './pane/QuestionPane.tsx'
 import { useTrial } from './pane/use-trial.ts'
 import { outlineOf, type Outline } from './problems.ts'
 import { useFormAreas } from './use-form-areas.ts'
+import { useProposal } from './use-proposal.ts'
 import { useQuestionSaving } from './use-question-saving.ts'
 import { useQuestion, type OpenSheet } from './use-question.ts'
 import * as m from '#messages'
@@ -210,7 +215,7 @@ export function QuestionDesk({
     held: compositions.resume(composing),
     blank,
   })
-  const { draft, problems, dirty, work, status } = question
+  const { draft, problems, dirty, written, work, status } = question
   const viewport = useRef<HTMLDivElement>(null)
   const areas = areasOf(draft.mode)
   const { goTo, goToProblem, goToTop } = useFormAreas({
@@ -233,16 +238,17 @@ export function QuestionDesk({
 
   // What is typed stays with its question for as long as the page is open.
   // A question never saved is one the list shows only once something has
-  // been written into it.
+  // been written into it, and a proposal nobody wrote into goes with the desk
+  // it was read on: it still waits wherever it came from.
   const { hold, drop } = compositions
   const keptUnder = useRef(composing)
   useEffect(() => {
     // its first save gives a question another name to keep its changes under
     if (keptUnder.current !== composing) drop(keptUnder.current)
     keptUnder.current = composing
-    if (dirty) hold(composing, work)
+    if (written) hold(composing, work)
     else drop(composing)
-  }, [dirty, work, composing, hold, drop])
+  }, [written, work, composing, hold, drop])
 
   const outline = useMemo(() => outlineOf(draft.mode, problems), [draft.mode, problems])
   const outlined = JSON.stringify(outline)
@@ -293,6 +299,7 @@ export function QuestionDesk({
     [groups, paperId],
   )
   const archived = batchStatus === 'archived'
+  const readOnly = archived || status === 'voided'
 
   // ---- the ways the round's other questions are reviewed -------------------
   const saved = question.item?.id
@@ -314,6 +321,28 @@ export function QuestionDesk({
     if (pane.off) onPane({ ...pane, off: false })
     if (!beside) setOver(!over)
   }
+
+  // ---- a change somebody proposes to it ------------------------------------
+  const proposal = useProposal({
+    question,
+    readOnly,
+    readAgain: async () => {
+      const fresh = await saving.readAgain()
+      void onReload()
+      return fresh
+    },
+    // what it would change is read first, wherever there is room for it
+    onTaken: () => {
+      onPane({ tab: 'versions', off: false })
+      setOver(!beside)
+    },
+  })
+  const proposed = question.proposed !== undefined
+  useEffect(() => {
+    if (!proposed) return
+    return () => setOver(false)
+  }, [proposed])
+  const asked = useLingering(proposal.waiting)
   const naming = useMemo(
     (): Naming => ({
       locale: question.locale,
@@ -392,7 +421,7 @@ export function QuestionDesk({
             {/* A round that is closed and a question that is withdrawn are
               read here and changed nowhere. */}
             <fieldset
-              disabled={archived || status === 'voided'}
+              disabled={readOnly}
               {...stylex.props(styles.parts)}
               data-testid="question-parts"
             >
@@ -453,7 +482,7 @@ export function QuestionDesk({
             materialRange={materialRange}
             tab={pane.tab}
             over={over}
-            readOnly={archived || status === 'voided'}
+            readOnly={readOnly}
             onTab={(tab) => onPane({ ...pane, tab })}
             onGo={(problem) => {
               setOver(false)
@@ -465,6 +494,23 @@ export function QuestionDesk({
       </div>
 
       <QuestionSheets question={question} materialRange={materialRange} onGo={goTo} />
+      {question.item !== null && (
+        <UiSlot
+          token={questionReviewSlot}
+          context={{ itemId: question.item.id, propose: proposal.propose }}
+        />
+      )}
+      {asked !== null && (
+        <ConfirmDialog
+          open={proposal.waiting !== null}
+          title={m.items_proposalReplaceTitle()}
+          description={m.items_proposalReplaceHint({ title: asked.title })}
+          confirmLabel={m.items_proposalReplace()}
+          cancelLabel={commonMessages.action_cancel()}
+          onConfirm={proposal.onReplace}
+          onCancel={proposal.onKeep}
+        />
+      )}
       {reason !== null && (
         <ReasonDialog
           open={saving.askingReason}

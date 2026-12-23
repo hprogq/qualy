@@ -1,5 +1,7 @@
 /**
- * Where another plugin plugs its arithmetic into a question's editor.
+ * Where another plugin plugs into the setting up of a round's questions: its
+ * arithmetic into a question's editor, a way of its own to make questions,
+ * a change it proposes to one.
  *
  * A question's scoring is authored in this plugin's editor, but WHAT can do
  * the arithmetic is not this plugin's to enumerate: a calculator arrives as
@@ -16,6 +18,7 @@
  */
 
 import { Schema } from 'effect'
+import type { ReactNode } from 'react'
 import { defineUiCollection, defineUiSlot } from '@qualy/ui-contract'
 import { TextSchema } from '@qualy/text'
 import type { Text } from '@qualy/text'
@@ -68,6 +71,8 @@ declare module '@qualy/ui-contract' {
   interface UiSlotContextTypes {
     'assessment/calculator-editor': CalculatorEditorContext
     'assessment/calculator-summary': CalculatorSummaryContext
+    'assessment/question-making': QuestionMakingContext
+    'assessment/question-review': QuestionReviewContext
   }
 }
 
@@ -138,4 +143,86 @@ export interface CalculatorSummaryContext {
   readonly batchId: string
   readonly itemId: string | null
   readonly calculator: { readonly ref: string; readonly config: unknown }
+}
+
+/**
+ * Another way to make a round's questions than writing each by hand.
+ *
+ * The page says where it is offered, and draws it the way that place asks
+ * for: a key on the line over the paper, or one of the ways to begin on a
+ * round that has none. A contributor brings the words and what a press does,
+ * and draws nothing for a reader who has no use of it.
+ */
+export const questionMakingSlot = defineUiSlot({
+  key: 'assessment/question-making',
+  cardinality: 'many',
+})
+
+/** the words are the contributor's own */
+export interface QuestionMakingWay {
+  /** what its key says */
+  readonly action: string
+  /** what one begins from, and what comes of it, where there is room to say so */
+  readonly title: string
+  readonly hint: string
+  readonly run: () => void
+}
+
+export interface QuestionMakingContext {
+  readonly batch: { readonly id: string; readonly name: string }
+  readonly draw: (way: QuestionMakingWay) => ReactNode
+}
+
+/**
+ * A change somebody proposes to a question, read over in its own form.
+ *
+ * A contributor hands over the question as it would be. The form takes it in
+ * as an edit nobody has saved yet: it is held against what is saved, tried
+ * out and worked on like anything typed there, and saved or let go of by the
+ * same keys. The contributor is told how that ended and draws nothing.
+ */
+export const questionReviewSlot = defineUiSlot({
+  key: 'assessment/question-review',
+  cardinality: 'many',
+})
+
+/** a question as it would be stored */
+export interface QuestionContent {
+  readonly title: string
+  readonly scoreGroupId: string
+  readonly maxEntries: number | null
+  readonly itemType: string
+  readonly config: {
+    readonly entryChannels: readonly string[]
+    readonly formConfig: unknown
+    readonly scoringConfig: unknown
+    readonly reviewPolicy: unknown
+    readonly displayConfig?: unknown
+  }
+}
+
+/**
+ * How reading a proposal over ended: it was saved, or let go of; the question
+ * is not what it was made from any more; or the reader stayed with what they
+ * had written there themselves, and nothing was decided.
+ */
+export type QuestionReviewEnd = 'applied' | 'declined' | 'stale' | 'left'
+
+export interface QuestionProposal {
+  /** what its changes are called where they are listed; the contributor's words */
+  readonly title: string
+  /** the version it was made from, which is the only one it goes in onto */
+  readonly revisionId: string | null
+  readonly question: QuestionContent
+  readonly onEnd: (how: QuestionReviewEnd) => void
+}
+
+export interface QuestionReviewContext {
+  readonly itemId: string
+  /**
+   * Puts a proposal into the form, in place of whichever was there. What it
+   * answers with takes it out again: what the reader wrote into it by then
+   * stays, as an edit of their own.
+   */
+  readonly propose: (proposal: QuestionProposal) => () => void
 }

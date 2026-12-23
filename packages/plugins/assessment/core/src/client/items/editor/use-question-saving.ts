@@ -43,7 +43,7 @@ export function useQuestionSaving({
   /** take the reader to what stands in the way of a save */
   onProblem: (problem: EditorProblem) => void
 }) {
-  const { batchId, draft, item, problems, needsReason, dirty } = question
+  const { batchId, draft, item, problems, needsReason, proposed, written } = question
   const api = useApi(assessmentApi)
   const run = useRunApi()
   const navigate = useNavigate()
@@ -153,7 +153,7 @@ export function useQuestionSaving({
       setRefused(null)
       setDismissed(false)
       last.current = { reason, publish: publish === true }
-      return { sent: draft }
+      return { sent: draft, proposed }
     },
     onSuccess: (result: { item: ItemDto }, { publish }, mutated) => {
       setAskingReason(false)
@@ -161,6 +161,7 @@ export function useQuestionSaving({
       setFailed(null)
       setAttempted(false)
       question.settle(result.item, mutated.sent)
+      mutated.proposed?.onEnd('applied')
       if (publish === true) {
         activate.mutate({ itemId: result.item.id, saying: m.items_savedAndPublished() })
       } else toast.success(m.items_saved())
@@ -211,7 +212,7 @@ export function useQuestionSaving({
   // through, the reader is taken on to where they were going: the button
   // said "save and leave".
   const { bypass } = useLeaveGuard({
-    when: dirty || others > 0,
+    when: written || others > 0,
     blocks: (from, to) => {
       const leaves = from.pathname !== to.pathname
       if (leaves) heldFor.current = to
@@ -241,7 +242,7 @@ export function useQuestionSaving({
         }),
   })
 
-  /** the question as the server holds it now, read past every cache */
+  /** the question as the server holds it now, read past every cache; null once it is gone */
   const readAgain = async (): Promise<ItemDto | null> => {
     if (item === null) return null
     const listed = (await run(api.assessment.listItems({ params: { batchId } }))) as {
@@ -265,6 +266,7 @@ export function useQuestionSaving({
   const reload = () =>
     withFresh((fresh) => {
       question.restart(fresh)
+      proposed?.onEnd('stale')
       setRefused(null)
       setFailed(null)
       setAttempted(false)
@@ -286,6 +288,7 @@ export function useQuestionSaving({
     saving: save.isPending,
     send,
     publish,
+    readAgain,
     reload,
     overwrite,
     retry,

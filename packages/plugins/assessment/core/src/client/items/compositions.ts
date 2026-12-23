@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 
+import type { QuestionProposal } from '../../surfaces.ts'
 import type { ItemDto } from '../entry/model.ts'
 import { draftOf, withMintedIds, type Draft } from './editor/model.ts'
 import type { ItemOptions } from './options.ts'
@@ -27,6 +28,8 @@ export interface Composition {
    * written from a blank page; null once it is saved.
    */
   readonly opening: Draft | null
+  /** a change somebody proposes that it was filled in from, and as it was then */
+  readonly proposed?: { readonly by: QuestionProposal; readonly draft: Draft } | undefined
 }
 
 /** what reading a saved question needs of the round it is in */

@@ -25,10 +25,18 @@ import * as m from '#messages'
 //
 // The keys follow the question's own life. One not in use yet is saved, or
 // saved and put to use in one press; one in use is saved; one withdrawn is
-// brought back. The key that finishes the work is the filled one, and none
-// of them is pressable for nothing: a question in use with nothing changed
-// has nothing to save, while one that still misses something lets itself be
-// pressed and takes the reader to what is missing.
+// brought back. The key that finishes the work is the filled one: for what
+// somebody proposed that is the plain save, since putting the question to use
+// is another matter. None of them is pressable for nothing: a question in use
+// with nothing changed has nothing to save, while one that still misses
+// something lets itself be pressed and takes the reader to what is missing.
+
+interface Key {
+  readonly id: 'item-save' | 'item-publish' | 'item-restore'
+  readonly words: string
+  readonly run: () => void
+  readonly off: boolean
+}
 
 const styles = stylex.create({
   root: {
@@ -105,26 +113,28 @@ export function QuestionBar({
   // a thing that is wrong stops a save; one that is only missing is what
   // pressing the key leads to
   const blocked = busy || question.wrong
-  const keys = ((): {
-    first?: { words: string; run: () => void; off: boolean }
-    second?: { words: string; run: () => void; off: boolean }
-  } => {
+  const keys = ((): { first?: Key; second?: Key } => {
     if (archived) return {}
     if (status === 'voided') {
-      return { first: { words: m.items_restore(), run: saving.publish, off: busy } }
+      const words = m.items_restore()
+      return { first: { id: 'item-restore', words, run: saving.publish, off: busy } }
     }
-    if (status === 'active') {
-      return {
-        first: { words: m.items_save(), run: () => saving.send(), off: blocked || !dirty },
-      }
+    const unsaved = dirty || item === null
+    const save: Key = {
+      id: 'item-save',
+      words: m.items_save(),
+      run: () => saving.send(),
+      off: blocked || !unsaved,
     }
-    if (item !== null && !dirty) {
-      return { first: { words: m.items_publish(), run: saving.publish, off: blocked } }
+    if (status === 'active') return { first: save }
+    const publish: Key = {
+      id: 'item-publish',
+      words: (unsaved ? m.items_saveAndPublish : m.items_publish)(),
+      run: unsaved ? () => saving.send(true) : saving.publish,
+      off: blocked,
     }
-    return {
-      first: { words: m.items_saveAndPublish(), run: () => saving.send(true), off: blocked },
-      second: { words: m.items_save(), run: () => saving.send(), off: blocked },
-    }
+    if (!unsaved) return { first: publish }
+    return question.proposed ? { first: save, second: publish } : { first: publish, second: save }
   })()
   const revision = item?.currentRevision ?? null
   const acts = [
@@ -134,7 +144,7 @@ export function QuestionBar({
             key="second"
             disabled={keys.second.off}
             onSelect={keys.second.run}
-            data-testid="item-save"
+            data-testid={keys.second.id}
           >
             {keys.second.words}
           </DropdownMenuItem>,
@@ -205,7 +215,9 @@ export function QuestionBar({
       {dirty && item !== null && (
         <span {...stylex.props(styles.unsaved)} data-testid="item-unsaved">
           <Dot tone="pending" />
-          <span {...stylex.props(styles.unsavedWords)}>{m.items_unsaved()}</span>
+          <span {...stylex.props(styles.unsavedWords)}>
+            {question.written ? m.items_unsaved() : question.proposed?.title}
+          </span>
         </span>
       )}
       <span {...stylex.props(styles.spacer)} />
@@ -228,7 +240,7 @@ export function QuestionBar({
               size="sm"
               disabled={keys.second.off}
               onClick={keys.second.run}
-              data-testid={narrow ? undefined : 'item-save'}
+              data-testid={narrow ? undefined : keys.second.id}
             >
               {keys.second.words}
             </Button>
@@ -239,13 +251,7 @@ export function QuestionBar({
             size="sm"
             disabled={keys.first.off}
             onClick={keys.first.run}
-            data-testid={
-              status === 'active'
-                ? 'item-save'
-                : status === 'voided'
-                  ? 'item-restore'
-                  : 'item-publish'
-            }
+            data-testid={keys.first.id}
             data-blocked={question.wrong}
           >
             {keys.first.words}

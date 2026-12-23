@@ -4,25 +4,31 @@ import { answersOf, settle, within } from '@qualy/web-rsc/queries'
 import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { assessmentApi } from '../api.ts'
 import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
-import { calculatorSummarySlot, calculatorEditorSlot } from '../../surfaces.ts'
+import {
+  calculatorEditorSlot,
+  calculatorSummarySlot,
+  questionMakingSlot,
+  questionReviewSlot,
+} from '../../surfaces.ts'
 import { draftOf, type Contract } from './editor/model.ts'
 import { coverageRequestsOf } from './editor/coverage.ts'
 import { asksContract, checkRead, contractRead, ownContract } from './editor/reads.ts'
 import ItemSettingsPage from './ItemSettingsPage.tsx'
 
-export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
-  const question = url.searchParams.get('question') ?? ''
-  if (!namesRecord(question)) return undefined
-  return {
-    slotReferences: [calculatorSummarySlot, calculatorEditorSlot].flatMap((slot) =>
-      (manifest.slots[slot.key] ?? []).map(({ id }) => ({
-        kind: 'slot' as const,
-        slot: slot.key,
-        id,
-      })),
-    ),
-  }
-}
+// Going from the paper to a question and back asks the server nothing, so what
+// either of them draws from its slots comes with the page: a part that had to
+// be asked for would arrive a moment after the row it stands in.
+const DRAWN = [questionMakingSlot, calculatorSummarySlot, calculatorEditorSlot, questionReviewSlot]
+
+export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
+  slotReferences: DRAWN.flatMap((slot) =>
+    (manifest.slots[slot.key] ?? []).map(({ id }) => ({
+      kind: 'slot' as const,
+      slot: slot.key,
+      id,
+    })),
+  ),
+})
 
 async function prepare(params: Readonly<Record<string, string | undefined>>) {
   const batchId = batchIdOf(params)

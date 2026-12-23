@@ -26,6 +26,7 @@ import {
 import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../api.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../../../entry/summary.ts'
 import { readPolicy, type PolicyStage, type ReviewPolicy } from '../../../review/policy.ts'
+import type { QuestionContent } from '../../../surfaces.ts'
 import type { ItemDto } from '../../entry/model.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import type { ItemOptions } from '../options.ts'
@@ -610,6 +611,15 @@ export const draftOfVersion = (
     options,
   )
 
+/** the determinations a question has as it is saved, by their identities */
+const determinationsOf = (item: ItemDto): ReadonlySet<string> => {
+  const recognitions = (item.currentRevision?.scoringConfig as { recognitions?: unknown } | null)
+    ?.recognitions
+  return new Set(
+    typeof recognitions === 'object' && recognitions !== null ? Object.keys(recognitions) : [],
+  )
+}
+
 /** an earlier version put back into the pen, to be saved as the next one */
 export const broughtBack = (
   draft: Draft,
@@ -619,15 +629,31 @@ export const broughtBack = (
   options: ItemOptions,
 ): Draft => {
   const { title, scoreGroupId, maxEntries } = draft
-  const recognitions = (item.currentRevision?.scoringConfig as { recognitions?: unknown } | null)
-    ?.recognitions
   return withOwnDeterminations(
     { ...draftOfVersion(item, version, groups, options), title, scoreGroupId, maxEntries },
-    new Set(
-      typeof recognitions === 'object' && recognitions !== null ? Object.keys(recognitions) : [],
-    ),
+    determinationsOf(item),
   )
 }
+
+/** a question as somebody proposes it to be, in the pen: all of it, down to its name */
+export const draftProposed = (
+  item: ItemDto,
+  { config, ...plain }: QuestionContent,
+  groups: readonly { id: string }[],
+  options: ItemOptions,
+): Draft =>
+  withOwnDeterminations(
+    draftOf(
+      {
+        ...item,
+        ...plain,
+        currentRevision: { ...item.currentRevision, ...config } as QuestionVersion,
+      },
+      groups,
+      options,
+    ),
+    determinationsOf(item),
+  )
 
 // ---- schemas of fields and determinations -------------------------------
 

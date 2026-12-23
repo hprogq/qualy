@@ -8,7 +8,7 @@ import { kindOf, type AtomicSchema, type ChoiceSchema } from '@qualy/value-schem
 import { type FieldDraft as ValueDraft } from '@qualy/web-value-form/model'
 
 import { LOOKUP_REF, tableOf } from '../../../scoring/score-table.ts'
-import { calculatorAuthoringOptions } from '../../../surfaces.ts'
+import { calculatorAuthoringOptions, type QuestionProposal } from '../../../surfaces.ts'
 import { assessmentApi } from '../../api.ts'
 import { type ItemDto } from '../../entry/model.ts'
 import { settled, type Composition } from '../compositions.ts'
@@ -31,6 +31,7 @@ import {
   broughtBack,
   describedRefinement,
   draftOf,
+  draftProposed,
   fieldFromSchema,
   fieldTypeOf,
   freshRecognition,
@@ -187,7 +188,7 @@ export function useQuestion({
         ? { draft: blank, base: null, opening: blank }
         : { draft: draftOf(latest, groups, options), base: latest, opening: null }),
   )
-  const { draft, base: item, opening } = work
+  const { draft, base: item, opening, proposed } = work
   const setDraft = (next: SetStateAction<Draft>) =>
     setWork((was) => {
       const now = typeof next === 'function' ? next(was.draft) : next
@@ -450,6 +451,13 @@ export function useQuestion({
     wasSaid !== null
       ? said !== wasSaid
       : opening !== null && said !== stated(opening, null, contract, locale)
+  // what a proposal filled in is nobody's work here until something is
+  // written into it: it can go the way it came, with nothing to ask
+  const proposedSaid = useMemo(
+    () => (proposed === undefined ? null : stated(proposed.draft, item, contract, locale)),
+    [proposed, item, contract, locale],
+  )
+  const written = dirty && said !== proposedSaid
   const scoringMoved =
     item?.currentRevision !== null &&
     item?.currentRevision !== undefined &&
@@ -474,11 +482,12 @@ export function useQuestion({
       setWork((was) => caughtUp(was, latest))
       return
     }
-    if (dirty) {
+    if (written) {
       setOvertaken(true)
       return
     }
     setWork({ draft: draftOf(latest, groups, options), base: latest, opening: null })
+    proposed?.by.onEnd('stale')
     // read when the list is, and against what was in hand at that moment
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latest])
@@ -847,6 +856,8 @@ export function useQuestion({
     setSheet(null)
     setWork((was) => settled(was, saved, sent, { groups, options }))
   }
+  /** the question as anything here last had it from the server */
+  const newest = latest !== null && versionOf(latest) >= versionOf(item ?? latest) ? latest : item
   /** what was composed here is let go for what the server holds */
   const restart = (saved: ItemDto) => {
     calculatorDrafts.current = { itemId: saved.id, methods: new Map() }
@@ -864,8 +875,21 @@ export function useQuestion({
   }
   /** what is unsaved is let go */
   const discard = () => {
-    const saved = latest ?? item
-    if (saved !== null) restart(saved)
+    if (newest === null) return
+    restart(newest)
+    proposed?.by.onEnd('declined')
+  }
+  /** a change somebody proposes to the saved question, to be read over and saved like any other edit */
+  const take = (by: QuestionProposal, saved: ItemDto) => {
+    restart(saved)
+    const filled = draftProposed(saved, by.question, groups, options)
+    setWork({ draft: filled, base: saved, opening: null, proposed: { by, draft: filled } })
+  }
+  /** it is not proposed any more: it goes, and what was written into it stays as their own */
+  const release = (by: QuestionProposal) => {
+    if (item === null || proposed?.by !== by) return
+    if (written) setWork((was) => ({ ...was, proposed: undefined }))
+    else restart(item)
   }
   /** a save was refused for these; answers which of them the form has no place for */
   const refuse = (issues: readonly ServerIssue[]) => {
@@ -889,10 +913,15 @@ export function useQuestion({
     draft,
     /** the saved version this is composed against */
     item,
+    newest,
     status,
     /** somebody else saved a newer version under what is unsaved here */
     overtaken,
     dirty,
+    /** something was written here that would be lost */
+    written,
+    /** a change somebody proposes that the form was filled in from */
+    proposed: proposed?.by,
     needsReason,
     calculators,
     chosenCalculator,
@@ -939,6 +968,8 @@ export function useQuestion({
     restart,
     putBack,
     discard,
+    take,
+    release,
     refuse,
   }
 }

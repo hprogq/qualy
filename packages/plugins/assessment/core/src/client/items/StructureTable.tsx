@@ -339,6 +339,7 @@ export function StructureTable({
   batchId,
   batchStatus,
   summary,
+  otherWays,
   rows,
   unsaved,
   unreachable,
@@ -360,6 +361,8 @@ export function StructureTable({
   batchStatus: string
   /** the table's first line: the paper itself, and how much of it has been given out */
   summary?: ReactNode
+  /** the ways somebody else brings to make a question, each a key beside the one that does here */
+  otherWays?: ReactNode
   rows: readonly StructureRow[]
   /** the questions with changes nobody has saved, and what they are called now */
   unsaved?: ReadonlyMap<string, UnsavedQuestion>
@@ -525,26 +528,32 @@ export function StructureTable({
             lands is settled in the form that opens - the paper to begin
             with, any section from there - or by starting from the
             section's own row. */}
-        {!closed && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button>
-                <PlusIcon aria-hidden />
-                {m.items_structureNew()}
-                <ChevronDownIcon aria-hidden {...stylex.props(styles.chevronDim)} />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className={stylex.props(styles.menuColumn).className}>
-              <DropdownMenuItem onSelect={() => onAddItem(null)}>
-                <FilePlusIcon aria-hidden />
-                {m.items_new()}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onAddGroup(null)}>
-                <FolderPlusIcon aria-hidden />
-                {m.items_groupNew()}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {closed ? undefined : (
+          <>
+            {otherWays}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button>
+                  <PlusIcon aria-hidden />
+                  {m.items_structureNew()}
+                  <ChevronDownIcon aria-hidden {...stylex.props(styles.chevronDim)} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className={stylex.props(styles.menuColumn).className}
+              >
+                <DropdownMenuItem onSelect={() => onAddItem(null)}>
+                  <FilePlusIcon aria-hidden />
+                  {m.items_new()}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onAddGroup(null)}>
+                  <FolderPlusIcon aria-hidden />
+                  {m.items_groupNew()}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
         )}
       </StructureHead>
       <Card data-testid="structure-table" xstyle={styles.card}>
@@ -563,7 +572,13 @@ export function StructureTable({
         </div>
 
         {shown.length === 0 ? (
-          <CardEmpty>{(filtering ? m.items_structureNoMatch : m.items_structureEmpty)()}</CardEmpty>
+          <CardEmpty>
+            {(filtering
+              ? m.items_structureNoMatch
+              : closed
+                ? m.items_structureNothing
+                : m.items_structureEmpty)()}
+          </CardEmpty>
         ) : (
           <div data-testid="structure-rows">
             {shown.map(({ row, context, folded: shut, holds }) =>

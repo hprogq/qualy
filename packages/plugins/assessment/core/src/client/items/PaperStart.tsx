@@ -1,6 +1,6 @@
 import { assertNever } from '@qualy/web-i18n'
 import { useApiMutation, useApi } from '@qualy/web-runtime'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -19,7 +19,8 @@ import * as m from '#messages'
 // The paper is the outermost group: everything a round asks sits inside it,
 // and its ceiling is what the whole round is worth. Until it exists there is
 // nothing to arrange, so this screen is about starting one rather than an
-// empty list with an add button somewhere in it.
+// empty list with an add button somewhere in it. A way another plugin brings
+// to make a round's questions stands among its own, as one more to begin by.
 
 const styles = stylex.create({
   screen: {
@@ -103,9 +104,47 @@ const styles = stylex.create({
   },
 })
 
+/** one way to begin: what it is, what comes of it, and its key */
+export function StartCard({
+  title,
+  hint,
+  action,
+  suggested = false,
+  run,
+}: {
+  title: string
+  hint: string
+  action: string
+  /**
+   * The suggested way carries the darker edge and the filled key; two
+   * identical cards make the reader choose before they know what either one
+   * does.
+   */
+  suggested?: boolean
+  run: () => void
+}) {
+  return (
+    <div {...stylex.props(styles.card, suggested && styles.cardSuggested)}>
+      <p {...stylex.props(styles.cardTitleRow)}>
+        <span {...stylex.props(styles.cardTitle)}>{title}</span>
+        {suggested && <Badge>{m.items_paperStartSuggested()}</Badge>}
+      </p>
+      <p {...stylex.props(styles.cardHint)}>{hint}</p>
+      <Button
+        variant={suggested ? 'default' : 'outline'}
+        className={stylex.props(styles.fullWidth).className}
+        onClick={run}
+      >
+        {action}
+      </Button>
+    </div>
+  )
+}
+
 export function PaperStart({
   batchId,
   version,
+  otherWays,
   onCreated,
 }: {
   batchId: string
@@ -117,6 +156,8 @@ export function PaperStart({
    * time - which left the only door to a paper permanently shut.
    */
   version: number
+  /** the ways somebody else brings, each a card like these */
+  otherWays?: ReactNode
   onCreated: () => void
 }) {
   const [wizard, setWizard] = useState(false)
@@ -131,34 +172,20 @@ export function PaperStart({
       </div>
 
       <div {...stylex.props(styles.cardRow)}>
-        {/* the suggested route carries the darker edge and the filled button;
-            two identical cards make the reader choose before they know what
-            either one does */}
-        <div {...stylex.props(styles.card, styles.cardSuggested)}>
-          <p {...stylex.props(styles.cardTitleRow)}>
-            <span {...stylex.props(styles.cardTitle)}>{m.items_paperStartGuided()}</span>
-            <Badge>{m.items_paperStartSuggested()}</Badge>
-          </p>
-          <p {...stylex.props(styles.cardHint)}>{m.items_paperStartGuidedHint()}</p>
-          <Button
-            className={stylex.props(styles.fullWidth).className}
-            onClick={() => setWizard(true)}
-          >
-            {m.items_paperStartAction()}
-          </Button>
-        </div>
-
-        <div {...stylex.props(styles.card)}>
-          <p {...stylex.props(styles.cardTitle)}>{m.items_paperStartBlank()}</p>
-          <p {...stylex.props(styles.cardHint)}>{m.items_paperStartBlankHint()}</p>
-          <Button
-            variant="outline"
-            className={stylex.props(styles.fullWidth).className}
-            onClick={() => setBlank(true)}
-          >
-            {m.items_groupNew()}
-          </Button>
-        </div>
+        <StartCard
+          suggested
+          title={m.items_paperStartGuided()}
+          hint={m.items_paperStartGuidedHint()}
+          action={m.items_paperStartAction()}
+          run={() => setWizard(true)}
+        />
+        <StartCard
+          title={m.items_paperStartBlank()}
+          hint={m.items_paperStartBlankHint()}
+          action={m.items_groupNew()}
+          run={() => setBlank(true)}
+        />
+        {otherWays}
       </div>
 
       {/* kept mounted while it shuts, or it would vanish rather than close */}

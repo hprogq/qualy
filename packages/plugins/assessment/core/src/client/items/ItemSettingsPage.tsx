@@ -10,6 +10,7 @@ import { ArrowLeftIcon } from 'lucide-react'
 import {
   LoadFailure,
   ScreenFill,
+  UiSlot,
   useApiQuery,
   useAssistantLocation,
   useLeaveGuard,
@@ -23,9 +24,11 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { PageContainer } from '@qualy/ui/page-container'
 import { Drill, type DrillMove } from '@qualy/ui/reveal'
+import { Card, CardEmpty } from '@qualy/ui/screen'
 import { useLingering } from '@qualy/ui/use-lingering'
 import * as commonMessages from '@qualy/web-i18n/messages'
 
+import { questionMakingSlot, type QuestionMakingContext } from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 import { NeighborKeys } from '../NeighborKeys.tsx'
 import { AsideFrame } from '../batch/AsideFrame.tsx'
@@ -41,7 +44,7 @@ import { GroupEditor } from './GroupEditor.tsx'
 import { PaperShare } from './PaperShare.tsx'
 import { StructureHead } from './StructureHead.tsx'
 import { paperPage } from './page-shape.stylex.ts'
-import { PaperStart } from './PaperStart.tsx'
+import { PaperStart, StartCard } from './PaperStart.tsx'
 import { QuestionList } from './QuestionList.tsx'
 import { ReasonDialog } from './ReasonDialog.tsx'
 import { ReviewGapNotice } from './ReviewGapNotice.tsx'
@@ -413,11 +416,11 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
   const nextUnused = [...questions.slice(at + 1), ...questions.slice(0, Math.max(0, at))].find(
     isUnused,
   )
-  const add =
-    batch.status === 'archived'
-      ? undefined
-      : () =>
-          compose(item?.scoreGroupId ?? compositions.unsaved.get(composing)?.groupId ?? intoGroup)
+  // a round that is closed is read here and changed nowhere
+  const closed = batch.status === 'archived'
+  const add = closed
+    ? undefined
+    : () => compose(item?.scoreGroupId ?? compositions.unsaved.get(composing)?.groupId ?? intoGroup)
 
   const list = (lead: React.ReactNode, done?: () => void) => (
     <QuestionList
@@ -564,15 +567,32 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
       </AsideFrame>
     )
 
+  /** the ways other plugins bring to make its questions, drawn as the place asks */
+  const otherWays = (draw: QuestionMakingContext['draw']) => (
+    <UiSlot
+      token={questionMakingSlot}
+      context={{ batch: { id: batchId, name: batch.name }, draw }}
+      waitForFirstPaint
+    />
+  )
   const structureScreen =
     paper === undefined ? (
       <div {...stylex.props(styles.start)}>
         <StructureHead />
-        <PaperStart
-          batchId={batchId}
-          version={groupsRead.data?.version ?? 0}
-          onCreated={() => void refresh()}
-        />
+        {closed ? (
+          <Card>
+            <CardEmpty>{m.items_structureNothing()}</CardEmpty>
+          </Card>
+        ) : (
+          <PaperStart
+            batchId={batchId}
+            version={groupsRead.data?.version ?? 0}
+            otherWays={otherWays((way) => (
+              <StartCard {...way} />
+            ))}
+            onCreated={() => void refresh()}
+          />
+        )}
       </div>
     ) : (
       <div {...stylex.props(styles.grow)}>
@@ -583,13 +603,14 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
             <PaperShare
               paper={paper}
               roots={sections}
-              onEdit={
-                batch.status === 'archived'
-                  ? undefined
-                  : () => setGroup({ kind: 'edit', group: paper })
-              }
+              onEdit={closed ? undefined : () => setGroup({ kind: 'edit', group: paper })}
             />
           }
+          otherWays={otherWays(({ action, run }) => (
+            <Button variant="outline" onClick={run}>
+              {action}
+            </Button>
+          ))}
           rows={rows}
           unsaved={compositions.unsaved}
           unreachable={unreachable}
@@ -664,7 +685,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
             <PageContainer size="broad" xstyle={styles.structure}>
               {structureScreen}
             </PageContainer>
-            {batch.status !== 'archived' && (
+            {!closed && (
               <ReviewGapNotice
                 batchId={batchId}
                 groups={alerts.data?.groups ?? []}
