@@ -185,11 +185,9 @@ export const seedFromEvidence = (plan: ScoringPlan, payload: unknown): Recogniti
   // name like `__proto__` is a key rather than an assignment nobody sees
   const seed: Record<string, unknown> = Object.create(null)
   for (const [recognitionId, binding] of Object.entries(plan.defaultBindings)) {
-    // The payload address, not the identity. A field keeps its id across
-    // revisions while its key stays pinned to the slot payloads use; plans
-    // compiled before the two were told apart froze only the id, and for
-    // them the id IS the address - that is what the fallback preserves.
-    const slot = binding.payloadKey ?? binding.fieldId
+    // the payload address, not the identity: a field keeps its id across
+    // revisions while its key stays pinned to the slot payloads use
+    const slot = binding.payloadKey
     const value = Object.hasOwn(evidence, slot) ? evidence[slot] : undefined
     if (value === undefined) continue
     // through the one interpreter: what a plan's converter refuses (a

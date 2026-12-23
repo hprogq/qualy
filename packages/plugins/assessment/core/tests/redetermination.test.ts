@@ -1,4 +1,9 @@
-import { decideReviewAtCurrentStage, requestSupplementAtCurrentStage } from './support/round.ts'
+import {
+  type StoredQuestion,
+  determined,
+  decideReviewAtCurrentStage,
+  requestSupplementAtCurrentStage,
+} from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -53,13 +58,13 @@ const world = (f: Seeded) =>
       at: f.root,
       codes: ['assessment.entry.redetermine', 'assessment.batch.manage'],
     })
-    return { g, inspector: inspector.who }
+    return { g, item: g.item, inspector: inspector.who }
   })
 
 /** one claim, submitted by its student and judged by the class reviewer */
 const judged = (
   f: Seeded,
-  g: { item: { id: string }; p1: string },
+  g: { item: StoredQuestion & { id: string }; p1: string },
   word: 'approve' | 'reject',
   who: string = f.s1,
 ) =>
@@ -79,7 +84,7 @@ const judged = (
       word === 'approve'
         ? {
             decision: 'approve',
-            recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 2 } },
+            recognition: { values: determined(g.item, { level: 'provincial', ordinal: 2 }) },
           }
         : { decision: 'reject', comment: '材料不足' },
       f.principal(f.reviewer),
@@ -132,7 +137,7 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
               approvedId,
               {
                 decision: 'approve',
-                recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 2 } },
+                recognition: { values: determined(w.item, { level: 'provincial', ordinal: 2 }) },
                 reason: '复核无误',
               },
               as,
@@ -144,7 +149,7 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
             approvedId,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 2 } },
+              recognition: { values: determined(w.item, { level: 'national', ordinal: 2 }) },
               reason: '证书为国家级',
             },
             as,
@@ -176,7 +181,7 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
             rejectedId,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 1 } },
+              recognition: { values: determined(w.item, { level: 'provincial', ordinal: 1 }) },
               reason: '补充证明已核实',
             },
             as,
@@ -251,7 +256,7 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
             entryId,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 1 } },
+              recognition: { values: determined(w.item, { level: 'provincial', ordinal: 1 }) },
               reason: '督查组核实通过',
             },
             f.principal(w.inspector),
@@ -305,7 +310,7 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
             first.id,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 2 } },
+              recognition: { values: determined(w.item, { level: 'provincial', ordinal: 2 }) },
             },
             f.principal(f.reviewer),
           )
@@ -467,7 +472,7 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
             entryId,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 2 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 2 }) },
               reason: 'Certificate verified after filing closed',
             },
             admin,

@@ -46,7 +46,7 @@ export async function acceptItemEditor({
       entryChannels: ['participant'],
       formConfig: { fields: [] },
       scoringConfig: {
-        version: 2,
+        version: 1,
         calculator: { ref: 'fixed@1', config: { value: '3.00' } },
         aggregator: { ref: 'sum@1', config: {} },
         recognitions: {},

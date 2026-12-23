@@ -124,7 +124,7 @@ const FRESH = ':new'
 export function ParameterTable({ question, contract }: { question: Question; contract: Contract }) {
   const locale = useLocale()
   const { draft, problems } = question
-  if (draft.scoring.language !== 'v2') return null
+  if (draft.scoring.method !== 'calculated') return null
   const { bindings, recognitions } = draft.scoring
   const fixedOnly = draft.mode === 'automatic'
   const direct = draft.mode === 'direct'

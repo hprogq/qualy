@@ -21,10 +21,7 @@
 - 区间、列表一律绑定为参数，不再用 `sql.raw` 拼字符串。
 - `distinct on`、递归 CTE、`union all`、lateral join、`jsonArrayFrom` 都有构建器写法，不构成保留裸 SQL 的理由。
 
-两类代码有意保留裸 SQL：
-
-- `@qualy/rbac-contract` 的 `scopeCoverage`：契约包不认识任何插件的实体，只能对 `org_nodes` 写语句；它接收的已是 `Expression`，调用处不需要 `as never`。
-- 升级回填（`scoring/backfill.ts`）：它面对的是某条迁移之后的历史表结构，实体元数据描述的是最新结构；升级测试也以无实体元数据的上下文运行它，构建器写法在那里直接找不到表。
+有意保留裸 SQL 的是 `@qualy/rbac-contract` 的 `scopeCoverage`：契约包不认识任何插件的实体，只能对 `org_nodes` 写语句；它接收的已是 `Expression`，调用处不需要 `as never`。
 
 ## MikroORM 实体命名插件的边界（2026-10-15，实测）
 

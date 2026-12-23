@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { errorOf, ok, one, refusalOf, run, runningBatch, seed, staged } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The resource policy under attack. Every case here is somebody trying the
 // thing the matrix forbids: filing as somebody else, recording outside your
@@ -76,10 +77,7 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
               config: {
                 entryChannels: ['administrative'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '-1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('-1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [
@@ -196,10 +194,7 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '4.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('4.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [
@@ -630,10 +625,7 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
           const config = (over: Record<string, unknown>) => ({
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: {
-              calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: fixedScoring('3.00'),
             reviewPolicy: {
               normal: {
                 stages: [
@@ -857,10 +849,7 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: { maxFileBytes: 1024 } },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('3.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { GATED, ok, one, refusalOf, run, runningBatch, seed } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // What the phase gate says about filing before any claim exists, delivered
 // with the entries read so the paper's buttons wear the refusal instead of
@@ -76,10 +77,7 @@ describe.runIf(postgresAvailable)('filing gates on the entries read', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [

@@ -144,7 +144,7 @@ export function SubmissionPart({
   const { draft, contract, problems } = question
   const [held, setHeld] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ key: string; edge: 'before' | 'after' } | null>(null)
-  const feeds = draft.scoring.language === 'v2' && contract !== null
+  const feeds = draft.scoring.method === 'calculated' && contract !== null
   const loose = problems.filter(
     (one) => one.block === 'form' && one.entity === undefined && one.tone === 'error',
   )

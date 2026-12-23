@@ -14,13 +14,10 @@ import {
   testHost,
   testRuntime,
 } from './support/catalogs.ts'
-import {
-  compileScoringPlan,
-  evaluationHash,
-  readScoringPlan,
-  recognitionEvaluationHash,
-} from '../src/scoring/plan.ts'
-import type { RecognitionSource } from '../src/scoring/plan.ts'
+import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
+import { evaluationHash, recognitionEvaluationHash } from '../src/scoring/plan.ts'
+import { readScoringPlan } from '../src/scoring/read-plan.ts'
+import type { RecognitionSource } from '../src/scoring/compile-plan.ts'
 import type { AtomicSchema } from '@qualy/value-schema'
 import { CalculatorContractError } from '../src/plugin.ts'
 import type {
@@ -29,6 +26,7 @@ import type {
   CalculatorRegistration,
   ItemTypeDriver,
 } from '../src/plugin.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // Compiling a question's arithmetic: what the calculator needs, proven
 // against what the configuration binds to it, before anything is stored.
@@ -164,21 +162,35 @@ const compile = (
 const reasons = (outcome: Awaited<ReturnType<typeof compile>>) =>
   'issues' in outcome ? outcome.issues.map((issue) => `${issue.path}:${issue.reason}`) : []
 
-const fixedConfig = {
-  calculator: { ref: 'fixed@1', config: { value: '3.00' } },
+const fixedConfig = fixedScoring('3.00')
+
+// the identities a save would have minted
+const R_LEVEL = '01920000-0000-7000-8000-000000000101'
+const R_ORDINAL = '01920000-0000-7000-8000-000000000102'
+const R_BASE = '01920000-0000-7000-8000-000000000103'
+const R_SHARED = '01920000-0000-7000-8000-000000000104'
+const R_GHOST = '01920000-0000-7000-8000-000000000105'
+
+/** arithmetic with nothing bound to it */
+const bare = (ref: string, config: unknown = {}) => ({
+  version: 1,
+  calculator: { ref, config },
   aggregator: { ref: 'sum@1', config: {} },
-}
+  recognitions: {},
+  bindings: {},
+})
 
 const gradedConfig = (over: Record<string, unknown> = {}) => ({
+  version: 1,
   calculator: { ref: 'graded-test@1', config: {} },
   aggregator: { ref: 'sum@1', config: {} },
   recognitions: {
-    'rec-level': { label: '认定级别', defaultFromFieldId: 'claimed-level' },
-    'rec-ordinal': { label: '认定序位', defaultFromFieldId: 'claimed-ordinal' },
+    [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
+    [R_ORDINAL]: { label: '认定序位', refinement: null, defaultFromFieldId: 'claimed-ordinal' },
   },
   bindings: {
-    level: { kind: 'recognition', recognitionId: 'rec-level' },
-    ordinal: { kind: 'recognition', recognitionId: 'rec-ordinal' },
+    level: { kind: 'recognition', recognitionId: R_LEVEL },
+    ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
     base: { kind: 'constant', value: '3.00' },
   },
   ...over,
@@ -220,27 +232,20 @@ describe('binding a calculator that has parameters', () => {
     expect(reasons(outcome)).toEqual([])
     if (!('plan' in outcome)) throw new Error('expected a plan')
     expect(outcome.plan.parameters).toEqual({
-      level: { kind: 'recognition', recognitionId: 'rec-level', assignment: { kind: 'direct' } },
-      ordinal: {
-        kind: 'recognition',
-        recognitionId: 'rec-ordinal',
-        assignment: { kind: 'direct' },
-      },
-      base: { kind: 'constant', value: '3.00' },
+      level: { kind: 'recognition', recognitionId: R_LEVEL },
+      ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
+      base: { kind: 'constant', value: '3' },
     })
-    expect(Object.keys(outcome.plan.recognitionSchemas).sort()).toEqual([
-      'rec-level',
-      'rec-ordinal',
-    ])
+    expect(Object.keys(outcome.plan.recognitionSchemas).sort()).toEqual([R_LEVEL, R_ORDINAL])
     expect(outcome.plan.defaultBindings).toEqual({
-      'rec-level': {
+      [R_LEVEL]: {
         fieldId: 'claimed-level',
         // the identity names the field; the ADDRESS is what seeding reads,
         // and the two are deliberately different in this catalog
         payloadKey: 'claimed-level-slot',
         assignment: { kind: 'direct' },
       },
-      'rec-ordinal': {
+      [R_ORDINAL]: {
         fieldId: 'claimed-ordinal',
         payloadKey: 'claimed-ordinal-slot',
         assignment: { kind: 'direct' },
@@ -252,8 +257,8 @@ describe('binding a calculator that has parameters', () => {
     const missing = await compile(
       gradedConfig({
         bindings: {
-          level: { kind: 'recognition', recognitionId: 'rec-level' },
-          ordinal: { kind: 'recognition', recognitionId: 'rec-ordinal' },
+          level: { kind: 'recognition', recognitionId: R_LEVEL },
+          ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
         },
       }),
     )
@@ -275,15 +280,21 @@ describe('binding a calculator that has parameters', () => {
     // taking it from a field a filing may leave out produces a claim that
     // is approved and cannot be scored
     const config = gradedConfig({
-      recognitions: { 'rec-ordinal': { defaultFromFieldId: 'optional-ordinal' } },
+      recognitions: {
+        [R_ORDINAL]: {
+          label: '认定序位',
+          refinement: null,
+          defaultFromFieldId: 'optional-ordinal',
+        },
+      },
       bindings: {
-        ordinal: { kind: 'recognition', recognitionId: 'rec-ordinal' },
+        ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
         level: { kind: 'constant', value: 'national' },
         base: { kind: 'constant', value: '3.00' },
       },
     })
     expect(reasons(await compile(config, { recognitionSource: 'automatic' }))).toContain(
-      'scoringConfig.recognitions.rec-ordinal:default-field-not-guaranteed',
+      `scoringConfig.recognitions.${R_ORDINAL}:default-field-not-guaranteed`,
     )
     // where somebody will be asked, a default is only a starting point and
     // an absent field is nothing to refuse over
@@ -296,10 +307,10 @@ describe('binding a calculator that has parameters', () => {
     // would decide what reviewers are actually validated against
     const outcome = await compile(
       gradedConfig({
-        recognitions: { 'rec-shared': { defaultFromFieldId: null } },
+        recognitions: { [R_SHARED]: { label: '共用', refinement: null, defaultFromFieldId: null } },
         bindings: {
-          level: { kind: 'recognition', recognitionId: 'rec-shared' },
-          ordinal: { kind: 'recognition', recognitionId: 'rec-shared' },
+          level: { kind: 'recognition', recognitionId: R_SHARED },
+          ordinal: { kind: 'recognition', recognitionId: R_SHARED },
           base: { kind: 'constant', value: '3.00' },
         },
       }),
@@ -324,14 +335,14 @@ describe('binding a calculator that has parameters', () => {
     const outcome = await compile(
       gradedConfig({
         recognitions: {
-          'rec-level': { defaultFromFieldId: 'claimed-level' },
-          'rec-ordinal': { defaultFromFieldId: 'wide-ordinal' },
+          [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
+          [R_ORDINAL]: { label: '认定序位', refinement: null, defaultFromFieldId: 'wide-ordinal' },
         },
       }),
     )
     expect(
       reasons(outcome).some((reason) =>
-        reason.startsWith('scoringConfig.recognitions.rec-ordinal:default-'),
+        reason.startsWith(`scoringConfig.recognitions.${R_ORDINAL}:default-`),
       ),
     ).toBe(true)
   })
@@ -340,43 +351,47 @@ describe('binding a calculator that has parameters', () => {
     const unknown = await compile(
       gradedConfig({
         recognitions: {
-          'rec-level': { defaultFromFieldId: 'claimed-level' },
-          'rec-ordinal': { defaultFromFieldId: 'no-such-field' },
+          [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
+          [R_ORDINAL]: { label: '认定序位', refinement: null, defaultFromFieldId: 'no-such-field' },
         },
       }),
     )
     expect(reasons(unknown)).toContain(
-      'scoringConfig.recognitions.rec-ordinal:default-field-unknown',
+      `scoringConfig.recognitions.${R_ORDINAL}:default-field-unknown`,
     )
 
     const orphan = await compile(
       gradedConfig({
-        recognitions: { ...gradedConfig().recognitions, 'rec-ghost': { defaultFromFieldId: null } },
+        recognitions: {
+          ...gradedConfig().recognitions,
+          [R_GHOST]: { label: '无人读', refinement: null, defaultFromFieldId: null },
+        },
       }),
     )
-    expect(reasons(orphan)).toContain('scoringConfig.recognitions.rec-ghost:recognition-unbound')
+    expect(reasons(orphan)).toContain(`scoringConfig.recognitions.${R_GHOST}:recognition-unbound`)
   })
 
   it('records the integer-to-decimal converter by name rather than performing it later', async () => {
     const outcome = await compile({
+      version: 1,
       calculator: { ref: 'graded-test@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: {
-        'rec-level': { defaultFromFieldId: 'claimed-level' },
-        'rec-ordinal': { defaultFromFieldId: 'claimed-ordinal' },
-        'rec-base': { defaultFromFieldId: 'claimed-count' },
+        [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
+        [R_ORDINAL]: { label: '认定序位', refinement: null, defaultFromFieldId: 'claimed-ordinal' },
+        [R_BASE]: { label: '基础分', refinement: null, defaultFromFieldId: 'claimed-count' },
       },
       bindings: {
-        level: { kind: 'recognition', recognitionId: 'rec-level' },
-        ordinal: { kind: 'recognition', recognitionId: 'rec-ordinal' },
-        base: { kind: 'recognition', recognitionId: 'rec-base' },
+        level: { kind: 'recognition', recognitionId: R_LEVEL },
+        ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
+        base: { kind: 'recognition', recognitionId: R_BASE },
       },
     })
     expect(reasons(outcome)).toEqual([])
     if (!('plan' in outcome)) throw new Error('expected a plan')
     // the field counts whole things; the parameter takes a decimal. The
     // conversion is legal, named, and stored - never re-decided at scoring
-    expect(outcome.plan.defaultBindings['rec-base']).toEqual({
+    expect(outcome.plan.defaultBindings[R_BASE]).toEqual({
       fieldId: 'claimed-count',
       payloadKey: 'claimed-count-slot',
       assignment: { kind: 'convert', converter: INTEGER_TO_DECIMAL },
@@ -395,38 +410,36 @@ describe('what a question may not be saved as', () => {
   })
 
   it('refuses an answer no score could carry', async () => {
-    const outcome = await compile({
-      calculator: { ref: 'overflowing-test@1', config: {} },
-      aggregator: { ref: 'sum@1', config: {} },
-    })
+    const outcome = await compile(bare('overflowing-test@1'))
     expect(reasons(outcome)).toContain('scoringConfig.calculator:output-not-a-score-amount')
   })
 
   it('refuses a shape that is not a scoring configuration at all', async () => {
-    expect(reasons(await compile({ calculator: 'fixed@1' }))).toEqual([
+    expect(reasons(await compile({ version: 1, calculator: 'fixed@1' }))).toEqual([
       'scoringConfig:scoring-config-shape',
     ])
   })
 
   it('refuses a recognition nobody can ever fill - but only where nobody reviews', async () => {
     const unattainable = {
+      version: 1,
       calculator: { ref: 'graded-test@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: {
-        'rec-level': { defaultFromFieldId: 'claimed-level' },
+        [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
         // no default, so only a reviewer could ever determine it
-        'rec-ordinal': { defaultFromFieldId: null },
+        [R_ORDINAL]: { label: '认定序位', refinement: null, defaultFromFieldId: null },
       },
       bindings: {
-        level: { kind: 'recognition', recognitionId: 'rec-level' },
-        ordinal: { kind: 'recognition', recognitionId: 'rec-ordinal' },
+        level: { kind: 'recognition', recognitionId: R_LEVEL },
+        ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
         base: { kind: 'constant', value: '3.00' },
       },
     }
     // a question that answers to nobody has nobody to determine it: the
     // submission is the decision, so an unseeded fact could never be filled
     expect(reasons(await compile(unattainable, { recognitionSource: 'automatic' }))).toContain(
-      'scoringConfig.recognitions.rec-ordinal:recognition-unattainable',
+      `scoringConfig.recognitions.${R_ORDINAL}:recognition-unattainable`,
     )
     // a reviewed question is exactly how a reviewer-only fact is configured
     expect(reasons(await compile(unattainable))).toEqual([])
@@ -443,31 +456,9 @@ describe('what a question may not be saved as', () => {
   })
 })
 
-describe('a V2 configuration refines what a reviewer may determine', () => {
-  const R_LEVEL = '01920000-0000-7000-8000-000000000101'
-  const R_ORDINAL = '01920000-0000-7000-8000-000000000102'
-  const R_BASE = '01920000-0000-7000-8000-000000000103'
-
-  const v2Config = (over: {
-    recognitions?: Record<string, unknown>
-    bindings?: Record<string, unknown>
-  }) => ({
-    version: 2,
-    calculator: { ref: 'graded-test@1', config: {} },
-    aggregator: { ref: 'sum@1', config: {} },
-    recognitions: over.recognitions ?? {
-      [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
-      [R_ORDINAL]: { label: '认定序位', refinement: null, defaultFromFieldId: 'claimed-ordinal' },
-    },
-    bindings: over.bindings ?? {
-      level: { kind: 'recognition', recognitionId: R_LEVEL },
-      ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
-      base: { kind: 'constant', value: '3.00' },
-    },
-  })
-
+describe('a refinement narrows what a reviewer may determine', () => {
   const ordinalRefined = (refinement: unknown) =>
-    v2Config({
+    gradedConfig({
       recognitions: {
         [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
         [R_ORDINAL]: { label: '认定序位', refinement, defaultFromFieldId: null },
@@ -496,7 +487,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
 
   it('narrows a choice to a subset, never past it', async () => {
     const subset = await compile(
-      v2Config({
+      gradedConfig({
         recognitions: {
           [R_LEVEL]: {
             label: '认定级别',
@@ -513,7 +504,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
     )
     expect('plan' in subset).toBe(true)
     const superset = await compile(
-      v2Config({
+      gradedConfig({
         recognitions: {
           [R_LEVEL]: {
             label: '认定级别',
@@ -535,7 +526,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
     // integer proves INTO a decimal parameter by conversion - which is
     // exactly what a refinement is not allowed to be
     const converted = await compile(
-      v2Config({
+      gradedConfig({
         recognitions: {
           [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -568,7 +559,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
     // base parameter. Evidence converts INTO the recognition (that side may),
     // and the recognition proves directly into the parameter (that side must).
     const chained = await compile(
-      v2Config({
+      gradedConfig({
         recognitions: {
           [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -600,7 +591,6 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
       expect(chained.plan.parameters['base']).toEqual({
         kind: 'recognition',
         recognitionId: R_BASE,
-        assignment: { kind: 'direct' },
       })
       expect(chained.plan.defaultBindings[R_BASE]?.assignment).toEqual({
         kind: 'convert',
@@ -609,7 +599,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
     }
     // and an evidence field the refined recognition would not admit is refused
     const overflowingSeed = await compile(
-      v2Config({
+      gradedConfig({
         recognitions: {
           [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -630,24 +620,22 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
     // an unlawful label over a null refinement: the parameter schema itself
     // was fine, so only the merged validation can catch it
     const bareLong = await compile(
-      ordinalRefined(null) === undefined
-        ? {}
-        : v2Config({
-            recognitions: {
-              [R_LEVEL]: {
-                label: '认定级别',
-                refinement: null,
-                defaultFromFieldId: 'claimed-level',
-              },
-              [R_ORDINAL]: { label: long, refinement: null, defaultFromFieldId: 'claimed-ordinal' },
-            },
-          }),
+      gradedConfig({
+        recognitions: {
+          [R_LEVEL]: {
+            label: '认定级别',
+            refinement: null,
+            defaultFromFieldId: 'claimed-level',
+          },
+          [R_ORDINAL]: { label: long, refinement: null, defaultFromFieldId: 'claimed-ordinal' },
+        },
+      }),
     )
     expect(reasons(bareLong)).toContain(
       `scoringConfig.recognitions.${R_ORDINAL}:recognition-annotation-too-long`,
     )
     const refinedLong = await compile(
-      v2Config({
+      gradedConfig({
         recognitions: {
           [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -686,7 +674,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
     const [a, b] = await Promise.all([
       compile(ordinalRefined({ type: 'integer', minimum: 2, maximum: 8 })),
       compile(
-        v2Config({
+        gradedConfig({
           recognitions: {
             [R_LEVEL]: { label: '认定级别', refinement: null, defaultFromFieldId: 'claimed-level' },
             [R_ORDINAL]: {
@@ -706,7 +694,7 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
 
   it('freezes one canonical constant for every spelling of the amount', async () => {
     const spelledAs = (value: string) =>
-      v2Config({
+      gradedConfig({
         bindings: {
           level: { kind: 'recognition', recognitionId: R_LEVEL },
           ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
@@ -732,22 +720,21 @@ describe('a V2 configuration refines what a reviewer may determine', () => {
   })
 
   it('refuses a version this compiler does not speak, even straight from the column', async () => {
-    const alien = await compile({ ...v2Config({}), version: 3 })
+    const alien = await compile({ ...gradedConfig({}), version: 3 })
     expect(reasons(alien)).toEqual(['scoringConfig.version:authoring-version-unsupported'])
+    const { version: _none, ...unversioned } = gradedConfig({})
+    expect(reasons(await compile(unversioned))).toEqual([
+      'scoringConfig.version:authoring-version-unsupported',
+    ])
     // and the strict envelope refuses a stray key instead of stripping it
-    const stray = await compile({ ...v2Config({}), novel: true })
+    const stray = await compile({ ...gradedConfig({}), novel: true })
     expect(reasons(stray)).toEqual(['scoringConfig:scoring-config-shape'])
   })
 })
 
 describe('a stored-program calculator freezes its runtime identity', () => {
-  const storedConfig = (program: string, over: Record<string, unknown> = {}) => ({
-    version: 2,
-    calculator: { ref: 'stored-test@1', config: { program, ...over } },
-    aggregator: { ref: 'sum@1', config: {} },
-    recognitions: {},
-    bindings: {},
-  })
+  const storedConfig = (program: string, over: Record<string, unknown> = {}) =>
+    bare('stored-test@1', { program, ...over })
 
   it('freezes the exact reference into the plan, inside its identity', async () => {
     const [a, b, c] = await Promise.all([
@@ -757,42 +744,21 @@ describe('a stored-program calculator freezes its runtime identity', () => {
     ])
     expect('plan' in a && 'plan' in b && 'plan' in c).toBe(true)
     if ('plan' in a && 'plan' in b && 'plan' in c) {
-      expect(a.plan.version).toBe(2)
-      if (a.plan.version === 2) {
-        expect(a.plan.calculator.runtimeRef).toEqual(storedRuntimeRefOf('prog-alpha'))
-        // whatever this build mints under: the number is pinned in one
-        // place, and a plan that disagreed with it would be unreadable
-        expect(a.plan.valueSchemaProfileVersion).toBe(VALUE_SCHEMA_PROFILE_VERSION)
-        expect(a.plan.regexProfileVersion).toBe(1)
-      }
+      expect(a.plan.calculator.runtimeRef).toEqual(storedRuntimeRefOf('prog-alpha'))
+      // whatever this build mints under: the number is pinned in one
+      // place, and a plan that disagreed with it would be unreadable
+      expect(a.plan.valueSchemaProfileVersion).toBe(VALUE_SCHEMA_PROFILE_VERSION)
+      expect(a.plan.regexProfileVersion).toBe(1)
       expect(a.plan.planHash).toBe(b.plan.planHash)
       // a different program is a different arithmetic, by hash
       expect(a.plan.planHash).not.toBe(c.plan.planHash)
     }
   })
 
-  it('refuses the V1 language a home for a runtime identity, never drops it', async () => {
-    const legacy = await compile({
-      calculator: { ref: 'stored-test@1', config: { program: 'prog-alpha' } },
-      aggregator: { ref: 'sum@1', config: {} },
-    })
-    expect(reasons(legacy)).toEqual([
-      'scoringConfig.calculator:calculator-runtime-requires-plan-v2',
-    ])
-  })
-
-  it('lets a V2 plan carry no reference at all: fixed stays welcome', async () => {
-    const outcome = await compile({
-      version: 2,
-      calculator: { ref: 'fixed@1', config: { value: '3' } },
-      aggregator: { ref: 'sum@1', config: {} },
-      recognitions: {},
-      bindings: {},
-    })
-    expect('plan' in outcome).toBe(true)
-    if ('plan' in outcome && outcome.plan.version === 2) {
-      expect(outcome.plan.calculator.runtimeRef).toBeUndefined()
-    }
+  it('carries no reference for arithmetic that has nothing stored behind it', async () => {
+    const outcome = await compile(bare('fixed@1', { value: '3' }))
+    if (!('plan' in outcome)) throw new Error('expected a plan')
+    expect(outcome.plan.calculator.runtimeRef).toBeUndefined()
   })
 
   it('never writes a reference its own reader would refuse', async () => {
@@ -800,7 +766,7 @@ describe('a stored-program calculator freezes its runtime identity', () => {
     expect(reasons(outcome)).toEqual(['scoringConfig.calculator:calculator-runtime-ref-invalid'])
   })
 
-  it('writes what its reader certifies: the V2 plan survives the column round trip', async () => {
+  it('writes what its reader certifies: the plan survives the column round trip', async () => {
     const outcome = await compile(storedConfig('prog-alpha'))
     expect('plan' in outcome).toBe(true)
     if ('plan' in outcome) {
@@ -813,10 +779,8 @@ describe('a stored-program calculator freezes its runtime identity', () => {
 })
 
 describe('the evaluation identity: would the same values score the same', () => {
-  const R_LEVEL = '01920000-0000-7000-8000-000000000201'
-  const R_ORDINAL = '01920000-0000-7000-8000-000000000202'
-  const gradedV2 = (over: Record<string, unknown> = {}) => ({
-    version: 2,
+  const refinedConfig = (over: Record<string, unknown> = {}) => ({
+    version: 1,
     calculator: { ref: 'graded-test@1', config: {} },
     aggregator: { ref: 'sum@1', config: {} },
     recognitions: {
@@ -841,10 +805,10 @@ describe('the evaluation identity: would the same values score the same', () => 
   }
 
   it('ignores presentation and admission, and moves with the arithmetic', async () => {
-    const base = await planOf(gradedV2())
+    const base = await planOf(refinedConfig())
     // a rename: same everything
     const renamed = await planOf(
-      gradedV2({
+      refinedConfig({
         recognitions: {
           [R_LEVEL]: { label: '换个名', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -858,7 +822,7 @@ describe('the evaluation identity: would the same values score the same', () => 
     expect(evaluationHash(renamed)).toBe(evaluationHash(base))
     // a different default seeding moves the plan identity, not the arithmetic
     const reseeded = await planOf(
-      gradedV2({
+      refinedConfig({
         recognitions: {
           [R_LEVEL]: { label: '级别', refinement: null, defaultFromFieldId: null },
           [R_ORDINAL]: {
@@ -874,7 +838,7 @@ describe('the evaluation identity: would the same values score the same', () => 
     // a tighter refinement narrows what MAY be determined, not what a given
     // determination computes
     const tightened = await planOf(
-      gradedV2({
+      refinedConfig({
         recognitions: {
           [R_LEVEL]: { label: '级别', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -889,7 +853,7 @@ describe('the evaluation identity: would the same values score the same', () => 
     expect(evaluationHash(tightened)).toBe(evaluationHash(base))
     // and what genuinely changes the arithmetic changes the identity
     const repriced = await planOf(
-      gradedV2({
+      refinedConfig({
         bindings: {
           level: { kind: 'recognition', recognitionId: R_LEVEL },
           ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
@@ -898,7 +862,7 @@ describe('the evaluation identity: would the same values score the same', () => 
       }),
     )
     expect(evaluationHash(repriced)).not.toBe(evaluationHash(base))
-    const refolded = await planOf(gradedV2({ aggregator: { ref: 'max@1', config: {} } }))
+    const refolded = await planOf(refinedConfig({ aggregator: { ref: 'max@1', config: {} } }))
     expect(evaluationHash(refolded)).not.toBe(evaluationHash(base))
   })
 
@@ -907,12 +871,12 @@ describe('the evaluation identity: would the same values score the same', () => 
     // determination through a candidate rule asks whether any ONE of them
     // is worth something else now. A question folding its amounts
     // differently changes nothing about that, and neither does admission.
-    const base = await planOf(gradedV2())
-    const refolded = await planOf(gradedV2({ aggregator: { ref: 'max@1', config: {} } }))
+    const base = await planOf(refinedConfig())
+    const refolded = await planOf(refinedConfig({ aggregator: { ref: 'max@1', config: {} } }))
     expect(evaluationHash(refolded)).not.toBe(evaluationHash(base))
     expect(recognitionEvaluationHash(refolded)).toBe(recognitionEvaluationHash(base))
     const tightened = await planOf(
-      gradedV2({
+      refinedConfig({
         recognitions: {
           [R_LEVEL]: { label: '级别', refinement: null, defaultFromFieldId: 'claimed-level' },
           [R_ORDINAL]: {
@@ -926,7 +890,7 @@ describe('the evaluation identity: would the same values score the same', () => 
     expect(recognitionEvaluationHash(tightened)).toBe(recognitionEvaluationHash(base))
     // and what genuinely changes what a determination computes still moves it
     const repriced = await planOf(
-      gradedV2({
+      refinedConfig({
         bindings: {
           level: { kind: 'recognition', recognitionId: R_LEVEL },
           ordinal: { kind: 'recognition', recognitionId: R_ORDINAL },
@@ -938,46 +902,9 @@ describe('the evaluation identity: would the same values score the same', () => 
   })
 
   it('moves with the runtime identity', async () => {
-    const alpha = await planOf({
-      version: 2,
-      calculator: { ref: 'stored-test@1', config: { program: 'prog-alpha' } },
-      aggregator: { ref: 'sum@1', config: {} },
-      recognitions: {},
-      bindings: {},
-    })
-    const beta = await planOf({
-      version: 2,
-      calculator: { ref: 'stored-test@1', config: { program: 'prog-beta' } },
-      aggregator: { ref: 'sum@1', config: {} },
-      recognitions: {},
-      bindings: {},
-    })
+    const alpha = await planOf(bare('stored-test@1', { program: 'prog-alpha' }))
+    const beta = await planOf(bare('stored-test@1', { program: 'prog-beta' }))
     expect(evaluationHash(alpha)).not.toBe(evaluationHash(beta))
-  })
-
-  it('reads one arithmetic across the two plan languages', async () => {
-    // all-constant bindings, so no V2 recognition identity separates them:
-    // the V1 plan froze "3.00" as authored, the V2 plan froze "3", and the
-    // evaluation identity spells both canonically
-    const constants = {
-      level: { kind: 'constant', value: 'national' },
-      ordinal: { kind: 'constant', value: 5 },
-    }
-    const v1 = await planOf({
-      calculator: { ref: 'graded-test@1', config: {} },
-      aggregator: { ref: 'sum@1', config: {} },
-      bindings: { ...constants, base: { kind: 'constant', value: '3.00' } },
-    })
-    const v2 = await planOf(
-      gradedV2({
-        recognitions: {},
-        bindings: { ...constants, base: { kind: 'constant', value: '3' } },
-      }),
-    )
-    expect(v1.version).toBe(1)
-    expect(v2.version).toBe(2)
-    expect((v1.parameters['base'] as { value: string }).value).toBe('3.00')
-    expect(evaluationHash(v1)).toBe(evaluationHash(v2))
   })
 })
 
@@ -1027,15 +954,9 @@ describe('what a calculator refusal carries out of the compile', () => {
     )
 
   it("carries the calculator's own code into the issue, and stays generic without one", async () => {
-    const named = await compileWith({
-      calculator: { ref: 'coded-test@1', config: {} },
-      aggregator: { ref: 'sum@1', config: {} },
-    })
+    const named = await compileWith(bare('coded-test@1'))
     expect(reasons(named)).toEqual(['scoringConfig.calculator.config:coded-version-not-found'])
-    const generic = await compileWith({
-      calculator: { ref: 'mute-test@1', config: {} },
-      aggregator: { ref: 'sum@1', config: {} },
-    })
+    const generic = await compileWith(bare('mute-test@1'))
     expect(reasons(generic)).toEqual([
       'scoringConfig.calculator.config:calculator-contract-unavailable',
     ])

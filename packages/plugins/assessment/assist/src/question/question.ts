@@ -1,5 +1,7 @@
 import type { AtomicSchema } from '@qualy/value-schema'
 import {
+  FIXED_REF,
+  SCORING_CONFIGURATION_VERSION,
   policyModeOf,
   readPolicy,
   type CreateItemInput,
@@ -96,7 +98,7 @@ export const blank = (title: string, groupId: string): Question => ({
   channels: ['participant'],
   most: 1,
   fields: [],
-  scoring: { calculator: { ref: 'fixed@1', config: {} }, aggregator: SUM, sources: {} },
+  scoring: { calculator: { ref: FIXED_REF, config: {} }, aggregator: SUM, sources: {} },
   review: { normal: [], escalation: [] },
   description: '',
   basis: '',
@@ -170,10 +172,8 @@ const handleFor = (parameter: string): string => `draft:${parameter}`
 const scoringConfigOf = (scoring: Scoring): unknown => {
   const { calculator, aggregator, sources, stored } = scoring
   if (stored !== undefined) return { ...recordOf(stored), aggregator }
-  // a fixed amount asks for nothing, and is kept in the older, shorter form
-  if (calculator.ref === 'fixed@1') return { calculator, aggregator }
   return {
-    version: 2,
+    version: SCORING_CONFIGURATION_VERSION,
     calculator,
     aggregator,
     recognitions: Object.entries(sources).flatMap(([parameter, source]) =>
@@ -236,7 +236,7 @@ export const inputOf = (question: Question): CreateItemInput => {
 export const revisionOf = (question: Question): CreateItemInput['config'] => {
   const { config } = inputOf(question)
   const { stored, calculator, aggregator, sources } = question.scoring
-  if (stored !== undefined || calculator.ref === 'fixed@1') return config
+  if (stored !== undefined) return config
   const known = Object.entries(sources).flatMap(([parameter, source]) =>
     source.kind === 'recognition' ? [[parameter, source] as const] : [],
   )
@@ -244,7 +244,7 @@ export const revisionOf = (question: Question): CreateItemInput['config'] => {
   return {
     ...config,
     scoringConfig: {
-      version: 2,
+      version: SCORING_CONFIGURATION_VERSION,
       calculator,
       aggregator,
       recognitions: Object.fromEntries(

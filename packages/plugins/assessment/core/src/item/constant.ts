@@ -1,5 +1,6 @@
 import { Effect, Schema } from 'effect'
 import type { ItemTypeDriver } from '../plugin.ts'
+import { FIXED_REF } from '../scoring/configuration.ts'
 
 // The question nobody answers: whoever stands on the roster is granted its
 // amount. This is what "base points" is (terms.md: 基础分) - not a filing,
@@ -15,5 +16,5 @@ export const constantDriver: ItemTypeDriver = {
   decodePayload: (_config, payload) => Effect.succeed(payload),
   attachmentRefs: () => [],
   interaction: 'derived',
-  scoring: { calculator: 'fixed@1', aggregator: 'sum@1' },
+  scoring: { calculator: FIXED_REF, aggregator: 'sum@1' },
 }

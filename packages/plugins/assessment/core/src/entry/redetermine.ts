@@ -14,7 +14,7 @@ import {
 import { itemOf, revisionOf } from '../item/db.ts'
 import { announce } from '../live/events.ts'
 import { ScoringRuntimeCatalog } from '../plugin.ts'
-import { readScoringPlan } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { provenRecognition } from '../scoring/proven-recognition.ts'
 import { canonicalRecognition, recognitionHash } from '../scoring/recognition.ts'
 import { currentRecognitionOf, insertRecognition } from '../scoring/recognition-db.ts'

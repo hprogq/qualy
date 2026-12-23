@@ -6,6 +6,7 @@ import { entityManager } from '@qualy/plugin-database/server'
 import { liveEntryPayloads } from '../src/item/db.ts'
 import { Assessment } from '../src/server/index.ts'
 import { errorOf, ok, one, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // What a configuration change costs the rest of the batch.
 //
@@ -26,10 +27,7 @@ const stage = (f: Seeded, id: string, label?: string) => ({
 const configWith = (f: Seeded, stages: readonly unknown[]) => ({
   entryChannels: ['participant'] as const,
   formConfig: { files: {} },
-  scoringConfig: {
-    calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-    aggregator: { ref: 'sum@1', config: {} },
-  },
+  scoringConfig: fixedScoring('3.00'),
   reviewPolicy: { normal: { stages: [...stages] }, escalation: { stages: [] } },
 })
 

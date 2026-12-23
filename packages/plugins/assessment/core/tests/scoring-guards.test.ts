@@ -1,19 +1,19 @@
 import { Effect, Exit, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
+import {
+  VALUE_SCHEMA_PROFILE_VERSION,
+  normalizeAtomicSchema,
+  normalizeInputSchema,
+} from '@qualy/value-schema'
+import { REGEX_PROFILE_VERSION } from '@qualy/value-schema/regex'
 import { validateValue } from '@qualy/value-schema/validate'
 import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { calcParticipant } from '../src/scoring/calc.ts'
 import { builtinAggregators, fixed1, scaledAmount } from '../src/scoring/builtins.ts'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
-import {
-  carriesInto,
-  compileScoringPlan,
-  readScoringPlan,
-  semanticPlanBody,
-  semanticPlanBodyV2,
-  type ScoringPlanV2,
-} from '../src/scoring/plan.ts'
+import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
+import { carriesInto, semanticPlanBody } from '../src/scoring/plan.ts'
+import { readScoringPlan } from '../src/scoring/read-plan.ts'
 import { gradedTest, testDefinitions, testHost, testRuntime } from './support/catalogs.ts'
 import {
   canonicalRecognition,
@@ -24,6 +24,7 @@ import {
   seedFromEvidence,
 } from '../src/scoring/recognition.ts'
 import type { AggregatorDriver, BatchContext, CalculatorRegistration } from '../src/plugin.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // What the scoring layer refuses.
 //
@@ -52,10 +53,7 @@ const compile = (scoringConfig: unknown) =>
     }),
   )
 
-const fixedConfig = (value: string) => ({
-  calculator: { ref: 'fixed@1', config: { value } },
-  aggregator: { ref: 'sum@1', config: {} },
-})
+const fixedConfig = (value: string) => fixedScoring(value)
 
 describe('what a fixed amount may be spelled as', () => {
   it('refuses a spelling its own answer would fail on', async () => {
@@ -99,6 +97,8 @@ describe('what a fixed amount may be spelled as', () => {
               contractHash: compiled.contractHash,
               inputSchema: compiled.inputSchema,
               outputSchema: compiled.outputSchema,
+              valueSchemaProfileVersion: VALUE_SCHEMA_PROFILE_VERSION,
+              regexProfileVersion: REGEX_PROFILE_VERSION,
             },
             testHost,
           )
@@ -143,47 +143,6 @@ describe('what a stored plan must be before it runs', () => {
     expect(Exit.isFailure(await read(tampered))).toBe(true)
   })
 
-  it("refuses a converter outside this build's vocabulary, at the read", async () => {
-    // integrity is not the question - the forged hash below is CORRECT for
-    // its body. A newer build can legitimately store a converter this one
-    // does not implement, and carrying it to a null lookup would fail as
-    // the student's input at scoring time; the reader is where it stops.
-    const plan = await planOf()
-    const { planHash: _dropped, ...body } = JSON.parse(JSON.stringify(plan)) as typeof plan
-    const withForeignConverter = {
-      ...body,
-      parameters: {
-        level: {
-          kind: 'recognition',
-          recognitionId: 'rec-level',
-          assignment: { kind: 'convert', converter: 'string-to-decimal@9' },
-        },
-      },
-    }
-    const forged = {
-      ...withForeignConverter,
-      planHash: hashCanonicalJson(semanticPlanBody(withForeignConverter as never)),
-    }
-    expect(Exit.isFailure(await read(forged))).toBe(true)
-
-    // and the one converter this build implements still reads back
-    const withKnownConverter = {
-      ...body,
-      parameters: {
-        level: {
-          kind: 'recognition',
-          recognitionId: 'rec-level',
-          assignment: { kind: 'convert', converter: 'integer-to-decimal@1' },
-        },
-      },
-    }
-    const legal = {
-      ...withKnownConverter,
-      planHash: hashCanonicalJson(semanticPlanBody(withKnownConverter as never)),
-    }
-    expect(Exit.isSuccess(await read(legal))).toBe(true)
-  })
-
   it("refuses a schema outside this build's value profile, at the read", async () => {
     // same shape of forgery: hash-consistent, structurally sound, but the
     // input schema speaks a profile feature this build has never heard of -
@@ -216,7 +175,7 @@ describe('what a stored plan must be before it runs', () => {
   })
 })
 
-describe('the V2 plan language, at the read', () => {
+describe('the plan language, at the read', () => {
   // the reader is the only writer-independent proof the language has: every
   // body below is FORGED hash-consistent, so what refuses it is the language
   // check itself, never integrity
@@ -262,18 +221,14 @@ describe('the V2 plan language, at the read', () => {
     unknown
   >
 
-  const v2Body = () => ({
-    version: 2 as const,
-    valueSchemaProfileVersion: 2,
-    regexProfileVersion: 1,
+  const lawful = () => ({
+    version: 1 as const,
+    valueSchemaProfileVersion: VALUE_SCHEMA_PROFILE_VERSION,
+    regexProfileVersion: REGEX_PROFILE_VERSION,
     calculator: { ref: 'stored@1', config: { program: 'p-1' }, contractHash: 'c'.repeat(64) },
     parameters: {
       base: { kind: 'constant' as const, value: '3' },
-      level: {
-        kind: 'recognition' as const,
-        recognitionId: REC,
-        assignment: { kind: 'direct' as const },
-      },
+      level: { kind: 'recognition' as const, recognitionId: REC },
     },
     recognitionSchemas: { [REC]: level },
     defaultBindings: {
@@ -290,15 +245,15 @@ describe('the V2 plan language, at the read', () => {
 
   const sealed = (body: Record<string, unknown>) => ({
     ...body,
-    planHash: hashCanonicalJson(semanticPlanBodyV2(body as never)),
+    planHash: hashCanonicalJson(semanticPlanBody(body as never)),
   })
 
   const read = (scoringPlan: unknown) =>
     Effect.runPromiseExit(readScoringPlan({ id: 'rev-2', scoringPlan }))
 
   it('reads back a lawful body, with and without a runtime reference', async () => {
-    expect(Exit.isSuccess(await read(sealed(v2Body())))).toBe(true)
-    const bound = v2Body()
+    expect(Exit.isSuccess(await read(sealed(lawful())))).toBe(true)
+    const bound = lawful()
     const withRef = {
       ...bound,
       calculator: {
@@ -309,19 +264,38 @@ describe('the V2 plan language, at the read', () => {
     const back = await read(sealed(withRef))
     expect(Exit.isSuccess(back)).toBe(true)
     if (Exit.isSuccess(back)) {
-      expect((back.value as ScoringPlanV2).calculator.runtimeRef?.sha256).toBe('a'.repeat(64))
+      expect(back.value.calculator.runtimeRef?.sha256).toBe('a'.repeat(64))
     }
   })
 
   it('refuses profiles this build does not certify, before anything else', async () => {
     expect(
-      Exit.isFailure(await read(sealed({ ...v2Body(), valueSchemaProfileVersion: 999 }))),
+      Exit.isFailure(await read(sealed({ ...lawful(), valueSchemaProfileVersion: 999 }))),
     ).toBe(true)
-    expect(Exit.isFailure(await read(sealed({ ...v2Body(), regexProfileVersion: 999 })))).toBe(true)
+    expect(Exit.isFailure(await read(sealed({ ...lawful(), regexProfileVersion: 999 })))).toBe(true)
+  })
+
+  it("refuses a converter outside this build's vocabulary", async () => {
+    // integrity is not the question - the hash is CORRECT for the body. A
+    // newer build can legitimately store a converter this one does not
+    // implement, and carrying it to a null lookup would fail as the
+    // student's input at scoring time; the reader is where it stops.
+    const converting = (converter: string) => {
+      const body = lawful()
+      return sealed({
+        ...body,
+        defaultBindings: {
+          [REC]: { ...body.defaultBindings[REC], assignment: { kind: 'convert', converter } },
+        },
+      })
+    }
+    expect(Exit.isFailure(await read(converting('string-to-decimal@9')))).toBe(true)
+    // and the one converter this build implements still reads back
+    expect(Exit.isSuccess(await read(converting('integer-to-decimal@1')))).toBe(true)
   })
 
   it('judges every stored pattern by the dialect, and every schema by its normalized form', async () => {
-    const body = v2Body()
+    const body = lawful()
     const outsideDialect = {
       ...body,
       recognitionSchemas: {
@@ -363,19 +337,15 @@ describe('the V2 plan language, at the read', () => {
   })
 
   it('holds every identity to its shape: recognition ids, runtime refs, spellings', async () => {
-    const body = v2Body()
-    // a recognition keyed by an authored string is not a V2 identity
+    const body = lawful()
+    // a recognition keyed by an authored string is not an identity
     const authoredKey = {
       ...body,
       parameters: {
         ...body.parameters,
-        level: {
-          kind: 'recognition' as const,
-          recognitionId: 'rec-level',
-          assignment: { kind: 'direct' as const },
-        },
+        level: { kind: 'recognition' as const, recognitionId: 'authored-level' },
       },
-      recognitionSchemas: { 'rec-level': level },
+      recognitionSchemas: { 'authored-level': level },
       defaultBindings: {},
     }
     expect(Exit.isFailure(await read(sealed(authoredKey)))).toBe(true)
@@ -397,8 +367,8 @@ describe('the V2 plan language, at the read', () => {
   })
 
   it('refuses an unknown envelope key instead of stripping it', async () => {
-    expect(Exit.isFailure(await read(sealed({ ...v2Body(), novel: true })))).toBe(true)
-    const body = v2Body()
+    expect(Exit.isFailure(await read(sealed({ ...lawful(), novel: true })))).toBe(true)
+    const body = lawful()
     const nested = {
       ...body,
       calculator: { ...body.calculator, newSemanticFlag: true },
@@ -406,10 +376,10 @@ describe('the V2 plan language, at the read', () => {
     expect(Exit.isFailure(await read(sealed(nested)))).toBe(true)
   })
 
-  it('re-proves every assignment instead of believing the stored label', async () => {
-    const body = v2Body()
-    // the recognition schema widened after the proof: direct is still the
-    // stored label, the hash is recomputed, and only re-proving catches it
+  it('re-proves every recognition into its parameter instead of believing the hash', async () => {
+    const body = lawful()
+    // the recognition schema widened after the proof: the hash is
+    // recomputed, and only re-proving catches it
     const widened = {
       ...body,
       recognitionSchemas: {
@@ -417,7 +387,8 @@ describe('the V2 plan language, at the read', () => {
       },
     }
     expect(Exit.isFailure(await read(sealed(widened)))).toBe(true)
-    // a converter where V2 admits only direct: refused as language, not proof
+    // one of another kind, which only a conversion could carry into its
+    // parameter: a refinement narrows, it never converts
     const converted = {
       ...body,
       recognitionSchemas: {
@@ -425,20 +396,12 @@ describe('the V2 plan language, at the read', () => {
           JSON.stringify(normalizeAtomicSchema({ type: 'integer', minimum: 0, maximum: 100 })),
         ),
       },
-      parameters: {
-        ...body.parameters,
-        level: {
-          kind: 'recognition' as const,
-          recognitionId: REC,
-          assignment: { kind: 'convert' as const, converter: 'integer-to-decimal@1' },
-        },
-      },
     }
     expect(Exit.isFailure(await read(sealed(converted)))).toBe(true)
   })
 
   it('keeps the binding account: no stranger parameters, no orphans, no double reads', async () => {
-    const body = v2Body()
+    const body = lawful()
     const unbound = { ...body, parameters: { base: body.parameters.base } }
     expect(Exit.isFailure(await read(sealed(unbound)))).toBe(true)
     const orphan = {
@@ -461,17 +424,17 @@ describe('the V2 plan language, at the read', () => {
       },
     }
     expect(Exit.isFailure(await read(sealed(strayDefault)))).toBe(true)
-    const bare = v2Body() as { defaultBindings: Record<string, Record<string, unknown>> }
+    const bare = lawful() as { defaultBindings: Record<string, Record<string, unknown>> }
     delete bare.defaultBindings[REC]!['payloadKey']
     expect(Exit.isFailure(await read(sealed(bare as never)))).toBe(true)
   })
 
   it('refuses a body that came apart from its stored identity', async () => {
-    const lawful = sealed(v2Body()) as Record<string, unknown>
+    const stored = sealed(lawful()) as Record<string, unknown>
     const tampered = {
-      ...lawful,
+      ...stored,
       parameters: {
-        ...(lawful['parameters'] as Record<string, unknown>),
+        ...(stored['parameters'] as Record<string, unknown>),
         base: { kind: 'constant', value: '4' },
       },
     }
@@ -480,7 +443,7 @@ describe('the V2 plan language, at the read', () => {
 
   it('still requires the answer to be a score', async () => {
     const body = {
-      ...v2Body(),
+      ...lawful(),
       outputSchema: JSON.parse(JSON.stringify(normalizeAtomicSchema({ type: 'boolean' }))),
     }
     expect(Exit.isFailure(await read(sealed(body)))).toBe(true)
@@ -645,9 +608,12 @@ describe('what a configuration key may be', () => {
           itemType: undefined,
           formConfig: {},
           scoringConfig: {
+            version: 1,
             calculator: { ref: graded.ref, config: {} },
             aggregator: { ref: 'sum@1', config: {} },
-            recognitions: { [hostile]: { defaultFromFieldId: null } },
+            recognitions: {
+              [hostile]: { label: '级别', refinement: null, defaultFromFieldId: null },
+            },
             bindings: { level: { kind: 'recognition', recognitionId: hostile } },
           },
           batch,
@@ -713,6 +679,16 @@ describe('what makes two determinations the same one', () => {
 })
 
 describe('where a recognition default reads from', () => {
+  const R_LEVEL = '01920000-0000-7000-8000-000000000101'
+  const graded = (label: string) => ({
+    version: 1,
+    calculator: { ref: gradedTest.ref, config: {} },
+    aggregator: { ref: 'sum@1', config: {} },
+    recognitions: {
+      [R_LEVEL]: { label, refinement: null, defaultFromFieldId: 'claimed-level' },
+    },
+    bindings: { level: { kind: 'recognition', recognitionId: R_LEVEL } },
+  })
   const plannedWith = async (over: Partial<Parameters<typeof compileScoringPlan>[0]>) => {
     const outcome = await Effect.runPromise(
       compileScoringPlan({
@@ -738,12 +714,7 @@ describe('where a recognition default reads from', () => {
           scoring: { calculator: gradedTest.ref, aggregator: 'sum@1' },
         },
         formConfig: {},
-        scoringConfig: {
-          calculator: { ref: gradedTest.ref, config: {} },
-          aggregator: { ref: 'sum@1', config: {} },
-          recognitions: { 'rec-level': { defaultFromFieldId: 'claimed-level' } },
-          bindings: { level: { kind: 'recognition', recognitionId: 'rec-level' } },
-        },
+        scoringConfig: graded('认定级别'),
         batch,
         recognitionSource: 'review',
         ...over,
@@ -757,7 +728,7 @@ describe('where a recognition default reads from', () => {
     const plan = await plannedWith({})
     // the answer sits where this revision's key says it does
     expect(seedFromEvidence(plan, { 'claimed-level-slot': 'provincial' })).toEqual({
-      'rec-level': 'provincial',
+      [R_LEVEL]: 'provincial',
     })
     // a value filed under the IDENTITY is a value nowhere: the identity is
     // how revisions recognise each other, not where payloads keep answers
@@ -773,7 +744,7 @@ describe('where a recognition default reads from', () => {
     const converting = {
       ...plan,
       defaultBindings: {
-        'rec-level': {
+        [R_LEVEL]: {
           fieldId: 'claimed-hours',
           payloadKey: 'claimed-hours-slot',
           assignment: { kind: 'convert' as const, converter: 'integer-to-decimal@1' as const },
@@ -781,55 +752,24 @@ describe('where a recognition default reads from', () => {
       },
     } as typeof plan
     expect(seedFromEvidence(converting, { 'claimed-hours-slot': 7 })).toEqual({
-      'rec-level': '7',
+      [R_LEVEL]: '7',
     })
     expect(seedFromEvidence(converting, { 'claimed-hours-slot': 3.5 })).toEqual({})
     expect(seedFromEvidence(converting, { 'claimed-hours-slot': 2 ** 53 })).toEqual({})
   })
 
-  it('still reads plans frozen before the two were told apart', async () => {
-    const plan = await plannedWith({})
-    // an old plan froze only the fieldId, and for it the id WAS the address
-    const legacy = {
-      ...plan,
-      defaultBindings: Object.fromEntries(
-        Object.entries(plan.defaultBindings).map(([id, binding]) => [
-          id,
-          { fieldId: binding.fieldId, assignment: binding.assignment },
-        ]),
-      ),
-    } as typeof plan
-    expect(seedFromEvidence(legacy, { 'claimed-level': 'provincial' })).toEqual({
-      'rec-level': 'provincial',
-    })
-  })
-
   it('freezes the recognition label as the schema title, off the hash', async () => {
     const named = await plannedWith({
-      scoringConfig: {
-        calculator: { ref: gradedTest.ref, config: {} },
-        aggregator: { ref: 'sum@1', config: {} },
-        recognitions: {
-          'rec-level': { label: '认定赛事级别', defaultFromFieldId: 'claimed-level' },
-        },
-        bindings: { level: { kind: 'recognition', recognitionId: 'rec-level' } },
-      },
+      scoringConfig: graded('认定赛事级别'),
     })
     const renamed = await plannedWith({
-      scoringConfig: {
-        calculator: { ref: gradedTest.ref, config: {} },
-        aggregator: { ref: 'sum@1', config: {} },
-        recognitions: {
-          'rec-level': { label: '认定竞赛级别', defaultFromFieldId: 'claimed-level' },
-        },
-        bindings: { level: { kind: 'recognition', recognitionId: 'rec-level' } },
-      },
+      scoringConfig: graded('认定竞赛级别'),
     })
     // the label is presentation, carried by the annotation layer the
     // semantic body strips: what reviewers are asked never changes because
     // the question was reworded
-    expect(named.recognitionSchemas['rec-level']!.title).toBe('认定赛事级别')
-    expect(renamed.recognitionSchemas['rec-level']!.title).toBe('认定竞赛级别')
+    expect(named.recognitionSchemas[R_LEVEL]!.title).toBe('认定赛事级别')
+    expect(renamed.recognitionSchemas[R_LEVEL]!.title).toBe('认定竞赛级别')
     expect(named.planHash).toBe(renamed.planHash)
   })
 })

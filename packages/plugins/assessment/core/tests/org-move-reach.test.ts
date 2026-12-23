@@ -79,7 +79,7 @@ const stack = (url: string) => {
     Layer.provideMerge(services),
     Layer.provide(catalogLayers),
     Layer.provide(storageForTest().pipe(Layer.provide(services))),
-    // the boot-hook registry the service registers its backfill into
+    // the boot-hook registry the service registers its sweeps into
     Layer.provide(assembledLayer),
   )
 }

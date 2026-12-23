@@ -1,10 +1,11 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { carrying, determined, decideReviewAtCurrentStage } from './support/round.ts'
 import { Duration, Effect, Fiber, Option } from 'effect'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { probeHold, probeScoring } from './support/catalogs.ts'
 import { errorOf, GATED, ok, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The arithmetic never runs inside a database transaction.
 //
@@ -88,7 +89,7 @@ describe.runIf(postgresAvailable)('where the arithmetic runs', () => {
                 sent.currentReviewInstanceId!,
                 {
                   decision: 'approve',
-                  recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 6 } },
+                  recognition: { values: determined(g.item, { level: 'national', ordinal: 6 }) },
                 },
                 f.principal(f.reviewer),
               ),
@@ -138,7 +139,7 @@ describe.runIf(postgresAvailable)('where the arithmetic runs', () => {
             sent.currentReviewInstanceId!,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 6 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 6 }) },
             },
             f.principal(f.reviewer),
           )
@@ -152,17 +153,14 @@ describe.runIf(postgresAvailable)('where the arithmetic runs', () => {
               title: '另一题',
               scoreGroupId: groups.groups[0]!.id,
               maxEntries: 1,
-              config: config(f, {
-                calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                aggregator: { ref: 'sum@1', config: {} },
-              }),
+              config: config(f, fixedScoring('1.00')),
             },
             admin,
           )
 
           // the trial, held
           let release = holding()
-          const repriced = config(f, probeScoring({ bonus: 1 }))
+          const repriced = config(f, carrying(g.item, probeScoring({ bonus: 1 })))
           const trying = yield* Effect.forkChild(
             Effect.exit(
               assessment.updateItem(f.t, g.item.id, { config: repriced, reason: '加一分' }, admin),
@@ -207,7 +205,7 @@ describe.runIf(postgresAvailable)('where the arithmetic runs', () => {
             sentAgain.currentReviewInstanceId!,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 6 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 6 }) },
             },
             f.principal(f.reviewer),
           )

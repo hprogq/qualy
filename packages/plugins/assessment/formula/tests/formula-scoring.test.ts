@@ -299,7 +299,7 @@ const boundConfig = (versionId: string, valueId?: string) => ({
   entryChannels: ['participant'] as const,
   formConfig: {},
   scoringConfig: {
-    version: 2,
+    version: 1,
     calculator: { ref: 'formula@1', config: { versionId } },
     aggregator: { ref: 'sum@1', config: {} },
     recognitions: [
@@ -456,7 +456,7 @@ describe.runIf(postgresAvailable)('formula scoring, end to end', () => {
                   entryChannels: ['participant'],
                   formConfig: {},
                   scoringConfig: {
-                    version: 2,
+                    version: 1,
                     calculator: { ref: 'formula@1', config: { versionId } },
                     aggregator: { ref: 'sum@1', config: {} },
                     recognitions: [
@@ -507,7 +507,6 @@ describe.runIf(postgresAvailable)('formula scoring, end to end', () => {
             // frozen fact to formula@1's verify - which resolves and matches
             // it against the published row, sandbox untouched
             yield* auditStoredPlans({
-              itemTypes: new Map([[plainItemType.id, plainItemType]]),
               definitions: {
                 calculators: new Map(
                   definitions
@@ -518,7 +517,6 @@ describe.runIf(postgresAvailable)('formula scoring, end to end', () => {
                   builtinAggregators.map((driver) => [driver.ref, driver] as const),
                 ),
               },
-              compile: catalog.compile,
               verify: catalog.verify,
             })
             const prepared = yield* catalog.prepare(plan.calculator.ref, frozenCalculatorOf(plan), {
@@ -533,12 +531,11 @@ describe.runIf(postgresAvailable)('formula scoring, end to end', () => {
         ) as Effect.Effect<never, never>,
       ),
     ) as {
-      plan: { version: number; calculator: { runtimeRef?: unknown } }
+      plan: { calculator: { runtimeRef?: unknown } }
       amount: string
       scaled: bigint
       refused: Exit.Exit<string, CalculatorEvaluationError>
     }
-    expect(outcome.plan.version).toBe(2)
     expect(outcome.plan.calculator.runtimeRef).toBeDefined()
     expect(outcome.amount).toBe('7.5')
     expect(outcome.scaled).toBe(75_000n)

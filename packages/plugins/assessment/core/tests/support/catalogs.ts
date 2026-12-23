@@ -4,7 +4,7 @@ import { DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
 import { registryLayer } from '@qualy/plugin-storage/server/registry'
 import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
 import { backendLayer, memoryBackend, type MemoryBackend } from '@qualy/plugin-storage/testkit'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
+import { normalizeAtomicSchema, normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
 import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
@@ -23,7 +23,7 @@ import {
   type ScoringDefinition,
   type ScoringDefinitionCatalog,
 } from '../../src/plugin.ts'
-import type { AtomicSchema } from '@qualy/value-schema'
+import type { ScoringConfigurationDraft } from '../../src/scoring/authoring.ts'
 import { builtinAggregators, builtinCalculators } from '../../src/scoring/builtins.ts'
 import { scoringRuntimeProvider } from '../../src/scoring/runtime-provider.ts'
 import { scoringAuthoringPolicyProvider } from '../../src/scoring/authoring-policy-provider.ts'
@@ -508,8 +508,7 @@ export const storedTest: CalculatorRegistration = {
 }
 
 /** the exact-match discipline formula@1 will hold the plan to: the frozen
- *  reference must be THIS program's, byte for byte, and a stored-program
- *  plan must say which profiles it was proven under */
+ *  reference must be THIS program's, byte for byte */
 const refuseUnlessExact = (frozen: FrozenCalculatorContract) => {
   const program = (frozen.config as { program?: unknown }).program
   if (typeof program !== 'string') {
@@ -528,80 +527,76 @@ const refuseUnlessExact = (frozen: FrozenCalculatorContract) => {
       new CalculatorRuntimeError('integrity', 'the frozen runtime fact is not this program'),
     )
   }
-  if (frozen.valueSchemaProfileVersion === undefined || frozen.regexProfileVersion === undefined) {
-    return Effect.fail(
-      new CalculatorRuntimeError('integrity', 'a stored program demands its proving profiles'),
-    )
-  }
   return Effect.void
 }
 
-export const twoFactScoring = {
-  calculator: { ref: twoFactTest.ref, config: {} },
+/**
+ * A rule whose parameters a reviewer determines, written the way the editor
+ * writes one: each determination goes by the parameter it feeds until the
+ * save mints its identity (`determined` in round.ts says values by the same
+ * names). `null` is a determination no field of the form starts.
+ */
+const determining = (
+  calculator: ScoringConfigurationDraft['calculator'],
+  seededFrom: Readonly<Record<string, string | null>>,
+  over: Partial<Record<string, { label?: string; refinement?: AtomicSchema }>> = {},
+): ScoringConfigurationDraft => ({
+  version: 1,
+  calculator,
   aggregator: { ref: 'sum@1', config: {} },
-  recognitions: {
-    'rec-level': { defaultFromFieldId: 'claimed-level' },
-    // no default: only a reviewer determines it
-    'rec-ordinal': { defaultFromFieldId: null },
-  },
-  bindings: {
-    level: { kind: 'recognition' as const, recognitionId: 'rec-level' },
-    ordinal: { kind: 'recognition' as const, recognitionId: 'rec-ordinal' },
-  },
-}
+  recognitions: Object.entries(seededFrom).map(([parameter, defaultFromFieldId]) => ({
+    handle: parameter,
+    label: over[parameter]?.label ?? parameter,
+    refinement: over[parameter]?.refinement ?? null,
+    defaultFromFieldId,
+  })),
+  bindings: Object.fromEntries(
+    Object.keys(seededFrom).map((parameter) => [
+      parameter,
+      { kind: 'recognition' as const, handle: parameter },
+    ]),
+  ),
+})
+
+/** a rule that asks for nothing about an entry, whatever it is set to */
+export const unaskedScoring = (
+  calculator: ScoringConfigurationDraft['calculator'],
+): ScoringConfigurationDraft => determining(calculator, {})
+
+/** two facts: one the filing starts, one only a reviewer determines */
+export const twoFactScoring = determining(
+  { ref: twoFactTest.ref, config: {} },
+  { level: 'claimed-level', ordinal: null },
+)
 
 /** the probing calculator, with the ordinal a reviewer alone determines */
 export const probeScoring = (
   config: { maxOrdinal?: number; refuseLevel?: string; bonus?: number } = {},
-) => ({
-  calculator: { ref: probeTest.ref, config },
-  aggregator: { ref: 'sum@1', config: {} },
-  recognitions: {
-    'rec-level': { defaultFromFieldId: 'claimed-level' },
-    'rec-ordinal': { defaultFromFieldId: null },
-  },
-  bindings: {
-    level: { kind: 'recognition' as const, recognitionId: 'rec-level' },
-    ordinal: { kind: 'recognition' as const, recognitionId: 'rec-ordinal' },
-  },
-})
+) => determining({ ref: probeTest.ref, config }, { level: 'claimed-level', ordinal: null })
 
 /** the probing calculator bound to the level alone, so the filing seeds the whole determination */
-export const probeLevelScoring = (config: { refuseLevel?: string; outageLevel?: string } = {}) => ({
-  calculator: { ref: probeLevelTest.ref, config },
-  aggregator: { ref: 'sum@1', config: {} },
-  recognitions: { 'rec-level': { defaultFromFieldId: 'claimed-level' } },
-  bindings: { level: { kind: 'recognition' as const, recognitionId: 'rec-level' } },
-})
+export const probeLevelScoring = (config: { refuseLevel?: string; outageLevel?: string } = {}) =>
+  determining({ ref: probeLevelTest.ref, config }, { level: 'claimed-level' })
 
-/**
- * A determined day the round's material window holds, seeded from the dated
- * stand-in's field when the form offers one. Written the way the editor
- * saves it: the recognition's identity is minted by the server.
- */
-export const datedScoring = (seededFrom: string | null = null) => ({
-  // the language that lets a determination narrow the parameter it feeds
-  version: 2 as const,
-  calculator: { ref: datedTest.ref, config: {} },
-  aggregator: { ref: 'sum@1', config: {} },
-  recognitions: [
+/** a determined day the round's material window holds, seeded from the dated
+ *  stand-in's field when the form offers one */
+export const datedScoring = (seededFrom: string | null = null) =>
+  determining(
+    { ref: datedTest.ref, config: {} },
+    { when: seededFrom },
     {
-      handle: 'when',
-      label: '认定日期',
-      defaultFromFieldId: seededFrom,
-      refinement: { type: 'string', format: 'date', 'x-qualy-inMaterialRange': true },
+      when: {
+        label: '认定日期',
+        refinement: { type: 'string', format: 'date', 'x-qualy-inMaterialRange': true },
+      },
     },
-  ],
-  bindings: { when: { kind: 'recognition' as const, handle: 'when' } },
-})
+  )
 
 /** the scoring configuration that puts a determination in front of a score */
-export const gradedScoring = {
-  calculator: { ref: gradedTest.ref, config: {} },
-  aggregator: { ref: 'sum@1', config: {} },
-  recognitions: { 'rec-level': { defaultFromFieldId: 'claimed-level' } },
-  bindings: { level: { kind: 'recognition' as const, recognitionId: 'rec-level' } },
-}
+export const gradedScoring = determining(
+  { ref: gradedTest.ref, config: {} },
+  { level: 'claimed-level' },
+)
 
 /**
  * Storage as a suite provides it: the service over a memory backend, no

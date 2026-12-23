@@ -200,7 +200,7 @@ describe('choosing a published formula', () => {
     await page.getByTestId('item-save').click()
     await expect.poll(() => saved.length).toBe(1)
     expect((saved[0]!.config as { scoringConfig: unknown }).scoringConfig).toMatchObject({
-      version: 2,
+      version: 1,
       calculator: { ref: 'formula@1', config: { versionId: FORMULA_VERSION_ID } },
       bindings: { level: { kind: 'constant', value: '80' } },
     })
@@ -228,43 +228,24 @@ describe('choosing a published formula', () => {
     expect(saved).toHaveLength(0)
   })
 
-  it.each(['legacy', 'versioned'])(
-    'returns to an unchanged %s fixed method without leaving a dirty draft',
-    async (language) => {
-      const item = officerItem()
-      await open({
-        items: [
-          language === 'legacy'
-            ? item
-            : {
-                ...item,
-                currentRevision: {
-                  ...item.currentRevision,
-                  scoringConfig: {
-                    ...item.currentRevision.scoringConfig,
-                    version: 2,
-                    recognitions: {},
-                    bindings: {},
-                  },
-                },
-              },
-        ],
-        question: ITEM_ID,
-        surfaces: BOTH_CALCULATORS_CONFIRMING,
-        formulas: { ...formulas(), current: null },
-      })
-      const method = page.getByTestId('scoring-method')
-      await method.getByRole('radio', { name: '已发布的公式' }).click()
-      await expect.element(page.getByTestId('scoring-unconfigured')).toBeVisible()
-      await method.getByRole('radio', { name: '固定分值' }).click()
-      await expect
-        .element(method.getByRole('textbox', { name: '每条', exact: true }))
-        .toHaveValue('2.00')
-      await backButton().click()
-      await expect.element(editor()).not.toBeInTheDocument()
-      expect(page.getByRole('alertdialog').elements()).toHaveLength(0)
-    },
-  )
+  it('returns to an unchanged fixed amount without leaving a dirty draft', async () => {
+    await open({
+      items: [officerItem()],
+      question: ITEM_ID,
+      surfaces: BOTH_CALCULATORS_CONFIRMING,
+      formulas: { ...formulas(), current: null },
+    })
+    const method = page.getByTestId('scoring-method')
+    await method.getByRole('radio', { name: '已发布的公式' }).click()
+    await expect.element(page.getByTestId('scoring-unconfigured')).toBeVisible()
+    await method.getByRole('radio', { name: '固定分值' }).click()
+    await expect
+      .element(method.getByRole('textbox', { name: '每条', exact: true }))
+      .toHaveValue('2.00')
+    await backButton().click()
+    await expect.element(editor()).not.toBeInTheDocument()
+    expect(page.getByRole('alertdialog').elements()).toHaveLength(0)
+  })
 
   it('restores the selected formula and its determinations when switching back before saving', async () => {
     const item = formulaItem()
@@ -324,6 +305,10 @@ describe('choosing a published formula', () => {
     })
     const method = page.getByTestId('scoring-method')
     await method.getByRole('radio', { name: '固定分值' }).click()
+    // the formula left no amount behind, and a question cannot be saved without one
+    await page.getByTestId('item-save').click()
+    expect(saved).toHaveLength(0)
+    await method.getByRole('textbox', { name: '每条', exact: true }).fill('4.75')
     await page.getByTestId('item-save').click()
     await expect.poll(() => saved.length).toBe(1)
     try {
@@ -358,9 +343,9 @@ describe('choosing a published formula', () => {
     await page.getByTestId('item-save').click()
     await expect.poll(() => saved.length).toBe(1)
     expect((saved[0]!.config as { scoringConfig: unknown }).scoringConfig).toMatchObject({
-      version: 2,
+      version: 1,
       calculator: { ref: 'fixed@1', config: { value: '4.75' } },
-      recognitions: [],
+      recognitions: {},
       bindings: {},
     })
   })

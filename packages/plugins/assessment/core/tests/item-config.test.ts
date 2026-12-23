@@ -42,18 +42,15 @@ import {
   testRuntime,
 } from './support/catalogs.ts'
 import { builtinAggregators, builtinCalculators } from '../src/scoring/builtins.ts'
-import { auditStoredPlans } from '../src/scoring/backfill.ts'
-import {
-  frozenCalculatorOf,
-  readScoringPlan,
-  semanticPlanBodyV2,
-  type ScoringPlanV2,
-} from '../src/scoring/plan.ts'
+import { auditStoredPlans } from '../src/scoring/stored-plans.ts'
+import { frozenCalculatorOf, semanticPlanBody, type ScoringPlan } from '../src/scoring/plan.ts'
+import { readScoringPlan } from '../src/scoring/read-plan.ts'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../src/plugin.ts'
 import { declarationDriver } from '../src/item/declaration.ts'
 import { ITEMS_PER_BATCH_MOST } from '../src/item/config.ts'
 import { basisOf } from '../src/item/display.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The configuration gauntlet, end to end: a question is created with its
 // first revision, every later save appends the next one, and a save that
@@ -105,7 +102,7 @@ const stack = (url: string) => {
     // one services value on purpose: the layer memo map shares it, so the
     // storage stack runs on the same database as everything else
     Layer.provide(storageForTest().pipe(Layer.provide(services))),
-    // the boot-hook registry the service registers its backfill into
+    // the boot-hook registry the service registers its sweeps into
     Layer.provide(assembledLayer),
     Layer.provideMerge(runtimeCatalog),
   )
@@ -225,10 +222,7 @@ const draftBatch = (
 const studentConfig = (over: Partial<Record<string, unknown>> = {}) => ({
   entryChannels: ['participant'] as const,
   formConfig: { required: ['certificate'] },
-  scoringConfig: {
-    calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-    aggregator: { ref: 'sum@1', config: {} },
-  },
+  scoringConfig: fixedScoring('3.00'),
   reviewPolicy: {
     normal: {
       stages: [
@@ -332,7 +326,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
     const base = studentConfig()
     const withScoring = (scoringConfig: unknown) => ({ ...base, scoringConfig })
     const draftV2 = (over: Partial<Record<string, unknown>> = {}) => ({
-      version: 2,
+      version: 1,
       calculator: { ref: 'graded-test@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: [{ handle: 'lvl', label: '级别', refinement: null, defaultFromFieldId: null }],
@@ -440,7 +434,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
     const stored = (program: string) => ({
       ...base,
       scoringConfig: {
-        version: 2,
+        version: 1,
         calculator: { ref: 'stored-test@1', config: { program } },
         aggregator: { ref: 'sum@1', config: {} },
         recognitions: {},
@@ -450,7 +444,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
     const fixedV2 = {
       ...base,
       scoringConfig: {
-        version: 2,
+        version: 1,
         calculator: { ref: 'fixed@1', config: { value: '3' } },
         aggregator: { ref: 'sum@1', config: {} },
         recognitions: {},
@@ -567,7 +561,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
               config: {
                 ...base,
                 scoringConfig: {
-                  version: 2,
+                  version: 1,
                   calculator: { ref: 'stored-test@1', config: { program: 'prog-e2e' } },
                   aggregator: { ref: 'sum@1', config: {} },
                   recognitions: {},
@@ -616,7 +610,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
           const sealed = {
             ...forgedBody,
             planHash: hashCanonicalJson(
-              semanticPlanBodyV2(forgedBody as unknown as Omit<ScoringPlanV2, 'planHash'>),
+              semanticPlanBody(forgedBody as unknown as Omit<ScoringPlan, 'planHash'>),
             ),
           }
           yield* Effect.promise(() =>
@@ -640,10 +634,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
         }),
       ),
     )
-    expect(result.plan.version).toBe(2)
-    if (result.plan.version === 2) {
-      expect(result.plan.calculator.runtimeRef).toEqual(storedRuntimeRefOf('prog-e2e'))
-    }
+    expect(result.plan.calculator.runtimeRef).toEqual(storedRuntimeRefOf('prog-e2e'))
     expect(result.answered).toBe('5.00')
     // hash-consistent forgery: lawful to the reader, refused by the runtime
     expect(Exit.isSuccess(result.readsBack)).toBe(true)
@@ -745,10 +736,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
               created.id,
               {
                 config: studentConfig({
-                  scoringConfig: {
-                    calculator: { ref: 'fixed@1', config: { value: '4.00' } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: fixedScoring('4.00'),
                 }),
                 reason: '调整分值',
               },
@@ -790,14 +778,14 @@ describe.runIf(postgresAvailable)('item configuration', () => {
             unknownDriver: yield* create({ itemType: 'telepathy' }),
             unknownCalculator: yield* create({
               scoringConfig: {
+                ...fixedScoring('3.00'),
                 calculator: { ref: 'magic@1', config: {} },
-                aggregator: { ref: 'sum@1', config: {} },
               },
             }),
             floatAmount: yield* create({
               scoringConfig: {
+                ...fixedScoring('3.00'),
                 calculator: { ref: 'fixed@1', config: { value: 3 } },
-                aggregator: { ref: 'sum@1', config: {} },
               },
             }),
             badPolicy: yield* create({
@@ -1725,10 +1713,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
               item.id,
               {
                 config: studentConfig({
-                  scoringConfig: {
-                    calculator: { ref: 'fixed@1', config: { value: '4.00' } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: fixedScoring('4.00'),
                 }),
               },
               f.principal,
@@ -1742,10 +1727,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
               item.id,
               {
                 config: studentConfig({
-                  scoringConfig: {
-                    calculator: { ref: 'fixed@1', config: { value: '5.00' } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: fixedScoring('5.00'),
                 }),
               },
               f.principal,
@@ -1757,10 +1739,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
             item.id,
             {
               config: studentConfig({
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '5.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('5.00'),
               }),
               reason: 'college adjusted the standard',
             },
@@ -2022,8 +2001,9 @@ describe.runIf(postgresAvailable)('item configuration', () => {
           ).id
           yield* runSql(sql`
             insert into assessment_item_revisions
-              (tenant_id, item_id, revision_no, entry_channels, form_config, scoring_config, review_policy, display_config, created_by)
-            values (${f.tenant}, ${ghostItem}, 1, '["participant"]', '{}', '{}', '{}', '{}', ${f.principal.userId})`)
+              (tenant_id, item_id, revision_no, entry_channels, form_config, scoring_config, scoring_plan, review_policy, display_config, created_by)
+            select tenant_id, ${ghostItem}, 1, entry_channels, '{}', scoring_config, scoring_plan, review_policy, display_config, created_by
+              from assessment_item_revisions where id = ${item.currentRevision!.id}`)
           yield* runSql(sql`
             update assessment_items set current_revision_id =
               (select id from assessment_item_revisions where item_id = ${ghostItem})
@@ -2230,7 +2210,7 @@ describe.runIf(postgresAvailable)('previewing a calculator contract', () => {
               maxEntries: 1,
               config: studentConfig({
                 scoringConfig: {
-                  version: 2,
+                  version: 1,
                   calculator: { ref: 'stored-test@1', config: { program: 'prog-preview' } },
                   aggregator: { ref: 'sum@1', config: {} },
                   recognitions: {},
@@ -2252,7 +2232,7 @@ describe.runIf(postgresAvailable)('previewing a calculator contract', () => {
               maxEntries: 1,
               config: studentConfig({
                 scoringConfig: {
-                  version: 2,
+                  version: 1,
                   calculator: { ref: 'stored-test@1', config: { program: 'prog-preview' } },
                   aggregator: { ref: 'sum@1', config: {} },
                   recognitions: {},
@@ -2408,7 +2388,7 @@ describe.runIf(postgresAvailable)('reading a composition before it is saved', ()
   const composed = (over: Partial<Record<string, unknown>> = {}) => ({
     ...base,
     scoringConfig: {
-      version: 2,
+      version: 1,
       calculator: { ref: 'two-fact-test@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: [{ handle: 'lvl', label: '级别', refinement: null, defaultFromFieldId: null }],

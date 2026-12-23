@@ -26,6 +26,14 @@ import {
 import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../api.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../../../entry/summary.ts'
 import { readPolicy, type PolicyStage, type ReviewPolicy } from '../../../review/policy.ts'
+import {
+  FIXED_REF,
+  SCORING_CONFIGURATION_VERSION,
+  fixedScoring,
+  versionOf,
+  type PlainAggregator,
+  type ScoringConfiguration,
+} from '../../../scoring/configuration.ts'
 import type { QuestionContent } from '../../../surfaces.ts'
 import type { ItemDto } from '../../entry/model.ts'
 import type { StageDraft } from '../StageSheet.tsx'
@@ -127,25 +135,14 @@ export interface ConditionSeat {
   readonly at?: number
 }
 
-/** the stored versioned language, carried whole */
-export interface StoredScoringV2 {
-  version: 2
-  calculator: { ref: string; config: unknown }
-  aggregator: { ref: string; config: unknown }
-  recognitions: Record<
-    string,
-    { label: string; refinement: unknown; defaultFromFieldId: string | null }
-  >
-  bindings: Record<string, unknown>
-}
-
 export type ScoringDraft =
-  /** the legacy language: a fixed amount, and nothing else */
-  | { language: 'v1' }
+  /** the same amount for every record, which the draft keeps as `fixedValue` */
+  | { method: 'fixed' }
+  /** worked out from what is known of each record */
   | {
-      language: 'v2'
+      method: 'calculated'
       /** what the server stored, byte for byte; null once this pen wrote it */
-      original: StoredScoringV2 | null
+      original: ScoringConfiguration | null
       calculator: { ref: string; config: unknown }
       recognitions: Record<string, RecognitionDraft>
       bindings: Record<string, BindingDraft>
@@ -155,8 +152,8 @@ export type ScoringDraft =
       /** conditions taken out of a score table, for as long as they may still come back */
       aside?: Readonly<Record<string, ConditionSeat>>
     }
-  /** a language written by a newer build: carried, never authored */
-  | { language: 'unsupported'; original: unknown; version: unknown }
+  /** written by a newer build: carried, never authored */
+  | { method: 'unsupported'; original: unknown }
 
 export interface Draft {
   title: string
@@ -323,23 +320,22 @@ const tidyChoice = (schema: AtomicSchema | null): AtomicSchema | null => {
 }
 
 const scoringDraftOf = (stored: unknown): ScoringDraft => {
-  if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) {
-    return { language: 'v1' }
+  if (stored === null || stored === undefined) return { method: 'fixed' }
+  if (versionOf(stored) !== SCORING_CONFIGURATION_VERSION) {
+    return { method: 'unsupported', original: stored }
   }
-  if (!Object.hasOwn(stored, 'version')) return { language: 'v1' }
-  const version = (stored as { version?: unknown }).version
-  if (version !== 2) return { language: 'unsupported', original: stored, version }
-  const original = stored as unknown as StoredScoringV2
+  const original = stored as ScoringConfiguration
+  if (original.calculator.ref === FIXED_REF) return { method: 'fixed' }
   return {
-    language: 'v2',
+    method: 'calculated',
     original,
     calculator: original.calculator,
     configured: true,
     // the stored form is keyed by identity; the draft form by handle, and
     // an existing fact's handle is that identity
     recognitions: Object.fromEntries(
-      Object.entries(original.recognitions ?? {}).map(([id, one]) => {
-        const refinement = tidyChoice((one.refinement ?? null) as AtomicSchema | null)
+      Object.entries(original.recognitions).map(([id, one]) => {
+        const refinement = tidyChoice(one.refinement)
         return [
           id,
           {
@@ -355,15 +351,12 @@ const scoringDraftOf = (stored: unknown): ScoringDraft => {
       }),
     ),
     bindings: Object.fromEntries(
-      Object.entries(original.bindings ?? {}).map(([parameter, binding]) => {
-        const held = binding as { kind?: unknown; value?: unknown; recognitionId?: unknown }
-        return [
-          parameter,
-          held.kind === 'recognition'
-            ? { kind: 'recognition' as const, handle: String(held.recognitionId) }
-            : { kind: 'constant' as const, value: held.value },
-        ]
-      }),
+      Object.entries(original.bindings).map(([parameter, binding]) => [
+        parameter,
+        binding.kind === 'recognition'
+          ? { kind: 'recognition' as const, handle: binding.recognitionId }
+          : binding,
+      ]),
     ),
     touched: false,
   }
@@ -449,7 +442,7 @@ export const draftOf = (
 
 /** what a table's conditions were set to before a save is not what they may come back as after it */
 const withoutAside = (draft: Draft): Draft => {
-  if (draft.scoring.language !== 'v2' || draft.scoring.aside === undefined) return draft
+  if (draft.scoring.method !== 'calculated' || draft.scoring.aside === undefined) return draft
   const { aside: _aside, ...scoring } = draft.scoring
   return { ...draft, scoring }
 }
@@ -466,22 +459,16 @@ const withoutAside = (draft: Draft): Draft => {
  */
 export const withMintedIds = (composed: Draft, sent: Draft, stored: unknown): Draft => {
   const current = withoutAside(composed)
-  if (current.scoring.language !== 'v2' || sent.scoring.language !== 'v2') return current
-  if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) return current
-  if (!Object.hasOwn(stored, 'version') || (stored as { version?: unknown }).version !== 2) {
+  if (current.scoring.method !== 'calculated' || sent.scoring.method !== 'calculated')
     return current
-  }
-  const storedBindings = (stored as { bindings?: Record<string, unknown> }).bindings
+  if (versionOf(stored) !== SCORING_CONFIGURATION_VERSION) return current
+  const storedBindings = (stored as ScoringConfiguration).bindings
   const minted = new Map<string, string>()
   for (const [parameter, binding] of Object.entries(sent.scoring.bindings)) {
     if (binding.kind !== 'recognition') continue
     if (own(sent.scoring.recognitions, binding.handle)?.id !== null) continue
-    const now = own(storedBindings, parameter) as
-      | { kind?: unknown; recognitionId?: unknown }
-      | undefined
-    if (now?.kind === 'recognition' && typeof now.recognitionId === 'string') {
-      minted.set(binding.handle, now.recognitionId)
-    }
+    const now = own(storedBindings, parameter)
+    if (now?.kind === 'recognition') minted.set(binding.handle, now.recognitionId)
   }
   const { recognitions, bindings } = current.scoring
   // only a determination still waiting for its id takes one
@@ -521,7 +508,7 @@ export const withMintedIds = (composed: Draft, sent: Draft, stored: unknown): Dr
  * set up afresh, under a handle the next save mints an id for.
  */
 export const withOwnDeterminations = (draft: Draft, kept: ReadonlySet<string>): Draft => {
-  if (draft.scoring.language !== 'v2') return draft
+  if (draft.scoring.method !== 'calculated') return draft
   const { recognitions, bindings } = draft.scoring
   const renamed = new Map(
     Object.entries(bindings).flatMap(([parameter, binding]) => {
@@ -557,7 +544,7 @@ export const withOwnDeterminations = (draft: Draft, kept: ReadonlySet<string>): 
 }
 
 /** whether the pen holds all of a question, which one it cannot read it does not */
-export const copyable = (draft: Draft): boolean => draft.scoring.language !== 'unsupported'
+export const copyable = (draft: Draft): boolean => draft.scoring.method !== 'unsupported'
 
 /** the longest a question's name may be, as the server takes it */
 export const TITLE_MOST = 100
@@ -1052,7 +1039,7 @@ export const foldingOf = (draft: Draft): Folding =>
       ? { rule: 'top-n', n: Math.max(1, Number(draft.topN) || 1) }
       : { rule: 'sum' }
 
-const aggregatorOf = (draft: Draft) => {
+const aggregatorOf = (draft: Draft): PlainAggregator => {
   const folding = foldingOf(draft)
   return folding.rule === 'max'
     ? { ref: 'max@1', config: {} }
@@ -1063,13 +1050,13 @@ const aggregatorOf = (draft: Draft) => {
 
 const OWN_AGGREGATORS = new Set(['sum@1', 'max@1', 'top-n-sum@1'])
 
-/** the versioned scoring the pen would submit, as the draft language */
+/** a calculated scoring as it is submitted, its determinations by their handles */
 const draftScoringOf = (
-  scoring: Extract<ScoringDraft, { language: 'v2' }>,
+  scoring: Extract<ScoringDraft, { method: 'calculated' }>,
   aggregator: { ref: string; config: unknown },
   contract: Contract | null,
 ) => ({
-  version: 2,
+  version: SCORING_CONFIGURATION_VERSION,
   calculator: scoring.calculator,
   aggregator,
   recognitions: Object.entries(scoring.recognitions).map(([handle, one]) => ({
@@ -1101,7 +1088,7 @@ const draftScoringOf = (
 })
 
 /** a value in one spelling, whichever order its keys were written or stored in */
-const spelled = (value: unknown): string =>
+export const spelled = (value: unknown): string =>
   JSON.stringify(value, (_key, held: unknown) =>
     typeof held === 'object' && held !== null && !Array.isArray(held)
       ? Object.fromEntries(Object.entries(held).sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -1110,12 +1097,12 @@ const spelled = (value: unknown): string =>
 
 /** whether a scoring that was worked on has come back to what is stored */
 const saysTheSame = (
-  scoring: Extract<ScoringDraft, { language: 'v2' }>,
-  original: StoredScoringV2,
+  scoring: Extract<ScoringDraft, { method: 'calculated' }>,
+  original: ScoringConfiguration,
   contract: Contract | null,
 ): boolean => {
   const stored = scoringDraftOf(original)
-  if (stored.language !== 'v2') return false
+  if (stored.method !== 'calculated') return false
   const [now, was] = [scoring, stored].map((one) => {
     const { recognitions, ...rest } = draftScoringOf(one, original.aggregator, contract)
     return spelled({
@@ -1128,8 +1115,8 @@ const saysTheSame = (
 
 export const scoringOf = (draft: Draft, contract: Contract | null) => {
   const aggregator = draft.mode === 'automatic' ? { ref: 'sum@1', config: {} } : aggregatorOf(draft)
-  if (draft.scoring.language === 'unsupported') return draft.scoring.original
-  if (draft.scoring.language === 'v2') {
+  if (draft.scoring.method === 'unsupported') return draft.scoring.original
+  if (draft.scoring.method === 'calculated') {
     const { original, calculator, touched } = draft.scoring
     const folding =
       original === null || OWN_AGGREGATORS.has(original.aggregator.ref)
@@ -1143,18 +1130,15 @@ export const scoringOf = (draft: Draft, contract: Contract | null) => {
     }
     return draftScoringOf({ ...draft.scoring, calculator }, folding, contract)
   }
-  return {
-    calculator: { ref: 'fixed@1', config: { value: draft.fixedValue.trim() } },
-    aggregator,
-  }
+  return fixedScoring(draft.fixedValue.trim(), aggregator)
 }
 
-/** the recognitions of a versioned draft, keyed by handle, in the arithmetic's order */
+/** the recognitions of a draft, keyed by handle, in the arithmetic's order */
 export const recognitionRows = (
   draft: Draft,
   contract: Contract | null,
 ): readonly { parameter: string; handle: string; recognition: RecognitionDraft }[] => {
-  if (draft.scoring.language !== 'v2' || contract === null) return []
+  if (draft.scoring.method !== 'calculated' || contract === null) return []
   const { bindings, recognitions } = draft.scoring
   return inputOrder(contract.inputSchema).flatMap((parameter) => {
     const binding = own(bindings, parameter)
@@ -1766,7 +1750,7 @@ export const problemsOf = (input: {
     }
   }
 
-  if (draft.scoring.language === 'v1') {
+  if (draft.scoring.method === 'fixed') {
     const amount = draft.fixedValue.trim()
     if (amount === '') {
       found.push({
@@ -1777,7 +1761,7 @@ export const problemsOf = (input: {
     } else if (!/^-?\d+(\.\d+)?$/.test(amount)) {
       found.push({ block: 'method', code: 'fixed-value-invalid', tone: 'error' })
     }
-  } else if (draft.scoring.language === 'v2') {
+  } else if (draft.scoring.method === 'calculated') {
     if (!draft.scoring.configured) {
       found.push({ block: 'method', code: 'calculator-unset', tone: 'pending' })
     } else if (contract === null && input.contractRefused) {
@@ -2046,7 +2030,7 @@ export const problemsFromIssues = (input: {
   const { draft, contract, locale } = input
   const placed: EditorProblem[] = []
   const loose: { path: string; reason: string }[] = []
-  const scoring = draft.scoring.language === 'v2' ? draft.scoring : null
+  const scoring = draft.scoring.method === 'calculated' ? draft.scoring : null
   const handles = scoring === null ? [] : Object.keys(scoring.recognitions)
   const recognitionAt = (
     handle: string | undefined,

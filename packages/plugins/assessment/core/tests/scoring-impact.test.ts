@@ -1,4 +1,9 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import {
+  carrying,
+  type StoredQuestion,
+  determined,
+  decideReviewAtCurrentStage,
+} from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -6,7 +11,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { Assessment } from '../src/server/index.ts'
 import { ScoringRuntimeCatalog } from '../src/plugin.ts'
 import { candidateImpactHashOf } from '../src/item/impact.ts'
-import { probeGrantTest, probeScoring, probeTest } from './support/catalogs.ts'
+import { unaskedScoring, probeGrantTest, probeScoring, probeTest } from './support/catalogs.ts'
 import {
   breakGrant,
   errorOf,
@@ -19,6 +24,7 @@ import {
   seed,
   type Seeded,
 } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // What a change to the arithmetic makes of the determinations already in
 // force, found by running it.
@@ -80,7 +86,7 @@ const revisionNoOf = (itemId: string) =>
 /** a determination in force: filed, sent for review, approved with these values */
 const standing = (
   f: Seeded,
-  g: { item: { id: string } },
+  g: { item: StoredQuestion & { id: string } },
   participantId: string,
   who: string,
   ordinal: number,
@@ -100,7 +106,7 @@ const standing = (
       sent.currentReviewInstanceId!,
       {
         decision: 'approve',
-        recognition: { values: { 'rec-level': 'national', 'rec-ordinal': ordinal } },
+        recognition: { values: determined(g.item, { level: 'national', ordinal }) },
       },
       f.principal(f.reviewer),
     )
@@ -142,7 +148,10 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
             assessment.updateItem(
               f.t,
               g.item.id,
-              { config: config(f, probeScoring({ maxOrdinal: 3 })), reason: '收窄' },
+              {
+                config: config(f, carrying(g.item, probeScoring({ maxOrdinal: 3 }))),
+                reason: '收窄',
+              },
               admin,
             ),
           )
@@ -185,8 +194,9 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           })
           const entryId = yield* standing(f, g, g.p1, f.s1, 3)
           yield* runSql(sql`
-            update entry_recognitions set values = '{"rec-level":"national","rec-ordinal":9}'::jsonb
-            where entry_id = ${entryId}`)
+            update entry_recognitions
+               set values = ${JSON.stringify(determined(g.item, { level: 'national', ordinal: 9 }))}::jsonb
+             where entry_id = ${entryId}`)
           // now the current rule cannot compute it either: a fault that
           // predates this save, laid at nobody's candidate and counted
           // rather than thrown
@@ -194,7 +204,10 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
             assessment.updateItem(
               f.t,
               g.item.id,
-              { config: config(f, probeScoring({ maxOrdinal: 9, bonus: 1 })), reason: '加分' },
+              {
+                config: config(f, carrying(g.item, probeScoring({ maxOrdinal: 9, bonus: 1 }))),
+                reason: '加分',
+              },
               admin,
             ),
           )
@@ -217,7 +230,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN, scoring: probeScoring() })
           yield* standing(f, g, g.p1, f.s1, 3)
           yield* standing(f, g, g.p2, f.s2, 4)
-          const repriced = config(f, probeScoring({ bonus: 1 }))
+          const repriced = config(f, carrying(g.item, probeScoring({ bonus: 1 })))
           const asked = yield* Effect.exit(
             assessment.updateItem(f.t, g.item.id, { config: repriced, reason: '加一分' }, admin),
           )
@@ -275,7 +288,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
             assessment.updateItem(
               f.t,
               g.item.id,
-              { config: config(f, probeScoring({ bonus: 1 })), reason: '加一分' },
+              { config: config(f, carrying(g.item, probeScoring({ bonus: 1 }))), reason: '加一分' },
               admin,
             ),
           )
@@ -287,7 +300,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
               f.t,
               g.item.id,
               {
-                config: config(f, probeScoring({ bonus: 2 })),
+                config: config(f, carrying(g.item, probeScoring({ bonus: 2 }))),
                 reason: '加两分',
                 effects: { impactToken: token },
               },
@@ -307,7 +320,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
               f.t,
               g.item.id,
               {
-                config: config(f, probeScoring({ bonus: 1 })),
+                config: config(f, carrying(g.item, probeScoring({ bonus: 1 }))),
                 reason: '加一分',
                 effects: { impactToken: token },
               },
@@ -357,7 +370,10 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
               f.t,
               g.item.id,
               {
-                config: config(f, { ...probeScoring(), aggregator: { ref: 'max@1', config: {} } }),
+                config: config(f, {
+                  ...carrying(g.item, probeScoring()),
+                  aggregator: { ref: 'max@1', config: {} },
+                }),
                 reason: '改为取最高',
               },
               admin,
@@ -391,10 +407,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
               fixed.item.id,
               {
                 config: {
-                  ...config(f, {
-                    calculator: { ref: 'fixed@1', config: { value: '4.00' } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  }),
+                  ...config(f, fixedScoring('4.00')),
                 },
                 reason: '改为四分',
               },
@@ -429,7 +442,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           const plant = (ordinal: number) =>
             runSql(sql`
               update entry_recognitions
-              set values = ${JSON.stringify({ 'rec-level': 'national', 'rec-ordinal': ordinal })}::jsonb
+              set values = ${JSON.stringify(determined(g.item, { level: 'national', ordinal }))}::jsonb
               where entry_id = ${entryId}`)
           const attempt = (candidate: unknown) =>
             Effect.exit(
@@ -445,11 +458,11 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           // rather than thrown, because a rule that cannot score what stands
           // is precisely the rule somebody needs to replace
           yield* plant(9)
-          const currentBroken = yield* attempt(probeScoring({ maxOrdinal: 2 }))
+          const currentBroken = yield* attempt(carrying(g.item, probeScoring({ maxOrdinal: 2 })))
           // the current arithmetic is out of reach; the candidate cannot
           // compute. The former is the answer, and it is an outage.
           yield* plant(8)
-          const currentOut = yield* attempt(probeScoring({ maxOrdinal: 2 }))
+          const currentOut = yield* attempt(carrying(g.item, probeScoring({ maxOrdinal: 2 })))
           return {
             currentBrokenDied: died(currentBroken),
             currentBrokenTag: tagOf(currentBroken),
@@ -485,13 +498,14 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           // one of them meets an outage: whichever rule meets it first, the
           // trial stops there and reports nothing partial
           yield* runSql(sql`
-            update entry_recognitions set values = '{"rec-level":"national","rec-ordinal":8}'::jsonb
-            where entry_id = ${entryId}`)
+            update entry_recognitions
+               set values = ${JSON.stringify(determined(g.item, { level: 'national', ordinal: 8 }))}::jsonb
+             where entry_id = ${entryId}`)
           const out = yield* Effect.exit(
             assessment.updateItem(
               f.t,
               g.item.id,
-              { config: config(f, probeScoring({ bonus: 1 })), reason: '加一分' },
+              { config: config(f, carrying(g.item, probeScoring({ bonus: 1 }))), reason: '加一分' },
               admin,
             ),
           )
@@ -516,13 +530,10 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           const grant = (amount: string, fails?: 'refusal' | 'execution') => ({
             entryChannels: [] as const,
             formConfig: {},
-            scoringConfig: {
-              calculator: {
-                ref: probeGrantTest.ref,
-                config: { amount, ...(fails === undefined ? {} : { fails }) },
-              },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: unaskedScoring({
+              ref: probeGrantTest.ref,
+              config: { amount, ...(fails === undefined ? {} : { fails }) },
+            }),
             reviewPolicy: { mode: 'none' },
           })
           const item = yield* assessment.createItem(
@@ -593,10 +604,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
                 config: {
                   entryChannels: [] as const,
                   formConfig: {},
-                  scoringConfig: {
-                    calculator: { ref: probeGrantTest.ref, config },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: unaskedScoring({ ref: probeGrantTest.ref, config }),
                   reviewPolicy: { mode: 'none' },
                 },
               },
@@ -675,13 +683,10 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           const grant = (amount: string, fails?: 'refusal' | 'execution') => ({
             entryChannels: [] as const,
             formConfig: {},
-            scoringConfig: {
-              calculator: {
-                ref: probeGrantTest.ref,
-                config: { amount, ...(fails === undefined ? {} : { fails }) },
-              },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: unaskedScoring({
+              ref: probeGrantTest.ref,
+              config: { amount, ...(fails === undefined ? {} : { fails }) },
+            }),
             reviewPolicy: { mode: 'none' },
           })
           const item = yield* assessment.createItem(
@@ -731,7 +736,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
   it('acknowledges the candidate as the administrator keeps sending it, minted names aside', async () => {
     // the pure half: what the token binds
     const draft = {
-      version: 2,
+      version: 1,
       calculator: { ref: probeTest.ref, config: { bonus: 1 } },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: [
@@ -769,7 +774,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           const assessment = yield* Assessment
           const admin = f.principal(f.admin)
           const authored = (bonus: number, ids: { level?: string; ordinal?: string } = {}) => ({
-            version: 2,
+            version: 1,
             calculator: { ref: probeTest.ref, config: { bonus } },
             aggregator: { ref: 'sum@1', config: {} },
             recognitions: [

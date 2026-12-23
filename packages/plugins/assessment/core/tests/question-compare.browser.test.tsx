@@ -139,7 +139,7 @@ const item = (over: Partial<ItemDto> = {}, config: Record<string, unknown> = {})
         ],
       },
       scoringConfig: {
-        version: 2,
+        version: 1,
         calculator: { ref: 'formula@1', config: { versionId: 'v1' } },
         aggregator: { ref: 'sum@1', config: {} },
         recognitions: {
@@ -178,10 +178,10 @@ const withField = (from: Draft, id: string, over: Partial<FieldDraft>): Draft =>
 const withScoring = (
   from: Draft,
   next: (
-    scoring: Extract<Draft['scoring'], { language: 'v2' }>,
-  ) => Partial<Extract<Draft['scoring'], { language: 'v2' }>>,
+    scoring: Extract<Draft['scoring'], { method: 'calculated' }>,
+  ) => Partial<Extract<Draft['scoring'], { method: 'calculated' }>>,
 ): Draft => {
-  if (from.scoring.language !== 'v2') throw new Error('the fixture is scored by a formula')
+  if (from.scoring.method !== 'calculated') throw new Error('the fixture is scored by a formula')
   return { ...from, scoring: { ...from.scoring, ...next(from.scoring) } }
 }
 
@@ -355,7 +355,7 @@ describe('what is different between two compositions of a question', () => {
       {},
       {
         scoringConfig: {
-          version: 2,
+          version: 1,
           calculator: { ref: LOOKUP_REF, config: table },
           aggregator: { ref: 'sum@1', config: {} },
           recognitions: {

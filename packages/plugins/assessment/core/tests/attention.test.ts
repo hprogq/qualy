@@ -7,6 +7,7 @@ import { transaction } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
 import { bumpParticipantAttention } from '../src/entry/db.ts'
 import { GATED, ok, one, run, runningBatch, seed } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The unread dot's whole contract (§32.72): external changes ring the bell,
 // the owner's own acts never do, looking silences exactly what was looked
@@ -671,10 +672,7 @@ describe.runIf(postgresAvailable)('the participant attention model', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { fields: [{ key: 'summary', type: 'text', label: 'Summary' }] },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [

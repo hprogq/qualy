@@ -24,7 +24,7 @@ import { TITLE_CELLS, cellAt, nameCell } from './places.ts'
 
 /** the table a question is scored by, or null where it is scored by something else, or cannot be read */
 export const tableIn = (scoring: ScoringDraft): ScoreTable | null =>
-  scoring.language === 'v2' && scoring.calculator.ref === LOOKUP_REF
+  scoring.method === 'calculated' && scoring.calculator.ref === LOOKUP_REF
     ? tableOf(scoring.calculator.config)
     : null
 

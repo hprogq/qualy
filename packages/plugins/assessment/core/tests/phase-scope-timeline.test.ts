@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { ok, phase, run, runningBatch, seed } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // A supplementary stage that opens one question, or admits only some of the
 // roster, is a fact the timeline has to carry: the stage progress on the
@@ -46,10 +47,7 @@ describe.runIf(postgresAvailable)('a stage allowance on the timeline', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [
@@ -223,10 +221,7 @@ describe.runIf(postgresAvailable)('a stage allowance on the timeline', () => {
                   config: {
                     entryChannels: ['participant'],
                     formConfig: { files: {} },
-                    scoringConfig: {
-                      calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                      aggregator: { ref: 'sum@1', config: {} },
-                    },
+                    scoringConfig: fixedScoring('1.00'),
                     reviewPolicy: {
                       normal: {
                         stages: [

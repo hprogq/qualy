@@ -7,7 +7,7 @@ import { Assessment } from '../src/server/index.ts'
 import { ASSESSMENT_LIVE_CHANNEL } from '../src/live/events.ts'
 import { MAX_ADMINISTRATIVE_ENTRIES_PER_ACCOUNT, MAX_ENTRIES_PER_ITEM } from '../src/api.ts'
 import { counts, numbered, recordItem, workbook } from './support/administrative.ts'
-import { errorOf, ok, one, run, runningBatch, seed } from './support/round.ts'
+import { determinationIds, errorOf, ok, one, run, runningBatch, seed } from './support/round.ts'
 import { datedScoring, gradedScoring } from './support/catalogs.ts'
 import ExcelJS from 'exceljs'
 import { DATA_SHEET, META_SHEET } from '../src/administrative-import/workbook.ts'
@@ -863,14 +863,22 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
                 join entry_revisions v on v.tenant_id = e.tenant_id and v.id = e.current_revision_id
                where e.item_id = ${item.id}`),
           ).payload
-          return { columns: meta.columns, done, payload, identityHeader }
+          return {
+            columns: meta.columns,
+            determination: determinationIds(item)['level'],
+            done,
+            payload,
+            identityHeader,
+          }
         }),
       ),
     )
     // the header carries the tenant's word, as the harness resolves it
     expect(found.identityHeader).toBe('统一编号 *')
     // one column for the fact: the determination's, never a second one
-    expect(found.columns.map((one) => [one.kind, one.key])).toEqual([['recognition', 'rec-level']])
+    expect(found.columns.map((one) => [one.kind, one.key])).toEqual([
+      ['recognition', found.determination],
+    ])
     expect(found.done.importedCount).toBe(1)
     // and the filing side is written from what was determined
     expect(found.payload).toEqual({ 'claimed-level-slot': 'provincial' })
@@ -994,7 +1002,7 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
       over?: {
         maxEntries?: number
         formConfig?: Record<string, unknown>
-        scoringConfig?: Record<string, unknown>
+        scoringConfig?: unknown
       },
       row: readonly string[] = ['2023001', 'Zhang San', '甲'],
     ) =>

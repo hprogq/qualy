@@ -7,6 +7,7 @@ import { enterableFrom, resolvePolicy, routeReaches } from '../src/review/chain.
 import type { PolicyStage, ReviewPolicy } from '../src/review/policy.ts'
 import type { EntryChannel } from '../src/item/channels.ts'
 import { errorOf, ok, one, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // A route whose every step asks for a kind of unit somebody sits under none
 // of has nowhere to stand for them: their submission is refused, and no
@@ -136,10 +137,7 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand', () => {
                   maxEntries: 1,
                   config: {
                     formConfig: { files: {} },
-                    scoringConfig: {
-                      calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                      aggregator: { ref: 'sum@1', config: {} },
-                    },
+                    scoringConfig: fixedScoring('1.00'),
                     ...config,
                   },
                 },
@@ -228,10 +226,7 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: { stages: [classStep(f)] },
                   escalation: { stages: [] },

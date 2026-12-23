@@ -63,10 +63,7 @@ const annotated = (site: FailureSite, kind: string, reason: string) => ({
   batchId: site.batchId,
   itemId: site.itemId,
   calculatorRef: site.plan.calculator.ref,
-  runtimeRef:
-    site.plan.version === 2 && site.plan.calculator.runtimeRef !== undefined
-      ? site.plan.calculator.runtimeRef
-      : null,
+  runtimeRef: site.plan.calculator.runtimeRef ?? null,
   kind,
   reason,
 })

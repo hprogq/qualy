@@ -182,7 +182,7 @@ export interface ItemRevisionRow {
   entryChannels: readonly EntryChannel[]
   formConfig: unknown
   scoringConfig: unknown
-  /** the compiled execution plan; null on revisions saved before it existed */
+  /** the compiled execution plan */
   scoringPlan: unknown
   reviewPolicy: unknown
   displayConfig: unknown
@@ -365,7 +365,7 @@ const toRevision = (row: Record<string, unknown>): ItemRevisionRow => ({
   entryChannels: readEntryChannels(row['entryChannels']),
   formConfig: row['formConfig'],
   scoringConfig: row['scoringConfig'],
-  scoringPlan: row['scoringPlan'] ?? null,
+  scoringPlan: row['scoringPlan'],
   reviewPolicy: row['reviewPolicy'],
   displayConfig: row['displayConfig'],
   createdBy: String(row['createdBy']),

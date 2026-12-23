@@ -9,7 +9,7 @@ import {
   type ChoiceSchema,
 } from '@qualy/value-schema'
 import type { ScoringFormula } from '@qualy/plugin-assessment-formula/plugin'
-import type { ItemFrame, PolicyStage } from '@qualy/plugin-assessment/plugin'
+import { FIXED_REF, type ItemFrame, type PolicyStage } from '@qualy/plugin-assessment/plugin'
 import { LOOKUP_REF, tableInputSchema, tableOf } from '@qualy/plugin-assessment/score-table'
 import type {
   DeterminedFacts,
@@ -71,7 +71,7 @@ const scoreOf = (
   formula: ScoringFormula | null,
 ): ScoreFacts => {
   const { ref, config } = calculator
-  if (ref === 'fixed@1') {
+  if (ref === FIXED_REF) {
     const { value } = (config ?? {}) as { value?: unknown }
     const amount = canonicalDecimal(String(value ?? ''))
     return amount === null ? { by: 'other' } : { by: 'fixed', amount }

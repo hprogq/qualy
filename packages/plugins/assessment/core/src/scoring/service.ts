@@ -22,7 +22,8 @@ import {
 } from './calc.ts'
 import { evaluateEntry, type EvaluationFact } from './evaluate.ts'
 import { countEvaluation, mapResultFailure, mapRuntimeFailure } from './failure-boundary.ts'
-import { frozenCalculatorOf, readScoringPlan } from './plan.ts'
+import { frozenCalculatorOf } from './plan.ts'
+import { readScoringPlan } from './read-plan.ts'
 import type { ScoringPlan } from './plan.ts'
 import { participantEntries, participantRowByUser } from './db.ts'
 import { linkingOnly } from './linking.ts'
@@ -284,15 +285,6 @@ export const makeScoringMethods = (deps: ScoringDeps): ScoringMethods => {
         }),
       ),
     )
-
-  /**
-   * The plan an item revision was saved with.
-   *
-   * A revision saved before plans existed has none until the boot sweep
-   * compiles it. Reaching one here is an operational fault, not a data
-   * state, so it dies pointing at the work that fixes it rather than
-   * quietly scoring the round at zero.
-   */
 
   /**
    * Every approved entry's amount, then the ledger's own input.

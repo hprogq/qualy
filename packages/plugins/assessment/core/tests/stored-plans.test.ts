@@ -3,74 +3,53 @@ import { Effect, Exit, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { transaction } from '@qualy/plugin-database/server'
+import { entities as orgEntities } from '@qualy/plugin-org/db'
+import { entities as authEntities } from '@qualy/plugin-auth/db'
+import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
+import { VALUE_SCHEMA_PROFILE_VERSION } from '@qualy/value-schema'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
+import { REGEX_PROFILE_VERSION } from '@qualy/value-schema/regex'
+import { entities } from '../src/db/entities.ts'
 import { CalculatorRuntimeError, type CalculatorRegistration } from '../src/plugin.ts'
-import { auditStoredPlans, sweepScoringPlans } from '../src/scoring/backfill.ts'
+import { auditStoredPlans } from '../src/scoring/stored-plans.ts'
 import { builtinAggregators, builtinCalculators } from '../src/scoring/builtins.ts'
-import { semanticPlanBody } from '../src/scoring/plan.ts'
+import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
+import { semanticPlanBody, type ScoringPlan } from '../src/scoring/plan.ts'
 import { testDefinitions, testRuntime } from './support/catalogs.ts'
+import { storedQuestion, storedRevision } from './support/stored-question.ts'
 
 // What stands between a stored plan and a results page: every plan is read,
 // and its calculator asked about it, before the port opens.
 
 describe.runIf(postgresAvailable)('the stored-plan boot gate', () => {
   it('refuses ready while any frozen plan is unreadable or names an absent driver', async () => {
-    const db = await createTestContext('plan-driver-gate')
+    const db = await createTestContext('plan-driver-gate', {
+      entities: [...orgEntities, ...authEntities, ...rbacEntities, ...entities],
+    })
     try {
-      const one = async (sql: string, values: unknown[] = []) =>
-        (await db.row<{ id: string }>(sql, values)).id
-      const tenant = await one(
-        `insert into tenants (slug, name) values ('gate', 'Gate') returning id`,
-      )
-      const orgType = await one(
-        `insert into org_types (tenant_id, name) values ($1, 'Class') returning id`,
-        [tenant],
-      )
-      const node = await one(
-        `insert into org_nodes (tenant_id, org_type_id, name, path, depth)
-         values ($1, $2, 'Class', 'gate', 0) returning id`,
-        [tenant, orgType],
-      )
-      const userType = await one(
-        `insert into user_types (tenant_id, code, name, placement_mode)
-         values ($1, 'student', 'Student', 'unrestricted') returning id`,
-        [tenant],
-      )
-      const user = await one(
-        `insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
-         values ($1, 'Li Si', $2, $3) returning id`,
-        [tenant, userType, node],
-      )
-      const batch = await one(
-        `insert into assessment_batches (tenant_id, name, material_range)
-         values ($1, 'Gate rounds', daterange('2026-03-01', '2026-09-01')) returning id`,
-        [tenant],
-      )
-      const group = await one(
-        `insert into score_groups (tenant_id, batch_id, name) values ($1, $2, '学业') returning id`,
-        [tenant, batch],
-      )
-      const item = await one(
-        `insert into assessment_items (tenant_id, batch_id, item_type, title, score_group_id, status)
-         values ($1, $2, 'evidence', '竞赛', $3, 'active') returning id`,
-        [tenant, batch, group],
-      )
-      // start from a REAL plan: the sweep compiles it through the shipped
-      // compiler, so the deep reader passes and what remains under test is
-      // exactly the gate in question
-      const revision = await one(
-        `insert into assessment_item_revisions
-           (tenant_id, item_id, revision_no, entry_channels, form_config, scoring_config, review_policy, display_config, created_by)
-         values ($1, $2, 1, '["participant"]', '{}',
-                 '{"calculator":{"ref":"fixed@1","config":{"value":"3"}},"aggregator":{"ref":"sum@1","config":{}}}',
-                 '{}', '{}', $3) returning id`,
-        [tenant, item, user],
-      )
+      const question = await storedQuestion(db, 'plan-gate')
       const catalogs = {
-        itemTypes: new Map(),
         definitions: testDefinitions([...builtinCalculators], builtinAggregators),
         ...testRuntime([...builtinCalculators]),
       }
+      // start from a REAL plan, off the shipped compiler, so the deep reader
+      // passes and what remains under test is exactly the gate in question
+      const config = fixedScoring('3')
+      const compiled = await Effect.runPromise(
+        compileScoringPlan({
+          definitions: catalogs.definitions,
+          compile: catalogs.compile,
+          host: { tenantId: question.tenantId, batchId: question.batchId },
+          itemType: undefined,
+          formConfig: {},
+          scoringConfig: config,
+          batch: { materialRange: { start: '2026-03-01', end: '2026-09-01' } },
+          recognitionSource: 'administrative',
+        }),
+      )
+      if (!('plan' in compiled)) throw new Error(`refused: ${JSON.stringify(compiled.issues)}`)
+      const revision = await storedRevision(db, question, { config, plan: compiled.plan })
       const provided = <A, E>(effect: Effect.Effect<A, E, unknown>) =>
         Effect.runPromiseExit(
           Effect.provide(
@@ -81,35 +60,25 @@ describe.runIf(postgresAvailable)('the stored-plan boot gate', () => {
             db.services,
           ),
         )
-      expect(Exit.isSuccess(await provided(sweepScoringPlans(catalogs)))).toBe(true)
       const audit = () => provided(auditStoredPlans(catalogs))
       expect(Exit.isSuccess(await audit())).toBe(true)
 
       const stored = (
-        await db.row<{ scoring_plan: Record<string, unknown> }>(
+        await db.row<{ scoring_plan: ScoringPlan }>(
           `select scoring_plan from assessment_item_revisions where id = $1`,
           [revision],
         )
       ).scoring_plan
       // poison only the driver name and restate the hash the poisoned body
       // would carry: the deep reader passes, the driver gate must refuse
-      const { planHash: _oldHash, ...body } = stored as { planHash: string } & Record<
-        string,
-        unknown
-      >
-      const poisoned = {
-        ...body,
-        calculator: { ...(body['calculator'] as Record<string, unknown>), ref: 'formula@1' },
+      const { planHash: _oldHash, ...body } = stored
+      const calculatedBy = (ref: string) => {
+        const moved = { ...body, calculator: { ...body.calculator, ref } }
+        return { ...moved, planHash: hashCanonicalJson(semanticPlanBody(moved)) }
       }
       await db.query(
         `update assessment_item_revisions set scoring_plan = $2::jsonb where id = $1`,
-        [
-          revision,
-          JSON.stringify({
-            ...poisoned,
-            planHash: hashCanonicalJson(semanticPlanBody(poisoned as never)),
-          }),
-        ],
+        [revision, JSON.stringify(calculatedBy('formula@1'))],
       )
       const missing = await audit()
       expect(Exit.isFailure(missing)).toBe(true)
@@ -154,24 +123,13 @@ describe.runIf(postgresAvailable)('the stored-plan boot gate', () => {
           prepare: () => Effect.die(new Error('prepare is not part of this audit')),
         }),
       }
-      const refused = {
-        ...body,
-        calculator: { ...(body['calculator'] as Record<string, unknown>), ref: 'verify-test@1' },
-      }
       await db.query(
         `update assessment_item_revisions set scoring_plan = $2::jsonb where id = $1`,
-        [
-          revision,
-          JSON.stringify({
-            ...refused,
-            planHash: hashCanonicalJson(semanticPlanBody(refused as never)),
-          }),
-        ],
+        [revision, JSON.stringify(calculatedBy('verify-test@1'))],
       )
       const installed = [...builtinCalculators, verifyRefusing]
       const unverifiable = await provided(
         auditStoredPlans({
-          itemTypes: new Map(),
           definitions: testDefinitions(installed, builtinAggregators),
           ...testRuntime(installed),
         }),
@@ -182,23 +140,20 @@ describe.runIf(postgresAvailable)('the stored-plan boot gate', () => {
       expect(spoken).toContain('verify-test@1')
       expect(spoken).toContain(revision)
       expect(spoken).toContain('the frozen runtime fact is gone')
-      // and what verify received was the whole frozen fact of the stored V1
-      // plan - contract identity and both schemas intact, with no invented
-      // runtime reference or profile versions for a plan that froze none
-      expect(handed).toHaveLength(1)
-      const frozen = handed[0] as Record<string, unknown>
-      const storedPlan = refused as Record<string, unknown>
-      expect(frozen['contractHash']).toBe(
-        (storedPlan['calculator'] as Record<string, unknown>)['contractHash'],
-      )
-      expect(frozen['config']).toEqual(
-        (storedPlan['calculator'] as Record<string, unknown>)['config'],
-      )
-      expect(frozen['inputSchema']).toEqual(storedPlan['inputSchema'])
-      expect(frozen['outputSchema']).toEqual(storedPlan['outputSchema'])
-      expect(frozen['runtimeRef']).toBeUndefined()
-      expect(frozen['valueSchemaProfileVersion']).toBeUndefined()
-      expect(frozen['regexProfileVersion']).toBeUndefined()
+      // and what verify received was the whole frozen fact of the stored
+      // plan: contract identity, both schemas and the profiles they were
+      // proven under, with no invented runtime reference for a plan that
+      // froze none
+      expect(handed).toEqual([
+        {
+          config: body.calculator.config,
+          contractHash: body.calculator.contractHash,
+          inputSchema: body.inputSchema,
+          outputSchema: body.outputSchema,
+          valueSchemaProfileVersion: VALUE_SCHEMA_PROFILE_VERSION,
+          regexProfileVersion: REGEX_PROFILE_VERSION,
+        },
+      ])
 
       // restoring the true plan clears the gate
       await db.query(

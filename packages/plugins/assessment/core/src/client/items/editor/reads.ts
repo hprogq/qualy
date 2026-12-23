@@ -1,3 +1,4 @@
+import { FIXED_REF } from '../../../scoring/configuration.ts'
 import type { ItemDto } from '../../entry/model.ts'
 import { tableContract, tableIn } from '../table/scoring.ts'
 import { configOf, itemTypeOf, type Contract, type Draft, type ScoringDraft } from './model.ts'
@@ -13,9 +14,9 @@ import { configOf, itemTypeOf, type Contract, type Draft, type ScoringDraft } fr
 
 /** the arithmetic as the server takes it: a reference and what it is set to */
 export const calculatorOf = (draft: Draft): { ref: string; config: unknown } =>
-  draft.scoring.language === 'v2'
+  draft.scoring.method === 'calculated'
     ? draft.scoring.calculator
-    : { ref: 'fixed@1', config: { value: draft.fixedValue } }
+    : { ref: FIXED_REF, config: { value: draft.fixedValue } }
 
 /**
  * What the arithmetic takes, where the page can read that by itself: a table
@@ -28,9 +29,11 @@ export const ownContract = (scoring: ScoringDraft, unnamed = ''): Contract | nul
   return table === null ? null : tableContract(table, unnamed)
 }
 
-/** whether there is a rule to ask about: one chosen, in a language this screen writes */
+/** whether there is a rule to ask the server about: one chosen, that is not a table */
 export const asksContract = (draft: Draft): boolean =>
-  draft.scoring.language === 'v2' && draft.scoring.configured && tableIn(draft.scoring) === null
+  draft.scoring.method === 'calculated' &&
+  draft.scoring.configured &&
+  tableIn(draft.scoring) === null
 
 /** what the arithmetic takes, asked of the form it would be fed from */
 export const contractRead = (

@@ -9,16 +9,14 @@
  *
  * The input is assembled from a FROZEN plan, never inferred here: every
  * parameter was bound and proven assignable when the item revision was
- * saved, and a converter that has to run was recorded by name then. Guessing
- * a binding at scoring time would move the type proof to the worst possible
- * moment - in front of a student, in the middle of a total.
+ * saved. Guessing a binding at scoring time would move the type proof to the
+ * worst possible moment - in front of somebody, in the middle of a total.
  */
 
 import { Data, Effect } from 'effect'
 import { validateValue } from '@qualy/value-schema/validate'
-import { applyAssignment } from '@qualy/value-schema'
 import type { CalculatorFailureKind, PreparedCalculator } from '../plugin.ts'
-import type { ScoringPlan } from './plan.ts'
+import { own, type ScoringPlan } from './plan.ts'
 import { scaledAmount } from './builtins.ts'
 
 /** what one approved entry is worth, and everything that decided it */
@@ -87,8 +85,7 @@ export class ScoringEvaluationFailed extends Data.TaggedError(
  * The calculator's input for one entry, assembled from the plan alone.
  *
  * Constants come from the plan verbatim; recognized values come from the
- * entry's recognition under the recognition id the plan named, through the
- * converter the plan recorded.
+ * entry's recognition, under the recognition id the plan named.
  */
 const inputFor = (plan: ScoringPlan, recognition: Readonly<Record<string, unknown>>) => {
   // parameter names come from a calculator contract and recognition ids from
@@ -97,14 +94,7 @@ const inputFor = (plan: ScoringPlan, recognition: Readonly<Record<string, unknow
   const input: Record<string, unknown> = Object.create(null)
   for (const [parameter, binding] of Object.entries(plan.parameters)) {
     input[parameter] =
-      binding.kind === 'constant'
-        ? binding.value
-        : applyAssignment(
-            binding.assignment,
-            Object.hasOwn(recognition, binding.recognitionId)
-              ? recognition[binding.recognitionId]
-              : undefined,
-          )
+      binding.kind === 'constant' ? binding.value : own(recognition, binding.recognitionId)
   }
   return input
 }

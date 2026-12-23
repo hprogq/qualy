@@ -1,18 +1,16 @@
 /**
  * Where a submitted scoring configuration becomes its stored form.
  *
- * The V2 authoring language separates what a browser drafts from what a
- * revision stores. A draft names its recognitions by client-local handles,
- * because a new recognition has no identity until this module mints one; a
- * stored configuration is keyed by those minted UUIDs and nothing else.
- * Everything downstream of a save - change detection, the reason gate,
- * compilation, impact, the appended revision - consumes the normalized
- * form, so a client re-spelling its handles is not a change and a stored
- * configuration re-submitted verbatim is a no-op.
+ * What a browser drafts and what a revision stores differ in one thing: a
+ * draft names its recognitions by handles of its own, because a new one has
+ * no identity until this module mints it, and a stored configuration is
+ * keyed by those identities and nothing else. Everything downstream of a
+ * save - change detection, the reason gate, compilation, impact, the
+ * appended revision - consumes the stored form, so a client re-spelling its
+ * handles is not a change and a stored configuration re-submitted verbatim
+ * is a no-op.
  *
- * A legacy configuration (no `version` key) passes through untouched: that
- * language belongs to the V1 compiler and never tightens. Identity rules
- * for V2 are strict: an id must be one this item's current stored V2
+ * Identity is strict: an id must be one this question's current stored
  * configuration already declares - inventing one, borrowing a deleted one,
  * or sharing one between two recognitions is refused, and a recognition
  * removed and re-added is a NEW identity, never a revival.
@@ -21,41 +19,24 @@
 import { Effect, Schema } from 'effect'
 import { PROFILE_LIMITS, validateAtomicProfile, type AtomicSchema } from '@qualy/value-schema'
 import { patternIssues, patternWeightIssues } from '@qualy/value-schema/regex'
-import { hashCanonicalJson } from '@qualy/value-schema/hash'
+import {
+  SCORING_CONFIGURATION_VERSION,
+  decodeConfiguration,
+  decodeStrict,
+  driverShape,
+  versionOf,
+  type ScoringConfiguration,
+} from './configuration.ts'
 
 export interface AuthoringIssue {
   readonly path: string
   readonly reason: string
 }
 
-/** the stored V2 language: recognitions keyed by server-minted identity */
-export interface StoredScoringAuthoringV2 {
-  readonly version: 2
-  readonly calculator: { readonly ref: string; readonly config: unknown }
-  readonly aggregator: { readonly ref: string; readonly config: unknown }
-  readonly recognitions: Readonly<
-    Record<
-      string,
-      {
-        readonly label: string
-        readonly refinement: AtomicSchema | null
-        readonly defaultFromFieldId: string | null
-      }
-    >
-  >
-  readonly bindings: Readonly<
-    Record<
-      string,
-      | { readonly kind: 'constant'; readonly value: unknown }
-      | { readonly kind: 'recognition'; readonly recognitionId: string }
-    >
-  >
-}
-
-/** the draft V2 language: an array, so duplicate handles and ids are
+/** a draft: its recognitions are a list, so a handle or an id used twice is
  *  detectable and every refusal can point at an index */
-export interface ScoringAuthoringDraftV2 {
-  readonly version: 2
+export interface ScoringConfigurationDraft {
+  readonly version: typeof SCORING_CONFIGURATION_VERSION
   readonly calculator: { readonly ref: string; readonly config: unknown }
   readonly aggregator: { readonly ref: string; readonly config: unknown }
   readonly recognitions: readonly {
@@ -76,12 +57,10 @@ export interface ScoringAuthoringDraftV2 {
 
 const UUIDV7_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-const wrapper = Schema.Struct({ ref: Schema.String, config: Schema.Unknown })
-
 const draftShape = Schema.Struct({
-  version: Schema.Literal(2),
-  calculator: wrapper,
-  aggregator: wrapper,
+  version: Schema.Literal(SCORING_CONFIGURATION_VERSION),
+  calculator: driverShape,
+  aggregator: driverShape,
   recognitions: Schema.Array(
     Schema.Struct({
       handle: Schema.String,
@@ -100,47 +79,18 @@ const draftShape = Schema.Struct({
   ),
 })
 
-const storedShape = Schema.Struct({
-  version: Schema.Literal(2),
-  calculator: wrapper,
-  aggregator: wrapper,
-  recognitions: Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      label: Schema.String,
-      refinement: Schema.NullOr(Schema.Unknown),
-      defaultFromFieldId: Schema.NullOr(Schema.String),
-    }),
-  ),
-  bindings: Schema.Record(
-    Schema.String,
-    Schema.Union([
-      Schema.Struct({ kind: Schema.Literal('constant'), value: Schema.Unknown }),
-      Schema.Struct({ kind: Schema.Literal('recognition'), recognitionId: Schema.String }),
-    ]),
-  ),
-})
-
-// the V2 envelope refuses unknown keys instead of stripping them; the
-// calculator and aggregator configs and the refinement bodies stay their
-// owners' languages (see docs/notes/effect.md on the rc.111 default)
-const decodeStrict = <A>(schema: Schema.Codec<A>, value: unknown) =>
-  Effect.option(Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: 'error' }))
-
 const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined
 
-/** ids declared by the item's CURRENT stored V2 configuration - the only
- *  identities a submission may carry forward */
+/** the only identities a submission may carry forward: what the question's
+ *  current stored configuration recognizes; nothing for a question that has
+ *  none, or one stored in a language this build does not speak */
 const currentIds = (current: unknown): ReadonlySet<string> => {
-  if (current === null || typeof current !== 'object' || Array.isArray(current)) return new Set()
-  const record = current as Record<string, unknown>
-  if (!Object.hasOwn(record, 'version') || record['version'] !== 2) return new Set()
-  const recognitions = record['recognitions']
-  if (recognitions === null || typeof recognitions !== 'object' || Array.isArray(recognitions)) {
-    return new Set()
-  }
-  return new Set(Object.keys(recognitions))
+  if (versionOf(current) !== SCORING_CONFIGURATION_VERSION) return new Set()
+  const { recognitions } = current as { recognitions?: unknown }
+  return new Set(
+    typeof recognitions === 'object' && recognitions !== null ? Object.keys(recognitions) : [],
+  )
 }
 
 /** early, index-addressed structural issues for one refinement; the
@@ -156,50 +106,14 @@ const refinementIssues = (path: string, refinement: unknown): readonly Authoring
   return []
 }
 
-/** the refinements the item's CURRENT stored V2 configuration carries */
-const currentRefinements = (current: unknown): readonly unknown[] => {
-  if (current === null || typeof current !== 'object' || Array.isArray(current)) return []
-  const record = current as Record<string, unknown>
-  if (!Object.hasOwn(record, 'version') || record['version'] !== 2) return []
-  const recognitions = record['recognitions']
-  if (recognitions === null || typeof recognitions !== 'object' || Array.isArray(recognitions)) {
-    return []
-  }
-  return Object.values(recognitions as Record<string, { refinement?: unknown }>).map(
-    (one) => one?.refinement ?? null,
-  )
-}
-
-/** the same refinements, however ordered, as the stored configuration carries */
-const sameRefinements = (current: unknown, submitted: readonly unknown[]) => {
-  const stored = currentRefinements(current)
-  if (stored.length !== submitted.length) return false
-  const keyed = (list: readonly unknown[]) =>
-    list.map((one) => hashCanonicalJson(one ?? null)).sort()
-  const left = keyed(stored)
-  const right = keyed(submitted)
-  return left.every((key, index) => key === right[index])
-}
-
 /**
- * The refinements of one configuration, together, held to what a new
- * contract's patterns may weigh: every one of them is compiled wherever a
- * determination is judged, and a stored configuration keeps meaning what it
- * meant, so only refinements being written are weighed - a save that
- * carries exactly the stored ones again weighs nothing.
+ * The refinements of one configuration, together, held to what a contract's
+ * patterns may weigh: every one of them is compiled wherever a determination
+ * is judged.
  */
 const refinementWeightIssues = (
-  current: unknown,
   refinements: readonly { readonly path: string; readonly refinement: unknown }[],
 ): readonly AuthoringIssue[] => {
-  if (
-    sameRefinements(
-      current,
-      refinements.map((one) => one.refinement),
-    )
-  ) {
-    return []
-  }
   const heavy = patternWeightIssues({
     properties: Object.fromEntries(
       refinements.map((one, index) => [String(index), one.refinement ?? {}]),
@@ -215,39 +129,31 @@ const sortedRecord = <T>(entries: readonly (readonly [string, T])[]): Record<str
   Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 
 /**
- * Normalize one submitted scoring configuration against the item's current
- * stored one. Legacy passes through byte-for-byte; a V2 draft becomes the
- * stored form (minting identities for its new recognitions, in ordinal
- * order); a stored V2 form re-submitted verbatim normalizes to itself.
+ * Normalize one submitted scoring configuration against the question's
+ * current stored one. A draft becomes the stored form, minting identities
+ * for its new recognitions in the order they are listed; the stored form
+ * submitted verbatim normalizes to itself.
  */
 export const normalizeScoringAuthoring = <E, R>(input: {
   readonly current: unknown
   readonly submitted: unknown
   readonly mint: (count: number) => Effect.Effect<readonly string[], E, R>
 }): Effect.Effect<
-  { readonly config: unknown } | { readonly issues: readonly AuthoringIssue[] },
+  { readonly config: ScoringConfiguration } | { readonly issues: readonly AuthoringIssue[] },
   E,
   R
 > =>
   Effect.gen(function* () {
-    const submitted = input.submitted
+    const { submitted } = input
     if (submitted === null || typeof submitted !== 'object' || Array.isArray(submitted)) {
-      // not an object at all: the V1 compiler owns the refusal
-      return { config: submitted }
+      return { issues: [{ path: 'scoringConfig', reason: 'scoring-config-shape' }] }
     }
-    if (!Object.hasOwn(submitted, 'version')) {
-      // the legacy language, exactly as written: it has no identities to
-      // mint and no strictness to hold, and it never gains either
-      return { config: submitted }
-    }
-    const version = (submitted as Record<string, unknown>)['version']
-    if (version !== 2) {
+    if (versionOf(submitted) !== SCORING_CONFIGURATION_VERSION) {
       return {
         issues: [{ path: 'scoringConfig.version', reason: 'authoring-version-unsupported' }],
       }
     }
-    const recognitions = (submitted as Record<string, unknown>)['recognitions']
-    return Array.isArray(recognitions)
+    return Array.isArray((submitted as { recognitions?: unknown }).recognitions)
       ? yield* normalizeDraft(submitted, input.current, input.mint)
       : yield* normalizeStored(submitted, input.current)
   })
@@ -259,7 +165,7 @@ const normalizeDraft = <E, R>(
 ) =>
   Effect.gen(function* () {
     const decoded = yield* decodeStrict(
-      draftShape as unknown as Schema.Codec<ScoringAuthoringDraftV2>,
+      draftShape as unknown as Schema.Codec<ScoringConfigurationDraft>,
       submitted,
     )
     if (decoded._tag === 'None') {
@@ -299,7 +205,6 @@ const normalizeDraft = <E, R>(
     if (issues.length === 0) {
       issues.push(
         ...refinementWeightIssues(
-          current,
           draft.recognitions.map((one, index) => ({
             path: `scoringConfig.recognitions[${index}].refinement`,
             refinement: one.refinement,
@@ -321,8 +226,8 @@ const normalizeDraft = <E, R>(
     for (const one of draft.recognitions) {
       idByHandle.set(one.handle, one.id ?? minted[next++]!)
     }
-    const config: StoredScoringAuthoringV2 = {
-      version: 2,
+    const config: ScoringConfiguration = {
+      version: SCORING_CONFIGURATION_VERSION,
       calculator: { ref: draft.calculator.ref, config: draft.calculator.config },
       aggregator: { ref: draft.aggregator.ref, config: draft.aggregator.config },
       recognitions: sortedRecord(
@@ -350,15 +255,12 @@ const normalizeDraft = <E, R>(
         ),
       ),
     }
-    return { config: config }
+    return { config }
   })
 
 const normalizeStored = (submitted: object, current: unknown) =>
   Effect.gen(function* () {
-    const decoded = yield* decodeStrict(
-      storedShape as unknown as Schema.Codec<StoredScoringAuthoringV2>,
-      submitted,
-    )
+    const decoded = yield* decodeConfiguration(submitted)
     if (decoded._tag === 'None') {
       return { issues: [{ path: 'scoringConfig', reason: 'scoring-config-shape' }] as const }
     }
@@ -382,7 +284,6 @@ const normalizeStored = (submitted: object, current: unknown) =>
     if (issues.length === 0) {
       issues.push(
         ...refinementWeightIssues(
-          current,
           ids.map((id) => ({
             path: `scoringConfig.recognitions.${id}.refinement`,
             refinement: own(stored.recognitions, id)!.refinement,
@@ -399,12 +300,12 @@ const normalizeStored = (submitted: object, current: unknown) =>
       }
     }
     if (issues.length > 0) return { issues }
-    const config: StoredScoringAuthoringV2 = {
-      version: 2,
+    const config: ScoringConfiguration = {
+      version: SCORING_CONFIGURATION_VERSION,
       calculator: { ref: stored.calculator.ref, config: stored.calculator.config },
       aggregator: { ref: stored.aggregator.ref, config: stored.aggregator.config },
       recognitions: sortedRecord(Object.entries(stored.recognitions)),
       bindings: sortedRecord(Object.entries(stored.bindings)),
     }
-    return { config: config }
+    return { config }
   })

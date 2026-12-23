@@ -23,7 +23,7 @@ import { tableIn } from './scoring.ts'
 // nobody has given them words of their own. It takes them away again too -
 // what it brought and nobody has saved yet - and has them back if it returns.
 
-type Versioned = Extract<ScoringDraft, { language: 'v2' }>
+type Calculated = Extract<ScoringDraft, { method: 'calculated' }>
 
 const said = (words: string): string => words.trim()
 
@@ -47,7 +47,7 @@ const optionsFor = (axis: TableAxis, had: FieldDraft['options'] = []): FieldDraf
 /** a condition nobody has said anything about: a reviewer determines it, from what is filed */
 const seated = (draft: Draft, axis: TableAxis): Draft => {
   const { scoring } = draft
-  if (scoring.language !== 'v2') return draft
+  if (scoring.method !== 'calculated') return draft
   if (draft.mode === 'automatic') {
     return {
       ...draft,
@@ -86,8 +86,8 @@ const seated = (draft: Draft, axis: TableAxis): Draft => {
 /** a condition gone from the table, with what it brought; what it was set to is kept aside */
 const unseated = (draft: Draft, key: string): Draft => {
   const { scoring } = draft
-  const binding = scoring.language === 'v2' ? own(scoring.bindings, key) : undefined
-  if (scoring.language !== 'v2' || binding === undefined) return draft
+  const binding = scoring.method === 'calculated' ? own(scoring.bindings, key) : undefined
+  if (scoring.method !== 'calculated' || binding === undefined) return draft
   const handle = binding.kind === 'recognition' ? binding.handle : undefined
   const recognition = handle === undefined ? undefined : own(scoring.recognitions, handle)
   const at = draft.fields.findIndex((one) => one.id === recognition?.fieldId)
@@ -113,7 +113,7 @@ const unseated = (draft: Draft, key: string): Draft => {
 /** a condition that is back, as it was set before it went */
 const reseated = (draft: Draft, key: string, seat: ConditionSeat): Draft => {
   const { scoring } = draft
-  if (scoring.language !== 'v2') return draft
+  if (scoring.method !== 'calculated') return draft
   const { binding, recognition, field, at } = seat
   const there = field !== undefined && draft.fields.some((one) => one.id === field.id)
   // one that stayed on the form and was taken off it since does not come back
@@ -176,8 +176,8 @@ const narrowed = (
 /** a condition's name and options, passed on to what goes by them */
 const followed = (draft: Draft, was: TableAxis | undefined, axis: TableAxis): Draft => {
   const { scoring } = draft
-  const binding = scoring.language === 'v2' ? own(scoring.bindings, axis.key) : undefined
-  if (scoring.language !== 'v2' || binding?.kind !== 'recognition') return draft
+  const binding = scoring.method === 'calculated' ? own(scoring.bindings, axis.key) : undefined
+  if (scoring.method !== 'calculated' || binding?.kind !== 'recognition') return draft
   const recognition = own(scoring.recognitions, binding.handle)
   if (recognition === undefined) return draft
   const before = said(was?.title ?? axis.title)
@@ -205,7 +205,7 @@ const followed = (draft: Draft, was: TableAxis | undefined, axis: TableAxis): Dr
 
 /** the question with its table as it now is, and everything that hangs on the conditions with it */
 export const withTable = (draft: Draft, table: ScoreTable): Draft => {
-  if (draft.scoring.language !== 'v2') return draft
+  if (draft.scoring.method !== 'calculated') return draft
   const was = tableIn(draft.scoring)
   const keys = new Set(table.axes.map((axis) => axis.key))
   let next: Draft = {
@@ -217,7 +217,7 @@ export const withTable = (draft: Draft, table: ScoreTable): Draft => {
       configured: true,
     },
   }
-  const scoring = () => next.scoring as Versioned
+  const scoring = () => next.scoring as Calculated
   for (const key of Object.keys(draft.scoring.bindings)) {
     if (!keys.has(key)) next = unseated(next, key)
   }
@@ -238,7 +238,7 @@ export const withTable = (draft: Draft, table: ScoreTable): Draft => {
 /** a condition set back to what one starts as, whatever it was set to */
 export const withConditionDetermined = (draft: Draft, key: string): Draft => {
   const axis = tableIn(draft.scoring)?.axes.find((one) => one.key === key)
-  if (axis === undefined || draft.scoring.language !== 'v2') return draft
+  if (axis === undefined || draft.scoring.method !== 'calculated') return draft
   return seated(
     { ...draft, scoring: { ...draft.scoring, bindings: without(draft.scoring.bindings, key) } },
     axis,
@@ -259,7 +259,7 @@ export interface Brought {
 export const partedFromBrought = (
   draft: Draft,
 ): { readonly draft: Draft; readonly brought: readonly Brought[] } => {
-  if (draft.scoring.language !== 'v2') return { draft, brought: [] }
+  if (draft.scoring.method !== 'calculated') return { draft, brought: [] }
   const ids = new Set(
     Object.values(draft.scoring.recognitions).flatMap((one) =>
       one.brought === true && one.fieldId !== null ? [one.fieldId] : [],

@@ -346,7 +346,7 @@ describe('the structure', () => {
         currentRevision: {
           ...officerItem().currentRevision,
           scoringConfig: {
-            version: 2,
+            version: 1,
             calculator: {
               ref: 'lookup@1',
               config: {

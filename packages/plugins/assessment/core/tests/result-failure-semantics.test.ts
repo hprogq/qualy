@@ -1,4 +1,4 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { type StoredQuestion, determined, decideReviewAtCurrentStage } from './support/round.ts'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
@@ -37,7 +37,12 @@ const died = (exit: Exit.Exit<unknown, unknown>) =>
   reasonsOf(exit).every((reason) => (reason as { _tag?: string })._tag === 'Die')
 
 /** a determination in force, approved under the probing rule */
-const standing = (f: Seeded, g: { item: { id: string } }, participantId: string, who: string) =>
+const standing = (
+  f: Seeded,
+  g: { item: StoredQuestion & { id: string } },
+  participantId: string,
+  who: string,
+) =>
   Effect.gen(function* () {
     const assessment = yield* Assessment
     const as = f.principal(who)
@@ -53,7 +58,7 @@ const standing = (f: Seeded, g: { item: { id: string } }, participantId: string,
       sent.currentReviewInstanceId!,
       {
         decision: 'approve',
-        recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 3 } },
+        recognition: { values: determined(g.item, { level: 'national', ordinal: 3 }) },
       },
       f.principal(f.reviewer),
     )

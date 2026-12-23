@@ -119,27 +119,15 @@ describe('the line between evaluating and accounting', () => {
     // dispatch here would be the compiler learning a vocabulary it must
     // never own. (The display chain's attachment knowledge is older debt
     // and deliberately not this gate's business.)
-    const domain = [
-      'packages/plugins/assessment/core/src/scoring/plan.ts',
-      'packages/plugins/assessment/core/src/scoring/recognition.ts',
-      'packages/plugins/assessment/core/src/scoring/evaluate.ts',
-      'packages/plugins/assessment/core/src/scoring/calc.ts',
-      'packages/plugins/assessment/core/src/scoring/builtins.ts',
-      'packages/plugins/assessment/core/src/scoring/lookup.ts',
-      'packages/plugins/assessment/core/src/scoring/score-table.ts',
-      'packages/plugins/assessment/core/src/scoring/backfill.ts',
-    ]
+    const scoring = 'packages/plugins/assessment/core/src/scoring'
+    const domain = fs
+      .readdirSync(path.join(root, scoring))
+      .filter((file) => file.endsWith('.ts'))
+      .map((file) => `${scoring}/${file}`)
+    expect(domain).toContain(`${scoring}/compile-plan.ts`)
     const dispatch =
       /(?:type\s*===?\s*|case\s+)['"](text|integer|decimal|choice|date|attachment)['"]/
-    const offences = domain.flatMap((path) => {
-      const source = fs.readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-      return source
-        .split('\n')
-        .flatMap((line, at) =>
-          dispatch.test(line) && !line.trimStart().startsWith('//') ? [`${path}:${at + 1}`] : [],
-        )
-    })
-    expect(offences).toEqual([])
+    expect(breaches(domain, [{ pattern: dispatch, why: 'dispatches on a field kind' }])).toEqual([])
   })
 
   it('ships exactly one formula calculator, declared by the formula plugin', async () => {

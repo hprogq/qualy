@@ -3,7 +3,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { datedScoring, gradedScoring } from './support/catalogs.ts'
-import { GATED, errorOf, ok, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import {
+  determinationIds,
+  determined,
+  GATED,
+  errorOf,
+  ok,
+  run,
+  runningBatch,
+  seed,
+  type Seeded,
+} from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The book of what the institution has recorded in a round.
 //
@@ -40,10 +51,7 @@ const recordItem = (f: Seeded, batchId: string, over?: { scoring?: unknown; titl
         config: {
           entryChannels: ['administrative'],
           formConfig: {},
-          scoringConfig: over?.scoring ?? {
-            calculator: { ref: 'fixed@1', config: { value: '-1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: over?.scoring ?? fixedScoring('-1.00'),
           reviewPolicy: {
             normal: { stages: [stage('s1')] },
             escalation: { stages: [stage('appeal')] },
@@ -255,7 +263,7 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
               participantId: g.p1,
               payload: {},
               note: '校发〔2026〕7 号',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(award, { level: 'provincial' }) },
             },
             admin,
           )
@@ -265,17 +273,19 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
             { limit: 50 },
             admin,
           )
-          return { book }
+          return { book, award }
         }),
       ),
     )
 
     const row = found.book[0]!
     expect(row.recognition).not.toBeNull()
-    expect(row.recognition!.values).toEqual({ 'rec-level': 'provincial' })
+    expect(row.recognition!.values).toEqual(determined(found.award, { level: 'provincial' }))
     // the fields come from the frozen revision, so a reader is told what the
     // opaque id meant at the time rather than being handed a bare key
-    expect(row.recognition!.fields.map((field) => field.id)).toEqual(['rec-level'])
+    expect(row.recognition!.fields.map((field) => field.id)).toEqual([
+      determinationIds(found.award)['level'],
+    ])
     // and the schema beside it is the frozen one, not a bare opaque key
     expect(row.recognition!.fields[0]!.schema).not.toBeUndefined()
   })
@@ -302,7 +312,7 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
               participantId: g.p1,
               payload: {},
               note: '校发〔2026〕7 号',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(award, { level: 'provincial' }) },
             },
             admin,
           )
@@ -329,10 +339,6 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
             scoring: datedScoring(),
             title: '处分日期',
           })
-          const stored = dated.currentRevision!.scoringConfig as {
-            recognitions: Record<string, unknown>
-          }
-          const minted = Object.keys(stored.recognitions)[0]!
           // the round runs from 2026-03-01 up to, not including, 2026-09-01
           const exit = yield* Effect.exit(
             assessment.createEntry(
@@ -342,17 +348,17 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
                 participantId: g.p1,
                 payload: {},
                 note: '校发〔2026〕7 号',
-                recognition: { values: { [minted]: '2019-05-01' } },
+                recognition: { values: determined(dated, { when: '2019-05-01' }) },
               },
               admin,
             ),
           )
-          return { exit, minted }
+          return { exit, when: determinationIds(dated)['when'] }
         }),
       ),
     )
     expect(errorOf<{ issues: unknown[] }>(refused.exit)?.issues).toEqual([
-      { field: `recognition.${refused.minted}`, reason: 'out-of-material-range' },
+      { field: `recognition.${refused.when}`, reason: 'out-of-material-range' },
     ])
   })
 

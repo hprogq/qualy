@@ -10,6 +10,7 @@ import { type FieldDraft as ValueDraft } from '@qualy/web-value-form/model'
 import { LOOKUP_REF, tableOf } from '../../../scoring/score-table.ts'
 import { calculatorAuthoringOptions, type QuestionProposal } from '../../../surfaces.ts'
 import { assessmentApi } from '../../api.ts'
+import { FIXED_REF } from '../../../scoring/configuration.ts'
 import { type ItemDto } from '../../entry/model.ts'
 import { settled, type Composition } from '../compositions.ts'
 import { type ItemOptions } from '../options.ts'
@@ -44,6 +45,7 @@ import {
   problemsFromIssues,
   problemsOf,
   recognitionRows,
+  spelled,
   stated,
   stagesOn,
   withStageAt,
@@ -84,7 +86,7 @@ const NO_STANDING: readonly Standing[] = []
 
 /** a way of scoring as it was left when another was chosen, with the fields that went with it */
 interface SetAside {
-  readonly scoring: Exclude<ScoringDraft, { language: 'unsupported' }>
+  readonly scoring: Exclude<ScoringDraft, { method: 'unsupported' }>
   readonly brought: readonly Brought[]
 }
 
@@ -208,11 +210,11 @@ export function useQuestion({
   const patch = (next: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...next }))
   const patchScoring = (
     next: (
-      scoring: Extract<ScoringDraft, { language: 'v2' }>,
-    ) => Partial<Extract<ScoringDraft, { language: 'v2' }>>,
+      scoring: Extract<ScoringDraft, { method: 'calculated' }>,
+    ) => Partial<Extract<ScoringDraft, { method: 'calculated' }>>,
   ) =>
     setDraft((previous) =>
-      previous.scoring.language === 'v2'
+      previous.scoring.method === 'calculated'
         ? {
             ...previous,
             scoring: { ...previous.scoring, ...next(previous.scoring), touched: true },
@@ -233,7 +235,7 @@ export function useQuestion({
     methods: new Map<string, SetAside>(),
   })
   const onCalculatorSelect = (ref: string) => {
-    if (draft.scoring.language === 'unsupported' || ref === chosenCalculator.ref) return
+    if (draft.scoring.method === 'unsupported' || ref === chosenCalculator.ref) return
     if (calculatorDrafts.current.itemId !== (item?.id ?? null)) {
       calculatorDrafts.current = { itemId: item?.id ?? null, methods: new Map() }
     }
@@ -246,34 +248,19 @@ export function useQuestion({
     setDraft((previous) => {
       const { draft: parted } = partedFromBrought(previous)
       if (prior !== undefined) {
-        const { scoring, brought } = prior
-        return {
-          ...rejoinedWithBrought(parted, brought),
-          scoring:
-            ref === 'fixed@1' &&
-            scoring.language === 'v2' &&
-            (scoring.calculator.config as { value?: unknown } | null)?.value !== previous.fixedValue
-              ? {
-                  ...scoring,
-                  calculator: { ref, config: { value: previous.fixedValue } },
-                  touched: true,
-                }
-              : scoring,
-        }
+        return { ...rejoinedWithBrought(parted, prior.brought), scoring: prior.scoring }
       }
+      if (ref === FIXED_REF) return { ...parted, scoring: { method: 'fixed' } }
       const chosen: Draft = {
         ...parted,
         scoring: {
-          language: 'v2',
+          method: 'calculated',
           original: null,
-          calculator: {
-            ref,
-            config: ref === 'fixed@1' ? { value: previous.fixedValue } : {},
-          },
+          calculator: { ref, config: {} },
           recognitions: {},
           bindings: {},
           touched: true,
-          configured: ref === 'fixed@1',
+          configured: false,
         },
       }
       return ref === LOOKUP_REF ? withTable(chosen, blankTable()) : chosen
@@ -282,45 +269,36 @@ export function useQuestion({
   /**
    * The arithmetic chosen and configured in one act.
    *
-   * The legacy language keeps its own amount for as long as the method is
-   * the fixed one; anything else moves the question into the versioned
-   * language. The method selector can restore an earlier unsaved draft;
-   * a stored versioned composition always stays versioned. A different
-   * reference clears facts and bindings that answered the old contract.
+   * A different reference clears the facts and bindings that answered the
+   * old contract. The method selector can restore an earlier unsaved draft.
    */
   const onCalculatorApply = (next: { ref: string; config: unknown }) =>
     setDraft((previous) => {
-      if (previous.scoring.language === 'unsupported') return previous
+      const { scoring } = previous
+      if (scoring.method === 'unsupported') return previous
+      if (next.ref === FIXED_REF) {
+        const { value } = (next.config ?? {}) as { value?: unknown }
+        return { ...previous, fixedValue: String(value ?? ''), scoring: { method: 'fixed' } }
+      }
       if (next.ref === LOOKUP_REF) {
         // the table's conditions are determinations and fields as well, and
         // change with it; a last word from one already put away is not taken
-        const table = tableIn(previous.scoring) === null ? null : tableOf(next.config)
+        const table = tableIn(scoring) === null ? null : tableOf(next.config)
         return table === null ? previous : withTable(previous, table)
       }
-      const amount = String((next.config as { value?: unknown } | null)?.value ?? '')
-      if (previous.scoring.language === 'v1') {
-        if (next.ref === 'fixed@1') return { ...previous, fixedValue: amount }
-        return {
-          ...previous,
-          scoring: {
-            language: 'v2',
-            original: null,
-            calculator: next,
-            recognitions: {},
-            bindings: {},
-            touched: true,
-            configured: true,
-          },
-        }
-      }
-      const rebound = next.ref !== previous.scoring.calculator.ref
+      const kept = scoring.method === 'calculated' && scoring.calculator.ref === next.ref
       return {
         ...previous,
-        ...(next.ref === 'fixed@1' ? { fixedValue: amount } : {}),
         scoring: {
-          ...previous.scoring,
+          ...(kept
+            ? scoring
+            : {
+                method: 'calculated',
+                original: scoring.method === 'calculated' ? scoring.original : null,
+                recognitions: {},
+                bindings: {},
+              }),
           calculator: next,
-          ...(rebound ? { recognitions: {}, bindings: {} } : {}),
           touched: true,
           configured: true,
         },
@@ -341,13 +319,13 @@ export function useQuestion({
   })
   const unnamed = m.items_conditionUnnamed()
   const readHere = useMemo(() => ownContract(draft.scoring, unnamed), [draft.scoring, unnamed])
-  const calculatorConfigured = draft.scoring.language !== 'v2' || draft.scoring.configured
+  const calculatorConfigured = draft.scoring.method !== 'calculated' || draft.scoring.configured
   const contract =
     readHere ??
     (calculatorConfigured ? ((contractQuery.data as Contract | undefined) ?? null) : null)
   const contractFailed = readHere === null && contractQuery.isError
   const contractState: ContractState =
-    draft.scoring.language !== 'v2' || !draft.scoring.configured
+    draft.scoring.method !== 'calculated' || !draft.scoring.configured
       ? { kind: 'idle' }
       : readHere !== null
         ? { kind: 'ready' }
@@ -384,7 +362,7 @@ export function useQuestion({
       run(api.assessment.checkItem({ params: { batchId }, payload: checkAsk.payload })),
     enabled:
       draft.scoreGroupId !== '' &&
-      draft.scoring.language !== 'unsupported' &&
+      draft.scoring.method !== 'unsupported' &&
       legible &&
       contractState.kind !== 'pending',
     placeholderData: keepPreviousData,
@@ -461,8 +439,7 @@ export function useQuestion({
   const scoringMoved =
     item?.currentRevision !== null &&
     item?.currentRevision !== undefined &&
-    JSON.stringify(checkAsk.payload.config.scoringConfig) !==
-      JSON.stringify(item.currentRevision.scoringConfig)
+    spelled(checkAsk.payload.config.scoringConfig) !== spelled(item.currentRevision.scoringConfig)
   const needsReason =
     status === 'active' &&
     batchStatus === 'active' &&
@@ -531,9 +508,9 @@ export function useQuestion({
 
   // ---- determinations and their filing side -------------------------------
   const recognitionOf = (handle: string): RecognitionDraft | undefined =>
-    draft.scoring.language === 'v2' ? draft.scoring.recognitions[handle] : undefined
+    draft.scoring.method === 'calculated' ? draft.scoring.recognitions[handle] : undefined
   const parameterOf = (handle: string): { parameter: string; schema: AtomicSchema } | undefined => {
-    if (draft.scoring.language !== 'v2') return undefined
+    if (draft.scoring.method !== 'calculated') return undefined
     const parameter = Object.entries(draft.scoring.bindings).find(
       ([, binding]) => binding.kind === 'recognition' && binding.handle === handle,
     )?.[0]
@@ -698,7 +675,7 @@ export function useQuestion({
 
   /** what feeds a parameter, chosen in its row */
   const onSource = (parameter: string, source: 'recognition' | 'constant' | 'filed') => {
-    if (draft.scoring.language !== 'v2') return
+    if (draft.scoring.method !== 'calculated') return
     const binding = draft.scoring.bindings[parameter]
     if (source === 'constant') {
       if (binding?.kind === 'constant') return

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fixedScoring } from '@qualy/plugin-assessment/testkit'
 import { repoRoot } from '../../lib/manifest.ts'
 import type { Db } from './pg.ts'
 import { benchDir, cli } from './server.ts'
@@ -276,12 +277,9 @@ const itemConfig = (kind: DatasetBatch['kind'], versionId: string | null) => ({
   formConfig: {},
   scoringConfig:
     kind === 'control'
-      ? {
-          calculator: { ref: 'fixed@1', config: { value: `${AMOUNT}.00` } },
-          aggregator: { ref: 'sum@1', config: {} },
-        }
+      ? fixedScoring(`${AMOUNT}.00`)
       : {
-          version: 2,
+          version: 1,
           calculator: { ref: 'formula@1', config: { versionId } },
           aggregator: { ref: 'sum@1', config: {} },
           recognitions: [

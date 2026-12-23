@@ -1,4 +1,4 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { type StoredQuestion, determined, decideReviewAtCurrentStage } from './support/round.ts'
 import { Duration, Effect, Fiber, Option } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -6,7 +6,13 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { CalculatorRuntimeError, ScoringRuntimeCatalog } from '../src/plugin.ts'
 import { Assessment } from '../src/server/index.ts'
 import { auditScoringState, exitCodeOf, type ScoringAuditReport } from '../src/scoring/audit.ts'
-import { catalogLayers, probeGrantTest, probeHold, probeScoring } from './support/catalogs.ts'
+import {
+  unaskedScoring,
+  catalogLayers,
+  probeGrantTest,
+  probeHold,
+  probeScoring,
+} from './support/catalogs.ts'
 import {
   breakGrant,
   GATED,
@@ -47,7 +53,7 @@ const config = (f: Seeded, scoring: unknown) => ({
 /** a determination in force: filed, sent for review, approved with these values */
 const standing = (
   f: Seeded,
-  item: { id: string },
+  item: StoredQuestion & { id: string },
   participantId: string,
   who: string,
   ordinal: number,
@@ -67,7 +73,7 @@ const standing = (
       sent.currentReviewInstanceId!,
       {
         decision: 'approve',
-        recognition: { values: { 'rec-level': 'national', 'rec-ordinal': ordinal } },
+        recognition: { values: determined(item, { level: 'national', ordinal }) },
       },
       f.principal(f.reviewer),
     )
@@ -79,10 +85,10 @@ const standing = (
  * where the rule no longer takes them. The gates make this impossible to
  * do through any door, which is exactly why the audit has to exist.
  */
-const rewrite = (entryId: string, ordinal: number) =>
+const rewrite = (item: StoredQuestion, entryId: string, ordinal: number) =>
   runSql(sql`
     update entry_recognitions
-    set values = jsonb_set(values, '{rec-ordinal}', to_jsonb(${ordinal}::int))
+    set values = values || ${JSON.stringify(determined(item, { ordinal }))}::jsonb
     where id = (select current_recognition_id from entries where id = ${entryId})`)
 
 /** a second question of the same round, on the probing rule */
@@ -130,10 +136,7 @@ const granted = (f: Seeded, batchId: string, fails?: 'refusal' | 'execution' | '
         config: {
           entryChannels: [] as const,
           formConfig: {},
-          scoringConfig: {
-            calculator: { ref: probeGrantTest.ref, config: { amount: '1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: unaskedScoring({ ref: probeGrantTest.ref, config: { amount: '1.00' } }),
           reviewPolicy: { mode: 'none' },
         },
       },
@@ -204,11 +207,11 @@ describe.runIf(postgresAvailable)('the audit of what stands', () => {
           // take today, each in its own way
           yield* standing(f, g.item, g.p1, f.s1, 1)
           const refusedEntry = yield* standing(f, g.item, g.p2, f.s2, 2)
-          yield* rewrite(refusedEntry, 7)
+          yield* rewrite(g.item, refusedEntry, 7)
           const brokenEntry = yield* standing(f, other, g.p1, f.s1, 3)
-          yield* rewrite(brokenEntry, 9)
+          yield* rewrite(other, brokenEntry, 9)
           const goneEntry = yield* standing(f, other, g.p2, f.s2, 4)
-          yield* rewrite(goneEntry, 8)
+          yield* rewrite(other, goneEntry, 8)
           // a granted question whose rule refuses its own amount: no
           // determination anywhere, and still a violation
           const grant = yield* granted(f, g.batch.id, 'refusal')
@@ -307,7 +310,7 @@ describe.runIf(postgresAvailable)('the audit of what stands', () => {
           const f = yield* seed('sa-outage')
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN, scoring: probeScoring() })
           const entry = yield* standing(f, g.item, g.p1, f.s1, 1)
-          yield* rewrite(entry, 8)
+          yield* rewrite(g.item, entry, 8)
           return yield* audit({ tenantId: f.t })
         }),
       ),
@@ -368,7 +371,7 @@ describe.runIf(postgresAvailable)('the audit of what stands', () => {
           const f = yield* seed('sa-closed')
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN, scoring: probeScoring() })
           const entry = yield* standing(f, g.item, g.p1, f.s1, 1)
-          yield* rewrite(entry, 7)
+          yield* rewrite(g.item, entry, 7)
           const corrupted = yield* anotherQuestion(f, g.batch.id, '坏题', probeScoring())
           yield* runSql(sql`
             update assessment_item_revisions
@@ -451,7 +454,7 @@ describe.runIf(postgresAvailable)('the audit of what stands', () => {
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN, scoring: probeScoring() })
           const entry = yield* standing(f, g.item, g.p1, f.s1, 1)
           // ordinal 6 is the shape of arithmetic still running
-          yield* rewrite(entry, 6)
+          yield* rewrite(g.item, entry, 6)
           const release = holding()
           const auditing = yield* Effect.forkChild(Effect.exit(audit({ tenantId: f.t })))
           yield* settle(300)

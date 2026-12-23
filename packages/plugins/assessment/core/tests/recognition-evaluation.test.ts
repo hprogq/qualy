@@ -1,7 +1,7 @@
 import { Effect, Exit } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { builtinAggregators } from '../src/scoring/builtins.ts'
-import { compileScoringPlan } from '../src/scoring/plan.ts'
+import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
 import {
   evaluateRecognition,
   type RecognitionEvaluationFact,
@@ -34,7 +34,7 @@ const plan = await Effect.runPromise(
     itemType: undefined,
     formConfig: {},
     scoringConfig: {
-      version: 2,
+      version: 1,
       calculator: { ref: 'two-fact-test@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: {

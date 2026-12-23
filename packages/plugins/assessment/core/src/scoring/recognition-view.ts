@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { readScoringPlan } from './plan.ts'
+import { readScoringPlan } from './read-plan.ts'
 import { recognitionFormFields } from './recognition.ts'
 import type { RecognitionDetail } from './recognition-db.ts'
 

@@ -1,5 +1,6 @@
 import { amountOf, unitsOf, type ItemDto } from '../entry/model.ts'
 import type { Placement, TreeDraft, TreeGroup } from './paper.ts'
+import { FIXED_REF } from '../../scoring/configuration.ts'
 import { worthOf, type Worth } from '../../scoring/worth.ts'
 
 // The paper as rows: what the table draws, worked out away from the drawing.
@@ -159,7 +160,7 @@ const reviewOf = (item: ItemDto): ReviewShape | undefined => {
 
 const methodOf = (item: ItemDto): string | undefined => {
   const ref = calculatorOf(item)?.ref
-  return ref === 'fixed@1' || eachOf(item) !== undefined ? undefined : ref
+  return ref === FIXED_REF || eachOf(item) !== undefined ? undefined : ref
 }
 
 /** which of a person's entries a question's rule can ever count */

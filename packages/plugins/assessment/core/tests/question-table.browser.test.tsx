@@ -90,7 +90,7 @@ const tableItem = (over: { defaultFromFieldId?: string | null } = {}) => ({
       ],
     },
     scoringConfig: {
-      version: 2,
+      version: 1,
       calculator: {
         ref: 'lookup@1',
         config: {

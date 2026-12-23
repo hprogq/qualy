@@ -18,6 +18,7 @@ import {
   staged,
   type Seeded,
 } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // A question's whole life. It is composed as a draft that only the people
 // running the round can see, and published on purpose; deletion is for
@@ -43,10 +44,7 @@ const compose = (f: Seeded, batchId: string, scoreGroupId: string, title: string
         config: {
           entryChannels: ['participant'],
           formConfig: { files: {} },
-          scoringConfig: {
-            calculator: { ref: 'fixed@1', config: { value } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: fixedScoring(value),
           reviewPolicy: {
             normal: {
               stages: [
@@ -98,10 +96,7 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [
@@ -178,10 +173,7 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [

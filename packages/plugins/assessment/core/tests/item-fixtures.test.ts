@@ -6,11 +6,12 @@ import { validateItemConfig } from '../src/item/config.ts'
 import type { EntryChannel } from '../src/item/channels.ts'
 import { builtinAggregators, builtinCalculators } from '../src/scoring/builtins.ts'
 import { testDefinitions, testHost, testRuntime } from './support/catalogs.ts'
-import { compileScoringPlan } from '../src/scoring/plan.ts'
+import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
 import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
 import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import type { CalculatorRegistration } from '../src/plugin.ts'
 import { Schema } from 'effect'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The first two real items the product ships, run through the same
 // validation the configuration api runs - so "the design's examples are
@@ -38,10 +39,7 @@ describe('the first two real configurations', () => {
             },
           ],
         },
-        scoringConfig: {
-          calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-          aggregator: { ref: 'sum@1', config: {} },
-        },
+        scoringConfig: fixedScoring('3.00'),
         reviewPolicy: {
           normal: {
             stages: [
@@ -70,10 +68,7 @@ describe('the first two real configurations', () => {
             { key: 'document', type: 'attachment', label: '文件', maxCount: 1 },
           ],
         },
-        scoringConfig: {
-          calculator: { ref: 'fixed@1', config: { value: '-1.00' } },
-          aggregator: { ref: 'sum@1', config: {} },
-        },
+        scoringConfig: fixedScoring('-1.00'),
         reviewPolicy: {
           normal: {
             stages: [
@@ -137,6 +132,9 @@ describe('the first two real configurations', () => {
 })
 
 describe('the real driver feeding the real compiler', () => {
+  // the identities a save would have minted
+  const HOURS_ID = '01920000-0000-7000-8000-000000000101'
+  const LEVEL_ID = '01920000-0000-7000-8000-000000000102'
   /** a calculator asking for a decimal and a choice, so both proofs run */
   const typedTest: CalculatorRegistration = {
     kind: 'calculator',
@@ -194,11 +192,14 @@ describe('the real driver feeding the real compiler', () => {
         ],
       },
       {
+        version: 1,
         calculator: { ref: typedTest.ref, config: {} },
         aggregator: { ref: 'sum@1', config: {} },
-        recognitions: { 'rec-hours': { defaultFromFieldId: 'won-hours' } },
+        recognitions: {
+          [HOURS_ID]: { label: '时长', refinement: null, defaultFromFieldId: 'won-hours' },
+        },
         bindings: {
-          hours: { kind: 'recognition', recognitionId: 'rec-hours' },
+          hours: { kind: 'recognition', recognitionId: HOURS_ID },
           level: { kind: 'constant', value: 'national' },
         },
       },
@@ -208,7 +209,7 @@ describe('the real driver feeding the real compiler', () => {
     if (!('plan' in outcome)) return
     // the widening is recorded by name at compile time, never inferred at
     // evaluation - and the frozen address is the payload key, not the id
-    expect(outcome.plan.defaultBindings['rec-hours']).toEqual({
+    expect(outcome.plan.defaultBindings[HOURS_ID]).toEqual({
       fieldId: 'won-hours',
       payloadKey: 'won-hours-slot',
       assignment: { kind: 'convert', converter: 'integer-to-decimal@1' },
@@ -231,11 +232,14 @@ describe('the real driver feeding the real compiler', () => {
         ],
       },
       {
+        version: 1,
         calculator: { ref: typedTest.ref, config: {} },
         aggregator: { ref: 'sum@1', config: {} },
-        recognitions: { 'rec-level': { defaultFromFieldId: 'level' } },
+        recognitions: {
+          [LEVEL_ID]: { label: '级别', refinement: null, defaultFromFieldId: 'level' },
+        },
         bindings: {
-          level: { kind: 'recognition', recognitionId: 'rec-level' },
+          level: { kind: 'recognition', recognitionId: LEVEL_ID },
           hours: { kind: 'constant', value: '1' },
         },
       },
@@ -244,7 +248,7 @@ describe('the real driver feeding the real compiler', () => {
     expect('issues' in outcome).toBe(true)
     if (!('issues' in outcome)) return
     expect(outcome.issues.map((issue) => `${issue.path}:${issue.reason}`)).toContain(
-      'scoringConfig.recognitions.rec-level:default-field-not-guaranteed',
+      `scoringConfig.recognitions.${LEVEL_ID}:default-field-not-guaranteed`,
     )
   })
 })

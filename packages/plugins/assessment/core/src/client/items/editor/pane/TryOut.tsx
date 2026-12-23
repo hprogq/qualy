@@ -528,7 +528,7 @@ function Score({
         ) : standing.kind === 'unavailable' ? (
           <>
             {m.items_tryUnavailable()}
-            {draft.scoring.language !== 'unsupported' && (
+            {draft.scoring.method !== 'unsupported' && (
               <Button variant="ghost" size="xs" onClick={trial.retry}>
                 {commonMessages.action_retry()}
               </Button>

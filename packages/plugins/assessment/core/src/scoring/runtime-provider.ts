@@ -1,16 +1,15 @@
 import { Assembled } from '@qualy/api-kit/assembled'
-import { transaction, withDatabase } from '@qualy/plugin-database/server'
+import { withDatabase } from '@qualy/plugin-database/server'
 import { Plugin, type Contributed } from '@qualy/plugin-kit'
 import { Effect, Layer } from 'effect'
 import {
-  ItemTypeCatalog,
   ScoringDefinitionCatalog,
   ScoringRuntimeCatalog,
   ScoringRuntimes,
   type BoundCalculator,
   type CalculatorRegistration,
 } from '../plugin.ts'
-import { auditStoredPlans, sweepScoringPlans } from './backfill.ts'
+import { auditStoredPlans } from './stored-plans.ts'
 
 /**
  * Bind every registered calculator over the running services, and prove the
@@ -84,13 +83,9 @@ export const bindScoringRuntimes = (
  * this build. A hook that tried to resolve the catalog from the environment
  * would be asking for the very layer that is registering it.
  *
- * Revisions written before item plans existed are compiled at the barrier,
- * through the same compiler a save uses - before the port opens, so no
- * request meets a revision whose arithmetic has not been compiled yet. It
- * only ever fills a null: an existing plan is what some score was explained
- * by. And then the plans that already existed: one this build cannot read,
- * or whose driver this assembly no longer provides, refuses ready here -
- * never on a results page.
+ * What it proves is that every plan on record can still be executed: one
+ * this build cannot read, or whose driver this assembly no longer provides,
+ * refuses ready here - never on a results page.
  */
 export const scoringRuntimeProvider = Plugin.provideExtension(ScoringRuntimes, {
   compile: (contributions) =>
@@ -98,26 +93,13 @@ export const scoringRuntimeProvider = Plugin.provideExtension(ScoringRuntimes, {
       ScoringRuntimeCatalog,
       Effect.gen(function* () {
         const catalog = yield* bindScoringRuntimes(contributions)
-        const itemTypes = yield* ItemTypeCatalog
         const definitions = yield* ScoringDefinitionCatalog
         const withDb = yield* withDatabase
         const assembled = yield* Assembled
-        const deps = {
-          itemTypes,
-          definitions,
-          compile: catalog.compile,
-          verify: catalog.verify,
-        }
         yield* assembled.register({
           name: 'assessment/scoring-plans',
-          // in a transaction because the sweep's advisory lock is
-          // transaction-scoped: without one it would be released the moment
-          // its own statement finished, and two booting processes would
-          // compile the same rows against each other
-          run: withDb(
-            transaction(sweepScoringPlans(deps).pipe(Effect.andThen(auditStoredPlans(deps)))).pipe(
-              Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
-            ),
+          run: withDb(auditStoredPlans({ definitions, verify: catalog.verify })).pipe(
+            Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
           ),
         })
         return catalog

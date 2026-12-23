@@ -7,7 +7,17 @@ import { Assessment } from '../src/server/index.ts'
 import { actRowsCursor } from '../src/administrative-record/service.ts'
 import { recordItem } from './support/administrative.ts'
 import { datedScoring, probeHold, probeScoring } from './support/catalogs.ts'
-import { errorOf, ok, one, run, runningBatch, seed, staged } from './support/round.ts'
+import {
+  determinationIds,
+  determined,
+  errorOf,
+  ok,
+  one,
+  run,
+  runningBatch,
+  seed,
+  staged,
+} from './support/round.ts'
 
 // One administrative finding, settled on several people at once.
 //
@@ -35,7 +45,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
     over?: {
       maxEntries?: number | null
       formConfig?: Record<string, unknown>
-      scoringConfig?: Record<string, unknown>
+      scoringConfig?: unknown
     },
   ) =>
     Effect.gen(function* () {
@@ -385,7 +395,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             assessment.previewAdministrativeRecord(
               f.t,
               g.batch.id,
-              act({ 'rec-level': 'not-a-level', 'rec-ordinal': 1 }),
+              act(determined(item, { level: 'not-a-level', ordinal: 1 })),
               f.principal(f.recorder),
             ),
           )
@@ -394,7 +404,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             assessment.previewAdministrativeRecord(
               f.t,
               g.batch.id,
-              act({ 'rec-level': 'national', 'rec-ordinal': 1, 'rec-invented': 'x' }),
+              act({ ...determined(item, { level: 'national', ordinal: 1 }), invented: 'x' }),
               f.principal(f.recorder),
             ),
           )
@@ -422,29 +432,24 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             scoringConfig: datedScoring(),
           })
           const assessment = yield* Assessment
-          const minted = one<{ id: string }>(
-            yield* runSql(sql`
-              select jsonb_object_keys(scoring_config -> 'recognitions') as id
-                from assessment_item_revisions where id = ${revision}`),
-          ).id
           const act = {
             itemId: item.id,
             expectedItemRevisionId: revision,
             target: { kind: 'people' as const, participantIds: [g.p1] },
             payload: {},
             // the round runs from 2026-03-01 up to, not including, 2026-09-01
-            recognition: { values: { [minted]: '2019-05-01' } },
+            recognition: { values: determined(item, { when: '2019-05-01' }) },
             basis: '校发〔2026〕6 号',
           }
           const refused = yield* Effect.exit(
             assessment.previewAdministrativeRecord(f.t, g.batch.id, act, f.principal(f.recorder)),
           )
-          return { minted, refused }
+          return { when: determinationIds(item)['when'], refused }
         }),
       ),
     )
     expect(errorOf<{ issues: unknown[] }>(found.refused)?.issues).toEqual([
-      { field: `recognition.${found.minted}`, reason: 'out-of-material-range' },
+      { field: `recognition.${found.when}`, reason: 'out-of-material-range' },
     ])
   })
 
@@ -487,13 +492,16 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           target: { kind: 'people' as const, participantIds: [g.p1] },
           payload,
           // an ordinal of 6 holds the proof until the suite lets go
-          recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 6 } },
+          recognition: { values: determined(item, { level: 'national', ordinal: 6 }) },
           basis: '校发〔2026〕6 号',
         }
         const seen = yield* assessment.previewAdministrativeRecord(
           f.t,
           g.batch.id,
-          { ...input, recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 1 } } },
+          {
+            ...input,
+            recognition: { values: determined(item, { level: 'national', ordinal: 1 }) },
+          },
           f.principal(f.recorder),
         )
         let release: () => void = () => undefined

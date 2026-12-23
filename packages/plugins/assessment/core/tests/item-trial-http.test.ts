@@ -5,6 +5,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { probeTest } from './support/catalogs.ts'
 import { serveAssessment, signIn } from './support/http.ts'
 import { ok, run, runningBatch, seed } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // A question tried out while it is being composed: the records are made up,
 // the arithmetic is the round's own, and nothing about it is kept.
@@ -25,7 +26,7 @@ let fixture: { batchId: string; itemId: string }
 
 /** the probing rule: a level the filing pre-fills, an ordinal only a reviewer knows */
 const scoring = (aggregator = 'sum@1') => ({
-  version: 2,
+  version: 1,
   calculator: { ref: probeTest.ref, config: {} },
   aggregator: { ref: aggregator, config: {} },
   recognitions: [
@@ -179,7 +180,7 @@ describe.runIf(postgresAvailable)('a composition tried on made-up records', () =
       ],
     }
     const scored = (calculator: unknown) => ({
-      version: 2,
+      version: 1,
       calculator,
       aggregator: { ref: 'max@1', config: {} },
       recognitions: [
@@ -242,10 +243,7 @@ describe.runIf(postgresAvailable)('a composition tried on made-up records', () =
       config: {
         entryChannels: [],
         formConfig: {},
-        scoringConfig: {
-          calculator: { ref: 'fixed@1', config: { value: '60.00' } },
-          aggregator: { ref: 'sum@1', config: {} },
-        },
+        scoringConfig: fixedScoring('60.00'),
         reviewPolicy: { normal: { stages: [] }, escalation: { stages: [] } },
       },
     }
@@ -258,8 +256,8 @@ describe.runIf(postgresAvailable)('a composition tried on made-up records', () =
   it('tries nothing on a composition that has no score yet, and says why', async () => {
     const unfinished = await tryOut(
       composed({
+        ...fixedScoring('1.00'),
         calculator: { ref: 'fixed@1', config: {} },
-        aggregator: { ref: 'sum@1', config: {} },
       }),
       [record(null)],
     )

@@ -413,9 +413,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
           const wrongContract = yield* Effect.exit(
             bound.verify({ ...frozen, contractHash: 'c'.repeat(64) }, host),
           )
-          const missingProfiles = yield* Effect.exit(
-            bound.verify({ ...frozen, valueSchemaProfileVersion: undefined }, host),
-          )
           const wrongProfiles = yield* Effect.exit(
             bound.verify({ ...frozen, regexProfileVersion: 999 }, host),
           )
@@ -443,7 +440,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             tamperedConfig,
             wrongSha,
             wrongContract,
-            missingProfiles,
             wrongProfiles,
             uncertifiedProfile,
             olderPublication,
@@ -457,7 +453,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
       ['tamperedConfig', outcome.tamperedConfig],
       ['wrongSha', outcome.wrongSha],
       ['wrongContract', outcome.wrongContract],
-      ['missingProfiles', outcome.missingProfiles],
       ['wrongProfiles', outcome.wrongProfiles],
       ['uncertifiedProfile', outcome.uncertifiedProfile],
     ] as const) {

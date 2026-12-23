@@ -6,6 +6,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { Assessment, type PhaseSpecInput } from '../src/server/index.ts'
 import { ScoringRuntimeCatalog } from '../src/plugin.ts'
 import { errorOf, GATED, ok, one, run, seed, type Seeded } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The one scorer, fed through the real flow: entries filed, reviewed and
 // recorded the way the product does it, then read back as the provisional
@@ -109,10 +110,7 @@ const scoringBatch = (
           config: {
             entryChannels: item.entryChannels,
             formConfig: { files: {} },
-            scoringConfig: {
-              calculator: { ref: 'fixed@1', config: { value: item.value } },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: fixedScoring(item.value),
             reviewPolicy: {
               normal: {
                 stages: [
@@ -431,10 +429,7 @@ describe.runIf(postgresAvailable)('the provisional account', () => {
                 config: {
                   entryChannels: over.entryChannels,
                   formConfig: over.itemType === 'evidence' ? { files: {} } : {},
-                  scoringConfig: {
-                    calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: fixedScoring('3.00'),
                   reviewPolicy: { mode: 'none' },
                 },
               },
@@ -663,10 +658,7 @@ describe.runIf(postgresAvailable)('the provisional account', () => {
                 config: {
                   entryChannels: ['participant'],
                   formConfig: { files: {} },
-                  scoringConfig: {
-                    calculator: { ref: 'fixed@1', config: { value } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: fixedScoring(value),
                   reviewPolicy: {
                     normal: {
                       stages: [

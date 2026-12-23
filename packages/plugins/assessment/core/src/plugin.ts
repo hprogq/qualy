@@ -37,6 +37,13 @@ export type { ItemConfigInput } from './item/config.ts'
 // how a stored route is read, whichever version wrote it
 export { policyModeOf, readPolicy, type PolicyStage, type ReviewPolicy } from './review/policy.ts'
 export { ownSteps, routesInUse, usualRoute, type RouteInUse } from './review/routes.ts'
+export {
+  FIXED_REF,
+  SCORING_CONFIGURATION_VERSION,
+  fixedScoring,
+  type ScoringConfiguration,
+} from './scoring/configuration.ts'
+export type { ScoringConfigurationDraft } from './scoring/authoring.ts'
 export { MAX_ISSUES } from './issues.ts'
 
 // This domain's two faces in the descriptor model: what a plugin writes to
@@ -214,8 +221,6 @@ export class ItemTypeCatalog extends Context.Service<
  * identity. Core carries it opaquely - kind, id and content hash - and the
  * calculator that minted it is the only party that interprets it. fixed@1
  * has none; a stored-program calculator names its published program here.
- * A version-1 plan never stores one: persisting it is a plan-language
- * change and belongs to the next plan version.
  */
 export interface RuntimeRef {
   readonly kind: string
@@ -338,9 +343,7 @@ export class CalculatorRuntimeError extends Error {
  * config, contract identity, the exact schemas, the runtime reference and
  * the profile versions the plan was proven under - so a stored-program
  * calculator can prove "the plan's claimed contract IS my program's
- * contract" instead of trusting whoever assembled the call. A V1 plan
- * never froze a runtime reference or its profile versions, so those stay
- * absent: absence means "this plan never said", never an invented fact.
+ * contract" instead of trusting whoever assembled the call.
  */
 export interface FrozenCalculatorContract {
   readonly config: unknown
@@ -348,8 +351,8 @@ export interface FrozenCalculatorContract {
   readonly runtimeRef?: RuntimeRef
   readonly inputSchema: NormalizedInputSchema
   readonly outputSchema: NormalizedAtomicSchema
-  readonly valueSchemaProfileVersion?: number
-  readonly regexProfileVersion?: number
+  readonly valueSchemaProfileVersion: number
+  readonly regexProfileVersion: number
 }
 
 /** one already-bound calculator, prepared for one plan: evaluate many times */

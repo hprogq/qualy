@@ -9,6 +9,7 @@ import { Assessment } from '../src/server/index.ts'
 import { itemCandidatesLayer } from '../src/server/item-candidates.ts'
 import { catalogLayers } from './support/catalogs.ts'
 import { ok, one, refusalOf, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The face through which a question somebody else composed becomes one of
 // the round's, and a group one of its groups: judged by the editor's own
@@ -23,10 +24,7 @@ const draft = (scoreGroupId: string, f: Seeded, value = '1.00'): CreateItemInput
   config: {
     entryChannels: ['participant'],
     formConfig: { files: {} },
-    scoringConfig: {
-      calculator: { ref: 'fixed@1', config: { value } },
-      aggregator: { ref: 'sum@1', config: {} },
-    },
+    scoringConfig: fixedScoring(value),
     reviewPolicy: {
       normal: {
         stages: [
@@ -165,8 +163,8 @@ describe.runIf(postgresAvailable)('questions composed outside the editor', () =>
             const sound = yield* ask({})
             const unsound = yield* ask({
               scoringConfig: {
+                ...fixedScoring('1.00'),
                 calculator: { ref: 'nothing@1', config: {} },
-                aggregator: { ref: 'sum@1', config: {} },
               },
             })
             return { sound, unsound, before, after: yield* titlesOf(batch.id) }

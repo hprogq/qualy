@@ -2,10 +2,10 @@ import { Effect } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { normalizeScoringAuthoring } from '../src/scoring/authoring.ts'
 
-// The V2 authoring language at its normalization boundary: identities are
+// A submitted configuration at its normalization boundary: identities are
 // server-minted, carried forward only from the item's current stored form,
 // and the stored output is deterministic enough that re-submitting it is a
-// byte-level no-op. The legacy language passes through untouched.
+// byte-level no-op.
 
 const U1 = '01920000-0000-7000-8000-00000000000a'
 const U2 = '01920000-0000-7000-8000-00000000000b'
@@ -38,7 +38,7 @@ const issuesOf = (outcome: unknown) =>
   (outcome as { issues?: readonly { path: string; reason: string }[] }).issues ?? []
 
 const draft = (recognitions: unknown[], bindings: Record<string, unknown> = {}) => ({
-  version: 2,
+  version: 1,
   calculator: { ref: 'stored@1', config: { program: 'p' } },
   aggregator: { ref: 'sum@1', config: {} },
   recognitions,
@@ -52,20 +52,19 @@ const refinement = {
 }
 
 describe('normalizing scoring authoring', () => {
-  it('passes the legacy language through untouched', async () => {
-    const legacy = { calculator: { ref: 'fixed@1', config: { value: '3' } } }
-    const { outcome, calls } = await normalize({ current: null, submitted: legacy })
-    expect(outcome).toEqual({ config: legacy })
-    expect(calls).toEqual([])
-    // even a non-object: the V1 compiler owns that refusal
+  it('refuses a version it does not speak, and one that names none', async () => {
+    const unsupported = [{ path: 'scoringConfig.version', reason: 'authoring-version-unsupported' }]
+    const later = await normalize({ current: null, submitted: { version: 5 } })
+    expect(issuesOf(later.outcome)).toEqual(unsupported)
+    const unversioned = await normalize({
+      current: null,
+      submitted: { calculator: { ref: 'fixed@1', config: { value: '3' } } },
+    })
+    expect(issuesOf(unversioned.outcome)).toEqual(unsupported)
+    // and what is no configuration at all is refused as that
     const odd = await normalize({ current: null, submitted: 'nonsense' })
-    expect(odd.outcome).toEqual({ config: 'nonsense' })
-  })
-
-  it('refuses a version it does not speak', async () => {
-    const { outcome } = await normalize({ current: null, submitted: { version: 5 } })
-    expect(issuesOf(outcome)).toEqual([
-      { path: 'scoringConfig.version', reason: 'authoring-version-unsupported' },
+    expect(issuesOf(odd.outcome)).toEqual([
+      { path: 'scoringConfig', reason: 'scoring-config-shape' },
     ])
   })
 
@@ -82,9 +81,11 @@ describe('normalizing scoring authoring', () => {
     )
     const { outcome, calls } = await normalize({ current: null, submitted, ids: [U1, U2] })
     expect(calls).toEqual([2])
-    const config = (outcome as { config: Record<string, unknown> }).config as {
-      recognitions: Record<string, { label: string }>
-      bindings: Record<string, { kind: string; recognitionId?: string }>
+    const { config } = outcome as unknown as {
+      config: {
+        recognitions: Record<string, { label: string }>
+        bindings: Record<string, { kind: string; recognitionId?: string }>
+      }
     }
     // the nth minted id belongs to the nth unminted recognition
     expect(config.recognitions[U1]?.label).toBe('级别')
@@ -95,7 +96,7 @@ describe('normalizing scoring authoring', () => {
 
   it('carries an existing identity forward, and mints nothing for it', async () => {
     const current = {
-      version: 2,
+      version: 1,
       calculator: { ref: 'stored@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: { [U1]: { label: 'old', refinement: null, defaultFromFieldId: null } },
@@ -121,7 +122,7 @@ describe('normalizing scoring authoring', () => {
 
   it('refuses an identity nobody granted: invented, revived, misshapen or shared', async () => {
     const current = {
-      version: 2,
+      version: 1,
       calculator: { ref: 'stored@1', config: {} },
       aggregator: { ref: 'sum@1', config: {} },
       recognitions: { [U1]: { label: 'a', refinement: null, defaultFromFieldId: null } },
@@ -159,14 +160,14 @@ describe('normalizing scoring authoring', () => {
     expect(issuesOf(shared.outcome)).toEqual([
       { path: 'scoringConfig.recognitions[1].id', reason: 'recognition-id-reused' },
     ])
-    // and a V1 current grants nothing: moving to V2 is a fresh identity set
-    const fromLegacy = await normalize({
-      current: { calculator: {}, aggregator: {} },
+    // and a stored form of another language grants nothing
+    const fromElsewhere = await normalize({
+      current: { version: 5, recognitions: { [U1]: {} } },
       submitted: draft([
         { handle: 'x', id: U1, label: 'x', refinement: null, defaultFromFieldId: null },
       ]),
     })
-    expect(issuesOf(fromLegacy.outcome)).toEqual([
+    expect(issuesOf(fromElsewhere.outcome)).toEqual([
       { path: 'scoringConfig.recognitions[0].id', reason: 'recognition-id-unknown' },
     ])
   })
@@ -276,45 +277,6 @@ describe('normalizing scoring authoring', () => {
       ids: [U1],
     })
     expect(issuesOf(everyday.outcome)).toEqual([])
-  })
-
-  // only refinements being written are weighed: a heavy one stored before
-  // the rule keeps meaning what it meant when the form is saved again
-  it('weighs no refinement the stored configuration already carries', async () => {
-    const heavy = { type: 'string', minLength: 1, maxLength: 8, pattern: '^\\pL{900}x' }
-    const stored = {
-      version: 2,
-      calculator: { ref: 'stored@1', config: { program: 'p' } },
-      aggregator: { ref: 'sum@1', config: {} },
-      recognitions: { [U1]: { label: 'x', refinement: heavy, defaultFromFieldId: null } },
-      bindings: {},
-    }
-    const verbatim = await normalize({ current: stored, submitted: stored })
-    expect(issuesOf(verbatim.outcome)).toEqual([])
-    // the same draft, carried forward by its identity
-    const carried = await normalize({
-      current: stored,
-      submitted: draft([
-        { handle: 'x', id: U1, label: 'x2', refinement: heavy, defaultFromFieldId: null },
-      ]),
-    })
-    expect(issuesOf(carried.outcome)).toEqual([])
-    // a refinement that changes is written, and weighed
-    const changed = await normalize({
-      current: stored,
-      submitted: draft([
-        {
-          handle: 'x',
-          id: U1,
-          label: 'x',
-          refinement: { ...heavy, pattern: '^\\pL{901}x' },
-          defaultFromFieldId: null,
-        },
-      ]),
-    })
-    expect(issuesOf(changed.outcome).map((issue) => issue.reason)).toEqual([
-      'refinement-pattern-too-complex',
-    ])
   })
 
   it('refuses an unknown envelope key instead of stripping it', async () => {

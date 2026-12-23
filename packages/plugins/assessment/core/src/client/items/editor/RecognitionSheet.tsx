@@ -104,14 +104,14 @@ export function RecognitionSheet({
   onClose: () => void
 }) {
   const row =
-    draft.scoring.language === 'v2'
+    draft.scoring.method === 'calculated'
       ? Object.entries(draft.scoring.bindings).find(
           ([, binding]) => binding.kind === 'recognition' && binding.handle === handle,
         )
       : undefined
   const parameter = row?.[0]
   const recognition =
-    draft.scoring.language === 'v2' ? draft.scoring.recognitions[handle] : undefined
+    draft.scoring.method === 'calculated' ? draft.scoring.recognitions[handle] : undefined
   const schema = parameter === undefined ? undefined : parameterSchemaOf(contract, parameter)
   if (recognition === undefined || schema === undefined || parameter === undefined) return null
   const at = siblings.indexOf(handle)

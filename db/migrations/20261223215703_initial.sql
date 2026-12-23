@@ -79,7 +79,7 @@ create unique index "uq_assessment_formula_versions_tenant_function_no" on "asse
 
 create unique index "uq_assessment_formula_versions_tenant_id_id" on "assessment_formula_versions" ("tenant_id", "id");
 
-create table "assessment_item_revisions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "item_id" uuid not null, "revision_no" int4 not null, "entry_channels" jsonb not null, "form_config" jsonb not null, "scoring_config" jsonb not null, "scoring_plan" jsonb null, "review_policy" jsonb not null, "display_config" jsonb not null, "created_by" uuid not null, "reason" varchar(500) null, "created_at" timestamptz(6) not null default now(), primary key ("id"));
+create table "assessment_item_revisions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "item_id" uuid not null, "revision_no" int4 not null, "entry_channels" jsonb not null, "form_config" jsonb not null, "scoring_config" jsonb not null, "scoring_plan" jsonb not null, "review_policy" jsonb not null, "display_config" jsonb not null, "created_by" uuid not null, "reason" varchar(500) null, "created_at" timestamptz(6) not null default now(), primary key ("id"));
 
 create unique index "uq_assessment_item_revisions_tenant_id_id" on "assessment_item_revisions" ("tenant_id", "id");
 

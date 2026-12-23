@@ -1,4 +1,4 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { determinationIds, determined, decideReviewAtCurrentStage } from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -135,7 +135,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
             {
               decision: 'approve',
               comment: '建议认定为省级',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 2 } },
+              recognition: { values: determined(w.g.item, { level: 'provincial', ordinal: 2 }) },
             },
             f.principal(w.mid),
           )
@@ -152,7 +152,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
               round,
               {
                 decision: 'approve',
-                recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 2 } },
+                recognition: { values: determined(w.g.item, { level: 'national', ordinal: 2 }) },
               },
               f.principal(w.end),
             ),
@@ -164,7 +164,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
             {
               decision: 'approve',
               recognition: {
-                values: { 'rec-level': 'national', 'rec-ordinal': 2 },
+                values: determined(w.g.item, { level: 'national', ordinal: 2 }),
                 reason: '证书为国家级',
               },
             },
@@ -187,6 +187,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
             publicHistory,
             ownerReview,
             end: w.end,
+            item: w.g.item,
           }
         }),
       ),
@@ -201,21 +202,19 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
     expect(result.midway).toEqual({ status: 'in_review', recognitions: 0 })
     // the last step reads the opinion and starts from its determination
     expect(result.atEnd.actions.approvalConcludes).toBe(true)
-    expect(result.atEnd.recognitionForm?.seed).toEqual({
-      'rec-level': 'provincial',
-      'rec-ordinal': 2,
-    })
+    const provincial = determined(result.item, { level: 'provincial', ordinal: 2 })
+    const national = determined(result.item, { level: 'national', ordinal: 2 })
+    expect(result.atEnd.recognitionForm?.seed).toEqual(provincial)
     const opinion = result.atEnd.events.find((event) => event.kind === 'opinion-approved')
     expect(opinion?.comment).toBe('建议认定为省级')
-    expect(opinion?.recognition?.values).toEqual({ 'rec-level': 'provincial', 'rec-ordinal': 2 })
+    expect(opinion?.recognition?.values).toEqual(provincial)
     expect(result.privateHistory.recognitions).toEqual([])
     expect(result.ownerReview.events.every((event) => event.recognition === undefined)).toBe(true)
-    expect(result.publicHistory.recognitions.map((one) => one.values)).toEqual([
-      { 'rec-level': 'national', 'rec-ordinal': 2 },
-    ])
+    expect(result.publicHistory.recognitions.map((one) => one.values)).toEqual([national])
+    const { level, ordinal } = determinationIds(result.item)
     expect(result.publicHistory.recognitions[0]?.fields.map((field) => field.id)).toEqual([
-      'rec-level',
-      'rec-ordinal',
+      level,
+      ordinal,
     ])
 
     expect(
@@ -223,7 +222,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
     ).toEqual([{ field: 'recognition.reason', reason: 'required' }])
     // only the last step's word is the conclusion, and the fact is its own
     expect(result.settled.outcome).toBe('approved')
-    expect(result.fact.values).toEqual({ 'rec-level': 'national', 'rec-ordinal': 2 })
+    expect(result.fact.values).toEqual(national)
     expect(result.fact.created_by).toBe(result.end)
     expect(result.settled.events.map((event) => event.kind)).toEqual([
       'submitted',
@@ -254,7 +253,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
             sent.currentReviewInstanceId!,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 3 } },
+              recognition: { values: determined(w.g.item, { level: 'provincial', ordinal: 3 }) },
             },
             f.principal(f.reviewer),
           )
@@ -271,7 +270,7 @@ describe.runIf(postgresAvailable)('the escalation route as a pipeline', () => {
             appealed.id,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 3 } },
+              recognition: { values: determined(w.g.item, { level: 'provincial', ordinal: 3 }) },
             },
             f.principal(w.mid),
           )

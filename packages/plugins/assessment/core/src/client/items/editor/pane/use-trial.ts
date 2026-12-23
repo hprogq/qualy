@@ -95,8 +95,8 @@ export function useTrial(question: Question, active: boolean) {
 
   const granted = draft.mode === 'automatic'
   const blocker = scoreBlocker(problems)
-  const reading = draft.scoring.language === 'v2' && contractState.kind === 'pending'
-  const askable = draft.scoring.language !== 'unsupported' && blocker === null && !reading
+  const reading = draft.scoring.method === 'calculated' && contractState.kind === 'pending'
+  const askable = draft.scoring.method !== 'unsupported' && blocker === null && !reading
   /** some record has all a score is worked out from */
   const scorable = granted || read.some((one) => one.whole)
   // a record half filled in is asked about as well: what is wrong with the
@@ -136,7 +136,7 @@ export function useTrial(question: Question, active: boolean) {
       : undefined
 
   const standing = ((): TrialStanding => {
-    if (draft.scoring.language === 'unsupported') return { kind: 'unavailable' }
+    if (draft.scoring.method === 'unsupported') return { kind: 'unavailable' }
     if (blocker !== null) return { kind: 'blocked', problem: blocker }
     if (reading) return { kind: 'pending' }
     if (!scorable) return { kind: 'incomplete' }

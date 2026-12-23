@@ -19,7 +19,7 @@ import {
   type TextSchema,
 } from '@qualy/value-schema'
 import type { ScoringFormula } from '@qualy/plugin-assessment-formula/plugin'
-import { ownSteps, type ReviewPolicy } from '@qualy/plugin-assessment/plugin'
+import { FIXED_REF, ownSteps, type ReviewPolicy } from '@qualy/plugin-assessment/plugin'
 import {
   LOOKUP_REF,
   TABLE_COLUMNS_MOST,
@@ -481,8 +481,8 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
   if (fixed !== undefined) {
     if (!isAmount(fixed)) say('not-an-amount', { amounts: [fixed] })
     const { value } = (calculator.config ?? {}) as { value?: unknown }
-    const was = calculator.ref === 'fixed@1' && typeof value === 'string' ? value : undefined
-    return seated(question, { ref: 'fixed@1', config: { value: spelled(fixed, was) } }, [], say)
+    const was = calculator.ref === FIXED_REF && typeof value === 'string' ? value : undefined
+    return seated(question, { ref: FIXED_REF, config: { value: spelled(fixed, was) } }, [], say)
   }
   if (table !== undefined) {
     if (!isTable(table, say)) return question
@@ -621,7 +621,7 @@ export const changed = (was: Question, patch: Patch, grounds: Grounds): Composed
   if (grounds.review) next = reviewed(next, grounds.review)
   const { itemType, channels, review, scoring } = next
   if (itemType === GRANTED) {
-    if (scoring.calculator.ref !== 'fixed@1') say('fixed-amount-only')
+    if (scoring.calculator.ref !== FIXED_REF) say('fixed-amount-only')
     if (patch.addFields?.length) say('nothing-to-file')
     return { question: granted(next), problems }
   }

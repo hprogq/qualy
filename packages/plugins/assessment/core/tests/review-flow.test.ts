@@ -16,6 +16,7 @@ import {
   staged,
   type Seeded,
 } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The single review stage under attack. Who may judge is one SQL definition
 // shared with submit's arrival check, so most cases here flip one conjunct -
@@ -1015,10 +1016,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: { stages: [at('n1')] },
                   escalation: { stages: [at('d1'), at('d2')] },
@@ -1210,10 +1208,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: { stages: [at('n1')] },
                   escalation: { stages: [at('d1'), at('d2')] },
@@ -1401,10 +1396,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
                   config: {
                     entryChannels: ['participant'],
                     formConfig: {},
-                    scoringConfig: {
-                      calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                      aggregator: { ref: 'sum@1', config: {} },
-                    },
+                    scoringConfig: fixedScoring('1.00'),
                     reviewPolicy: {
                       normal: { stages: [at('n1', f.reviewRole)] },
                       escalation: { stages: escalation },
@@ -1796,10 +1788,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
           const fixed = {
             entryChannels: ['participant'] as const,
             formConfig: {},
-            scoringConfig: {
-              calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: fixedScoring('3.00'),
             reviewPolicy: {
               normal: {
                 stages: [
@@ -1969,10 +1958,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
           const swapped = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: {
-              calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: fixedScoring('3.00'),
             reviewPolicy: {
               normal: {
                 stages: [
@@ -2085,10 +2071,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
           const swapped = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: {
-              calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: fixedScoring('3.00'),
             reviewPolicy: {
               normal: { stages: [stage('n2'), stage('n1')] },
               escalation: { stages: [] },
@@ -2184,10 +2167,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
           const swapped = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: {
-              calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-              aggregator: { ref: 'sum@1', config: {} },
-            },
+            scoringConfig: fixedScoring('3.00'),
             reviewPolicy: { normal: { stages: [at('n1')] }, escalation: { stages: [at('d2')] } },
           }
           const asked = yield* Effect.exit(
@@ -3043,10 +3023,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: { stages: [at('n1')] },
                   escalation: { stages: [at('d1'), at('d2')] },

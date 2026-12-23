@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
-import { Assessment } from '@qualy/plugin-assessment/testkit'
+import { Assessment, fixedScoring } from '@qualy/plugin-assessment/testkit'
 import { GROUPS, itemsOf, type ItemSpec, type Term } from '../rules.ts'
 import type { Story } from './context.ts'
 import type { World } from './world.ts'
@@ -76,14 +76,14 @@ export const scoringConfigOf = (spec: ItemSpec, versions: Versions) => {
   const aggregator = { ref: spec.aggregator === 'max' ? 'max@1' : 'sum@1', config: {} }
   const scoring = spec.scoring
   if (scoring.kind === 'fixed') {
-    return { calculator: { ref: 'fixed@1', config: { value: scoring.value } }, aggregator }
+    return fixedScoring(scoring.value, aggregator)
   }
   const versionId = versions.get(scoring.formula)?.[scoring.version - 1]
   if (versionId === undefined) {
     throw new Error(`formula ${scoring.formula} v${scoring.version} is not published yet`)
   }
   return {
-    version: 2,
+    version: 1,
     calculator: { ref: 'formula@1', config: { versionId } },
     aggregator,
     recognitions: Object.entries(scoring.recognitions).map(([handle, recognition]) => ({

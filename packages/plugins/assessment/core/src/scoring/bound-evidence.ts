@@ -17,7 +17,7 @@ export const boundEvidenceKeys = (plan: ScoringPlan): ReadonlySet<string> =>
   new Set(
     Object.values(plan.defaultBindings)
       .filter((binding) => binding.assignment.kind === 'direct')
-      .map((binding) => binding.payloadKey ?? binding.fieldId),
+      .map((binding) => binding.payloadKey),
   )
 
 /**
@@ -33,7 +33,7 @@ export const fillBoundEvidence = (
   const filled: Record<string, unknown> = { ...payload }
   for (const [recognitionId, binding] of Object.entries(plan.defaultBindings)) {
     if (binding.assignment.kind !== 'direct') continue
-    const key = binding.payloadKey ?? binding.fieldId
+    const key = binding.payloadKey
     if (Object.hasOwn(filled, key) && filled[key] !== undefined && filled[key] !== null) continue
     if (!Object.hasOwn(recognition, recognitionId)) continue
     const value = recognition[recognitionId]

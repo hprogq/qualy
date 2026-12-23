@@ -9,6 +9,7 @@ import ItemSettingsPage from '../../src/client/items/ItemSettingsPage.tsx'
 import { LOOKUP_REF, tableOf, type ScoreTable } from '../../src/scoring/score-table.ts'
 import type { QuestionMakingContext, QuestionReviewContext } from '../../src/surfaces.ts'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './screen.tsx'
+import { fixedScoring } from '../../src/scoring/configuration.ts'
 
 // A round's questions as whoever sets them up meets them: the structure, one
 // question's page, and a server that keeps what it is told.
@@ -87,10 +88,7 @@ export const officerItem = () => ({
       files: {},
       fields: [{ id: 'claimed-level', key: 'claimed-level', label: '获奖级别', type: 'text' }],
     },
-    scoringConfig: {
-      calculator: { ref: 'fixed@1', config: { value: '2.00' } },
-      aggregator: { ref: 'max@1', config: {} },
-    },
+    scoringConfig: fixedScoring('2.00', { ref: 'max@1', config: {} }),
     reviewPolicy: {
       normal: {
         stages: [
@@ -166,7 +164,7 @@ export const formulaItem = (
     ...(over.entryChannels === undefined ? {} : { entryChannels: over.entryChannels }),
     ...(over.reviewPolicy === undefined ? {} : { reviewPolicy: over.reviewPolicy }),
     scoringConfig: {
-      version: 2,
+      version: 1,
       calculator: { ref: 'formula@1', config: { versionId: FORMULA_VERSION_ID } },
       aggregator: { ref: 'max@1', config: {} },
       recognitions: {

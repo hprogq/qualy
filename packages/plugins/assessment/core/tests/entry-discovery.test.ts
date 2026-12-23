@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { errorOf, GATED, ok, one, run, runningBatch, seed, staged } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The way back in. A browser refresh forgets every entry id it ever held;
 // these two reads are how a participant finds their filings again and how
@@ -268,10 +269,7 @@ describe.runIf(postgresAvailable)('finding entries again', () => {
 const itemConfig = (f: { classType: string; reviewRole: string }) => ({
   entryChannels: ['participant'] as const,
   formConfig: { files: {} },
-  scoringConfig: {
-    calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-    aggregator: { ref: 'sum@1', config: {} },
-  },
+  scoringConfig: fixedScoring('1.00'),
   reviewPolicy: {
     normal: {
       stages: [

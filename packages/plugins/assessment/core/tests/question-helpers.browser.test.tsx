@@ -5,6 +5,7 @@ import { draftOf, type EditorProblem } from '../src/client/items/editor/model.ts
 import { outlineOf, staffingProblems } from '../src/client/items/editor/problems.ts'
 import type { StageDraft } from '../src/client/items/StageSheet.tsx'
 import { groupChoicesOf, placementOf, questionActs } from '../src/client/items/structure.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 const PAPER = 'paper'
 const group = (
@@ -46,10 +47,7 @@ const item = (over: Record<string, unknown> = {}): ItemDto =>
       revisionNo: 1,
       entryChannels: ['participant'],
       formConfig: { fields: [], files: {} },
-      scoringConfig: {
-        calculator: { ref: 'fixed@1', config: { value: '2' } },
-        aggregator: { ref: 'sum@1', config: {} },
-      },
+      scoringConfig: fixedScoring('2'),
       reviewPolicy: { normal: { stages: [] }, escalation: { stages: [] } },
       displayConfig: {},
       reason: null,

@@ -26,6 +26,8 @@ import { Storage } from '@qualy/plugin-storage/server/service'
 import { memoryBackend } from '@qualy/plugin-storage/testkit'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
 import { entities } from '../../src/db/entities.ts'
+import type { ScoringConfigurationDraft } from '../../src/scoring/authoring.ts'
+import type { ScoringConfiguration } from '../../src/scoring/configuration.ts'
 import { semanticPlanBody } from '../../src/scoring/plan.ts'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { permissions as assessmentPermissions } from '../../src/permissions.ts'
@@ -38,6 +40,7 @@ import {
   storageForTest,
 } from './catalogs.ts'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../../src/plugin.ts'
+import { fixedScoring } from '../../src/scoring/configuration.ts'
 
 // The round every policy suite stands in: two colleges, two classes, a
 // student and their neighbours, a reviewer holding the review role at
@@ -106,8 +109,8 @@ export const stack = (url: string) => {
     ),
     Layer.provideMerge(services),
     Layer.provide(catalogLayers),
-    // the boot-hook registry the service writes its backfill into; the
-    // barrier that RUNS hooks is the host's, and these suites do not boot one
+    // the barrier the service checks the stored plans at; running it is the
+    // host's, and these suites do not boot one
     Layer.provide(assembledLayer),
     Layer.provideMerge(runtimeCatalog),
   )
@@ -209,6 +212,62 @@ export const requestSupplementAtCurrentStage = (
   Effect.flatMap(currentReviewStage(tenantId, instanceId), (expectedStage) =>
     assessment.requestSupplement(tenantId, instanceId, { ...input, expectedStage }, as),
   )
+
+/** a question as the service hands it back, for what its scoring was stored as */
+export interface StoredQuestion {
+  readonly currentRevision: { readonly scoringConfig: unknown } | null
+}
+
+/** the identities a save minted, by the parameter each determination feeds */
+export const determinationIds = (question: StoredQuestion): Readonly<Record<string, string>> => {
+  const { bindings } = question.currentRevision!.scoringConfig as ScoringConfiguration
+  return Object.fromEntries(
+    Object.entries(bindings).flatMap(([parameter, binding]) =>
+      binding.kind === 'recognition' ? [[parameter, binding.recognitionId]] : [],
+    ),
+  )
+}
+
+/** values said by what each of them determines, as a decision carries them: by identity */
+export const determined = (question: StoredQuestion, values: Readonly<Record<string, unknown>>) => {
+  const ids = determinationIds(question)
+  return Object.fromEntries(
+    Object.entries(values).map(([parameter, value]) => {
+      const id = ids[parameter]
+      if (id === undefined) throw new Error(`fixture: nothing determines "${parameter}"`)
+      return [id, value]
+    }),
+  )
+}
+
+/**
+ * A rule over the determinations a question already has, as the editor saves
+ * a change to one. Without this each of them is a new determination, and the
+ * ones that stand are let go of.
+ */
+export const carrying = (
+  question: StoredQuestion,
+  scoring: ScoringConfigurationDraft,
+): ScoringConfigurationDraft => {
+  const ids = determinationIds(question)
+  return {
+    ...scoring,
+    recognitions: scoring.recognitions.map((one) => {
+      const id = ids[one.handle]
+      return id === undefined ? one : { ...one, id }
+    }),
+  }
+}
+
+/** a determination's values by what each of them determines, the way a test writes them */
+export const saidOf = (question: StoredQuestion, values: Readonly<Record<string, unknown>>) => {
+  const parameters = new Map(
+    Object.entries(determinationIds(question)).map(([parameter, id]) => [id, parameter]),
+  )
+  return Object.fromEntries(
+    Object.entries(values).map(([id, value]) => [parameters.get(id) ?? id, value]),
+  )
+}
 
 /**
  * A granted question's frozen rule told to fail from now on, in a plan that
@@ -441,10 +500,7 @@ export const runningBatch = (
         config: {
           entryChannels: ['participant'],
           formConfig: { files: {} },
-          scoringConfig: over?.scoring ?? {
-            calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: over?.scoring ?? fixedScoring('3.00'),
           reviewPolicy: {
             normal: {
               stages: [

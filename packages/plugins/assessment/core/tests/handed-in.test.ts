@@ -1,5 +1,5 @@
 import { readFile } from './support/content.ts'
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { determined, decideReviewAtCurrentStage } from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -73,7 +73,7 @@ describe.runIf(postgresAvailable)('what staff read of the claims handed in', () 
             sent.currentReviewInstanceId!,
             {
               decision: 'approve',
-              recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 2 } },
+              recognition: { values: determined(g.item, { level: 'provincial', ordinal: 2 }) },
             },
             f.principal(f.reviewer),
           )

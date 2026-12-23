@@ -35,6 +35,7 @@ import { ItemTypes, Scoring } from './plugin.ts'
 import { constantDriver } from './item/constant.ts'
 import { declarationDriver } from './item/declaration.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
+import { FIXED_REF } from './scoring/configuration.ts'
 import { LOOKUP_REF } from './scoring/score-table.ts'
 import { scoringRuntimeProvider } from './scoring/runtime-provider.ts'
 import { scoringAuthoringPolicyProvider } from './scoring/authoring-policy-provider.ts'
@@ -123,7 +124,7 @@ const plugin = Plugin.define(
         collection: calculatorAuthoringOptions,
         id: 'assessment/fixed-calculator',
         value: {
-          ref: 'fixed@1',
+          ref: FIXED_REF,
           label: text(m.items_calculatorFixed),
           order: 10,
           editor: 'line',

@@ -287,8 +287,11 @@ export const acquire = (prepared, context) => web.acquire({
             entryChannels: ['administrative'],
             formConfig: {},
             scoringConfig: {
+              version: 1,
               calculator: { ref: 'fixed@1', config: { value: index === 0 ? '3.00' : '5.00' } },
               aggregator: { ref: 'sum@1', config: {} },
+              recognitions: {},
+              bindings: {},
             },
             reviewPolicy: { mode: 'none' },
           },

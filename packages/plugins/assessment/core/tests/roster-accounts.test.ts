@@ -7,7 +7,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { Assessment } from '../src/server/index.ts'
 import type { CandidateFilter, RosterAccountsFilter } from '../src/server/db.ts'
 import { ONE_SCORING, PAGE_SCORING } from '../src/scoring/service.ts'
-import { probeGrantTest, probeHangs } from './support/catalogs.ts'
+import { unaskedScoring, probeGrantTest, probeHangs } from './support/catalogs.ts'
 import { recordItem } from './support/administrative.ts'
 import { appointStaff, collegeOf } from './support/correction.ts'
 import {
@@ -77,10 +77,7 @@ const granted = (f: Seeded, batchId: string) =>
         config: {
           entryChannels: [] as const,
           formConfig: {},
-          scoringConfig: {
-            calculator: { ref: probeGrantTest.ref, config: { amount: '1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: unaskedScoring({ ref: probeGrantTest.ref, config: { amount: '1.00' } }),
           reviewPolicy: { mode: 'none' },
         },
       },

@@ -6,6 +6,7 @@ import { Storage } from '@qualy/plugin-storage/server'
 import { Assessment } from '../../src/server/index.ts'
 import { DATA_SHEET } from '../../src/administrative-import/workbook.ts'
 import { backend, one, type Seeded } from './round.ts'
+import { fixedScoring } from '../../src/scoring/configuration.ts'
 
 // What every suite about administrative imports starts from: a question to
 // import into, students a workbook can name, and the workbook itself, filled
@@ -39,7 +40,7 @@ export const recordItem = (
   over?: {
     maxEntries?: number | null
     formConfig?: Record<string, unknown>
-    scoringConfig?: Record<string, unknown>
+    scoringConfig?: unknown
   },
 ) =>
   Effect.gen(function* () {
@@ -62,10 +63,7 @@ export const recordItem = (
         config: {
           entryChannels: ['administrative'],
           formConfig: over?.formConfig ?? {},
-          scoringConfig: over?.scoringConfig ?? {
-            calculator: { ref: 'fixed@1', config: { value: '-1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: over?.scoringConfig ?? fixedScoring('-1.00'),
           reviewPolicy: {
             normal: { stages: [stage('s1')] },
             escalation: { stages: [stage('appeal')] },

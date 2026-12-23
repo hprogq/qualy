@@ -16,7 +16,8 @@ import { withDatabase } from '@qualy/plugin-database/server'
 import { AssessmentScoringAuthoringAccess } from '../plugin.ts'
 import { itemOf, revisionOf } from '../item/db.ts'
 import { oneBatch } from './db.ts'
-import { frozenCalculatorOf, readScoringPlan } from '../scoring/plan.ts'
+import { frozenCalculatorOf } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { BatchNotFound, ItemNotFound } from '../errors.ts'
 
 export const make = Effect.fn('AssessmentScoringAuthoringAccess.make')(function* () {

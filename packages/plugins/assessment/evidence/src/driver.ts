@@ -12,6 +12,7 @@ import {
 import { MAX_PATTERN_BYTES, patternIssues } from '@qualy/value-schema/regex'
 import { validateValue } from '@qualy/value-schema/validate'
 import {
+  FIXED_REF,
   ItemPayloadInvalid,
   MAX_ISSUES,
   type AttachmentRef,
@@ -901,5 +902,5 @@ export const evidenceDriver: ItemTypeDriver = {
   bindableFields,
   draftFields,
   interaction: 'entry',
-  scoring: { calculator: 'fixed@1', aggregator: 'sum@1' },
+  scoring: { calculator: FIXED_REF, aggregator: 'sum@1' },
 }

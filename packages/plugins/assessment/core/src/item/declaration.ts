@@ -1,5 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { ItemPayloadInvalid, type ItemTypeDriver } from '../plugin.ts'
+import { FIXED_REF } from '../scoring/configuration.ts'
 
 // The question answered by claiming it: no fields, no files, one press.
 // Different from a constant on purpose - a constant is granted to everybody,
@@ -26,5 +27,5 @@ export const declarationDriver: ItemTypeDriver = {
       : Effect.fail(new ItemPayloadInvalid([{ field: '', reason: 'not-empty' }])),
   attachmentRefs: () => [],
   interaction: 'entry',
-  scoring: { calculator: 'fixed@1', aggregator: 'sum@1' },
+  scoring: { calculator: FIXED_REF, aggregator: 'sum@1' },
 }

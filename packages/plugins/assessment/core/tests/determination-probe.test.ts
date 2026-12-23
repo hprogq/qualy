@@ -1,4 +1,10 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import {
+  carrying,
+  determinationIds,
+  type StoredQuestion,
+  determined,
+  decideReviewAtCurrentStage,
+} from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit, Fiber } from 'effect'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -88,9 +94,11 @@ const claimed = (
     return { entryId: entry.id, instanceId: sent.currentReviewInstanceId! }
   })
 
-const determination = (ordinal: number, level: 'national' | 'provincial' = 'national') => ({
-  values: { 'rec-level': level, 'rec-ordinal': ordinal },
-})
+const determination = (
+  item: StoredQuestion,
+  ordinal: number,
+  level: 'national' | 'provincial' = 'national',
+) => ({ values: determined(item, { level, ordinal }) })
 
 /** an accepted source carrying review.process, the way a sync would write it */
 const accept = (t: string, batchId: string, subjectId: string, assignmentId: string) =>
@@ -185,12 +193,12 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
           const { entryId, instanceId } = yield* claimed(f, g, g.p1)
           const ask = (values: unknown, who: string = f.reviewer) =>
             assessment.previewDetermination(f.t, instanceId, values, f.principal(who))
-          const accepted = yield* ask(determination(3).values)
-          const refused = yield* ask(determination(7).values)
-          const missing = yield* ask({ 'rec-level': 'national' })
-          const outage = yield* Effect.exit(ask(determination(8).values))
+          const accepted = yield* ask(determination(g.item, 3).values)
+          const refused = yield* ask(determination(g.item, 7).values)
+          const missing = yield* ask(determined(g.item, { level: 'national' }))
+          const outage = yield* Effect.exit(ask(determination(g.item, 8).values))
           // the subject may read the round; the arithmetic's answer is not theirs
-          const subject = yield* Effect.exit(ask(determination(3).values, f.s1))
+          const subject = yield* Effect.exit(ask(determination(g.item, 3).values, f.s1))
           return {
             accepted,
             refused,
@@ -199,6 +207,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
             subject: tagOf(subject),
             entry: yield* entryOf(entryId),
             rows: yield* recognitionsOf(entryId),
+            ids: determinationIds(g.item),
           }
         }),
       ),
@@ -211,7 +220,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
       refusal: 'only the first 5 are recognised',
     })
     expect(result.missing).toEqual({
-      issues: [{ recognitionId: 'rec-ordinal', reason: 'missing' }],
+      issues: [{ recognitionId: result.ids['ordinal'], reason: 'missing' }],
       amount: null,
       refusal: null,
     })
@@ -237,7 +246,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
                 assessment,
                 f.t,
                 instanceId,
-                { decision: 'approve', recognition: determination(ordinal) },
+                { decision: 'approve', recognition: determination(g.item, ordinal) },
                 f.principal(f.reviewer),
               ),
             )
@@ -306,7 +315,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
             assessment,
             f.t,
             instanceId,
-            { decision: 'approve', recognition: determination(7) },
+            { decision: 'approve', recognition: determination(g.item, 7) },
             f.principal(f.reviewer),
           )
           const moved = yield* roundOf(instanceId)
@@ -318,7 +327,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
               instanceId,
               {
                 decision: 'approve',
-                recognition: { values: determination(7).values, reason: '同意' },
+                recognition: { values: determination(g.item, 7).values, reason: '同意' },
               },
               f.principal(second),
             ),
@@ -359,7 +368,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
                   participantId: g.p1,
                   payload: {},
                   note: 'the register, page 3',
-                  recognition: determination(ordinal),
+                  recognition: determination(item, ordinal),
                 },
                 f.principal(f.recorder),
               ),
@@ -626,7 +635,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
                 assessment,
                 f.t,
                 first.instanceId,
-                { decision: 'approve', recognition: determination(6) },
+                { decision: 'approve', recognition: determination(g.item, 6) },
                 f.principal(f.reviewer),
               ),
             ),
@@ -639,7 +648,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: probeScoring({ maxOrdinal: 7 }),
+                scoringConfig: carrying(g.item, probeScoring({ maxOrdinal: 7 })),
                 reviewPolicy: {
                   normal: { stages: [at(f, 'class')] },
                   escalation: { stages: [] },
@@ -665,7 +674,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
                 assessment,
                 f.t,
                 second.instanceId,
-                { decision: 'approve', recognition: determination(6) },
+                { decision: 'approve', recognition: determination(g.item, 6) },
                 f.principal(f.reviewer),
               ),
             ),
@@ -716,7 +725,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
                 participantId: g.p1,
                 payload: {},
                 note: 'the register',
-                recognition: determination(ordinal),
+                recognition: determination(item, ordinal),
               },
               f.principal(f.recorder),
             )
@@ -852,7 +861,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
               assessment,
               f.t,
               instanceId,
-              { decision: 'approve', recognition: determination(7) },
+              { decision: 'approve', recognition: determination(item, 7) },
               f.principal(b2),
             ),
           )
@@ -862,7 +871,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
             assessment,
             f.t,
             instanceId,
-            { decision: 'approve', recognition: determination(3) },
+            { decision: 'approve', recognition: determination(item, 3) },
             f.principal(b2),
           )
           const afterFixed = { ballots: yield* ballots(), frozen: yield* frozen() }
@@ -870,7 +879,10 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
           yield* assessment.updateItem(
             f.t,
             item.id,
-            { config: config(probeScoring({ maxOrdinal: 2 })), reason: 'the window narrows' },
+            {
+              config: config(carrying(item, probeScoring({ maxOrdinal: 2 }))),
+              reason: 'the window narrows',
+            },
             admin,
           )
           // the ballot that would conclude the sitting is proven against the
@@ -880,7 +892,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
               assessment,
               f.t,
               instanceId,
-              { decision: 'approve', recognition: determination(3) },
+              { decision: 'approve', recognition: determination(item, 3) },
               f.principal(b3),
             ),
           )

@@ -6,6 +6,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { Assessment } from '../src/server/index.ts'
 import { DEFAULT_REVIEW_REASONS } from '../src/review/reasons.ts'
 import { errorOf, GATED, ok, one, refusalOf, run, runningBatch, seed } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // What the workbench reads and what it is held to: the queue row carrying
 // the filing itself, the day's counter on the batch's own calendar, the
@@ -90,10 +91,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
                     { key: 'extra', label: '备注', type: 'text' },
                   ],
                 },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '2.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('2.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [
@@ -340,10 +338,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('3.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [
@@ -516,10 +511,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
               config: {
                 entryChannels: [] as const,
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '3.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('3.00'),
                 reviewPolicy: { mode: 'none' },
               },
             },
@@ -569,10 +561,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: { files: {} },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '0.20' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('0.20'),
                 // said, never implied: an empty route stays a refusal
                 reviewPolicy: { mode: 'none' },
               },
@@ -593,10 +582,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
                 config: {
                   entryChannels: ['participant'],
                   formConfig: { files: {} },
-                  scoringConfig: {
-                    calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                    aggregator: { ref: 'sum@1', config: {} },
-                  },
+                  scoringConfig: fixedScoring('1.00'),
                   reviewPolicy: { normal: { stages: [] }, escalation: { stages: [] } },
                 },
               },
@@ -1391,10 +1377,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '0.50' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('0.50'),
                 reviewPolicy: { mode: 'none' },
               },
             },

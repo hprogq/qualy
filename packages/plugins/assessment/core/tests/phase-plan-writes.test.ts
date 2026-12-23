@@ -84,7 +84,7 @@ const stack = (url: string) => {
     // one services value on purpose: the layer memo map shares it, so the
     // storage stack runs on the same database as everything else
     Layer.provide(storageForTest().pipe(Layer.provide(services))),
-    // the boot-hook registry the service registers its backfill into
+    // the boot-hook registry the service registers its sweeps into
     Layer.provide(assembledLayer),
   )
 }

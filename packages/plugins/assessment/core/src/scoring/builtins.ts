@@ -3,6 +3,7 @@ import { canonicalDecimal, normalizeAtomicSchema, normalizeInputSchema } from '@
 import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { CalculatorContractError } from '../plugin.ts'
 import { isAmount } from './amount.ts'
+import { FIXED_REF } from './configuration.ts'
 import { contractHashOf } from './contract.ts'
 import { lookup1 } from './lookup.ts'
 import type {
@@ -16,13 +17,11 @@ import type {
 // the scoring engine: one amount for everybody it is granted to, and the
 // folds. The amount a table gives is `./lookup.ts`.
 //
-// What is frozen now is the wire between configuration and arithmetic: an
-// item revision stores `{ calculator: 'fixed@1', config: { value: '3.00' } }`,
-// and saving a configuration has to be able to check the reference and its
-// config shape long before anything computes a score. Amounts are decimal
-// strings from the very first config saved, because a JSON float in a stored
-// config is a rounding error somebody will eventually have to explain to a
-// student.
+// A configuration names its arithmetic by reference, and saving one has to
+// be able to check the reference and the shape of its config long before
+// anything computes a score. Amounts are decimal strings from the very first
+// config saved, because a JSON float in a stored config is a rounding error
+// somebody will eventually have to explain to a participant.
 
 /** a signed amount as text, spelled the way the platform spells amounts */
 export const decimalString = Schema.String.check(
@@ -105,13 +104,13 @@ const fixedContract: CalculatorContract = (() => {
 
 export const fixed1: CalculatorRegistration = {
   kind: 'calculator',
-  ref: 'fixed@1',
+  ref: FIXED_REF,
   configSchema: Schema.Struct({ value: decimalString }),
   // nothing to acquire: the whole binding is pure arithmetic, so bind
   // succeeds immediately, verify has no runtime fact to prove, and prepare
   // closes over the already-canonical amount
   bind: Effect.succeed({
-    ref: 'fixed@1',
+    ref: FIXED_REF,
     compile: (config) => {
       const written = (config as { value?: unknown }).value
       // the compiler validated the shape first; this is the calculator saying

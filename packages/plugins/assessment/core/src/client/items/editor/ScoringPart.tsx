@@ -109,8 +109,8 @@ export function ScoringPart({
   const locale = useLocale()
   const [choosing, setChoosing] = useState(false)
   const automatic = draft.mode === 'automatic'
-  const versioned = draft.scoring.language === 'v2'
-  const configured = draft.scoring.language !== 'v2' || draft.scoring.configured
+  const calculated = draft.scoring.method === 'calculated'
+  const configured = draft.scoring.method !== 'calculated' || draft.scoring.configured
   const option = calculators.find((one) => one.ref === chosenCalculator.ref)
   const label = option?.label
   const amountPer = automatic ? ('item' as const) : ('entry' as const)
@@ -143,7 +143,7 @@ export function ScoringPart({
       count={<PartCount problems={question.problems} area="scoring" attempted={attempted} />}
     >
       <FormCard>
-        {draft.scoring.language === 'unsupported' ? (
+        {draft.scoring.method === 'unsupported' ? (
           <div {...stylex.props(styles.notice)} data-block="method">
             <Feedback message={m.items_scoringUnsupported()} />
           </div>
@@ -226,7 +226,7 @@ export function ScoringPart({
           </Setting>
         )}
 
-        {option?.editor === 'page' && draft.scoring.language !== 'unsupported' && (
+        {option?.editor === 'page' && draft.scoring.method !== 'unsupported' && (
           <UiSlot token={calculatorEditorSlot} context={editing} />
         )}
         {refused !== undefined && (
@@ -237,10 +237,10 @@ export function ScoringPart({
           </div>
         )}
 
-        {versioned && contractState.kind === 'pending' && (
+        {calculated && contractState.kind === 'pending' && (
           <EmptyRow testId="contract-pending">{m.items_contractPending()}</EmptyRow>
         )}
-        {versioned &&
+        {calculated &&
           (contractState.kind === 'refused' || contractState.kind === 'unavailable') && (
             <div {...stylex.props(styles.notice)} data-block="parameters">
               <Feedback
@@ -252,7 +252,7 @@ export function ScoringPart({
               />
             </div>
           )}
-        {versioned && contract !== null && (
+        {calculated && contract !== null && (
           <ParameterTable question={question} contract={contract} />
         )}
 
@@ -344,7 +344,7 @@ function Counting({ question, seat }: { question: Question; seat: string }) {
             <ToggleGroup
               aria-label={m.items_folding()}
               value={draft.folding}
-              disabled={draft.scoring.language === 'unsupported'}
+              disabled={draft.scoring.method === 'unsupported'}
               onValueChange={(next) => patch({ folding: next as Draft['folding'] })}
             >
               <ToggleGroupItem value="sum">{m.items_foldingSum()}</ToggleGroupItem>

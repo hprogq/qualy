@@ -8,6 +8,7 @@ import { Assessment } from '../src/server/index.ts'
 import { DATA_SHEET } from '../src/administrative-import/workbook.ts'
 import { laidOut } from './support/administrative.ts'
 import { backend, ok, one, run, runningBatch, seed } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // A workbook the size the import is actually used at, written for real.
 //
@@ -65,10 +66,7 @@ describe.runIf(postgresAvailable)('an administrative import at scale', () => {
               config: {
                 entryChannels: ['administrative'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '2.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('2.00'),
                 reviewPolicy: {
                   normal: { stages: [stage('s1')] },
                   escalation: { stages: [stage('appeal')] },

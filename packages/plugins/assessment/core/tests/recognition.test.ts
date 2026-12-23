@@ -1,4 +1,10 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import {
+  carrying,
+  determinationIds,
+  saidOf,
+  determined,
+  decideReviewAtCurrentStage,
+} from './support/round.ts'
 import { Effect, Exit } from 'effect'
 import { inspect } from 'node:util'
 import { sql } from 'kysely'
@@ -17,6 +23,7 @@ import {
   seed,
   type Seeded,
 } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 const REVIEW_OPEN = [...GATED, 'assessment.review.process', 'assessment.review.escalate']
 
@@ -51,10 +58,7 @@ const recordItem = (f: Seeded, batchId: string, over?: { scoring?: unknown }) =>
         config: {
           entryChannels: ['administrative'],
           formConfig: {},
-          scoringConfig: over?.scoring ?? {
-            calculator: { ref: 'fixed@1', config: { value: '-1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: over?.scoring ?? fixedScoring('-1.00'),
           // an administrative record walks no route when it is written -
           // it is approved as it is filed - and keeps one anyway, because
           // that is where an appeal against it is heard
@@ -120,12 +124,20 @@ describe.runIf(postgresAvailable)('recognitions', () => {
   const recognitionsOf = (entryId: string) =>
     Effect.map(
       runSql(sql`
-        select id as "id", entry_id as "entryId", values as "values", source as "source",
-               supersedes_id as "supersedesId", review_instance_id as "reviewInstanceId",
-               review_event_id as "reviewEventId", item_revision_id as "itemRevisionId",
-               created_by as "createdBy"
-        from entry_recognitions where entry_id = ${entryId} order by created_at`),
-      (result) => (result as { rows: RecognitionRow[] }).rows,
+        select r.id as "id", r.entry_id as "entryId", r.values as "values", r.source as "source",
+               r.supersedes_id as "supersedesId", r.review_instance_id as "reviewInstanceId",
+               r.review_event_id as "reviewEventId", r.item_revision_id as "itemRevisionId",
+               r.created_by as "createdBy", v.scoring_config as "scoringConfig"
+        from entry_recognitions r join assessment_item_revisions v on v.id = r.item_revision_id
+        where r.entry_id = ${entryId} order by r.created_at`),
+      // the values by what each of them determines, under the version that asked for them
+      (result) =>
+        (result as { rows: (RecognitionRow & { scoringConfig: unknown })[] }).rows.map(
+          ({ scoringConfig, ...row }): RecognitionRow => ({
+            ...row,
+            values: saidOf({ currentRevision: { scoringConfig } }, row.values),
+          }),
+        ),
     )
 
   const pointerOf = (entryId: string) =>
@@ -340,7 +352,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               decision: 'approve',
               comment: 'checked',
               recognition: {
-                values: { 'rec-level': 'provincial' },
+                values: determined(g.item, { level: 'provincial' }),
                 reason: '证书落款为省级主办单位',
               },
             },
@@ -362,7 +374,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'upheld',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(g.item, { level: 'provincial' }) },
             },
             f.principal(f.reviewer),
           )
@@ -373,10 +385,10 @@ describe.runIf(postgresAvailable)('recognitions', () => {
 
     expect(result.rows).toHaveLength(2)
     const [corrected, upheld] = result.rows
-    expect(corrected!.values).toEqual({ 'rec-level': 'provincial' })
+    expect(corrected!.values).toEqual({ level: 'provincial' })
     // the appeal upheld the correction it was opened against; re-reading the
     // filing would have handed back 'national' and silently overturned it
-    expect(upheld!.values).toEqual({ 'rec-level': 'provincial' })
+    expect(upheld!.values).toEqual({ level: 'provincial' })
     expect(upheld!.supersedesId).toBe(corrected!.id)
     expect(result.pointer).toBe(upheld!.id)
   })
@@ -400,7 +412,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               decision: 'approve',
               comment: 'checked',
               recognition: {
-                values: { 'rec-level': 'provincial' },
+                values: determined(g.item, { level: 'provincial' }),
                 reason: '证书落款为省级主办单位',
               },
             },
@@ -441,7 +453,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'certificate seen',
-              recognition: { values: { 'rec-level': 'national' } },
+              recognition: { values: determined(g.item, { level: 'national' }) },
             },
             f.principal(f.reviewer),
           )
@@ -455,7 +467,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // a first look at a new filing is a first look: it starts from the
     // material, not from a determination made about material that has since
     // been replaced
-    expect(result.rows[1]!.values).toEqual({ 'rec-level': 'national' })
+    expect(result.rows[1]!.values).toEqual({ level: 'national' })
   })
 
   it('carries a determination across a round the administrator re-routed', async () => {
@@ -483,7 +495,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               decision: 'approve',
               comment: 'checked',
               recognition: {
-                values: { 'rec-level': 'provincial' },
+                values: determined(g.item, { level: 'provincial' }),
                 reason: '证书落款为省级主办单位',
               },
             },
@@ -494,7 +506,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const swapped = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: gradedScoring,
+            scoringConfig: carrying(g.item, gradedScoring),
             reviewPolicy: {
               normal: { stages: [at(f, 'n1'), at(f, 'n2-renamed')] },
               escalation: { stages: [] },
@@ -536,7 +548,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'first step',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(g.item, { level: 'provincial' }) },
             },
             f.principal(f.reviewer),
           )
@@ -547,7 +559,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'second step',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(g.item, { level: 'provincial' }) },
             },
             f.principal(f.reviewer),
           )
@@ -561,7 +573,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // the student's filing says national and the round restarted on a new
     // chain, but a reviewer had already determined provincial in the round
     // this one replaced - renaming a step is not a reason to unmake that
-    expect(result.rows[0]!.values).toEqual({ 'rec-level': 'provincial' })
+    expect(result.rows[0]!.values).toEqual({ level: 'provincial' })
   })
 
   it('asks for a reason only when a reviewer contradicts, not when they fill in', async () => {
@@ -589,7 +601,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'first look',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 2 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 2 }) },
             },
             f.principal(f.reviewer),
           )
@@ -602,7 +614,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               {
                 decision: 'approve',
                 comment: 'second look',
-                recognition: { values: { 'rec-level': 'provincial', 'rec-ordinal': 2 } },
+                recognition: { values: determined(g.item, { level: 'provincial', ordinal: 2 }) },
               },
               f.principal(f.reviewer),
             ),
@@ -615,7 +627,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               decision: 'approve',
               comment: 'second look',
               recognition: {
-                values: { 'rec-level': 'provincial', 'rec-ordinal': 2 },
+                values: determined(g.item, { level: 'provincial', ordinal: 2 }),
                 reason: '主办单位是省级学会',
               },
             },
@@ -630,7 +642,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
       errorOf<{ issues: readonly { field: string; reason: string }[] }>(result.bare)?.issues,
     ).toEqual([{ field: 'recognition.reason', reason: 'required' }])
     expect(result.rows).toHaveLength(1)
-    expect(result.rows[0]!.values).toEqual({ 'rec-level': 'provincial', 'rec-ordinal': 2 })
+    expect(result.rows[0]!.values).toEqual({ level: 'provincial', ordinal: 2 })
   })
 
   it('hands an appeal exactly what the office determined, and nothing else', async () => {
@@ -653,7 +665,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               participantId: g.p1,
               payload: { 'claimed-level-slot': 'national' },
               note: '登记表第 14 页',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(item, { level: 'provincial' }) },
             },
             f.principal(f.recorder),
           )
@@ -678,7 +690,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'upheld',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(item, { level: 'provincial' }) },
             },
             f.principal(f.reviewer),
           )
@@ -691,8 +703,8 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // upholding inherits the determination under appeal - the one the round
     // wrote down as contested - not the filing's own claim. Re-reading the
     // material would hand back 'national' and quietly overturn the office.
-    expect(result.rows[0]!.values).toEqual({ 'rec-level': 'provincial' })
-    expect(result.rows[1]!.values).toEqual({ 'rec-level': 'provincial' })
+    expect(result.rows[0]!.values).toEqual({ level: 'provincial' })
+    expect(result.rows[1]!.values).toEqual({ level: 'provincial' })
     expect(result.rows[1]!.source).toBe('review')
   })
 
@@ -714,7 +726,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               decision: 'approve',
               comment: 'checked',
               recognition: {
-                values: { 'rec-level': 'provincial' },
+                values: determined(g.item, { level: 'provincial' }),
                 reason: '证书落款为省级主办单位',
               },
             },
@@ -760,7 +772,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'the original checks out',
-              recognition: { values: { 'rec-level': 'national' } },
+              recognition: { values: determined(g.item, { level: 'national' }) },
             },
             f.principal(f.reviewer),
           )
@@ -774,7 +786,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // would write the old material's conclusion onto the new; the seed falls
     // through to the new filing instead.
     const latest = result.rows[result.rows.length - 1]!
-    expect(latest.values).toEqual({ 'rec-level': 'national' })
+    expect(latest.values).toEqual({ level: 'national' })
   })
 
   it('closes the appeal a withdrawn record was carrying', async () => {
@@ -891,7 +903,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               participantId: g.p1,
               payload: { 'claimed-level-slot': 'national' },
               note: '登记表第 14 页',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(item, { level: 'provincial' }) },
             },
             f.principal(f.recorder),
           )
@@ -906,7 +918,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const renamed = {
             entryChannels: ['administrative'] as const,
             formConfig: {},
-            scoringConfig: gradedScoring,
+            scoringConfig: carrying(item, gradedScoring),
             reviewPolicy: {
               normal: {
                 stages: [
@@ -961,7 +973,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'upheld',
-              recognition: { values: { 'rec-level': 'provincial' } },
+              recognition: { values: determined(item, { level: 'provincial' }) },
             },
             f.principal(f.reviewer),
           )
@@ -975,7 +987,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // claim
     expect(result.moved.appealed_recognition_id).not.toBeNull()
     const latest = result.rows[result.rows.length - 1]!
-    expect(latest.values).toEqual({ 'rec-level': 'provincial' })
+    expect(latest.values).toEqual({ level: 'provincial' })
   })
 
   it('refuses a registrar recording against themselves, twice over', async () => {
@@ -1188,6 +1200,9 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     expect(result.pointer).toBe(result.rows[0]!.id)
   })
 
+  /** a determination by an identity minted for the save that was refused */
+  const DETERMINATION = expect.stringMatching(/^scoringConfig\.recognitions\.[0-9a-f-]{36}$/)
+
   it('refuses to strand a determination somebody already made', async () => {
     const result = ok(
       await run(
@@ -1206,24 +1221,20 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               decision: 'approve',
               comment: 'checked',
               recognition: {
-                values: { 'rec-level': 'provincial' },
+                values: determined(g.item, { level: 'provincial' }),
                 reason: '证书落款为省级主办单位',
               },
             },
             f.principal(f.reviewer),
           )
-          // the administrator renames the determination the claim stands on.
-          // Scoring reads today's plan, so the approved claim would be
-          // approved and unscorable - and nothing would say so until
-          // somebody opened a results page
-          const renamed = {
+          // the administrator takes away the determination the claim stands on
+          // and sets up another in its place. Scoring reads today's plan, so
+          // the approved claim would be approved and unscorable - and nothing
+          // would say so until somebody opened a results page
+          const replaced = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: {
-              ...gradedScoring,
-              recognitions: { 'rec-grade': { defaultFromFieldId: 'claimed-level' } },
-              bindings: { level: { kind: 'recognition' as const, recognitionId: 'rec-grade' } },
-            },
+            scoringConfig: gradedScoring,
             reviewPolicy: {
               normal: { stages: [at(f, 'class')] },
               escalation: { stages: [at(f, 'dept')] },
@@ -1233,12 +1244,13 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             assessment.updateItem(
               f.t,
               g.item.id,
-              { config: renamed, reason: '换一个认定名' },
+              { config: replaced, reason: '换一项认定' },
               admin,
             ),
           )
           return {
             entryId,
+            level: determinationIds(g.item)['level'],
             refused: errorOf<{ issues: readonly { path: string; reason: string }[] }>(asked)!,
           }
         }),
@@ -1250,14 +1262,10 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // decision to offer - it is a configuration that cannot be saved
     expect(result.refused.issues).toEqual([
       // why, per determination: the claim stands determined without the new
-      // name, and carries the one that was taken away
+      // one, and carries the one that was taken away
+      { path: DETERMINATION, reason: 'strands-determination-missing', count: 1 },
       {
-        path: 'scoringConfig.recognitions.rec-grade',
-        reason: 'strands-determination-missing',
-        count: 1,
-      },
-      {
-        path: 'scoringConfig.recognitions.rec-level',
+        path: `scoringConfig.recognitions.${result.level}`,
         reason: 'strands-determination-removed',
         count: 1,
       },
@@ -1279,14 +1287,10 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const g = yield* graded(f)
           // a round is open and has determined nothing yet
           const { entryId } = yield* claimed(f, g, g.p1)
-          const renamed = {
+          const replaced = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: {
-              ...gradedScoring,
-              recognitions: { 'rec-grade': { defaultFromFieldId: 'claimed-level' } },
-              bindings: { level: { kind: 'recognition' as const, recognitionId: 'rec-grade' } },
-            },
+            scoringConfig: gradedScoring,
             reviewPolicy: {
               normal: { stages: [at(f, 'class')] },
               escalation: { stages: [at(f, 'dept')] },
@@ -1296,12 +1300,13 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             assessment.updateItem(
               f.t,
               g.item.id,
-              { config: renamed, reason: '换一个认定名' },
+              { config: replaced, reason: '换一项认定' },
               admin,
             ),
           )
           return {
             entryId,
+            level: determinationIds(g.item)['level'],
             refused: errorOf<{ issues: readonly { path: string; reason: string }[] }>(asked)!,
           }
         }),
@@ -1312,14 +1317,14 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // determination the new plan cannot read - so the save stops rather than
     // letting that round walk toward an unscorable approval
     expect(result.refused.issues).toEqual([
-      // the round may still settle on the name that was taken away, and can
+      // the round may still settle on the one that was taken away, and can
       // never settle on the one put in its place
       {
-        path: 'scoringConfig.recognitions.rec-level',
+        path: `scoringConfig.recognitions.${result.level}`,
         reason: 'strands-determination-removed',
         count: 1,
       },
-      { path: 'scoringConfig.recognitions.rec-grade', reason: 'strands-open-round', count: 1 },
+      { path: DETERMINATION, reason: 'strands-open-round', count: 1 },
       {
         path: `scoringConfig.recognitions:${result.entryId}`,
         reason: 'strands-existing-recognition',
@@ -1363,7 +1368,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'checked',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 9 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 9 }) },
             },
             f.principal(f.reviewer),
           )
@@ -1371,7 +1376,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const narrowed = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: narrowScoring,
+            scoringConfig: carrying(g.item, narrowScoring),
             reviewPolicy: policyOf(f),
           }
           // the editor asks while the narrowing is still being composed, and
@@ -1397,6 +1402,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           )
           return {
             entryId,
+            ids: determinationIds(g.item),
             read,
             refused: errorOf<{ issues: readonly { path: string; reason: string }[] }>(asked)!,
           }
@@ -1407,7 +1413,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     expect(result.refused.issues).toEqual([
       // the value is the fault, so the value is named
       {
-        path: 'scoringConfig.recognitions.rec-ordinal',
+        path: `scoringConfig.recognitions.${result.ids['ordinal']}`,
         reason: 'strands-determined-value',
         count: 1,
         values: ['9'],
@@ -1418,10 +1424,12 @@ describe.runIf(postgresAvailable)('recognitions', () => {
       },
     ])
     // asked beforehand, the cause without the claims - a screen has a row for
-    // a determination and none for somebody's record
+    // a determination, by the handle it submitted, and none for somebody's
+    // record
     expect(result.read.issues).toEqual([
       {
-        path: 'scoringConfig.recognitions.rec-ordinal',
+        path: `scoringConfig.recognitions.${result.ids['ordinal']}`,
+        handle: 'ordinal',
         reason: 'strands-determined-value',
         count: 1,
         values: ['9'],
@@ -1430,8 +1438,13 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     // and what each determination already holds, so the editor can keep it
     // from being let go of in the first place
     expect(result.read.standing).toEqual([
-      { recognitionId: 'rec-level', records: 1, openRounds: 0, determined: ['national'] },
-      { recognitionId: 'rec-ordinal', records: 1, openRounds: 0, determined: ['9'] },
+      {
+        recognitionId: result.ids['level'],
+        records: 1,
+        openRounds: 0,
+        determined: ['national'],
+      },
+      { recognitionId: result.ids['ordinal'], records: 1, openRounds: 0, determined: ['9'] },
     ])
   })
 
@@ -1451,7 +1464,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'checked',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 3 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 3 }) },
             },
             f.principal(f.reviewer),
           )
@@ -1465,7 +1478,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
                 config: {
                   entryChannels: ['participant'] as const,
                   formConfig: { files: {} },
-                  scoringConfig: narrowScoring,
+                  scoringConfig: carrying(g.item, narrowScoring),
                   reviewPolicy: policyOf(f),
                 },
                 reason: '收紧序位',
@@ -1501,7 +1514,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
                 config: {
                   entryChannels: ['participant'] as const,
                   formConfig: { files: {} },
-                  scoringConfig: narrowScoring,
+                  scoringConfig: carrying(g.item, narrowScoring),
                   reviewPolicy: policyOf(f),
                 },
                 reason: '收紧序位',
@@ -1519,7 +1532,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               {
                 decision: 'approve',
                 comment: 'checked',
-                recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 9 } },
+                recognition: { values: determined(g.item, { level: 'national', ordinal: 9 }) },
               },
               f.principal(f.reviewer),
             ),
@@ -1532,7 +1545,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               {
                 decision: 'approve',
                 comment: 'checked',
-                recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 3 } },
+                recognition: { values: determined(g.item, { level: 'national', ordinal: 3 }) },
               },
               f.principal(f.reviewer),
             ),
@@ -1558,7 +1571,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const assessment = yield* Assessment
           const admin = f.principal(f.admin)
           const authored = (refined: boolean, ids?: { level: string; ordinal: string }) => ({
-            version: 2,
+            version: 1,
             calculator: { ref: 'two-fact-test@1', config: {} },
             aggregator: { ref: 'sum@1', config: {} },
             recognitions: [
@@ -1584,16 +1597,8 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           })
           const g = yield* twoFacted(f, authored(false))
           const { instanceId } = yield* claimed(f, g, g.p1)
-          const stored = one<{ recognitions: Record<string, { label: string }> }>(
-            yield* runSql(sql`
-              select r.scoring_config -> 'recognitions' as recognitions
-              from assessment_item_revisions r
-              join assessment_items i on i.current_revision_id = r.id
-              where i.id = ${g.item.id}`),
-          ).recognitions
-          const idOf = (label: string) =>
-            Object.entries(stored).find(([, one]) => one.label === label)![0]
-          const ids = { level: idOf('级别'), ordinal: idOf('序位') }
+          const { level: levelId, ordinal: ordinalId } = determinationIds(g.item)
+          const ids = { level: levelId!, ordinal: ordinalId! }
           const narrowed = yield* Effect.exit(
             assessment.updateItem(
               f.t,
@@ -1713,7 +1718,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               config: {
                 entryChannels: ['participant'] as const,
                 formConfig: { files: {} },
-                scoringConfig: twoFactScoring,
+                scoringConfig: carrying(g.item, twoFactScoring),
                 reviewPolicy: policyOf(f),
               },
               reason: '放宽序位',
@@ -1736,7 +1741,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
               {
                 decision: 'approve',
                 comment: 'checked',
-                recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 8 } },
+                recognition: { values: determined(g.item, { level: 'national', ordinal: 8 }) },
               },
               f.principal(f.reviewer),
             ),
@@ -1748,13 +1753,14 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'checked',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 4 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 4 }) },
             },
             f.principal(f.reviewer),
           )
           return {
             before,
             after,
+            ordinal: determinationIds(g.item)['ordinal'],
             wide: errorOf<{ issues: readonly { field: string; reason: string }[] }>(wide)!,
             rows: yield* recognitionsOf(entryId),
           }
@@ -1763,7 +1769,9 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     )
 
     expect(result.after).not.toBe(result.before)
-    expect(result.wide.issues).toEqual([{ field: 'recognition.rec-ordinal', reason: 'maximum' }])
+    expect(result.wide.issues).toEqual([
+      { field: `recognition.${result.ordinal}`, reason: 'maximum' },
+    ])
     // and what it settled on is recorded against the revision it judged by
     expect(result.rows).toHaveLength(1)
     expect(result.rows[0]!.itemRevisionId).toBe(result.before)
@@ -1784,7 +1792,7 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const repriced = {
             entryChannels: ['participant'] as const,
             formConfig: { files: {} },
-            scoringConfig: gradedScoring,
+            scoringConfig: carrying(g.item, gradedScoring),
             reviewPolicy: {
               normal: { stages: [at(f, 'class'), at(f, 'dept')] },
               escalation: { stages: [at(f, 'dept')] },
@@ -2144,14 +2152,14 @@ describe.runIf(postgresAvailable)('recognitions', () => {
             {
               decision: 'approve',
               comment: 'first look',
-              recognition: { values: { 'rec-level': 'national', 'rec-ordinal': 2 } },
+              recognition: { values: determined(g.item, { level: 'national', ordinal: 2 }) },
             },
             reviewer,
           )
           const second = yield* assessment.getReviewInstance(f.t, instanceId, reviewer)
           const subject = yield* assessment.getReviewInstance(f.t, instanceId, f.principal(f.s1))
           // and a question that asks for nothing offers no form
-          return { first, second, subject }
+          return { first, second, subject, item: g.item }
         }),
       ),
     )
@@ -2159,15 +2167,15 @@ describe.runIf(postgresAvailable)('recognitions', () => {
     const form = result.first.recognitionForm!
     // the contract's fields, in the calculator's own parameter order, each
     // carrying its frozen schema - ids are opaque identities with hyphens
-    expect(form.fields.map((field) => field.id)).toEqual(['rec-level', 'rec-ordinal'])
+    const { level, ordinal } = determinationIds(result.item)
+    expect(form.fields.map((field) => field.id)).toEqual([level, ordinal])
     // the filing seeds what it can; the reviewer-only fact arrives blank
-    expect(form.seed).toEqual({ 'rec-level': 'national' })
+    expect(form.seed).toEqual(determined(result.item, { level: 'national' }))
     expect(form.locked).toBeNull()
     // the next stage inherits the whole determination as its seed
-    expect(result.second.recognitionForm!.seed).toEqual({
-      'rec-level': 'national',
-      'rec-ordinal': 2,
-    })
+    expect(result.second.recognitionForm!.seed).toEqual(
+      determined(result.item, { level: 'national', ordinal: 2 }),
+    )
     // the subject is not deciding anything: no form - which is a statement
     // about acting, not about who may read a recognition
     expect(result.subject.recognitionForm).toBeNull()
@@ -2219,18 +2227,18 @@ describe.runIf(postgresAvailable)('recognitions', () => {
           const stranger = yield* Effect.exit(
             assessment.getRecognitionContract(f.t, typed.id, f.principal(f.s1)),
           )
-          return { contract, empty, stranger }
+          return { contract, empty, stranger, level: determinationIds(typed)['level'] }
         }),
       ),
     )
 
     const contract = result.contract!
-    expect(contract.fields.map((field) => field.id)).toEqual(['rec-level'])
+    expect(contract.fields.map((field) => field.id)).toEqual([result.level])
     // the pre-fill map: the payload address and the one named conversion,
     // never the calculator or its constants
     expect(contract.defaults).toEqual([
       {
-        recognitionId: 'rec-level',
+        recognitionId: result.level,
         payloadKey: 'claimed-level-slot',
         assignment: { kind: 'direct' },
       },

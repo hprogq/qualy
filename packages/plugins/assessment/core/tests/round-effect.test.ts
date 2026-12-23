@@ -1,4 +1,4 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { determined, type StoredQuestion, decideReviewAtCurrentStage } from './support/round.ts'
 import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
@@ -18,8 +18,8 @@ const OPEN = [
   'assessment.entry.appeal',
 ]
 
-const provincial = { 'rec-level': 'provincial', 'rec-ordinal': 2 }
-const national = { 'rec-level': 'national', 'rec-ordinal': 2 }
+const provincial = { level: 'provincial', ordinal: 2 }
+const national = { level: 'national', ordinal: 2 }
 
 const world = (f: Seeded) =>
   runningBatch(f, {
@@ -40,7 +40,7 @@ const world = (f: Seeded) =>
  */
 const appealed = (
   f: Seeded,
-  g: { item: { id: string }; p1: string },
+  g: { item: StoredQuestion & { id: string }; p1: string },
   who: string,
   first: 'approve' | 'reject',
   then: { decision: 'approve'; values: Record<string, unknown> } | { decision: 'reject' },
@@ -60,7 +60,7 @@ const appealed = (
       f.t,
       sent.currentReviewInstanceId!,
       first === 'approve'
-        ? { decision: 'approve', recognition: { values: provincial } }
+        ? { decision: 'approve', recognition: { values: determined(g.item, provincial) } }
         : { decision: 'reject', comment: '材料不足' },
       reviewer,
     )
@@ -73,7 +73,7 @@ const appealed = (
         ? {
             decision: 'approve',
             recognition: {
-              values: then.values,
+              values: determined(g.item, then.values),
               ...(first === 'approve' ? { reason: '按复核认定' } : {}),
             },
           }

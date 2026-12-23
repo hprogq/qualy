@@ -10,6 +10,7 @@ import ItemCard from '../src/client/ItemCard.tsx'
 import ItemReview from '../src/client/ItemReview.tsx'
 import type { QuestionChange } from '../src/item-card.ts'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import { fixedScoring } from '@qualy/plugin-assessment/plugin'
 
 // The assistant on the page a round's questions are set up on: its way in,
 // and a change of a question read over in the question's own form. The real
@@ -33,10 +34,7 @@ const configOf = (amount: string) => ({
       { id: 'proof', key: 'proof', type: 'attachment', label: '证明材料', maxCount: 3 },
     ] as Record<string, string | number | boolean>[],
   },
-  scoringConfig: {
-    calculator: { ref: 'fixed@1', config: { value: amount } },
-    aggregator: { ref: 'sum@1', config: {} },
-  },
+  scoringConfig: fixedScoring(amount),
   reviewPolicy: {
     normal: {
       stages: [

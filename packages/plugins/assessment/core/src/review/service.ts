@@ -20,7 +20,8 @@ import {
 } from '../scoring/recognition.ts'
 import { admittedToday } from './form-bounds.ts'
 import { boundIssues } from '../issues.ts'
-import { frozenCalculatorOf, readScoringPlan } from '../scoring/plan.ts'
+import { frozenCalculatorOf } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { evaluateRecognition } from '../scoring/evaluate.ts'
 import { formatAmount } from '../scoring/builtins.ts'
 import { isUuid } from '../item/uuid.ts'
@@ -1405,7 +1406,7 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
       const filed = yield* filedRecognition(tenantId, plan, row)
       const sources: Record<string, string> = Object.create(null)
       for (const [recognitionId, binding] of Object.entries(plan.defaultBindings)) {
-        sources[recognitionId] = binding.payloadKey ?? binding.fieldId
+        sources[recognitionId] = binding.payloadKey
       }
       return { fields, seed, locked, filed, sources }
     })

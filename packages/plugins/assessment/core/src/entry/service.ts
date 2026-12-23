@@ -20,7 +20,7 @@ import { provenRecognition } from '../scoring/proven-recognition.ts'
 import { recognitionHash, seedFromEvidence } from '../scoring/recognition.ts'
 import { ProbeNeeded, probeIdentity, settleWithProbe } from '../scoring/failure-boundary.ts'
 import { ScoringRuntimeCatalog } from '../plugin.ts'
-import { readScoringPlan } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { fillBoundEvidence } from '../scoring/bound-evidence.ts'
 
 /**
@@ -1787,10 +1787,7 @@ export const makeEntryMethods = (deps: EntryDeps): EntryMethods => {
                               ? livePlan.defaultBindings[recognitionId]
                               : undefined
                             return {
-                              field:
-                                binding === undefined
-                                  ? issue.field
-                                  : (binding.payloadKey ?? binding.fieldId),
+                              field: binding === undefined ? issue.field : binding.payloadKey,
                               reason: 'out-of-material-range',
                             }
                           }),

@@ -20,7 +20,7 @@ const plan = {
   planHash: 'plan-hash',
   calculator: { ref: 'test@1', config: {}, contractHash: 'x' },
   parameters: {
-    level: { kind: 'recognition', recognitionId: 'rec-level', assignment: { kind: 'direct' } },
+    level: { kind: 'recognition', recognitionId: 'level-determined' },
   },
   inputSchema: {
     type: 'object',
@@ -67,7 +67,7 @@ describe('proving a whole import before writing any of it', () => {
   it('prepares the arithmetic once, however many rows there are', async () => {
     const { runtime, counts } = runtimeThat(() => amount('1.00'))
     const rows = Array.from({ length: 50 }, (_, at) => ({
-      'rec-level': at % 2 === 0 ? 'national' : 'provincial',
+      'level-determined': at % 2 === 0 ? 'national' : 'provincial',
     }))
     const proven = await Effect.runPromise(proveSettlements(runtime, site, rows))
 
@@ -83,9 +83,9 @@ describe('proving a whole import before writing any of it', () => {
     const { runtime } = runtimeThat(() => amount('1.00'))
     const proven = await Effect.runPromise(
       proveSettlements(runtime, site, [
-        { 'rec-level': 'national' },
-        { 'rec-level': 'national' },
-        { 'rec-level': 'provincial' },
+        { 'level-determined': 'national' },
+        { 'level-determined': 'national' },
+        { 'level-determined': 'provincial' },
       ]),
     )
     const identities = [...proven.values()].map((one) =>
@@ -104,9 +104,9 @@ describe('proving a whole import before writing any of it', () => {
     )
     const proven = await Effect.runPromise(
       proveSettlements(runtime, site, [
-        { 'rec-level': 'national' },
-        { 'rec-level': 'refused' },
-        { 'rec-level': 'provincial' },
+        { 'level-determined': 'national' },
+        { 'level-determined': 'refused' },
+        { 'level-determined': 'provincial' },
       ]),
     )
 
@@ -122,7 +122,7 @@ describe('proving a whole import before writing any of it', () => {
       Effect.fail({ kind: 'unavailable' as const, reason: 'sandbox down' }),
     )
     const exit = await Effect.runPromiseExit(
-      proveSettlements(runtime, site, [{ 'rec-level': 'national' }]),
+      proveSettlements(runtime, site, [{ 'level-determined': 'national' }]),
     )
     // nothing can be proven, so nothing can be written: this is not a fact
     // about one row
@@ -134,7 +134,7 @@ describe('proving a whole import before writing any of it', () => {
       prepare: () => Effect.fail(new CalculatorRuntimeError('unavailable', 'no sandbox')),
     } as never
     const exit = await Effect.runPromiseExit(
-      proveSettlements(runtime, site, [{ 'rec-level': 'national' }]),
+      proveSettlements(runtime, site, [{ 'level-determined': 'national' }]),
     )
     expect(exit._tag).toBe('Failure')
   })

@@ -92,7 +92,8 @@ import {
   type AdministrativeImportMethods,
 } from '../administrative-import/service.ts'
 import { currentRecognitionsOfEntries } from '../scoring/recognition-db.ts'
-import { readScoringPlan, type ScoringPlan } from '../scoring/plan.ts'
+import { type ScoringPlan } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { judgeRecognition, recognitionFormFields } from '../scoring/recognition.ts'
 
 import { makeEntryMethods, type EntryMethods, type EntryView } from '../entry/service.ts'

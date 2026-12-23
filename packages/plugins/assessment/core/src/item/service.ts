@@ -23,15 +23,13 @@ import { announce } from '../live/events.ts'
 import { bumpParticipantAttention } from '../entry/db.ts'
 import { scaledAmount } from '../scoring/builtins.ts'
 import {
-  carriesInto,
   compileScoringPlan,
   contractOf,
-  readScoringPlan,
-  recognitionEvaluationHash,
   recognitionSourceOf,
   type PlanIssue,
-  type ScoringPlan,
-} from '../scoring/plan.ts'
+} from '../scoring/compile-plan.ts'
+import { carriesInto, recognitionEvaluationHash, type ScoringPlan } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import {
   trialDerivedGrant,
   trialRefuses,
@@ -818,9 +816,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
       // previous runtime" would quietly turn a broken continuation into a
       // brand-new binding
       const plan = yield* readScoringPlan(previous).pipe(Effect.orDie)
-      return plan.version === 2 && plan.calculator.ref === ref
-        ? plan.calculator.runtimeRef
-        : undefined
+      return plan.calculator.ref === ref ? plan.calculator.runtimeRef : undefined
     })
 
   const compiledCandidate = (input: {
@@ -1683,7 +1679,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
               : [
                   {
                     recognitionId,
-                    payloadKey: binding.payloadKey ?? binding.fieldId,
+                    payloadKey: binding.payloadKey,
                     assignment: binding.assignment,
                   },
                 ],

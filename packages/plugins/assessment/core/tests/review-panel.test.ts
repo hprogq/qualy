@@ -6,6 +6,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { Assessment } from '../src/server/index.ts'
 import { twoFactScoring } from './support/catalogs.ts'
 import { errorOf, GATED, ok, one, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The sitting (§32.66): an escalation middle step whose quorum is `all`.
 //
@@ -88,10 +89,7 @@ const panelWorld = (f: Seeded, over?: { scoring?: unknown }) =>
         config: {
           entryChannels: ['participant'],
           formConfig: {},
-          scoringConfig: over?.scoring ?? {
-            calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: over?.scoring ?? fixedScoring('1.00'),
           reviewPolicy: {
             normal: {
               stages: [
@@ -227,10 +225,7 @@ const appealWorld = (
         config: {
           entryChannels: ['participant'],
           formConfig: {},
-          scoringConfig: {
-            calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-            aggregator: { ref: 'sum@1', config: {} },
-          },
+          scoringConfig: fixedScoring('1.00'),
           reviewPolicy: {
             normal: {
               stages: [
@@ -749,10 +744,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               config: {
                 entryChannels: ['participant'],
                 formConfig: {},
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '1.00' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('1.00'),
                 reviewPolicy: {
                   normal: {
                     stages: [

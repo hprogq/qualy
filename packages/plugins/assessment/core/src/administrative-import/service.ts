@@ -33,7 +33,8 @@ import { boundEvidenceKeys, fillBoundEvidence } from '../scoring/bound-evidence.
 import { announce } from '../live/events.ts'
 import { ScoringRuntimeCatalog, type BatchContext, type ItemTypeDriver } from '../plugin.ts'
 import { proveSettlements } from '../scoring/failure-boundary.ts'
-import { readScoringPlan, type ScoringPlan } from '../scoring/plan.ts'
+import { type ScoringPlan } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { currentRecognitionsOfEntries } from '../scoring/recognition-db.ts'
 import {
   canonicalRecognition,

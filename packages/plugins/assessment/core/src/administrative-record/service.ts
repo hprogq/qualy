@@ -33,7 +33,7 @@ import { evaluateRecognition } from '../scoring/evaluate.ts'
 import { formatAmount } from '../scoring/builtins.ts'
 import { canonicalRecognition, judgeRecognition } from '../scoring/recognition.ts'
 import { frozenCalculatorOf } from '../scoring/plan.ts'
-import { readScoringPlan } from '../scoring/plan.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
 import { provenRecognition } from '../scoring/proven-recognition.ts'
 import {
   recordAdministrativeEntriesTx,

@@ -6,6 +6,7 @@ import {
   type ChoiceSchema,
 } from '@qualy/value-schema'
 
+import { FIXED_REF } from '../../../scoring/configuration.ts'
 import type { ScoreTable, TableAxis } from '../../../scoring/score-table.ts'
 import { trimAmount } from '../../entry/model.ts'
 import type { ItemOptions } from '../options.ts'
@@ -177,7 +178,7 @@ const worthWords = (calculator: { ref: string; config: unknown }): string => {
 
 /** what one record is worth, in every way of scoring that has it to say */
 const eachWords = (calculator: { ref: string; config: unknown }): string =>
-  calculator.ref === 'fixed@1' ? amountWords(calculator.config) : worthWords(calculator)
+  calculator.ref === FIXED_REF ? amountWords(calculator.config) : worthWords(calculator)
 
 // ---- two score tables -------------------------------------------------------
 
@@ -252,7 +253,7 @@ const tableChanges = (was: ScoreTable, now: ScoreTable): readonly Change[] => {
   ]
 }
 
-type Versioned = Extract<ScoringDraft, { language: 'v2' }>
+type Calculated = Extract<ScoringDraft, { method: 'calculated' }>
 
 const fieldNamed = (draft: Draft, id: string | null): string => {
   const field = draft.fields.find((one) => one.id === id)
@@ -262,13 +263,13 @@ const fieldNamed = (draft: Draft, id: string | null): string => {
 /** what is set about one parameter: who says its value, and what they are held to */
 const parameterChanges = (
   parameter: string,
-  was: { draft: Draft; scoring: Versioned },
-  now: { draft: Draft; scoring: Versioned },
+  was: { draft: Draft; scoring: Calculated },
+  now: { draft: Draft; scoring: Calculated },
   naming: Naming,
 ): readonly Change[] => {
   const { locale } = naming
   // a table says itself what its conditions are, in each version of it
-  const contractOf = (scoring: Versioned) =>
+  const contractOf = (scoring: Calculated) =>
     ownContract(scoring, m.items_conditionUnnamed()) ?? naming.contract
   const contract = contractOf(now.scoring)
   const schema = parameterSchemaOf(contract, parameter)
@@ -277,7 +278,7 @@ const parameterChanges = (
   const after = own(now.scoring.bindings, parameter)
   // a rule nobody has the contract of any more is known by what its
   // determinations were called, and past that by its own name for them
-  const labelled = (scoring: Versioned, binding: BindingDraft | undefined) =>
+  const labelled = (scoring: Calculated, binding: BindingDraft | undefined) =>
     binding?.kind === 'recognition' ? own(scoring.recognitions, binding.handle)?.label : undefined
   const name =
     schema === undefined
@@ -316,7 +317,7 @@ const parameterChanges = (
   if (held === undefined || holds === undefined) return []
   // a table says itself what its conditions are called and may be, and what
   // goes by them has only followed
-  const titled = (scoring: Versioned) =>
+  const titled = (scoring: Calculated) =>
     tableIn(scoring)
       ?.axes.find((axis) => axis.key === parameter)
       ?.title.trim()
@@ -358,20 +359,20 @@ const parameterChanges = (
 
 const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
   const method = m.items_scoringMethod()
-  // a language written by a newer build is carried, never read
-  if (was.scoring.language === 'unsupported' || now.scoring.language === 'unsupported') {
+  // what a newer build wrote is carried, never read
+  if (was.scoring.method === 'unsupported' || now.scoring.method === 'unsupported') {
     return same(was.scoring, now.scoring)
       ? []
       : [{ area: 'scoring', kind: 'changed', name: method }]
   }
   const before = calculatorOf(was)
   const after = calculatorOf(now)
-  const fixed = after.ref === 'fixed@1'
+  const fixed = after.ref === FIXED_REF
   const each = (now.mode === 'automatic' ? m.items_changeEachPerson : m.items_structureColEach)()
   const [had, holds] = [tableIn(was.scoring), tableIn(now.scoring)]
   const tables = had !== null && holds !== null
   const parameters =
-    fixed || was.scoring.language !== 'v2' || now.scoring.language !== 'v2'
+    fixed || was.scoring.method !== 'calculated' || now.scoring.method !== 'calculated'
       ? []
       : tables
         ? // a condition that came or went is said with the table
@@ -399,8 +400,8 @@ const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
     ...parameters.flatMap((parameter) =>
       parameterChanges(
         parameter,
-        { draft: was, scoring: was.scoring as Versioned },
-        { draft: now, scoring: now.scoring as Versioned },
+        { draft: was, scoring: was.scoring as Calculated },
+        { draft: now, scoring: now.scoring as Calculated },
         naming,
       ),
     ),
@@ -421,7 +422,7 @@ const labelOf = (field: FieldDraft): string =>
 /** the fields a determination starts from, whose settings are said where it is set */
 const linkedFields = (draft: Draft): ReadonlySet<string> =>
   new Set(
-    draft.scoring.language === 'v2'
+    draft.scoring.method === 'calculated'
       ? Object.values(draft.scoring.recognitions).flatMap((one) =>
           one.fieldId === null ? [] : [one.fieldId],
         )

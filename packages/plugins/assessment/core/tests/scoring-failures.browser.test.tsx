@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import { fixedScoring } from '../src/scoring/configuration.ts'
 
 /** what the round's alerts say when every route reaches everybody */
 const NOBODY_UNREACHABLE = { routes: [], cannotSubmit: 0, cannotAppeal: 0 }
@@ -296,10 +297,7 @@ describe('a rule that re-prices what stands', () => {
         files: {},
         fields: [{ id: 'claimed-level', key: 'claimed-level', label: '获奖级别', type: 'text' }],
       },
-      scoringConfig: {
-        calculator: { ref: 'fixed@1', config: { value: '2.00' } },
-        aggregator: { ref: 'max@1', config: {} },
-      },
+      scoringConfig: fixedScoring('2.00', { ref: 'max@1', config: {} }),
       reviewPolicy: {
         normal: {
           stages: [

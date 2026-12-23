@@ -29,7 +29,8 @@ import { liveEntryPayloads, revisionOf } from '../item/db.ts'
 import { auditableItems, type AuditableItem } from './db.ts'
 import { evaluateRecognition, type ScoringEvaluationFailed } from './evaluate.ts'
 import { EVALUATION_CONCURRENCY } from './impact-probe.ts'
-import { frozenCalculatorOf, readScoringPlan, type ScoringPlan } from './plan.ts'
+import { frozenCalculatorOf, type ScoringPlan } from './plan.ts'
+import { readScoringPlan } from './read-plan.ts'
 
 export interface ScoringAuditFilter {
   readonly tenantId?: string

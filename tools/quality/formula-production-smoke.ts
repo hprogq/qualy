@@ -282,7 +282,7 @@ const chain = async (base: string, databaseUrl: string): Promise<{ tenantId: str
         entryChannels: ['administrative'],
         formConfig: {},
         scoringConfig: {
-          version: 2,
+          version: 1,
           calculator: { ref: 'formula@1', config: { versionId: version!.versionId } },
           aggregator: { ref: 'sum@1', config: {} },
           recognitions: [

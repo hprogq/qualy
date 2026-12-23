@@ -47,6 +47,7 @@ import {
   ScoringRuntimeCatalog,
   type ScoringDefinitionCatalog,
   type ScoringDefinition,
+  fixedScoring,
 } from '@qualy/plugin-assessment/plugin'
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
@@ -305,10 +306,7 @@ export const seed = (slug: string, options?: { readonly empty?: boolean }) =>
               config: {
                 entryChannels: ['participant'],
                 formConfig: { fields: [] },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: '3' } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring('3'),
                 reviewPolicy: {
                   normal: {
                     stages: [

@@ -1,7 +1,7 @@
 import { decideReviewAtCurrentStage } from './review-stage.ts'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { Assessment } from '@qualy/plugin-assessment/testkit'
+import { Assessment, fixedScoring } from '@qualy/plugin-assessment/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
 import type { World } from './world.ts'
 import { awake, cst, principalOf, type Story } from './context.ts'
@@ -175,10 +175,7 @@ export const runSecondaryCollege = (world: World, story: Story) =>
                     },
                   ],
                 },
-                scoringConfig: {
-                  calculator: { ref: 'fixed@1', config: { value: spec.value } },
-                  aggregator: { ref: 'sum@1', config: {} },
-                },
+                scoringConfig: fixedScoring(spec.value),
                 reviewPolicy: route,
               },
             },
