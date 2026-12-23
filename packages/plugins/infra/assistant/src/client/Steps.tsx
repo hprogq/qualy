@@ -47,11 +47,11 @@ const MARKS = {
 
 /** the name of a thing, which leads to its page where the reader has one */
 export function ThingLink({
-  object: { type, id, name },
+  object: { type, id, name, within },
   xstyle,
   children,
 }: {
-  object: Pick<Thing, 'type' | 'id' | 'name'>
+  object: Thing
   /** how it looks, and what a link adds to that */
   xstyle: readonly [plain: stylex.StyleXStyles, link: stylex.StyleXStyles]
   children: React.ReactNode
@@ -65,7 +65,7 @@ export function ThingLink({
   if (id === null) return plain
   return (
     <ObjectLink
-      object={{ type, id }}
+      object={{ type, id, ...(within ? { within } : {}) }}
       unavailable={plain}
       data-testid="assistant-object"
       title={m.openObject({ name })}

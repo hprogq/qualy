@@ -226,6 +226,27 @@ describe('what a reader gets of a conversation', () => {
     })
   })
 
+  it('knows what a thing is kept in from where it came up', () => {
+    const office = { type: 'office', id: 'north' }
+    const step = rooms.tools['read']!.say({ id })
+    const lines = show([
+      {
+        says: asks('这个预订'),
+        artifact: {
+          text: '这个预订',
+          page: { id: 'rooms/booking', params: { id }, object: booking, within: office },
+        },
+      },
+      { says: calls('read_booking', { id }) },
+      { says: answers('read_booking', BOOKING), artifact: { came: 'done' } },
+      { says: silent, artifact: { stopped: { type: 'booking', step } } },
+    ]).entries
+    expect(lines.slice(1)).toMatchObject([
+      { kind: 'step', object: { name: BOOKING.room, within: office } },
+      { kind: 'step', object: { name: BOOKING.room, within: office } },
+    ])
+  })
+
   it('offers a page by its name and what it needs', () => {
     const { entries } = show([
       { says: calls('read_booking', { id }) },

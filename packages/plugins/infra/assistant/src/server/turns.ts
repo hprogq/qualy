@@ -34,8 +34,9 @@ import {
   spokeAt,
   toolMessage,
   type Came,
+  type Offer,
 } from './log.ts'
-import { NAMING, WRAP_UP } from './prompt.ts'
+import { NAMING, WRAP_UP, needsOf } from './prompt.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
 import { RESULT_BYTES, decodeParameters, isPlatform, platform } from './tools.ts'
@@ -249,43 +250,54 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         return { asks: { callId: call.id, question, options } }
       }
       case 'offer_page': {
-        const { page: wanted, id } = yield* given(call.name)
+        const { page: wanted, id, within } = yield* given(call.name)
         const page = pages.find((one) => one.id === wanted)
         if (!page) return yield* refused('unknown-page')
         const last = log.rows.findLast(({ role }) => role === 'user')
         const here = last && saidOf(last).page
-        const params: Record<string, string> = {}
-        const missing: string[] = []
-        for (const need of page.needs) {
-          const about = page.object?.param === need ? page.object.type : undefined
-          const value =
-            about === undefined
-              ? here?.params[need]
-              : id === undefined
-                ? here?.object?.type === about
-                  ? here.object.id
-                  : undefined
-                : // one that never came up here is one a model made up
-                  log.rows.some(
-                      ({ role, parts, artifact }) =>
-                        role !== 'assistant' &&
-                        JSON.stringify([parts, artifact]).includes(JSON.stringify(id).slice(1, -1)),
-                    )
-                  ? id
-                  : undefined
-          if (value === undefined) missing.push(need)
-          else params[need] = value
+        /** the one that was named, unless it never came up here: a model made that up */
+        const cameUp = (one: string | undefined) =>
+          one !== undefined &&
+          log.rows.some(
+            ({ role, parts, artifact }) =>
+              role !== 'assistant' &&
+              JSON.stringify([parts, artifact]).includes(JSON.stringify(one).slice(1, -1)),
+          )
+            ? one
+            : undefined
+        const known: Record<string, string | undefined> = { ...here?.params }
+        const { object } = page
+        // a page that opens one of many is as good without it
+        const optional = object?.in === 'query'
+        const about =
+          id !== undefined || optional
+            ? cameUp(id)
+            : here?.object?.type === object?.type
+              ? here?.object?.id
+              : undefined
+        if (object && !optional) known[object.param] = about
+        if (page.within) {
+          const { type, param } = page.within
+          const at = [here?.within, here?.object].find((place) => place?.type === type)
+          known[param] = within === undefined ? at?.id : cameUp(within)
         }
-        if (missing.length) return yield* refused('cannot-open', { details: { needs: missing } })
-        const about = page.object && params[page.object.param]
+        const missing = page.needs.filter((need) => known[need] === undefined)
+        if (missing.length || (object && id !== undefined && about === undefined))
+          return yield* refused('cannot-open', {
+            details: {
+              needs: missing.length
+                ? needsOf({ ...page, needs: missing })
+                : [`id (${object!.type})`],
+            },
+          })
         return {
           result: { status: 'shown' },
           artifact: {
             offer: {
               page: page.id,
-              params,
-              ...(page.object && about ? { object: { type: page.object.type, id: about } } : {}),
-            },
+              params: Object.fromEntries(page.needs.map((need) => [need, known[need]!])),
+              ...(object && about ? { object: { type: object.type, id: about } } : {}),
+            } satisfies Offer,
           },
         }
       }

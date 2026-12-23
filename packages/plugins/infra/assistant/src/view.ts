@@ -4,6 +4,9 @@ import { Schema as S } from 'effect'
 // language, and nothing behind it. No name of a tool, no parameter, no result
 // and no source of anything reaches a browser this way.
 
+/** what a thing is kept in, which the address of its page may need */
+export const Place = S.Struct({ type: S.String, id: S.String })
+
 /** something a step or a change is about */
 export const Thing = S.Struct({
   type: S.String,
@@ -15,6 +18,7 @@ export const Thing = S.Struct({
   id: S.NullOr(S.String),
   name: S.String,
   version: S.NullOr(S.String),
+  within: S.NullOr(Place),
 })
 export type Thing = typeof Thing.Type
 

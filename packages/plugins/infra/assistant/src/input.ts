@@ -4,12 +4,14 @@ import { boundedText, trimmedName, uuidInput as uuid } from '@qualy/api-kit/sche
 // What a browser may say in a conversation. Of a change it says its number and
 // what was decided; what is to be done was fixed when the change was made.
 
+const place = S.Struct({ type: boundedText(64), id: boundedText(128) })
 const reference = S.Struct({
-  type: boundedText(64),
-  id: boundedText(128),
+  ...place.fields,
   name: boundedText(256),
   version: S.optional(boundedText(128)),
   position: S.optional(boundedText(256)),
+  /** what it is kept in */
+  within: S.optional(place),
 })
 const params = S.Record(boundedText(64), boundedText(128)).check(S.isMaxProperties(10))
 
@@ -24,8 +26,18 @@ export const Send = S.Struct({
   ...request,
   text: boundedText(65536),
   attachmentIds: S.optional(AttachmentIds),
-  /** where they are, by its id, with what its path is filled in with */
-  page: S.optional(S.Struct({ id: boundedText(128), params, object: S.optional(reference) })),
+  /**
+   * Where they are: the page by its id with what its path is filled in with,
+   * the one thing it is about and what it is a part of.
+   */
+  page: S.optional(
+    S.Struct({
+      id: boundedText(128),
+      params,
+      object: S.optional(reference),
+      within: S.optional(place),
+    }),
+  ),
   /** what they point at */
   references: S.optional(S.Array(reference).check(S.isMaxLength(10))),
   /** the ability of the entry they came in by; it is opened if they may use it */

@@ -34,6 +34,7 @@ export const booking = (name = '周三例会', more: Partial<Thing> = {}): Thing
   id: 'b-1',
   name,
   version: '第 3 版',
+  within: null,
   ...more,
 })
 

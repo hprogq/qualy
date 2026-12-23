@@ -5,7 +5,7 @@ import { alwaysAsked } from '@qualy/plugin-llm/plugin'
 import { isText, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
-import type { AbilityCatalog, AbilityTool, Outcome, Step } from '../capability.ts'
+import type { AbilityCatalog, AbilityTool, Outcome, Step, Target } from '../capability.ts'
 import type { ChangeEntry, Entry, Overview, StepEntry, Thing } from '../view.ts'
 import { changesIn, type ChangeRow } from './changes.ts'
 import type { Message } from './db.ts'
@@ -82,25 +82,25 @@ export const project = (input: {
 }): Projection => {
   const { rows, work, catalog, standing, asked, locale } = input
   const say = (words: Text) => render(words, { locale })
-  const names = new Map<string, string>()
+  /** what is known of a thing by now: its name, and what it is kept in */
+  const known = new Map<string, Pick<Target, 'name' | 'within'>>()
   const keyOf = (type: string, id: string) => JSON.stringify([type, id])
+  const learn = (type: string, id: string, { name, within }: Pick<Target, 'name' | 'within'>) => {
+    const kept = within ?? known.get(keyOf(type, id))?.within
+    known.set(keyOf(type, id), { name, within: kept })
+    return kept
+  }
 
-  /** a thing by its name, which may only have come up earlier */
+  /** a thing, of which a part may only have come up earlier */
   const thing = (
     type: string | null | undefined,
-    about:
-      | {
-          readonly id?: string | undefined
-          readonly name?: string | undefined
-          readonly version?: string | undefined
-        }
-      | undefined,
+    about: Partial<Target> | undefined,
   ): Thing | null => {
     if (!type || !about) return null
     const { id, version } = about
-    const name = about.name || (id && names.get(keyOf(type, id)))
+    const name = about.name || (id && known.get(keyOf(type, id))?.name)
     if (!name) return null
-    if (id) names.set(keyOf(type, id), name)
+    const within = id ? learn(type, id, { name, within: about.within }) : about.within
     const kind = catalog.objects.get(type)
     return {
       type,
@@ -109,6 +109,7 @@ export const project = (input: {
       id: id ?? null,
       name,
       version: version && kind?.version ? say(kind.version(version)) : null,
+      within: within ?? null,
     }
   }
   const operationOf = (row: Pick<ChangeRow, 'operation'>) => {
@@ -193,6 +194,7 @@ export const project = (input: {
         id: null,
         name: row.object.name,
         version: null,
+        within: null,
       },
       note: row.note,
       undo: operation?.undo ? say(operation.undo) : null,
@@ -250,8 +252,9 @@ export const project = (input: {
     }
     if (role === 'user') {
       const { text, attachments = [], page, references = [] } = saidOf(row)
-      for (const one of [page?.object, ...references])
-        if (one) names.set(keyOf(one.type, one.id), one.name)
+      if (page?.object)
+        learn(page.object.type, page.object.id, { within: page.within, ...page.object })
+      for (const one of references) learn(one.type, one.id, one)
       entries.push({ kind: 'user', id, text, files: [...attachments] })
       continue
     }

@@ -1,6 +1,7 @@
 import { Schema as S } from 'effect'
 import { Prompt } from 'effect/ai'
 import type { Step } from '../capability.ts'
+import { Place } from '../view.ts'
 import { statusFor, type ChangeRow } from './changes.ts'
 import type { Message } from './db.ts'
 import { Reference } from './work.ts'
@@ -27,6 +28,8 @@ const Page = S.Struct({
   params: S.Record(S.String, S.String),
   /** the one thing it is about */
   object: S.optional(Reference),
+  /** what it is a part of */
+  within: S.optional(Place),
 })
 /** what a person wrote, and what came with it */
 export const Said = S.Struct({
@@ -56,11 +59,11 @@ export interface Stopped {
   readonly step: Step
 }
 
-/** a page that was offered, with what it needs to be opened */
+/** a page that was offered, with what it needs to be opened and the one thing to open there */
 export const Offer = S.Struct({
   page: S.String,
   params: S.Record(S.String, S.String),
-  object: S.optional(S.Struct({ type: S.String, id: S.String })),
+  object: S.optional(Place),
 })
 export type Offer = typeof Offer.Type
 const isOffer = S.is(Offer)
@@ -102,7 +105,7 @@ export const begunWith = (
 const ALONG = 'Sent along with this message, as data: '
 /** what came with a message, for a model: where they are, what they point at, their files */
 export const alongPart = (along: {
-  readonly page?: { readonly id: string; readonly object?: Reference }
+  readonly page?: Omit<typeof Page.Type, 'params'>
   readonly references?: readonly Reference[]
   readonly files?: readonly { readonly name: string; readonly text: string }[]
 }) => Prompt.makePart('text', { text: ALONG + JSON.stringify(along) })

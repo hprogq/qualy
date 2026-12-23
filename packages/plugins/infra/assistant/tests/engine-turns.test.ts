@@ -210,6 +210,53 @@ describe.runIf(postgresAvailable)('a turn', () => {
     )
   })
 
+  it('offers a screen of something for the one they are in, or for the one that was named', async () => {
+    const offer = (more: object = {}) => call('offer_page', { page: 'rooms/office', ...more })
+    const provider = script(
+      () =>
+        calls(
+          offer(),
+          offer({ id: 'room-7' }),
+          offer({ within: 'south' }),
+          offer({ id: 'room-9' }),
+          offer({ within: 'west' }),
+        ),
+      writes('在页面上看。'),
+      () => calls(offer(), offer({ within: 'south', id: 'room-7' })),
+      writes('好的。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        const inside = yield* say('room-7 和 south 在哪里看？', {
+          page: {
+            id: 'rooms/floor',
+            params: { floor: '2', side: 'east' },
+            within: { type: 'office', id: 'north' },
+          },
+        })
+        const office = (officeId: string, room?: string) => ({
+          kind: 'page',
+          page: 'rooms/office',
+          params: { officeId },
+          object: room ?? null,
+        })
+        const offered = (view: typeof inside) =>
+          view.entries?.filter(({ kind }) => kind === 'page').map(({ id: _, ...page }) => page)
+        // a room is named by its id alone, so its button only says which page
+        expect(offered(inside)).toEqual([office('north'), office('north'), office('south')])
+        const answers = sent(provider.requests[1]!).said.slice(-5)
+        // one that never came up was made up, and is not opened in its place
+        expect(answers[3]).toContain('"needs":["id (room)"]')
+        expect(answers[4]).toContain('"needs":["within (office)"]')
+        const outside = yield* say('再打开一次')
+        expect(offered(outside)?.slice(3)).toEqual([office('south')])
+        expect(sent(provider.requests[3]!).said.at(-2)).toContain('"needs":["within (office)"]')
+      }),
+    )
+  })
+
   it('does not go on once the assistant was turned off', async () => {
     const off = Deferred.makeUnsafe<void>()
     const provider = scripted(

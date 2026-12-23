@@ -46,6 +46,9 @@ import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
 const PAGE = 'assistant.history'
 const isTurnStatus = Schema.is(TurnStatus)
 
+/** where somebody is, for a model: what the path is filled in with is for a link to it */
+const whereabouts = ({ params: _, ...page }: NonNullable<Send['page']>) => page
+
 const summary = (row: Conversation) => ({
   id: row.id,
   title: row.title,
@@ -215,9 +218,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           yield* log.append(turn.id, { prompt, artifact })
         }
         const along = {
-          ...(page
-            ? { page: { id: page.id, ...(page.object ? { object: page.object } : {}) } }
-            : {}),
+          ...(page ? { page: whereabouts(page) } : {}),
           ...(references.length ? { references } : {}),
           ...(files.length
             ? { files: files.map(({ ref, text }) => ({ name: ref.name, text })) }

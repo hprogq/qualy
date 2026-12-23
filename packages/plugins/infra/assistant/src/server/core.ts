@@ -28,10 +28,6 @@ import type { Work } from './work.ts'
 /** how many pages are listed for a model; with more, only those of the menu */
 const PAGES = 60
 
-export interface Page extends PageFact {
-  readonly object: { readonly type: string; readonly param: string } | undefined
-}
-
 /** an ability for one person, in words and in fact */
 export type Access = Effect.Success<ReturnType<LlmFeatures['Service']['access']>>[number]
 
@@ -120,7 +116,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
     const { pages, collections } = yield* manifest
       .build(as, locale)
       .pipe(Effect.provideService(UiAuthorizer, authorizer))
-    const named = pages.flatMap(({ id, title, path, object }): Page[] =>
+    const named = pages.flatMap(({ id, title, path, object, within }): PageFact[] =>
       title
         ? [
             {
@@ -128,6 +124,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
               title,
               needs: path.split('/').flatMap((part) => (part[0] === ':' ? [part.slice(1)] : [])),
               object,
+              within,
             },
           ]
         : [],

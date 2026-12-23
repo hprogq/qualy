@@ -58,12 +58,13 @@ function useWhereabouts(): Send['page'] {
   const open = useOpenPage()
   const { location } = useAssistant()
   if (!open) return undefined
-  const { id, params, object } = open
+  const { id, params, object, within } = open
+  const here = { id, params, ...(within ? { within } : {}) }
   const named =
     location?.type === object?.type && location?.id === object?.id ? location : undefined
-  if (!named) return { id, params }
+  if (!named) return here
   const { unsaved: _, ...about } = named
-  return { id, params, object: about }
+  return { ...here, object: about }
 }
 
 export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => void }) {

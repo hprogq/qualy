@@ -1,4 +1,5 @@
 import { Schema as S } from 'effect'
+import { Place } from '../view.ts'
 import type { ChangeRow } from './changes.ts'
 import type { Conversation } from './db.ts'
 
@@ -12,11 +13,11 @@ import type { Conversation } from './db.ts'
 // take a step of its own to do so, and the person would wait for it.
 
 export const Reference = S.Struct({
-  type: S.String,
-  id: S.String,
+  ...Place.fields,
   name: S.String,
   version: S.optional(S.String),
   position: S.optional(S.String),
+  within: S.optional(Place),
 })
 export type Reference = typeof Reference.Type
 
@@ -29,6 +30,7 @@ const Result = S.Struct({
     id: S.optional(S.String),
     name: S.String,
     version: S.optional(S.String),
+    within: S.optional(Place),
   }),
   /** what the change was for, as its card said it */
   note: S.optional(S.String),

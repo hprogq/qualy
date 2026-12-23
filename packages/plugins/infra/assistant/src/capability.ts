@@ -57,10 +57,8 @@ export interface Step {
   readonly label: Text
   /** how it came out, where there is more to say than that it did or did not */
   readonly outcome?: Text | undefined
-  /** which one it was about; a name not known here is taken from earlier steps */
-  readonly object?:
-    | { readonly id?: string | undefined; readonly name?: string | undefined }
-    | undefined
+  /** which one it was about; what is not said here is taken from earlier steps */
+  readonly object?: Partial<Omit<Target, 'version'>> | undefined
 }
 
 /** How a call went. There is none while it runs, or if it never got to run. */
@@ -203,6 +201,8 @@ export interface Target {
   readonly id?: string | undefined
   readonly name: string
   readonly version?: string | undefined
+  /** what it is kept in, for one whose page is one of that */
+  readonly within?: { readonly type: string; readonly id: string } | undefined
 }
 
 export interface Done<Result> {

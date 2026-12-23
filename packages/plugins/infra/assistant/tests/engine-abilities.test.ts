@@ -62,7 +62,11 @@ describe.runIf(postgresAvailable)('an ability in a conversation', () => {
         expect(first!.system).toBe(SYSTEM)
         expect(first!.tools).toEqual(PLATFORM_TOOLS)
         expect(first!.facts).toContain(`- ${ROOMS} | 会议室预订 | `)
-        expect(first!.facts).toContain('- rooms/booking | Booking | needs bookingId')
+        expect(first!.facts).toContain('- rooms/booking | Booking | needs id (booking)')
+        expect(first!.facts).toContain('- rooms/floor | Floor plan | needs floor, side')
+        expect(first!.facts).toContain(
+          '- rooms/office | Office rooms | needs within (office) | takes id (room)',
+        )
         expect(first!.facts).not.toContain('rooms/admin')
         expect(second!.tools).toEqual([
           ...PLATFORM_TOOLS,

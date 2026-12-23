@@ -84,13 +84,20 @@ const pageOf = (
   visibility: permissionOf('assistant.use'),
   ...more,
 })
-/** a list, the page of one booking, one that needs what only the browser knows, and a hidden one */
+/**
+ * A list, the page of one booking, one that needs what only the browser
+ * knows, one of an office that can open one of its rooms, and a hidden one.
+ */
 const PAGES = [
   pageOf('rooms/list', '/bookings', 'My bookings'),
   pageOf('rooms/booking', '/bookings/:bookingId', 'Booking', {
     object: { type: 'booking', param: 'bookingId' },
   }),
   pageOf('rooms/floor', '/floors/:floor/:side', 'Floor plan'),
+  pageOf('rooms/office', '/offices/:officeId/rooms', 'Office rooms', {
+    object: { type: 'room', param: 'room', in: 'query' },
+    within: { type: 'office', param: 'officeId' },
+  }),
   pageOf('rooms/admin', '/rooms/admin', 'Room administration', {
     visibility: permissionOf('rooms.administer'),
   }),

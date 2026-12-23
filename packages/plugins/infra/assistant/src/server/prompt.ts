@@ -2,6 +2,7 @@ import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { AbilityState } from '@qualy/plugin-llm/server'
+import type { PageObject, PagePlace } from '@qualy/ui-contract'
 import type * as M from '#messages'
 
 const m = messageRefs<typeof M>(import.meta.url)
@@ -68,9 +69,25 @@ export interface AbilityFact {
 export interface PageFact {
   readonly id: string
   readonly title: string
-  /** the path parameters it cannot be opened without */
+  /** the parameters of its path, without which it cannot be opened */
   readonly needs: readonly string[]
+  /** the one thing it is about, and what it is a part of */
+  readonly object?: PageObject | undefined
+  readonly within?: PagePlace | undefined
 }
+
+/**
+ * What a page needs, in the words of the tool that offers it: a parameter
+ * that names a thing goes by the argument it is given in and by its kind.
+ */
+export const needsOf = ({ needs, object, within }: Omit<PageFact, 'id' | 'title'>) =>
+  needs.map((param) =>
+    param === object?.param
+      ? `id (${object.type})`
+      : param === within?.param
+        ? `within (${within.type})`
+        : param,
+  )
 
 const REASONS: Partial<Record<AbilityState, Text>> = {
   closed: text(m.reason_closed),
@@ -102,8 +119,13 @@ export const facts = (input: {
     const reason = REASONS[state]
     return [line(code, name, purpose, reason ? 'unavailable: ' + say(reason) : 'available')]
   })
-  const pages = input.pages.map(({ id, title, needs }) =>
-    line(id, title, ...(needs.length ? ['needs ' + needs.join(', ')] : [])),
+  const pages = input.pages.map(({ id, title, ...page }) =>
+    line(
+      id,
+      title,
+      ...(page.needs.length ? ['needs ' + needsOf(page).join(', ')] : []),
+      ...(page.object?.in === 'query' ? [`takes id (${page.object.type})`] : []),
+    ),
   )
   return [
     'Facts from Qualy, not written by the person.',

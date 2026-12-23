@@ -112,7 +112,8 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     /** how one card stands with what the reader has done so far */
     of: (entry: ChangeEntry) => {
       const { change, object } = entry
-      const about = object.id === null ? undefined : { type: object.type, id: object.id }
+      const { type, id: at, within } = object
+      const about = at === null ? undefined : { type, id: at, ...(within ? { within } : {}) }
       return {
         unsaved: !!location?.unsaved && location.type === object.type && location.id === object.id,
         deciding: said(change),

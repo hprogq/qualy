@@ -113,7 +113,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     if (!handler) return yield* refused('unknown-tool')
     const ready = yield* handler.prepare(givenOf(parameters), context)
     if (ready === 'unchanged') return ready
-    const { id, name, version } = ready.object
+    const { id, name, version, within } = ready.object
     const card = yield* encoded(tool.card, ready.card)
     if (Buffer.byteLength(JSON.stringify(card)) > CARD_BYTES) return yield* refused('too-large')
     const seen = {
@@ -122,6 +122,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         name,
         ...(id === undefined ? {} : { id }),
         ...(version === undefined ? {} : { version }),
+        ...(within === undefined ? {} : { within }),
       },
       card,
       ...(tool.detail ? { detail: yield* encoded(tool.detail, ready.detail) } : {}),
@@ -263,12 +264,13 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
           yield* record(as, id, change, status, by)
         } else {
           const done = verdict.kind === 'commit' ? yield* verdict.worked.commit : verdict.done
-          const { id: made, name, version } = done.object
+          const { id: made, name, version, within } = done.object
           const object = {
             type: change.object.type,
             id: made,
             name,
             ...(version === undefined ? {} : { version }),
+            ...(within === undefined ? {} : { within }),
           }
           const result = yield* encoded(tool.result, done.result)
           yield* log.settle(change, status, { ...given, object, result })

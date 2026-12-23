@@ -35,6 +35,12 @@ export const platform = {
           description: 'Which one to open, for a page about one thing that came up here.',
         }),
       ),
+      within: S.optional(
+        S.String.annotate({
+          description:
+            'The id of what the page is a part of. Leave it out for the one the person is in now.',
+        }),
+      ),
     }),
   }),
   change_status: Tool.make('change_status', {

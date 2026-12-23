@@ -118,6 +118,9 @@ function Offer({ entry }: { entry: Extract<Entry, { kind: 'page' }> }) {
         <PageLink
           page={page.id as NamespacedId}
           params={entry.params}
+          {...(page.object?.in === 'query' && entry.object?.id
+            ? { search: { [page.object.param]: entry.object.id } }
+            : {})}
           unavailable={null}
           onClick={uncoverPage}
         >

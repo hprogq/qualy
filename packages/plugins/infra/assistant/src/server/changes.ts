@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Schema as S } from 'effect'
-import { ChangeStatus } from '../view.ts'
+import { ChangeStatus, Place } from '../view.ts'
 import type { Message } from './db.ts'
 
 // What an operation leaves in a conversation: one request, which a person
@@ -17,6 +17,7 @@ const Target = S.Struct({
   id: S.optional(S.String),
   name: S.String,
   version: S.optional(S.String),
+  within: S.optional(Place),
 })
 
 export const Change = S.Struct({
