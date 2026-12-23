@@ -293,6 +293,29 @@ describe('the grid of capabilities', () => {
     })
   })
 
+  // A round came to hand out more than the grid was first drawn for, and it
+  // went on being drawn from the width that had been enough: on a laptop the
+  // key at the end of every row was cut in half.
+  it('has room for every column at any width it is drawn at', async () => {
+    await open(hostile())
+    const staff = page.getByTestId('access-staff')
+    await expect.element(staff).toBeVisible()
+    const shapes = new Set<string | null>()
+    try {
+      for (let width = 1100; width <= 1300; width += 10) {
+        await page.viewport(width, 900)
+        await new Promise((settle) => requestAnimationFrame(() => requestAnimationFrame(settle)))
+        const card = staff.element()
+        shapes.add(card.getAttribute('data-shape'))
+        expect(card.scrollWidth, `at ${String(width)}`).toBeLessThanOrEqual(card.clientWidth)
+      }
+    } finally {
+      await page.viewport(1280, 800)
+    }
+    // the widths tried reach both sides of where it begins
+    expect(shapes).toEqual(new Set(['list', 'matrix']))
+  })
+
   it('names the unit when asking to take one of two appointments back', async () => {
     await open(hostile())
     await page.getByTestId('access-actions').click()

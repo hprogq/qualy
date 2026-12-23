@@ -84,22 +84,25 @@ import * as m from '#messages'
 // what holds today, and everything the organization has changed since waits
 // in the notice above until somebody decides on it.
 //
-// Where there is the width, what each person may do is a grid of the six
-// things a round hands out, so "who may review here" is read down one
-// column. Narrower it is the same facts as a line of words, and on a phone
+// Where there is the width, what each person may do is a grid of the things
+// a round hands out, so "who may review here" is read down one column. Narrower it is the same facts as a line of words, and on a phone
 // every person is a card of their own.
 
-/** the grid's own width: below it the six columns would squeeze the names out */
-const MATRIX_AT = 1060
+/**
+ * The least width the grid is drawn at: what its columns ask for at their
+ * narrowest, the gaps between them and the card's own edges. It is written
+ * out in the shapes' styles as well, and moves with the columns.
+ */
+const MATRIX_AT = 1130
 
 /**
- * Person, role and scope, the six capabilities, and the way to change them.
+ * Person, role and scope, one column to a capability, and the way to change them.
  *
  * The capabilities take a mark each and no more room than their heads need:
  * what the eye reads along a row is who somebody is and on whose authority,
  * and that is where the width goes.
  */
-const MATRIX_COLUMNS = `minmax(9rem, 0.9fr) minmax(12rem, 1fr) repeat(${String(BATCH_STAFF_CODES.length)}, minmax(4.5rem, 0.42fr)) 7rem`
+const MATRIX_COLUMNS = `minmax(8.5rem, 0.9fr) minmax(10.5rem, 1fr) repeat(${String(BATCH_STAFF_CODES.length)}, minmax(4rem, 0.42fr)) 7rem`
 /** person, role and scope, what it grants, and the way to change it */
 const LIST_COLUMNS = 'minmax(8.5rem, 0.9fr) minmax(0, 1.3fr) minmax(0, 1.2fr) 7rem'
 
@@ -130,14 +133,14 @@ const styles = stylex.create({
   matrixShape: {
     display: {
       default: 'none',
-      '@container (min-width: 1060px)': 'contents',
+      '@container (min-width: 1130px)': 'contents',
       [breakpoints.phone]: 'none',
     },
   },
   listShape: {
     display: {
       default: 'contents',
-      '@container (min-width: 1060px)': 'none',
+      '@container (min-width: 1130px)': 'none',
       [breakpoints.phone]: 'none',
     },
   },
