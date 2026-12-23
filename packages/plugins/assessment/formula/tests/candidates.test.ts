@@ -353,6 +353,87 @@ describe.runIf(postgresAvailable)('a candidate formula', () => {
     )
   }, 90000)
 
+  it('saves over the revision a change was made from, once, and tells later whose it was', async () => {
+    ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fc-save')
+          const as = f.principal(f.authorA)
+          const candidates = yield* FormulaCandidates
+          const library = yield* FormulaLibrary
+          const tests = [{ name: 'three', input: { value: '3.00' }, expected: '3' }]
+          const { functionId } = yield* candidates.createDraft(
+            { name: 'Score', source: IDENTITY, tests },
+            as,
+          )
+          // what its author did since does not stand in the way: only the revision counts
+          yield* library.updateDraft(
+            f.t,
+            functionId,
+            { expectedDraftRevision: 1, draftSourceTs: '// manual\n' + IDENTITY },
+            as,
+          )
+          const ref = 'assistant:one'
+          const change = {
+            functionId,
+            baseRevision: 2,
+            source: '// next\n' + IDENTITY,
+            tests: [...tests, { name: 'four', input: { value: '4.00' }, expected: '4' }],
+            ref,
+          }
+          expect(
+            yield* Effect.flip(candidates.saveDraft(change, f.principal(f.authorB))),
+          ).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND' })
+          expect(
+            yield* Effect.flip(candidates.saveDraft({ ...change, baseRevision: 1 }, as)),
+          ).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_DRAFT_CONFLICT', draftRevision: 2 })
+          const saved = yield* Effect.all(
+            [change, change].map((one) => Effect.result(candidates.saveDraft(one, as))),
+            { concurrency: 2 },
+          )
+          expect(saved.flatMap((r) => (r._tag === 'Success' ? [r.success] : []))).toEqual([
+            { functionId, draftRevision: 3, name: 'Score' },
+          ])
+          expect(yield* library.getDraftRevision(f.t, functionId, 3, as)).toMatchObject({
+            sourceTs: change.source,
+            tests: change.tests,
+            candidate: { ref, edited: false },
+          })
+
+          const savedAs = (source: string, from: string, who = as) =>
+            candidates.savedFrom(functionId, 3, from, source, who)
+          expect(yield* savedAs(change.source, ref)).toEqual({ edited: false })
+          expect(yield* savedAs(IDENTITY, ref)).toBeNull()
+          expect(yield* savedAs(change.source, 'assistant:two')).toBeNull()
+          expect(yield* savedAs(change.source, ref, f.principal(f.authorB))).toBeNull()
+          expect(yield* candidates.savedFrom(functionId, 9, ref, change.source, as)).toBeNull()
+
+          // settled in the editor, with examples of the author's own
+          const again = '// settled\n' + IDENTITY
+          yield* library.updateDraft(
+            f.t,
+            functionId,
+            {
+              expectedDraftRevision: 3,
+              draftSourceTs: again,
+              candidate: { ref, edited: true },
+            },
+            as,
+          )
+          expect(yield* candidates.savedFrom(functionId, 4, ref, again, as)).toEqual({
+            edited: true,
+          })
+
+          yield* library.setStatus(f.t, functionId, 'archived', as)
+          expect(
+            yield* Effect.flip(candidates.saveDraft({ ...change, baseRevision: 4 }, as)),
+          ).toMatchObject({ _tag: 'ASSESSMENT_FORMULA_FUNCTION_ARCHIVED' })
+        }),
+      ),
+    )
+  }, 90000)
+
   it("reads an author's own draft, and nobody else's", async () => {
     const outcome = ok(
       await run(

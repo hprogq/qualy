@@ -36,13 +36,35 @@ export const make = Effect.fn('FormulaCandidates.make')(function* () {
           name: row.name,
         })),
       ),
+    saveDraft: ({ functionId, baseRevision, source, tests, ref }, as) =>
+      library
+        .updateDraft(
+          as.tenantId,
+          functionId,
+          {
+            expectedDraftRevision: baseRevision,
+            draftSourceTs: source,
+            draftTests: tests,
+            candidate: { ref, edited: false },
+          },
+          as,
+        )
+        .pipe(
+          Effect.map((row) => ({
+            functionId: row.id,
+            draftRevision: row.draftRevision,
+            name: row.name,
+          })),
+        ),
     evaluate: (sourceTs, cases, as) => library.evaluateCandidate(sourceTs, cases, as),
     savedFrom: (id, revision, ref, source, as) =>
       library.getDraftRevision(as.tenantId, id, revision, as).pipe(
         Effect.match({
-          onFailure: () => false,
-          onSuccess: (r) =>
-            r.savedBy === as.userId && r.candidate?.ref === ref && r.sourceTs === source,
+          onFailure: () => null,
+          onSuccess: ({ savedBy, candidate, sourceTs }) =>
+            savedBy === as.userId && candidate?.ref === ref && sourceTs === source
+              ? { edited: candidate.edited }
+              : null,
         }),
       ),
     readDraft: (functionId, as) =>

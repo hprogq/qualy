@@ -150,13 +150,42 @@ export class FormulaCandidates extends Context.Service<
       DraftPreview & { readonly results: readonly EvaluatedCase[] },
       AccessDenied | DraftRefusal | FormulaTestsTooLarge | FormulaAuthoringBusy
     >
+    /**
+     * Saves over the revision a change was made from, and over no other: with
+     * anything saved since, nothing happens. Whoever calls has the author's
+     * word for it, and `ref` says in the draft's history where it came from.
+     */
+    readonly saveDraft: (
+      input: {
+        functionId: string
+        baseRevision: number
+        source: string
+        tests: readonly DraftTest[]
+        ref: string
+      },
+      as: Principal,
+    ) => Effect.Effect<
+      { functionId: string; draftRevision: number; name: string },
+      | AccessDenied
+      | FormulaFunctionNotFound
+      | FormulaFunctionArchived
+      | FormulaDraftConflict
+      | FormulaDetailsConflict
+      | FormulaSourceTooLarge
+      | FormulaTestsTooLarge
+      | FormulaAuthoringBusy
+    >
+    /**
+     * Whether the author saved this very source as that revision, from what
+     * `ref` names; `edited` when they settled its examples otherwise.
+     */
     readonly savedFrom: (
       functionId: string,
       revision: number,
       ref: string,
       source: string,
       as: Principal,
-    ) => Effect.Effect<boolean>
+    ) => Effect.Effect<{ readonly edited: boolean } | null>
     readonly readDraft: (
       functionId: string,
       as: Principal,
