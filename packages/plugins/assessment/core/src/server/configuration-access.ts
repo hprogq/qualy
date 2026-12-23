@@ -44,13 +44,11 @@ export const rosterReachOf =
       const reach = yield* withDb(batchWithinReach(tenantId, batchId, held)).pipe(
         Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
       )
-      // No boundary, nobody on the list, or no such batch at all: nothing here
-      // says whose round this is. It can happen to a round upgraded from
-      // before the boundary existed whose units have since been deleted, so it
-      // needs a way back - but "holds the permission somewhere" is exactly the
-      // answer that let one college pick up another's empty draft. Only
-      // authority over the whole tenant is wide enough to be nobody's in
-      // particular, and the callers that care answer BatchNotFound themselves.
+      // No such batch: nothing here says whose round this would be, and
+      // "holds the permission somewhere" is exactly the answer that let one
+      // college pick up another's empty draft. Only authority over the whole
+      // tenant is wide enough to be nobody's in particular, and the callers
+      // that care answer BatchNotFound themselves.
       if (!(reach ?? held.tenantWide)) {
         return yield* new AccessDenied({ reason: 'cannot manage assessment batches' })
       }

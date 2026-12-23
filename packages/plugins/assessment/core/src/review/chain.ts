@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { nearestRoleNode, reviewersAt } from './db.ts'
-import { legacyStageId, type PolicyStage, type ReviewPolicy } from './policy.ts'
+import type { PolicyStage, ReviewPolicy } from './policy.ts'
 
 // The two routes of one item revision, resolved against one participant's
 // frozen lineage (§14, §32.62). Both are resolved once, when a round opens,
@@ -16,15 +16,12 @@ import { legacyStageId, type PolicyStage, type ReviewPolicy } from './policy.ts'
 // round is still well defined without it.
 //
 // The ordinary route and the escalation route are two lists that share
-// nothing. They were one list with a marker in it, the stages past the marker
-// being where an escalation went; that made the ordinary route a prefix of
-// the other, which is not what either of them means. Escalating now leaves
-// the ordinary route entirely, and an appeal opens on the escalation route
-// without ever walking the ordinary one.
+// nothing. Escalating leaves the ordinary route entirely, and an appeal opens
+// on the escalation route without ever walking the ordinary one.
 //
 // Escalating is what this is: the reviewer standing here cannot settle it, so
 // the matter goes to whoever can. It is not a finding about the person who
-// filed it, which is what the word it replaced kept implying.
+// filed it.
 
 export type ReviewRoute = 'normal' | 'escalation'
 
@@ -33,7 +30,7 @@ export const REVIEW_ROUTES: readonly ReviewRoute[] = ['normal', 'escalation']
 /** one stage as the round froze it: where it landed, or why it did not */
 export interface ResolvedStage {
   readonly id: string
-  /** the administrator's name for the step; null on policies written before names */
+  /** the administrator's name for the step; null where the policy gave it none */
   readonly label: string | null
   readonly route: ReviewRoute
   /** where it sits in its own route, for reading the route back in order */
@@ -48,6 +45,7 @@ export interface ResolvedStage {
 /** whether a round arriving at this stage sits a panel rather than one judge */
 export const isPanelStage = (stage: ResolvedStage): boolean => stage.quorum.type === 'all'
 
+/** both routes as a round froze them when it opened */
 export interface ResolvedPolicy {
   readonly normal: readonly ResolvedStage[]
   readonly escalation: readonly ResolvedStage[]
@@ -55,55 +53,6 @@ export interface ResolvedPolicy {
 
 export const stageRoles = (selector: PolicyStage['selector']): readonly string[] =>
   selector.kind === 'roleAt' ? selector.roleIds : [selector.roleId]
-
-interface LegacyResolved {
-  stages?: readonly (Omit<ResolvedStage, 'id' | 'label' | 'route'> & {
-    id?: string
-    label?: string | null
-    route?: string
-  })[]
-  normalTerminal?: number
-  /** rounds frozen while the escalation route was called the doubt route */
-  doubt?: unknown
-}
-
-/** a round's frozen routes, read the same way, whichever names they were frozen under */
-export const readResolved = (stored: unknown): ResolvedPolicy => {
-  if (typeof stored !== 'object' || stored === null) return { normal: [], escalation: [] }
-  const held = stored as { normal?: unknown; escalation?: unknown } & LegacyResolved
-  const other = Array.isArray(held.escalation) ? held.escalation : held.doubt
-  if (Array.isArray(held.normal) || Array.isArray(other)) {
-    return {
-      normal: Array.isArray(held.normal) ? renamed(held.normal) : [],
-      escalation: Array.isArray(other) ? renamed(other) : [],
-    }
-  }
-  const stages = Array.isArray(held.stages) ? held.stages : []
-  const terminal = typeof held.normalTerminal === 'number' ? held.normalTerminal : 0
-  const named = stages.map((stage, index): ResolvedStage => ({
-    ...stage,
-    id: stage.id ?? legacyStageId(index),
-    label: stage.label ?? null,
-    route: index > terminal ? 'escalation' : 'normal',
-    index: index > terminal ? index - terminal - 1 : index,
-  }))
-  return {
-    normal: named.filter((stage) => stage.route === 'normal'),
-    escalation: named.filter((stage) => stage.route === 'escalation'),
-  }
-}
-
-/** stages frozen under the old route name, answering to the new one */
-const renamed = (stages: readonly unknown[]): readonly ResolvedStage[] =>
-  stages.map((stage) => {
-    const one = stage as Omit<ResolvedStage, 'route'> & { route: string }
-    return {
-      ...one,
-      // rounds frozen before steps had names read back nameless
-      label: one.label ?? null,
-      route: one.route === 'normal' ? 'normal' : 'escalation',
-    }
-  })
 
 const resolveRoute = (input: {
   tenantId: string

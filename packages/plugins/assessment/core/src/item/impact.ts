@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
-import { readResolved, type ReviewRoute } from '../review/chain.ts'
+import type { ResolvedPolicy, ReviewRoute } from '../review/chain.ts'
 import { readPolicy } from '../review/policy.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
 import type { LiveEntryRow, OpenRoundRow } from './db.ts'
@@ -237,11 +237,11 @@ const prefixBefore = (ids: readonly string[], stageId: string): readonly string[
  * position - reordering B and C changes the past even though both survive.
  */
 export const pastSurvives = (
-  round: { effectiveChain: unknown; route: ReviewRoute; stageId: string },
+  round: { effectivePolicy: ResolvedPolicy; route: ReviewRoute; stageId: string },
   nextPolicy: unknown,
 ): boolean => {
   const walked = prefixBefore(
-    readResolved(round.effectiveChain)[round.route].map((stage) => stage.id),
+    round.effectivePolicy[round.route].map((stage) => stage.id),
     round.stageId,
   )
   const ahead = prefixBefore(

@@ -51,10 +51,8 @@ const fieldKey = Schema.String.check(
  * revision - which is what decides whether a stored answer carries over,
  * and which is not true when the type underneath it changed.
  *
- * Optional because forms written before identities existed have none. Those
- * fall back to their key, which is what identified them then and still does
- * - see `fieldIdentity`. Nothing is rewritten: an item revision is immutable,
- * and a history that gains fields it was not saved with is not history.
+ * Optional: a field that names none is identified by its key - see
+ * `fieldIdentity`. The editor always mints one.
  */
 const fieldId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(63))
 
@@ -154,8 +152,8 @@ const decimalField = Schema.Struct({
  * the option's identity across revisions of the form: it is what lets a
  * value be respelled - when a field is bound to a scoring parameter and its
  * options take the parameter's own values - without every answer already
- * filed losing the option it named. Options written before ids existed are
- * identified by their value, as they always were.
+ * filed losing the option it named. An option that names none is identified
+ * by its value.
  *
  * `enabled` retires an option without deleting it: a question that has been
  * filed against keeps every option anybody ever chose, so the words for an
@@ -217,13 +215,13 @@ const field = Schema.Union([
 export type EvidenceField = typeof field.Type
 
 /**
- * What this field is called across revisions: its own id, or - for a form
- * written before ids - the key it has always been known by.
+ * What this field is called across revisions: its own id, or its key where it
+ * names none.
  */
 export const fieldIdentity = (entry: { id?: string | undefined; key: string }): string =>
   entry.id ?? entry.key
 
-/** what an option is called across revisions: its id, or the value it was born with */
+/** what an option is called across revisions: its id, or its value where it names none */
 export const optionIdentity = (option: { id?: string | undefined; value: string }): string =>
   option.id ?? option.value
 

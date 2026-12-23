@@ -271,8 +271,7 @@ const fieldOf = (raw: Record<string, unknown>): FieldDraft => {
   const base = blankField(type, String(raw['key'] ?? ''))
   return {
     ...base,
-    // a form saved before identities existed is not rewritten to gain
-    // them: its key is its identity, which is what it always was
+    // a field that names no identity of its own is known by its key
     id: String(raw['id'] ?? raw['key'] ?? ''),
     label: said(raw['label']),
     description: said(raw['description']),
@@ -1444,8 +1443,8 @@ export const stageSettled = (stage: StageDraft, options: ItemOptions): boolean =
  * What stops one step from standing in a chain, one reason per control.
  *
  * The same judgment the panel makes before it lets a step in and the list
- * makes of a step that was stored before the rule existed, so a step is
- * never complete in one place and wanting in the other.
+ * makes of a step that is already stored, so a step is never complete in one
+ * place and wanting in the other.
  */
 export const stageIssuesOf = (
   stage: StageDraft,

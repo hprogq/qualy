@@ -96,13 +96,6 @@ describe('the review policy shape', () => {
     expect(reasons({ ...policy([stage()]), sideChain: {} })).toContain('policy-unknown-key')
   })
 
-  it('refuses a policy written as one list with a marker in it', () => {
-    // still read and still walked, never written again: accepting both
-    // shapes is how the two routes would drift back into being a prefix of
-    // one another (§32.62)
-    expect(reasons({ stages: [stage()], normalTerminal: 0 })).toEqual(['policy-version-legacy'])
-  })
-
   it('insists every step is named, and named once', () => {
     expect(reasons(policy([{ ...stage(), id: undefined }]))).toContain('policy-stage-id-required')
     expect(reasons(policy([{ ...stage(), id: 'Not A Name' }]))).toContain(

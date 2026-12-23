@@ -36,17 +36,6 @@ afterEach(async () => {
 })
 
 describe('a resizable tree that folds beside its list', () => {
-  it('imports old layout cookies once and removes them', async () => {
-    await page.viewport(1440, 900)
-    localStorage.removeItem('qualy.ui')
-    document.cookie = 'qualy-layout-assessment-roster-tree-width=280; Path=/'
-    runTestLayoutBootstrap()
-    expect(document.cookie).not.toContain('qualy-layout-assessment-roster-tree-width')
-    expect(JSON.parse(localStorage.getItem('qualy.ui') ?? '{}').values[KEY]).toBe(280)
-    await render(<Example />)
-    await expect.element(page.getByTestId('split-handle')).toHaveAttribute('aria-valuenow', '280')
-  })
-
   it('defaults broken storage and clamps valid integer widths', async () => {
     await page.viewport(1440, 900)
     localStorage.setItem('qualy.ui', '{broken')

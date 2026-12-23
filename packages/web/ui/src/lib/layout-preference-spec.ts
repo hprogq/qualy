@@ -47,21 +47,6 @@ function applyLayoutPreferences(
       if (decoded && decoded.version === version && decoded.values) source = decoded.values
     } catch {}
   }
-  // One-time import of the previous release's four layout cookies.
-  const legacy: string[] = []
-  if (stored === null) {
-    try {
-      for (const part of document.cookie.split(';')) {
-        const [name = '', value = ''] = part.trim().split('=')
-        if (!name.startsWith('qualy-layout-')) continue
-        const key = name.slice('qualy-layout-'.length) as LayoutPreference
-        if (!Object.prototype.hasOwnProperty.call(spec, key)) continue
-        legacy.push(name)
-        if (!/^\d{1,4}$/.test(value)) continue
-        source[key] = typeof spec[key].initial === 'boolean' ? value === '1' : Number(value)
-      }
-    } catch {}
-  }
   const values: Record<string, boolean | number> = {}
   const folded: string[] = []
   for (const key of Object.keys(spec) as LayoutPreference[]) {
@@ -81,12 +66,6 @@ function applyLayoutPreferences(
   }
   root.setAttribute('data-ui-folded', folded.join(' '))
   window.__QUALY_UI_BOOTSTRAP__ = values as unknown as LayoutPreferences
-  if (legacy.length > 0) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ version, values }))
-      for (const name of legacy) document.cookie = name + '=; Path=/; Max-Age=0; SameSite=Lax'
-    } catch {}
-  }
 }
 
 const marker = stylex.props(layoutPreferenceRoot).className ?? ''

@@ -123,21 +123,16 @@ export const ownsObjects = (contribution: DatabaseContribution | undefined) =>
  * The same question asked of a contribution that came back out of the lock.
  *
  * A hand-edited lock can contain anything, and the answer decides whether a
- * removed plugin is remembered, so it may not assume the shape is intact. The
- * pre-descriptor spelling is still recognised: a lock written before this
- * shape holds `entitiesEntry`, and the plugins it detached own their tables no
- * less for the format having moved on.
+ * removed plugin is remembered, so it may not assume the shape is intact.
  */
 export const lockedOwnsObjects = (value: unknown): boolean => {
   if (!value || typeof value !== 'object') return false
   const record = value as {
     entities?: unknown
-    entitiesEntry?: unknown
     baselineDir?: unknown
   }
   return (
     (Array.isArray(record.entities) && record.entities.length > 0) ||
-    typeof record.entitiesEntry === 'string' ||
     typeof record.baselineDir === 'string'
   )
 }

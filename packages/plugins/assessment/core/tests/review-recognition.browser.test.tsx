@@ -5,7 +5,8 @@ import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import { adoptDocumentIdentity } from '@qualy/web-runtime/document-identity'
 import { focusManager } from '@tanstack/react-query'
-import { readDraft, writeDraft } from '../src/client/local-store.ts'
+import { readDraft } from '../src/client/local-store.ts'
+import { leaveDraft } from './support/drafts.tsx'
 import { emptyManifest, READER_ID, renderScreen } from './support/screen.tsx'
 
 // The approval collecting an explicit determination.
@@ -585,7 +586,7 @@ describe('approving with a determination', () => {
   it('puts unsent words back when the page comes up again', async () => {
     const id = `${READER_ID}:${INSTANCE_ID}:approve:normal:class`
     // what the last visit left behind, before this one draws anything
-    await writeDraft(id, {
+    await leaveDraft(id, {
       comment: '等待奖状原件',
       reason: '',
       values: { 'rec-level': 'national', 'rec-ordinal': '5', 'rec-hours': '2' },
@@ -634,7 +635,7 @@ describe('approving with a determination', () => {
 
   it('does not restore a draft from an earlier review stage', async () => {
     const old = `${READER_ID}:${INSTANCE_ID}:approve:normal:class`
-    await writeDraft(old, { comment: 'earlier stage', reason: '', values: {} })
+    await leaveDraft(old, { comment: 'earlier stage', reason: '', values: {} })
     const current = review()
     await open({ ...current, chain: { ...current.chain, stageId: 'next' } })
     await openApprove()
@@ -647,7 +648,7 @@ describe('approving with a determination', () => {
   it('does not read or write another session when the document identity differs', async () => {
     const other = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
     const id = `${other}:${INSTANCE_ID}:approve:normal:class`
-    await writeDraft(id, { comment: 'other person', reason: '', values: {} })
+    await leaveDraft(id, { comment: 'other person', reason: '', values: {} })
     await open(review(), {}, other, 'different-document')
     await openApprove()
     const comment = page.getByRole('dialog').getByRole('textbox', { name: '审核意见' })

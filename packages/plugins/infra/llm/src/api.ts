@@ -95,10 +95,7 @@ export const ListedCapability = Schema.Struct({
   name: Schema.String,
   purpose: Schema.String,
   data: names,
-  /** absent from a record older than the operations themselves */
-  operations: Schema.optional(
-    Schema.Array(Schema.Struct({ label: Schema.String, always: Schema.Boolean })),
-  ),
+  operations: Schema.Array(Schema.Struct({ label: Schema.String, always: Schema.Boolean })),
   /** present on one that runs with nobody asking, and what has to hold each time */
   unattended: Schema.optional(Schema.Struct({ basis: Schema.NullOr(Schema.String) })),
 })

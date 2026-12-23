@@ -7,8 +7,8 @@ import {
   forgetDraftRevision,
   forgetStaleDrafts,
   readDraft,
-  writeDraft,
 } from '../src/client/local-store.ts'
+import { leaveDraft } from './support/drafts.tsx'
 
 // Signing out freezes the old document; retained drafts stay keyed to their original owner.
 
@@ -23,8 +23,8 @@ describe('unsent review words at sign-out', () => {
 
   it('stay isolated under their original account when it signs out', async () => {
     stop = browser.setup?.(RELEASE)
-    await writeDraft('reader-a:round-1:reject', { comment: '证书缺少落款。' })
-    await writeDraft('reader-b:round-2:approve', { comment: '材料齐全。' })
+    await leaveDraft('reader-a:round-1:reject', { comment: '证书缺少落款。' })
+    await leaveDraft('reader-b:round-2:approve', { comment: '材料齐全。' })
     expect(await readDraft('reader-a:round-1:reject')).not.toBeNull()
 
     signingOut()
@@ -37,7 +37,7 @@ describe('unsent review words at sign-out', () => {
 
   it('stay for as long as nobody signs out', async () => {
     stop = browser.setup?.(RELEASE)
-    await writeDraft('reader-a:round-3:reject', { comment: '日期不符。' })
+    await leaveDraft('reader-a:round-3:reject', { comment: '日期不符。' })
     await new Promise((settle) => setTimeout(settle, 100))
     expect(await readDraft('reader-a:round-3:reject')).not.toBeNull()
   })
@@ -45,8 +45,8 @@ describe('unsent review words at sign-out', () => {
 
 it('does not remove newer words when an older request is acknowledged', async () => {
   const id = 'reader-a:round-race:reject:normal:class'
-  await writeDraft(id, { comment: 'first' }, 'first')
-  await writeDraft(id, { comment: 'later' }, 'later')
+  await leaveDraft(id, { comment: 'first' }, 'first')
+  await leaveDraft(id, { comment: 'later' }, 'later')
   await forgetDraftRevision(id, 'first')
   expect((await readDraft(id))?.value).toEqual({ comment: 'later' })
   await forgetDraftRevision(id, 'later')
@@ -67,7 +67,7 @@ it('serializes competing tab saves and keeps both versions through resolution an
   expect(outcomes.map((result) => result.kind).sort()).toEqual(['conflict', 'saved'])
   const row = (await readDraft(id))!
   expect(row.conflicted).toBe(true)
-  expect([row.value, ...row.alternatives!.map((copy) => copy.value)]).toEqual(
+  expect([row.value, ...row.alternatives.map((copy) => copy.value)]).toEqual(
     expect.arrayContaining([{ comment: 'tab a' }, { comment: 'tab b' }]),
   )
   const resolved = await compareDraft(
@@ -92,7 +92,7 @@ it('serializes competing tab saves and keeps both versions through resolution an
 
 it('keeps other accounts current drafts when a reviewer sweeps their own expired work', async () => {
   const id = `reader-b:${crypto.randomUUID()}:approve`
-  await writeDraft(id, { comment: 'other account' })
+  await leaveDraft(id, { comment: 'other account' })
   await forgetStaleDrafts(30 * 24 * 60 * 60 * 1000, 'reader-a')
   expect((await readDraft(id))?.value).toEqual({ comment: 'other account' })
 })

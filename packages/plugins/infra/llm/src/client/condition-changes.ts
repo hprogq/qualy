@@ -17,11 +17,7 @@ const KINDS = {
 } as const
 type Kind = keyof typeof KINDS
 
-// a confirmation older than the paired destination kept its two halves apart
-const kindOf = (key: string): Kind => {
-  const kind = key.slice(0, key.indexOf(':'))
-  return kind in KINDS ? (kind as Kind) : 'destination'
-}
+const kindOf = (key: string) => key.slice(0, key.indexOf(':')) as Kind
 
 export interface ConditionChange {
   readonly kind: Kind

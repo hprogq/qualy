@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -185,6 +186,7 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
                 ...input,
                 excludedParticipantIds: [],
                 expectedTargetFingerprint: seen.targetFingerprint,
+                idempotencyKey: randomUUID(),
               },
               recorder,
             ),
@@ -240,6 +242,7 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
                 ...input,
                 excludedParticipantIds: [],
                 expectedTargetFingerprint: below.targetFingerprint,
+                idempotencyKey: randomUUID(),
               },
               recorder,
             ),
@@ -370,6 +373,7 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
                 ...input,
                 excludedParticipantIds: [],
                 expectedTargetFingerprint: seen.targetFingerprint,
+                idempotencyKey: randomUUID(),
               },
               recorder,
             ),

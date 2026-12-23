@@ -84,6 +84,7 @@ import { opensTo } from '../item/channels.ts'
 import { questionFactsOf, submitRouteRefusal } from '../entry/question-facts.ts'
 import {
   administrativeRecordService,
+  type AdministrativeRecordCommit,
   type AdministrativeRecordInput,
   type AdministrativeRecordPreview,
 } from '../administrative-record/service.ts'
@@ -1458,7 +1459,7 @@ export class Assessment extends Context.Service<
     readonly recordAdministrativeBatch: (
       tenantId: string,
       batchId: string,
-      input: AdministrativeRecordInput & { expectedTargetFingerprint: string },
+      input: AdministrativeRecordCommit,
       as: Principal,
     ) => Effect.Effect<
       { operationId: string; recordedCount: number },

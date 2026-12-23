@@ -20,11 +20,11 @@ export interface DraftRow {
    */
   readonly id: string
   readonly at: number
-  readonly revision?: string
+  readonly revision: string
   readonly value: unknown
-  readonly writer?: string
-  readonly alternatives?: readonly DraftVersion[]
-  readonly conflicted?: boolean
+  readonly writer: string
+  readonly alternatives: readonly DraftVersion[]
+  readonly conflicted: boolean
 }
 
 export interface DraftVersion {
@@ -36,8 +36,8 @@ export interface DraftVersion {
 
 export const draftVersionOf = (row: DraftRow): DraftVersion => ({
   at: row.at,
-  revision: row.revision ?? `legacy:${row.at}`,
-  writer: row.writer ?? 'legacy',
+  revision: row.revision,
+  writer: row.writer,
   value: row.value,
 })
 
@@ -128,31 +128,6 @@ export const readDraft = (id: string): Promise<DraftRow | null> =>
 export const draftRevision = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}-${Math.random()}`
 
-export const writeDraft = (
-  id: string,
-  value: unknown,
-  revision: string = draftRevision(),
-): Promise<void> =>
-  inDrafts(
-    'readwrite',
-    (store) => {
-      // structuredClone is what IndexedDB does to the value anyway; doing it
-      // here turns a value it could not store into nothing kept rather than
-      // an aborted transaction
-      try {
-        store.put({
-          id,
-          at: Date.now(),
-          revision,
-          value: structuredClone(value),
-        } satisfies DraftRow)
-      } catch {
-        // not storable: there is nothing to keep and nothing to say
-      }
-    },
-    undefined,
-  )
-
 /** Expiration never deletes another account's still-current drafts. */
 export const forgetStaleDrafts = (olderThanMs: number, _owner?: string): Promise<void> =>
   inDrafts(
@@ -164,17 +139,17 @@ export const forgetStaleDrafts = (olderThanMs: number, _owner?: string): Promise
         const at = cursor.result
         if (at === null) return
         const row = at.value as DraftRow
-        const copies = [draftVersionOf(row), ...(row.alternatives ?? [])].filter(
+        const copies = [draftVersionOf(row), ...row.alternatives].filter(
           (copy) => copy.at >= before,
         )
         if (copies.length === 0) at.delete()
-        else if (copies.length !== 1 + (row.alternatives?.length ?? 0)) {
+        else if (copies.length !== 1 + row.alternatives.length) {
           const [current, ...alternatives] = copies
           at.update({
             id: row.id,
             ...current!,
             alternatives,
-            conflicted: row.conflicted === true && alternatives.length > 0,
+            conflicted: row.conflicted && alternatives.length > 0,
           } satisfies DraftRow)
         }
         at.continue()
@@ -217,7 +192,7 @@ export const forgetDraftRevision = (id: string, revision: string): Promise<void>
       request.onsuccess = () => {
         const row = request.result as DraftRow | undefined
         if (row === undefined) return
-        const versions = [draftVersionOf(row), ...(row.alternatives ?? [])].filter(
+        const versions = [draftVersionOf(row), ...row.alternatives].filter(
           (copy) => copy.revision !== revision,
         )
         if (versions.length === 0) store.delete(id)
@@ -227,7 +202,7 @@ export const forgetDraftRevision = (id: string, revision: string): Promise<void>
             id,
             ...current!,
             alternatives,
-            conflicted: row.conflicted === true && alternatives.length > 0,
+            conflicted: row.conflicted && alternatives.length > 0,
           } satisfies DraftRow)
         }
       }
@@ -269,7 +244,7 @@ export const compareDraft = (
             (current?.revision ?? null) === input.expected || current?.writer === input.writer
           if (!matched && row !== undefined) {
             const alternatives = [
-              ...(row.alternatives ?? []).filter((copy) => copy.writer !== input.writer),
+              ...row.alternatives.filter((copy) => copy.writer !== input.writer),
               incoming,
             ]
             const retained: DraftRow = { ...row, alternatives, conflicted: true }

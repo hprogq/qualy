@@ -1,5 +1,6 @@
 import { defineEntity } from '@mikro-orm/core'
 import { Tenant } from '@qualy/plugin-org/db'
+import type { ResolvedPolicy } from '../review/chain.ts'
 
 // The assessment domain's tables: batches, phases and rosters; items,
 // entries and review. Score run and publication tables arrive with the
@@ -1202,7 +1203,7 @@ export const EntryRevisionAttachment = defineEntity({
  *
  * A row per submission, never reused: withdrawing and resubmitting opens a
  * new round with its own history. The chain the round walks was resolved
- * from frozen lineage at submit time and snapshotted into effective_chain;
+ * from frozen lineage at submit time and snapshotted into effective_policy;
  * the current_* columns are the projection the inbox joins against, and
  * they carry no foreign keys because completed rounds are history and
  * history must not pin the org tree.
@@ -1255,10 +1256,8 @@ export const ReviewInstance = defineEntity({
      */
     appealedEventId: p.uuid().nullable(),
     // both routes, resolved once against this participant's frozen lineage
-    // and frozen with the round. The column keeps its old name: what it
-    // holds grew a second route, and renaming it would cost a rewrite of
-    // every round ever opened to buy nothing.
-    effectiveChain: p.json<Record<string, unknown>>(),
+    // and frozen with the round
+    effectivePolicy: p.json<ResolvedPolicy>(),
     currentRoute: p.string().length(16).defaultRaw(`'normal'`),
     /** the step by its permanent name, never by its position (§32.62) */
     currentStageId: p.string().length(63),
@@ -1608,7 +1607,7 @@ export const ReviewVote = defineEntity({
     assignmentId: p.uuid(),
     voterUserId: p.uuid(),
     decision: p.string().length(16),
-    /** which determination this ballot was cast on; null on votes cast before there were any */
+    /** which determination this ballot was cast on; null for a refusal that came before any */
     recognitionHash: p.string().length(64).nullable(),
     /** the configured label the voter picked, copied verbatim */
     reason: p.string().length(100).nullable(),
@@ -1968,10 +1967,9 @@ export const AdministrativeRecordOperation = defineEntity({
      * this has no file, so the press itself is the identity. Without it a
      * lost response and a second press wrote a second complete set of
      * approved findings on the same people - doubling a penalty, with
-     * nothing in the schema able to notice. Nullable because the acts
-     * recorded before this column existed have no press to name.
+     * nothing in the schema able to notice.
      */
-    idempotencyKey: p.uuid().nullable(),
+    idempotencyKey: p.uuid(),
     createdAt: p.datetime().defaultRaw('now()'),
   },
   checks: [
@@ -1994,11 +1992,10 @@ export const AdministrativeRecordOperation = defineEntity({
         'create index idx_administrative_record_operations_batch on administrative_record_operations (tenant_id, batch_id, created_at desc, id)',
     },
     {
-      // one press, one act. Partial, because the acts written before the
-      // column existed carry no key and must not collide with each other
+      // one press, one act
       name: 'uq_administrative_record_operations_press',
       expression:
-        'create unique index uq_administrative_record_operations_press on administrative_record_operations (tenant_id, batch_id, idempotency_key) where idempotency_key is not null',
+        'create unique index uq_administrative_record_operations_press on administrative_record_operations (tenant_id, batch_id, idempotency_key)',
     },
   ],
 })

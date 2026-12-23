@@ -685,12 +685,12 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
           )
           const submitted = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
           const round = one<{
-            effective_chain: { normal: { selector: { roleIds: string[] } }[] }
+            effective_policy: { normal: { selector: { roleIds: string[] } }[] }
             policy_revision_id: string
             state: string
           }>(
             yield* runSql(sql`
-              select effective_chain, policy_revision_id, state from review_instances
+              select effective_policy, policy_revision_id, state from review_instances
               where id = ${submitted.currentReviewInstanceId}`),
           )
           // what is being judged is still the filing as it was written
@@ -715,7 +715,7 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
     // the round walks the procedure in force when it opened, and says so
     expect(result.submitted.status).toBe('in_review')
     expect(result.round.policy_revision_id).toBe(result.liveRevision)
-    expect(result.round.effective_chain.normal[0]!.selector.roleIds).toEqual([result.ghostRole])
+    expect(result.round.effective_policy.normal[0]!.selector.roleIds).toEqual([result.ghostRole])
     // nobody holds that role there, so it waits rather than refusing
     expect(result.round.state).toBe('blocked')
     // and the filing under judgment is still the one that was written

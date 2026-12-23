@@ -8,7 +8,7 @@ import * as m from '#messages'
  * using it agrees, or that it runs with nobody asking.
  */
 export function AbilityFacts({
-  ability: { data, operations = [], unattended },
+  ability: { data, operations, unattended },
   style,
 }: {
   ability: Pick<ListedCapability, 'data' | 'operations' | 'unattended'>

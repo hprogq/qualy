@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { expressionBuilder, sql, type Expression, type ExpressionBuilder } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import { db, type Schema } from '../server/db.ts'
-import { readResolved, type ResolvedPolicy } from './chain.ts'
+import type { ResolvedPolicy } from './chain.ts'
 
 // The review rows and the one definition of who may judge them.
 //
@@ -727,7 +727,7 @@ export const instanceOf = (tenantId: string, instanceId: string) =>
           'ri.outcome',
           'ri.currentRoute',
           'ri.currentStageId',
-          'ri.effectiveChain',
+          'ri.effectivePolicy',
           'ri.roundNo',
           'ri.entryId',
           'ri.revisionId',
@@ -788,7 +788,7 @@ export const instanceOf = (tenantId: string, instanceId: string) =>
               currentRoute: row.currentRoute as ReviewInstanceDetailRow['currentRoute'],
               currentStageId: row.currentStageId,
               // rounds opened before the split stored one list with a marker
-              effectivePolicy: readResolved(row.effectiveChain),
+              effectivePolicy: row.effectivePolicy,
               roundNo: row.roundNo,
               entryId: row.entryId,
               revisionId: row.revisionId,
@@ -1250,7 +1250,7 @@ export const openInstances = (tenantId: string) =>
           'ri.state',
           'ri.currentRoute',
           'ri.currentStageId',
-          'ri.effectiveChain',
+          'ri.effectivePolicy',
           'ri.currentNodeId',
           'ri.currentRoleIds',
           'e.batchId',
@@ -1270,7 +1270,7 @@ export const openInstances = (tenantId: string) =>
           state: row.state as PatrolRow['state'],
           currentRoute: row.currentRoute as PatrolRow['currentRoute'],
           currentStageId: row.currentStageId,
-          effectivePolicy: readResolved(row.effectiveChain),
+          effectivePolicy: row.effectivePolicy,
           currentNodeId: row.currentNodeId,
           currentRoleIds: row.currentRoleIds,
           subjectUserId: row.subjectUserId,

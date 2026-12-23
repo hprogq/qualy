@@ -130,9 +130,6 @@ export type ReviewShape =
   | { kind: 'direct' }
   | { kind: 'automatic' }
 
-// The stored policy holds two routes. This once read a single list off it,
-// which no policy has had since the routes were split, so the column that
-// says how a question is reviewed stood empty on every row.
 const reviewOf = (item: ItemDto): ReviewShape | undefined => {
   if (item.itemType === 'constant') return { kind: 'automatic' }
   const policy = item.currentRevision?.reviewPolicy as
@@ -140,22 +137,16 @@ const reviewOf = (item: ItemDto): ReviewShape | undefined => {
         mode?: string
         normal?: { stages?: unknown[] }
         escalation?: { stages?: unknown[] }
-        stages?: unknown[]
       }
+    | null
     | undefined
   if (policy === undefined || policy === null) return undefined
   if (policy.mode === 'none') return { kind: 'direct' }
-  if (Array.isArray(policy.normal?.stages) || Array.isArray(policy.escalation?.stages)) {
-    return {
-      kind: 'steps',
-      normal: policy.normal?.stages?.length ?? 0,
-      escalation: policy.escalation?.stages?.length ?? 0,
-    }
+  return {
+    kind: 'steps',
+    normal: policy.normal?.stages?.length ?? 0,
+    escalation: policy.escalation?.stages?.length ?? 0,
   }
-  // a policy written as one list before the routes were split
-  return Array.isArray(policy.stages)
-    ? { kind: 'steps', normal: policy.stages.length, escalation: 0 }
-    : undefined
 }
 
 const methodOf = (item: ItemDto): string | undefined => {

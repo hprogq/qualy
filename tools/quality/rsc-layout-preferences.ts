@@ -148,10 +148,6 @@ export async function checkLayoutPreferences(page: Page, rosterUrl: string, user
   await page.goto(usersUrl, { waitUntil: 'networkidle' })
   await page.getByTestId('split-handle').press('ArrowRight')
   await page.locator('[data-testid="split-handle"][aria-valuenow="316"]').waitFor()
-  assert.equal(
-    (await page.context().cookies()).some(({ name }) => name.startsWith('qualy-layout-')),
-    false,
-  )
 
   const context = await page
     .context()

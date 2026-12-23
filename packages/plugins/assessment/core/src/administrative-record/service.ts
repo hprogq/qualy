@@ -179,13 +179,18 @@ export interface AdministrativeRecordInput {
   readonly payload: Record<string, unknown>
   readonly recognition?: { readonly values: Record<string, unknown> }
   readonly basis: string
+}
+
+/** the same act, confirmed: on whom it was seen to land, and by which press */
+export interface AdministrativeRecordCommit extends AdministrativeRecordInput {
+  readonly expectedTargetFingerprint: string
   /**
    * The press this act comes of, minted by the screen that confirmed it.
    *
    * The fingerprint says the same PEOPLE were confirmed, which a first press
    * succeeding does not change; this says it is the same PRESS.
    */
-  readonly idempotencyKey?: string
+  readonly idempotencyKey: string
 }
 
 /** the id set, spelled one way, so the same people always hash the same */
@@ -542,7 +547,7 @@ export const administrativeRecordService = (deps: AdministrativeRecordDeps) => {
   const record = Effect.fn('Assessment.recordAdministrativeBatch')(function* (
     tenantId: string,
     batchId: string,
-    input: AdministrativeRecordInput & { readonly expectedTargetFingerprint: string },
+    input: AdministrativeRecordCommit,
     as: Principal,
   ) {
     const runtime = yield* ScoringRuntimeCatalog
@@ -583,14 +588,12 @@ export const administrativeRecordService = (deps: AdministrativeRecordDeps) => {
           // fingerprint is unchanged by the first press succeeding, and a
           // question with no per-person ceiling happily takes a second
           // finding on everybody.
-          if (input.idempotencyKey !== undefined) {
-            const already = yield* operationOfPress({
-              tenantId,
-              batchId,
-              idempotencyKey: input.idempotencyKey,
-            })
-            if (already !== null) return { ...already, replayed: true as const }
-          }
+          const already = yield* operationOfPress({
+            tenantId,
+            batchId,
+            idempotencyKey: input.idempotencyKey,
+          })
+          if (already !== null) return { ...already, replayed: true as const }
 
           // The question, again, on the locked connection: a new version or
           // a withdrawal committed between the shape and the lock leaves what
@@ -720,7 +723,7 @@ export const administrativeRecordService = (deps: AdministrativeRecordDeps) => {
           const operationId = yield* insertRecordOperation({
             tenantId,
             batchId,
-            idempotencyKey: input.idempotencyKey ?? null,
+            idempotencyKey: input.idempotencyKey,
             itemId: shape.item.id,
             itemRevisionId: shape.revision.id,
             targetKind: input.target.kind,

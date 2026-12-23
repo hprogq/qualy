@@ -145,9 +145,8 @@ export const watchBatch = (input: {
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
 
-    // a page from before the channel was a socket asks for an event stream
-    // with a plain GET - no origin on it, as a same-origin GET has none; it is
-    // told to upgrade, and goes on polling
+    // a plain GET is told to upgrade, before its origin is judged: a
+    // same-origin GET carries none
     if ((request.headers['upgrade'] ?? '').toLowerCase() !== 'websocket') {
       return HttpServerResponse.empty({ status: 426, headers: { upgrade: 'websocket' } })
     }

@@ -37,11 +37,11 @@ create unique index "uq_administrative_record_operation_rows_entry" on "administ
 
 create unique index "uq_administrative_record_operation_rows_participant" on "administrative_record_operation_rows" ("tenant_id", "operation_id", "participant_id");
 
-create table "administrative_record_operations" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "batch_id" uuid not null, "item_id" uuid not null, "item_revision_id" uuid not null, "target_kind" varchar(16) not null, "target_spec" jsonb not null, "actor_id" uuid null, "recorded_count" int4 not null, "idempotency_key" uuid null, "created_at" timestamptz(6) not null default now(), primary key ("id"));
+create table "administrative_record_operations" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "batch_id" uuid not null, "item_id" uuid not null, "item_revision_id" uuid not null, "target_kind" varchar(16) not null, "target_spec" jsonb not null, "actor_id" uuid null, "recorded_count" int4 not null, "idempotency_key" uuid not null, "created_at" timestamptz(6) not null default now(), primary key ("id"));
 
 create index "idx_administrative_record_operations_batch" on "administrative_record_operations" ("tenant_id", "batch_id", "created_at" DESC, "id");
 
-create unique index "uq_administrative_record_operations_press" on "administrative_record_operations" ("tenant_id", "batch_id", "idempotency_key") where idempotency_key IS NOT NULL;
+create unique index "uq_administrative_record_operations_press" on "administrative_record_operations" ("tenant_id", "batch_id", "idempotency_key");
 
 create unique index "uq_administrative_record_operations_tenant_id_id" on "administrative_record_operations" ("tenant_id", "id");
 
@@ -353,7 +353,7 @@ create index "idx_review_events_tenant_instance_created" on "review_events" ("te
 
 create unique index "uq_review_events_tenant_instance_id" on "review_events" ("tenant_id", "review_instance_id", "id");
 
-create table "review_instances" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "entry_id" uuid not null, "revision_id" uuid not null, "round_no" int4 not null, "origin" varchar(16) not null, "initiator" varchar(16) not null, "policy_revision_id" uuid not null, "recognition_revision_id" uuid not null, "supersedes_instance_id" uuid null, "appealed_instance_id" uuid null, "appealed_recognition_id" uuid null, "appealed_event_id" uuid null, "effective_chain" jsonb not null, "current_route" varchar(16) not null default 'normal', "current_stage_id" varchar(63) not null, "state" varchar(31) not null default 'active', "blocked_reason" varchar(31) null, "outcome" varchar(31) null, "current_role_ids" uuid[] not null, "current_node_id" uuid null, "current_node_path" ltree null, "created_at" timestamptz(6) not null default now(), "completed_at" timestamptz(6) null, primary key ("id"));
+create table "review_instances" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "entry_id" uuid not null, "revision_id" uuid not null, "round_no" int4 not null, "origin" varchar(16) not null, "initiator" varchar(16) not null, "policy_revision_id" uuid not null, "recognition_revision_id" uuid not null, "supersedes_instance_id" uuid null, "appealed_instance_id" uuid null, "appealed_recognition_id" uuid null, "appealed_event_id" uuid null, "effective_policy" jsonb not null, "current_route" varchar(16) not null default 'normal', "current_stage_id" varchar(63) not null, "state" varchar(31) not null default 'active', "blocked_reason" varchar(31) null, "outcome" varchar(31) null, "current_role_ids" uuid[] not null, "current_node_id" uuid null, "current_node_path" ltree null, "created_at" timestamptz(6) not null default now(), "completed_at" timestamptz(6) null, primary key ("id"));
 
 create index "idx_review_instances_inbox" on "review_instances" ("tenant_id", "state", "current_node_id");
 

@@ -150,6 +150,7 @@ const review = {
     rejectionReturns: true,
     approvalConcludes: true,
   },
+  recognitionForm: null,
   capabilities: {
     canDecide: true,
     canCancelSupplement: false,

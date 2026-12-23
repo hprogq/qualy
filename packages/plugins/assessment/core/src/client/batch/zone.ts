@@ -16,9 +16,9 @@ import { offsetMinutesAt, wallClockOf } from '@qualy/ui/instant'
 
 /**
  * The zone as the batch stored it, or nothing when this browser cannot read
- * it. Stored zones are checked when written, but a zone written before that
- * check, or one this browser's tz data does not know, must not take the
- * page down: the device's clock is the fallback.
+ * it. Zones are checked against the database's own list when they are
+ * written; one this browser's tz data does not know must not take the page
+ * down, and the device's clock is the fallback.
  */
 export const readableZone = (zone: string | null | undefined): string | undefined => {
   if (zone === null || zone === undefined || zone === '') return undefined

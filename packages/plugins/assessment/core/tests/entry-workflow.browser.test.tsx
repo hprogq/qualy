@@ -2646,6 +2646,7 @@ describe('judging a submission', () => {
       rejectionReturns: true,
       approvalConcludes: true,
     },
+    recognitionForm: null,
     capabilities: {
       canDecide: true,
       canCancelSupplement: false,

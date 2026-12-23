@@ -111,7 +111,7 @@ const liveCount = (entries: readonly EntryDto[]) =>
 /** how many more claims this question will still take from one person, when it sets a limit */
 export const roomLeft = (item: ItemDto, entries: readonly EntryDto[]): number | null => {
   if (item.maxEntries === null) return null
-  return Math.max(0, Math.min(item.maxEntries, MAX_ENTRIES_PER_ITEM) - liveCount(entries))
+  return Math.max(0, item.maxEntries - liveCount(entries))
 }
 
 /**
@@ -173,9 +173,6 @@ export const chainNamesOf = (
         mode?: unknown
         normal?: { stages?: unknown }
         escalation?: { stages?: unknown }
-        /** the one list with a marker in it, before the routes were two */
-        stages?: unknown
-        normalTerminal?: number
       } | null)
     | undefined
   if (stored == null || stored.mode === 'none') return { normal: [], escalation: [] }
@@ -185,15 +182,10 @@ export const chainNamesOf = (
   }
   const listOf = (held: unknown): readonly (string | null)[] =>
     Array.isArray(held) ? held.map(nameOf) : []
-  if (stored.normal !== undefined || stored.escalation !== undefined) {
-    return {
-      normal: listOf(stored.normal?.stages),
-      escalation: listOf(stored.escalation?.stages),
-    }
+  return {
+    normal: listOf(stored.normal?.stages),
+    escalation: listOf(stored.escalation?.stages),
   }
-  const flat = Array.isArray(stored.stages) ? stored.stages.map(nameOf) : []
-  const terminal = typeof stored.normalTerminal === 'number' ? stored.normalTerminal : 0
-  return { normal: flat.slice(0, terminal + 1), escalation: flat.slice(terminal + 1) }
 }
 
 export const standingRows = ({
@@ -359,8 +351,8 @@ const itemRow = (
  * The answers so far, read against the question as it now stands.
  *
  * A field is the same field across versions when it keeps its identity - its
- * own id, or, for forms written before ids, the key it has always been known
- * by - so a renamed key carries its answer with it. Anything whose type
+ * own id, or its key where it has none - so a renamed key carries its answer
+ * with it. Anything whose type
  * changed is left behind rather than reinterpreted: the same characters mean
  * one thing in a date and another in a sentence, and guessing which is not
  * this screen's to do. Fields the new form does not ask for simply stop being

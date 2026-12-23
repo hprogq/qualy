@@ -46,7 +46,7 @@ export const stageDraftId = (
 
 const copiesOf = (row: DraftRow): readonly DraftVersion[] => [
   draftVersionOf(row),
-  ...(row.alternatives ?? []),
+  ...row.alternatives,
 ]
 
 /** A panel owns its input; the shared browser store never silently replaces it. */
@@ -189,9 +189,7 @@ export function useLocalDraft<T>({
           current.revision !== head.current && current.writer !== writer.current
         const otherCopies =
           row.conflicted === true &&
-          (row.alternatives ?? []).some(
-            (copy) => copy.writer !== writer.current && copy.at > (at ?? 0),
-          )
+          row.alternatives.some((copy) => copy.writer !== writer.current && copy.at > (at ?? 0))
         if (!changedElsewhere && !otherCopies) return
         if (isEmpty.current(kept.current)) {
           head.current = current.revision

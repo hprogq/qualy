@@ -22,8 +22,8 @@ export const insertRecordOperation = (input: {
   targetSpec: Record<string, unknown>
   actorId: string
   recordedCount: number
-  /** the press this act came of; null only for acts written before presses had ids */
-  idempotencyKey: string | null
+  /** the press this act came of */
+  idempotencyKey: string
 }) =>
   db
     .query((k) =>

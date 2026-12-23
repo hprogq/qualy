@@ -778,8 +778,7 @@ export function ApproveDialog({
   // confirms that text verbatim. The mount key upstairs remakes this state
   // whenever the review or the locked text changes, so one claim's drafts
   // never leak into the next.
-  // `?? null` guards fixtures and callers built before the field existed
-  const form = review.recognitionForm ?? null
+  const form = review.recognitionForm
   const fields = useMemo(
     () =>
       form === null
@@ -788,7 +787,6 @@ export function ApproveDialog({
     [form],
   )
   const seed = useMemo(() => (form?.seed ?? {}) as Record<string, unknown>, [form])
-  // `?? {}` guards fixtures and callers built before the two fields existed
   const filed = (form?.filed ?? {}) as Record<string, unknown>
   const sources = useMemo(() => (form?.sources ?? {}) as Record<string, string>, [form])
   const filedFields = useMemo(() => fieldsOf(review.form.formConfig), [review.form.formConfig])

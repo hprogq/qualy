@@ -261,14 +261,12 @@ describe('resolution', () => {
     // ignoring it would leave the plugin contributing nothing, and the first
     // sign of that is whatever the capability generates once the plugin has
     // dropped out of its set
-    const workspace = createWorkspace([...INFRA, '@fake/plugin-legacy'], {
-      synthetic: [
-        { id: '@fake/plugin-legacy', qualy: { database: { entitiesEntry: 'index.js' } } },
-      ],
+    const workspace = createWorkspace([...INFRA, '@fake/plugin-misplaced'], {
+      synthetic: [{ id: '@fake/plugin-misplaced', qualy: { database: { entities: [] } } }],
     })
     try {
       await expect(resolve(workspace.manifestPath)).rejects.toThrow(
-        /@fake\/plugin-legacy declares qualy\.database, which belongs under qualy\.contributions\.database/,
+        /@fake\/plugin-misplaced declares qualy\.database, which belongs under qualy\.contributions\.database/,
       )
     } finally {
       workspace.dispose()

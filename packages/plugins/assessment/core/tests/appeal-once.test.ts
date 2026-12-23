@@ -185,12 +185,12 @@ describe.runIf(postgresAvailable)('one appeal per conclusion', () => {
               insert into review_instances
                 (tenant_id, entry_id, revision_id, round_no, origin, initiator,
                  appealed_instance_id, supersedes_instance_id, policy_revision_id,
-                 recognition_revision_id, effective_chain, current_route,
+                 recognition_revision_id, effective_policy, current_route,
                  current_stage_id, state, current_role_ids, current_node_id,
                  current_node_path, outcome, completed_at)
               select tenant_id, entry_id, revision_id, round_no + ${round++}, 'appeal',
                      'participant', appealed_instance_id, ${supersedes}::uuid,
-                     policy_revision_id, recognition_revision_id, effective_chain,
+                     policy_revision_id, recognition_revision_id, effective_policy,
                      current_route, current_stage_id, 'completed', current_role_ids,
                      current_node_id, current_node_path, ${outcome}, now()
               from review_instances where id = ${appealed.id}`)

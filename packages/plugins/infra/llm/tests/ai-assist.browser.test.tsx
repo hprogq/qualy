@@ -20,6 +20,7 @@ const state = (over: Partial<CapabilityState> = {}): CapabilityState => ({
   name: '会议室预订',
   purpose: '查询和预订会议室',
   data: ['会议室', '本人的预订'],
+  operations: [],
   state: 'on',
   enabled: true,
   available: true,
@@ -411,7 +412,13 @@ describe('an institution that uses AI', () => {
 
   it('names two abilities in the list and all of them behind it', async () => {
     const names = ['会议纪要', '会议室预订', '通知起草']
-    const listed = names.map((name) => ({ code: name, name, purpose: '', data: ['甲', '乙'] }))
+    const listed = names.map((name) => ({
+      code: name,
+      name,
+      purpose: '',
+      data: ['甲', '乙'],
+      operations: [],
+    }))
     const many = row({
       id: '22222222-2222-4222-8222-222222222222',
       capabilities: listed.slice(0, 2).map(({ code, name }) => ({ code, name })),

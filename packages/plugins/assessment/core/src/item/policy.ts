@@ -120,9 +120,9 @@ const checkQuorum = (
 }
 
 /**
- * The administrator's name for a step: short, spoken, optional. Optional
- * because policies written before names stay readable - the editor asks for
- * one on every step it saves.
+ * The administrator's name for a step: short, spoken, optional. The editor
+ * asks for one on every step it saves; a policy without them is still walked,
+ * its steps spelled by their unit and roles.
  */
 const checkLabel = (issues: PolicyIssue[], stage: Record<string, unknown>, at: string) => {
   const label = stage['label']
@@ -184,13 +184,6 @@ export const validateReviewPolicy = (policy: unknown): readonly PolicyIssue[] =>
   if (!isRecord(policy)) return [{ path: 'reviewPolicy', reason: 'policy-not-an-object' }]
 
   const issues: PolicyIssue[] = []
-  // A policy written as one list with `normalTerminal` in it is still read
-  // and still walked (§32.62); it may not be written again. Refusing it here
-  // rather than quietly accepting both shapes is what keeps the two routes
-  // from silently becoming a prefix of one another again.
-  if ('stages' in policy || 'normalTerminal' in policy) {
-    return [{ path: 'reviewPolicy', reason: 'policy-version-legacy' }]
-  }
   // "no review" is said, never implied: an empty stage list stays an error,
   // because an administrator who forgot to configure the route must not
   // discover it as submissions scoring themselves (§32.65)

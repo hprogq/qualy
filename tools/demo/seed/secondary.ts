@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { decideReviewAtCurrentStage } from './review-stage.ts'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
@@ -227,6 +228,7 @@ export const runSecondaryCollege = (world: World, story: Story) =>
               ...request,
               excludedParticipantIds: [],
               expectedTargetFingerprint: preview.targetFingerprint,
+              idempotencyKey: randomUUID(),
             },
             as,
           ),

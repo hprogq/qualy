@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { impactOf, unchangedScoring } from '../src/item/impact.ts'
+import type { ResolvedPolicy } from '../src/review/chain.ts'
 
 // What counts as a change to a live question. jsonb hands its objects back
 // with the keys re-sorted, so a configuration that came out of the
@@ -24,6 +25,24 @@ const POLICY = {
       },
     ],
   },
+}
+
+/** the same routes as a round froze them, landed on one unit */
+const RESOLVED: ResolvedPolicy = {
+  normal: [
+    {
+      id: 's1',
+      label: '初审',
+      route: 'normal',
+      index: 0,
+      selector: { kind: 'roleAt', nodeTypeId: 'n1', roleIds: ['r1', 'r2'] },
+      quorum: { type: 'any' },
+      roleIds: ['r1', 'r2'],
+      nodeId: 'u1',
+      skipped: null,
+    },
+  ],
+  escalation: [],
 }
 
 /** the same thing, with every object's keys written in another order */
@@ -74,7 +93,7 @@ const report = (next: { formConfig: unknown; reviewPolicy: unknown }) =>
         state: 'active',
         route: 'normal',
         stageId: 's1',
-        effectiveChain: POLICY,
+        effectivePolicy: RESOLVED,
         claimStandsOnIt: true,
       },
     ],

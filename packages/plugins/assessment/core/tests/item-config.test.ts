@@ -1118,9 +1118,6 @@ describe.runIf(postgresAvailable)('item configuration', () => {
               routes([{ selector: stage('n1').selector, quorum: { type: 'any' } }]),
               ['participant'],
             ),
-            oneListWithAMarker: yield* create({ stages: [stage('n1')], normalTerminal: 0 }, [
-              'participant',
-            ]),
             // the trusted path never walks the chain on the way in, but an
             // appeal walks its escalation route: that must be there
             administrativeChain: yield* create(routes([stage('n1')], [stage('a1')]), [
@@ -1146,8 +1143,6 @@ describe.runIf(postgresAvailable)('item configuration', () => {
     // and what is outside the grammar is still named and refused
     expect(issuesOf(result.unknownSelector)).toContain('policy-selector-kind')
     expect(issuesOf(result.unnamedStage)).toContain('policy-stage-id-required')
-    // one list with a marker in it is read forever and written never again
-    expect(issuesOf(result.oneListWithAMarker)).toEqual(['policy-version-legacy'])
     expect(Exit.isSuccess(result.administrativeChain)).toBe(true)
     expect(issuesOf(result.administrativeNoAppeal)).toEqual(['policy-escalation-required'])
     expect(issuesOf(result.administrativeEmpty)).toContain('policy-stages-required')

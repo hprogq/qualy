@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { decideReviewAtCurrentStage } from './review-stage.ts'
 import { Effect } from 'effect'
 import ExcelJS from 'exceljs'
@@ -986,6 +987,7 @@ export const runTerm = (input: {
             ...request,
             excludedParticipantIds: [],
             expectedTargetFingerprint: seen.targetFingerprint,
+            idempotencyKey: randomUUID(),
           },
           as,
         )

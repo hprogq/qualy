@@ -1237,7 +1237,7 @@ export const insertReviewInstance = (input: {
           appealedEventId: input.appealedEventId ?? null,
           policyRevisionId: input.policyRevisionId,
           recognitionRevisionId: input.recognitionRevisionId,
-          effectiveChain: jsonb(input.effectivePolicy),
+          effectivePolicy: jsonb(input.effectivePolicy),
           currentRoute: input.route,
           currentStageId: input.stageId,
           state: input.state,

@@ -15,9 +15,8 @@ export interface PolicyStage {
   readonly id: string
   /**
    * What the administrator calls this step - "班委初审", "辅导员终审" - for
-   * every screen that walks the route. Optional because policies written
-   * before names existed stay readable; the unit-and-roles composite is the
-   * fallback, never the preferred spelling.
+   * every screen that walks the route. The editor asks for one on every step;
+   * a step without one is spelled by its unit and roles, or by its number.
    */
   readonly label?: string
   readonly selector:
@@ -39,55 +38,19 @@ export interface ReviewPolicy {
   readonly escalation: readonly PolicyStage[]
 }
 
-/**
- * The name a step written before names had one answers to.
- *
- * Derived from its position in the single list that policy was: the one
- * thing that identified it then, and the same derivation the round rows were
- * backfilled with, so a round standing at step 2 of a legacy policy still
- * finds step 2 when the policy is read back.
- */
-export const legacyStageId = (flatIndex: number): string => `legacy-${flatIndex}`
-
-interface LegacyPolicy {
-  /** the one list with a marker in it, before the routes were two */
-  stages?: readonly (Omit<PolicyStage, 'id'> & { id?: string })[]
-  normalTerminal?: number
-  /** the escalation route while it was still called the doubt route */
-  doubt?: { stages?: unknown }
-}
-
 /** whether a stored policy says "no review at all", explicitly */
 export const policyModeOf = (stored: unknown): 'none' | 'workflow' =>
   typeof stored === 'object' && stored !== null && (stored as { mode?: unknown }).mode === 'none'
     ? 'none'
     : 'workflow'
 
-/**
- * The stored configuration as two routes, whichever version wrote it.
- *
- * A policy written as one list with `normalTerminal` in it is read as the
- * split it always described: everything up to and including the marker is
- * the ordinary route, everything after it is the escalation route. One
- * written while that route was called `doubt` is read under its new name.
- * Nothing is rewritten - an item revision is immutable, and the reading is
- * stable, so the same stored bytes give the same two routes every time.
- */
+const stagesOf = (route: unknown): readonly PolicyStage[] => {
+  const stages = (route as { stages?: unknown } | undefined)?.stages
+  return Array.isArray(stages) ? (stages as PolicyStage[]) : []
+}
+
+/** the stored configuration as its two routes; a question without review has neither */
 export const readPolicy = (stored: unknown): ReviewPolicy => {
-  if (typeof stored !== 'object' || stored === null) return { normal: [], escalation: [] }
-  const held = stored as {
-    normal?: { stages?: unknown }
-    escalation?: { stages?: unknown }
-  } & LegacyPolicy
-  const other = held.escalation ?? held.doubt
-  if (held.normal !== undefined || other !== undefined) {
-    return {
-      normal: Array.isArray(held.normal?.stages) ? (held.normal.stages as PolicyStage[]) : [],
-      escalation: Array.isArray(other?.stages) ? (other.stages as PolicyStage[]) : [],
-    }
-  }
-  const stages = Array.isArray(held.stages) ? held.stages : []
-  const terminal = typeof held.normalTerminal === 'number' ? held.normalTerminal : 0
-  const named = stages.map((stage, index) => ({ ...stage, id: stage.id ?? legacyStageId(index) }))
-  return { normal: named.slice(0, terminal + 1), escalation: named.slice(terminal + 1) }
+  const held = (stored ?? {}) as { normal?: unknown; escalation?: unknown }
+  return { normal: stagesOf(held.normal), escalation: stagesOf(held.escalation) }
 }

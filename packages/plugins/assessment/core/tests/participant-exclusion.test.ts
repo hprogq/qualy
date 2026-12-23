@@ -252,14 +252,10 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
                 appeal: appeal.id,
               }
             })
-          // the question takes more than one claim for the four below
+          // the question takes more than one claim for the three below
           yield* runSql(sql`update assessment_items set max_entries = null where id = ${g.item.id}`)
           // a refusal under appeal
           const refused = yield* appealed('reject')
-          // an approval under appeal, from before appeals left the claim
-          // where it stood: the claim was moved into review
-          const legacy = yield* appealed('approve')
-          yield* runSql(sql`update entries set status = 'in_review' where id = ${legacy.entryId}`)
           // an appeal re-routed onto a newer chain: the round that replaced it
           // still names what it contests
           const rerouted = yield* appealed('approve')
@@ -271,11 +267,11 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
               insert into review_instances
                 (tenant_id, entry_id, revision_id, round_no, origin, initiator,
                  appealed_instance_id, supersedes_instance_id, policy_revision_id,
-                 recognition_revision_id, effective_chain, current_route, current_stage_id,
+                 recognition_revision_id, effective_policy, current_route, current_stage_id,
                  state, current_role_ids, current_node_id, current_node_path)
               select tenant_id, entry_id, revision_id, round_no + 1, 'appeal', 'staff',
                      appealed_instance_id, id, policy_revision_id, recognition_revision_id,
-                     effective_chain, current_route, current_stage_id, 'active',
+                     effective_policy, current_route, current_stage_id, 'active',
                      current_role_ids, current_node_id, current_node_path
               from review_instances where id = ${rerouted.appeal}
               returning id`),
@@ -311,7 +307,6 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
             )
           return {
             refused: { ...refused, claim: yield* claimOf(refused.entryId) },
-            legacy: { ...legacy, claim: yield* claimOf(legacy.entryId) },
             rerouted: {
               ...rerouted,
               claim: yield* claimOf(rerouted.entryId),
@@ -330,12 +325,8 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
       status: 'rejected',
       current_review_instance_id: result.refused.decision,
     })
-    // not a draft: nobody reversed the approval it was contesting
-    expect(result.legacy.claim).toEqual({
-      status: 'approved',
-      current_review_instance_id: result.legacy.decision,
-    })
     expect(result.rerouted.round).toEqual({ state: 'completed', outcome: 'subject-excluded' })
+    // not a draft: nobody reversed the approval it was contesting
     expect(result.rerouted.claim).toEqual({
       status: 'approved',
       current_review_instance_id: result.rerouted.decision,

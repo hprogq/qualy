@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { readEntryChannels, type EntryChannel } from './channels.ts'
+import type { ResolvedPolicy } from '../review/chain.ts'
 import { db } from '../server/db.ts'
 
 // The item and score-group rows, as the configuration screens need them.
@@ -855,7 +856,7 @@ export interface OpenRoundRow {
   /** who wrote the filing under review: the other half of self-review */
   actorId: string
   /** the routes the round froze, for asking what stood before its step */
-  effectiveChain: unknown
+  effectivePolicy: ResolvedPolicy
   /**
    * The contract this round determines under, frozen when it opened.
    *
@@ -890,7 +891,7 @@ export const openRoundsOfItem = (tenantId: string, itemId: string) =>
           'ri.appealedInstanceId',
           'ri.appealedRecognitionId',
           'ri.appealedEventId',
-          'ri.effectiveChain',
+          'ri.effectivePolicy',
           'ri.recognitionRevisionId',
           'e.participantId',
           'er.actorId',
@@ -921,7 +922,7 @@ export const openRoundsOfItem = (tenantId: string, itemId: string) =>
             row.appealedRecognitionId == null ? null : String(row.appealedRecognitionId),
           appealedEventId: row.appealedEventId == null ? null : String(row.appealedEventId),
           actorId: String(row.actorId),
-          effectiveChain: row.effectiveChain,
+          effectivePolicy: row.effectivePolicy,
           recognitionRevisionId: String(row.recognitionRevisionId),
           claimStandsOnIt: row.claimStandsOnIt === true,
         })),

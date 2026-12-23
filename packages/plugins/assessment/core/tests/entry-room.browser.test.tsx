@@ -25,8 +25,8 @@ describe('room for another claim', () => {
     expect(mayFile(item(null), claims(MAX_ENTRIES_PER_ITEM, 'voided'))).toBe(true)
   })
 
-  it('holds a limit stored above the ceiling to the ceiling', () => {
-    expect(roomLeft(item(MAX_ENTRIES_PER_ITEM + 50), claims(MAX_ENTRIES_PER_ITEM))).toBe(0)
+  it('stops at the limit the question sets', () => {
+    expect(roomLeft(item(3), claims(2))).toBe(1)
     expect(mayFile(item(3), claims(2))).toBe(true)
     expect(mayFile(item(3), claims(3))).toBe(false)
   })
