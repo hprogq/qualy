@@ -8,20 +8,15 @@
 // value that ends up in a log.
 
 export type LlmRefusedReason =
-  /** the tenant has not turned models on, or has turned them off */
+  /** the institution has not opened the ability, or has closed it */
   | 'tenant-disabled'
-  /**
-   * the tenant's switch has moved since the caller's work started: it was
-   * turned off and on again, or the terms were confirmed anew
-   */
-  | 'superseded'
-  /** the switch is on under a notice that no longer describes what this deployment would send */
+  /** it was opened under terms that no longer describe what this deployment would send */
   | 'needs-confirmation'
   /** what the ability says must hold for this data did not, just before it would have been sent */
   | 'no-basis'
-  /** no model this deployment may use is configured for the purpose */
+  /** no model this deployment may use is configured for the ability */
   | 'unconfigured'
-  /** the model chosen for the purpose may not receive this kind of data here */
+  /** the model that answers for the ability may not receive this kind of data here */
   | 'not-permitted'
   /** this one call would be allowed to cost more than a call may */
   | 'call-budget'

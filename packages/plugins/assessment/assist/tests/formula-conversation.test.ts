@@ -12,7 +12,7 @@ import {
   assistantFeature,
   makeConversations,
 } from '@qualy/plugin-assistant/testkit'
-import { FeatureCatalog, LlmPurposeCatalog } from '@qualy/plugin-llm/plugin'
+import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import {
@@ -60,12 +60,11 @@ const layerOf = (url: string, provider: ReturnType<typeof scriptedProvider>) => 
       Layer.mergeAll(
         provider.layer,
         Layer.succeed(FeatureCatalog, [assistantFeature, formulas.ability.declaration]),
-        Layer.succeed(LlmPurposeCatalog, []),
         Layer.succeed(LlmConfig, {
           environment: 'development',
           operator: undefined,
           defaultProfile: profileByCode('bailian/qwen4-max')!,
-          purposeProfiles: new Map(),
+          featureProfiles: new Map(),
           providers: new Map<'bailian', { apiUrl: string; apiKey: Redacted.Redacted<string> }>([
             ['bailian', { apiUrl: 'https://provider.test/v1', apiKey: Redacted.make('test') }],
           ]),

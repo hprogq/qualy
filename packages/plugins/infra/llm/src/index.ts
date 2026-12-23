@@ -15,21 +15,21 @@ import { entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { featureHandlers, featureLayer } from './server/features.ts'
 import { featuresApi } from './api.ts'
-import { Ai, LlmPurposes } from './plugin.ts'
+import { Ai } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
-// The model gateway as a description: the ledger, the tenant switch and the
-// confirmations it keeps, the one service business plugins reach a model
-// through, the purposes they declare, and the page a tenant turns models on
-// from.
+// The model gateway as a description: the ledger, what each institution
+// opened and under which terms, the one service plugins reach a model
+// through, the abilities they declare, and the page an institution opens
+// them from.
 //
-// Which business work uses a model is not here. The gateway knows a purpose
-// only as a code and a kind of data some plugin declared; what a rule
-// document or a submission is belongs to the plugin that asked.
+// Which business work uses a model is not here. The gateway knows an ability
+// only by what some plugin declared about it; what the material it is sent
+// means belongs to the plugin that asked.
 
 const plugin = Plugin.define(
   '@qualy/plugin-llm',
@@ -45,7 +45,6 @@ const plugin = Plugin.define(
     config,
   },
   Db.entities([...entities]),
-  LlmPurposes.provider,
   Ai.provider,
   Api.group(featuresApi, featureHandlers),
   Access.permissions('llm', permissions),

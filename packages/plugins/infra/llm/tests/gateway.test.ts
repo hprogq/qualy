@@ -1,32 +1,30 @@
 import { randomUUID } from 'node:crypto'
 import { inspect } from 'node:util'
-import { Cause, Deferred, Effect, Exit, Fiber, Layer, Redacted, Ref, Schema } from 'effect'
+import { Cause, Deferred, Effect, Exit, Fiber, Ref, Schema } from 'effect'
 import { Prompt } from 'effect/ai'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   createTestContext,
-  databaseFor,
   postgresAvailable,
   type TestContext,
 } from '@qualy/plugin-database/testkit'
-import { transaction, type Orm } from '@qualy/plugin-database/server'
-import { entities } from '../src/db/entities.ts'
-import { profileByCode, type ProviderCode } from '../src/profiles.ts'
-import { LlmConfig, type LlmSettings, type ProviderAccess } from '../src/server/config.ts'
+import { transaction } from '@qualy/plugin-database/server'
+import { literal } from '@qualy/text'
+import type { AiBackground } from '../src/plugin.ts'
+import { profileByCode } from '../src/profiles.ts'
+import { derive } from '../src/server/conditions.ts'
+import { LlmConfig, type LlmSettings } from '../src/server/config.ts'
 import { inspectPrompt, reservationMicros, schemaBytes } from '../src/server/cost.ts'
 import { db, writeOffAbandoned } from '../src/server/db.ts'
 import {
   Llm,
   ledgerCutoff,
   purgeExpired,
-  serviceLayer,
   sweepAbandoned,
-  type PurposeRequest,
+  type GenerateObjectRequest,
 } from '../src/server/service.ts'
-import { LlmPurposeCatalog, type RegisteredPurpose } from '../src/plugin.ts'
-import { discloseFor } from '../src/server/disclosure.ts'
-import { literal } from '@qualy/text'
 import { scriptedProvider, type ProviderReply, type ScriptOptions } from '../src/testkit/index.ts'
+import { access, feature, minutes, settings, stack } from './support/tenant.ts'
 
 // The gateway against a provider that answers from a script.
 //
@@ -35,7 +33,7 @@ import { scriptedProvider, type ProviderReply, type ScriptOptions } from '../src
 // answer, and the ledger rows each outcome leaves. What these suites pin is
 // that every call is accounted for - including the ones that never come back
 // and the ones whose answer was billed and unusable - and that nothing leaves
-// the process for a tenant, a data class or a deployment that may not send it.
+// the process for an institution or a deployment that may not send it.
 
 const Item = Schema.Struct({
   title: Schema.String,
@@ -51,43 +49,23 @@ const reply = (value: unknown, usage = { prompt: 1000, completion: 200 }): Provi
 
 const answer = () => reply({ title: '献血', category: 'moral' })
 
-const access: ProviderAccess = {
-  apiUrl: 'https://provider.test/v1',
-  apiKey: Redacted.make('sk-test'),
-}
-
-const purpose = (code: string, dataClass: RegisteredPurpose['dataClass']): RegisteredPurpose => ({
-  code,
-  dataClass,
-  owner: 'test',
-  label: literal(code),
-  description: literal(code),
+/** what the suite asks for: one that may see pictures, and one whose model may not */
+const reading = (name: string): AiBackground => ({
+  ...minutes,
+  code: `test.${name}`,
+  name: literal(name),
+  purpose: { id: `test.${name}.reading`, label: literal(name) },
+  data: [{ id: `test.${name}.pages`, label: literal(name), class: 'synthetic' }],
+  retention: [{ id: `test.${name}.kept`, duration: 'P90D', label: literal(name) }],
 })
-
-// declared directly rather than compiled, so one may name personal data and
-// show that the gateway refuses it on its own
-const catalog: readonly RegisteredPurpose[] = [
-  purpose('test.item', 'synthetic'),
-  purpose('test.text-only', 'synthetic'),
-  purpose('test.personal', 'personal'),
-]
-
-const settings = (overrides: Partial<LlmSettings> = {}): LlmSettings => ({
-  environment: 'development',
-  operator: undefined,
-  defaultProfile: profileByCode('bailian/qwen4-max')!,
-  purposeProfiles: new Map(),
-  providers: new Map<ProviderCode, ProviderAccess>([
-    ['bailian', access],
-    ['tokenhub', access],
-    ['openai', access],
-  ]),
-  budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
-  concurrency: 4,
-  timeoutMs: 30_000,
-  queueTimeoutMs: 30_000,
-  ...overrides,
-})
+const item = reading('item')
+const textOnly = reading('text-only')
+const noImages = profileByCode('tokenhub/hy4-flash')!
+const providers: LlmSettings['providers'] = new Map([
+  ['bailian', access],
+  ['tokenhub', access],
+])
+const features = [feature, item, textOnly]
 
 /** what one default ask reserves, computed the way the gateway does */
 const reservationOf = (maxOutputTokens = 2000) => {
@@ -97,25 +75,35 @@ const reservationOf = (maxOutputTokens = 2000) => {
   return reservationMicros({ profile, inputTokens: inspected.inputTokens, maxOutputTokens })
 }
 
-/** turns models on for a tenant under what this deployment discloses, as a confirmation would */
-const enable = (tenantId: string, generation = 1) =>
+/** opens everything for an institution, under what it says now */
+const open = (tenantId: string) =>
   Effect.gen(function* () {
-    const { scopeDigest } = discloseFor(yield* LlmConfig, yield* LlmPurposeCatalog)
-    yield* db.query((k) =>
-      k
-        .insertInto('LlmTenantSwitch')
-        .values({ tenantId, enabled: true, generation, termsVersion: 'test-1', scopeDigest })
-        .execute(),
-    )
+    const deployment = yield* LlmConfig
+    for (const declared of features) {
+      const conditions = [...(derive(deployment, features, declared)?.terms ?? [])]
+      yield* db.query((k) =>
+        k
+          .insertInto('LlmFeature')
+          .values({
+            tenantId,
+            feature: declared.code,
+            enabled: true,
+            conditions,
+            changedAt: new Date(),
+            changedBy: randomUUID(),
+          })
+          .execute(),
+      )
+    }
   })
 
-/** turns the switch, moving its generation the way a real change does */
-const turn = (tenantId: string, enabled: boolean) =>
+const close = (tenantId: string) =>
   db.query((k) =>
     k
-      .updateTable('LlmTenantSwitch')
-      .set((eb) => ({ enabled, generation: eb('generation', '+', 1) }))
+      .updateTable('LlmFeature')
+      .set({ enabled: false })
       .where('tenantId', '=', tenantId)
+      .where('feature', '=', item.code)
       .execute(),
   )
 
@@ -131,14 +119,12 @@ const ledger = (tenantId: string) =>
 
 const ask = (
   tenantId: string,
-  extra: Partial<PurposeRequest<unknown, Record<string, unknown>, never>> = {},
+  extra: Partial<GenerateObjectRequest<unknown, Record<string, unknown>, never>> = {},
 ) =>
   Effect.flatMap(Llm, (llm) =>
-    llm.generateForPurpose({
+    llm.generateObject({
       tenantId,
-      purpose: 'test.item',
-      dataClass: 'synthetic',
-      generation: 1,
+      capability: item.code,
       schema: Item,
       objectName: 'item',
       prompt: PROMPT,
@@ -170,43 +156,26 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     await context?.dispose()
   })
 
+  /** the provider goes to the effect too, for a test that holds or counts requests while it runs */
+  const runWith = async <A, E>(
+    replies: readonly ProviderReply[],
+    effect: (provider: ReturnType<typeof scriptedProvider>) => Effect.Effect<A, E, any>,
+    overrides: Partial<LlmSettings> = {},
+    script: ScriptOptions = {},
+  ) => {
+    const provider = scriptedProvider(replies, script)
+    const layer = stack(context.url, { features, provider, settings: settings(overrides) })
+    const exit = await Effect.runPromiseExit(
+      Effect.provide(effect(provider), layer) as Effect.Effect<A, unknown>,
+    )
+    return { exit, provider }
+  }
   const run = <A, E>(
     replies: readonly ProviderReply[],
-    effect: Effect.Effect<A, E, Llm | LlmConfig | LlmPurposeCatalog | Orm>,
+    effect: Effect.Effect<A, E, any>,
     overrides: Partial<LlmSettings> = {},
     script: ScriptOptions = {},
-  ) => {
-    const provider = scriptedProvider(replies, script)
-    const layer = serviceLayer.pipe(
-      Layer.provide(provider.layer),
-      Layer.provideMerge(Layer.succeed(LlmConfig, settings(overrides))),
-      Layer.provideMerge(Layer.succeed(LlmPurposeCatalog, catalog)),
-      Layer.provideMerge(databaseFor(context.url, { entities: [...entities] })),
-    )
-    return Effect.runPromiseExit(Effect.provide(effect, layer)).then((exit) => ({ exit, provider }))
-  }
-
-  /** like run, for a test that needs the provider (to hold or count requests) while it runs */
-  const runWith = <A, E>(
-    replies: readonly ProviderReply[],
-    effect: (
-      provider: ReturnType<typeof scriptedProvider>,
-    ) => Effect.Effect<A, E, Llm | LlmConfig | LlmPurposeCatalog | Orm>,
-    overrides: Partial<LlmSettings> = {},
-    script: ScriptOptions = {},
-  ) => {
-    const provider = scriptedProvider(replies, script)
-    const layer = serviceLayer.pipe(
-      Layer.provide(provider.layer),
-      Layer.provideMerge(Layer.succeed(LlmConfig, settings(overrides))),
-      Layer.provideMerge(Layer.succeed(LlmPurposeCatalog, catalog)),
-      Layer.provideMerge(databaseFor(context.url, { entities: [...entities] })),
-    )
-    return Effect.runPromiseExit(Effect.provide(effect(provider), layer)).then((exit) => ({
-      exit,
-      provider,
-    }))
-  }
+  ) => runWith(replies, () => effect, overrides, script)
 
   const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
     if (Exit.isSuccess(exit)) return exit.value
@@ -220,7 +189,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     return String(Cause.squash(exit.cause))
   }
 
-  it('refuses a tenant that has not turned models on, and sends nothing', async () => {
+  it('refuses an institution that has not opened the ability, and sends nothing', async () => {
     const tenantId = randomUUID()
     const { exit, provider } = await run(
       [],
@@ -237,14 +206,13 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     const { exit, provider } = await run(
       [reply({ title: '献血', category: 'moral' }, { prompt: 1000, completion: 200 })],
       Effect.gen(function* () {
-        yield* enable(tenantId, 3)
-        const result = yield* ask(tenantId, { generation: 3 })
+        yield* open(tenantId)
+        const result = yield* ask(tenantId)
         return { result, rows: yield* ledger(tenantId) }
       }),
     )
     const { result, rows } = ok(exit)
     expect(result.value).toEqual({ title: '献血', category: 'moral' })
-    expect(result.generation).toBe(3)
     expect(result.profile).toBe('bailian/qwen4-max')
     // 1000 input at 10 yuan/M and 200 output at 30 yuan/M
     expect(result.costMicros).toBe(16_000n)
@@ -282,7 +250,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         ),
       ],
       Effect.gen(function* () {
-        yield* enable(tenantId)
+        yield* open(tenantId)
         const error = yield* Effect.flip(ask(tenantId))
         return { error, rows: yield* ledger(tenantId) }
       }),
@@ -309,7 +277,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     const { exit } = await run(
       [{ content, usage: { prompt: 800, completion: 100 } }],
       Effect.gen(function* () {
-        yield* enable(tenantId)
+        yield* open(tenantId)
         const error = yield* Effect.flip(ask(tenantId))
         return { error, rows: yield* ledger(tenantId) }
       }),
@@ -326,7 +294,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     const { exit } = await run(
       [{ content: JSON.stringify({ title: 'x', category: 'moral' }) }],
       Effect.gen(function* () {
-        yield* enable(tenantId)
+        yield* open(tenantId)
         yield* ask(tenantId)
         return yield* ledger(tenantId)
       }),
@@ -355,7 +323,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         const { exit } = await run(
           [scripted],
           Effect.gen(function* () {
-            yield* enable(tenantId)
+            yield* open(tenantId)
             const error = yield* Effect.flip(ask(tenantId))
             return { error, rows: yield* ledger(tenantId) }
           }),
@@ -375,7 +343,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const { exit } = await run(
         [answer()],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           const error = yield* Effect.flip(ask(tenantId))
           return { error, rows: yield* ledger(tenantId) }
         }),
@@ -389,21 +357,21 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     })
   })
 
-  describe('the switch, while a call waits or is out', () => {
-    it('does not send a queued call once the tenant turned models off', async () => {
+  describe('while a call waits for its place', () => {
+    it('does not send one that queued once the ability is closed', async () => {
       const tenantId = randomUUID()
       const release = Deferred.makeUnsafe<void>()
       const { exit, provider } = await runWith(
         [answer(), answer()],
         (provider) =>
           Effect.gen(function* () {
-            yield* enable(tenantId)
+            yield* open(tenantId)
             const first = yield* Effect.forkChild(ask(tenantId).pipe(Effect.flip))
             yield* provider.whenReceived(1)
             // the only place is taken; the second call waits for it
             const second = yield* Effect.forkChild(ask(tenantId).pipe(Effect.flip))
             yield* Effect.yieldNow
-            yield* turn(tenantId, false)
+            yield* close(tenantId)
             yield* Deferred.succeed(release, undefined)
             return {
               first: yield* Fiber.join(first),
@@ -422,80 +390,6 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       expect(rows.map((row) => row.status)).toEqual(['succeeded'])
     })
 
-    it('does not let a queued call cross the switch going off and on again', async () => {
-      const tenantId = randomUUID()
-      const release = Deferred.makeUnsafe<void>()
-      const { exit, provider } = await runWith(
-        [answer(), answer()],
-        (provider) =>
-          Effect.gen(function* () {
-            yield* enable(tenantId)
-            const first = yield* Effect.forkChild(ask(tenantId).pipe(Effect.flip))
-            yield* provider.whenReceived(1)
-            const second = yield* Effect.forkChild(ask(tenantId).pipe(Effect.flip))
-            yield* Effect.yieldNow
-            yield* turn(tenantId, false)
-            yield* turn(tenantId, true)
-            yield* Deferred.succeed(release, undefined)
-            return { first: yield* Fiber.join(first), second: yield* Fiber.join(second) }
-          }),
-        { concurrency: 1 },
-        { hold: (index) => (index === 0 ? Deferred.await(release) : undefined) },
-      )
-      const { first, second } = ok(exit)
-      expect(first).toMatchObject({ _tag: 'LLM_RESULT_DISCARDED' })
-      expect(second).toMatchObject({ _tag: 'LLM_REFUSED', reason: 'superseded' })
-      expect(provider.requests).toHaveLength(1)
-    })
-
-    it('sends nothing while the switch is on under a notice that no longer describes the deployment', async () => {
-      const tenantId = randomUUID()
-      const { exit, provider } = await run(
-        [],
-        Effect.gen(function* () {
-          yield* db.query((k) =>
-            k
-              .insertInto('LlmTenantSwitch')
-              .values({
-                tenantId,
-                enabled: true,
-                generation: 1,
-                termsVersion: 'test-1',
-                scopeDigest: '0'.repeat(64),
-              })
-              .execute(),
-          )
-          const llm = yield* Llm
-          return {
-            refused: yield* Effect.flip(ask(tenantId)),
-            availability: yield* llm.availability({
-              tenantId,
-              purpose: 'test.item',
-              dataClass: 'synthetic',
-            }),
-          }
-        }),
-      )
-      expect(ok(exit)).toEqual({
-        refused: expect.objectContaining({ reason: 'needs-confirmation' }),
-        availability: { state: 'needs-confirmation' },
-      })
-      expect(provider.requests).toEqual([])
-    })
-
-    it('refuses a call made under an older generation than the switch has', async () => {
-      const tenantId = randomUUID()
-      const { exit, provider } = await run(
-        [],
-        Effect.gen(function* () {
-          yield* enable(tenantId, 4)
-          return yield* Effect.flip(ask(tenantId, { generation: 3 }))
-        }),
-      )
-      expect(ok(exit)).toMatchObject({ reason: 'superseded' })
-      expect(provider.requests).toEqual([])
-    })
-
     it('turns a call away unsent when no place frees up in time', async () => {
       const tenantId = randomUUID()
       const release = Deferred.makeUnsafe<void>()
@@ -503,7 +397,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         [answer(), answer()],
         (provider) =>
           Effect.gen(function* () {
-            yield* enable(tenantId)
+            yield* open(tenantId)
             const first = yield* Effect.forkChild(ask(tenantId))
             yield* provider.whenReceived(1)
             const second = yield* Effect.flip(ask(tenantId))
@@ -529,7 +423,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         [answer()],
         (provider) =>
           Effect.gen(function* () {
-            yield* enable(tenantId)
+            yield* open(tenantId)
             const call = yield* Effect.forkChild(ask(tenantId))
             yield* provider.whenReceived(1)
             // a sweep that believed the call abandoned
@@ -556,7 +450,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         [answer()],
         (provider) =>
           Effect.gen(function* () {
-            yield* enable(tenantId)
+            yield* open(tenantId)
             const call = yield* Effect.forkChild(ask(tenantId))
             yield* provider.whenReceived(1)
             yield* db.query((k) =>
@@ -590,7 +484,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const { exit, provider } = await run(
         [answer(), answer()],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           // 16384 output tokens at 30 yuan/M reserve about 0.49 yuan
           const tooLong = yield* Effect.flip(ask(tenantId, { maxOutputTokens: 16384 }))
           // one call reserves its estimate and settles at 0.016; the run then
@@ -626,7 +520,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         // the provider counts far more than any estimate of this prompt
         [reply({ title: 'x', category: 'moral' }, { prompt: 11_000, completion: 200 })],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           const result = yield* ask(tenantId)
           return { result, rows: yield* ledger(tenantId) }
         }),
@@ -648,7 +542,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
         Array.from({ length: 10 }, answer),
         (provider) =>
           Effect.gen(function* () {
-            yield* enable(tenantId)
+            yield* open(tenantId)
             const refused = yield* Ref.make(0)
             const allRefused = yield* Deferred.make<void>()
             // forked from this fiber, one after another, so all ten belong to it
@@ -694,28 +588,22 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
   })
 
   describe('what a request may carry', () => {
-    it('sends no personal data and no image to a model that may not have them', async () => {
+    it('sends no image to a model that cannot see one', async () => {
       const tenantId = randomUUID()
       const { exit, provider } = await run(
         [],
         Effect.gen(function* () {
-          yield* enable(tenantId)
-          const personal = yield* Effect.flip(
-            ask(tenantId, { purpose: 'test.personal', dataClass: 'personal' }),
-          )
-          const image = yield* Effect.flip(
+          yield* open(tenantId)
+          return yield* Effect.flip(
             ask(tenantId, {
-              purpose: 'test.text-only',
+              capability: textOnly.code,
               prompt: withImages({ type: 'file', mediaType: 'image/png', data: png(10, 10) }),
             }),
           )
-          return { personal, image }
         }),
-        { purposeProfiles: new Map([['test.text-only', profileByCode('tokenhub/hy4-flash')!]]) },
+        { featureProfiles: new Map([[textOnly.code, noImages]]), providers },
       )
-      const { personal, image } = ok(exit)
-      expect(personal).toMatchObject({ reason: 'not-permitted' })
-      expect(image).toMatchObject({ reason: 'not-permitted' })
+      expect(ok(exit)).toMatchObject({ reason: 'not-permitted' })
       expect(provider.requests).toEqual([])
     })
 
@@ -736,7 +624,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const { exit, provider } = await run(
         [],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           return yield* Effect.forEach(rejected, (files) =>
             Effect.flip(ask(tenantId, { prompt: withImages(...files) })),
           )
@@ -762,21 +650,18 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       expect(large.inputTokens - small.inputTokens).toBe(50 * 25 - 1)
     })
 
-    it('treats a call outside a model limit, a purpose or a run ref that is not a code as a mistake', async () => {
-      const tenantId = randomUUID()
+    it('treats a call outside a model limit or a run ref that is not a code as a mistake', async () => {
       for (const extra of [
         { maxOutputTokens: 0 },
         { maxOutputTokens: 1.5 },
         { maxOutputTokens: 16385 },
-        { purpose: '张三的预约' },
-        { purpose: 'test.undeclared' },
-        { dataClass: 'public' as const },
         { run: { ref: '20240001 张三', budgetMicros: 1n } },
       ]) {
+        const tenantId = randomUUID()
         const { exit, provider } = await run(
           [answer()],
           Effect.gen(function* () {
-            yield* enable(tenantId).pipe(Effect.ignore)
+            yield* open(tenantId)
             return yield* ask(tenantId, extra)
           }),
         )
@@ -792,7 +677,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const { exit, provider } = await run(
         [answer()],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           return yield* transaction(ask(tenantId))
         }),
       )
@@ -805,7 +690,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const { exit } = await run(
         [answer()],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           // claim, call outside, write back: the write-back fails
           yield* transaction(Effect.void)
           yield* ask(tenantId)
@@ -819,41 +704,16 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     })
   })
 
-  it('treats a purpose as unconfigured where its provider has no key or the model is not cleared', async () => {
-    const tenantId = randomUUID()
-    const { exit } = await run(
-      [],
-      Effect.gen(function* () {
-        yield* enable(tenantId)
-        const missingKey = yield* Effect.flip(ask(tenantId))
-        return missingKey
-      }),
-      { providers: new Map([['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }]]) },
-    )
-    expect(ok(exit)).toMatchObject({ reason: 'unconfigured' })
-
-    const production = await run(
-      [],
-      Effect.gen(function* () {
-        const productionTenant = randomUUID()
-        yield* enable(productionTenant)
-        const llm = yield* Llm
-        return {
-          refused: yield* Effect.flip(ask(productionTenant)),
-          availability: yield* llm.availability({
-            tenantId: productionTenant,
-            purpose: 'test.item',
-            dataClass: 'synthetic',
-          }),
-        }
-      }),
-      { environment: 'production' },
-    )
-    // no profile is approved for production yet
-    expect(ok(production.exit)).toEqual({
-      refused: expect.objectContaining({ reason: 'unconfigured' }),
-      availability: { state: 'unconfigured' },
+  it('is unconfigured where the provider has no key or the model is not cleared', async () => {
+    const unconfigured = async (overrides: Partial<LlmSettings>) => {
+      const { exit } = await run([], Effect.flip(ask(randomUUID())), overrides)
+      expect(ok(exit)).toMatchObject({ reason: 'unconfigured' })
+    }
+    await unconfigured({
+      providers: new Map([['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }]]),
     })
+    // no profile is approved for production yet
+    await unconfigured({ environment: 'production' })
   })
 
   it('writes off a call left reserved by a process that stopped', async () => {
@@ -966,7 +826,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       const { exit } = await run(
         [answer()],
         Effect.gen(function* () {
-          yield* enable(tenantId)
+          yield* open(tenantId)
           // the oldest call the longest window may count, and an expired one
           yield* call(tenantId, { settledAt: new Date(Date.now() - longest + DAY), cost: 30_000n })
           yield* call(tenantId, { settledAt: new Date(ledgerCutoff(Date.now()).getTime() - DAY) })
@@ -985,38 +845,6 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
       )
       expect(Exit.isFailure(exit)).toBe(true)
       expect(inspect(exit, { depth: 8 })).toContain('tenant-budget')
-    })
-  })
-
-  it('reports availability without making a call', async () => {
-    const tenantId = randomUUID()
-    const { exit } = await run(
-      [],
-      Effect.gen(function* () {
-        const llm = yield* Llm
-        const before = yield* llm.availability({
-          tenantId,
-          purpose: 'test.item',
-          dataClass: 'synthetic',
-        })
-        yield* enable(tenantId, 5)
-        const after = yield* llm.availability({
-          tenantId,
-          purpose: 'test.item',
-          dataClass: 'synthetic',
-        })
-        return { before, after }
-      }),
-    )
-    expect(ok(exit)).toEqual({
-      before: { state: 'tenant-disabled' },
-      after: {
-        state: 'ready',
-        profile: 'bailian/qwen4-max',
-        generation: 5,
-        images: true,
-        maxOutputTokens: 16_384,
-      },
     })
   })
 })

@@ -63,8 +63,8 @@ describe('gateway configuration', () => {
     const typo = await configured({}, { QUALY_LLM_PROFILE: 'bailian/qwen-max-typo' })
     expect(Exit.isFailure(typo) && Cause.pretty(typo.cause)).toContain('QUALY_LLM_PROFILE')
 
-    const purpose = await configured({ purposes: { 'x.y': 'nobody/model' } }, {})
-    expect(Exit.isFailure(purpose) && Cause.pretty(purpose.cause)).toContain('purpose x.y')
+    const single = await configured({ profiles: { 'x.y': 'nobody/model' } }, {})
+    expect(Exit.isFailure(single) && Cause.pretty(single.cause)).toContain('x.y names')
   })
 
   it('never reaches the development-only provider from a production server', async () => {

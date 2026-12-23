@@ -2,9 +2,7 @@ import { createHash } from 'node:crypto'
 import { text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
-import type { RegisteredPurpose } from '../plugin.ts'
 import {
-  PROVIDER_RECORDS,
   permits,
   productionReady,
   type DataClass,
@@ -16,71 +14,18 @@ import type { LlmSettings } from './config.ts'
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
-// Frozen inputs to the legacy switch digest.
-export const TERMS_VERSION = '2026-12'
-
-/** how long a draft nobody adopted is kept after its task ends */
-export const DRAFT_RETENTION_DAYS = 30
-
-/** the model that answers for a purpose here, if one may have all of this data */
+/** the model that answers for a service or an ability here, if one may have all of this data */
 export const routeOf = (
   settings: LlmSettings,
-  purpose: string,
+  feature: string,
   ...classes: readonly DataClass[]
 ): ModelProfile | 'unconfigured' | 'not-permitted' => {
-  const profile = settings.purposeProfiles.get(purpose) ?? settings.defaultProfile
+  const profile = settings.featureProfiles.get(feature) ?? settings.defaultProfile
   const access = settings.providers.get(profile.provider)
   if (access === undefined || 'refusal' in access) return 'unconfigured'
   if (settings.environment === 'production' && !productionReady(profile)) return 'unconfigured'
   if (!classes.every((one) => permits(profile, settings.environment, one))) return 'not-permitted'
   return profile
-}
-
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
-
-export const discloseFor = (settings: LlmSettings, catalog: readonly RegisteredPurpose[]) => {
-  const features: { purpose: RegisteredPurpose; profile: ModelProfile }[] = []
-  for (const purpose of catalog) {
-    const routed = routeOf(settings, purpose.code, purpose.dataClass)
-    if (typeof routed !== 'string') features.push({ purpose, profile: routed })
-  }
-  const byProvider = new Map<ProviderCode, ModelProfile[]>()
-  for (const { profile } of features) {
-    const known = byProvider.get(profile.provider) ?? []
-    if (!known.includes(profile)) known.push(profile)
-    byProvider.set(profile.provider, known)
-  }
-  const recipients = [...byProvider].map(([provider, profiles]) => ({
-    provider,
-    record: PROVIDER_RECORDS[provider],
-    profiles,
-  }))
-  const scopeDigest = sha256(
-    JSON.stringify({
-      terms: TERMS_VERSION,
-      environment: settings.environment,
-      operator:
-        settings.operator === undefined
-          ? null
-          : { name: settings.operator.name, role: settings.operator.role },
-      features: features.map(({ purpose, profile }) => ({
-        code: purpose.code,
-        dataClass: purpose.dataClass,
-        profile: profile.code,
-      })),
-      recipients: recipients.map((recipient) => ({
-        provider: recipient.provider,
-        record: recipient.record?.version ?? null,
-        profiles: recipient.profiles.map((profile) => ({
-          code: profile.code,
-          inference: profile.inference !== null,
-          production: profile.production?.approvedAt ?? null,
-        })),
-      })),
-      retention: { draftDays: DRAFT_RETENTION_DAYS, ledgerYears: 3, adminYears: 3 },
-    }),
-  )
-  return { scopeDigest }
 }
 
 export interface TenantDetails {
@@ -143,4 +88,4 @@ export const PROVIDER_NAMES: Record<ProviderCode, Text> = {
   openai: text(m.provider_name_openai),
 }
 
-export const bodyDigest = (body: string) => sha256(body)
+export const bodyDigest = (body: string) => createHash('sha256').update(body).digest('hex')

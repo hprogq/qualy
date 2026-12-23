@@ -6,7 +6,7 @@ import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities } from '../db/entities.ts'
 import type { DataClass } from '../profiles.ts'
 
-// The gateway's view of its own two tables.
+// The gateway's ledger, as queries.
 //
 // Instants come in as parameters rather than from `now()`, as in storage: the
 // budget window and the abandoned-call sweep are tested on a clock the suite
@@ -253,70 +253,3 @@ export const purgeExpiredCalls = (input: { settledBefore: Date; limit: number })
         .execute(),
     )
     .pipe(Effect.map((rows) => rows.length))
-
-export interface TenantSwitchRow {
-  readonly enabled: boolean
-  readonly generation: number
-  readonly termsVersion: string | null
-  readonly scopeDigest: string | null
-  readonly confirmationId: string | null
-}
-
-/**
- * One tenant's switch as it stands.
- *
- * `share` holds the row against a change until the transaction ends: a
- * reservation reads it that way, so a switch turned off either commits
- * before the reservation reads it, and is seen, or waits until the
- * reservation is in, and then finds the call already on record.
- */
-export const tenantSwitch = (tenantId: string, options: { readonly share?: boolean } = {}) =>
-  db
-    .query((k) => {
-      const query = k
-        .selectFrom('LlmTenantSwitch')
-        .select(['enabled', 'generation', 'termsVersion', 'scopeDigest', 'confirmationId'])
-        .where('tenantId', '=', tenantId)
-      return (options.share === true ? query.forShare() : query).executeTakeFirst()
-    })
-    .pipe(
-      Effect.map(
-        (row): TenantSwitchRow | undefined =>
-          row && {
-            enabled: Boolean(row.enabled),
-            generation: Number(row.generation),
-            termsVersion: row.termsVersion ?? null,
-            scopeDigest: row.scopeDigest ?? null,
-            confirmationId: row.confirmationId ?? null,
-          },
-      ),
-    )
-
-/**
- * When a generation's last confirmation ended. Every change that moves the
- * generation ends the confirmation in force, so this is when the switch
- * left it.
- */
-export const generationEnd = (input: { tenantId: string; generation: number }) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('LlmTenantConfirmation')
-        .select(sql<Date | null>`max(ended_at)`.as('ended'))
-        .where('tenantId', '=', input.tenantId)
-        .where('generation', '=', input.generation)
-        .executeTakeFirst(),
-    )
-    .pipe(Effect.map((row) => (row?.ended == null ? null : new Date(row.ended))))
-
-/** when the switch last changed, for a generation no confirmation recorded */
-export const switchChangedAt = (tenantId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('LlmTenantSwitch')
-        .select(['changedAt'])
-        .where('tenantId', '=', tenantId)
-        .executeTakeFirst(),
-    )
-    .pipe(Effect.map((row) => (row === undefined ? null : new Date(row.changedAt))))

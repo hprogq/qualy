@@ -30,32 +30,23 @@ import { databaseFor, runSql } from '@qualy/plugin-database/testkit'
 import { entities } from '../../src/db/entities.ts'
 import { permissions } from '../../src/permissions.ts'
 import { llmActions } from '../../src/actions.ts'
-import { LlmPurposeCatalog, type RegisteredPurpose } from '../../src/plugin.ts'
 import { profileByCode, type ProviderCode } from '../../src/profiles.ts'
 import { LlmConfig, type LlmSettings, type ProviderAccess } from '../../src/server/config.ts'
 import { type TenantDetails } from '../../src/server/disclosure.ts'
 
-// The gateway, its switch and the people who may touch it, on a scratch
-// database: what the suites about a tenant's use of models start from.
+// The gateway, what is open and the people who may touch that, on a scratch
+// database: what the suites about an institution's use of models start from.
 
 export const access: ProviderAccess = {
   apiUrl: 'https://provider.test/v1',
   apiKey: Redacted.make('k'),
 }
 
-export const purpose = (code: string): RegisteredPurpose => ({
-  code,
-  dataClass: 'synthetic',
-  owner: 'test',
-  label: literal(`label of ${code}`),
-  description: literal(`what ${code} sends`),
-})
-
 export const settings = (overrides: Partial<LlmSettings> = {}): LlmSettings => ({
   environment: 'development',
   operator: undefined,
   defaultProfile: profileByCode('bailian/qwen4-max')!,
-  purposeProfiles: new Map(),
+  featureProfiles: new Map(),
   providers: new Map<ProviderCode, ProviderAccess>([['bailian', access]]),
   budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
   concurrency: 4,
@@ -110,7 +101,6 @@ export const stack = (
     features?: readonly AiFeature[]
     provider?: ReturnType<typeof scriptedProvider>
     settings?: LlmSettings
-    purposes?: readonly RegisteredPurpose[]
   } = {},
 ) =>
   booted(
@@ -138,7 +128,6 @@ export const stack = (
           databaseFor(url, { entities: closure }),
           uiLayer,
           Layer.succeed(LlmConfig, options.settings ?? settings()),
-          Layer.succeed(LlmPurposeCatalog, options.purposes ?? [purpose('test.item')]),
         ),
       ),
     ),

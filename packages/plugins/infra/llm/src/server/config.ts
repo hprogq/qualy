@@ -10,14 +10,14 @@ import {
   type ProviderCode,
 } from '../profiles.ts'
 
-// What the gateway was told about this deployment: which model answers which
-// purpose, how much a call and a tenant may spend, and the credentials each
+// What the gateway was told about this deployment: which model answers for
+// what, how much a call and a tenant may spend, and the credentials each
 // provider needs.
 //
 // The choice of model is the manifest's, with an environment override, so a
 // deployment can move to another verified model without a release. The keys
 // are the environment's only. A provider without its key takes part
-// unconfigured: the purposes routed to it answer "unconfigured" and the rest
+// unconfigured: what is routed to it answers "unconfigured" and the rest
 // of the product does not notice, which is how a development machine without
 // keys and CI run this same manifest. A model name nobody knows is a typo and
 // stops the server, because guessing would mean sending data somewhere the
@@ -29,10 +29,10 @@ const YUAN = /^\d{1,9}(?:\.\d{1,6})?$/
 const Yuan = Schema.String.check(Schema.isPattern(YUAN))
 
 export const LlmManifestConfig = Schema.Struct({
-  /** the profile a purpose uses unless it is named below */
+  /** the profile that answers for everything not named below */
   profile: Schema.optional(Schema.String),
-  /** purpose -> profile, for a purpose that needs a different model */
-  purposes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** the code of a service or a background ability -> the profile that answers for it instead */
+  profiles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   budgets: Schema.optional(
     Schema.Struct({
       /** the most one call may be allowed to cost, in yuan */
@@ -78,7 +78,8 @@ export interface LlmSettings {
   readonly operatorId?: string | undefined
   readonly operator: Operator | undefined
   readonly defaultProfile: ModelProfile
-  readonly purposeProfiles: ReadonlyMap<string, ModelProfile>
+  /** by the code of the service or the background ability it answers for */
+  readonly featureProfiles: ReadonlyMap<string, ModelProfile>
   readonly providers: ReadonlyMap<ProviderCode, ProviderAccess>
   readonly budgets: {
     readonly callMicros: bigint
@@ -192,12 +193,11 @@ export const config = (
           ),
         )
       }
-      const purposeProfiles = new Map<string, ModelProfile>()
-      for (const [purpose, code] of Object.entries(declared.purposes ?? {})) {
+      const featureProfiles = new Map<string, ModelProfile>()
+      for (const [feature, code] of Object.entries(declared.profiles ?? {})) {
         const profile = profileByCode(code)
-        if (profile === undefined)
-          return yield* Effect.die(unknownProfile(code, `purpose ${purpose}`))
-        purposeProfiles.set(purpose, profile)
+        if (profile === undefined) return yield* Effect.die(unknownProfile(code, feature))
+        featureProfiles.set(feature, profile)
       }
 
       const bailianUrl = yield* Config.option(Config.String('QUALY_LLM_BAILIAN_BASE_URL'))
@@ -247,12 +247,12 @@ export const config = (
         }
       }
 
-      const routed = [defaultProfile, ...purposeProfiles.values()]
+      const routed = [defaultProfile, ...featureProfiles.values()]
       if (environment === 'production') {
         for (const profile of routed) {
           if (!productionReady(profile)) {
             yield* Effect.logWarning(
-              `model profile ${profile.code} is not cleared for production; purposes routed to it are unconfigured`,
+              `model profile ${profile.code} is not cleared for production; what is routed to it is unconfigured`,
             )
           }
         }
@@ -267,7 +267,7 @@ export const config = (
           Effect.map((x) => x.trim() || undefined),
         ),
         defaultProfile,
-        purposeProfiles,
+        featureProfiles,
         providers,
         budgets: {
           callMicros: yuanToMicros(budgets.call ?? '2'),

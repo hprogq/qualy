@@ -1,8 +1,8 @@
 import { defineEntity } from '@mikro-orm/core'
 
-// The tables the model gateway owns: one row per call it let through, one row
-// per tenant that has said whether it uses models at all, and every notice a
-// tenant confirmed on the way.
+// The tables the model gateway owns: one row per call it let through, what
+// each institution opened under which terms, every change to that and what
+// was shown for it, and which terms each person has seen.
 //
 // No foreign keys to tenants. The ledger and the confirmations outlive the
 // rows they would point at by design - both have retention minimums of
@@ -90,12 +90,8 @@ export const LlmCall = defineEntity({
 })
 
 /**
- * Whether one tenant uses models, and how many times that has changed.
- *
- * No row means never enabled. The generation moves on every change in either
- * direction, so work started under one setting can tell, when it comes back,
- * that the setting it started under is no longer the one in force - even if
- * the tenant switched off and on again while it was away.
+ * Whether one tenant used models, from before abilities were opened one by
+ * one. Nothing reads or writes it any more; what stands now is LlmFeature.
  */
 export const LlmTenantSwitch = defineEntity({
   name: 'LlmTenantSwitch',
@@ -127,13 +123,9 @@ export const LlmTenantSwitch = defineEntity({
 })
 
 /**
- * One notice a tenant confirmed, exactly as it was shown.
- *
- * Append-only: the body, its digest and the disclosure facts behind it are
- * never rewritten, whatever happens later to the tenant's details, the
- * deployment, the provider records or the notice text. The only change a row
- * sees is its end - turned off, or superseded by a later confirmation - set
- * once.
+ * One notice a tenant confirmed for that switch, exactly as it was shown.
+ * Nothing reads or writes it any more either; what is confirmed now is kept
+ * with each change of an ability.
  */
 export const LlmTenantConfirmation = defineEntity({
   name: 'LlmTenantConfirmation',

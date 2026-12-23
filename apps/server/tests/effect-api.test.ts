@@ -272,7 +272,7 @@ const shell = (url: string, assembled = normal) => {
                 environment: 'development',
                 operator: undefined,
                 defaultProfile: profileByCode('bailian/qwen4-max')!,
-                purposeProfiles: new Map(),
+                featureProfiles: new Map(),
                 providers: new Map([
                   ['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }],
                   ['tokenhub', { refusal: 'QUALY_LLM_TOKENHUB_API_KEY is not set' }],

@@ -34,8 +34,7 @@ import {
   type LlmRefusedReason,
 } from '../errors.ts'
 import { PROFILES, strictestOf, type DataClass, type ModelProfile } from '../profiles.ts'
-import { LlmPurposeCatalog } from '../plugin.ts'
-import { discloseFor, routeOf } from './disclosure.ts'
+import { routeOf } from './disclosure.ts'
 import { LlmConfig, type LlmSettings } from './config.ts'
 import {
   costMicros,
@@ -47,39 +46,33 @@ import {
 } from './cost.ts'
 import {
   chargedFor,
-  generationEnd,
-  switchChangedAt,
   insertReservation,
   lockTenantSpending,
   purgeExpiredCalls,
   runSpent,
   settleCall,
   tenantSpentSince,
-  tenantSwitch,
   writeOffAbandoned,
   type SettledStatus,
 } from './db.ts'
 
-// The one way a business plugin reaches a model.
-//
-// Every call goes through the same gates before anything leaves the process -
-// is the tenant using models under the setting the caller's work started
-// with, is there a model this deployment may use for the purpose, may that
-// model receive this kind of data here, and is there budget - and every call
-// is written down before it is made, so one that never comes back is still
-// accounted for.
-//
-// The order is the point. A call first waits for a place among the calls
-// this process lets run at once, and only then reads the switch and reserves
-// its budget, in one short transaction, and sends at once. So a call that
-// queued while the tenant turned models off finds out before it sends, and a
-// reservation is never older than the request it pays for. Nothing is held
-// open while the model works: the reservation commits before the request
-// leaves, and the settlement is its own statement afterwards.
+// The one way a plugin reaches a model.
 //
 // A conversation's turns are made for somebody who is there, a background
-// ability's questions for an institution; both only under abilities it has
-// opened. What still asks by purpose keeps the switch that came before them.
+// ability's questions for an institution. Both go through the same gates
+// before anything leaves the process - has the institution opened this, under
+// the terms that hold now, is there a model this deployment may use for it,
+// may that model receive this kind of data here, and is there budget - and
+// every call is written down before it is made, so one that never comes back
+// is still accounted for.
+//
+// The order is the point. A call first waits for a place among the calls
+// this process lets run at once, and only then reads what is open and
+// reserves its budget, in one short transaction, and sends at once. So a call
+// that queued while the institution closed its ability finds out before it
+// sends, and a reservation is never older than the request it pays for.
+// Nothing is held open while the model works: the reservation commits before
+// the request leaves, and the settlement is its own statement afterwards.
 export interface TurnRequest {
   readonly as: Principal
   readonly feature: string
@@ -96,9 +89,11 @@ export interface TurnRequest {
   readonly onCall?: (call: { readonly id: string; readonly profile: string }) => void
 }
 
-/** one question with an answer of a given shape, whoever asks it */
-interface ObjectRequest<A, I extends Record<string, unknown>, R> {
+/** one question with an answer of a given shape */
+export interface GenerateObjectRequest<A, I extends Record<string, unknown>, R> {
   readonly tenantId: string
+  /** the background ability that asks, by the code it was declared with */
+  readonly capability: string
   readonly schema: Schema.Codec<A, I, R>
   readonly objectName: string
   readonly prompt: Prompt.RawInput
@@ -110,15 +105,6 @@ interface ObjectRequest<A, I extends Record<string, unknown>, R> {
    * anything a person wrote.
    */
   readonly run?: { readonly ref: string; readonly budgetMicros: bigint } | undefined
-}
-
-export interface GenerateObjectRequest<
-  A,
-  I extends Record<string, unknown>,
-  R,
-> extends ObjectRequest<A, I, R> {
-  /** the background ability that asks, by the code it was declared with */
-  readonly capability: string
   /**
    * Whether what the ability's declaration says must hold for this data holds
    * now. Brought exactly when the declaration names a basis. Asked once the
@@ -129,28 +115,6 @@ export interface GenerateObjectRequest<
   readonly basis?: Effect.Effect<boolean, never, Orm>
 }
 
-/**
- * The same under a declared purpose and the switch that came before
- * abilities. It goes with the pipeline that still asks this way.
- */
-export interface PurposeRequest<A, I extends Record<string, unknown>, R> extends ObjectRequest<
-  A,
-  I,
-  R
-> {
-  /** what the call is for, as a dotted code the caller owns: `meetings.minutes` */
-  readonly purpose: string
-  /** what kind of data the prompt carries, declared by the caller who knows */
-  readonly dataClass: DataClass
-  /**
-   * The tenant switch generation the caller's work was started under, as
-   * `availability` reported it. A call made under any other is refused, so
-   * work queued before the tenant turned models off and on again does not
-   * carry on as if nothing happened.
-   */
-  readonly generation: number
-}
-
 export interface GenerateObjectResult<A> {
   readonly value: A
   readonly callId: string
@@ -159,21 +123,6 @@ export interface GenerateObjectResult<A> {
   /** what the ledger charges the call */
   readonly costMicros: bigint
 }
-
-/** whether a purpose can be served for a tenant right now, without making a call */
-export type Availability =
-  | {
-      readonly state: 'ready'
-      readonly profile: string
-      readonly generation: number
-      readonly images: boolean
-      /** the most a call to the routed model may ask it to write */
-      readonly maxOutputTokens: number
-    }
-  | { readonly state: 'tenant-disabled' }
-  /** on, but under a notice that no longer describes what this deployment would send */
-  | { readonly state: 'needs-confirmation' }
-  | { readonly state: 'unconfigured' }
 
 export interface LlmService {
   readonly streamTurn: (
@@ -187,35 +136,10 @@ export interface LlmService {
   readonly generateObject: <A, I extends Record<string, unknown>, R>(
     request: GenerateObjectRequest<A, I, R>,
   ) => Effect.Effect<GenerateObjectResult<A>, LlmError, Orm | LlmFeatures | R>
-  readonly generateForPurpose: <A, I extends Record<string, unknown>, R>(
-    request: PurposeRequest<A, I, R>,
-  ) => Effect.Effect<
-    /** with the switch generation the call was allowed under */
-    GenerateObjectResult<A> & { readonly generation: number },
-    LlmError,
-    Orm | R
-  >
-  readonly availability: (input: {
-    readonly tenantId: string
-    readonly purpose: string
-    readonly dataClass: DataClass
-  }) => Effect.Effect<Availability, never, Orm>
-  /**
-   * When the tenant's switch left a generation: turned off, or confirmed
-   * anew. Null while that generation is still the one in force. For the
-   * plugins whose generated content must go within a set time of models
-   * being turned off.
-   */
-  readonly generationEndedAt: (input: {
-    readonly tenantId: string
-    readonly generation: number
-  }) => Effect.Effect<Date | null, never, Orm>
 }
 
 export class Llm extends Context.Service<Llm, LlmService>()('@qualy/plugin-llm/Llm') {}
 
-/** a purpose as the ledger may hold it: a dotted code, never words somebody typed */
-export const PURPOSE = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/
 /** a run reference: a kind, the id of the work the caller minted, and of a part of it */
 export const RUN_REF =
   /^[a-z][a-z0-9-]{0,30}(?::[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){1,2}$/
@@ -311,49 +235,19 @@ export const make = Effect.fn('Llm.make')(function* () {
   const models = yield* buildModels(settings)
   const lanes = yield* Semaphore.make(settings.concurrency)
 
-  const catalog = yield* LlmPurposeCatalog
-  const purposes = new Map(catalog.map((purpose) => [purpose.code, purpose]))
-  // what this deployment discloses is fixed for the life of the process:
-  // configuration and the assembly do not change under a running server
-  const { scopeDigest } = discloseFor(settings, catalog)
-  const route = (purpose: string, ...classes: readonly DataClass[]) =>
-    routeOf(settings, purpose, ...classes)
-
-  /** the generation calls may be made under now: enabled, under what this deployment discloses */
-  const enabledGeneration = (tenantId: string) =>
-    Effect.map(tenantSwitch(tenantId), (row) =>
-      row?.enabled === true && row.scopeDigest === scopeDigest ? row.generation : undefined,
-    )
-
-  const availability: LlmService['availability'] = (input) =>
-    Effect.gen(function* () {
-      const row = yield* tenantSwitch(input.tenantId)
-      if (row?.enabled !== true) return { state: 'tenant-disabled' as const }
-      if (row.scopeDigest !== scopeDigest) return { state: 'needs-confirmation' as const }
-      const declared = purposes.get(input.purpose)
-      if (declared === undefined || declared.dataClass !== input.dataClass) {
-        return { state: 'unconfigured' as const }
-      }
-      const routed = route(input.purpose, input.dataClass)
-      if (typeof routed === 'string') return { state: 'unconfigured' as const }
-      return {
-        state: 'ready' as const,
-        profile: routed.code,
-        generation: row.generation,
-        images: routed.images,
-        maxOutputTokens: routed.maxOutputTokens,
-      }
-    }).pipe(Effect.orDie)
+  const route = (feature: string, ...classes: readonly DataClass[]) =>
+    routeOf(settings, feature, ...classes)
 
   /**
-   * Checks the switch and the budgets and puts the call on record, in one
+   * Checks what is open and the budgets and puts the call on record, in one
    * short transaction under the tenant's spending lock.
    */
   const reserve = (input: {
     tenantId: string
     /** why the call may not be made now, asked under the lock; null when it may */
     refusal: Effect.Effect<LlmRefusedReason | null, QueryFailed, Orm>
-    purpose: string
+    /** the service or the ability the call is made for */
+    code: string
     dataClass: DataClass
     profile: ModelProfile
     runRef: string | null
@@ -379,7 +273,7 @@ export const make = Effect.fn('Llm.make')(function* () {
         }
         return yield* insertReservation({
           tenantId: input.tenantId,
-          purpose: input.purpose,
+          purpose: input.code,
           dataClass: input.dataClass,
           profile: input.profile.code,
           runRef: input.runRef,
@@ -443,23 +337,14 @@ export const make = Effect.fn('Llm.make')(function* () {
     })
 
   /**
-   * One question and its answer, the same for whoever asks.
+   * One question and its answer.
    *
-   * `basis` is asked once the budget is held and before anything is sent, so
-   * a consent withdrawn while the call waited its turn is a call never made.
-   * `inForce` is asked when the answer is here: one that comes back under a
-   * setting that has moved is on record, and not handed over.
+   * The basis is asked once the budget is held and before anything is sent,
+   * so a consent withdrawn while the call waited its turn is a call never
+   * made. When the answer is here everything is asked again: one that comes
+   * back after the ability was closed is on record, and not handed over.
    */
-  const askOnce = <A, I extends Record<string, unknown>, R, S, T>(
-    request: ObjectRequest<A, I, R>,
-    under: {
-      readonly code: string
-      readonly classes: readonly DataClass[]
-      readonly refusal: Effect.Effect<LlmRefusedReason | null, QueryFailed, Orm>
-      readonly basis: Effect.Effect<boolean, never, S>
-      readonly inForce: Effect.Effect<boolean, never, T>
-    },
-  ): Effect.Effect<GenerateObjectResult<A>, LlmError, Orm | R | S | T> =>
+  const generateObject: LlmService['generateObject'] = (request) =>
     Effect.gen(function* () {
       // A call made inside a business transaction would put its ledger row
       // on that transaction's connection, and a later failure there would
@@ -470,9 +355,23 @@ export const make = Effect.fn('Llm.make')(function* () {
       if (request.run !== undefined && !RUN_REF.test(request.run.ref)) {
         return yield* misuse('run ref is not kind:uuid')
       }
-      const routed = route(under.code, ...under.classes)
-      if (typeof routed === 'string') return yield* Effect.fail(new LlmRefused({ reason: routed }))
-      const profile = routed
+      const { tenantId, capability } = request
+      const features = yield* LlmFeatures
+      const ability = features.background(capability)
+      if (!ability) return yield* misuse(`${capability} is not declared as a background ability`)
+      if ((ability.basis === undefined) !== (request.basis === undefined)) {
+        return yield* misuse(
+          ability.basis
+            ? `${capability} was asked for without a check of its basis`
+            : `${capability} declares no basis to check`,
+        )
+      }
+      const basis = request.basis ?? Effect.succeed(true)
+      const classes = ability.data.map((item) => item.class)
+      const profile = route(capability, ...classes)
+      if (typeof profile === 'string') {
+        return yield* Effect.fail(new LlmRefused({ reason: profile }))
+      }
       if (
         !Number.isInteger(request.maxOutputTokens) ||
         request.maxOutputTokens < 1 ||
@@ -510,10 +409,10 @@ export const make = Effect.fn('Llm.make')(function* () {
           if (Option.isNone(admitted)) return yield* Effect.fail(new LlmRefused({ reason: 'busy' }))
 
           const callId = yield* reserve({
-            tenantId: request.tenantId,
-            refusal: under.refusal,
-            purpose: under.code,
-            dataClass: strictestOf(under.classes),
+            tenantId,
+            refusal: features.refusal(tenantId, capability, true),
+            code: capability,
+            dataClass: strictestOf(classes),
             profile,
             runRef: request.run?.ref ?? null,
             runBudget: request.run?.budgetMicros,
@@ -529,7 +428,7 @@ export const make = Effect.fn('Llm.make')(function* () {
           }
           const model = models.get(profile.code)!
 
-          const founded = yield* under.basis.pipe(
+          const founded = yield* basis.pipe(
             // whatever became of the question, the call it held a budget for
             // was not made
             Effect.onExit((exit) =>
@@ -595,7 +494,8 @@ export const make = Effect.fn('Llm.make')(function* () {
               withoutUsage: 'reservation',
               errorCode: null,
             }).pipe(Effect.orDie)
-            if (!((yield* under.inForce) && (yield* under.basis))) {
+            const closed = yield* features.refusal(tenantId, capability)
+            if (closed !== null || !(yield* basis)) {
               return yield* Effect.fail(new LlmResultDiscarded({ callId }))
             }
             return {
@@ -633,75 +533,6 @@ export const make = Effect.fn('Llm.make')(function* () {
         }),
       )
     })
-
-  const generateObject: LlmService['generateObject'] = (request) =>
-    Effect.gen(function* () {
-      const { tenantId, capability, basis } = request
-      const features = yield* LlmFeatures
-      const ability = features.background(capability)
-      if (!ability) return yield* misuse(`${capability} is not declared as a background ability`)
-      if ((ability.basis === undefined) !== (basis === undefined)) {
-        return yield* misuse(
-          ability.basis
-            ? `${capability} was asked for without a check of its basis`
-            : `${capability} declares no basis to check`,
-        )
-      }
-      const refusal = (lock: boolean) => features.refusal(tenantId, capability, lock)
-      return yield* askOnce(request, {
-        code: capability,
-        classes: ability.data.map((item) => item.class),
-        refusal: refusal(true),
-        basis: basis ?? Effect.succeed(true),
-        inForce: Effect.map(refusal(false), (reason) => reason === null),
-      })
-    })
-
-  const generateForPurpose: LlmService['generateForPurpose'] = (request) =>
-    Effect.gen(function* () {
-      const { tenantId, purpose, dataClass, generation } = request
-      if (!PURPOSE.test(purpose) || purpose.length > 63) {
-        return yield* misuse(`purpose ${JSON.stringify(purpose)} is not a dotted code`)
-      }
-      const declared = purposes.get(purpose)
-      if (declared === undefined) {
-        return yield* misuse(`purpose ${purpose} is not declared by any plugin`)
-      }
-      if (declared.dataClass !== dataClass) {
-        return yield* misuse(
-          `purpose ${purpose} is declared for ${declared.dataClass} data, not ${dataClass}`,
-        )
-      }
-      const answered = yield* askOnce(request, {
-        code: purpose,
-        classes: [dataClass],
-        refusal: Effect.map(tenantSwitch(tenantId, { share: true }), (current) =>
-          current?.enabled !== true
-            ? 'tenant-disabled'
-            : current.generation !== generation
-              ? 'superseded'
-              : // what the tenant confirmed is no longer what this deployment
-                // would send under: a provider, a purpose or the operator changed
-                current.scopeDigest !== scopeDigest
-                ? 'needs-confirmation'
-                : null,
-        ),
-        basis: Effect.succeed(true),
-        inForce: enabledGeneration(tenantId).pipe(
-          Effect.map((now) => now === generation),
-          Effect.orDie,
-        ),
-      })
-      return { ...answered, generation }
-    })
-
-  const generationEndedAt: LlmService['generationEndedAt'] = (input) =>
-    Effect.gen(function* () {
-      const row = yield* tenantSwitch(input.tenantId)
-      if (row === undefined) return null
-      if (row.generation === input.generation && row.enabled) return null
-      return (yield* generationEnd(input)) ?? (yield* switchChangedAt(input.tenantId))
-    }).pipe(Effect.orDie)
 
   const streamTurn: LlmService['streamTurn'] = (request) =>
     Stream.unwrap(
@@ -781,7 +612,7 @@ export const make = Effect.fn('Llm.make')(function* () {
             refusal: Effect.map(features.validate(as, feature, used, true), (valid) =>
               valid ? null : 'needs-confirmation',
             ),
-            purpose: feature,
+            code: feature,
             dataClass: strictestOf(classes),
             profile,
             runRef: run.ref,
@@ -839,13 +670,7 @@ export const make = Effect.fn('Llm.make')(function* () {
           )
       }),
     )
-  return Llm.of({
-    streamTurn,
-    generateObject,
-    generateForPurpose,
-    availability,
-    generationEndedAt,
-  })
+  return Llm.of({ streamTurn, generateObject })
 })
 
 /**
@@ -880,7 +705,7 @@ export const ledgerCutoff = (now: number): Date => {
  * Deletes the calls whose record has expired, a batch at a time until none
  * is left. Safe to run again or to stop halfway: each batch is its own
  * statement and the next run picks up where this one stopped. Needs no key,
- * no model and no tenant switch, because none of them decide how long the
+ * no model and nothing opened, because none of them decide how long the
  * record of a call is kept.
  */
 export const purgeExpired = Effect.fn('Llm.purgeExpired')(function* (
@@ -898,11 +723,8 @@ export const purgeExpired = Effect.fn('Llm.purgeExpired')(function* (
   return total
 })
 
-export const serviceLayer: Layer.Layer<
-  Llm,
-  never,
-  LlmConfig | LlmPurposeCatalog | HttpClient.HttpClient
-> = Layer.effect(Llm, make())
+export const serviceLayer: Layer.Layer<Llm, never, LlmConfig | HttpClient.HttpClient> =
+  Layer.effect(Llm, make())
 
 /** the sweep and the retention purge, every ten minutes while the server runs */
 export const sweepLayer: Layer.Layer<never, never, LlmConfig | Orm> = Layer.effectDiscard(

@@ -12,7 +12,7 @@ import { createTestContext, databaseFor, runSql } from '@qualy/plugin-database/t
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { entities as llmTables } from '@qualy/plugin-llm/db'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
-import { FeatureCatalog, LlmPurposeCatalog } from '@qualy/plugin-llm/plugin'
+import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import {
@@ -164,12 +164,11 @@ export const layerOf = (
           assistantFeature,
           ...abilities.map(({ ability }) => ability.declaration),
         ]),
-        Layer.succeed(LlmPurposeCatalog, []),
         Layer.succeed(LlmConfig, {
           environment: 'development',
           operator: undefined,
           defaultProfile: profileByCode('bailian/qwen4-max')!,
-          purposeProfiles: new Map(),
+          featureProfiles: new Map(),
           providers: new Map<'bailian', { apiUrl: string; apiKey: Redacted.Redacted<string> }>([
             ['bailian', { apiUrl: 'https://provider.test/v1', apiKey: Redacted.make('test') }],
           ]),

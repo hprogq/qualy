@@ -93,14 +93,14 @@ plugins:
   '@qualy/plugin-captcha-turnstile':
     enabled: false
 
-  # The model gateway: every call a business plugin makes to a language model
-  # goes through it, is checked against the tenant's switch, the data class
+  # The model gateway: every call a plugin makes to a language model goes
+  # through it, is checked against what the institution opened, the data class
   # the model may receive here and the budgets below, and is written to its
   # ledger before it leaves. Which model answers is named here; a deployment
   # names another verified profile with QUALY_LLM_PROFILE. Keys come from the
   # environment (QUALY_LLM_BAILIAN_API_KEY and QUALY_LLM_BAILIAN_BASE_URL,
   # QUALY_LLM_TOKENHUB_API_KEY, and in development QUALY_LLM_OPENAI_API_KEY);
-  # without one, purposes routed to that provider are unconfigured and the
+  # without one, what is routed to that provider is unconfigured and the
   # rest of the product runs as before. A production server uses only a
   # profile whose data-processing terms are recorded in the profile table.
   '@qualy/plugin-llm':
