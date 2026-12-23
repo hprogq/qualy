@@ -1,6 +1,7 @@
 # ADR 0004:正式公示永远是不可变快照
 
-- 状态:**已接受**(2026-08-08)
+- 状态:**已接受**(2026-08-08)。快照不可修改的决定不变;「配套约束」中排期后冻结批次、
+  申诉截止随公示而定两条已由 docs/assessment-design.md §32.117 取代(2026-12-23)
 - 领域:综合素质测评(docs/assessment-design.md §7 ADR-1)
 - 相关:[ADR 0005](0005-review-escalation-is-not-appeal.md)
 

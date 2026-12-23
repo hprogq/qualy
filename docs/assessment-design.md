@@ -116,7 +116,7 @@
 
 ## 7. 五条 ADR（写入 docs/adr）
 
-**ADR-1 正式公示永远是不可变快照。** 系统只有两类成绩：实时预览（provisional，随审核/撤回/评分/更正不断变化）与正式公示（released，immutable）。学生申诉必须能指着"第一次公示中的这一行"；因此 S1 永不原地改成 S2，申诉更正产生新输入、生成 S2，S1 原样保留。只有完整、通过 preflight、由 READY 的 ScoreRun 支撑的快照才可进入 SCHEDULED；SCHEDULED 存续期间一切影响其输入的写操作被拒绝（先取消预告）。不存在"动态正式公示"。
+**ADR-1 正式公示永远是不可变快照。** 系统只有两类成绩：实时预览（provisional，随审核/撤回/评分/更正不断变化）与正式公示（released，immutable）。学生申诉必须能指着"第一次公示中的这一行"；因此 S1 永不原地改成 S2，申诉更正产生新输入、生成 S2，S1 原样保留。~~只有完整、通过 preflight、由 READY 的 ScoreRun 支撑的快照才可进入 SCHEDULED；SCHEDULED 存续期间一切影响其输入的写操作被拒绝（先取消预告）~~（已由 §32.117 取代：公示写明数据截止时间，不冻结批次）。不存在"动态正式公示"。
 
 **ADR-2 审核中的"不确定"与学生"申诉"是两个工作流。** 审核员点"不确定，向上提审"= Review Escalation，走主链的疑点延伸段，动作词汇是 通过/驳回/上提；学生对已公示结果或既有决定的异议 = Appeal，终局动作词汇是 **维持原决定 / 更正原决定 / 上提复核**。（修订 2026-08-09：**概念仍分，存储统一为"轮"**——申诉/复查是 review_instances 的新一轮而非独立表，词汇、锚定、仅终点可驳、审计可分四条动机全部保留，见 ADR 0005 修订段与 §15、§32.14。）（**再修订 2026-09-25**：审核员只回答「通过 / 不通过，通过时认定为什么」，「维持 / 更正 / 撤销」由系统比较前后事实派生，不是审核员的按钮；复核链改为意见流水线；复查走完整复核链，见 §32.87。）
 
@@ -157,8 +157,8 @@ AssessmentBatch（聚合根）
 - **配置生命周期是分级的，不是"出现提交后冻结"**（裁决 §32.8——配置错误恰恰是被填报过程发现的，把修改做成重流程等于逼管理员绕过系统）：
   - 批次 **draft**：随便改，零仪式。
   - **激活后、S1 前、无 SCHEDULED**：自由编辑；每次保存追加一条配置事件（操作人、前后 diff、可选理由），保存时给影响提示（"本题已有 37 人提交"）作**确认对话框**而非审批流程；在途 ReviewInstance 保持已快照的链不受影响（"重新路由在途条目"开关**删除**——与链快照不可变冲突；将来真需要 = 取消旧实例 + 开新实例，触发条件记 §27）。
-  - **S1（preliminary）已发布后：评分语义冻结**（ADR 0009；冻结绑定于"存在未被 retract 的 preliminary publication"——retract 即解冻回上一档规则，新 S1 发布再冻）——calculator/aggregator/组树（cap/floor/结构）/题目计分配置/参与者集合不可普通修改；要改必须 `retractPreliminary(reason)` 撤回公示 → 修正 → 重新 ScoreRun → 重新发布可申诉的 preliminary。S1 后仍可变的只有：申诉/复查裁决、既有事实状态变化、行政认定录入（S2 preflight 显式确认）、装饰性文本（审计）。S1 后要新增题目/改计分再开补充期，**强制走 retract**——新题的分也要经过一次可申诉的公示。
-  - 存在 **SCHEDULED** 公示：冻结，拒绝写入，先取消预告（§17）。
+  - （本条已由 §32.117 ②取代：公示之后规则和名单照常可以修改）**S1（preliminary）已发布后：评分语义冻结**（ADR 0009；冻结绑定于"存在未被 retract 的 preliminary publication"——retract 即解冻回上一档规则，新 S1 发布再冻）——calculator/aggregator/组树（cap/floor/结构）/题目计分配置/参与者集合不可普通修改；要改必须 `retractPreliminary(reason)` 撤回公示 → 修正 → 重新 ScoreRun → 重新发布可申诉的 preliminary。S1 后仍可变的只有：申诉/复查裁决、既有事实状态变化、行政认定录入（S2 preflight 显式确认）、装饰性文本（审计）。S1 后要新增题目/改计分再开补充期，**强制走 retract**——新题的分也要经过一次可申诉的公示。
+  - （本条已由 §32.117 ②取代）存在 **SCHEDULED** 公示：冻结，拒绝写入，先取消预告（§17）。
   - **归档后**：只读（业务事实与配置只读；授权只许收不许放，见 §32.90①，裁决 #28）。
   - **理由必填按操作类型挂，不按阶段挂**：题目作废必填；active 批次上任何**计分语义变更**（calculator/参数/聚合器/cap/换组）必填；装饰性修改（标题、说明、字段 label）理由可选——S2 与 S1 的规则性差异说明素材由此而来。
   - **"改了必须可重算"是现有快照体系的免费推论**：批次上单调递增的 config_revision 进 ScoreRun 的 input_manifest，配置一改旧 run 的 manifest 落后，preflight 自动判"试算已过期需重跑"，零新机制。`BatchConfigRevision` 因此降级为 **append-only 配置事件日志 + 单调计数器**，不是审批实体。
@@ -477,6 +477,8 @@ record/import 来源 ──创建即──▶ approved（trusted，不建审核�
 
 ## 17. Publication：与 Phase 完全正交
 
+> 本章保留最初的设计。现行规则见 §32.117：写明数据截止时间，不冻结批次，不撤回，不分第一次和最终，不改变阶段；「公示不是阶段」「正式公示是不可变快照」两条不变。
+
 Phase 回答"现在允许干什么"，Publication 回答"正式对外公布了哪个结果版本"。**没有公示期这种阶段**。Publication + PublicationRow 本身就是 immutable snapshot envelope，v1 不另建 ResultSnapshot 聚合。
 
 **publications**：`batch_id, kind(preliminary|final), score_run_id, status(draft|ready|scheduled|published|**retracted**|cancelled|superseded), publish_at?(对学生承诺的生效时刻), published_at?(调度实际执行时刻), appeal_deadline?(仅 preliminary), visibility(jsonb), ranking_policy(jsonb), created_by`。RETRACTED 见 ADR 0009：S1 后发现评分语义配置错误的唯一出口——撤回（内容永久保留并标记）→ 修正 → 重算 → 重新发布可申诉的 preliminary。
@@ -509,6 +511,8 @@ READY 后 rows 不可改与"裁决并列"因此不再互相矛盾。
 - **可见性三权分立**：view_self（恒可）、view_peers（租户配置）、ranking.view。默认：S1 `{own:✓, peers:按配置, rank:×}`；S2 `{own:✓, peers:按配置, rank:✓}`。
 
 ## 18. 归档
+
+> 「final Publication 已 PUBLISHED」这一条件已由 §32.117 ③取代：归档以最后一次公示为准，没有公示时提醒，不阻拦。
 
 Batch 终态。Gate：final Publication 已 PUBLISHED + **全部复审轮（reconsideration rounds）终态** + 无业务 blocker。之后禁止业务写入；学生仍可查看自己终版结果、允许的排名、**打印材料**——打印引用 final publication_rows 与对应 EntryRevision，不重算当前库。几年后重进批次，两次公示、当年材料版本、审核与复审过程完整可还原。final 发布后、归档前发现错误的纠错出口（correctedFinal supersedes）留触发条件于 §27。
 
@@ -848,7 +852,7 @@ Entry 内容直接 UPDATE；impersonate（"以张三身份操作"）、**替学�
 2. 多教师评同一学生的聚合方式（平均/加权/取高）。
 3. 学生互评的范围界定与防恶意（去极值等）规则。
 4. 献血编码的实际唯一域（本文档示例按 tenant 终身，可改配置）。
-5. 两次公示 view-peers 的默认策略（政策"向年级全体同学公示"倾向可见他人，待租户确认）。
+5. ~~两次公示 view-peers 的默认策略（政策"向年级全体同学公示"倾向可见他人，待租户确认）~~ **已裁决**（§32.117 ⑤：默认只能看自己的结果，他人的结果由管理员在每次公示里配置）。
 6. ~~all / atLeast(n) 节点的 reject 投票语义~~ **已裁决**（§32.15：一票驳回，quorum 只管 APPROVE）。
 7. 学院新版细则是否仍保留跨学期补差 / 消息报道类累计限额。
 8. Dormitory 计分口径：检查日在住 / 全期在住 / 区间加权，取哪种。
@@ -914,9 +918,9 @@ decision 事件不携带分值。需要人定值的条款一律是 administrativ
 
 **32.10 时间模型**（M1 细节裁决）。actual_entry_at 保留且定义为**语义生效时刻**（scheduled 边界写 planned 值；机器执行时刻另记 phase_events.processed_at，与 publish_at/published_at 同模式）；PhaseGate 按 effectivePhase(now) 时钟判定，物化只是追认；**时间线是队列，只武装队头**——manual 边界之后的 scheduled 绝不触发；下游时间三形态：硬计划（只许在队头到首个未发生 manual 边界的前缀上）/ 偏移量（事件发生时物化）/ 预计（纯展示）；物化早于上游 actual 拒绝。边界二分：承诺型到点必然生效，里程碑型 guard 优先于时钟。
 
-**32.11 审核期结束与公示创建期**（M1 细节裁决）。一个 manual 边界三个旋钮：手动按钮（默认，待审归零点亮，未归零变强制结束）+ SLA 计划时间（只告警不自动切）+ 归零自动切开关（骑巡检的硬编码领域条件）；提审关闭后待审数单调递减是稳定谓词。默认模板新增**公示创建期**，publishPreliminary 的 guard 检查处于该阶段；申诉期显示时间单源取 publication.publish_at，不复制进 planned。scoped 补充期用 phase_item_scopes / phase_participant_scopes 两张 join 表，只限 entry 动作族，review.process/reopen 不受限。
+**32.11 审核期结束与公示创建期**（M1 细节裁决；公示创建期已由 §32.117 ②取代）。一个 manual 边界三个旋钮：手动按钮（默认，待审归零点亮，未归零变强制结束）+ SLA 计划时间（只告警不自动切）+ 归零自动切开关（骑巡检的硬编码领域条件）；提审关闭后待审数单调递减是稳定谓词。默认模板新增**公示创建期**，publishPreliminary 的 guard 检查处于该阶段；申诉期显示时间单源取 publication.publish_at，不复制进 planned。scoped 补充期用 phase_item_scopes / phase_participant_scopes 两张 join 表，只限 entry 动作族，review.process/reopen 不受限。
 
-**32.12 SCHEDULED 冻结集合**（M1 细节裁决）。精确拒绝集：审核决定、提交送审、非草稿条目追加 revision、题目配置修改（含作废）、roster 变更、申诉裁决；纯草稿编辑放行。发布时刻断言 manifest 一致（断言语义后经 §32.18 分裂：外部漂移照发 + CRITICAL，快照内部损坏才中止）；取消预告需 publication.manage + 理由。
+**32.12 SCHEDULED 冻结集合**（M1 细节裁决；已由 §32.117 ②取代）。精确拒绝集：审核决定、提交送审、非草稿条目追加 revision、题目配置修改（含作废）、roster 变更、申诉裁决；纯草稿编辑放行。发布时刻断言 manifest 一致（断言语义后经 §32.18 分裂：外部漂移照发 + CRITICAL，快照内部损坏才中止）；取消预告需 publication.manage + 理由。
 
 **32.13 rbac 零改动，PHASE_GATED 归 assessment**（2026-08-09，用户分层反对推出的修正——取代"权限目录加 phaseControlled 加法元数据"的早先结论）。理由链：被门控的权限百分之百是 `assessment.*` 自己的码，"哪些码受门控"是门的属性不是权限定义的属性；`PermissionDefinition` 契约注释明文"刻意不放别人的关切"，往里加上层旗标违反契约自己的原则；下层契约要理解自己的字段就得先理解上层概念 = 概念性循环依赖。落点：assessment 的 `src/permissions.ts` 同文件承载权限声明与 `PHASE_GATED` 白名单（成员 = §11 表 ✓ 列），启动断言集合 ⊆ 自声明码；结构性安全升级——全局权限在结构上进不了阶段编辑器，无需校验去拦。**升级路径写档不建**：当 rbac 自身或跨域工具必须统一承载多个域的权限元数据时（如未来的跨域权限治理页），`PermissionDefinition` 加 opaque `meta?: Readonly<Record<string, unknown>>`，键强制命名空间化（`assessment:phase-gated`），rbac 只存不读不解释。附带判据（进 §29）：**字段/查询归谁，看它的词汇属于谁**——holders 反查是 rbac 词汇的只读下行 API，合法；驱动新增受门控权限的槽位是 `ItemTypeDriver.gatedPermissions?`，与题型注册同机制，现在不建。注意：该轮对话的示例代码含裁决前词汇（entry.proxy、view_peers、review.escalate 等目录外码），**以 §11 冻结目录为准**，PHASE_GATED 成员即 ✓ 列。
 
@@ -928,7 +932,7 @@ decision 事件不携带分值。需要人定值的条款一律是 administrativ
 
 **32.17 数值精度**（2026-08-09 拍板）。内部 1e-4 定点整数（DB numeric、程序内整数/bigint，权威路径禁 JS float）；舍入 HALF_AWAY_FROM_ZERO（负数远离零，-0.125→-0.13 必须写明；弃 HALF_EVEN：可解释性优先 + 与旧 Excel ROUND 连续）；**量化点在行级**（每条目/调整行 2dp，之后全程 2dp 精确算术，总分=大项精确和）；属性不变量"逐行相加恒等于各级小计与总分"；sandbox 输出缩放整数或 decimal 字符串统一量化；排名与 tie-break 用展示精度。
 
-**32.18 S1 后评分语义冻结 + RETRACTED**（2026-08-09，ADR 0009）。S1 后 calculator/aggregator/组树/题目计分配置/参与者集合不可普通修改，纠错唯一出口 retractPreliminary（S1 保留标记"已撤回"）→ 修正 → 重算 → 重发可申诉的 preliminary；S1 后开补充期强制走 retract。发布断言分裂：外部漂移照发 + CRITICAL（必要时 retract），快照内部损坏中止。retract 时申诉期落边界、在途轮继续。
+**32.18 S1 后评分语义冻结 + RETRACTED**（2026-08-09，ADR 0009；已由 §32.117 ②③取代）。S1 后 calculator/aggregator/组树/题目计分配置/参与者集合不可普通修改，纠错唯一出口 retractPreliminary（S1 保留标记"已撤回"）→ 修正 → 重算 → 重发可申诉的 preliminary；S1 后开补充期强制走 retract。发布断言分裂：外部漂移照发 + CRITICAL（必要时 retract），快照内部损坏中止。retract 时申诉期落边界、在途轮继续。
 
 **32.19 第二轮审计其余采纳汇总**（2026-08-09）。ItemRevision 不可变版本实体（EntryRevision 记 item_revision_id、ScoreRun 精确引用）；anchor_lineage jsonb 冻结逐级 (nodeId, nodeTypeId)；effectivePublished 惰性物化、取消预告仅限 publish_at 前；BreakdownLine 稳定 lineId + provenance 全冻结，申诉锚 (publication, participant, line)；claim 生命周期全表（归档不释放，durable ledger）；reassign v1 删除（override 留档）；core dependsOn storage（M2 起）；附件 staged|bound|retired + 内容安全基线 + markdown sanitize；ranking_tie_resolutions 实体；selector 与实例列统一 uuid（current_node_id 必加）；内置计算器 id@version、ScoreRun 记 engine 版本（驱动只承诺记录到可解释）；LLM 隐私红线；One Batch = One Rule Set（Campaign 留触发条件）；batch_user_types 表；diff 加用户类型变更类；打印验收 = PrintModel 与终版 canonical 数据一致；M7 标题去网格；公示创建期矩阵全 ×；删除"管理员补录学生 revision"。
 
@@ -936,7 +940,7 @@ decision 事件不携带分值。需要人定值的条款一律是 administrativ
 
 **32.21 复审轮期间终态保持 + 单开轮约束 + 证据挂事件**（2026-08-09，第三轮）。轮进行中 entry 保持上一轮已生效终态（approved 照常计分，轮是 reconsideration 不是撤销）——~~"分数悬置/暂不计入"~~作废；status/decision/claim 只在轮终局事务原子变更；同 entry 同时最多一个未终结轮（部分唯一 `UNIQUE(entry_id) WHERE state IN ('active','blocked')`）；轮证据与驳回圈画图挂 `review_event_attachments`——~~"申诉补充证明走该轮新 EntryRevision"~~作废；修订权三分（rejected student 条目可 resubmit 新 revision；approved 与 administrative 条目审原 revision、current_revision_id 轮中不前移；行政事实纠错走 record 权限人 void+新建）。
 
-**32.22 两段式发布 + 时间形态落列**（2026-08-09，第三轮）。~~publishPreliminary 单事务"publish + advancePhase"~~作废：schedule 段（READY→SCHEDULED + 武装边界，不 advance）与 effective 段（SCHEDULED→PUBLISHED + 申诉期 actual := publish_at，同事务，可惰性物化）分离。batch_phases 增 entry_trigger='publication'、entry_offset jsonb、estimated_entry_at、opens_publication_id 四个落点（受限领域联合非规则引擎）；武装前缀 = 队头起穿过 scheduled 与已绑 SCHEDULED 公示的 publication 边界，止于首个未武装边界；retract/cancel 清空下游已物化 planned。retract 编排：落边界 → 申诉处理性质阶段清轮 → 可插补充期 → 向后插新公示创建期 → 新 S1；冻结绑定于"存在未被 retract 的 preliminary"。
+**32.22 两段式发布 + 时间形态落列**（2026-08-09，第三轮；公示与阶段的部分已由 §32.117 ②取代）。~~publishPreliminary 单事务"publish + advancePhase"~~作废：schedule 段（READY→SCHEDULED + 武装边界，不 advance）与 effective 段（SCHEDULED→PUBLISHED + 申诉期 actual := publish_at，同事务，可惰性物化）分离。batch_phases 增 entry_trigger='publication'、entry_offset jsonb、estimated_entry_at、opens_publication_id 四个落点（受限领域联合非规则引擎）；武装前缀 = 队头起穿过 scheduled 与已绑 SCHEDULED 公示的 publication 边界，止于首个未武装边界；retract/cancel 清空下游已物化 planned。retract 编排：落边界 → 申诉处理性质阶段清轮 → 可插补充期 → 向后插新公示创建期 → 新 S1；冻结绑定于"存在未被 retract 的 preliminary"。
 
 **32.23 stage 成员资格 = 锚点精确匹配**（2026-08-09，第三轮）。RoleAt 与收件箱一个口径：成员 = 该 (roleId, nodeId) 上锚点恰为该节点的授予；subtree coverage 只服务权限检查（canAt/管辖），不参与成员资格——~~收件箱 subtree `<@` join~~ 作废，改等值匹配；否则学院上 subtree 授予的"班长"从收件箱后门绕过"RoleAt 找不到误授"的承诺。自审冲突集扩为 {subject_id, 受审 revision.actor_id}，quorum 剔除同规则。
 
@@ -946,11 +950,11 @@ decision 事件不携带分值。需要人定值的条款一律是 administrativ
 
 **32.26 publication 边界的绑定生命周期**（2026-08-09，第四轮）。~~"trigger='publication' 时 opens_publication_id 必填"~~作废（把武装时刻的约束写成了创建时约束）：创建时 NULL = 未武装态合法；schedulePreliminary 绑定并武装；未进入前可重绑（CANCELLED 释放）；actual 产生后永久不可改。M1 落 nullable 列无 FK，M5 补。
 
-**32.27 ScoreRun 新鲜度门禁**（2026-08-09，第四轮）。冻结输入到 SCHEDULED 之间 record/reopen/裁决/void 都合法发生，run 算完可能已过期：Output Validation 增新鲜度项（同一 manifest 收集器重算当前 hash 比对，不一致=过期 blocker，出路重跑；不建增量计数器）；schedulePreliminary 事务开头 CAS 复验。**SCHEDULED 前漂移=正常业务禁止预告；后漂移才归 §32.18 照发+CRITICAL**。"config_revision 落后→试算过期"泛化为全 manifest 判定。
+**32.27 ScoreRun 新鲜度门禁**（2026-08-09，第四轮；已由 §32.117 ①取代）。冻结输入到 SCHEDULED 之间 record/reopen/裁决/void 都合法发生，run 算完可能已过期：Output Validation 增新鲜度项（同一 manifest 收集器重算当前 hash 比对，不一致=过期 blocker，出路重跑；不建增量计数器）；schedulePreliminary 事务开头 CAS 复验。**SCHEDULED 前漂移=正常业务禁止预告；后漂移才归 §32.18 照发+CRITICAL**。"config_revision 落后→试算过期"泛化为全 manifest 判定。
 
 **32.28 panel 交集与恢复路径**（2026-08-09，第四轮）。quorum stage 可行动集合 = 快照 panel ∩ 当前该 (roleId,nodeId) 精确锚点持有者；新任者不自动入旧 panel；已投票永久有效；可达性 = 有效票数 + panel 内仍具资格的未投票者。收件箱 SQL 分叉（single/any 等值、quorum 加 join panel）。恢复三路：恢复任职→巡检自愈、具资格成员 escalate、管理员 void。panel 重组不做（§27 触发条件）。
 
-**32.29 谓词分裂 + retract 禁令**（2026-08-09，第四轮）。~~单一 effectivePublished~~作废：`wasReleased`（含 SUPERSEDED/RETRACTED，历史可读）与 `isEffective`（申诉锚定与冻结绑定）分裂；RETRACTED/SUPERSEDED 永远可读、永不再锚新申诉；状态表补 PUBLISHED→SUPERSEDED/RETRACTED 两转移；cancel/retract 分界=publish_at；**存在 isEffective final 后禁 retractPreliminary**（唯一出口 correctedFinal）。
+**32.29 谓词分裂 + retract 禁令**（2026-08-09，第四轮；撤回与取代的部分已由 §32.117 ③取代）。~~单一 effectivePublished~~作废：`wasReleased`（含 SUPERSEDED/RETRACTED，历史可读）与 `isEffective`（申诉锚定与冻结绑定）分裂；RETRACTED/SUPERSEDED 永远可读、永不再锚新申诉；状态表补 PUBLISHED→SUPERSEDED/RETRACTED 两转移；cancel/retract 分界=publish_at；**存在 isEffective final 后禁 retractPreliminary**（唯一出口 correctedFinal）。
 
 **32.30 排除性锚定行**（2026-08-09，第四轮）。快照冻结时 {rejected, voided} 且曾正式提交的条目生成 `0.00, kind='excluded-evidence'` 行（provenance=受审 revision+终局事件），**完全不进任何聚合器输入**（min 扣分题不被 0 污染），行求和以 +0.00 保持；实时预览同渲染。从未提交的 draft 无行；cancelled_item_voided 条目不生成行（题级"已作废"行是锚）。**扩展（2026-09-25，裁决 #25，§32.91④）**：行政认定（`source ∈ {record, import}`）被撤销（voided，且不是随题作废）同样生成 `0.00` 的 excluded-evidence 锚定行——它从写入起就生效、计分、可申诉，撤回是账上的一个事实；该行带 `revoked: true`，界面标「已撤销，不计入成绩」，与被驳回的「未通过」分开，不显示成普通的得 0 分。
 
@@ -969,7 +973,7 @@ decision 事件不携带分值。需要人定值的条款一律是 administrativ
 
 **修订（2026-09-26，「我的成绩」就地查看申报与实时标记）**。一、参评人在「我的成绩」点开一题，就在原处展开该题的全部申报：先列等本人处理的（待修改、待补充），再列审核中与草稿，最后是账上的行；每条写明状态、已计入的分数（未进账的写通过后可计入的分数）、最近一次动作与日期、审核意见摘要与附件数，超过 6 条时在原处继续展开，不再跳到「我的申报」。点一条在本页打开与「我的申报」同一个申报抽屉，提交、撤回、放弃、申诉与答复补件都在本页完成，可用与否照旧由服务端给出的能力决定；只有改写申报要用「我的申报」的填报表单，那个按钮写明去处（「去我的申报修改」「去我的申报继续填写」），不另弹确认。工作人员查看参评人成绩时照旧：展开的是账上的行，其余经页签切到申报记录。二、页首不再标「暂定」：账还在变化且实时连接已建立时标「实时更新」，连接断开超过片刻标「正在重连」，连接从未建立时不标；已关闭的账不标。总分变化时逐位过渡。三、已关闭的账上，展开列表里未走到结论的申报写停在哪里（未审结、退回后未再提交、未补充材料、草稿未提交），不写通过后可计入的分数，审核意见也不再用待办的颜色。四、「我的成绩」的文案不用「·」分隔。
 
-**32.31 S1 后新立不利终局的复议权**（2026-08-09，第四轮，含审计未扫到的孪生案）。S1 后新录行政条目与复查撤销原通过，同属"申诉窗关闭后才出生的不利事实"——final 输入冻结前赋予受影响 participant 一次锚定该事实的复议轮（origin='appeal'，publication/line 可空，锚 revision+触发事件，每事实限一轮）；resubmit 在申诉处理期 ✓ 但 ResourcePolicy 收窄到该谓词；入口=条目卡/成绩页行按钮；S2 preflight 清账。
+**32.31 S1 后新立不利终局的复议权**（2026-08-09，第四轮，含审计未扫到的孪生案；已由 §32.87 ④与 §32.117 ②取代）。S1 后新录行政条目与复查撤销原通过，同属"申诉窗关闭后才出生的不利事实"——final 输入冻结前赋予受影响 participant 一次锚定该事实的复议轮（origin='appeal'，publication/line 可空，锚 revision+触发事件，每事实限一轮）；resubmit 在申诉处理期 ✓ 但 ResourcePolicy 收窄到该谓词；入口=条目卡/成绩页行按钮；S2 preflight 清账。
 
 **32.32 origin 三值**（2026-08-09，第四轮）。`initial | appeal | reopen`；约束 appeal→participant、reopen→staff；驳回重提是 initial 新轮；审核整理期 reopen 不再硬穿 appeal 词汇。
 
@@ -2149,3 +2153,23 @@ Entry。批量撤销沿这些已物化的记录进行，**绝不按 target 说�
 ④**卡片默认折叠长内容**：新建项目的卡片上，「评分依据」默认显示一行，公式的参数默认只显示有几项（不超过两项时直接列出），分值表默认只显示每条的分值范围，都可以逐项展开。「需要核对」和「原文未写明」始终可见。修改项目的卡片只折叠「评分依据」，其余全部展开，因为改动本身就是需要核对的内容。
 
 ⑤**来源**：①②以及④中的「评分依据」和公式参数依据用户的直接要求，③中不写死步数也是。具体数值、分值表的折叠、两项以内不折叠和修改卡片的做法是受托设计，可以另行调整。
+
+**32.117 公示写明数据截止时间，不冻结批次，不锁定规则，不改变阶段**（2026-12-23，用户裁决；取代 §17 中与下文不同的部分、§18 归档的公示前提、§32.11 的公示创建期、§32.12、§32.18、§32.22 中公示与阶段的部分、§32.27、§32.29 的撤回与取代、§32.31，以及 [ADR 0009](adr/0009-post-publication-semantics-freeze.md)；了结 §30 第 5 条）。具体做法见[公示方案](plans/publication.md)。
+
+①**数据截止时间**：每次公示写明一个数据截止时间，可以是过去、现在或以后。公示的内容就是那一刻批次的状态，包括申报结论、名单、项目、分组和评分规则，以系统开始写入的时间为准。同一个截止时间，不论什么时候计算，结果都相同，因此晚几秒生成、当时有很多人在提交或者服务停机后补算，都不影响内容。一次操作要么全部计入，要么全部不计。截止之后的变化不计入这次公示，但要告诉管理员和有关的参评人本人。
+
+②**批次照常进行**：公示不冻结批次，也不锁定评分规则和名单。公示期间和公示之后都可以新增项目、修改规则、追加阶段，重新开放填报、审核和申诉，再做下一次公示。公示也不改变阶段，没有专门的异议期，能不能申诉只看当前阶段。
+
+③**有错由下一次公示更正**：不分第一次和最终，不撤回。同一批次同一时间只有一次进行中的公示，发布下一次时上一次随之结束；也可以提前结束，写明原因。已经发布的内容永远不改。归档以最后一次公示为准，没有公示时提醒，不阻拦。
+
+④**核对之后才能发布**：数据截止和发布是两个时间。生成之后由管理员核对并确认，才能发布或排期，系统不自动发布没有人核对过的内容。
+
+⑤**谁能看到什么**：默认只能看自己的结果。他人的结果由管理员在每次公示里配置，发布之后可以随时增加或减少。目前不提供查看他人的申报材料。
+
+⑥**只拦算错，不拦安排**：有人算不出结果、人数与截止时的名单不符、明细与总分不符、复算不一致时，不能发布。还有申报没审完、当前阶段没有开放申诉、截止之后又有变化等情况只提醒。
+
+⑦**规则变更不在公示里列出**：需要说明时由管理员写在公示说明里。以后在填报页展示每个项目的完整变更历史。
+
+⑧**独立插件**：公示由单独的插件提供，只读取批次，不修改批次。综测核心负责记录每一次变化、还原任意时刻的状态，不认识公示。
+
+⑨**来源**：①至③、⑤和⑦依据用户的直接要求。④⑥是由此推出的做法，⑧由用户委托判断，都可以另行调整。
