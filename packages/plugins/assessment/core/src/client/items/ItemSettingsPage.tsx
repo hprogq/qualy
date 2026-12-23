@@ -31,7 +31,7 @@ import { BatchBand, BatchScreen } from '../batch/BatchScreen.tsx'
 import { type ItemDto } from '../entry/model.ts'
 import { type BatchDto } from '../phase/model.ts'
 import { DRAFT, draftKey, itemKey, useCompositions } from './compositions.ts'
-import { QuestionDesk, type DeskHandle } from './editor/QuestionDesk.tsx'
+import { QuestionDesk, type DeskHandle, type PaneState } from './editor/QuestionDesk.tsx'
 import { draftOf, type Draft, type EditorArea } from './editor/model.ts'
 import { type Outline } from './editor/problems.ts'
 import { GroupEditor } from './GroupEditor.tsx'
@@ -138,6 +138,21 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
 
   const [composingInto] = usePageQueryState('group', '', { history: 'push' })
   const [panel] = usePageQueryState('panel', '', { history: 'replace' })
+  // what stands beside the form: the question tried out unless the address
+  // says otherwise, and the same from one question to the next
+  const [besideForm, setBesideForm] = usePageQueryState('pane', '', { history: 'replace' })
+  const pane = useMemo(
+    (): PaneState => ({
+      tab: besideForm === 'versions' ? 'versions' : 'try',
+      off: besideForm === 'off',
+    }),
+    [besideForm],
+  )
+  const onPane = useCallback(
+    (next: PaneState) =>
+      setBesideForm(next.off ? 'off' : next.tab === 'versions' ? 'versions' : ''),
+    [setBesideForm],
+  )
   // one write for every key: two writes in one breath would each be made
   // from the address as it was before either
   const address = usePageQueryUpdate()
@@ -222,8 +237,9 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
     )
   const compose = (groupId: string) =>
     address({ question: draftKey(freshHandle()), group: groupId, panel: '' }, { history: 'push' })
+  // a panel put away stays away; which of its two views was open does not matter any more
   const leave = (history: 'push' | 'replace') =>
-    address({ question: '', group: '', panel: '' }, { history })
+    address({ question: '', group: '', panel: '', pane: pane.off ? 'off' : '' }, { history })
   const close = () => leave('push')
 
   // Whether the reader is still here, read once a save has answered: the
@@ -471,10 +487,12 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
               composing={composing}
               blank={blank}
               arriving={arriving}
+              pane={pane}
               lead={lead}
               handle={form}
               onOutline={onOutline}
               onArea={onArea}
+              onPane={onPane}
               onReload={refresh}
               onSaved={(now, sent, staying) => void saved(now, sent, staying)}
               onNext={nextUnused === undefined ? undefined : () => go(nextUnused)}

@@ -353,12 +353,72 @@ export const SHELL_COLLECTIONS = {
   })),
 }
 
+/** a question tried out, as the page sends it */
+export interface TrialCall {
+  readonly itemId?: string
+  readonly itemType: string
+  readonly config: Record<string, any>
+  readonly records: readonly {
+    readonly payload: Record<string, unknown>
+    readonly recognition: Record<string, unknown>
+  }[]
+}
+
+/** one record as a trial answers it, nothing wrong with it unless said */
+export const triedRecord = (over: Record<string, unknown> = {}) => ({
+  issues: [],
+  recognition: {},
+  unresolved: [],
+  amount: null,
+  counted: null,
+  refusal: null,
+  failed: false,
+  ...over,
+})
+
+/** a trial's answer, from what each record is worth: all of them added up */
+export const triedWith = (amounts: readonly (string | null)[]) => {
+  const worth = amounts.filter((one) => one !== null)
+  return {
+    issues: [],
+    records: amounts.map((amount) => triedRecord({ amount, counted: amount })),
+    total: worth.length === 0 ? null : worth.reduce((sum, one) => sum + Number(one), 0).toFixed(2),
+  }
+}
+
+/** a fixed amount for every record, which is all the harness can work out itself */
+const worthEach = (asked: TrialCall) => {
+  const value = asked.config['scoringConfig']?.calculator?.config?.value
+  const amount = value === undefined ? null : Number(value).toFixed(2)
+  return triedWith(asked.itemType === 'constant' ? [amount] : asked.records.map(() => amount))
+}
+
+const REVISIONS_PER_PAGE = 2
+
+const addressOf = (had: { question?: string; panel?: string; pane?: string }): string => {
+  const query = new URLSearchParams()
+  if (had.question !== undefined) query.set('question', had.question)
+  if (had.panel !== undefined) query.set('panel', had.panel)
+  const pane = had.pane ?? 'off'
+  if (pane !== '') query.set('pane', pane)
+  const said = query.toString()
+  return `/assessment/batches/${BATCH_ID}/items${said === '' ? '' : `?${said}`}`
+}
+
 export const open = (
   had: {
     items?: readonly unknown[]
     saved?: { config?: unknown; itemType?: unknown }[]
     question?: string
     panel?: string
+    /** what stands beside the form: put away unless a case is about it */
+    pane?: '' | 'versions' | 'off'
+    /** every set of records the question was tried out with, in the order asked */
+    tried?: TrialCall[]
+    /** what trying it out is answered with, instead of the amount each record is worth */
+    trial?: (asked: TrialCall) => Effect.Effect<unknown, unknown>
+    /** the versions the open question has had, newest first */
+    revisions?: readonly unknown[]
     surfaces?: { collections: Record<string, unknown[]>; slots: Record<string, unknown[]> }
     preview?: unknown
     previewRead?: () => Effect.Effect<unknown, unknown>
@@ -599,6 +659,19 @@ export const open = (
         previewScoring: (call: { payload: { calculator: { ref: string } } }) =>
           had.previewRead?.() ??
           Effect.succeed(had.preview ?? previewFor(call.payload.calculator.ref)),
+        tryItem: (call: { payload: TrialCall }) => {
+          had.tried?.push(call.payload)
+          return had.trial?.(call.payload) ?? Effect.succeed(worthEach(call.payload))
+        },
+        listItemRevisions: (call: { query: { cursor?: string } }) => {
+          const all = had.revisions ?? []
+          const from = Number(call.query.cursor ?? 0)
+          const next = from + REVISIONS_PER_PAGE
+          return Effect.succeed({
+            revisions: all.slice(from, next),
+            nextCursor: next < all.length ? String(next) : null,
+          })
+        },
       },
       assessmentFormula: {
         listFormulaBindingOptions: () => Effect.succeed(had.formulas ?? bindingOptions()),
@@ -630,10 +703,7 @@ export const open = (
         },
       },
     },
-    route:
-      had.question === undefined
-        ? `/assessment/batches/${BATCH_ID}/items`
-        : `/assessment/batches/${BATCH_ID}/items?question=${had.question}${had.panel === undefined ? '' : `&panel=${had.panel}`}`,
+    route: addressOf(had),
   })
 }
 

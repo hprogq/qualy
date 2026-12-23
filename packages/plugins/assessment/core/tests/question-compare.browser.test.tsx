@@ -1,0 +1,525 @@
+import { describe, expect, it } from 'vitest'
+import { normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
+import * as m from '#messages'
+import type { ItemDto } from '../src/client/entry/model.ts'
+import type { ItemOptions } from '../src/client/items/options.ts'
+import { compareDrafts, type Change, type Naming } from '../src/client/items/editor/compare.ts'
+import {
+  broughtBack,
+  configOf,
+  draftOf,
+  type Contract,
+  type Draft,
+  type EditorProblem,
+  type FieldDraft,
+  type QuestionVersion,
+} from '../src/client/items/editor/model.ts'
+import {
+  blankRecord,
+  determinationsOf,
+  determinedDrafts,
+  movedFrom,
+  payloadOf,
+  recognitionOf,
+  recordsMost,
+  scoreBlocker,
+  wantingOf,
+} from '../src/client/items/editor/pane/trial.ts'
+import { fieldsOf } from '../src/client/entry/model.ts'
+
+// Two compositions of one question told apart, setting by setting, and what
+// is typed into one being tried out read against it.
+
+const OPTIONS: ItemOptions = {
+  orgTypes: [
+    { id: 'class', code: 'class', name: 'Unit' },
+    { id: 'college', code: 'college', name: 'Division' },
+  ],
+  roles: [
+    { id: 'reviewer', name: 'Reviewer' },
+    { id: 'lead', name: 'Lead' },
+  ],
+} as never
+
+const LEVEL = {
+  type: 'string',
+  enum: ['national', 'provincial', 'municipal'],
+  title: 'Level',
+  'x-qualy-enumLabels': { national: 'National', provincial: 'Provincial', municipal: 'Municipal' },
+} as unknown as AtomicSchema
+
+/** the same choice with one of its options taken out */
+const WITHOUT_MUNICIPAL = {
+  type: 'string',
+  enum: ['national', 'provincial'],
+  'x-qualy-enumLabels': { national: 'National', provincial: 'Provincial' },
+} as unknown as AtomicSchema
+
+const contract = {
+  inputSchema: normalizeInputSchema({
+    type: 'object',
+    properties: {
+      level: LEVEL,
+      rank: { type: 'integer', minimum: 1, maximum: 20, title: 'Rank' },
+      step: {
+        type: 'string',
+        format: 'qualy-decimal',
+        'x-qualy-maxScale': 2,
+        title: 'Step',
+      },
+    },
+    required: ['level', 'rank', 'step'],
+    additionalProperties: false,
+  } as never),
+  outputSchema: { type: 'string' },
+  form: { valid: true, issues: [] },
+  bindableFields: [],
+} as unknown as Contract
+
+const naming: Naming = {
+  locale: 'en-US',
+  contract,
+  group: (id) => `group ${id}`,
+  method: (ref) => `method ${ref}`,
+  options: OPTIONS,
+}
+
+const step = (id: string, label: string, roleIds: string[] = ['reviewer']) => ({
+  id,
+  label,
+  selector: { kind: 'roleAt', nodeTypeId: 'class', roleIds },
+  quorum: { type: 'any' },
+})
+
+const item = (over: Partial<ItemDto> = {}, config: Record<string, unknown> = {}): ItemDto =>
+  ({
+    id: 'item',
+    batchId: 'batch',
+    itemType: 'evidence',
+    title: 'Contest',
+    scoreGroupId: 'first',
+    maxEntries: 3,
+    sortOrder: 0,
+    status: 'active',
+    voidReason: null,
+    createdAt: '2026-02-01T00:00:00.000Z',
+    ...over,
+    currentRevision: {
+      id: 'revision',
+      revisionNo: 2,
+      entryChannels: ['participant'],
+      formConfig: {
+        files: {},
+        fields: [
+          { id: 'name', key: 'name', label: 'Name', type: 'text', required: true, maxLength: 80 },
+          {
+            id: 'level',
+            key: 'level',
+            label: 'Level',
+            type: 'choice',
+            required: true,
+            options: ['national', 'provincial', 'municipal'].map((value) => ({
+              id: value,
+              value,
+              label: value,
+              enabled: true,
+            })),
+          },
+          {
+            id: 'rank',
+            key: 'rank',
+            label: 'Rank',
+            type: 'integer',
+            required: true,
+            min: 1,
+            max: 20,
+          },
+        ],
+      },
+      scoringConfig: {
+        version: 2,
+        calculator: { ref: 'formula@1', config: { versionId: 'v1' } },
+        aggregator: { ref: 'sum@1', config: {} },
+        recognitions: {
+          'r-level': { label: 'Level found', refinement: null, defaultFromFieldId: 'level' },
+          'r-rank': { label: 'Rank found', refinement: null, defaultFromFieldId: 'rank' },
+        },
+        bindings: {
+          level: { kind: 'recognition', recognitionId: 'r-level' },
+          rank: { kind: 'recognition', recognitionId: 'r-rank' },
+          step: { kind: 'constant', value: '0.2' },
+        },
+      },
+      reviewPolicy: {
+        normal: { stages: [step('s1', 'First check')] },
+        escalation: { stages: [] },
+      },
+      displayConfig: {},
+      reason: null,
+      createdAt: '2026-02-01T00:00:00.000Z',
+      ...config,
+    },
+  }) as unknown as ItemDto
+
+const draft = (over?: Partial<ItemDto>, config?: Record<string, unknown>): Draft =>
+  draftOf(item(over, config), [{ id: 'first' }, { id: 'second' }], OPTIONS)
+
+const between = (was: Draft, now: Draft, over: Partial<Naming> = {}) =>
+  compareDrafts(was, now, { ...naming, ...over })
+
+/** the fields of a draft with one of them changed */
+const withField = (from: Draft, id: string, over: Partial<FieldDraft>): Draft => ({
+  ...from,
+  fields: from.fields.map((field) => (field.id === id ? { ...field, ...over } : field)),
+})
+
+const withScoring = (
+  from: Draft,
+  next: (
+    scoring: Extract<Draft['scoring'], { language: 'v2' }>,
+  ) => Partial<Extract<Draft['scoring'], { language: 'v2' }>>,
+): Draft => {
+  if (from.scoring.language !== 'v2') throw new Error('the fixture is scored by a formula')
+  return { ...from, scoring: { ...from.scoring, ...next(from.scoring) } }
+}
+
+const kinds = (changes: readonly Change[]) => changes.map((one) => [one.area, one.kind, one.name])
+
+describe('what is different between two compositions of a question', () => {
+  it('finds nothing between a question and itself', () => {
+    expect(between(draft(), draft())).toEqual([])
+  })
+
+  it('names each setting as the form does, with what it said and says', () => {
+    const now: Draft = {
+      ...draft(),
+      title: 'Subject contest',
+      scoreGroupId: 'second',
+      administrative: true,
+      basis: 'Clause 12',
+      maxEntries: '',
+      folding: 'max',
+    }
+    expect(between(draft(), now)).toEqual([
+      {
+        area: 'basics',
+        kind: 'changed',
+        name: m.items_fieldTitle(),
+        from: 'Contest',
+        to: 'Subject contest',
+      },
+      {
+        area: 'basics',
+        kind: 'changed',
+        name: m.items_fieldGroup(),
+        from: 'group first',
+        to: 'group second',
+      },
+      {
+        area: 'basics',
+        kind: 'changed',
+        name: m.items_channels(),
+        from: m.items_channelParticipant(),
+        to: [m.items_channelParticipant(), m.items_channelAdministrative()].join(
+          m.items_listSeparator(),
+        ),
+      },
+      // words that were not there before have come, rather than changed
+      { area: 'basics', kind: 'added', name: m.items_basis(), to: 'Clause 12' },
+      {
+        area: 'scoring',
+        kind: 'changed',
+        name: m.items_fieldMax(),
+        from: m.items_entriesCount({ count: 3 }),
+        to: m.items_maxEntriesAny(),
+      },
+      {
+        area: 'scoring',
+        kind: 'changed',
+        name: m.items_folding(),
+        from: m.items_foldingSum(),
+        to: m.items_foldingMax(),
+      },
+    ])
+  })
+
+  it('follows a field by its identity, so one renamed is not one gone and another come', () => {
+    const was = draft()
+    const renamed = withField(was, 'name', { label: 'Contest name', required: false })
+    expect(between(was, renamed)).toEqual([
+      {
+        area: 'form',
+        kind: 'changed',
+        name: m.items_changeFieldName(),
+        from: 'Name',
+        to: 'Contest name',
+      },
+      {
+        area: 'form',
+        kind: 'changed',
+        name: 'Contest name',
+        from: m.items_fieldRequired(),
+        to: m.items_optional(),
+      },
+    ])
+    const [name, level, rank] = was.fields
+    expect(kinds(between(was, { ...was, fields: [level!, rank!] }))).toEqual([
+      ['form', 'removed', 'Name'],
+    ])
+    expect(kinds(between(was, { ...was, fields: [level!, name!, rank!] }))).toEqual([
+      ['form', 'changed', m.items_changeFieldOrder()],
+    ])
+  })
+
+  it('says a narrowed determination once, where it is set, and not again on its field', () => {
+    const was = draft()
+    const now = withScoring(
+      withField(was, 'level', {
+        options: was.fields[1]!.options.filter((one) => one.value !== 'municipal'),
+      }),
+      (scoring) => ({
+        recognitions: {
+          ...scoring.recognitions,
+          'r-level': {
+            ...scoring.recognitions['r-level']!,
+            refinement: WITHOUT_MUNICIPAL,
+          },
+        },
+      }),
+    )
+    const changes = between(was, now)
+    expect(kinds(changes)).toEqual([
+      ['scoring', 'changed', m.items_changeAspect({ name: 'Level', what: m.items_range() })],
+    ])
+    expect(changes[0]!.from).toContain('Municipal')
+    expect(changes[0]!.to).not.toContain('Municipal')
+  })
+
+  it('goes through the parameters only while the rule is the same one', () => {
+    const was = draft()
+    const stepped = withScoring(was, (scoring) => ({
+      bindings: { ...scoring.bindings, step: { kind: 'constant', value: '0.5' } },
+    }))
+    expect(between(was, stepped)).toEqual([
+      { area: 'scoring', kind: 'changed', name: 'Step', from: '0.2', to: '0.5' },
+    ])
+    // another version of the rule is another set of parameters altogether
+    const replaced = withScoring(stepped, (scoring) => ({
+      calculator: { ...scoring.calculator, config: { versionId: 'v2' } },
+    }))
+    expect(between(was, replaced)).toEqual([
+      { area: 'scoring', kind: 'changed', name: m.items_scoringMethod() },
+    ])
+    // and one whose rule nobody holds any more goes by what it was called
+    const renamed = withScoring(was, (scoring) => ({
+      recognitions: {
+        ...scoring.recognitions,
+        'r-rank': { ...scoring.recognitions['r-rank']!, label: 'Place' },
+      },
+    }))
+    expect(between(was, renamed, { contract: null }).map((one) => [one.from, one.to])).toEqual([
+      ['Rank found', 'Place'],
+    ])
+  })
+
+  it('follows a step by its identity, and says who is asked', () => {
+    const was = draft()
+    const now = draft(
+      {},
+      {
+        reviewPolicy: {
+          normal: {
+            stages: [
+              step('s0', 'Early check', ['lead']),
+              step('s1', 'First check', ['reviewer', 'lead']),
+            ],
+          },
+          escalation: { stages: [] },
+        },
+      },
+    )
+    const separated = (...parts: string[]) => parts.join(m.items_listSeparator())
+    expect(between(was, now)).toEqual([
+      { area: 'review', kind: 'added', name: 'Early check', to: separated('Unit', 'Lead') },
+      {
+        area: 'review',
+        kind: 'changed',
+        name: m.items_changeAspect({ name: 'First check', what: m.items_changeReviewers() }),
+        from: separated('Unit', 'Reviewer'),
+        to: separated('Unit', 'Reviewer', 'Lead'),
+      },
+    ])
+  })
+
+  it('says only the handling of a question that became one granted to everybody', () => {
+    const was = draft()
+    expect(kinds(between(was, { ...was, mode: 'automatic' }))).toEqual([
+      ['basics', 'changed', m.items_mode()],
+    ])
+    // and all of what came with one that stopped being so
+    expect(
+      kinds(between({ ...was, mode: 'automatic' }, was)).filter(([area]) => area === 'form'),
+    ).toEqual([
+      ['form', 'added', 'Name'],
+      ['form', 'added', 'Level'],
+      ['form', 'added', 'Rank'],
+    ])
+  })
+})
+
+describe('an earlier version put back into the pen', () => {
+  const current = item()
+  const older = item(
+    {},
+    {
+      id: 'older',
+      revisionNo: 1,
+      displayConfig: { description: 'As it was' },
+      scoringConfig: {
+        ...(current.currentRevision!.scoringConfig as object),
+        recognitions: {
+          'r-level': { label: 'Level found', refinement: null, defaultFromFieldId: 'level' },
+          'r-gone': { label: 'Place', refinement: null, defaultFromFieldId: 'rank' },
+        },
+        bindings: {
+          level: { kind: 'recognition', recognitionId: 'r-level' },
+          rank: { kind: 'recognition', recognitionId: 'r-gone' },
+          step: { kind: 'constant', value: '0.1' },
+        },
+      },
+    },
+  ).currentRevision as QuestionVersion
+
+  it('keeps what no version holds, and the identities that are still the question’s', () => {
+    const typed: Draft = { ...draft(), title: 'Typed since', maxEntries: '9' }
+    const back = broughtBack(typed, current, older, [{ id: 'first' }], OPTIONS)
+    expect(back).toMatchObject({
+      title: 'Typed since',
+      maxEntries: '9',
+      scoreGroupId: 'first',
+      description: 'As it was',
+    })
+    const { scoringConfig } = configOf(back, item(), contract, 'en-US') as unknown as {
+      scoringConfig: { recognitions: { id?: string | null; handle: string; label: string }[] }
+    }
+    const byLabel = new Map(scoringConfig.recognitions.map((one) => [one.label, one]))
+    expect(byLabel.get('Level found')?.id).toBe('r-level')
+    // one the question let go of is asked for anew
+    expect(byLabel.get('Place')?.id ?? null).toBeNull()
+    expect(byLabel.get('Place')?.handle).not.toBe('r-gone')
+  })
+})
+
+describe('what is typed into a question tried out', () => {
+  const was = draft()
+  const fields = () => fieldsOf(configOf(was, item(), contract, 'en-US').formConfig)
+
+  it('sends what the form still asks for, and never a file', () => {
+    const typed = {
+      name: 'Autumn cup',
+      level: 'municipal',
+      rank: 2,
+      gone: 'a field taken out since',
+      proof: { attachments: ['a'] } as never,
+    }
+    expect(payloadOf(fields(), typed)).toEqual({ name: 'Autumn cup', level: 'municipal', rank: 2 })
+    // an option switched off is not an answer any more, nor is another kind of value
+    const narrowed = withScoring(was, (scoring) => ({
+      recognitions: {
+        ...scoring.recognitions,
+        'r-level': { ...scoring.recognitions['r-level']!, refinement: WITHOUT_MUNICIPAL },
+      },
+    }))
+    expect(
+      payloadOf(fieldsOf(configOf(narrowed, item(), contract, 'en-US').formConfig), {
+        ...typed,
+        rank: 'second',
+      }),
+    ).toEqual({ name: 'Autumn cup' })
+  })
+
+  it('starts each determination from the filing, and leaves one said by hand alone', () => {
+    const determinations = determinationsOf(was, contract)
+    expect(determinations.map((one) => [one.parameter, one.schema.title])).toEqual([
+      ['level', 'Level found'],
+      ['rank', 'Rank found'],
+    ])
+    const payload = { level: 'municipal', rank: 2 }
+    const untouched = { ...blankRecord(0), payload }
+    expect(determinedDrafts(determinations, untouched, payload)).toEqual({
+      'r-level': 'municipal',
+      'r-rank': '2',
+    })
+    expect(recognitionOf(determinations, untouched)).toEqual({})
+
+    const settled = { ...untouched, determined: { level: 'national', rank: '' } }
+    expect(determinedDrafts(determinations, settled, payload)['r-level']).toBe('national')
+    // emptied by hand is nothing, which is not the same as left alone
+    expect(recognitionOf(determinations, settled)).toEqual({
+      'r-level': 'national',
+      'r-rank': null,
+    })
+    expect(determinations.map((one) => movedFrom(one, settled, payload))).toEqual([true, true])
+    expect(determinations.map((one) => movedFrom(one, untouched, payload))).toEqual([false, false])
+  })
+
+  it('names what is missing as this screen asks for it', () => {
+    const determinations = determinationsOf(was, contract)
+    const drafts = { 'r-level': 'national' }
+    expect(wantingOf(determinations, drafts, null)).toEqual({
+      whole: false,
+      missing: ['Rank found'],
+    })
+    const nameOf = (key: string) => (key === 'rank' ? 'Rank' : undefined)
+    expect(wantingOf(determinations, drafts, nameOf).missing).toEqual(['Rank'])
+    // a value out of bounds is there, and wrong: its own field says so
+    expect(wantingOf(determinations, { ...drafts, 'r-rank': '40' }, null)).toEqual({
+      whole: false,
+      missing: [],
+    })
+    expect(wantingOf(determinations, { ...drafts, 'r-rank': '4' }, null).whole).toBe(true)
+  })
+
+  it('reads against the arithmetic itself while a narrowing is half typed', () => {
+    const upsideDown = withScoring(was, (scoring) => ({
+      recognitions: {
+        ...scoring.recognitions,
+        'r-rank': {
+          ...scoring.recognitions['r-rank']!,
+          refinement: { type: 'integer', minimum: 9, maximum: 2 },
+        },
+        'r-level': {
+          ...scoring.recognitions['r-level']!,
+          refinement: { type: 'string', enum: [] } as never,
+        },
+      },
+    }))
+    const determinations = determinationsOf(upsideDown, contract)
+    expect(wantingOf(determinations, { 'r-level': 'national', 'r-rank': '4' }, null).whole).toBe(
+      true,
+    )
+  })
+
+  it('tries as many records as the question takes, up to a glanceful', () => {
+    expect(recordsMost({ ...was, maxEntries: '3' })).toBe(3)
+    expect(recordsMost({ ...was, maxEntries: '' })).toBe(10)
+    expect(recordsMost({ ...was, maxEntries: '60' })).toBe(10)
+    expect(recordsMost({ ...was, maxEntries: 'some' })).toBe(10)
+    expect(recordsMost({ ...was, mode: 'automatic' })).toBe(1)
+  })
+
+  it('is held up only by what a score is made of', () => {
+    const problem = (block: string, code: string): EditorProblem =>
+      ({ block, code, tone: 'pending' }) as EditorProblem
+    const idle = [
+      problem('basics', 'title-required'),
+      problem('review', 'review-needs-stage'),
+      problem('method', 'max-entries-invalid'),
+      problem('bindings', 'recognition-strands-standing'),
+      problem('summary', 'summary-unknown'),
+    ]
+    expect(scoreBlocker(idle)).toBeNull()
+    const waiting = problem('method', 'fixed-value-required')
+    expect(scoreBlocker([...idle, waiting])).toBe(waiting)
+  })
+})

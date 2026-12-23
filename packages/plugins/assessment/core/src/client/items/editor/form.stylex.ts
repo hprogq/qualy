@@ -22,6 +22,8 @@ export const bar = stylex.defineConsts({
   tight: '@container question-work (max-width: 899.98px)',
   /** a phone, or a desk with the assistant beside it: one key in words, the rest in the menu */
   narrow: '@container question-work (max-width: 619.98px)',
+  /** the panel beside the form gives some of its width up */
+  snug: '@container question-work (max-width: 1119.98px)',
   /** no room for the panel beside the form: it is laid over it instead */
   single: '@container question-work (max-width: 979.98px)',
 })

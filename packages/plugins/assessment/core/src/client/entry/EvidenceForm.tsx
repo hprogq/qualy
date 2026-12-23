@@ -76,6 +76,20 @@ const styles = stylex.create({
     fontSize: 14,
     color: tokens.danger,
   },
+  // where a file would go, on a form nothing is filed from
+  noFiles: {
+    display: 'flex',
+    minHeight: 36,
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: tokens.radiusMd,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: tokens.border,
+    paddingInline: 10,
+    fontSize: 13,
+    color: tokens.mutedForeground,
+  },
   imgFill: {
     width: '100%',
     height: '100%',
@@ -193,6 +207,8 @@ export function EvidenceForm({
   onValidityChange,
   onBusyChange,
   advice = {},
+  problems = {},
+  filesInstead,
 }: {
   /**
    * Whose sheet this is. The form holds local state the payload does not -
@@ -224,6 +240,10 @@ export function EvidenceForm({
    * words: said under the field it is about, never written into it.
    */
   advice?: Readonly<Record<string, string>>
+  /** why what a field holds would not be taken, by field key, already in words */
+  problems?: Readonly<Record<string, string>>
+  /** a form filled in without filing it takes no files, and says this where they would go */
+  filesInstead?: string
 }) {
   const queryClient = useQueryClient()
   const handlePlatformFailure = useHandlePlatformFailure()
@@ -325,14 +345,16 @@ export function EvidenceForm({
             ? m.entry_numberUnreadable()
             : hintOf(field, undefined, answerOf(advice, field.key))
         }
+        error={invalid ? undefined : answerOf(problems, field.key)}
       >
-        {(id) => (
+        {(id, control) => (
           <Input
+            {...control}
             id={id}
             value={draft}
             disabled={disabled}
             inputMode={field.type === 'integer' ? 'numeric' : 'decimal'}
-            aria-invalid={invalid ? true : undefined}
+            aria-invalid={invalid ? true : control['aria-invalid']}
             onChange={(event) => {
               const next = event.target.value
               setNumberDrafts((current) => ({ ...current, [field.key]: next }))
@@ -365,9 +387,11 @@ export function EvidenceForm({
               label={field.label}
               required={field.required === true}
               hint={hintOf(field, undefined, answerOf(advice, field.key))}
+              error={answerOf(problems, field.key)}
             >
-              {(id) => (
+              {(id, control) => (
                 <Input
+                  {...control}
                   id={id}
                   value={(answerOf(value, field.key) as string | undefined) ?? ''}
                   maxLength={field.maxLength}
@@ -438,6 +462,7 @@ export function EvidenceForm({
               label={field.label}
               required={field.required === true}
               hint={hintOf(field, window, answerOf(advice, field.key))}
+              error={answerOf(problems, field.key)}
             >
               {(id) => (
                 <DatePicker
@@ -594,109 +619,116 @@ export function EvidenceForm({
             required={field.required === true}
             hint={hintOf(field, undefined, answerOf(advice, field.key))}
           >
-            {() => (
-              <AttachmentPhotos>
-                <div {...stylex.props(styles.files)}>
-                  {cited.map((attachmentId) => (
-                    <CitedFile
-                      key={attachmentId}
-                      attachmentId={attachmentId}
-                      fallbackName={
-                        uploaded[attachmentId]?.filename ??
-                        knownFiles[attachmentId] ??
-                        m.entry_fileUnnamed()
-                      }
-                      onRemove={
-                        disabled
-                          ? undefined
-                          : () =>
-                              setField(
-                                field.key,
-                                cited.filter((id) => id !== attachmentId),
-                              )
-                      }
-                    />
-                  ))}
-
-                  {busy &&
-                    (uploading?.names ?? []).map((name) => (
-                      <FileTile
-                        key={`uploading:${name}`}
-                        media={<Spinner className={stylex.props(styles.icon).className} />}
-                        name={name}
-                        meta={m.entry_fileUploading()}
+            {() =>
+              filesInstead !== undefined ? (
+                <p {...stylex.props(styles.noFiles)} data-testid="files-instead">
+                  <UploadIcon aria-hidden className={stylex.props(styles.icon).className} />
+                  {filesInstead}
+                </p>
+              ) : (
+                <AttachmentPhotos>
+                  <div {...stylex.props(styles.files)}>
+                    {cited.map((attachmentId) => (
+                      <CitedFile
+                        key={attachmentId}
+                        attachmentId={attachmentId}
+                        fallbackName={
+                          uploaded[attachmentId]?.filename ??
+                          knownFiles[attachmentId] ??
+                          m.entry_fileUnnamed()
+                        }
+                        onRemove={
+                          disabled
+                            ? undefined
+                            : () =>
+                                setField(
+                                  field.key,
+                                  cited.filter((id) => id !== attachmentId),
+                                )
+                        }
                       />
                     ))}
 
-                  {!disabled && room > 0 && (
-                    <Dropzone
-                      accept={acceptOf(field.accept)}
-                      maxFiles={room}
-                      maxSize={field.maxFileBytes}
-                      multiple={room > 1}
-                      disabled={busy}
-                      onFiles={(files) => void take(files)}
-                      onRejected={(rejections) =>
-                        setTurnedAway({
-                          field: field.key,
-                          files: rejections.map((one) => ({
-                            name: one.file.name,
-                            reason: one.reason,
-                          })),
-                        })
-                      }
-                    >
-                      <span {...stylex.props(styles.dropWords)}>
-                        <UploadIcon aria-hidden className={stylex.props(styles.icon).className} />
-                        {m.entry_fileDrop()}
-                      </span>
-                      {/* what the round will take, before anybody picks a
+                    {busy &&
+                      (uploading?.names ?? []).map((name) => (
+                        <FileTile
+                          key={`uploading:${name}`}
+                          media={<Spinner className={stylex.props(styles.icon).className} />}
+                          name={name}
+                          meta={m.entry_fileUploading()}
+                        />
+                      ))}
+
+                    {!disabled && room > 0 && (
+                      <Dropzone
+                        accept={acceptOf(field.accept)}
+                        maxFiles={room}
+                        maxSize={field.maxFileBytes}
+                        multiple={room > 1}
+                        disabled={busy}
+                        onFiles={(files) => void take(files)}
+                        onRejected={(rejections) =>
+                          setTurnedAway({
+                            field: field.key,
+                            files: rejections.map((one) => ({
+                              name: one.file.name,
+                              reason: one.reason,
+                            })),
+                          })
+                        }
+                      >
+                        <span {...stylex.props(styles.dropWords)}>
+                          <UploadIcon aria-hidden className={stylex.props(styles.icon).className} />
+                          {m.entry_fileDrop()}
+                        </span>
+                        {/* what the round will take, before anybody picks a
                           file: the rules are the administrator's and they
                           are cheap to say, while finding them out by being
                           refused costs the reader a round trip each time */}
-                      <span {...stylex.props(styles.dropRules)}>
-                        {kinds !== null && <span>{m.entry_fileKinds({ kinds })}</span>}
-                        {field.maxFileBytes !== undefined && (
-                          <span>
-                            {m.entry_fileMaxSize({
-                              size: sizeLimitLabel(field.maxFileBytes),
-                            })}
-                          </span>
-                        )}
-                        {most > 1 && <span>{m.entry_fileRoom({ count: room })}</span>}
-                      </span>
-                    </Dropzone>
-                  )}
+                        <span {...stylex.props(styles.dropRules)}>
+                          {kinds !== null && <span>{m.entry_fileKinds({ kinds })}</span>}
+                          {field.maxFileBytes !== undefined && (
+                            <span>
+                              {m.entry_fileMaxSize({
+                                size: sizeLimitLabel(field.maxFileBytes),
+                              })}
+                            </span>
+                          )}
+                          {most > 1 && <span>{m.entry_fileRoom({ count: room })}</span>}
+                        </span>
+                      </Dropzone>
+                    )}
 
-                  {/* named, one line each: "some files were not added" leaves
+                    {/* named, one line each: "some files were not added" leaves
                       the reader counting rows to work out which */}
-                  {turnedAway?.field === field.key && turnedAway.files.length > 0 && (
-                    <ul data-testid="files-turned-away" {...stylex.props(styles.refusals)}>
-                      {turnedAway.files.map((one, index) => (
-                        <li
-                          key={`${one.name}:${index}`}
-                          data-turned-away={one.reason}
-                          {...stylex.props(styles.refusal)}
-                        >
-                          {REFUSALS[one.reason]({
-                            name: one.name,
-                            size:
-                              field.maxFileBytes === undefined
-                                ? ''
-                                : sizeLimitLabel(field.maxFileBytes),
-                            count: most,
-                          })}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                    {turnedAway?.field === field.key && turnedAway.files.length > 0 && (
+                      <ul data-testid="files-turned-away" {...stylex.props(styles.refusals)}>
+                        {turnedAway.files.map((one, index) => (
+                          <li
+                            key={`${one.name}:${index}`}
+                            data-turned-away={one.reason}
+                            {...stylex.props(styles.refusal)}
+                          >
+                            {REFUSALS[one.reason]({
+                              name: one.name,
+                              size:
+                                field.maxFileBytes === undefined
+                                  ? ''
+                                  : sizeLimitLabel(field.maxFileBytes),
+                              count: most,
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-                  {uploadError !== null && !busy && (
-                    <p {...stylex.props(styles.refusal)}>{uploadError}</p>
-                  )}
-                </div>
-              </AttachmentPhotos>
-            )}
+                    {uploadError !== null && !busy && (
+                      <p {...stylex.props(styles.refusal)}>{uploadError}</p>
+                    )}
+                  </div>
+                </AttachmentPhotos>
+              )
+            }
           </Field>
         )
       })}

@@ -514,6 +514,101 @@ export const withMintedIds = (current: Draft, sent: Draft, stored: unknown): Dra
   }
 }
 
+/**
+ * The same arithmetic with determinations of its own.
+ *
+ * An identity belongs to one question for as long as its determination is
+ * part of it: a copy of a question starts without any, and one put back from
+ * an earlier version keeps only those that are still there. Every other is
+ * set up afresh, under a handle the next save mints an id for.
+ */
+export const withOwnDeterminations = (draft: Draft, kept: ReadonlySet<string>): Draft => {
+  if (draft.scoring.language !== 'v2') return draft
+  const { recognitions, bindings } = draft.scoring
+  const renamed = new Map(
+    Object.entries(bindings).flatMap(([parameter, binding]) => {
+      if (binding.kind !== 'recognition') return []
+      const id = own(recognitions, binding.handle)?.id
+      return id !== null && id !== undefined && kept.has(id)
+        ? []
+        : [[binding.handle, handleFor(parameter)] as const]
+    }),
+  )
+  if (renamed.size === 0) return draft
+  return {
+    ...draft,
+    scoring: {
+      ...draft.scoring,
+      original: null,
+      touched: true,
+      recognitions: Object.fromEntries(
+        Object.entries(recognitions).map(([handle, one]) => {
+          const next = renamed.get(handle)
+          return next === undefined ? [handle, one] : [next, { ...one, id: null }]
+        }),
+      ),
+      bindings: Object.fromEntries(
+        Object.entries(bindings).map(([parameter, binding]) =>
+          binding.kind === 'recognition' && renamed.has(binding.handle)
+            ? [parameter, { kind: 'recognition' as const, handle: renamed.get(binding.handle)! }]
+            : [parameter, binding],
+        ),
+      ),
+    },
+  }
+}
+
+/** a version of a question as its history keeps it */
+export type QuestionVersion = NonNullable<ItemDto['currentRevision']>
+
+/**
+ * One version of a question as the pen held it.
+ *
+ * What a version does not hold - the name, the section, how many records a
+ * person may file - is as the question has it now. Whether it was granted
+ * to everybody is read from its having no way in, since the kind a question
+ * is of is not kept with its versions either.
+ */
+export const draftOfVersion = (
+  item: ItemDto,
+  version: QuestionVersion,
+  groups: readonly { id: string }[],
+  options: ItemOptions,
+): Draft =>
+  draftOf(
+    {
+      ...item,
+      itemType:
+        version.entryChannels.length === 0
+          ? 'constant'
+          : item.itemType === 'constant'
+            ? 'evidence'
+            : item.itemType,
+      currentRevision: version,
+    },
+    groups,
+    options,
+  )
+
+/** an earlier version put back into the pen, to be saved as the next one */
+export const broughtBack = (
+  draft: Draft,
+  item: ItemDto,
+  version: QuestionVersion,
+  groups: readonly { id: string }[],
+  options: ItemOptions,
+): Draft => {
+  const { title, scoreGroupId, maxEntries } = draft
+  const recognitions = (item.currentRevision?.scoringConfig as { recognitions?: unknown } | null)
+    ?.recognitions
+  return withOwnDeterminations(
+    { ...draftOfVersion(item, version, groups, options), title, scoreGroupId, maxEntries },
+    new Set(
+      typeof recognitions === 'object' && recognitions !== null ? Object.keys(recognitions) : [],
+    ),
+  )
+}
+
 // ---- schemas of fields and determinations -------------------------------
 
 /**

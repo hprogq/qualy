@@ -18,6 +18,7 @@ import {
   admittedSchemaOf,
   blankField,
   blankStage,
+  broughtBack,
   describedRefinement,
   draftOf,
   fieldFromSchema,
@@ -40,6 +41,7 @@ import {
   type FieldDraft,
   type FieldType,
   type Mode,
+  type QuestionVersion,
   type RecognitionDraft,
   type ScoringDraft,
   type ServerIssue,
@@ -783,6 +785,18 @@ export function useQuestion({
     setSheet(null)
     setWork({ draft: draftOf(saved, groups, options), base: saved, opening: null })
   }
+  /** an earlier version put back into the form, to be read over and saved like any other edit */
+  const putBack = (version: QuestionVersion) => {
+    if (item === null) return
+    calculatorDrafts.current = { itemId: item.id, methods: new Map() }
+    setSheet(null)
+    setDraft((was) => broughtBack(was, item, version, groups, options))
+  }
+  /** what is unsaved is let go */
+  const discard = () => {
+    const saved = latest ?? item
+    if (saved !== null) restart(saved)
+  }
   /** a save was refused for these; answers which of them the form has no place for */
   const refuse = (issues: readonly ServerIssue[]) => {
     const read = problemsFromIssues({ draft, contract, locale, issues })
@@ -852,6 +866,8 @@ export function useQuestion({
     removeStage,
     settle,
     restart,
+    putBack,
+    discard,
     refuse,
   }
 }

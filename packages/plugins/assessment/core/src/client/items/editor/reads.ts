@@ -75,3 +75,28 @@ export const checkRead = (
     },
   }
 }
+
+/**
+ * A few made-up records tried on the composition as it stands.
+ *
+ * What the question says about itself is left out: no score is read from
+ * it, and a sentence being typed there would ask for every score again.
+ */
+export const trialRead = (
+  batchId: string,
+  item: ItemDto | null,
+  composed: { readonly itemType: string; readonly config: ReturnType<typeof configOf> },
+  records: readonly {
+    readonly payload: unknown
+    readonly recognition: Readonly<Record<string, unknown>>
+  }[],
+) => {
+  const { displayConfig: _words, ...config } = composed.config
+  const { itemType } = composed
+  return {
+    /** the trial, spelled the way it is compared */
+    saying: JSON.stringify([itemType, config, records]),
+    keyOf: (saying: string) => ['assessment', 'item-trial', batchId, item?.id ?? 'new', saying],
+    payload: { itemType, config, records, ...(item === null ? {} : { itemId: item.id }) },
+  }
+}

@@ -4,10 +4,12 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type Ref,
 } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { Button } from '@qualy/ui/button'
 import { ScrollArea } from '@qualy/ui/scroll-area'
 import { useLingering } from '@qualy/ui/use-lingering'
 
@@ -27,7 +29,8 @@ import { RoutePart } from './RoutePart.tsx'
 import { FailureList, FailureNotice } from './SaveFailure.tsx'
 import { ScoringPart } from './ScoringPart.tsx'
 import { SubmissionPart } from './SubmissionPart.tsx'
-import { NARROW_BAR } from './bar-shape.ts'
+import { BESIDE, NARROW_BAR } from './bar-shape.ts'
+import { type Naming } from './compare.ts'
 import { bar, form } from './form.stylex.ts'
 import {
   areasOf,
@@ -37,6 +40,8 @@ import {
   type EditorEntity,
   type EditorProblem,
 } from './model.ts'
+import { QuestionPane, type PaneTab } from './pane/QuestionPane.tsx'
+import { useTrial } from './pane/use-trial.ts'
 import { outlineOf, type Outline } from './problems.ts'
 import { useFormAreas } from './use-form-areas.ts'
 import { useQuestionSaving } from './use-question-saving.ts'
@@ -63,7 +68,19 @@ const styles = stylex.create({
     flexBasis: '0%',
     flexDirection: 'column',
   },
-  room: { minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
+  // the form, and beside it what it is tried out in
+  bench: {
+    position: 'relative',
+    display: 'flex',
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+  },
+  room: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
+  // the way back to a panel that is not on screen
+  paneKey: { display: 'inline-flex' },
+  paneKeyBeside: { display: { default: 'none', [bar.single]: 'inline-flex' } },
   // The form answers to the width it is given, not to the window: beside
   // the assistant or a panel of its own it is narrow on a wide screen.
   column: {
@@ -107,6 +124,13 @@ export interface DeskHandle {
   readonly goTo: (area: EditorArea) => void
 }
 
+/** what stands beside the form, which goes with the reader from question to question */
+export interface PaneState {
+  readonly tab: PaneTab
+  /** put away, even where there is room for it */
+  readonly off: boolean
+}
+
 export function QuestionDesk({
   batchId,
   batchStatus,
@@ -120,10 +144,12 @@ export function QuestionDesk({
   composing,
   blank,
   arriving,
+  pane,
   lead,
   handle,
   onOutline,
   onArea,
+  onPane,
   onReload,
   onSaved,
   onNext,
@@ -148,12 +174,14 @@ export function QuestionDesk({
   blank: Draft
   /** the part the address asked for */
   arriving: EditorArea | null
+  pane: PaneState
   /** the way back and to its neighbours, where no column beside the desk holds them */
   lead?: ReactNode
   handle: Ref<DeskHandle>
   /** what each part still wants, for the list beside the desk */
   onOutline: (outline: Outline) => void
   onArea: (area: EditorArea) => void
+  onPane: (pane: PaneState) => void
   onReload: () => Promise<unknown>
   /** saved; the reader is staying with it, or was on the way out of the page */
   onSaved: (saved: ItemDto, sent: Draft, staying: boolean) => void
@@ -245,6 +273,32 @@ export function QuestionDesk({
     [groups, paperId],
   )
   const archived = batchStatus === 'archived'
+
+  // ---- what stands beside the form ----------------------------------------
+  // The page says whether the panel is wanted; whether there is room for it
+  // is the desk's own width, and where there is none it comes over the form
+  // for as long as it is asked for. Nothing is asked of the server for a
+  // panel nobody sees.
+  const [over, setOver] = useState(false)
+  const beside = width !== null && width >= BESIDE
+  const shown = over || (beside && !pane.off)
+  const trial = useTrial(question, shown && pane.tab === 'try')
+  if (beside && over) setOver(false)
+  const showPane = () => {
+    if (pane.off) onPane({ ...pane, off: false })
+    if (!beside) setOver(!over)
+  }
+  const naming = useMemo(
+    (): Naming => ({
+      locale: question.locale,
+      contract: question.contract,
+      group: (id) => choices.find((one) => one.id === id)?.label ?? '',
+      method: (ref) =>
+        question.calculators.find((one) => one.ref === ref)?.label ?? m.items_calculatorFixed(),
+      options,
+    }),
+    [question.locale, question.contract, question.calculators, choices, options],
+  )
   const impact = useLingering(saving.impact)
   const reason = useLingering(saving.askingReason ? true : null)
 
@@ -260,6 +314,19 @@ export function QuestionDesk({
         question={question}
         saving={saving}
         lead={lead}
+        actions={
+          <span {...stylex.props(pane.off ? styles.paneKey : styles.paneKeyBeside)}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={shown}
+              onClick={showPane}
+              data-testid="question-pane-open"
+            >
+              {(pane.tab === 'try' ? m.items_try : m.items_versions)()}
+            </Button>
+          </span>
+        }
         archived={archived}
         narrow={width !== null && width < NARROW_BAR}
         onGo={onProblem}
@@ -267,80 +334,100 @@ export function QuestionDesk({
         onVoid={onVoid}
         onDelete={onDelete === undefined ? undefined : () => onDelete(dirty ? draft.title : null)}
       />
-      <ScrollArea scrollbars="y" viewportRef={viewport} xstyle={styles.room}>
-        <div {...stylex.props(styles.column)} data-testid="question-form">
-          {(listed || saving.refused !== null) && (
-            <div {...stylex.props(styles.failures)}>
-              {saving.failed !== null && (
-                <FailureList
-                  verb={saving.failed}
-                  problems={saving.holding}
-                  onGo={onProblem}
-                  onDismiss={saving.onDismiss}
-                />
-              )}
-              {saving.refused !== null && (
-                <FailureNotice
-                  refused={saving.refused}
-                  saved={question.item !== null}
-                  busy={saving.busy}
-                  blocked={question.wrong}
-                  onReload={() => void saving.reload()}
-                  onOverwrite={() => void saving.overwrite()}
-                  onRetry={saving.retry}
-                />
-              )}
-            </div>
-          )}
-          {/* A round that is closed and a question that is withdrawn are
+      <div {...stylex.props(styles.bench)}>
+        <ScrollArea scrollbars="y" viewportRef={viewport} xstyle={styles.room}>
+          <div {...stylex.props(styles.column)} data-testid="question-form">
+            {(listed || saving.refused !== null) && (
+              <div {...stylex.props(styles.failures)}>
+                {saving.failed !== null && (
+                  <FailureList
+                    verb={saving.failed}
+                    problems={saving.holding}
+                    onGo={onProblem}
+                    onDismiss={saving.onDismiss}
+                  />
+                )}
+                {saving.refused !== null && (
+                  <FailureNotice
+                    refused={saving.refused}
+                    saved={question.item !== null}
+                    busy={saving.busy}
+                    blocked={question.wrong}
+                    onReload={() => void saving.reload()}
+                    onOverwrite={() => void saving.overwrite()}
+                    onRetry={saving.retry}
+                  />
+                )}
+              </div>
+            )}
+            {/* A round that is closed and a question that is withdrawn are
               read here and changed nowhere. */}
-          <fieldset
-            disabled={archived || status === 'voided'}
-            {...stylex.props(styles.parts)}
-            data-testid="question-parts"
-          >
-            <BasicsPart
-              draft={draft}
-              groups={choices}
-              automaticLocked={question.item !== null && question.item.status !== 'draft'}
-              problems={problems}
-              attempted={saving.attempted}
-              onPatch={question.patch}
-              onMode={question.setMode}
-            />
-            <ScoringPart
-              question={question}
-              placement={placement}
-              attempted={saving.attempted}
-              busy={saving.saving}
-            />
-            {areas.includes('form') && (
-              <SubmissionPart question={question} attempted={saving.attempted} />
-            )}
-            {areas.includes('review') && (
-              <RoutePart
-                question={question}
-                chain="normal"
-                options={options}
+            <fieldset
+              disabled={archived || status === 'voided'}
+              {...stylex.props(styles.parts)}
+              data-testid="question-parts"
+            >
+              <BasicsPart
+                draft={draft}
+                groups={choices}
+                automaticLocked={question.item !== null && question.item.status !== 'draft'}
+                problems={problems}
                 attempted={saving.attempted}
-                actions={
-                  stagesOn(draft, 'normal').length > 0 ? (
-                    <ReviewRouteTest batchId={batchId} draft={draft} />
-                  ) : undefined
-                }
+                onPatch={question.patch}
+                onMode={question.setMode}
               />
-            )}
-            {areas.includes('escalation') && (
-              <RoutePart
+              <ScoringPart
                 question={question}
-                chain="escalation"
-                options={options}
+                placement={placement}
                 attempted={saving.attempted}
+                busy={saving.saving}
               />
-            )}
-          </fieldset>
-        </div>
-      </ScrollArea>
+              {areas.includes('form') && (
+                <SubmissionPart question={question} attempted={saving.attempted} />
+              )}
+              {areas.includes('review') && (
+                <RoutePart
+                  question={question}
+                  chain="normal"
+                  options={options}
+                  attempted={saving.attempted}
+                  actions={
+                    stagesOn(draft, 'normal').length > 0 ? (
+                      <ReviewRouteTest batchId={batchId} draft={draft} />
+                    ) : undefined
+                  }
+                />
+              )}
+              {areas.includes('escalation') && (
+                <RoutePart
+                  question={question}
+                  chain="escalation"
+                  options={options}
+                  attempted={saving.attempted}
+                />
+              )}
+            </fieldset>
+          </div>
+        </ScrollArea>
+        {(over || !pane.off) && (
+          <QuestionPane
+            question={question}
+            trial={trial}
+            placement={placement}
+            naming={naming}
+            materialRange={materialRange}
+            tab={pane.tab}
+            over={over}
+            readOnly={archived || status === 'voided'}
+            onTab={(tab) => onPane({ ...pane, tab })}
+            onGo={(problem) => {
+              setOver(false)
+              onProblem(problem)
+            }}
+            onHide={() => (over ? setOver(false) : onPane({ ...pane, off: true }))}
+          />
+        )}
+      </div>
 
       <QuestionSheets question={question} materialRange={materialRange} onGo={goTo} />
       {reason !== null && (
