@@ -52,6 +52,9 @@ import type * as M from '#messages'
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
+/** every screen of a round is a part of it, and its overview is the one about it */
+const ROUND = { type: 'assessment-batch', param: 'batchId' }
+
 // The assessment bounded context: its tables, its permission codes, its api
 // group, the service the batch screens talk to, the fiber that writes down
 // the boundaries the clock has crossed, and the two channels other plugins
@@ -229,6 +232,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId',
     component: Ui.react('./client/BatchOverviewPage'),
     layout: WORKSPACE_SHELL,
+    object: ROUND,
     visibility: AUTHENTICATED,
     title: text(m.navigation_overview),
   }),
@@ -237,6 +241,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/phases',
     component: Ui.react('./client/BatchPhasesPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.navigation_phases),
     visibility: permissionOf('assessment.batch.manage'),
   }),
@@ -245,6 +250,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/results',
     component: Ui.react('./client/result/ParticipantResultsPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.participantResults_tab),
     // Two doors, decided per round rather than per tenant: administering the
     // roster, and re-determining claims in it (ruling of 2026-09-25 #33),
@@ -261,6 +267,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/access',
     component: Ui.react('./client/BatchAccessPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.navigation_access),
     visibility: permissionOf('assessment.batch.manage'),
   }),
@@ -269,6 +276,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/settings',
     component: Ui.react('./client/BatchSettingsPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.navigation_settings),
     visibility: permissionOf('assessment.batch.manage'),
   }),
@@ -279,6 +287,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/my-entries',
     component: Ui.react('./client/entry/MyEntriesPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.entry_tab),
     visibility: AUTHENTICATED,
   }),
@@ -287,6 +296,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/my-result',
     component: Ui.react('./client/result/MyResultPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.result_tab),
     visibility: AUTHENTICATED,
   }),
@@ -297,6 +307,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/reviews',
     component: Ui.react('./client/review/ReviewInboxPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.review_tab),
     visibility: permissionOf('assessment.review.process'),
   }),
@@ -305,6 +316,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/reviews/:instanceId',
     component: Ui.react('./client/review/ReviewInstancePage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.review_detailTab),
     visibility: permissionOf('assessment.review.process'),
   }),
@@ -313,6 +325,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches/:batchId/record',
     component: Ui.react('./client/record/AdministrativeRecordsPage'),
     layout: WORKSPACE_SHELL,
+    within: ROUND,
     title: text(m.record_tab),
     visibility: permissionOf('assessment.entry.record'),
   }),
@@ -322,6 +335,9 @@ const plugin = Plugin.define(
     component: Ui.react('./client/items/ItemSettingsPage'),
     layout: WORKSPACE_SHELL,
     title: text(m.items_tab),
+    // the paper, and one question of it when the address opens one
+    object: { type: 'assessment-item', param: 'question', in: 'query' },
+    within: ROUND,
     visibility: permissionOf('assessment.batch.manage'),
   }),
   // What the rail offers inside a batch, and the bar that says which batch it

@@ -1,6 +1,13 @@
 import { createContext, Fragment, useContext, useState, type ReactNode } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
-import { LoadFailure, isRecordId, useApiQuery, usePageRouteParams } from '@qualy/web-runtime'
+import {
+  LoadFailure,
+  isRecordId,
+  useApiQuery,
+  useAssistantLocation,
+  useOpenObject,
+  usePageRouteParams,
+} from '@qualy/web-runtime'
 
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -289,6 +296,9 @@ export function BatchScreen({
   })
   const batch = detail.data?.batch
   const absent = useBatchAbsence(batchId, detail)
+  // a screen about the round itself, rather than about something in it
+  const about = useOpenObject()
+  useAssistantLocation(about?.id === batch?.id ? batch?.name : undefined)
 
   // No batch to be a screen of. Inside the workspace shell the bar above
   // has already said so and the shell has folded this screen away; this is

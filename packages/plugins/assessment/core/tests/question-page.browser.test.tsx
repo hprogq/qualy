@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { renderHook } from 'vitest-browser-react'
 import { Effect } from 'effect'
+import { useAssistant } from '@qualy/web-runtime'
 import { PendingList } from '../src/client/items/editor/PendingList.tsx'
 import type { EditorProblem } from '../src/client/items/editor/model.ts'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -219,6 +221,18 @@ describe('the round beside the question', () => {
     await nameBox().fill('班级荣誉')
     await expect.element(listed('班级荣誉')).toHaveAttribute('aria-current', 'true')
     await expect.element(page.getByTestId('question-neighbors')).toMatchTextContent('4 / 4')
+  })
+
+  it('says which question is open to whatever stands beside it, once there is one', async () => {
+    const { result } = await renderHook(() => useAssistant().location)
+    await open({ ...round, question: OTHER_ID })
+    const said = { type: 'assessment-item', id: OTHER_ID, name: '志愿服务', version: '1' }
+    await vi.waitFor(() => expect(result.current).toEqual({ ...said, unsaved: false }))
+    await nameBox().fill('志愿服务时长')
+    await vi.waitFor(() => expect(result.current).toEqual({ ...said, unsaved: true }))
+    // one never saved is nothing anybody else could look up
+    await list().getByRole('button', { name: '新建项目' }).click()
+    await vi.waitFor(() => expect(result.current).toBeUndefined())
   })
 
   it('goes to a part of the form when it is pressed, and says which one is being read', async () => {

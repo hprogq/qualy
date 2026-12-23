@@ -11,6 +11,7 @@ import {
   LoadFailure,
   ScreenFill,
   useApiQuery,
+  useAssistantLocation,
   useLeaveGuard,
   useLoadFailure,
   usePageQueryState,
@@ -207,6 +208,11 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
     : ([...savedAs].find(([, id]) => id === question)?.[0] ?? null)
   const itemId = handle === null ? question : (savedAs.get(handle) ?? null)
   const item = itemId === null ? null : (items.find((one) => one.id === itemId) ?? null)
+  useAssistantLocation(
+    item?.title,
+    item?.currentRevision?.revisionNo.toString(),
+    item !== null && compositions.unsaved.has(itemKey(item.id)),
+  )
   /** the desk the question is on, which its first save does not change */
   const desk = handle === null ? itemKey(question) : draftKey(handle)
   /** the name its changes are kept under, which its first save does */

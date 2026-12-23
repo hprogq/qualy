@@ -23,7 +23,12 @@ export const FORMULA_VERSION_ID = '01920000-0000-7000-8000-0000000000f1'
 export const RECOGNITION_ID = '01920000-0000-7000-8000-0000000000f2'
 
 export const PAGES = [
-  { id: 'assessment/batch-items', path: '/assessment/batches/:batchId/items' },
+  {
+    id: 'assessment/batch-items',
+    path: '/assessment/batches/:batchId/items',
+    object: { type: 'assessment-item', param: 'question', in: 'query' as const },
+    within: { type: 'assessment-batch', param: 'batchId' },
+  },
   { id: 'assessment/batch-access', path: '/assessment/batches/:batchId/access' },
 ].map((entry) => ({ ...entry, layout: 'admin' }))
 
