@@ -41,7 +41,12 @@ export type SandboxStatus = typeof SandboxStatus.Type
 
 /** what became of one call of a program */
 export const ProgramOutcome = Schema.Union([
-  Schema.Struct({ status: Schema.Int, text: Schema.String }),
+  Schema.Struct({
+    status: Schema.Int,
+    text: Schema.String,
+    /** what it took of a processor, whatever else that one had to do meanwhile */
+    cpuMs: Schema.Number,
+  }),
   Schema.Struct({ failed: Schema.Literals(['given-too-long', 'broke', 'too-deep', 'overrun']) }),
 ])
 export type ProgramOutcome = typeof ProgramOutcome.Type

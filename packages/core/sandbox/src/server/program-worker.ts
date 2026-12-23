@@ -40,8 +40,11 @@ attend<ProgramRequest>(({ program, calls }, say) => {
   const ready = loaded(program)
   for (const values of calls) {
     let outcome: ProgramOutcome
+    const before = process.threadCpuUsage()
     try {
-      outcome = callProgram(ready, values)
+      const answer = callProgram(ready, values)
+      const { user, system } = process.threadCpuUsage(before)
+      outcome = { ...answer, cpuMs: (user + system) / 1_000 }
     } catch (error) {
       if (!(error instanceof ProgramFailure)) throw error
       outcome = { failed: error.kind }

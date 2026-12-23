@@ -14,6 +14,7 @@ const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
 /** answers with status 7 and `yes`, unless it is given something that begins with a certain sign */
 const program = base64(
   programOf({
+    locals: 1,
     run: [
       // `h`: never comes back
       ...op.constant(0x10000),
@@ -33,6 +34,22 @@ const program = base64(
       ...op.if,
       ...op.unreachable,
       ...op.end,
+      // `w`: works for a while
+      ...op.constant(0x10000),
+      ...op.load,
+      ...op.constant('w'.charCodeAt(0)),
+      ...op.equal,
+      ...op.if,
+      ...op.loop,
+      ...op.localGet(0),
+      ...op.constant(1),
+      ...op.add,
+      ...op.localTee(0),
+      ...op.constant(100_000_000),
+      ...op.notEqual,
+      ...op.brIf(0),
+      ...op.end,
+      ...op.end,
       ...op.constant(64),
       ...op.globalSet(1),
       ...op.constant(7),
@@ -41,7 +58,7 @@ const program = base64(
   }),
 )
 
-const YES = { status: 7, text: 'yes' }
+const YES = { status: 7, text: 'yes', cpuMs: expect.any(Number) as number }
 
 describe('a sandbox', () => {
   it('runs a program for every call, and tells apart what became of each', async () => {
@@ -65,6 +82,18 @@ describe('a sandbox', () => {
     )
     expect(hung[1].outcomes).toEqual([{ failed: 'overrun' }])
     expect(ran[1].outcomes).toEqual([YES])
+  })
+
+  it('says what a call took of a processor', async () => {
+    const { client } = await openSandbox()
+    const { outcomes, timings } = await Effect.runPromise(
+      client.Run({ program, calls: [['a'], ['w']], deadlineMs: 5_000 }),
+    )
+    const [quick, long] = outcomes.map((outcome) => ('cpuMs' in outcome ? outcome.cpuMs : NaN))
+    expect(quick).toBeLessThan(long!)
+    expect(long).toBeGreaterThan(5)
+    // its own time, which is no longer than the clock's
+    expect(long).toBeLessThan(timings.executeMs + 5)
   })
 
   it('takes nothing for a program that is not one', async () => {
@@ -94,7 +123,8 @@ describe('a sandbox', () => {
     expect(await use('hello', '@test/nowhere')).toBe('SandboxLacks')
     expect(await use('hello', '@test/nothing')).toBe('SandboxRefused')
     // and is as good as before, and knows nothing of the server's surroundings
-    expect(await use('look around')).toEqual(expect.not.arrayContaining(['PATH', 'HOME']))
+    const known = (await use('look around')) as readonly string[]
+    expect(known.filter((name) => ['PATH', 'HOME', 'DATABASE_URL'].includes(name))).toEqual([])
   })
 
   it('says of itself what it is and what it has', async () => {

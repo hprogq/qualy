@@ -44,7 +44,7 @@ const program = programOf({
   run: [...op.constant(64), ...op.globalSet(1), ...op.constant(7)],
   data: [{ at: 64, bytes: wordsOf('yes') }],
 })
-const YES = { status: 7, text: 'yes' }
+const YES = { status: 7, text: 'yes', cpuMs: expect.any(Number) as number }
 
 describe('a sandbox that is there', () => {
   let sandbox: Awaited<ReturnType<typeof opened>>
