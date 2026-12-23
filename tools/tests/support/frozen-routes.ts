@@ -278,6 +278,7 @@ export const FROZEN_ROUTES = [
   'GET /assessment/batches/{batchId}/item-options',
   'POST /assessment/batches/{batchId}/scoring-preview',
   'POST /assessment/batches/{batchId}/item-checks',
+  'POST /assessment/batches/{batchId}/item-trials',
   'GET /assessment/batches/{batchId}/review-alerts',
   'GET /assessment/batches/{batchId}/review-coverage',
   'GET /assessment/batches/{batchId}/unreachable-participants',

@@ -811,6 +811,9 @@ const decimalAmount = Schema.String.check(Schema.isPattern(/^-?\d{1,8}(?:\.\d{1,
 /** validated jsonb, carried opaquely: the driver is the schema's owner */
 const configJson = Schema.Unknown
 
+/** as many records as show how several add up, and no more than a glance takes in */
+export const TRIAL_RECORDS_MOST = 10
+
 /** one door a question's records come in through */
 const entryChannel = Schema.Literals(['participant', 'administrative'])
 
@@ -1815,6 +1818,60 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
         ),
       }),
       error: [BatchNotFound, AccessDenied, BadRequest],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // A composition tried on a few made-up records: what each is worth, and
+    // what they come to together. Computed the way an account is, over a
+    // plan compiled for the call; nothing is stored, the records included.
+    HttpApiEndpoint.post('tryItem', '/assessment/batches/:batchId/item-trials', {
+      params: Schema.Struct({ batchId: uuidInput }),
+      payload: Schema.Struct({
+        /** the question being edited, when there is one */
+        itemId: Schema.optional(uuidInput),
+        itemType: itemTypeCode,
+        config: itemConfigPayload,
+        /** none for a question granted to everybody, which has nothing to file */
+        records: Schema.Array(
+          Schema.Struct({
+            payload: configJson,
+            /** what was determined by hand, by handle; null clears what the filing pre-filled */
+            recognition: Schema.Record(Schema.String, configJson),
+          }),
+        ).check(Schema.isMaxLength(TRIAL_RECORDS_MOST)),
+      }),
+      success: Schema.Struct({
+        /** what keeps the composition from being scored; nothing was tried then */
+        issues: Schema.Array(
+          Schema.Struct({
+            path: Schema.String,
+            reason: Schema.String,
+            handle: Schema.optional(Schema.String),
+          }),
+        ),
+        records: Schema.Array(
+          Schema.Struct({
+            /** what the form would send back; the score is worked out all the same */
+            issues: Schema.Array(Schema.Struct({ field: Schema.String, reason: Schema.String })),
+            /** the determination in force, by handle */
+            recognition: Schema.Record(Schema.String, configJson),
+            unresolved: Schema.Array(
+              Schema.Struct({ handle: Schema.String, reason: Schema.String }),
+            ),
+            /** what this record is worth by itself */
+            amount: Schema.NullOr(Schema.String),
+            /** what it adds once the records are taken together */
+            counted: Schema.NullOr(Schema.String),
+            /** the rule's own words, where it refuses these values */
+            refusal: Schema.NullOr(Schema.String),
+            /** the rule broke down on these values */
+            failed: Schema.Boolean,
+          }),
+        ),
+        /** the records together, before the limits of the section they count in */
+        total: Schema.NullOr(Schema.String),
+      }),
+      error: [BatchNotFound, AccessDenied, ScoringUnavailable, BadRequest],
     }).middleware(Authenticated),
   )
   .add(

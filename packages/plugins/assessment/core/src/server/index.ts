@@ -2001,6 +2001,7 @@ export class Assessment extends Context.Service<
     readonly replaceScoreGroups: ItemMethods['replaceScoreGroups']
     readonly previewScoring: ItemMethods['previewScoring']
     readonly checkItem: ItemMethods['checkItem']
+    readonly tryItem: ItemMethods['tryItem']
   }
 >()('@qualy/plugin-assessment/Assessment') {}
 
@@ -9266,6 +9267,24 @@ export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (
             itemType: payload.itemType,
             scoreGroupId: payload.scoreGroupId,
             config: payload.config,
+            ...(payload.itemId !== undefined ? { itemId: payload.itemId } : {}),
+          },
+          principal,
+        )
+      }),
+    )
+    .handle(
+      'tryItem',
+      Effect.fn('assessment.tryItem.handler')(function* ({ params, payload }) {
+        const assessment = yield* Assessment
+        const principal = yield* CurrentUser
+        return yield* assessment.tryItem(
+          principal.tenantId,
+          params.batchId,
+          {
+            itemType: payload.itemType,
+            config: configInput(payload.config),
+            records: payload.records,
             ...(payload.itemId !== undefined ? { itemId: payload.itemId } : {}),
           },
           principal,

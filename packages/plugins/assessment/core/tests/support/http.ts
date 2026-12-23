@@ -78,7 +78,10 @@ export const serveAssessment = (url: string, tenantSlug: string) => {
           },
         }),
       )
-      return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+      // a request the contract itself turns away is answered without a body
+      const text = await response.text()
+      const body = (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>
+      return { status: response.status, body }
     },
   }
 }

@@ -32,13 +32,13 @@ import { frozenCalculatorOf, type ScoringPlan } from './plan.ts'
  * carry a label per formula.
  */
 const evaluationCount = boundedCounter('qualy.assessment.scoring.evaluation', {
-  operation: ['result', 'settlement', 'impact'],
+  operation: ['result', 'settlement', 'impact', 'trial'],
   outcome: ['success', 'refusal', 'unavailable', 'execution', 'integrity', 'invariant'],
 })
 
 /** counts how one evaluation ended, whichever half of the arithmetic said so */
 export const countEvaluation =
-  (operation: 'result' | 'settlement' | 'impact') =>
+  (operation: 'result' | 'settlement' | 'impact' | 'trial') =>
   <A, E extends { readonly kind: CalculatorFailureKind }, R>(
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> =>
