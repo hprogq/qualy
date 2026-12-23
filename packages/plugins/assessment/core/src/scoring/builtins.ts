@@ -1,21 +1,10 @@
 import { Effect, Schema } from 'effect'
-import {
-  canonicalDecimal,
-  compareDecimal,
-  fractionalDigits,
-  isDecimalString,
-  normalizeAtomicSchema,
-  normalizeInputSchema,
-  parseDecimal,
-} from '@qualy/value-schema'
-import {
-  SCORE_AMOUNT_BOUND,
-  SCORE_AMOUNT_MAX_SCALE,
-  SCORE_AMOUNT_SCHEMA,
-} from '@qualy/value-schema/score'
-import { canonicalizeAtomicSchema, canonicalizeInputSchema } from '@qualy/value-schema'
-import { hashCanonicalJson } from '@qualy/value-schema/hash'
+import { canonicalDecimal, normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
+import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { CalculatorContractError } from '../plugin.ts'
+import { isAmount } from './amount.ts'
+import { contractHashOf } from './contract.ts'
+import { lookup1 } from './lookup.ts'
 import type {
   AggregationResult,
   AggregatorDriver,
@@ -23,8 +12,9 @@ import type {
   CalculatorRegistration,
 } from '../plugin.ts'
 
-// The two pieces of arithmetic every deployment starts with, declared here
-// and computed by the scoring engine.
+// The arithmetic every deployment starts with, declared here and computed by
+// the scoring engine: one amount for everybody it is granted to, and the
+// folds. The amount a table gives is `./lookup.ts`.
 //
 // What is frozen now is the wire between configuration and arithmetic: an
 // item revision stores `{ calculator: 'fixed@1', config: { value: '3.00' } }`,
@@ -34,33 +24,12 @@ import type {
 // config is a rounding error somebody will eventually have to explain to a
 // student.
 
-/**
- * A signed amount as text, spelled the way the platform spells amounts.
- *
- * Four decimal places because the engine's fixed point is 1e-4; the display
- * quantum (two places) is a rule about lines, not about configuration. The
- * grammar is the value layer's own - which rejects a leading zero. Accepting
- * `"03.00"` here would let a question be saved whose only possible answer
- * the frozen output schema then refuses, and the failure would surface on a
- * student's results page rather than on the form that caused it.
- */
+/** a signed amount as text, spelled the way the platform spells amounts */
 export const decimalString = Schema.String.check(
-  Schema.makeFilter(
-    (value: string) => {
-      const parts = parseDecimal(value)
-      return (
-        parts !== null &&
-        isDecimalString(value) &&
-        fractionalDigits(parts) <= SCORE_AMOUNT_MAX_SCALE &&
-        compareDecimal(parts, parseDecimal(`-${SCORE_AMOUNT_BOUND}`)!) >= 0 &&
-        compareDecimal(parts, parseDecimal(SCORE_AMOUNT_BOUND)!) <= 0
-      )
-    },
-    {
-      identifier: 'DecimalString',
-      description: 'a decimal amount as a string, like "3.00"',
-    },
-  ),
+  Schema.makeFilter(isAmount, {
+    identifier: 'DecimalString',
+    description: 'a decimal amount as a string, like "3.00"',
+  }),
 )
 
 /**
@@ -114,22 +83,6 @@ export const quantizeAmount = (value: bigint): bigint => {
   const rounded = magnitude - remainder + (remainder >= 50n ? 100n : 0n)
   return negative ? -rounded : rounded
 }
-
-/** approved entry = this amount, exactly as configured */
-/**
- * The identity of a contract: the two schemas' semantic bodies, and nothing
- * else. Deliberately NOT `hashCanonicalJson(schemas)` - the canonical forms
- * strip annotations, so renaming a parameter's label leaves every frozen
- * plan that cites this contract exactly where it was.
- */
-export const contractHashOf = (contract: {
-  readonly inputSchema: Parameters<typeof canonicalizeInputSchema>[0]
-  readonly outputSchema: Parameters<typeof canonicalizeAtomicSchema>[0]
-}): string =>
-  hashCanonicalJson([
-    canonicalizeInputSchema(contract.inputSchema),
-    canonicalizeAtomicSchema(contract.outputSchema),
-  ])
 
 /**
  * The whole of `fixed@1`: it needs nothing about the entry to answer.
@@ -241,5 +194,5 @@ export const topNSum1: AggregatorDriver = {
   aggregate: (config, entries) => pick(entries, (config as { n: number }).n),
 }
 
-export const builtinCalculators = [fixed1] as const
+export const builtinCalculators = [fixed1, lookup1] as const
 export const builtinAggregators = [sum1, max1, topNSum1] as const

@@ -153,6 +153,79 @@ describe.runIf(postgresAvailable)('a composition tried on made-up records', () =
     expect([outage.status, outage.code]).toEqual([503, 'ASSESSMENT_SCORING_UNAVAILABLE'])
   })
 
+  it('reads the amount off a score table, by what was filed and what was determined', async () => {
+    const table = {
+      axes: [
+        {
+          key: 'level',
+          title: '竞赛级别',
+          options: [
+            { value: 'national', label: '国家级' },
+            { value: 'provincial', label: '省级' },
+          ],
+        },
+        {
+          key: 'place',
+          title: '获奖等级',
+          options: [
+            { value: 'first', label: '一等奖' },
+            { value: 'second', label: '二等奖' },
+          ],
+        },
+      ],
+      amounts: [
+        ['8', '6'],
+        ['5', '-1.5'],
+      ],
+    }
+    const scored = (calculator: unknown) => ({
+      version: 2,
+      calculator,
+      aggregator: { ref: 'max@1', config: {} },
+      recognitions: [
+        { handle: 'l', label: '级别', defaultFromFieldId: 'claimed-level', refinement: null },
+        { handle: 'p', label: '等级', defaultFromFieldId: null, refinement: null },
+      ],
+      bindings: {
+        level: { kind: 'recognition', handle: 'l' },
+        place: { kind: 'recognition', handle: 'p' },
+      },
+    })
+    const tried = await tryOut(composed(scored({ ref: 'lookup@1', config: table })), [
+      record('national', { p: 'second' }),
+      record('provincial', { p: 'second' }),
+      record('national'),
+    ])
+    expect(tried.issues).toEqual([])
+    expect(tried.records.map((one) => [one.amount, one.counted])).toEqual([
+      ['6.00', '6.00'],
+      ['-1.50', '0.00'],
+      [null, null],
+    ])
+    expect(tried.total).toBe('6.00')
+
+    const unfinished = await tryOut(
+      composed(
+        scored({
+          ref: 'lookup@1',
+          config: {
+            ...table,
+            amounts: [
+              ['8', ''],
+              ['5', '1'],
+            ],
+          },
+        }),
+      ),
+      [record('national', { p: 'first' })],
+    )
+    expect(unfinished.records).toEqual([])
+    expect(unfinished.issues).toContainEqual({
+      path: 'scoringConfig.calculator.config',
+      reason: 'calculator-config-invalid',
+    })
+  })
+
   it('tells what the form would send back, and works the score out all the same', async () => {
     const tried = await tryOut(composed(scoring(), { required: ['proof'] }), [
       record('national', { ordinal: 1 }),

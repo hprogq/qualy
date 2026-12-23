@@ -125,6 +125,8 @@ describe('the line between evaluating and accounting', () => {
       'packages/plugins/assessment/core/src/scoring/evaluate.ts',
       'packages/plugins/assessment/core/src/scoring/calc.ts',
       'packages/plugins/assessment/core/src/scoring/builtins.ts',
+      'packages/plugins/assessment/core/src/scoring/lookup.ts',
+      'packages/plugins/assessment/core/src/scoring/score-table.ts',
       'packages/plugins/assessment/core/src/scoring/backfill.ts',
     ]
     const dispatch =
