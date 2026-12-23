@@ -203,7 +203,8 @@ const LEFT: Record<string, number> = {
   // the old prompt, until it is a constant
   'packages/plugins/infra/assistant/src/server/dialogue.ts': 3,
   // the panel, until every ability words its own steps
-  'packages/plugins/infra/assistant/src/client/Panel.tsx': 20,
+  'packages/plugins/infra/assistant/src/client/Steps.tsx': 3,
+  'packages/plugins/infra/assistant/src/client/Timeline.tsx': 17,
   'packages/plugins/infra/assistant/tests/panel.browser.test.tsx': 60,
   'packages/plugins/infra/assistant/messages/zh-CN.json': 22,
   'packages/plugins/infra/assistant/messages/en-US.json': 20,
