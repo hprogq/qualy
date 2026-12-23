@@ -1,34 +1,13 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { AtWidth } from '@qualy/ui/at-width'
 import { ScrollArea } from '@qualy/ui/scroll-area'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+
+import { AsideFrame } from '../batch/AsideFrame.tsx'
 
 const styles = stylex.create({
-  root: {
-    display: 'flex',
-    minWidth: 0,
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    flexDirection: { default: 'column', [breakpoints.desktop]: 'row' },
-  },
-  // The column beside the work, as wide as the shell's own rail column is
-  // when it is lent: what stands in it is one thing described rather than a
-  // list of places, and its longest line - where somebody stands - is the
-  // one worth the room. It scrolls by itself, so the list under the facts
-  // stays where it is while the work scrolls.
-  column: {
-    display: 'flex',
-    width: 280,
-    flexShrink: 0,
-    flexDirection: 'column',
-    borderRightWidth: 1,
-    borderRightStyle: 'solid',
-    borderRightColor: tokens.border,
-  },
+  // What stands in the column is one person described rather than a list of
+  // places. It scrolls by itself, so the list under the facts stays where it
+  // is while the work scrolls.
   columnRoom: { minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
   // Beside the column the work scrolls inside its own room; over a head it
   // is part of a page the shell scrolls.
@@ -72,28 +51,23 @@ export function ParticipantAccountLayout({
   pending?: boolean
   children: ReactNode
 }) {
-  const column = aside !== undefined
   return (
-    <div
-      data-testid="participant-account"
-      data-screen-aside={column ? '' : undefined}
-      aria-busy={pending || undefined}
-      {...stylex.props(styles.root)}
+    <AsideFrame
+      testId="participant-account"
+      asideTestId="participant-column"
+      label={label}
+      pending={pending}
+      {...(aside === undefined
+        ? {}
+        : {
+            aside: (
+              <ScrollArea scrollbars="y" fill xstyle={styles.columnRoom}>
+                {aside}
+              </ScrollArea>
+            ),
+          })}
     >
-      {column && (
-        <AtWidth from={1024}>
-          <aside
-            data-testid="participant-column"
-            aria-label={label}
-            {...stylex.props(styles.column)}
-          >
-            <ScrollArea scrollbars="y" fill xstyle={styles.columnRoom}>
-              {aside}
-            </ScrollArea>
-          </aside>
-        </AtWidth>
-      )}
-      <WorkRoom beside={column}>{children}</WorkRoom>
-    </div>
+      <WorkRoom beside={aside !== undefined}>{children}</WorkRoom>
+    </AsideFrame>
   )
 }
