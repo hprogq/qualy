@@ -54,19 +54,23 @@ const s = stylex.create({
     textUnderlineOffset: 3,
     cursor: 'pointer',
   },
-  // one key in two halves: what it does, and what else it could do
-  joined: { display: 'flex', gap: 1 },
+  // One key in two halves: what it does, and what else it could do. The word
+  // stands in the middle of the whole key, as it does on the one beside it.
+  joined: { display: 'flex' },
   half: { flexGrow: 1, minWidth: 0 },
-  joint: { borderStartEndRadius: 0, borderEndEndRadius: 0 },
-  // a thing's name can be long, and a phone is narrow
-  choices: { maxWidth: 'min(340px, calc(100vw - 24px))', overflowWrap: 'anywhere' },
+  joint: { borderStartEndRadius: 0, borderEndEndRadius: 0, paddingInlineStart: 44 },
   more: {
     flexShrink: 0,
     width: 32,
     paddingInline: 0,
     borderStartStartRadius: 0,
     borderEndStartRadius: 0,
+    borderInlineStartWidth: 1,
+    borderInlineStartStyle: 'solid',
+    borderInlineStartColor: 'color-mix(in oklab, currentColor 28%, transparent)',
   },
+  // a thing's name can be long, and may have no place to break
+  choices: { overflowWrap: 'anywhere' },
 })
 
 /** what the reader may say to a change */
@@ -213,7 +217,7 @@ export function Card({
               size="sm"
               variant="outline"
               disabled={deciding !== null}
-              {...stylex.props(shared.cardAction, shared.cardKey)}
+              {...stylex.props(shared.cardKey)}
               onClick={() => decide('decline')}
             >
               {m.permitDecline()}
@@ -305,8 +309,11 @@ function Allow({
   onAllow: (choice: Choice) => void
 }) {
   const more = choices.length > 0
+  const root = useRef<HTMLSpanElement>(null)
+  // the list is as wide as the two keys it hangs from, so it never leaves the card
+  const [width, setWidth] = useState(0)
   return (
-    <span {...stylex.props(shared.cardAction, s.joined)}>
+    <span ref={root} {...stylex.props(s.joined)}>
       <Button
         size="sm"
         disabled={off}
@@ -318,7 +325,11 @@ function Allow({
         {m.permitAllow()}
       </Button>
       {more && (
-        <DropdownMenu>
+        <DropdownMenu
+          align="end"
+          width={width}
+          onOpenChange={(open) => open && setWidth(root.current!.parentElement!.offsetWidth)}
+        >
           <DropdownMenuTrigger asChild>
             <Button
               size="sm"
@@ -330,7 +341,7 @@ function Allow({
               <ChevronDownIcon size={14} aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" {...stylex.props(s.choices)}>
+          <DropdownMenuContent {...stylex.props(s.choices)}>
             <DropdownMenuItem onSelect={() => onAllow('once')}>{m.allowOnce()}</DropdownMenuItem>
             {choices.map((choice) => (
               <DropdownMenuItem key={choice} onSelect={() => onAllow(choice)}>

@@ -104,8 +104,14 @@ export const shared = stylex.create({
   success: { color: t.successForeground },
   holding: { padding: 14 },
   facts: { marginTop: 12 },
-  cardActions: { display: 'flex', gap: 8, marginTop: 14 },
-  cardAction: { flex: '1 1 0', minWidth: 0 },
+  // Yes and no are the same size. Columns, because a flexible key starts from
+  // its own padding and so comes out wider than two that are joined.
+  cardActions: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+    gap: 8,
+    marginTop: 14,
+  },
   // as tall as a finger needs on a phone, said by the stylesheet so the
   // first frame already is
   cardKey: { height: { default: 32, [breakpoints.phone]: 40 } },

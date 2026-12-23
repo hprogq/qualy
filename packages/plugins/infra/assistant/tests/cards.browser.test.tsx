@@ -498,6 +498,24 @@ describe('a change the assistant asks for', () => {
     expect(within(key('收回授权', cards.nth(1)).element())).toBe(true)
   })
 
+  it.each([1280, 390])('gives yes and no the same room, at %i wide', async (width) => {
+    const of = talk({ ...done, entries: [change(1, { object: booking('市场部例会'.repeat(9)) })] })
+    await page.viewport(width, 820)
+    await show(of)
+    await resume(of)
+    const box = (one: { element: () => Element }) => one.element().getBoundingClientRect()
+    await expect.element(key('允许')).toBeVisible()
+    const [no, yes, more] = [key('不允许'), key('允许'), key('更多允许方式')].map(box)
+    expect(more!.right - yes!.left).toBeCloseTo(no!.width, 0)
+    // the ways to say yes hang from the two of them, no wider than they are
+    await key('更多允许方式').click()
+    const menu = page.getByRole('menu')
+    await vi.waitFor(() => {
+      expect(box(menu).left).toBeCloseTo(no!.left, 0)
+      expect(box(menu).right).toBeCloseTo(more!.right, 0)
+    })
+  })
+
   it('makes way for its page on a phone', async () => {
     const of = talk({ ...done, entries: [change(1, { ...drawn, detail: true })] })
     await page.viewport(390, 820)

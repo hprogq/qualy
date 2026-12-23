@@ -58,7 +58,7 @@ export function Permission({
           size="sm"
           variant="outline"
           disabled={pending}
-          {...stylex.props(shared.cardAction, shared.cardKey)}
+          {...stylex.props(shared.cardKey)}
           onClick={() => decide('decline')}
         >
           {m.permitDecline()}
@@ -66,7 +66,7 @@ export function Permission({
         <Button
           size="sm"
           disabled={pending}
-          {...stylex.props(shared.cardAction, shared.cardKey)}
+          {...stylex.props(shared.cardKey)}
           onClick={() => decide('allow')}
         >
           {m.permitAllow()}
