@@ -3,9 +3,9 @@ import { NavLink } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
 import { appNavigationBadge } from '@qualy/ui-contract'
 import { UiSlot } from '@qualy/web-runtime'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
-import { NavIcon } from './icons.tsx'
 import { hasEntriesBelow } from './rail.ts'
 import { navigationInk } from './navigation-ink.styles.ts'
 import type { SectionGroup } from './useAppNavigation.ts'
@@ -100,7 +100,7 @@ function SideLink({
     >
       {({ isActive }) => (
         <>
-          <NavIcon name={icon} className={stylex.props(styles.icon).className} />
+          <NamedIcon name={icon} className={stylex.props(styles.icon).className} />
           <span
             {...stylex.props(
               styles.word,
@@ -149,7 +149,7 @@ export function SideNav({ groups, label }: { groups: readonly SectionGroup[]; la
                         ? { target: '_blank', rel: 'noreferrer noopener' }
                         : {})}
                     >
-                      <NavIcon name={item.icon} className={stylex.props(styles.icon).className} />
+                      <NamedIcon name={item.icon} className={stylex.props(styles.icon).className} />
                       <span {...stylex.props(styles.word)}>{item.label}</span>
                     </a>
                   )}

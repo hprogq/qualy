@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { NavLink } from 'react-router'
 import { MenuIcon } from 'lucide-react'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { ResolvedNavigationItem } from '@qualy/ui-contract'
@@ -10,7 +11,6 @@ import { shell, shellRoot } from './shell.stylex.ts'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { SectionNavigation } from './section-navigation.ts'
 import { usePendingNavigation } from '@qualy/web-runtime'
-import { NavIcon } from './icons.tsx'
 
 import type { AppEntry } from './TopBar.tsx'
 import * as m from '#messages'
@@ -417,7 +417,7 @@ function BottomLink({
         ).className ?? ''
       }
     >
-      <NavIcon name={item.icon} className={stylex.props(styles.glyph).className} />
+      <NamedIcon name={item.icon} className={stylex.props(styles.glyph).className} />
       <span {...stylex.props(styles.word)}>{item.label}</span>
       {item.badge !== undefined && <span {...stylex.props(styles.count)}>{item.badge}</span>}
     </NavLink>

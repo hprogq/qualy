@@ -3,6 +3,7 @@ import { styles } from './rail-shell.styles.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
 import { type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { Reveal } from '@qualy/ui/reveal'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
@@ -40,7 +41,6 @@ import { useIsBelow } from '@qualy/ui/use-mobile'
 import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-preferences'
 import { TopBar } from './TopBar.tsx'
 import { AppsBar, BottomBar, MOST_CELLS } from './BottomBar.tsx'
-import { NavIcon } from './icons.tsx'
 import { navigationInk } from './navigation-ink.styles.ts'
 import { useAppNavigation } from './useAppNavigation.ts'
 import { byOrder, fill, hasEntriesBelow, isHere, useNavDrawer } from './rail.ts'
@@ -126,7 +126,7 @@ function RailEntry({
       >
         {({ isActive }) => (
           <>
-            <NavIcon name={icon} className={stylex.props(styles.entryIcon).className} />
+            <NamedIcon name={icon} className={stylex.props(styles.entryIcon).className} />
             <span
               {...stylex.props(
                 styles.entryLabel,
@@ -826,7 +826,7 @@ function CapableRailShell({
                     to={app.path}
                     className={stylex.props(styles.moduleLink).className}
                   >
-                    <NavIcon
+                    <NamedIcon
                       name={app.icon}
                       className={stylex.props(styles.moduleIcon).className}
                     />

@@ -57,6 +57,7 @@
     "./skeleton": "./src/components/skeleton.tsx",
     "./tree-select": "./src/components/tree-select.tsx",
     "./person": "./src/components/person.tsx",
+    "./named-icon": "./src/components/named-icon.tsx",
     "./unit-path": "./src/components/unit-path.tsx",
     "./eased-height": "./src/components/eased-height.tsx",
     "./reveal": "./src/components/reveal.tsx",
