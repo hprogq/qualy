@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 import { openAssistant, updateAssistant } from '@qualy/web-runtime'
+import { useAsk } from '../src/client/ask.ts'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import type { Entry } from '../src/view.ts'
 import {
@@ -673,6 +674,50 @@ describe('docked assistant', () => {
     await page.getByTestId('assistant-allowed').getByRole('button').click()
     expect(withholdAbility).toHaveBeenCalledWith({ params: { code: rooms.code } })
     await expect.element(page.getByTestId('assistant-allowed')).not.toBeInTheDocument()
+  })
+
+  it('has a key of a page’s own for an ability, where the reader may use it', async () => {
+    const sendMessage = vi.fn(() => Effect.succeed({ id: ID }))
+    const { type, id, name } = booking()
+    const Ask = ({ ability, children }: { ability: string; children: string }) => {
+      const ask = useAsk(ability)
+      return (
+        ask && (
+          <button
+            type="button"
+            onClick={() => ask('请按下面的要求预订：\n', [{ type, id: id!, name }])}
+          >
+            {children}
+          </button>
+        )
+      )
+    }
+    await show(talk(), {
+      assistant: { sendMessage },
+      children: (
+        <>
+          <Ask ability="demo.people">查找同事</Ask>
+          <Ask ability={rooms.code}>预订会议室</Ask>
+          <Panel />
+        </>
+      ),
+    })
+    await button('预订会议室').click()
+    await expect.element(button('查找同事')).not.toBeInTheDocument()
+    await expect.element(input).toHaveValue('请按下面的要求预订：\n')
+    await expect.element(input).toHaveFocus()
+    // it is the reader's to finish, and the ability goes with their words
+    await userEvent.keyboard('周三上午')
+    await send.click()
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          text: '请按下面的要求预订：\n周三上午',
+          references: [{ type, id, name }],
+          ability: rooms.code,
+        }),
+      }),
+    )
   })
 
   it('is not there at all while no ability is open to the reader', async () => {

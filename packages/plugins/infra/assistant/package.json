@@ -16,6 +16,7 @@
     "./plugin": "./src/plugin.ts",
     "./testkit": "./src/testkit.ts",
     "./server": "./src/server/index.ts",
+    "./client/ask": "./src/client/ask.ts",
     "./client/Panel": {
       "react-server": "./src/client/Panel.server.tsx",
       "default": "./src/client/Panel.tsx"

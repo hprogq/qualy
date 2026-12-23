@@ -61,6 +61,8 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     mutationFn: ({ change }: { change: number; object: AssistantReview['object'] }) =>
       api.getChange({ params: paramsOf(id, change) }),
     onSuccess: ({ detail }, { change, object }) => {
+      // its plugin would not know it any more: it is decided on its card
+      if (detail === null) return fail()
       updateAssistant({
         review: {
           conversationId: id,

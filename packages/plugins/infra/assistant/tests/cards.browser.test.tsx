@@ -7,6 +7,7 @@ import { Button } from '@qualy/ui/button'
 import type { AssistantCardContext } from '@qualy/ui-contract'
 import {
   PageLink,
+  leaveReview,
   reportReview,
   updateAssistant,
   useAssistant,
@@ -498,6 +499,9 @@ describe('a change the assistant asks for', () => {
         <button type="button" onClick={() => review && reportReview(review, say)}>
           核对完了
         </button>
+        <button type="button" onClick={() => review && leaveReview(review)}>
+          先不核对
+        </button>
         <PageLink page="rooms/list" unavailable={null}>
           离开
         </PageLink>
@@ -592,6 +596,31 @@ describe('a change the assistant asks for', () => {
     await expect.element(page.getByTestId('review')).toHaveTextContent('"the detail"')
     await page.getByRole('button', { name: '新对话' }).click()
     await expect.element(page.getByTestId('review')).toHaveTextContent('没有在核对')
+  })
+
+  it('is decided on its card where its page did not take it up, or nobody knows it any more', async () => {
+    const of = talk({ ...done, entries: [change(1, { ...drawn, detail: true })] })
+    const checkChange = vi.fn()
+    let detail: string | null = 'the detail'
+    await show(
+      of,
+      onPages({ getChange: () => Effect.succeed({ detail }), checkChange }, '/bookings/b-1'),
+    )
+    await resume(of)
+    await key('在页面中核对').click()
+    await expect.element(page.getByTestId('review')).toHaveTextContent('"the detail"')
+    await page.getByRole('button', { name: '先不核对' }).click()
+    await expect.element(page.getByTestId('review')).toHaveTextContent('没有在核对')
+    await expect.element(key('允许')).toBeEnabled()
+    await expect.element(cards.first()).toMatchTextContent('待确认')
+
+    // as it was stored when its plugin was another version
+    detail = null
+    await key('在页面中核对').click()
+    await expect.element(page.getByText('未能完成，请稍后重试。')).toBeVisible()
+    await expect.element(page.getByTestId('review')).toHaveTextContent('没有在核对')
+    await expect.element(key('允许')).toBeEnabled()
+    expect(checkChange).not.toHaveBeenCalled()
   })
 
   it('goes back to its card when what its page said could not be looked into', async () => {

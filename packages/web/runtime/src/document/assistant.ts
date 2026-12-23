@@ -23,6 +23,13 @@ export interface AssistantReview {
   readonly detail: unknown
 }
 export type AssistantReported = 'applied' | 'declined' | 'stale'
+/** what the reader is to begin with, put in the input for them to finish */
+interface Request {
+  readonly text: string
+  readonly references: readonly AssistantReference[]
+  /** what they mean to use, by the assistant's own name for it */
+  readonly ability?: string | undefined
+}
 interface State {
   /** `waiting` is for the reader: an answer, a permission or a decision */
   readonly activity?: 'running' | 'waiting' | 'done' | 'interrupted' | undefined
@@ -30,9 +37,7 @@ interface State {
   readonly available: boolean
   readonly open: boolean
   readonly location?: Location | undefined
-  readonly request?:
-    | { readonly text: string; readonly references: readonly AssistantReference[] }
-    | undefined
+  readonly request?: Request | undefined
   /** for as long as it is looked at */
   readonly review?: AssistantReview | undefined
   /** what a page made of one, until whichever panel is on the screen takes it up */
@@ -61,14 +66,18 @@ export function updateAssistant(change: Partial<State>) {
   state = { ...state, ...change }
   for (const listen of listeners) listen()
 }
-export function openAssistant(text = '', references: readonly AssistantReference[] = []) {
+export function openAssistant(
+  text = '',
+  references: readonly AssistantReference[] = [],
+  ability?: string,
+) {
   if (!state.available) return
   // What was pressed is often a row of a menu, which hands the focus back to
   // its trigger as it closes. Opened after that, the panel's input keeps it.
   setTimeout(() =>
     updateAssistant({
       open: true,
-      ...(text || references.length ? { request: { text, references } } : {}),
+      ...(text || references.length ? { request: { text, references, ability } } : {}),
     }),
   )
 }
@@ -79,6 +88,13 @@ export function openAssistant(text = '', references: readonly AssistantReference
  */
 export function reportReview(review: AssistantReview, status: AssistantReported) {
   updateAssistant({ review: undefined, report: { review, status } })
+}
+/**
+ * For the page it was to be looked at on, where it was not after all. Nothing
+ * is said of it, and its card asks as it did.
+ */
+export function leaveReview(review: AssistantReview) {
+  if (state.review === review) updateAssistant({ review: undefined })
 }
 /**
  * For whoever goes on on the page after a press in the panel: where the panel

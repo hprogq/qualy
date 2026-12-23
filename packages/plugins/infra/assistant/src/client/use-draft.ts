@@ -21,7 +21,7 @@ export function useDraft() {
   const [text, edit] = useState(written?.text ?? '')
   const [refs, refer] = useState<readonly AssistantReference[]>(written?.refs ?? [])
   const [files, attach] = useState<readonly File[]>(written?.files ?? [])
-  // the ability of what they began with, if it was one of the suggestions
+  // the ability of what they began with: a suggestion, or a page's key for it
   const [ability, begin] = useState<string | undefined>(written?.ability)
   useEffect(() => {
     drafts.set(cache, { text, refs, files, ability })
