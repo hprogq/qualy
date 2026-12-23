@@ -1,13 +1,13 @@
-import { Tool } from 'effect/ai'
+import { Prompt, Tool } from 'effect/ai'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { compileAbilities } from '../src/capability.ts'
 import type { Message } from '../src/server/db.ts'
 import { SYSTEM, facts, type AbilityFact } from '../src/server/prompt.ts'
-import { opening, outcome } from '../src/server/log.ts'
+import { circles, opening, outcome } from '../src/server/log.ts'
 import { transcript, type Standing } from '../src/server/transcript.ts'
 import { changesIn } from '../src/server/changes.ts'
 import { abilityIn } from '../src/testkit.ts'
-import { answers, asks, calls, kept, written, writes } from './support/rows.ts'
+import { answers, asks, calls, kept, written, writes, type Row } from './support/rows.ts'
 import { installWords, roomTools, rooms } from './support/rooms.ts'
 
 beforeAll(installWords)
@@ -266,5 +266,45 @@ describe('what is sent of a conversation', () => {
       [...catalog.tools.values()].map(({ definition }) => Tool.getJsonSchema(definition.tool)),
     ).length
     expect(opened.bytes - closed.bytes).toBeGreaterThan(schemas)
+  })
+})
+
+describe('a turn that goes round in circles', () => {
+  const status = (now: string, turn = 'turn-1') => [
+    { says: calls('change_status', { change: 3 }), turn },
+    { says: answers('change_status', { change: 3, status: now }), turn },
+  ]
+  const waits = [...status('pending'), ...status('pending')]
+  const round = (...rows: readonly Row[]) => circles(written(...rows), 'turn-1')
+
+  it('has asked twice in a row for what it had been told', () => {
+    expect(round(...status('pending'))).toBe(false)
+    expect(round(...waits)).toBe(false)
+    expect(round(...waits, ...status('pending'))).toBe(true)
+  })
+
+  it('has not, when it was told something else in between', () => {
+    expect(round(...waits, ...status('done'), ...status('done'))).toBe(false)
+    expect(round(...waits, ...read.slice(2), ...status('pending'))).toBe(false)
+    // the platform says of itself what somebody decided
+    const [decided] = changesIn(written({ says: asks('…'), artifact: kept(), status: 'moved' }))
+    const { prompt, artifact } = outcome(decided!)
+    expect(round(...waits, { says: prompt, artifact }, ...status('pending'))).toBe(false)
+  })
+
+  it('has not, when one of the things it asked at once is new', () => {
+    const [ask, answer] = status('pending')
+    const more = [
+      { says: Prompt.concat(ask!.says, calls('read_booking', { id: 'b-1' })) },
+      answer!,
+      { says: answers('read_booking', BOOKING) },
+    ]
+    expect(round(...waits, ...more)).toBe(false)
+    expect(round(...waits, ...more, ...more, ...more)).toBe(true)
+  })
+
+  it('has not, when it was another turn that asked', () => {
+    const before = status('pending', 'turn-0')
+    expect(round(...before, ...before, ...status('pending'))).toBe(false)
   })
 })

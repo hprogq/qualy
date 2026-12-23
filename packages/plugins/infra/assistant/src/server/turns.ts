@@ -33,6 +33,7 @@ import type { Core } from './core.ts'
 import { FEATURE, db, end, latest, owned, refuse, type Conversation } from './db.ts'
 import { stepOf } from './entries.ts'
 import {
+  circles,
   decode,
   gateOf,
   isReply,
@@ -44,7 +45,7 @@ import {
   type Came,
   type Offer,
 } from './log.ts'
-import { NAMING, WRAP_UP, needsOf } from './prompt.ts'
+import { IN_CIRCLES, NAMING, OUT_OF_STEPS, needsOf } from './prompt.ts'
 import { quoting } from './quotes.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
@@ -76,7 +77,7 @@ const CALLS = 12
  * What one turn may come to, three yuan. A request is let through against the
  * most it could cost, a token for every byte, and the longest conversation
  * alone comes to half of this. A smaller amount would cut it off in its first
- * step; what is left stops a turn that goes round in circles.
+ * step.
  */
 const BUDGET_MICROS = 3_000_000n
 
@@ -124,6 +125,9 @@ type Ran =
       readonly context: ToolContext
       readonly worked: Worked
     }
+/** where a turn stands after a step; going round in circles, it is closed as one out of steps is */
+type Stands = 'on' | 'over' | 'in circles'
+
 /** what is said to a call in the end, with what is kept beside it */
 interface Said {
   readonly result: unknown
@@ -494,7 +498,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         }),
         true,
       )
-      if (waits) return true
+      if (waits) return 'over' as const
     }
 
     const ran = new Map<string, Ran>()
@@ -502,7 +506,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       if (!isPlatform(call.name))
         ran.set(call.id, yield* run(as, id, turnId, call, context, asking))
 
-    const { over, grants } = yield* tx(
+    const { stands, grants } = yield* tx(
       as,
       Effect.gen(function* () {
         const row = yield* active(as, id, turnId)
@@ -563,19 +567,20 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         under.delete(turnId)
         if (questions.length) {
           yield* end(row, turnId, 'waiting')
-          return { over: true, grants }
+          return { stands: 'over' as const, grants }
         }
         const wrote = reply.content.some((part) => part.type === 'text' && !!part.text.trim())
         // something was decided while the model wrote: it has yet to hear of it
         const news = untold(log.rows).some((one) => continues(log.rows, one.turnId))
         const over = !news && (!calls.length || (quiet && wrote))
         if (over) yield* end(row, turnId, 'completed')
-        return { over, grants }
+        const stands: Stands = over ? 'over' : circles(log.rows, turnId) ? 'in circles' : 'on'
+        return { stands, grants }
       }),
       ran.size > 0,
     )
     for (const grant of grants) yield* approvals.granted(...grant)
-    return over
+    return stands
   })
 
   const loop = Effect.fn('Assistant.loop')(function* (
@@ -592,8 +597,12 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         return rows.filter((row) => row.turnId === turnId && isReply(row)).length
       }),
     )
-    for (let i = used; i < STEPS; i++) if (yield* step(as, id, turnId, locale, named)) return
-    // out of steps: say where things stand, with nothing left to call
+    let stands: Stands = 'on'
+    for (let i = used; i < STEPS && stands === 'on'; i++)
+      stands = yield* step(as, id, turnId, locale, named)
+    if (stands === 'over') return
+    const circling = stands === 'in circles'
+    // it says where things stand, with nothing left to call
     const context = yield* tx(
       as,
       Effect.gen(function* () {
@@ -604,7 +613,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         return yield* compose(as, log.rows, workOf(row), locale)
       }),
     )
-    const fallback = render(text(m.limitFallback), { locale })
+    const fallback = render(text(circling ? m.circlesFallback : m.limitFallback), { locale })
     const said =
       context.bytes > REQUEST_BYTES
         ? fallback
@@ -612,7 +621,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             ask(as, id, turnId, {
               prompt: Prompt.concat(
                 context.prompt,
-                Prompt.make([{ role: 'user', content: WRAP_UP }]),
+                Prompt.make([{ role: 'user', content: circling ? IN_CIRCLES : OUT_OF_STEPS }]),
               ),
               tools: [],
               capabilities: context.includes,
@@ -636,7 +645,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         const log = yield* open(row)
         yield* log.append(turnId, { prompt: Prompt.make([{ role: 'assistant', content: said }]) })
         yield* log.save()
-        yield* end(row, turnId, 'completed-limit')
+        yield* end(row, turnId, circling ? 'completed' : 'completed-limit')
       }),
     )
   })

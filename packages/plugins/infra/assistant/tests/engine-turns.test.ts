@@ -112,7 +112,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
 
   it.each([false, true])('sums up when it is out of steps, failing %s', async (failing) => {
     const provider = script(
-      ...Array.from({ length: 16 }, () => calls(search())),
+      ...Array.from({ length: 16 }, (_, floor) => calls(search(`${floor} 楼`))),
       failing ? { status: 500 } : writes('先查到这里，回复“继续”接着查。'),
       writes('好的。'),
     )
@@ -133,6 +133,34 @@ describe.runIf(postgresAvailable)('a turn', () => {
         const after = yield* say('继续')
         expect(after.turn).toMatchObject({ status: 'completed', limit: false })
         expect(sent(provider.requests.at(-1)!).said.join('\n')).not.toContain('step limit')
+      }),
+    )
+  })
+
+  it.each([
+    ['what became of a change that waits', () => call('change_status', { change: 3 })],
+    ['a mistake it does not see', () => call('search_rooms', { query: 4 })],
+    ['what it has read', () => search('二楼')],
+  ])('sums up when it asks again and again: %s', async (_, asked) => {
+    let booking = ''
+    const provider = script(
+      () => calls(move(booking, '周五')),
+      ...Array.from({ length: 3 }, () => calls(asked())),
+      writes('改期等你决定。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, book } = yield* begin()
+        booking = yield* book('二楼小会议室', '周四')
+        const view = yield* say('改到周五', { ability: ROOMS })
+        // asked once it is an answer, twice it is a slip
+        expect(provider.used).toBe(5)
+        expect(view.turn).toMatchObject({ status: 'completed', limit: false })
+        expect(kindsIn(view).at(-1)).toBe('text')
+        const closing = sent(provider.requests[4]!)
+        expect(closing.tools).toEqual([])
+        expect(closing.said.at(-1)).toContain('were told the same')
       }),
     )
   })

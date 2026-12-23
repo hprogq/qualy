@@ -93,6 +93,7 @@
   "standingFailed": "有问题",
   "standingRefused": "未执行",
   "limitFallback": "本轮已达到步数上限。可以查看任务概览，回复“继续”即可接着处理。",
+  "circlesFallback": "这一轮没有新的进展，先停在这里。可以查看任务概览，或换一种说法再试。",
   "downloadFile": "下载 {name}",
   "openObject": "打开 {name}",
   "reason_closed": "本机构没有开通这项能力",

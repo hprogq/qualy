@@ -148,6 +148,37 @@ export const spokeAt = (rows: readonly Pick<Message, 'role' | 'parts' | 'sequenc
 export const isReply = ({ role, artifact }: Pick<Message, 'role' | 'artifact'>): boolean =>
   role === 'assistant' && artifact === null
 
+/** so many steps in a row may bring nothing new: one is a slip, and is put right */
+const STILL = 2
+/**
+ * A turn that goes round in circles: its last replies called only what had
+ * been called before in it, and each was answered as it was then. A model
+ * does that while a change waits for its reader, and with a mistake it does
+ * not see, and neither ends by itself.
+ *
+ * What is compared is how a row is stored, so the order of keys says nothing.
+ */
+export const circles = (rows: readonly Message[], turnId: string): boolean => {
+  const asked = new Map<string, string>()
+  const answered = new Map<string, string>()
+  let still = 0
+  for (const row of rows) {
+    if (row.turnId !== turnId) continue
+    if (isReply(row)) still++
+    for (const { content } of decode(row.parts).content)
+      for (const part of typeof content === 'string' ? [] : content) {
+        if (part.type === 'tool-call') asked.set(part.id, JSON.stringify([part.name, part.params]))
+        if (part.type !== 'tool-result') continue
+        const call = asked.get(part.id) ?? part.id
+        const result = JSON.stringify(part.result)
+        if (answered.get(call) === result) continue
+        answered.set(call, result)
+        still = 0
+      }
+  }
+  return still >= STILL
+}
+
 export const resultPart = (
   call: { readonly id: string; readonly name: string },
   result: unknown,

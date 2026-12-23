@@ -44,7 +44,8 @@ export const platform = {
     }),
   }),
   change_status: Tool.make('change_status', {
-    description: 'See what became of a change you submitted.',
+    description:
+      'See what became of a change you submitted. While it is pending it waits for the person, and you hear of it when they have decided.',
     parameters: S.Struct({ change }),
   }),
   withdraw_change: Tool.make('withdraw_change', {

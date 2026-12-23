@@ -93,6 +93,7 @@
   "standingFailed": "Problem",
   "standingRefused": "Not done",
   "limitFallback": "This round reached its step limit. Check the task overview, then reply “continue” to carry on.",
+  "circlesFallback": "This round stopped because it made no further progress. Check the task overview, or try putting it another way.",
   "downloadFile": "Download {name}",
   "openObject": "Open {name}",
   "reason_closed": "This institution has not turned it on",
