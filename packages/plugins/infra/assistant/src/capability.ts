@@ -173,16 +173,22 @@ export type AbilityTool = ReadTool | OperationTool
 export interface ToolContext {
   readonly principal: Principal
   readonly conversationId: string
-  /**
-   * These words as the person gave them here, in a message, an answer or a
-   * file, up to the moment the tool was called. A model may have spaced or
-   * punctuated them its own way; what comes back is theirs. Undefined where
-   * nobody but the model said it.
-   */
-  readonly quoted: (words: string) => string | undefined
+  readonly quoted: Quoted
 }
 
 /** what a tool was worked out from is no longer so; a model reads it again and starts over */
+/**
+ * These words as the person gave them here, in a message, an answer or a
+ * file, up to the moment the tool was called. A model may have spaced or
+ * punctuated them its own way; what comes back is theirs. Undefined where
+ * nobody but the model said it.
+ *
+ * An answer they picked was worded by the model and settled by them. It
+ * counts where that is asked for: as what somebody decided, never as a
+ * passage of theirs to hand on.
+ */
+export type Quoted = (words: string, among?: { readonly picked: boolean }) => string | undefined
+
 export const MOVED = 'moved'
 
 /**

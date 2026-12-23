@@ -1,3 +1,4 @@
+import type { Quoted } from '../capability.ts'
 import type { Message } from './db.ts'
 import { decode, fileIn, isAnswer, saidOf } from './log.ts'
 
@@ -10,22 +11,32 @@ import { decode, fileIn, isAnswer, saidOf } from './log.ts'
 // spelling of it but the passage it was found in.
 
 type Row = Pick<Message, 'role' | 'parts' | 'artifact'>
+/** a text of the person's; one that was `picked` had been worded for them */
+interface Given {
+  readonly text: string
+  readonly picked: boolean
+}
+const theirs = (text: string): Given => ({ text, picked: false })
 
 /** everything the person typed, answered or attached, in the order it came */
-const givenIn = (rows: readonly Row[]): readonly string[] =>
+const givenIn = (rows: readonly Row[]): readonly Given[] =>
   rows.flatMap((row) => {
     if (row.role === 'user') {
       const { text, attachments = [] } = saidOf(row)
-      return [text, ...attachments.flatMap((_, at) => fileIn(row, at)?.text ?? [])]
+      return [text, ...attachments.flatMap((_, at) => fileIn(row, at)?.text ?? [])].map(theirs)
     }
     if (row.role !== 'tool') return []
     return decode(row.parts).content.flatMap((message) =>
       message.role === 'tool'
-        ? message.content.flatMap((part) =>
-            part.type === 'tool-result' && part.name === 'ask_user' && isAnswer(part.result)
-              ? (part.result.note ?? [])
-              : [],
-          )
+        ? message.content.flatMap((part) => {
+            if (part.type !== 'tool-result' || part.name !== 'ask_user') return []
+            if (!isAnswer(part.result)) return []
+            const { choice, note } = part.result
+            return [
+              ...(note === null ? [] : [theirs(note)]),
+              ...(choice === null ? [] : [{ text: choice, picked: true }]),
+            ]
+          })
         : [],
     )
   })
@@ -71,15 +82,15 @@ const BAR_BEFORE = /(?<=^|\n)[^\S\n]*([|｜][^\S\n]*)$/u
 const BAR_AFTER = /^[^\S\n]*[|｜](?=[^\S\n]*(?:\n|$))/u
 
 /** finds words in what the person gave, from what was there when it was asked for */
-export const quoting = (rows: readonly Row[]): ((words: string) => string | undefined) => {
-  let texts: readonly (ReturnType<typeof lettersOf> & { readonly text: string })[] | undefined
-  return (words) => {
+export const quoting = (rows: readonly Row[]): Quoted => {
+  let texts: readonly (ReturnType<typeof lettersOf> & Given)[] | undefined
+  return (words, among) => {
     const signs = Array.from(words.trim())
     const wanted = lettersOf(words).letters
     if (!wanted) return undefined
-    texts ??= givenIn(rows).map((text) => ({ text, ...lettersOf(text) }))
-    for (const { text, letters, from, to } of texts) {
-      const at = letters.indexOf(wanted)
+    texts ??= givenIn(rows).map((given) => ({ ...given, ...lettersOf(given.text) }))
+    for (const { text, picked, letters, from, to } of texts) {
+      const at = picked && !among?.picked ? -1 : letters.indexOf(wanted)
       if (at < 0) continue
       const [start, end] = [from[at]!, to[at + wanted.length - 1]!]
       const [before, after] = [text.slice(0, start), text.slice(end)]

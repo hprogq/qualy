@@ -74,8 +74,10 @@ describe('whose words they are', () => {
     expect(find('按附件来')).toBe('按附件来')
     expect(find('会议角不用预订')).toBe('会议角不用预订')
     expect(find('十二点到一点半不开放')).toBe('十二点到一点半不开放')
-    // a choice was worded by whoever asked
+    // a choice was worded by whoever asked: it is settled, and no passage of theirs
     expect(find('不算')).toBeUndefined()
+    expect(find('不算', { picked: true })).toBe('不算')
+    expect(find('午休时间算吗', { picked: true })).toBeUndefined()
     expect(find('制度.txt')).toBeUndefined()
   })
 
