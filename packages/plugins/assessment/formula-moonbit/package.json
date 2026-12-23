@@ -7,10 +7,12 @@
   "sideEffects": false,
   "exports": {
     "./compiler": "./src/compiler/index.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./sandbox": "./src/sandbox/index.ts"
   },
   "scripts": {
-    "library": "node scripts/library.ts"
+    "library": "node scripts/library.ts",
+    "toolchain": "node scripts/toolchain.ts"
   },
   "dependencies": {
     "@moonbit/moonc-worker": "0.1.202611201",
@@ -19,6 +21,7 @@
     "@qualy/value-schema": "workspace:*"
   },
   "devDependencies": {
+    "@qualy/sandbox": "workspace:*",
     "@qualy/tsconfig": "workspace:*"
   }
 }

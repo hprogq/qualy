@@ -19,7 +19,7 @@ import {
   type FormulaAnswer,
   type FormulaCompilation,
   type FormulaText,
-} from '../language.ts'
+} from '../language/index.ts'
 
 export interface LanguageUnderTest {
   readonly compile: (formula: FormulaText) => FormulaCompilation | Promise<FormulaCompilation>

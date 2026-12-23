@@ -12,6 +12,9 @@ import { libraryFrom, type Compiler, type Library } from './index.ts'
 
 const COMPILER = '@moonbit/moonc-worker'
 
+/** the library this plugin has, see `scripts/library.ts` */
+export const LIBRARY = new URL('../../library/compiler.library.gz', import.meta.url)
+
 /** what the compiler's file looks for around itself */
 type Start = (module: { exports: unknown }, around: object, console: object) => void
 

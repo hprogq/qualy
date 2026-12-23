@@ -9,6 +9,8 @@ node_modules
 apps/web/dist
 apps/web/.qualy
 packages/plugins/infra/web/client-dist
+# native programs a plugin fetched for the host; an image fetches its own
+packages/plugins/**/toolchain
 .qualy
 legacy
 repos

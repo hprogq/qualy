@@ -30,10 +30,10 @@ const PRELUDE = 'moonbitlang/core/prelude'
 const BUILTIN = 'moonbitlang/core/builtin'
 const WIRE = 'qualy/wire'
 
-/** the formula's own package, and the file in it that its author wrote */
-const PACKAGE = 'formula'
-const AUTHORED = 'formula.mbt'
-const GIVEN = 'given.mbt'
+/** the formula's own package, the file in it that its author wrote, and what that one is given */
+export const PACKAGE = 'formula'
+export const AUTHORED = 'formula.mbt'
+export const GIVEN = 'given.mbt'
 
 const PAGE = 64 * 1024
 /** a formula of a hundred steps fits in one; this leaves it room for a list or two */
@@ -51,6 +51,13 @@ const pagesFor = (parameters: InputSchema): number => {
   return PAGES + Math.ceil((units * BYTES_PER_UNIT) / PAGE)
 }
 
+/** names the author's own may not collide with, whichever file they are in */
+const knownTo = (library: Library): ReadonlySet<string> => new Set([...library.types, 'Input'])
+
+/** the declarations of what a formula with these parameters is given */
+export const givenText = (library: Library, parameters: InputSchema): string =>
+  givenSource(parameters, knownTo(library))
+
 /** the last part of a package's name, which is what its files are called after */
 const base = (name: string): string => name.slice(name.lastIndexOf('/') + 1)
 
@@ -63,7 +70,6 @@ export const compileFormula = (
   library: Library,
   { source, parameters }: FormulaText,
 ): FormulaCompilation => {
-  const known = new Set([...library.types, 'Input'])
   const interfaceFile = (name: string): [string, Uint8Array] => [
     `/library/${name}/${base(name)}.mi`,
     library.interfaceOf(name),
@@ -71,8 +77,8 @@ export const compileFormula = (
   const direct = new Set([PRELUDE, BUILTIN, WIRE])
   const built = compiler.buildPackage({
     mbtFiles: [
-      [GIVEN, givenSource(parameters, known)],
-      ['wire.mbt', wireSource(parameters, known)],
+      [GIVEN, givenText(library, parameters)],
+      ['wire.mbt', wireSource(parameters, knownTo(library))],
       [AUTHORED, source],
     ],
     stdMiFiles: [interfaceFile(BUILTIN), interfaceFile(PRELUDE)],

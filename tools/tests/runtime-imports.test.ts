@@ -71,6 +71,8 @@ const REGISTERED: Record<string, string> = {
     'an assembly-tier CLI command that files source maps, loaded by the command runner; it reaches two cloud sdks the serving process must never pay for',
   'packages/plugins/infra/sandbox/src/index.ts':
     'an assembly-tier CLI command that asks after the sandbox, loaded by the command runner rather than by a running server',
+  'packages/plugins/assessment/formula-moonbit/src/sandbox/index.ts':
+    'what the plugin brings the sandbox, loaded there by whichever of its processes needs it and never by a server',
   'packages/plugins/infra/database/src/assembly/index.ts':
     'inside the capability module: the generator, the differ and the migrator, each loaded by the command that needs it',
 }

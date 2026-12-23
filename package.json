@@ -94,6 +94,7 @@
     "format:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:types": "node packages/build/messages/src/cli.ts && node tools/quality/lint-types.ts",
+    "toolchains": "pnpm --recursive --no-sort --if-present run toolchain",
     "plugin:add": "node tools/repo/plugin-add.ts",
     "prepare": "effect-tsgo patch --typescript --force",
     "qualy": "node apps/cli/src/main.ts",

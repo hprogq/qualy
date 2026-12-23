@@ -8,7 +8,7 @@ import { BUILD, SOURCES } from '../scripts/official.ts'
 import { oursSha256, ourPackages, preludeTypes } from '../scripts/packages.ts'
 import { readArchive } from '../src/compiler/archive.ts'
 import type { LibraryAbout } from '../src/compiler/library.ts'
-import { freshCompiler } from '../src/compiler/node.ts'
+import { LIBRARY, freshCompiler } from '../src/compiler/node.ts'
 
 // The compiler comes from npm, its library and the native tools from the
 // makers' own host, and the library is made here and committed. These say
@@ -24,9 +24,7 @@ const { version } = JSON.parse(
   ),
 ) as { version: string }
 
-const { about, files } = readArchive<LibraryAbout>(
-  gunzipSync(fs.readFileSync(new URL('../library/compiler.library.gz', import.meta.url))),
-)
+const { about, files } = readArchive<LibraryAbout>(gunzipSync(fs.readFileSync(LIBRARY)))
 
 describe('the library formulas are compiled with', () => {
   it('is of the same build as the compiler and the native tools', () => {

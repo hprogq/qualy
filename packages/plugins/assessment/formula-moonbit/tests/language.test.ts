@@ -5,9 +5,9 @@ import { loadProgram } from '@qualy/program'
 import { normalizeInputSchema, type InputSchema } from '@qualy/value-schema'
 import { compileFormula } from '../src/compiler/index.ts'
 import { RESERVED } from '../src/compiler/names.ts'
-import { freshCompiler, readLibrary } from '../src/compiler/node.ts'
+import { LIBRARY, freshCompiler, readLibrary } from '../src/compiler/node.ts'
 
-const library = readLibrary(new URL('../library/compiler.library.gz', import.meta.url))
+const library = readLibrary(LIBRARY)
 const compile = (formula: FormulaText) => compileFormula(freshCompiler(), library, formula)
 
 const score = (body: string) =>

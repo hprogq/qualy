@@ -1582,6 +1582,9 @@ importers:
       '@qualy/rbac-contract':
         specifier: workspace:*
         version: link:../../../contracts/rbac
+      '@qualy/sandbox':
+        specifier: workspace:*
+        version: link:../../../core/sandbox
       '@qualy/sandbox-rpc':
         specifier: workspace:*
         version: link:../../../core/sandbox-rpc
@@ -1689,6 +1692,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/value-schema
     devDependencies:
+      '@qualy/sandbox':
+        specifier: workspace:*
+        version: link:../../../core/sandbox
       '@qualy/tsconfig':
         specifier: workspace:*
         version: link:../../../build/tsconfig
@@ -3086,34 +3092,34 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.2.1)
-      '@qualy/plugin-kit':
-        specifier: workspace:*
-        version: link:../../../core/plugin-kit
-      '@qualy/sandbox-rpc':
-        specifier: workspace:*
-        version: link:../../../core/sandbox-rpc
       '@qualy/assembly':
         specifier: workspace:*
         version: link:../../../core/assembly
-      '@qualy/telemetry':
+      '@qualy/plugin-kit':
         specifier: workspace:*
-        version: link:../../../core/telemetry
+        version: link:../../../core/plugin-kit
       '@qualy/sandbox':
         specifier: workspace:*
         version: link:../../../core/sandbox
+      '@qualy/sandbox-rpc':
+        specifier: workspace:*
+        version: link:../../../core/sandbox-rpc
+      '@qualy/telemetry':
+        specifier: workspace:*
+        version: link:../../../core/telemetry
       effect:
         specifier: 'catalog:'
         version: 4.2.1
     devDependencies:
+      '@qualy/program':
+        specifier: workspace:*
+        version: link:../../../core/program
       '@qualy/sandbox-engine':
         specifier: workspace:*
         version: link:../../../core/sandbox-engine
       '@qualy/sandbox-runtime':
         specifier: workspace:*
         version: link:../../../../apps/sandbox-runtime
-      '@qualy/program':
-        specifier: workspace:*
-        version: link:../../../core/program
 
   packages/plugins/infra/secrets:
     dependencies:

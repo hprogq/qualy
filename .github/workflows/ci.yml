@@ -115,6 +115,13 @@ jobs:
           key: node-compile-26.15.1-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: node-compile-26.15.1-
       - run: pnpm install --frozen-lockfile
+      # native programs a plugin uses and npm does not have, by the checksums
+      # the plugin pins; its tests ask for them here and do without elsewhere
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/qualy
+          key: toolchains-${{ runner.arch }}-${{ hashFiles('packages/plugins/**/scripts/*.ts') }}
+      - run: pnpm toolchains
       # the same durability trade as the build job, for the same reason
       - name: a database nobody has to recover
         env:
