@@ -7,8 +7,10 @@ import {
   DECIMAL_MINIMUM,
   IN_MATERIAL_RANGE,
   MAX_SCALE,
+  validateAtomicProfile,
   type AtomicSchema,
 } from '@qualy/value-schema'
+import { materializeFields } from '@qualy/web-value-form/model'
 import { admittedToday } from '../src/review/form-bounds.ts'
 
 // The approve form offers what both the round's contract and today's
@@ -92,6 +94,29 @@ describe('what the approve form offers when the question narrowed mid-round', ()
         { type: 'string', enum: ['national', 'school'] },
       ),
     ).toMatchObject({ enum: ['school', 'national'] })
+  })
+
+  // the names an option goes by leave with it, in every language: a name for
+  // a value the choice no longer has is no lawful schema, and a form cannot
+  // be opened on one at all
+  it('offers a choice a form can still be read against once an option is gone', () => {
+    const level = (labels: Record<string, string>): AtomicSchema =>
+      ({
+        type: 'string',
+        enum: Object.keys(labels),
+        title: '认定级别',
+        'x-qualy-enumLabels': labels,
+        'x-qualy-i18n': { 'zh-CN': { description: '主办单位的级别', enumLabels: labels } },
+      }) as unknown as AtomicSchema
+    const offered = admittedToday(
+      level({ national: '国家级', provincial: '省部级', municipal: '市级' }),
+      level({ national: '国家级', provincial: '省部级' }),
+    )
+    expect(validateAtomicProfile(offered)).toEqual([])
+    expect(offered).toEqual(level({ national: '国家级', provincial: '省部级' }))
+    expect(
+      materializeFields([{ id: 'level', schema: offered }], { level: 'national' }).value,
+    ).toEqual({ level: 'national' })
   })
 
   it('leaves a field alone where the two share nothing or are not the same kind', () => {

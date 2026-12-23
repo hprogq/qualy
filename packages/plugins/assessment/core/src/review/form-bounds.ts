@@ -4,6 +4,8 @@ import {
   DATE_MINIMUM,
   DECIMAL_MAXIMUM,
   DECIMAL_MINIMUM,
+  ENUM_LABELS,
+  I18N,
   IN_MATERIAL_RANGE,
   kindOf,
   MAX_SCALE,
@@ -15,6 +17,32 @@ import {
   type IntegerSchema,
   type TextSchema,
 } from '@qualy/value-schema'
+
+/**
+ * The same choice with fewer options, and the words of those that went gone
+ * with them: a name for a value the choice no longer has is not a lawful
+ * schema, and a form refuses to read one at all.
+ */
+const offering = (schema: ChoiceSchema, offered: readonly string[]): ChoiceSchema => {
+  const named = (labels: Readonly<Record<string, string>>) =>
+    Object.fromEntries(Object.entries(labels).filter(([value]) => offered.includes(value)))
+  const { [ENUM_LABELS]: labels, [I18N]: i18n, ...body } = schema
+  return {
+    ...body,
+    enum: offered,
+    ...(labels === undefined ? {} : { [ENUM_LABELS]: named(labels) }),
+    ...(i18n === undefined
+      ? {}
+      : {
+          [I18N]: Object.fromEntries(
+            Object.entries(i18n).map(([locale, { enumLabels, ...words }]) => [
+              locale,
+              { ...words, ...(enumLabels === undefined ? {} : { enumLabels: named(enumLabels) }) },
+            ]),
+          ),
+        }),
+  }
+}
 
 /**
  * A determination's field as the approve form offers it: the contract the
@@ -32,9 +60,12 @@ export const admittedToday = (frozen: AtomicSchema, today: AtomicSchema): Atomic
   if (kindOf(today) !== kind) return frozen
   switch (kind) {
     case 'choice': {
+      const was = frozen as ChoiceSchema
       const admitted = new Set((today as ChoiceSchema).enum)
-      const offered = (frozen as ChoiceSchema).enum.filter((value) => admitted.has(value))
-      return offered.length === 0 ? frozen : ({ ...frozen, enum: offered } as ChoiceSchema)
+      const offered = was.enum.filter((value) => admitted.has(value))
+      return offered.length === 0 || offered.length === was.enum.length
+        ? frozen
+        : offering(was, offered)
     }
     case 'integer': {
       const was = frozen as IntegerSchema
