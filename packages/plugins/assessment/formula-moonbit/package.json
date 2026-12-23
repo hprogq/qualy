@@ -1,0 +1,24 @@
+{
+  "name": "@qualy/plugin-assessment-formula-moonbit",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./compiler": "./src/compiler/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "library": "node scripts/library.ts"
+  },
+  "dependencies": {
+    "@moonbit/moonc-worker": "0.1.202611201",
+    "@qualy/plugin-assessment-formula": "workspace:*",
+    "@qualy/program": "workspace:*",
+    "@qualy/value-schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@qualy/tsconfig": "workspace:*"
+  }
+}

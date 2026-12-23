@@ -1647,6 +1647,25 @@ importers:
         specifier: 8.23.3
         version: 8.23.3
 
+  packages/plugins/assessment/formula-moonbit:
+    dependencies:
+      '@moonbit/moonc-worker':
+        specifier: 0.1.202611201
+        version: 0.1.202611201
+      '@qualy/plugin-assessment-formula':
+        specifier: workspace:*
+        version: link:../formula
+      '@qualy/program':
+        specifier: workspace:*
+        version: link:../../../core/program
+      '@qualy/value-schema':
+        specifier: workspace:*
+        version: link:../../../core/value-schema
+    devDependencies:
+      '@qualy/tsconfig':
+        specifier: workspace:*
+        version: link:../../../build/tsconfig
+
   packages/plugins/base/audit:
     dependencies:
       '@mikro-orm/core':
@@ -4074,6 +4093,9 @@ packages:
     engines: {node: '>= 22.17.0'}
     peerDependencies:
       '@mikro-orm/core': 7.2.15
+
+  '@moonbit/moonc-worker@0.1.202611201':
+    resolution: {integrity: sha512-JF7NhLAJfG0m30fL2bMv6R9nHtB4Wg3TtxeLmvx0RAsSC4fn6bVGosd6U+hsP3Cxw+8WJfM6UU0zO3UAgmAvAQ==}
 
   '@napi-rs/wasm-runtime@1.2.1':
     resolution: {integrity: sha512-KjZdi8Q1wh89gsVmghvbrMgWl6ZWmRmHV6wjB7/g4Zf0dyO+hH3neZUtuDNPO00qq5YE5RITVWvrIZKRaAmzGQ==}
@@ -7401,6 +7423,8 @@ snapshots:
     dependencies:
       '@mikro-orm/core': 7.2.15
       kysely: 0.29.9
+
+  '@moonbit/moonc-worker@0.1.202611201': {}
 
   '@napi-rs/wasm-runtime@1.2.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
     dependencies:

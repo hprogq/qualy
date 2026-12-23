@@ -16,6 +16,7 @@
     "packages/contracts/*/tests",
     "packages/build/*/src",
     "packages/build/*/tests",
+    "packages/plugins/*/*/scripts",
     "packages/plugins/*/*/src",
     "packages/plugins/*/*/tests"
   ],

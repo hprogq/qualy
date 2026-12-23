@@ -1,0 +1,114 @@
+/**
+ * What the compiler says, as the library's problems.
+ *
+ * It speaks of three files and the author wrote one. What it finds in that one
+ * is passed on. An error in the two written around it only ever means that
+ * `score` is missing or shaped otherwise, and is said as that - once, and only
+ * when the author's own file is sound, because a formula that does not parse is
+ * missing everything. And a field of `Input` that nobody reads is a parameter
+ * people are asked for and nothing is done with, which is worth a word.
+ */
+
+import type { FormulaPlace, FormulaProblem } from '@qualy/plugin-assessment-formula/language'
+import { ENTRY } from './given.ts'
+import { parameterOf } from './names.ts'
+
+interface Diagnostic {
+  readonly level: string
+  readonly error_code: number
+  readonly path: string
+  readonly loc: string
+  readonly message: string
+}
+
+/** a `match` that leaves an option out: a formula that would stop half-way */
+const PARTIAL_MATCH = 11
+const FIELD_NEVER_READ = 7
+
+/** what `ENTRY` brings on whoever writes it as asked: a formula need not refuse, nor look at `given` */
+const askedFor = ({ error_code, message }: Diagnostic): boolean =>
+  error_code === 24 || (error_code === 2 && message.includes("'given'"))
+
+const PLACE = /^(\d+):(\d+)-(\d+):(\d+)$/
+
+/** the compiler counts characters and everybody else utf-16 code units, which differ from an emoji on */
+const placed = (lines: readonly string[], loc: string): FormulaPlace | null => {
+  const found = PLACE.exec(loc)
+  if (found === null) return null
+  const [line, column, endLine, endColumn] = found.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ]
+  const units = (at: number, characters: number): number =>
+    [...(lines[at - 1] ?? '')].slice(0, characters - 1).join('').length + 1
+  return { line, column: units(line, column), endLine, endColumn: units(endLine, endColumn) }
+}
+
+const problemOf =
+  (lines: readonly string[]) =>
+  (one: Diagnostic): FormulaProblem => ({
+    severity: one.level === 'error' || one.error_code === PARTIAL_MATCH ? 'error' : 'warning',
+    at: placed(lines, one.loc),
+    code: String(one.error_code),
+    message: one.message
+      .replace(/^(?:Error )?Warning \(\w+\): /, '')
+      // a type is known here by its name alone, whatever package it is from
+      .replace(/@[\w/]+\.(?=[A-Z])/g, ''),
+  })
+
+/** a formula without the function that makes it one */
+export const ENTRY_MISSING: FormulaProblem = {
+  severity: 'error',
+  at: null,
+  code: 'entry',
+  message: `The formula has to define \`${ENTRY}\`.`,
+}
+
+/** a formula that asks for something from outside, which is only seen once it is a program */
+export const ASKS_OUTSIDE: FormulaProblem = {
+  severity: 'error',
+  at: null,
+  code: 'outside',
+  message: 'The formula uses something from outside a formula, such as a function of the host.',
+}
+
+const neverRead = ({ error_code, message }: Diagnostic): readonly FormulaProblem[] => {
+  const field = /'(\w+)'/.exec(message)?.[1]
+  if (error_code !== FIELD_NEVER_READ || field === undefined) return []
+  const parameter = parameterOf(field)
+  return [
+    {
+      severity: 'warning',
+      at: null,
+      code: 'parameter-unused',
+      message: `The parameter \`${parameter}\` is never used.`,
+    },
+  ]
+}
+
+export interface Files {
+  /** the author's own, by the path the compiler calls it, and what it says */
+  readonly authored: string
+  readonly source: string
+  /** the one that says what a formula is given */
+  readonly given: string
+}
+
+export const problemsOf = (
+  diagnostics: readonly string[],
+  { authored, source, given }: Files,
+): readonly FormulaProblem[] => {
+  const all = diagnostics.map((one) => JSON.parse(one) as Diagnostic)
+  const own = all
+    .filter((one) => one.path === authored && !askedFor(one))
+    .map(problemOf(source.split(/\r\n|\r|\n/)))
+  // what is never used is anybody's guess while something is still wrong
+  const wrong = own.filter(({ severity }) => severity === 'error')
+  if (wrong.length > 0) return wrong
+  if (all.some(({ path, level }) => path !== authored && level === 'error')) {
+    return [ENTRY_MISSING]
+  }
+  return [...own, ...all.filter(({ path }) => path === given).flatMap(neverRead)]
+}

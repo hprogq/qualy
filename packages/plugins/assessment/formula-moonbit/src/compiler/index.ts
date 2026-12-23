@@ -1,0 +1,119 @@
+/**
+ * From a formula's source and its parameters to a program.
+ *
+ * The compiler is the official one, plain javascript that runs wherever this
+ * does: in the author's browser while they write, and in the sandbox when the
+ * server wants to know for itself. Both arrive at the same bytes.
+ */
+
+import type { linkCore, buildPackage } from '@moonbit/moonc-worker'
+import {
+  type FormulaCompilation,
+  type FormulaText,
+  type FormulaToolchain,
+} from '@qualy/plugin-assessment-formula/language'
+import { inspectProgram, withFixedMemory } from '@qualy/program'
+import { kindOf, type InputSchema, type TextSchema } from '@qualy/value-schema'
+import { EXPORTED, givenSource, wireSource } from './given.ts'
+import type { Library } from './library.ts'
+import { ASKS_OUTSIDE, problemsOf } from './problems.ts'
+
+export { libraryFrom, type Library } from './library.ts'
+
+/** the official compiler, as `@moonbit/moonc-worker` has it */
+export interface Compiler {
+  readonly buildPackage: typeof buildPackage
+  readonly linkCore: typeof linkCore
+}
+
+const PRELUDE = 'moonbitlang/core/prelude'
+const BUILTIN = 'moonbitlang/core/builtin'
+const WIRE = 'qualy/wire'
+
+/** the formula's own package, and the file in it that its author wrote */
+const PACKAGE = 'formula'
+const AUTHORED = 'formula.mbt'
+const GIVEN = 'given.mbt'
+
+const PAGE = 64 * 1024
+/** a formula of a hundred steps fits in one; this leaves it room for a list or two */
+const PAGES = 4
+/** what a text costs while it is handed over: its units, twice while the space for them grows */
+const BYTES_PER_UNIT = 6
+/** how long a text may be when its parameter does not say */
+const TEXT_UNITS = 10_000
+
+/** the memory a program is given: settled here, before it ever runs, by what it can be told */
+const pagesFor = (parameters: InputSchema): number => {
+  const units = Object.values(parameters.properties)
+    .filter((schema): schema is TextSchema => kindOf(schema) === 'text')
+    .reduce((sum, { maxLength }) => sum + (maxLength ?? TEXT_UNITS), 0)
+  return PAGES + Math.ceil((units * BYTES_PER_UNIT) / PAGE)
+}
+
+/** the last part of a package's name, which is what its files are called after */
+const base = (name: string): string => name.slice(name.lastIndexOf('/') + 1)
+
+/**
+ * `compiler` has to be one nothing was compiled with before: it keeps what it
+ * found wrong and says it again the next time.
+ */
+export const compileFormula = (
+  compiler: Compiler,
+  library: Library,
+  { source, parameters }: FormulaText,
+): FormulaCompilation => {
+  const known = new Set([...library.types, 'Input'])
+  const interfaceFile = (name: string): [string, Uint8Array] => [
+    `/library/${name}/${base(name)}.mi`,
+    library.interfaceOf(name),
+  ]
+  const direct = new Set([PRELUDE, BUILTIN, WIRE])
+  const built = compiler.buildPackage({
+    mbtFiles: [
+      [GIVEN, givenSource(parameters, known)],
+      ['wire.mbt', wireSource(parameters, known)],
+      [AUTHORED, source],
+    ],
+    stdMiFiles: [interfaceFile(BUILTIN), interfaceFile(PRELUDE)],
+    miFiles: [[`${interfaceFile(WIRE)[0]}:${base(WIRE)}`, library.interfaceOf(WIRE)]],
+    indirectImportMiFiles: library.packages.filter((name) => !direct.has(name)).map(interfaceFile),
+    target: 'wasm',
+    pkg: PACKAGE,
+    pkgSources: [`${PACKAGE}:/${PACKAGE}`],
+    isMain: false,
+    errorFormat: 'json',
+    enableValueTracing: false,
+    noOpt: false,
+  })
+  const toolchain: FormulaToolchain = { moonbit: library.compiler, library: library.identity }
+  const problems = problemsOf(built.diagnostics, {
+    authored: `/${PACKAGE}/${AUTHORED}`,
+    source,
+    given: `/${PACKAGE}/${GIVEN}`,
+  })
+  if (built.core === undefined || problems.some(({ severity }) => severity === 'error')) {
+    return { program: null, problems, toolchain }
+  }
+  const linked = compiler.linkCore({
+    coreFiles: [...library.packages.map(library.codeOf), built.core],
+    main: PACKAGE,
+    pkgSources: [`${PACKAGE}:/${PACKAGE}`],
+    target: 'wasm',
+    exportedFunctions: EXPORTED,
+    outputFormat: 'wasm',
+    testMode: false,
+    debug: false,
+    noOpt: false,
+    sourceMap: false,
+    sources: {},
+    stopOnMain: false,
+  })
+  const program = withFixedMemory(linked.result, pagesFor(parameters))
+  const issues = inspectProgram(program)
+  if (issues.includes('asks-for-imports')) {
+    return { program: null, problems: [ASKS_OUTSIDE, ...problems], toolchain }
+  }
+  if (issues.length > 0) throw new Error(`the linked formula is no program: ${issues.join(', ')}`)
+  return { program, problems, toolchain }
+}
