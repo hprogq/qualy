@@ -183,7 +183,7 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
     })),
     note: '按第六条到第九条各建一个项目，相同级别的不同奖项合在一个项目里。',
     undo: '发布之前可以在项目配置页删除',
-    shared: true,
+    affects: '本批次的其他管理员也会看到',
     choices: [],
     component: 'assessment-assist/item-card',
     detail: false,

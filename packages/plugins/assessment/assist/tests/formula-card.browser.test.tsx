@@ -140,7 +140,7 @@ const open = (
     ],
     note: '科研成果按双倍基础分计分',
     undo: '可以在编辑器的历史里恢复到修改前',
-    shared: false,
+    affects: null,
     choices: [] as string[],
     component: 'assessment-assist/formula-card',
     detail: given.detail !== undefined,

@@ -86,9 +86,24 @@ export const items = Assistant.capability({
     [ITEM]: { label: text(m.object_item), icon: 'clipboard-list' },
   },
   operations: {
-    group: { label: text(m.op_group), undo: text(m.op_groupUndo), reach: 'shared' },
-    create: { label: text(m.op_createItem), undo: text(m.op_createItemUndo), reach: 'shared' },
-    change: { label: text(m.op_changeItem), undo: text(m.op_changeItemUndo), reach: 'shared' },
+    group: {
+      label: text(m.op_group),
+      undo: text(m.op_groupUndo),
+      reach: 'shared',
+      affects: text(m.op_groupAffects),
+    },
+    create: {
+      label: text(m.op_createItem),
+      undo: text(m.op_createItemUndo),
+      reach: 'shared',
+      affects: text(m.op_createItemAffects),
+    },
+    change: {
+      label: text(m.op_changeItem),
+      undo: text(m.op_changeItemUndo),
+      reach: 'shared',
+      affects: text(m.op_changeItemAffects),
+    },
   },
   guide: `A batch holds items. An item is one thing people are given points for, or lose them by; an entry is one claim filed under it. The amounts of a score group add up, within the ceiling and the floor of that group, into the group it is in, and one outermost group holds everything.
 

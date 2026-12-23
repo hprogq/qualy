@@ -30,7 +30,13 @@ export interface AbilityObject {
 }
 
 /** Something an ability can do beyond reading. */
-export type AbilityOperation = Omit<AiOperation, 'id'>
+export interface AbilityOperation extends Omit<AiOperation, 'id'> {
+  /**
+   * How others notice it, in one short line of a card. An operation that
+   * reaches others and does not say how is only said to.
+   */
+  readonly affects?: Text
+}
 
 export interface AbilityOptions<Operations extends string> extends Omit<
   AiConversation,
@@ -307,10 +313,9 @@ const capability = <const Operations extends string>(
   const declaration: AiConversation = {
     kind: 'conversation',
     ...declared,
-    operations: Object.entries<AbilityOperation>(operations).map(([id, operation]) => ({
-      id: operationId(code, id),
-      ...operation,
-    })),
+    operations: Object.entries<AbilityOperation>(operations).map(
+      ([id, { label, undo, reach }]) => ({ id: operationId(code, id), label, undo, reach }),
+    ),
   }
   const define = (given: ToolOptions<Fields, Plain>, parameters: Fields) => ({
     ability: code,

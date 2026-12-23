@@ -49,7 +49,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
           object: { type: 'booking', name: '二楼小会议室', version: '第 1 版' },
           note,
           undo: '可以再改回来',
-          shared: false,
+          affects: null,
           choices: ['object', 'operation'],
           component: 'rooms/moved',
           card: { from: '周四', to: '周五' },

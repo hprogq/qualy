@@ -221,7 +221,7 @@ export const project = (input: {
       lines: [first!, ...others],
       note: row.note,
       undo: operation?.undo ? say(operation.undo) : null,
-      shared: operation?.reach === 'shared',
+      affects: operation?.reach === 'shared' ? say(operation.affects ?? text(m.cardShared)) : null,
       choices:
         status !== 'pending' || !operation || alwaysAsked(operation)
           ? []

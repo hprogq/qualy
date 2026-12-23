@@ -212,7 +212,7 @@ export function Card({
             ...(several || entry.component ? [] : only.facts),
             { label: m.cardNote(), value: entry.note },
             { label: m.cardUndo(), value: entry.undo ?? m.cardFinal() },
-            ...(entry.shared ? [{ label: m.cardReach(), value: m.cardShared() }] : []),
+            ...(entry.affects ? [{ label: m.cardReach(), value: entry.affects }] : []),
           ]}
         />
       )}

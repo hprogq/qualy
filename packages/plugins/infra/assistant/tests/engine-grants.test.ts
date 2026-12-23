@@ -124,8 +124,8 @@ describe.runIf(postgresAvailable)('what may go on without asking', () => {
         const { view, stored, press, audited } = yield* waiting((made) => (id = made))
         const cards = cardsIn(view)
         expect(cards).toMatchObject([
-          { operation: '取消预订', undo: null, shared: false, choices: [] },
-          { operation: '邀请参会人', undo: '可以撤回邀请', shared: true, choices: [] },
+          { operation: '取消预订', undo: null, affects: null, choices: [] },
+          { operation: '邀请参会人', undo: '可以撤回邀请', affects: '会影响其他人', choices: [] },
         ])
         for (const { change } of cards)
           for (const scope of ['object', 'operation'] as const)

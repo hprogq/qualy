@@ -277,7 +277,7 @@ describe('a card', () => {
     expect(card({ detail: { history: ['周四'] } })).toMatchObject({
       note: '改到周五',
       undo: '可以再改回来',
-      shared: false,
+      affects: null,
       choices: ['object', 'operation'],
       component: 'rooms/moved',
       card: { from: '周四', to: '周五' },
@@ -304,7 +304,7 @@ describe('a card', () => {
     })
     const invite = { operation: 'rooms.booking.invite', tool: 'invite_guests' }
     expect(card({ ...invite, card: { guests: ['甲'] } })).toMatchObject({
-      shared: true,
+      affects: '会影响其他人',
       undo: '可以撤回邀请',
       choices: [],
     })

@@ -96,8 +96,8 @@ const Changed = S.Struct({
   note: S.String,
   /** how to take it back; null where nobody can */
   undo: S.NullOr(S.String),
-  /** others are affected as well */
-  shared: S.Boolean,
+  /** how others notice it; null where nobody else does */
+  affects: S.NullOr(S.String),
   /** what else may be allowed than this once, while it waits */
   choices: S.Array(S.Literals(['object', 'operation'])),
   /** the component that draws the contents; without one they are names and values */

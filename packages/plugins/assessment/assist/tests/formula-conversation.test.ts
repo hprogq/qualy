@@ -103,7 +103,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
             object: { type: 'formula', label: '公式', id: null, name: '志愿服务', version: null },
             note: '每次 2 分，最多 9 次',
             undo: '可以把草稿归档',
-            shared: false,
+            affects: null,
             choices: ['operation'],
             component: 'assessment-assist/formula-card',
             card: { kind: 'create', inputs: ['次数'], passed: 2 },

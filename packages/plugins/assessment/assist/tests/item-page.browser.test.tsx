@@ -141,7 +141,7 @@ const open = async ({
     lines: [line],
     note: '每次改为 1 分，最多申报 6 次',
     undo: '可以在版本里恢复到修改前',
-    shared: true,
+    affects: '本批次的其他管理员也会看到，参评人目前看不到',
     choices: [],
     component: 'assessment-assist/item-card',
     detail: true,

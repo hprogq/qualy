@@ -175,13 +175,20 @@ describe('a change the assistant asks for', () => {
   it('says what cannot be undone or reaches others, and offers no more than this once for it', async () => {
     const of = talk({
       ...done,
-      entries: [change(1, { undo: null, shared: true, choices: [], operation: '取消预订' })],
+      entries: [
+        change(1, {
+          undo: null,
+          affects: '受邀的人会收到通知',
+          choices: [],
+          operation: '取消预订',
+        }),
+      ],
     })
     const decideChange = decided(of, () => ({ status: 'declined' }))
     await show(of, { assistant: { decideChange } })
     await resume(of)
     await expect.element(cards.first()).toMatchTextContent('如何撤销执行后不能撤销')
-    await expect.element(cards.first()).toMatchTextContent('影响范围会影响其他人')
+    await expect.element(cards.first()).toMatchTextContent('影响范围受邀的人会收到通知')
     await expect.element(key('允许')).toBeEnabled()
     await expect.element(key('更多允许方式')).not.toBeInTheDocument()
     await key('不允许').click()

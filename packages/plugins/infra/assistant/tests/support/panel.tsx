@@ -94,7 +94,7 @@ export const change = (
   ],
   note: '改到上午十点，仍在大会议室',
   undo: '可以在预订页恢复到修改前',
-  shared: false,
+  affects: null,
   choices: ['object', 'operation'],
   component: null,
   detail: false,
