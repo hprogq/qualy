@@ -79,6 +79,8 @@ export function GroupEditor({
   onDone: (groupId: string | null) => void
 }) {
   const api = useApi(assessmentApi)
+  // a round that is closed is read here and changed nowhere
+  const closed = batchStatus === 'archived'
 
   // a group holds questions; taking it away is not a keystroke
   const [removing, setRemoving] = useState(false)
@@ -211,27 +213,33 @@ export function GroupEditor({
       title={(editing === null ? m.items_groupNew : m.items_groupEditing)()}
       onClose={onClose}
       footer={
-        <>
-          {editing !== null && (
-            <>
-              <Button
-                variant="ghost"
-                className={stylex.props(styles.removeAction).className}
-                disabled={remove.isPending}
-                onClick={() => setRemoving(true)}
-              >
-                {m.items_groupRemove()}
-              </Button>
-              <span {...stylex.props(styles.footerGap)} />
-            </>
-          )}
+        closed ? (
           <Button variant="outline" onClick={onClose}>
-            {commonMessages.action_cancel()}
+            {commonMessages.action_close()}
           </Button>
-          <Button disabled={save.isPending || name.trim() === ''} onClick={() => save.mutate()}>
-            {m.entry_save()}
-          </Button>
-        </>
+        ) : (
+          <>
+            {editing !== null && (
+              <>
+                <Button
+                  variant="ghost"
+                  className={stylex.props(styles.removeAction).className}
+                  disabled={remove.isPending}
+                  onClick={() => setRemoving(true)}
+                >
+                  {m.items_groupRemove()}
+                </Button>
+                <span {...stylex.props(styles.footerGap)} />
+              </>
+            )}
+            <Button variant="outline" onClick={onClose}>
+              {commonMessages.action_cancel()}
+            </Button>
+            <Button disabled={save.isPending || name.trim() === ''} onClick={() => save.mutate()}>
+              {m.entry_save()}
+            </Button>
+          </>
+        )
       }
     >
       <Field label={m.items_groupName()} required>
@@ -239,7 +247,8 @@ export function GroupEditor({
           <Input
             id={id}
             {...control}
-            autoFocus
+            autoFocus={!closed}
+            disabled={closed}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
@@ -250,6 +259,7 @@ export function GroupEditor({
           {(id) => (
             <Choice
               id={id}
+              disabled={closed}
               value={parent}
               options={destinations.map((group) => ({
                 value: group.id,
@@ -262,11 +272,23 @@ export function GroupEditor({
       )}
       <div {...stylex.props(styles.limitGrid)}>
         <Field label={m.items_groupCap()} hint={m.items_groupCapHint()}>
-          {(id) => <Input id={id} value={cap} onChange={(event) => setCap(event.target.value)} />}
+          {(id) => (
+            <Input
+              id={id}
+              disabled={closed}
+              value={cap}
+              onChange={(event) => setCap(event.target.value)}
+            />
+          )}
         </Field>
         <Field label={m.items_groupFloor()} hint={m.items_groupFloorHint()}>
           {(id) => (
-            <Input id={id} value={floor} onChange={(event) => setFloor(event.target.value)} />
+            <Input
+              id={id}
+              disabled={closed}
+              value={floor}
+              onChange={(event) => setFloor(event.target.value)}
+            />
           )}
         </Field>
       </div>

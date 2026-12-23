@@ -20,8 +20,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
-import { Card, CardEmpty, CardHead, SearchField, Status } from '@qualy/ui/screen'
+import { Card, CardEmpty, SearchField, Status } from '@qualy/ui/screen'
 import { Choice } from './Choice.tsx'
+import { StructureHead } from './StructureHead.tsx'
+import { paperPage } from './page-shape.stylex.ts'
 
 import { trimAmount } from '../entry/model.ts'
 import { draftKey, itemKey, type UnsavedQuestion } from './compositions.ts'
@@ -55,29 +57,17 @@ const INDENT_NARROW = 12
 
 const styles = stylex.create({
   menuColumn: { width: 176 },
-  // Short of the room for every column, the head holds the paper's name and
-  // what it is worth, then its tools on a line of their own, the search
-  // taking what the line has to spare: beside the name they cut its limits
-  // short and pushed the way to add something under the search. A search
-  // field shares a phone's width with nothing.
-  tools: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    flexBasis: { default: 'auto', [MIDDLING]: '100%', [STACKED]: '100%' },
-    width: { default: null, [breakpoints.phone]: '100%' },
-  },
+  root: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 12 },
+  // beside the page's name it takes what the line has left, up to what a
+  // name needs; on a line of its own, the whole of it
   search: {
-    width: { default: '14rem', [breakpoints.phone]: '100%' },
     minWidth: 0,
-    flexGrow: { default: null, [MIDDLING]: 1 },
+    maxWidth: { default: '14rem', [paperPage.narrow]: 'none' },
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
   },
-  statusChoice: {
-    width: { default: 112, [breakpoints.phone]: 'auto' },
-    minWidth: 0,
-    flexGrow: { default: null, [breakpoints.phone]: 1 },
-  },
+  statusChoice: { width: 112, flexShrink: 0 },
   chevronDim: { opacity: 0.7 },
   // on a phone the card is the page, edge to edge
   card: {
@@ -348,8 +338,6 @@ const writeFolded = (key: string, folded: ReadonlySet<string>) => {
 export function StructureTable({
   batchId,
   batchStatus,
-  title,
-  note,
   summary,
   rows,
   unsaved,
@@ -370,11 +358,7 @@ export function StructureTable({
   batchId: string
   /** where the round stands, which decides what may be done to a question */
   batchStatus: string
-  /** the paper's name, which is what the card is */
-  title: ReactNode
-  /** what the paper is worth, said quietly beside its name */
-  note?: ReactNode
-  /** a strip under the head: how much of the paper the sections have been given */
+  /** the table's first line: the paper itself, and how much of it has been given out */
   summary?: ReactNode
   rows: readonly StructureRow[]
   /** the questions with changes nobody has saved, and what they are called now */
@@ -409,9 +393,15 @@ export function StructureTable({
   // own data cannot be read until the drop
   const carried = useRef<StructureRow | null>(null)
 
+  // a round that is closed is read here and changed nowhere
+  const closed = batchStatus === 'archived'
+
   const term = search.trim()
   const filtering = term !== '' || status !== 'all'
   const shown = shownRows(rows, { term, status, folded })
+  const count = (filtering ? shown.map((one) => one.row) : rows).filter(
+    (row) => row.kind !== 'group',
+  ).length
 
   const fold = (id: string) =>
     setFolded((was) => {
@@ -429,7 +419,7 @@ export function StructureTable({
 
   /** everything every row needs to answer a drag and a press; written once */
   const handling = (row: StructureRow) => ({
-    draggable: row.kind !== 'draft',
+    draggable: row.kind !== 'draft' && !closed,
     onDragStart: (event: React.DragEvent) => {
       carried.current = row
       event.dataTransfer.setData('qualy/row', row.key)
@@ -500,32 +490,42 @@ export function StructureTable({
   }
 
   return (
-    <Card data-testid="structure-table" xstyle={styles.card}>
-      <CardHead title={title} note={note} wrap>
-        <span {...stylex.props(styles.tools)}>
-          <SearchField
-            name="structure-search"
-            value={search}
-            onChange={setSearch}
-            label={m.items_structureSearch()}
-            xstyle={styles.search}
-          />
-          <Choice
-            aria-label={m.items_structureColStatus()}
-            xstyle={styles.statusChoice}
-            value={status}
-            options={[
-              { value: 'all', label: m.items_structureStatusAll() },
-              { value: 'draft', label: m.items_statusDraft() },
-              { value: 'active', label: m.items_structureStatusLive() },
-              { value: 'voided', label: m.items_statusVoided() },
-            ]}
-            onChange={(next) => setStatus(next as StatusFilter)}
-          />
-          {/* One press to make something, one more to say what. Where it
-              lands is settled in the form that opens - the paper to begin
-              with, any section from there - or by starting from the
-              section's own row. */}
+    <div {...stylex.props(styles.root)}>
+      <StructureHead
+        count={
+          count === 0 && !filtering
+            ? undefined
+            : (filtering ? m.items_structureFound : m.items_treeSummaryNoCap)({ count })
+        }
+        finding={
+          <>
+            <SearchField
+              name="structure-search"
+              value={search}
+              onChange={setSearch}
+              label={m.items_structureSearch()}
+              xstyle={styles.search}
+            />
+            <Choice
+              aria-label={m.items_structureColStatus()}
+              xstyle={styles.statusChoice}
+              value={status}
+              options={[
+                { value: 'all', label: m.items_structureStatusAll() },
+                { value: 'draft', label: m.items_statusDraft() },
+                { value: 'active', label: m.items_structureStatusLive() },
+                { value: 'voided', label: m.items_statusVoided() },
+              ]}
+              onChange={(next) => setStatus(next as StatusFilter)}
+            />
+          </>
+        }
+      >
+        {/* One press to make something, one more to say what. Where it
+            lands is settled in the form that opens - the paper to begin
+            with, any section from there - or by starting from the
+            section's own row. */}
+        {!closed && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button>
@@ -545,66 +545,69 @@ export function StructureTable({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </span>
-      </CardHead>
-      {summary}
+        )}
+      </StructureHead>
+      <Card data-testid="structure-table" xstyle={styles.card}>
+        {summary}
 
-      <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.headWord)}>{m.items_structureColName()}</span>
-        <span {...stylex.props(styles.headWord, styles.end)}>{m.items_structureColEach()}</span>
-        <span {...stylex.props(styles.headWord, styles.end)}>{m.items_structureColMost()}</span>
-        <span {...stylex.props(styles.headWord, styles.cellSource)}>
-          {m.items_structureColSource()}
-        </span>
-        <span {...stylex.props(styles.headWord)}>{m.items_structureColChain()}</span>
-        <span {...stylex.props(styles.headWord)}>{m.items_structureColStatus()}</span>
-        <span />
-      </div>
-
-      {shown.length === 0 ? (
-        <CardEmpty>{(filtering ? m.items_structureNoMatch : m.items_structureEmpty)()}</CardEmpty>
-      ) : (
-        <div data-testid="structure-rows">
-          {shown.map(({ row, context, folded: shut, holds }) =>
-            row.kind === 'group' ? (
-              <GroupRow
-                key={row.key}
-                row={row}
-                context={context}
-                folded={shut}
-                folds={holds && !filtering}
-                selected={selectedKey === row.key}
-                mark={markOf(row)}
-                handlers={handling(row)}
-                name={found(row.name)}
-                onFold={() => fold(row.id)}
-                onAddGroup={() => onAddGroup(row.id)}
-                onAddItem={() => onAddItem(row.id)}
-                onOpen={() => onOpen(row)}
-              />
-            ) : (
-              <ItemRow
-                key={row.key}
-                row={row}
-                acts={questionActs(row.status, batchStatus)}
-                unsaved={unsaved?.has(unsavedKey(row)) === true}
-                reach={row.kind === 'item' ? unreachable?.get(row.id) : undefined}
-                selected={selectedKey === row.key}
-                mark={markOf(row)}
-                handlers={handling(row)}
-                name={found(unsaved?.get(unsavedKey(row))?.title ?? row.name)}
-                onOpen={() => onOpen(row)}
-                onPublish={() => onPublish(row.id)}
-                onVoid={() => onVoid(row.id)}
-                onRestore={() => onRestore(row.id)}
-                onDuplicate={() => onDuplicate(row.id)}
-                onDelete={() => onDelete(row.id)}
-              />
-            ),
-          )}
+        <div {...stylex.props(styles.head)}>
+          <span {...stylex.props(styles.headWord)}>{m.items_structureColName()}</span>
+          <span {...stylex.props(styles.headWord, styles.end)}>{m.items_structureColEach()}</span>
+          <span {...stylex.props(styles.headWord, styles.end)}>{m.items_structureColMost()}</span>
+          <span {...stylex.props(styles.headWord, styles.cellSource)}>
+            {m.items_structureColSource()}
+          </span>
+          <span {...stylex.props(styles.headWord)}>{m.items_structureColChain()}</span>
+          <span {...stylex.props(styles.headWord)}>{m.items_structureColStatus()}</span>
+          <span />
         </div>
-      )}
-    </Card>
+
+        {shown.length === 0 ? (
+          <CardEmpty>{(filtering ? m.items_structureNoMatch : m.items_structureEmpty)()}</CardEmpty>
+        ) : (
+          <div data-testid="structure-rows">
+            {shown.map(({ row, context, folded: shut, holds }) =>
+              row.kind === 'group' ? (
+                <GroupRow
+                  key={row.key}
+                  row={row}
+                  context={context}
+                  folded={shut}
+                  folds={holds && !filtering}
+                  selected={selectedKey === row.key}
+                  mark={markOf(row)}
+                  handlers={handling(row)}
+                  name={found(row.name)}
+                  onFold={() => fold(row.id)}
+                  closed={closed}
+                  onAddGroup={() => onAddGroup(row.id)}
+                  onAddItem={() => onAddItem(row.id)}
+                  onOpen={() => onOpen(row)}
+                />
+              ) : (
+                <ItemRow
+                  key={row.key}
+                  row={row}
+                  acts={questionActs(row.status, batchStatus)}
+                  unsaved={unsaved?.has(unsavedKey(row)) === true}
+                  reach={row.kind === 'item' ? unreachable?.get(row.id) : undefined}
+                  selected={selectedKey === row.key}
+                  mark={markOf(row)}
+                  handlers={handling(row)}
+                  name={found(unsaved?.get(unsavedKey(row))?.title ?? row.name)}
+                  onOpen={() => onOpen(row)}
+                  onPublish={() => onPublish(row.id)}
+                  onVoid={() => onVoid(row.id)}
+                  onRestore={() => onRestore(row.id)}
+                  onDuplicate={() => onDuplicate(row.id)}
+                  onDelete={() => onDelete(row.id)}
+                />
+              ),
+            )}
+          </div>
+        )}
+      </Card>
+    </div>
   )
 }
 
@@ -629,6 +632,7 @@ function GroupRow({
   mark,
   handlers,
   name,
+  closed,
   onFold,
   onAddGroup,
   onAddItem,
@@ -643,6 +647,8 @@ function GroupRow({
   mark: stylex.StyleXStyles | null
   handlers: RowHandlers
   name: ReactNode
+  /** the round is closed: a section gains nothing any more */
+  closed: boolean
   onFold: () => void
   onAddGroup: () => void
   onAddItem: () => void
@@ -715,39 +721,41 @@ function GroupRow({
       <span {...stylex.props(styles.facts)} style={{ paddingLeft: row.depth * INDENT_NARROW + 26 }}>
         <FactRun facts={facts} />
       </span>
-      <span {...stylex.props(styles.acts)}>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={m.items_structureAddItemIn({ name: label })}
-          title={m.items_outlineAddItem()}
-          className={stylex.props(styles.actWide, styles.quietButton).className}
-          onClick={(event) => {
-            onAddItem()
-            if (event.detail > 0) event.currentTarget.blur()
-          }}
-        >
-          <FilePlusIcon aria-hidden />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={m.items_structureAddGroupIn({ name: label })}
-          title={m.items_outlineAddGroup()}
-          className={stylex.props(styles.actWide, styles.quietButton).className}
-          onClick={(event) => {
-            onAddGroup()
-            if (event.detail > 0) event.currentTarget.blur()
-          }}
-        >
-          <FolderPlusIcon aria-hidden />
-        </Button>
-        <RowMenu name={label}>
-          <DropdownMenuItem onSelect={onOpen}>{m.items_structureOpen()}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onAddItem}>{m.items_outlineAddItem()}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onAddGroup}>{m.items_outlineAddGroup()}</DropdownMenuItem>
-        </RowMenu>
-      </span>
+      {!closed && (
+        <span {...stylex.props(styles.acts)}>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={m.items_structureAddItemIn({ name: label })}
+            title={m.items_outlineAddItem()}
+            className={stylex.props(styles.actWide, styles.quietButton).className}
+            onClick={(event) => {
+              onAddItem()
+              if (event.detail > 0) event.currentTarget.blur()
+            }}
+          >
+            <FilePlusIcon aria-hidden />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={m.items_structureAddGroupIn({ name: label })}
+            title={m.items_outlineAddGroup()}
+            className={stylex.props(styles.actWide, styles.quietButton).className}
+            onClick={(event) => {
+              onAddGroup()
+              if (event.detail > 0) event.currentTarget.blur()
+            }}
+          >
+            <FolderPlusIcon aria-hidden />
+          </Button>
+          <RowMenu name={label}>
+            <DropdownMenuItem onSelect={onOpen}>{m.items_structureOpen()}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onAddItem}>{m.items_outlineAddItem()}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onAddGroup}>{m.items_outlineAddGroup()}</DropdownMenuItem>
+          </RowMenu>
+        </span>
+      )}
     </div>
   )
 }

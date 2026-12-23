@@ -5,17 +5,20 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { AsideFrame } from '../batch/AsideFrame.tsx'
+import { StructureHead } from './StructureHead.tsx'
 
 // The page as it will be, in outline. One slab the height of the screen said
 // only that something large was coming, and then everything under it moved
 // when it arrived; these stand where the thing itself will.
 
 const styles = stylex.create({
+  page: { display: 'flex', flexDirection: 'column', gap: 12 },
   card: {
     display: 'flex',
     flexDirection: 'column',
     overflow: 'hidden',
-    borderRadius: 14,
+    borderRadius: { default: 14, [breakpoints.phone]: 0 },
+    marginInline: { default: null, [breakpoints.phone]: -16 },
     backgroundColor: tokens.background,
     boxShadow: `0 0 0 1px ${tokens.border}`,
   },
@@ -31,27 +34,23 @@ const styles = stylex.create({
     borderBottomColor: tokens.divider,
   },
   heading: { width: 96, height: 14, borderRadius: 4 },
-  head: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 52,
-    paddingInline: 16,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
   spacer: { flexGrow: 1 },
-  tool: { width: 160, height: 28, borderRadius: 8 },
-  key: { width: 72, height: 28, borderRadius: 8 },
+  tool: { width: 224, minWidth: 0, height: 36, flexShrink: 1, borderRadius: 8 },
+  filter: { width: 112, height: 36, flexShrink: 0, borderRadius: 8 },
+  key: { width: 98, height: 36, borderRadius: 8 },
   share: {
+    display: 'flex',
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    boxSizing: 'border-box',
     paddingInline: 16,
-    paddingBlock: 14,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.divider,
   },
-  shareBar: { width: '60%', height: 6, borderRadius: 9999 },
+  shareBar: { width: 240, height: 6, borderRadius: 9999 },
   strip: {
     height: 32,
     backgroundColor: tokens.surfaceInset,
@@ -133,33 +132,41 @@ const bar = (length: keyof typeof LENGTH) => (
 )
 
 /**
- * The structure in outline while it loads: the card it will be, its head
- * and the paper's line, the grey strip of column words, and rows set in by
- * level the way sections and their questions will be.
+ * The structure while it loads: the page's own name, which is known, and in
+ * outline the ways to find something, the paper's line, the grey strip of
+ * column words, and rows set in by level the way sections and their
+ * questions will be.
  */
 export function StructureSkeleton() {
   const depths = [0, 1, 1, 0, 1, 2, 2]
   return (
-    <div {...stylex.props(styles.card)} aria-hidden data-testid="structure-skeleton">
-      <div {...stylex.props(styles.head)}>
-        <Skeleton className={stylex.props(styles.heading).className} />
-        <span {...stylex.props(styles.spacer)} />
-        <Skeleton className={stylex.props(styles.tool).className} />
+    <div {...stylex.props(styles.page)}>
+      <StructureHead
+        finding={
+          <>
+            <Skeleton className={stylex.props(styles.tool).className} />
+            <Skeleton className={stylex.props(styles.filter).className} />
+          </>
+        }
+      >
         <Skeleton className={stylex.props(styles.key).className} />
-      </div>
-      <div {...stylex.props(styles.share)}>
-        <Skeleton className={stylex.props(styles.shareBar).className} />
-      </div>
-      <div {...stylex.props(styles.strip)} />
-      {depths.map((depth, row) => (
-        <div key={row} {...stylex.props(styles.row)}>
-          <span {...stylex.props(styles.lead)} style={{ paddingLeft: depth * 20 }}>
-            {bar(depth === 0 ? 'mid' : row % 2 === 0 ? 'long' : 'mid')}
-          </span>
-          {bar('short')}
-          {bar('short')}
+      </StructureHead>
+      <div {...stylex.props(styles.card)} aria-hidden data-testid="structure-skeleton">
+        <div {...stylex.props(styles.share)}>
+          <Skeleton className={stylex.props(styles.heading).className} />
+          <Skeleton className={stylex.props(styles.shareBar).className} />
         </div>
-      ))}
+        <div {...stylex.props(styles.strip)} />
+        {depths.map((depth, row) => (
+          <div key={row} {...stylex.props(styles.row)}>
+            <span {...stylex.props(styles.lead)} style={{ paddingLeft: depth * 20 }}>
+              {bar(depth === 0 ? 'mid' : row % 2 === 0 ? 'long' : 'mid')}
+            </span>
+            {bar('short')}
+            {bar('short')}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

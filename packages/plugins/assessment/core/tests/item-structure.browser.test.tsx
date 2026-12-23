@@ -133,6 +133,44 @@ describe('the structure', () => {
     expect(shown()[2]!.name).toContain('学生干部任职')
   })
 
+  it('says how many questions there are, and how many answer what was asked', async () => {
+    await withSections([
+      question('66666666-6666-4666-8666-6666666666d1', '学生干部任职', CLASSWORK),
+      question('66666666-6666-4666-8666-6666666666d2', '社会实践', MORAL, { status: 'draft' }),
+      question('66666666-6666-4666-8666-6666666666d3', '学生社团', MORAL),
+    ])
+    const count = page.getByTestId('structure-count')
+    await expect.element(count).toHaveTextContent('共 3 个项目')
+    await page.getByRole('searchbox', { name: '搜索分组或项目' }).fill('学生')
+    // the sections they sit in are shown for context and are not counted
+    await expect.element(count).toHaveTextContent('符合条件 2 个项目')
+    await page.getByRole('searchbox', { name: '搜索分组或项目' }).fill('没有的')
+    await expect.element(count).toHaveTextContent('符合条件 0 个项目')
+  })
+
+  // Every one of these used to be on offer in a round that is closed, and
+  // the server refused each of them.
+  it('offers nothing to change in a round that is closed, and still shows all of it', async () => {
+    await open({
+      status: 'archived',
+      groups: [{ ...paper, cap: '100' }, section(MORAL, PAPER_ID, '德育素质', 0)],
+      items: [question('66666666-6666-4666-8666-6666666666d1', '学生干部任职', MORAL)],
+    })
+    await vi.waitFor(() => expect(shown()).toHaveLength(2))
+    expect(page.getByRole('button', { name: '新建', exact: true }).elements()).toHaveLength(0)
+    expect(page.getByRole('button', { name: '编辑「综合素质测评」' }).elements()).toHaveLength(0)
+    expect(page.getByRole('button', { name: /「德育素质」中新建/ }).elements()).toHaveLength(0)
+    for (const row of page.getByTestId('structure-row').elements()) {
+      expect((row as HTMLElement).draggable).toBe(false)
+    }
+    await page.getByRole('button', { name: '德育素质', exact: true }).click()
+    const panel = page.getByRole('dialog', { name: '分组设置' })
+    await expect.element(panel.getByRole('textbox', { name: '名称' })).toBeDisabled()
+    await expect.element(panel.getByRole('textbox', { name: '上限' })).toHaveValue('20')
+    expect(panel.getByRole('button', { name: '保存' }).elements()).toHaveLength(0)
+    expect(panel.getByRole('button', { name: '删除' }).elements()).toHaveLength(0)
+  })
+
   // A row used to be a link with the row's own buttons inside it: a control
   // holding controls, whose spoken name ran every button's name together.
   it("opens a row from its name, a button of its own beside the row's other buttons", async () => {
@@ -416,19 +454,21 @@ describe('review waiting for a reviewer', () => {
     await expect.element(notice).toHaveAttribute('data-units', '3')
     // the rows wait behind a press: the page under this is the paper
     expect(page.getByTestId('review-gap-row').elements()).toHaveLength(0)
-    expect(page.getByTestId('batch-band').element().contains(notice.element())).toBe(false)
+    expect(page.getByTestId('structure-head').element().contains(notice.element())).toBe(false)
     const dock = page.getByTestId('page-notices').element()
     expect(dock.contains(notice.element())).toBe(true)
     expect(getComputedStyle(dock.parentElement!).position).toBe('sticky')
     expect(notice.element().hasAttribute('title')).toBe(false)
     expect(notice.element().querySelector('[title]')).toBeNull()
-    const bandHeight = page.getByTestId('batch-band').element().getBoundingClientRect().height
+    const headHeight = page.getByTestId('structure-head').element().getBoundingClientRect().height
     await notice.click()
     const details = page.getByTestId('review-gap-details')
     await expect
       .element(details.getByRole('link', { name: '去任命' }))
       .toHaveAttribute('href', `/assessment/batches/${BATCH_ID}/access`)
-    expect(page.getByTestId('batch-band').element().getBoundingClientRect().height).toBe(bandHeight)
+    expect(page.getByTestId('structure-head').element().getBoundingClientRect().height).toBe(
+      headHeight,
+    )
     await vi.waitFor(() => expect(page.getByTestId('review-gap-row').elements()).toHaveLength(4))
     // two classes called 1 are told apart by where they sit
     expect(
@@ -581,7 +621,7 @@ describe('review waiting for a reviewer', () => {
       expect(getComputedStyle(viewport).position).toBe('fixed')
       expect(dock.contains(page.getByTestId('review-gap-notice').element())).toBe(true)
       expect(dock.getBoundingClientRect().bottom).toBeCloseTo(window.innerHeight - 56 - 64, 0)
-      expect(page.getByTestId('batch-band').element().contains(dock)).toBe(false)
+      expect(page.getByTestId('structure-head').element().contains(dock)).toBe(false)
       await page.viewport(1280, 800)
     })
 

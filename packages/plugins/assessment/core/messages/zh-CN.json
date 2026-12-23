@@ -2609,5 +2609,7 @@
   "items_routeStep": "{name}（{who}）",
   "items_routeReplaceTitle": "替换当前流程？",
   "items_routeReplaceHint": "没有其他项目使用当前流程，替换后不会保留。",
-  "items_routeReplace": "替换"
+  "items_routeReplace": "替换",
+  "items_structureFound": "符合条件 {count} 个项目",
+  "items_paperEditOf": "编辑「{name}」"
 }

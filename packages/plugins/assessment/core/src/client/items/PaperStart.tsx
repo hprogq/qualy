@@ -126,7 +126,7 @@ export function PaperStart({
   return (
     <div {...stylex.props(styles.screen)}>
       <div {...stylex.props(styles.words)}>
-        <h3 {...stylex.props(styles.title)}>{m.items_paperStartTitle()}</h3>
+        <h2 {...stylex.props(styles.title)}>{m.items_paperStartTitle()}</h2>
         <p {...stylex.props(styles.hint)}>{m.items_paperStartHint()}</p>
       </div>
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import {
@@ -16,7 +17,7 @@ import {
   usePageQueryUpdate,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
-import { AsyncSection, ConfirmDialog, PageHeader } from '@qualy/ui/admin'
+import { AsyncSection, ConfirmDialog } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { PageContainer } from '@qualy/ui/page-container'
@@ -27,7 +28,7 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { assessmentApi } from '../api.ts'
 import { NeighborKeys } from '../NeighborKeys.tsx'
 import { AsideFrame } from '../batch/AsideFrame.tsx'
-import { BatchBand, BatchScreen } from '../batch/BatchScreen.tsx'
+import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { type ItemDto } from '../entry/model.ts'
 import { type BatchDto } from '../phase/model.ts'
 import { DRAFT, draftKey, itemKey, useCompositions } from './compositions.ts'
@@ -36,7 +37,9 @@ import { copyOf, draftOf, type Draft, type EditorArea } from './editor/model.ts'
 import { usualRoute } from './editor/routes.ts'
 import { type Outline } from './editor/problems.ts'
 import { GroupEditor } from './GroupEditor.tsx'
-import { PaperLimits, PaperShare } from './PaperShare.tsx'
+import { PaperShare } from './PaperShare.tsx'
+import { StructureHead } from './StructureHead.tsx'
+import { paperPage } from './page-shape.stylex.ts'
 import { PaperStart } from './PaperStart.tsx'
 import { QuestionList } from './QuestionList.tsx'
 import { ReasonDialog } from './ReasonDialog.tsx'
@@ -67,7 +70,15 @@ import * as m from '#messages'
 // only leaving the page asks what is to become of it.
 
 const styles = stylex.create({
-  structureInset: { display: 'flex', flexDirection: 'column', flexGrow: 1, paddingBlock: 24 },
+  // from right under the round's bar, as the roster begins
+  structure: {
+    containerName: paperPage.name,
+    containerType: 'inline-size',
+    display: 'flex',
+    flexDirection: 'column',
+    paddingTop: { default: 18, [breakpoints.phone]: 14 },
+    paddingBottom: 24,
+  },
   grow: {
     display: 'flex',
     minWidth: 0,
@@ -79,9 +90,9 @@ const styles = stylex.create({
   // a question scrolls inside itself, so what holds it is held to the room it is given
   bounded: { minHeight: 0 },
   // a reading that failed is a card as tall as what it says, not the
-  // height of the paper that did not arrive
-  failure: { flexGrow: 0 },
-  structure: { gap: 20 },
+  // height of the paper that did not arrive, and stands off the rail as the
+  // paper does
+  failure: { flexGrow: 0, margin: { default: 24, [breakpoints.phone]: 16 } },
   listTop: {
     display: 'flex',
     height: 48,
@@ -93,6 +104,7 @@ const styles = stylex.create({
     paddingInlineEnd: 6,
   },
   back: { paddingInline: 8, fontWeight: 400 },
+  start: { display: 'flex', flexDirection: 'column', gap: 12 },
   barLead: { display: 'contents' },
   barWalk: { display: { default: 'inline-flex', '@media (max-width: 639.98px)': 'none' } },
   missing: { display: 'flex', flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
@@ -548,23 +560,28 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
 
   const structureScreen =
     paper === undefined ? (
-      <PaperStart
-        batchId={batchId}
-        version={groupsRead.data?.version ?? 0}
-        onCreated={() => void refresh()}
-      />
+      <div {...stylex.props(styles.start)}>
+        <StructureHead />
+        <PaperStart
+          batchId={batchId}
+          version={groupsRead.data?.version ?? 0}
+          onCreated={() => void refresh()}
+        />
+      </div>
     ) : (
       <div {...stylex.props(styles.grow)}>
         <StructureTable
           batchId={batchId}
           batchStatus={batch.status}
-          title={paper.name.trim() === '' ? m.items_groupUnnamed() : paper.name}
-          note={<PaperLimits paper={paper} />}
           summary={
             <PaperShare
               paper={paper}
               roots={sections}
-              onEdit={() => setGroup({ kind: 'edit', group: paper })}
+              onEdit={
+                batch.status === 'archived'
+                  ? undefined
+                  : () => setGroup({ kind: 'edit', group: paper })
+              }
             />
           }
           rows={rows}
@@ -622,12 +639,9 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
         open ? (
           <QuestionSkeleton lead={lead} />
         ) : (
-          <>
-            <StructureBand />
-            <PageContainer xstyle={styles.structureInset}>
-              <StructureSkeleton />
-            </PageContainer>
-          </>
+          <PageContainer size="broad" xstyle={styles.structure}>
+            <StructureSkeleton />
+          </PageContainer>
         )
       }
       xstyle={unread === null ? [styles.grow, open && styles.bounded] : styles.failure}
@@ -640,9 +654,10 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
         {open ? (
           questionScreen
         ) : (
-          <div {...stylex.props(styles.grow, styles.structure)}>
-            <StructureBand />
-            <PageContainer xstyle={styles.structureInset}>{structureScreen}</PageContainer>
+          <div {...stylex.props(styles.grow)}>
+            <PageContainer size="broad" xstyle={styles.structure}>
+              {structureScreen}
+            </PageContainer>
             {batch.status !== 'archived' && (
               <ReviewGapNotice
                 batchId={batchId}
@@ -741,14 +756,6 @@ function QuestionMissing({ batchId }: { batchId: string }) {
         back={{ page: 'assessment/batch-items', params: { batchId }, label: m.items_back() }}
       />
     </div>
-  )
-}
-
-function StructureBand() {
-  return (
-    <BatchBand>
-      <PageHeader variant="banner" title={m.items_tab()} description={m.items_hint()} />
-    </BatchBand>
   )
 }
 

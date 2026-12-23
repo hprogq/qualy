@@ -2609,5 +2609,7 @@
   "items_routeStep": "{name} ({who})",
   "items_routeReplaceTitle": "Replace the current process?",
   "items_routeReplaceHint": "No other question uses the current one, and it is not kept.",
-  "items_routeReplace": "Replace"
+  "items_routeReplace": "Replace",
+  "items_structureFound": "{count, plural, =1 {1 question matches} other {# questions match}}",
+  "items_paperEditOf": "Edit {name}"
 }
