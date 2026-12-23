@@ -11,6 +11,7 @@ import {
   backButton,
   chooseSource,
   composeQuestion,
+  editor,
   linkedRows,
   nameBox,
   officerItem,
@@ -281,6 +282,29 @@ describe('rows, columns and conditions', () => {
     await act('3:key', '删除行')
     expect(written().map((row) => row[0])).toEqual(['主席', '秘书长', '干事'])
     await expect.poll(focused).toBe('2:-1')
+  })
+
+  // the options a table lends the field that feeds it are part of what a save
+  // sends, so a field offering fewer than the table asks reads the same however
+  // often it is read: a question is not changed by being opened
+  it('is not changed by being opened, where its field offers less than it asks', async () => {
+    const saved: Saved[] = []
+    const item = tableItem()
+    const { formConfig } = item.currentRevision
+    formConfig.fields[0]!.options.pop()
+    await open({ items: [item], question: ITEM_ID, surfaces: OWN_CALCULATORS, saved })
+    await expect.element(table()).toBeVisible()
+    await expect.element(editor()).toHaveAttribute('data-dirty', 'false')
+
+    await act('1:key', '在下方插入行')
+    await expect.poll(focused).toBe('2:-1')
+    await userEvent.keyboard('部长{Tab}6')
+    await save().click()
+    await expect.poll(() => saved.length).toBe(1)
+    const lent = formOf(saved[0]!)[0]!['options'] as { id: string; label: string }[]
+    expect(lent.map((one) => one.label)).toEqual(['主席', '干事', '部长'])
+    expect(lent[0]!.id).toBe('chair')
+    expect(new Set(lent.map((one) => one.id)).size).toBe(3)
   })
 
   it('reads a second condition across, and takes it away with the field it brought', async () => {

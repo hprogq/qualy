@@ -569,12 +569,7 @@ export function useQuestion({
     // its own name and hint stay: a linked field was never called by the
     // determination's name, so there is nothing to give back
     return {
-      ...fieldFromSchema(
-        admitted,
-        field,
-        locale,
-        (value) => field.options.find((one) => one.value === value)?.id,
-      ),
+      ...fieldFromSchema(admitted, field, locale),
       label: field.label.trim() === '' ? recognition.label : field.label,
       description: field.description.trim() === '' ? recognition.description : field.description,
     }

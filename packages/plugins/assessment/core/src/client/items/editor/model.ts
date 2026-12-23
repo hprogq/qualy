@@ -204,7 +204,7 @@ export interface Contract {
 export const nextKey = (): string =>
   `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-/** an option's permanent name, and - until a formula lends it one - its value */
+/** the permanent name of an option somebody adds, and its value until it is lent one */
 export const nextOptionKey = (): string =>
   `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -701,17 +701,36 @@ export const admittedSchemaOf = (
   parameter: AtomicSchema,
 ): AtomicSchema => recognition?.refinement ?? parameter
 
+/** as long as an option's name may be */
+const OPTION_ID_MOST = 63
+
+/**
+ * What the options lent to a field are called: as the field calls them
+ * already, for a value lent by the arithmetic does not make an option a
+ * different option, and one it has not had by the value it is born with.
+ * Nothing is made up here, so a composition says the same thing however
+ * often it is read.
+ */
+const namedAsIn = (field: FieldDraft) => {
+  const taken = new Set(field.options.map((one) => one.id))
+  return (value: string): string => {
+    const had = field.options.find((one) => one.value === value)
+    if (had !== undefined) return had.id
+    let id = value.length <= OPTION_ID_MOST ? value : 'option'
+    for (let n = 2; taken.has(id); n++) id = `option-${n}`
+    taken.add(id)
+    return id
+  }
+}
+
 /**
  * A field shaped to carry a determination: the type and bounds of what is
  * admitted, and for a choice, options wearing the arithmetic's own values.
- * Option identities are kept where the field already had them - a value
- * lent by the arithmetic does not make an option a different option.
  */
 export const fieldFromSchema = (
   schema: AtomicSchema,
   base: FieldDraft,
   locale: string,
-  optionIdFor: (value: string) => string | undefined = () => undefined,
 ): FieldDraft => {
   const kind = kindOf(schema)
   const next: FieldDraft = {
@@ -748,10 +767,11 @@ export const fieldFromSchema = (
       }
     case 'choice': {
       const choice = schema as ChoiceSchema
+      const named = namedAsIn(base)
       return {
         ...next,
         options: choice.enum.map((value) => ({
-          id: optionIdFor(value) ?? nextOptionKey(),
+          id: named(value),
           value,
           label: choiceLabel(choice, value, locale),
           enabled: true,
@@ -1161,12 +1181,7 @@ const fieldToWire = (
   const shaped =
     link === undefined || parameter === undefined
       ? field
-      : fieldFromSchema(
-          admittedSchemaOf(link.recognition, parameter),
-          field,
-          locale,
-          (value) => field.options.find((one) => one.value === value)?.id,
-        )
+      : fieldFromSchema(admittedSchemaOf(link.recognition, parameter), field, locale)
   // The filing side of a determination takes the determination's type and
   // bounds and keeps its own words: what a participant is asked and what a
   // reviewer determines are one fact said to two readers, and the two may
