@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { repoRoot } from '../lib/manifest.ts'
+import { walkSources } from '../lib/walk.ts'
 
 // A route is declared once, in the contract, and nowhere else.
 //
@@ -48,28 +49,14 @@ const ALLOWED = new Set([path.join('packages', 'core', 'api-kit', 'src', 'index.
  */
 const ROOTS = ['packages', 'apps']
 
-const sourceFiles = (): string[] => {
-  const found: string[] = []
-  const walk = (dir: string) => {
-    for (const child of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (child.name === 'node_modules' || child.name === 'dist') continue
-      const full = path.join(dir, child.name)
-      if (child.isDirectory()) {
-        // tests state addresses on purpose: a suite asserting the wire form
-        // of a url is exactly the case where a literal is the point
-        if (child.name === 'tests' || child.name === '__snapshots__') continue
-        walk(full)
-        continue
-      }
-      if (/\.tsx?$/.test(child.name) && !/\.test\.tsx?$/.test(child.name)) found.push(full)
-    }
-  }
-  for (const root of ROOTS) {
-    const full = path.join(repoRoot, root)
-    if (fs.existsSync(full)) walk(full)
-  }
-  return found.sort()
-}
+// Tests state addresses on purpose: a suite asserting the wire form of a url
+// is exactly the case where a literal is the point.
+const sourceFiles = (): string[] =>
+  ROOTS.flatMap((root) =>
+    walkSources(path.join(repoRoot, root), ['dist', 'tests', '__snapshots__']),
+  )
+    .filter((file) => !/\.test\.tsx?$/.test(file))
+    .toSorted()
 
 /** a quote, then the prefix, then a path segment: `'/api/...'`, not `'/apiary'` */
 const PREFIXED_LITERAL = /(['"`])\/api(?=[/'"`])/
