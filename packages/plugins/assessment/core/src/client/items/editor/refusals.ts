@@ -46,6 +46,29 @@ export type QuestionFailure =
   | ItemScoringIncompatible
   | ScoringUnavailable
 
+/** what putting a saved question to use can be refused for */
+export type PublishFailure = Exclude<QuestionFailure, BatchNotFound | ItemChangeDecisionRequired>
+
+/** why a question was not put to use, as one line where there is no form to show it on */
+export const whyNotPublished = (error: PublishFailure): string => {
+  switch (error._tag) {
+    case 'ASSESSMENT_BATCH_READ_ONLY':
+      return m.error_batchReadOnly()
+    case 'ASSESSMENT_ITEM_ACTION_REFUSED':
+      return m.error_itemActionRefused()
+    case 'ASSESSMENT_ITEM_CONFIG_INVALID':
+      return m.items_fixCount({ count: error.issues.length })
+    case 'ASSESSMENT_ITEM_NOT_FOUND':
+      return m.error_itemNotFound()
+    case 'ASSESSMENT_ITEM_REVISION_CONFLICT':
+      return m.items_failConflictTitle()
+    case 'ASSESSMENT_ITEM_SCORING_INCOMPATIBLE':
+      return m.error_itemScoringIncompatible(scoringIncompatibleValues(error))
+    case 'ASSESSMENT_SCORING_UNAVAILABLE':
+      return m.error_scoringUnavailable()
+  }
+}
+
 const notice = (refused: Refused): Refusal => ({ kind: 'notice', refused })
 
 export const readRefusal = (error: QuestionFailure): Refusal => {

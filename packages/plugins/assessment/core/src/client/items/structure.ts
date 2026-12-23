@@ -318,6 +318,69 @@ export const structureRows = (
   return rows
 }
 
+/** the route that finds some of the roster nowhere, and how many of them */
+export interface Reach {
+  readonly route: 'normal' | 'escalation'
+  readonly count: number
+}
+
+/** a question that is saved and not in use yet */
+export interface UnpublishedQuestion {
+  readonly id: string
+  readonly title: string
+  /** it holds changes nobody has saved, which putting it to use would leave out */
+  readonly unsaved: boolean
+  readonly reach?: Reach | undefined
+}
+
+/** a section of the paper and the questions directly inside it that wait to be put to use */
+export interface UnpublishedSection {
+  readonly id: string
+  readonly title: string
+  readonly questions: readonly UnpublishedQuestion[]
+}
+
+/**
+ * What could be put to use now, section by section in the order the paper
+ * reads and under the numbers it gives them.
+ */
+export const unpublishedOf = (
+  rows: readonly StructureRow[],
+  said: {
+    /** what the questions that count straight into the total stand under */
+    readonly paper: string
+    readonly unnamed: string
+    readonly unsaved: (itemId: string) => boolean
+    readonly reach: (itemId: string) => Reach | undefined
+  },
+): readonly UnpublishedSection[] => {
+  const sections = new Map<string, { title: string; questions: UnpublishedQuestion[] }>()
+  const above: StructureRow[] = []
+  for (const row of rows) {
+    while (above.length > 0 && above[above.length - 1]!.depth >= row.depth) above.pop()
+    if (row.kind === 'group') {
+      above.push(row)
+      continue
+    }
+    if (row.kind !== 'item' || row.status !== 'draft') continue
+    const group = above[above.length - 1]
+    const id = group?.id ?? ''
+    const section = sections.get(id) ?? {
+      title:
+        group === undefined ? said.paper : `${group.ordinal} ${group.name.trim() || said.unnamed}`,
+      questions: [],
+    }
+    section.questions.push({
+      id: row.id,
+      title: row.name,
+      unsaved: said.unsaved(row.id),
+      reach: said.reach(row.id),
+    })
+    sections.set(id, section)
+  }
+  return [...sections].map(([id, section]) => ({ id, ...section }))
+}
+
 /** a row as the table shows it, and whether it is there only to hold a match */
 export interface ShownRow {
   readonly row: StructureRow

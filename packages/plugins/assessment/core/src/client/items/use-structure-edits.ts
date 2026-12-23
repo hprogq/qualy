@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Effect } from 'effect'
-import { assertNever, formatPlatformFailure as formatError } from '@qualy/web-i18n'
+import { assertNever } from '@qualy/web-i18n'
 import { useApi, useApiMutation, useRunApi } from '@qualy/web-runtime'
 import { toast } from '@qualy/ui/toast'
 
 import { assessmentApi } from '../api.ts'
 import { type ItemDto } from '../entry/model.ts'
+import { whyNotPublished } from './editor/refusals.ts'
 import { type TreeGroup } from './paper.ts'
 import { scoringIncompatibleValues } from './scoring-refusals.ts'
 import { sortOrdersAfterDrop, type StructureRow } from './structure.ts'
@@ -16,20 +17,6 @@ import * as m from '#messages'
 //
 // A drop is made durable row by row, and only the rows whose place actually
 // changed are written, so an idle drag costs nothing.
-
-/**
- * What a refused publish or restore actually says.
- *
- * The api answers with the save's own refusal, whose sentence is about
- * saving; nobody pressed save. The question's own problems are what the
- * reader needs, so they are named when the refusal carries them.
- */
-const refusedPublish = (error: unknown): string => {
-  const issues = (error as { issues?: readonly { path: string; reason: string }[] }).issues
-  return Array.isArray(issues) && issues.length > 0
-    ? issues.map((issue) => `${issue.path}: ${issue.reason}`).join('; ')
-    : formatError(error)
-}
 
 /** a question dropped into another group of a running round, waiting for its reason */
 export interface PendingMove {
@@ -73,7 +60,12 @@ export function useStructureEdits({
       toast.success(saying)
       void onChanged()
     },
-    onError: (error) => toast.error(refusedPublish(error)),
+    onError: (error) =>
+      toast.error(
+        error._tag === 'ASSESSMENT_ITEM_CONFIG_INVALID'
+          ? m.items_publishFailedCount({ count: error.issues.length })
+          : whyNotPublished(error),
+      ),
   })
 
   const remove = useApiMutation({

@@ -27,7 +27,13 @@ import { paperPage } from './page-shape.stylex.ts'
 
 import { trimAmount } from '../entry/model.ts'
 import { draftKey, itemKey, type UnsavedQuestion } from './compositions.ts'
-import { questionActs, shownRows, type QuestionActs, type StructureRow } from './structure.ts'
+import {
+  questionActs,
+  shownRows,
+  type QuestionActs,
+  type Reach,
+  type StructureRow,
+} from './structure.ts'
 import * as m from '#messages'
 
 // The whole paper, one row at a time, drawn the way every tree on an
@@ -79,6 +85,19 @@ const styles = stylex.create({
     borderColor: tokens.border,
     boxShadow: { default: '0 1px 2px rgb(0 0 0 / 0.04)', [breakpoints.phone]: 'none' },
     marginInline: { default: null, [breakpoints.phone]: -16 },
+  },
+  // what the paper is still waiting for, said once under its name for as
+  // long as there is more than one question to do it for
+  waiting: {
+    display: 'flex',
+    minHeight: 40,
+    alignItems: 'center',
+    gap: 12,
+    paddingInline: 16,
+    paddingBlock: 6,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
   },
   head: {
     display: { default: 'grid', [STACKED]: 'none' },
@@ -361,6 +380,7 @@ export function StructureTable({
   onMove,
   accepts = () => true,
   onPublish,
+  onPublishMany,
   onVoid,
   onRestore,
   onDuplicate,
@@ -378,7 +398,7 @@ export function StructureTable({
   /** the questions with changes nobody has saved, and what they are called now */
   unsaved?: ReadonlyMap<string, UnsavedQuestion>
   /** the questions whose route finds some of the roster nowhere, by how many */
-  unreachable?: ReadonlyMap<string, { route: 'normal' | 'escalation'; count: number }>
+  unreachable?: ReadonlyMap<string, Reach>
   selectedKey: string | null
   onOpen: (row: StructureRow) => void
   onAddGroup: (parentId: string | null) => void
@@ -392,6 +412,8 @@ export function StructureTable({
     edge: 'before' | 'after' | 'into',
   ) => boolean
   onPublish: (itemId: string) => void
+  /** several questions are to be put to use together */
+  onPublishMany: () => void
   onVoid: (itemId: string) => void
   onRestore: (itemId: string) => void
   onDuplicate: (itemId: string) => void
@@ -415,6 +437,9 @@ export function StructureTable({
   const shown = shownRows(rows, { term, status, folded })
   const count = (filtering ? shown.map((one) => one.row) : rows).filter(
     (row) => row.kind !== 'group',
+  ).length
+  const unpublished = rows.filter(
+    (row) => row.kind === 'item' && questionActs(row.status, batchStatus).publish,
   ).length
 
   const fold = (id: string) =>
@@ -569,6 +594,18 @@ export function StructureTable({
       </StructureHead>
       <Card data-testid="structure-table" xstyle={styles.card}>
         {summary}
+        {unpublished > 1 && (
+          <div
+            {...stylex.props(styles.waiting)}
+            data-testid="structure-waiting"
+            data-count={unpublished}
+          >
+            <Status tone="warn">{m.items_unpublishedCount({ count: unpublished })}</Status>
+            <Button variant="outline" size="xs" onClick={onPublishMany}>
+              {m.items_publishMany()}
+            </Button>
+          </div>
+        )}
 
         <div {...stylex.props(styles.head)}>
           <span {...stylex.props(styles.headWord)}>{m.items_structureColName()}</span>
@@ -836,7 +873,7 @@ function ItemRow({
   /** it holds changes nobody has saved */
   unsaved: boolean
   /** how many on the roster its route finds nowhere, and on which route */
-  reach: { route: 'normal' | 'escalation'; count: number } | undefined
+  reach: Reach | undefined
   selected: boolean
   mark: stylex.StyleXStyles | null
   handlers: RowHandlers

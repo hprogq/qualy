@@ -33,6 +33,7 @@ import { assessmentApi } from '../api.ts'
 import { NeighborKeys } from '../NeighborKeys.tsx'
 import { AsideFrame } from '../batch/AsideFrame.tsx'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
+import { standingOf } from '../batch/standing.ts'
 import { type ItemDto } from '../entry/model.ts'
 import { type BatchDto } from '../phase/model.ts'
 import { DRAFT, draftKey, itemKey, useCompositions } from './compositions.ts'
@@ -46,6 +47,7 @@ import { PaperShare } from './PaperShare.tsx'
 import { StructureHead } from './StructureHead.tsx'
 import { paperPage } from './page-shape.stylex.ts'
 import { PaperStart, StartCard } from './PaperStart.tsx'
+import { PublishDialog } from './PublishDialog.tsx'
 import { QuestionList } from './QuestionList.tsx'
 import { ReasonDialog } from './ReasonDialog.tsx'
 import { ReviewGapNotice } from './ReviewGapNotice.tsx'
@@ -53,7 +55,14 @@ import { StructureTable } from './StructureTable.tsx'
 import { VoidQuestionDialog } from './VoidQuestionDialog.tsx'
 import { type GroupTarget, type TreeDraft, type TreeGroup } from './paper.ts'
 import { QuestionSkeleton, StructureSkeleton } from './skeletons.tsx'
-import { questionActs, structureRows, type StructureRow } from './structure.ts'
+import {
+  questionActs,
+  structureRows,
+  unpublishedOf,
+  type Reach,
+  type StructureRow,
+  type UnpublishedSection,
+} from './structure.ts'
 import { useStandingOutline } from './use-standing-outline.ts'
 import { useStructureEdits } from './use-structure-edits.ts'
 import * as m from '#messages'
@@ -360,16 +369,23 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
   const [deleting, setDeleting] = useState<{ title: string; run: () => void } | null>(null)
   // the group whose panel is open over the structure, if any
   const [group, setGroup] = useState<GroupTarget | null>(null)
+  // The questions about to be put to use together, as they stood when that
+  // was asked for: publishing the first does not take it from under the hand.
+  const [publishing, setPublishing] = useState<{
+    readonly asked: string
+    readonly sections: readonly UnpublishedSection[]
+  } | null>(null)
   const shownGroup = useLingering(group)
   const shownVoid = useLingering(voiding)
   const shownMove = useLingering(edits.pendingMove)
   const shownDelete = useLingering(deleting)
+  const shownPublishing = useLingering(publishing)
   const askToDelete = (row: { id: string; title: string }) =>
     setDeleting({ title: row.title, run: () => edits.remove(row.id) })
 
   // Each question whose route finds some of the roster nowhere, by how many
   // and on which route: a submission refused is said before an appeal is.
-  const unreachable = new Map<string, { route: 'normal' | 'escalation'; count: number }>()
+  const unreachable = new Map<string, Reach>()
   for (const one of alerts.data?.unreachable.routes ?? []) {
     const said = unreachable.get(one.itemId)
     if (said === undefined || (said.route === 'escalation' && one.route === 'normal')) {
@@ -641,6 +657,17 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
           onMove={edits.move}
           accepts={edits.accepts}
           onPublish={edits.publish}
+          onPublishMany={() =>
+            setPublishing({
+              asked: freshHandle(),
+              sections: unpublishedOf(rows, {
+                paper: m.items_groupWhole(),
+                unnamed: m.items_groupUnnamed(),
+                unsaved: (id) => compositions.unsaved.has(itemKey(id)),
+                reach: (id) => unreachable.get(id),
+              }),
+            })
+          }
           onVoid={(id) => setVoiding(items.find((one) => one.id === id) ?? null)}
           onRestore={edits.restore}
           onDuplicate={(id) => {
@@ -727,6 +754,21 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
             setGroup(null)
             void refresh()
           }}
+        />
+      )}
+      {shownPublishing !== null && (
+        <PublishDialog
+          key={shownPublishing.asked}
+          open={publishing !== null}
+          sections={shownPublishing.sections}
+          seenAtOnce={standingOf(batch.status, batch.currentPhaseId) === 'active'}
+          onOpenQuestion={(id) => {
+            setPublishing(null)
+            const row = rows.find((one) => one.kind === 'item' && one.id === id)
+            if (row !== undefined) go(row)
+          }}
+          onChanged={refresh}
+          onClose={() => setPublishing(null)}
         />
       )}
       {shownMove !== null && (
