@@ -39,7 +39,7 @@
 - `9d14b478`（`v0.1.0-rc.44` 的源码）：CI 全部通过，见 https://github.com/hprogq/qualy/actions/runs/50447772841 ；正式 release 成功，见 https://github.com/hprogq/qualy/actions/runs/50450574832 。
 - CI 按实测耗时把 Node 与浏览器套件各分 4 片，正常 runner 上整次约 5 分钟；本地全量检查约 4.5 分钟，计时与两处已修复的偶发失败见 [tooling.md](docs/notes/tooling.md)。
 - `d896579e1`（2026-12-23）：CI 全部通过，见 https://github.com/hprogq/qualy/actions/runs/51153099587 。包含 AI 网关、能力条款与统一助手。真实模型只在开发环境里试用过，没有系统评测，也没有部署。
-- `fa0231e8a`（2026-12-23）：包含 AI 底座与业务分开、旧生成链路退役、项目配置页重做、拟题和试用后的调整，没有新增迁移。CI 见 https://github.com/hprogq/qualy/actions/runs/51362596657 ：浏览器第 3 片没有通过，其余任务通过，包括镜像构建。没有通过的一项是项目配置页的一个小缺陷：从链接直接打开某一部分时，左侧标出的可能是另一部分。`be23fdae6` 已经修正，尚未推送。`b093880fa` 在本地跑过：Node 测试 4206 项、Chromium 2301 项、WebKit 50 项、时区 16 项全部通过；format、lint、typecheck、lint:types、构建及构建后的四项检查、生产启动、强制 CSP 也通过。迁移与结构一致性、开发模式联调在 `04d2514cf` 上通过，之后没有改过数据库。没有跑的是 E2E 旅程。
+- `fa0231e8a`（2026-12-23）：包含 AI 底座与业务分开、旧生成链路退役、项目配置页重做、拟题和试用后的调整，没有新增迁移。CI 见 https://github.com/hprogq/qualy/actions/runs/51362596657 ：浏览器第 3 片没有通过，其余任务通过，包括镜像构建。没有通过的一项是项目配置页的一个小缺陷：从链接直接打开某一部分时，左侧标出的可能是另一部分。`185bd62aa` 已经修正，尚未推送。同时发现并修正了 Safari 里的一个问题：滚动区域一打开就要滚到某处时会被拉回顶部（`374326818`）。本地重跑 Chromium 2307 项、WebKit 53 项，全部通过。`b093880fa` 在本地跑过：Node 测试 4206 项、Chromium 2301 项、WebKit 50 项、时区 16 项全部通过；format、lint、typecheck、lint:types、构建及构建后的四项检查、生产启动、强制 CSP 也通过。迁移与结构一致性、开发模式联调在 `04d2514cf` 上通过，之后没有改过数据库。没有跑的是 E2E 旅程。
 - 真实模型只在开发环境里用虚构材料试过，拟题的结果见 [Effect AI 笔记](docs/notes/effect-ai.md)。英文界面配中文材料时，卡片上的说明仍常是中文。
 - 本地把 Node 套件分三片同时跑时，`database/tests/assembly.test.ts` 有两项会因负载超时，沙箱的软超时用例也失败过一次；逐片运行都通过。
 
