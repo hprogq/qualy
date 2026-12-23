@@ -1,7 +1,8 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, type KeyboardEvent } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PanelRightCloseIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
+import { Skeleton } from '@qualy/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@qualy/ui/tabs'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
@@ -10,7 +11,6 @@ import type { Naming } from '../compare.ts'
 import { bar } from '../form.stylex.ts'
 import type { EditorProblem } from '../model.ts'
 import type { Question } from '../use-question.ts'
-import { TryOut } from './TryOut.tsx'
 import { Versions } from './Versions.tsx'
 import type { TrialDesk } from './use-trial.ts'
 import * as m from '#messages'
@@ -24,6 +24,13 @@ import * as m from '#messages'
 // with the bar above still in reach, and on a phone over the whole of it.
 
 export type PaneTab = 'try' | 'versions'
+
+/**
+ * Asked for when it is first shown: it is the whole form a participant
+ * meets, files and pictures included, and the structure of a round is
+ * read and changed without it.
+ */
+const TryOut = lazy(() => import('./TryOut.tsx').then((module) => ({ default: module.TryOut })))
 
 const styles = stylex.create({
   pane: {
@@ -74,6 +81,31 @@ const styles = stylex.create({
   },
   tab: { height: 39, fontSize: 13 },
   body: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  // the form and its figure in outline, each where it will stand
+  comingForm: {
+    display: 'flex',
+    minHeight: 0,
+    flexGrow: 1,
+    flexDirection: 'column',
+    gap: 18,
+    padding: 16,
+  },
+  comingField: { display: 'flex', flexDirection: 'column', gap: 8 },
+  comingLabel: { width: 72, height: 12, borderRadius: 4 },
+  comingBox: { height: 36, borderRadius: 8 },
+  comingScore: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    height: 73,
+    flexShrink: 0,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: tokens.border,
+    paddingInline: 16,
+    backgroundColor: tokens.background,
+  },
+  comingFigure: { width: 56, height: 22, borderRadius: 6 },
 })
 
 export function QuestionPane({
@@ -151,13 +183,15 @@ export function QuestionPane({
         </div>
         <TabsContent value="try" xstyle={tab === 'try' && styles.body}>
           {tab === 'try' && (
-            <TryOut
-              question={question}
-              trial={trial}
-              placement={placement}
-              materialRange={materialRange}
-              onGo={onGo}
-            />
+            <Suspense fallback={<Coming />}>
+              <TryOut
+                question={question}
+                trial={trial}
+                placement={placement}
+                materialRange={materialRange}
+                onGo={onGo}
+              />
+            </Suspense>
           )}
         </TabsContent>
         <TabsContent value="versions" xstyle={tab === 'versions' && styles.body}>
@@ -169,3 +203,20 @@ export function QuestionPane({
     </aside>
   )
 }
+
+/** what stands in for the form until it is here */
+const Coming = () => (
+  <>
+    <div aria-hidden {...stylex.props(styles.comingForm)}>
+      {[0, 1, 2].map((at) => (
+        <div key={at} {...stylex.props(styles.comingField)}>
+          <Skeleton {...stylex.props(styles.comingLabel)} />
+          <Skeleton {...stylex.props(styles.comingBox)} />
+        </div>
+      ))}
+    </div>
+    <div aria-hidden {...stylex.props(styles.comingScore)}>
+      <Skeleton {...stylex.props(styles.comingFigure)} />
+    </div>
+  </>
+)
