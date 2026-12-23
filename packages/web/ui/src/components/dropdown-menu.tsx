@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { Menu as MMenu } from '@mantine/core'
+import { useMergedRef } from '@mantine/hooks'
 
 import clsx from 'clsx'
 import * as stylex from '@stylexjs/stylex'
@@ -9,6 +10,7 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { dropInOnInsert, dropOutOnly } from '../lib/overlay-motion.ts'
 import { panel } from '../lib/panel.ts'
+import { useFocusBack } from '../lib/use-focus-back.ts'
 import { seatOf } from '../lib/xstyle.ts'
 import { CheckIcon, ChevronRightIcon } from 'lucide-react'
 
@@ -31,9 +33,27 @@ interface MenuState {
   readonly opened: boolean
   /** the first press: mount the widget, open */
   readonly arm: () => void
+  /** what the list was opened from */
+  readonly trigger: React.RefObject<HTMLElement | null>
+  /** the list itself, while it is up */
+  readonly list: React.RefObject<HTMLDivElement | null>
 }
 
-const MenuCtx = React.createContext<MenuState>({ armed: true, opened: false, arm: () => {} })
+const MenuCtx = React.createContext<MenuState>({
+  armed: true,
+  opened: false,
+  arm: () => {},
+  trigger: { current: null },
+  list: { current: null },
+})
+
+/** the focus back on the trigger, for what an action does from there on */
+const useBackAtTrigger = () => {
+  const { trigger } = React.use(MenuCtx)
+  // before the action and not after it: a dialog it opens remembers this as
+  // the place to come back to, and a field it goes to keeps the focus
+  return () => trigger.current?.focus({ preventScroll: true })
+}
 
 function DropdownMenu({
   open,
@@ -61,6 +81,9 @@ function DropdownMenu({
     setInner(next)
     onOpenChange?.(next)
   }
+  const trigger = React.useRef<HTMLElement>(null)
+  const list = React.useRef<HTMLDivElement>(null)
+  useFocusBack(opened, trigger, list)
   const state: MenuState = {
     armed,
     opened,
@@ -68,6 +91,8 @@ function DropdownMenu({
       setArmed(true)
       change(true)
     },
+    trigger,
+    list,
   }
   if (!armed) return <MenuCtx value={state}>{children}</MenuCtx>
   return (
@@ -80,6 +105,8 @@ function DropdownMenu({
       // mounted open on its first press, so it enters by keyframe rather
       // than by the widget's transition, which would skip that first time
       transitionProps={dropOutOnly}
+      // see lib/use-focus-back.ts
+      returnFocus={false}
       opened={opened}
       onOpen={() => change(true)}
       onClose={() => change(false)}
@@ -96,7 +123,7 @@ function DropdownMenuTrigger({
   children,
   ...props
 }: React.ComponentProps<'button'> & { asChild?: boolean }) {
-  const { armed, opened, arm } = React.use(MenuCtx)
+  const { armed, opened, arm, trigger } = React.use(MenuCtx)
   const child = asChild ? (
     (React.Children.only(children) as React.ReactElement<Record<string, unknown>>)
   ) : (
@@ -104,6 +131,7 @@ function DropdownMenuTrigger({
       {children}
     </button>
   )
+  const seen = useMergedRef(trigger, child.props['ref'] as React.Ref<HTMLElement> | undefined)
   if (!armed) {
     const own = child.props['onClick'] as ((event: React.MouseEvent) => void) | undefined
     return React.cloneElement(child, {
@@ -122,6 +150,7 @@ function DropdownMenuTrigger({
     <MMenu.Target>
       {React.cloneElement(child, {
         'data-state': opened ? 'open' : 'closed',
+        ref: seen,
       } as Record<string, unknown>)}
     </MMenu.Target>
   )
@@ -136,11 +165,12 @@ function DropdownMenuContent({
   side?: 'top' | 'right' | 'bottom' | 'left'
   sideOffset?: number
 }) {
-  const { armed, opened } = React.use(MenuCtx)
+  const { armed, opened, list } = React.use(MenuCtx)
   const { align: _align, side: _side, sideOffset: _sideOffset, ...rest } = props
   if (!armed) return null
   return (
     <MMenu.Dropdown
+      ref={list}
       data-slot="dropdown-menu-content"
       // presses inside this layer belong to it: a menu or popover BENEATH
       // listens for outside presses on mousedown, and a portal makes this
@@ -275,6 +305,7 @@ function DropdownMenuItem({
   variant?: 'default' | 'destructive'
   onSelect?: () => void
 }) {
+  const backAtTrigger = useBackAtTrigger()
   return (
     <MMenu.Item
       data-slot="dropdown-menu-item"
@@ -282,7 +313,14 @@ function DropdownMenuItem({
       data-variant={variant}
       classNames={{ itemLabel: stylex.props(styles.itemLabel).className }}
       {...(disabled === undefined ? {} : { disabled })}
-      {...(onSelect === undefined ? {} : { onClick: onSelect })}
+      {...(onSelect === undefined
+        ? {}
+        : {
+            onClick: () => {
+              backAtTrigger()
+              onSelect()
+            },
+          })}
       {...props}
       className={clsx(
         stylex.props(styles.item, variant === 'destructive' && styles.itemDestructive, styles.inset)
@@ -364,6 +402,7 @@ function DropdownMenuRadioItem({
   value: string
 }) {
   const group = React.use(RadioCtx)
+  const backAtTrigger = useBackAtTrigger()
   const checked = group.value === value
   return (
     <MMenu.Item
@@ -373,7 +412,10 @@ function DropdownMenuRadioItem({
       data-inset={inset}
       classNames={{ itemLabel: stylex.props(styles.itemLabel).className }}
       {...(disabled === undefined ? {} : { disabled })}
-      onClick={() => group.onValueChange?.(value)}
+      onClick={() => {
+        backAtTrigger()
+        group.onValueChange?.(value)
+      }}
       {...props}
       className={clsx(stylex.props(styles.item, styles.ticked, styles.inset).className, className)}
     >

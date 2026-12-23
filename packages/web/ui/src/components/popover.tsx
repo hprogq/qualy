@@ -3,10 +3,12 @@
 import * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Popover as MPopover, type PopoverProps as MPopoverProps } from '@mantine/core'
+import { useMergedRef } from '@mantine/hooks'
 
 import { tokens } from '../theme/tokens.stylex.ts'
 import { dropIn } from '../lib/overlay-motion.ts'
 import { panel } from '../lib/panel.ts'
+import { useFocusBack } from '../lib/use-focus-back.ts'
 import { seatOf } from '../lib/xstyle.ts'
 
 // The Qualy popover keeps its compound shape over the widget library's own
@@ -62,11 +64,16 @@ interface PopoverState {
       the trigger wires it through here instead */
   controlled: boolean
   toggle: () => void
+  /** what the panel was opened from, and the panel itself while it is up */
+  trigger: React.RefObject<HTMLElement | null>
+  panel: React.RefObject<HTMLDivElement | null>
 }
 const PopoverCtx = React.createContext<PopoverState>({
   opened: false,
   controlled: false,
   toggle: () => {},
+  trigger: { current: null },
+  panel: { current: null },
 })
 
 const positionOf = (side: string, align: string) =>
@@ -123,11 +130,16 @@ function Popover({
   const side = decl.side ?? 'bottom'
   const align = decl.align ?? 'center'
   const controlled = open !== undefined
+  const trigger = React.useRef<HTMLElement>(null)
+  const shown = React.useRef<HTMLDivElement>(null)
+  // a panel that never took the focus has none to give back
+  useFocusBack(opened && trapFocus, trigger, shown)
   return (
     <MPopover
       withinPortal
       trapFocus={trapFocus}
-      returnFocus={trapFocus}
+      // see lib/use-focus-back.ts
+      returnFocus={false}
       // parity with the previous substrate: the dropdown stays visible even
       // if the trigger leaves the viewport (hideDetached would blank it)
       hideDetached={false}
@@ -148,7 +160,9 @@ function Popover({
       {...(controlled ? { opened: open } : {})}
       onChange={observe}
     >
-      <PopoverCtx value={{ opened, controlled, toggle: () => observe(!opened) }}>
+      <PopoverCtx
+        value={{ opened, controlled, toggle: () => observe(!opened), trigger, panel: shown }}
+      >
         {children}
       </PopoverCtx>
     </MPopover>
@@ -160,7 +174,7 @@ function PopoverTrigger({
   children,
   ...props
 }: React.ComponentProps<'button'> & { asChild?: boolean }) {
-  const { opened, controlled, toggle } = React.use(PopoverCtx)
+  const { opened, controlled, toggle, trigger } = React.use(PopoverCtx)
   const child = asChild ? (
     (React.Children.only(children) as React.ReactElement<Record<string, unknown>>)
   ) : (
@@ -168,8 +182,10 @@ function PopoverTrigger({
       {children}
     </button>
   )
+  const seen = useMergedRef(trigger, child.props['ref'] as React.Ref<HTMLElement> | undefined)
   const childOnClick = child.props.onClick as React.MouseEventHandler | undefined
   const extra: Record<string, unknown> = {
+    ref: seen,
     'data-state': opened ? 'open' : 'closed',
     'aria-haspopup': 'dialog',
     'aria-expanded': opened,
@@ -196,8 +212,10 @@ function PopoverContent({
   children,
   'aria-label': label,
 }: ContentDecl & { children?: React.ReactNode }) {
+  const { panel: shown } = React.use(PopoverCtx)
   return (
     <MPopover.Dropdown
+      ref={shown}
       data-slot="popover-content"
       data-mantine-stop-propagation="true"
       // presses inside this layer belong to it: a menu or popover BENEATH

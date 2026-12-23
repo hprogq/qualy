@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 import { ConfirmDialog, SidePanel } from '@qualy/ui/admin'
+import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@qualy/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
@@ -70,6 +71,118 @@ describe('the menu', () => {
     await expect.element(page.getByRole('menu')).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('hands the focus back on Escape the first time it is opened as much as later', async () => {
+    await mount(<MenuHarness />)
+    const trigger = page.getByRole('button', { name: 'actions' })
+    for (const time of ['first', 'second']) {
+      ;(trigger.element() as HTMLElement).focus()
+      await userEvent.keyboard('{Enter}')
+      await expect.element(page.getByRole('menu')).toBeVisible()
+      await userEvent.keyboard('{Escape}')
+      await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+      await expect
+        .poll(() => document.activeElement?.textContent, { message: time })
+        .toBe('actions')
+    }
+  })
+
+  it('leaves the focus where an action put it, however often it is opened', async () => {
+    function Rename() {
+      const [renaming, setRenaming] = useState(0)
+      const name = useRef<HTMLInputElement>(null)
+      useLayoutEffect(() => {
+        if (renaming > 0) name.current?.focus()
+      }, [renaming])
+      return (
+        <>
+          <input ref={name} aria-label="name" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">actions</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => setRenaming((times) => times + 1)}>
+                rename
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      )
+    }
+    await mount(<Rename />)
+    const name = page.getByRole('textbox', { name: 'name' })
+    for (const time of ['first', 'second']) {
+      await page.getByRole('button', { name: 'actions' }).click()
+      await page.getByRole('menuitem', { name: 'rename' }).click()
+      await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+      // well past the moment a list that shuts hands the focus back
+      await new Promise((settle) => setTimeout(settle, 60))
+      expect(document.activeElement, time).toBe(name.element())
+    }
+  })
+
+  it('leaves the focus on what was pressed outside it', async () => {
+    await mount(
+      <>
+        <MenuHarness />
+        <input aria-label="elsewhere" style={{ position: 'fixed', bottom: 8, right: 8 }} />
+      </>,
+    )
+    await page.getByRole('button', { name: 'actions' }).click()
+    await expect.element(page.getByRole('menu')).toBeVisible()
+    const elsewhere = page.getByRole('textbox', { name: 'elsewhere' })
+    await elsewhere.click()
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+    await new Promise((settle) => setTimeout(settle, 60))
+    expect(document.activeElement).toBe(elsewhere.element())
+  })
+})
+
+describe('the popover', () => {
+  function Going() {
+    const [open, setOpen] = useState(false)
+    const place = useRef<HTMLInputElement>(null)
+    return (
+      <>
+        <input ref={place} aria-label="place" />
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline">what is missing</Button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <Button
+              onClick={() => {
+                setOpen(false)
+                place.current?.focus()
+              }}
+            >
+              go there
+            </Button>
+          </PopoverContent>
+        </Popover>
+      </>
+    )
+  }
+
+  it('leaves the focus where an action put it, and hands it back after an Escape', async () => {
+    await mount(<Going />)
+    const trigger = page.getByRole('button', { name: 'what is missing' })
+    const place = page.getByRole('textbox', { name: 'place' })
+    for (const time of ['first', 'second']) {
+      await trigger.click()
+      await page.getByRole('button', { name: 'go there' }).click()
+      await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+      // well past the moment a panel that shuts hands the focus back
+      await new Promise((settle) => setTimeout(settle, 60))
+      expect(document.activeElement, time).toBe(place.element())
+      await trigger.click()
+      await expect.element(page.getByRole('button', { name: 'go there' })).toBeVisible()
+      await userEvent.keyboard('{Escape}')
+      await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+      await expect.poll(() => document.activeElement, { message: time }).toBe(trigger.element())
+    }
   })
 })
 
@@ -130,6 +243,9 @@ describe('the tooltip', () => {
     // on a developer machine: park the pointer on something else first, so
     // the only thing that can open the tip here is the focus this is about.
     await userEvent.hover(page.getByText('elsewhere'))
+    // and a focus given by script is the keyboard's only where the last thing
+    // pressed was a key, which the case before this one need not have done
+    await userEvent.keyboard('{Escape}')
     ;(trigger.element() as HTMLElement).focus()
     await expect.element(page.getByText('submissions are closed')).toBeVisible()
     // the trigger is described by the tip, which is how a reader hears it
