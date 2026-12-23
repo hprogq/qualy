@@ -391,7 +391,10 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
           expect(response.status).toBe(200)
           expect(await response.json()).toMatchObject({
             service: { state: 'off' },
-            capabilities: [{ code: 'assessment.formula', state: 'off' }],
+            capabilities: [
+              { code: 'assessment.formula', state: 'off' },
+              { code: 'assessment.items', state: 'off' },
+            ],
             needsAttention: false,
           })
           expect(
