@@ -20,6 +20,7 @@ import { validateValue } from '@qualy/value-schema/validate'
 import { IN_MATERIAL_RANGE } from '@qualy/value-schema'
 import { hashCanonicalJson, canonicalJson } from '@qualy/value-schema/hash'
 import type { NormalizedAtomicSchema } from '@qualy/value-schema'
+import { inOwnWords } from './own-words.ts'
 import type { ScoringPlan } from './plan.ts'
 import { MAX_ISSUES, TRUNCATED } from '../issues.ts'
 
@@ -137,12 +138,13 @@ export const contradicted = (
  * walk the parameters as the arithmetic declares them and take each
  * recognition the first time it appears - the question's shape decides the
  * form's shape, not object-key luck. Ids stay exactly what they are:
- * opaque stable identities, never identifiers.
+ * opaque stable identities, never identifiers. Every field goes by the name
+ * the question gave it, whatever the formula calls the parameter.
  */
 export const recognitionFormFields = (
   plan: ScoringPlan,
 ): readonly { readonly id: string; readonly schema: NormalizedAtomicSchema }[] | null => {
-  const order: string[] = []
+  const order: { readonly id: string; readonly parameter: string }[] = []
   const seen = new Set<string>()
   const declared = inputOrder(plan.inputSchema)
   for (const parameter of declared) {
@@ -152,14 +154,16 @@ export const recognitionFormFields = (
     if (binding === undefined || binding.kind !== 'recognition') continue
     if (seen.has(binding.recognitionId)) continue
     seen.add(binding.recognitionId)
-    order.push(binding.recognitionId)
+    order.push({ id: binding.recognitionId, parameter })
   }
   if (order.length === 0) return null
-  return order.flatMap((id) => {
+  return order.flatMap(({ id, parameter }) => {
     const schema = Object.hasOwn(plan.recognitionSchemas, id)
       ? plan.recognitionSchemas[id]
       : undefined
-    return schema === undefined ? [] : [{ id, schema }]
+    return schema === undefined
+      ? []
+      : [{ id, schema: inOwnWords(schema, plan.inputSchema.properties[parameter]) }]
   })
 }
 
