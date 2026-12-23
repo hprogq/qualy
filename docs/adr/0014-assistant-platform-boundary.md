@@ -1,6 +1,6 @@
 # ADR 0014：AI 底座不认识业务，业务由插件声明
 
-- 状态：**已接受**（2026-12-23），尚未实施
+- 状态：**已接受**（2026-12-23），实施中，进度见施工方案第 13 节
 - 相关：[施工方案](../plans/assistant-platform.md)、[assessment-design.md](../assessment-design.md) §32.108 至 §32.113、[Effect AI 实测笔记](../notes/effect-ai.md)、[浏览器公开面](../architecture/browser-surface.md)
 
 ## 背景
