@@ -28,6 +28,7 @@ import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../../../entry/summary.t
 import type { ItemDto } from '../../entry/model.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import type { ItemOptions } from '../options.ts'
+import { tableIn, tableProblems } from '../table/scoring.ts'
 
 // One question as the editor holds it, and the two readings between that and
 // what the api stores.
@@ -97,7 +98,9 @@ export interface FieldDraft {
  * still being composed - a new one is addressed by its handle until a save
  * mints it. `refinement` narrows what may be determined; null means exactly
  * what the parameter admits. `fieldId` names the form field whose filing is
- * the determination's starting point, when there is one.
+ * the determination's starting point, when there is one, and `brought` says
+ * that field came with the determination and has not been saved: it is the
+ * determination's to take away again.
  */
 export interface RecognitionDraft {
   id: string | null
@@ -105,12 +108,22 @@ export interface RecognitionDraft {
   description: string
   refinement: AtomicSchema | null
   fieldId: string | null
+  brought?: boolean
 }
 
 /** what feeds one calculator parameter */
 export type BindingDraft =
   | { kind: 'constant'; value: unknown; draft?: ValueDraft }
   | { kind: 'recognition'; handle: string }
+
+/** what a condition of a score table was set to, from before it was taken out of the table */
+export interface ConditionSeat {
+  readonly binding: BindingDraft
+  readonly recognition?: RecognitionDraft
+  /** the field it started from, and the place that had on the form */
+  readonly field?: FieldDraft
+  readonly at?: number
+}
 
 /** the stored versioned language, carried whole */
 export interface StoredScoringV2 {
@@ -137,6 +150,8 @@ export type ScoringDraft =
       touched: boolean
       /** whether the chosen calculator's own editor has produced a configuration yet */
       configured: boolean
+      /** conditions taken out of a score table, for as long as they may still come back */
+      aside?: Readonly<Record<string, ConditionSeat>>
     }
   /** a language written by a newer build: carried, never authored */
   | { language: 'unsupported'; original: unknown; version: unknown }
@@ -195,6 +210,13 @@ export const nextOptionKey = (): string =>
 /** a step's permanent name, saved with the policy */
 export const nextStageId = (): string =>
   `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/** the form without one of its fields, wherever else that field was named */
+export const withoutField = (draft: Draft, fieldId: string): Draft => ({
+  ...draft,
+  fields: draft.fields.filter((one) => one.id !== fieldId),
+  summaryFieldIds: draft.summaryFieldIds.filter((id) => id !== fieldId),
+})
 
 /** a handle for a determination nobody has saved yet */
 export const handleFor = (parameter: string) => `draft:${parameter}`
@@ -460,6 +482,13 @@ export const draftOf = (
   }
 }
 
+/** what a table's conditions were set to before a save is not what they may come back as after it */
+const withoutAside = (draft: Draft): Draft => {
+  if (draft.scoring.language !== 'v2' || draft.scoring.aside === undefined) return draft
+  const { aside: _aside, ...scoring } = draft.scoring
+  return { ...draft, scoring }
+}
+
 /**
  * The identities a save minted, carried into a composition that went on
  * being edited while the save was out.
@@ -470,7 +499,8 @@ export const draftOf = (
  * the ids, so the next save names the determinations this one created
  * rather than creating them again.
  */
-export const withMintedIds = (current: Draft, sent: Draft, stored: unknown): Draft => {
+export const withMintedIds = (composed: Draft, sent: Draft, stored: unknown): Draft => {
+  const current = withoutAside(composed)
   if (current.scoring.language !== 'v2' || sent.scoring.language !== 'v2') return current
   if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) return current
   if (!Object.hasOwn(stored, 'version') || (stored as { version?: unknown }).version !== 2) {
@@ -500,7 +530,10 @@ export const withMintedIds = (current: Draft, sent: Draft, stored: unknown): Dra
       recognitions: Object.fromEntries(
         Object.entries(recognitions).map(([handle, one]) => {
           const id = renamed(handle)
-          return id === undefined ? [handle, one] : [id, { ...one, id }]
+          if (id === undefined) return [handle, one]
+          // the field that came with it was saved with it, and stands by itself now
+          const { brought: _brought, ...determination } = one
+          return [id, { ...determination, id }]
         }),
       ),
       bindings: Object.fromEntries(
@@ -1052,6 +1085,32 @@ const draftScoringOf = (
   ),
 })
 
+/** a value in one spelling, whichever order its keys were written or stored in */
+const spelled = (value: unknown): string =>
+  JSON.stringify(value, (_key, held: unknown) =>
+    typeof held === 'object' && held !== null && !Array.isArray(held)
+      ? Object.fromEntries(Object.entries(held).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : held,
+  )
+
+/** whether a scoring that was worked on has come back to what is stored */
+const saysTheSame = (
+  scoring: Extract<ScoringDraft, { language: 'v2' }>,
+  original: StoredScoringV2,
+  contract: Contract | null,
+): boolean => {
+  const stored = scoringDraftOf(original)
+  if (stored.language !== 'v2') return false
+  const [now, was] = [scoring, stored].map((one) => {
+    const { recognitions, ...rest } = draftScoringOf(one, original.aggregator, contract)
+    return spelled({
+      ...rest,
+      recognitions: recognitions.toSorted((a, b) => (a.handle < b.handle ? -1 : 1)),
+    })
+  })
+  return now === was
+}
+
 export const scoringOf = (draft: Draft, contract: Contract | null) => {
   const aggregator = draft.mode === 'automatic' ? { ref: 'sum@1', config: {} } : aggregatorOf(draft)
   if (draft.scoring.language === 'unsupported') return draft.scoring.original
@@ -1061,9 +1120,12 @@ export const scoringOf = (draft: Draft, contract: Contract | null) => {
       original === null || OWN_AGGREGATORS.has(original.aggregator.ref)
         ? aggregator
         : original.aggregator
-    // nothing about the arithmetic was touched: the stored form goes back
-    // exactly as it came, which the server treats as the no-op it is
-    if (!touched && original !== null) return { ...original, aggregator: folding }
+    // nothing about the arithmetic was touched, or it was all put back: the
+    // stored form goes back exactly as it came, which the server treats as
+    // the no-op it is
+    if (original !== null && (!touched || saysTheSame(draft.scoring, original, contract))) {
+      return { ...original, aggregator: folding }
+    }
     return draftScoringOf({ ...draft.scoring, calculator }, folding, contract)
   }
   return {
@@ -1332,6 +1394,7 @@ export type EditorBlock =
   | 'mode'
   | 'channels'
   | 'method'
+  | 'table'
   | 'parameters'
   | 'recognitions'
   | 'form'
@@ -1345,6 +1408,7 @@ const AREA_OF: Record<EditorBlock, EditorArea> = {
   mode: 'basics',
   channels: 'basics',
   method: 'scoring',
+  table: 'scoring',
   parameters: 'scoring',
   recognitions: 'scoring',
   counts: 'scoring',
@@ -1559,15 +1623,28 @@ export const problemsOf = (input: {
     found.push({ block: 'channels', code: 'channels-required', tone: 'pending' })
   }
 
+  // A condition of a score table is called and offers what the table says.
+  // What the table has not said yet is said to be missing there, once, and
+  // not again of everything that goes by it.
+  const table = tableIn(draft.scoring)
+  const conditionOf = (parameter: string | undefined) =>
+    table?.axes.find((axis) => axis.key === parameter)
+  const nameless = (parameter: string | undefined) => conditionOf(parameter)?.title.trim() === ''
+  const optionless = (parameter: string) =>
+    conditionOf(parameter)?.options.every((option) => option.label.trim() === '') === true
+
   const fieldName = (field: FieldDraft) => field.label.trim()
   for (const field of draft.fields) {
     if (draft.mode === 'automatic') break
     const entity = { kind: 'field' as const, key: field.key }
+    const link = linkOf(draft, contract, field.id)
+    const linked = link !== undefined
     if (field.label.trim() === '') {
-      found.push({ block: 'form', code: 'field-unnamed', entity, tone: 'error' })
+      if (!nameless(link?.parameter)) {
+        found.push({ block: 'form', code: 'field-unnamed', entity, tone: 'error' })
+      }
       continue
     }
-    const linked = linkOf(draft, contract, field.id) !== undefined
     // a linked field's options are the determination's; its own list is not
     // what a participant will see, so an empty one is not a fault here
     if (!linked && field.type === 'choice') {
@@ -1636,7 +1713,7 @@ export const problemsOf = (input: {
         continue
       }
     }
-    const schema = fieldSchemaOf(field)
+    const schema = linked ? null : fieldSchemaOf(field)
     if (
       schema !== null &&
       !found.some((one) => one.entity?.kind === 'field' && one.entity.key === field.key)
@@ -1700,6 +1777,7 @@ export const problemsOf = (input: {
         tone: 'error',
       })
     } else if (contract !== null) {
+      if (table !== null) found.push(...tableProblems(table))
       for (const parameter of inputOrder(contract.inputSchema)) {
         const schema = parameterSchemaOf(contract, parameter)!
         const title = displayTitle(schema, parameter, input.locale)
@@ -1716,6 +1794,7 @@ export const problemsOf = (input: {
           continue
         }
         if (binding.kind === 'constant') {
+          if (optionless(parameter)) continue
           // judged whole: a value the formula would refuse is refused here,
           // with the range the refusal is about, rather than at the save
           const typed = binding.draft ?? draftFromValue(schema, binding.value)
@@ -1728,7 +1807,8 @@ export const problemsOf = (input: {
               ...(said.values === undefined ? {} : { values: said.values }),
               entity: seat,
               subject: title,
-              tone: 'error',
+              // one not given yet waits; one that does not fit is wrong
+              tone: reason === 'required' ? 'pending' : 'error',
             })
           }
           continue
@@ -1755,7 +1835,7 @@ export const problemsOf = (input: {
           continue
         }
         const fact = { kind: 'recognition' as const, handle: binding.handle }
-        if (recognition.label.trim() === '') {
+        if (recognition.label.trim() === '' && !nameless(parameter)) {
           found.push({
             block: 'recognitions',
             code: 'recognition-unnamed',
@@ -1764,7 +1844,9 @@ export const problemsOf = (input: {
             tone: 'error',
           })
         }
-        if (!narrowingFits(recognition.refinement, schema)) {
+        if (optionless(parameter)) {
+          // nothing to narrow until the table offers something
+        } else if (!narrowingFits(recognition.refinement, schema)) {
           found.push({
             block: 'recognitions',
             code: 'refinement-widens',
@@ -2269,7 +2351,7 @@ export const problemsFromIssues = (input: {
     }
     if (path.startsWith('scoringConfig') || path.startsWith('calculator')) {
       placed.push({
-        block: 'method',
+        block: tableIn(draft.scoring) === null ? 'method' : 'table',
         code:
           reason === 'calculator-not-installed'
             ? 'calculator-gone'

@@ -378,6 +378,7 @@ describe('a rule that re-prices what stands', () => {
                     ref: 'fixed@1',
                     label: '固定分值',
                     order: 10,
+                    editor: 'line',
                   },
                 ],
               },

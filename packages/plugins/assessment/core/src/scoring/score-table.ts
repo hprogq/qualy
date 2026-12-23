@@ -110,8 +110,11 @@ export const tableIssues = (table: ScoreTable): readonly TableIssue[] => {
   for (const [row, cells] of amounts.entries()) {
     for (const [column, cell] of cells.entries()) {
       const amount = cell.trim()
-      if (amount === '') found.push({ code: 'amount-missing', row, column })
-      else if (!isAmount(amount)) found.push({ code: 'amount-invalid', row, column })
+      if (isAmount(amount)) continue
+      // "-" and "12." are amounts somebody is in the middle of
+      const begun =
+        /^-?\.?$/.test(amount) || (/^-?\d+\.$/.test(amount) && isAmount(amount.slice(0, -1)))
+      found.push({ code: begun ? 'amount-missing' : 'amount-invalid', row, column })
     }
   }
   return found
@@ -162,5 +165,6 @@ export const tableOf = (config: unknown): ScoreTable | null => {
     )
   })
   if (!read || !amounts.every((row: unknown) => Array.isArray(row) && row.every(words))) return null
-  return { axes, amounts }
+  const table: ScoreTable = { axes, amounts }
+  return shaped(table) ? table : null
 }

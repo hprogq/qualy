@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { Choice } from '../Choice.tsx'
+import { tableIn } from '../table/scoring.ts'
 import { EmptyRow, PendingMark, ProblemLine, TakesCell } from './Rows.tsx'
 import { form } from './form.stylex.ts'
 import {
@@ -32,7 +33,8 @@ import { type Question } from './use-question.ts'
 import { kindWords, linkVerdictOf, problemWords, takesOf, type LinkVerdict } from './words.ts'
 import * as m from '#messages'
 
-// What the formula works from: one row for each value it takes.
+// What the scoring works from: one row for each value it takes, be it a
+// formula's parameter or a condition of a score table.
 //
 // A row answers the three questions there are about a value in one line -
 // what it is, who says it, and what they start from. A value a reviewer
@@ -127,6 +129,7 @@ export function ParameterTable({ question, contract }: { question: Question; con
   const fixedOnly = draft.mode === 'automatic'
   const direct = draft.mode === 'direct'
   const parameters = inputOrder(contract.inputSchema)
+  const table = tableIn(draft.scoring)
   const separator = m.items_listSeparator()
   // a fault of the list as a whole, rather than of one of its rows
   const loose = problems.filter(
@@ -138,7 +141,7 @@ export function ParameterTable({ question, contract }: { question: Question; con
   return (
     <div {...stylex.props(styles.table)} data-testid="scoring-parameters" data-block="parameters">
       <div aria-hidden {...stylex.props(styles.grid, fixedOnly && styles.gridFixed, styles.head)}>
-        <span>{m.items_columnParameter()}</span>
+        <span>{(table === null ? m.items_columnParameter : m.items_columnCondition)()}</span>
         {!fixedOnly && <span>{m.items_columnSource()}</span>}
         <span {...stylex.props(styles.headWide)}>
           {(fixedOnly ? m.items_columnValue : m.items_columnContent)()}
@@ -180,16 +183,19 @@ export function ParameterTable({ question, contract }: { question: Question; con
                   {description}
                 </span>
               )}
-              <TakesCell
-                kind={kindWords(admitted)}
-                separator={separator}
-                {...takesOf(admitted, locale)}
-                count={
-                  offered > 0 && kept < offered
-                    ? m.items_narrowedCount({ kept, total: offered })
-                    : undefined
-                }
-              />
+              {/* what a table's condition may be stands in the table right above */}
+              {(table === null || kept < offered) && (
+                <TakesCell
+                  kind={kindWords(admitted)}
+                  separator={separator}
+                  {...takesOf(admitted, locale)}
+                  count={
+                    offered > 0 && kept < offered
+                      ? m.items_narrowedCount({ kept, total: offered })
+                      : undefined
+                  }
+                />
+              )}
             </div>
             {!fixedOnly && (
               <Source
@@ -355,8 +361,12 @@ function Determined({
     }),
     { value: FRESH, label: m.items_newField() },
   ]
-  // the words a reviewer reads, where they are not the formula's own
-  const renamed = !direct && recognition.label.trim() !== title.trim()
+  // the words a reviewer reads, where they are not the scoring's own; one
+  // with no words of its own yet is called what its condition will be
+  const renamed =
+    !direct &&
+    recognition.label.trim() !== title.trim() &&
+    !(recognition.label.trim() === '' && tableIn(draft.scoring) !== null)
   return (
     <>
       <div {...stylex.props(styles.valueLine)}>

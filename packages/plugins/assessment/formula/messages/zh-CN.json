@@ -243,7 +243,7 @@
   "examples_editHint": "修改立即生效，保存草稿时一并留存",
   "examples_done": "完成",
   "editor_resultActual": "结果：{value}",
-  "binding_calculator": "已发布的公式",
+  "binding_calculator": "公式",
   "binding_summaryVersion": "v{no}",
   "binding_summaryUnchosen": "尚未选择版本",
   "binding_summaryUnknown": "暂时无法读取该版本",

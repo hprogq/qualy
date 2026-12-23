@@ -115,10 +115,13 @@ export function useFormAreas({
       const port = viewport.current
       const seat = port === null ? null : seatOfProblem(port, problem)
       if (seat === null) return
-      bring(seat, 'center', true)
+      // a block with many cells marks the ones a problem is about
+      const cell = seat.querySelector<HTMLElement>(`[data-wanting="${CSS.escape(problem.code)}"]`)
+      bring(cell ?? seat, 'center', true)
       say(areaOf(problem))
       if (!focus) return
-      const control = seat.matches(CONTROL) ? seat : seat.querySelector<HTMLElement>(CONTROL)
+      const control =
+        cell ?? (seat.matches(CONTROL) ? seat : seat.querySelector<HTMLElement>(CONTROL))
       control?.focus({ preventScroll: true })
     },
     [viewport, bring, say],

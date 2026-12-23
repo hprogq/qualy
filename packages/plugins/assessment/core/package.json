@@ -46,6 +46,7 @@
       "react-server": "./src/client/items/ItemSettingsPage.server.tsx",
       "default": "./src/client/items/ItemSettingsPage.tsx"
     },
+    "./client/items/TableCalculatorEditor": "./src/client/items/TableCalculatorEditor.tsx",
     "./client/person/MyBatchesPage": {
       "react-server": "./src/client/person/MyBatchesPage.server.tsx",
       "default": "./src/client/person/MyBatchesPage.tsx"

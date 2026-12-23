@@ -8,7 +8,7 @@ import { type ItemDto } from '../entry/model.ts'
 import { coverageRequestsOf } from './editor/coverage.ts'
 import { areasOf, draftOf, modeOf, type Contract, type ServerIssue } from './editor/model.ts'
 import { outlineOf, standingProblems, type Outline } from './editor/problems.ts'
-import { asksContract, checkRead, contractRead } from './editor/reads.ts'
+import { asksContract, checkRead, contractRead, ownContract } from './editor/reads.ts'
 import { type ItemOptions } from './options.ts'
 
 /**
@@ -39,7 +39,7 @@ export const useStandingOutline = ({
     const parts = areasOf(modeOf(item)).map((area) => ({ area, tone: 'ok' as const }))
     if (item === null || options === undefined) return parts
     const draft = draftOf(item, groups, options)
-    let contract: Contract | null = null
+    let contract: Contract | null = ownContract(draft.scoring)
     if (asksContract(draft)) {
       const read = contractRead(batchId, draft, item, locale)
       contract = queryClient.getQueryData<Contract>(read.keyOf(read.form)) ?? null

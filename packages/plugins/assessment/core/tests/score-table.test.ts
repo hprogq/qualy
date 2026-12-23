@@ -168,10 +168,16 @@ describe('a table that is not finished', () => {
   })
 
   it('holds an amount to what a score may be', () => {
-    for (const cell of ['1.23456', '100000000', '03', '1e3', '１']) {
+    for (const cell of ['1.23456', '100000000', '03', '1e3', '１', '1.2.', '+1', '- 1']) {
       expect(codes({ ...posts, amounts: [[cell], ['1']] }), cell).toEqual(['amount-invalid'])
     }
     expect(codes({ ...posts, amounts: [['-99999999.9999'], ['0']] })).toEqual([])
+  })
+
+  it('takes the beginning of an amount for one still to be finished', () => {
+    for (const cell of ['', ' ', '-', '0.', '-0.', '12.', '.', '-.']) {
+      expect(codes({ ...posts, amounts: [[cell], ['1']] }), cell).toEqual(['amount-missing'])
+    }
   })
 
   it('ends where a table stops being one anybody reads', () => {

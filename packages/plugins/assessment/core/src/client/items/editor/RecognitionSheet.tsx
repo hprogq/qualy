@@ -22,6 +22,7 @@ import { Field as FieldRow, FieldContent, FieldDescription, FieldLabel } from '@
 import { usePickerWords } from '@qualy/web-i18n/picker-words'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
 
+import { tableIn } from '../table/scoring.ts'
 import { EditorSheet } from './EditorSheet.tsx'
 import { sheetStyles } from './shared-styles.ts'
 import {
@@ -170,13 +171,16 @@ export function RecognitionSheet({
         </Field>
       </div>
 
-      <RangeEditor
-        key={handle}
-        parameter={schema}
-        recognition={recognition}
-        standing={standing.find((one) => one.recognitionId === recognition.id)}
-        onRefinement={onRefinement}
-      />
+      {/* what a table's condition may be is the table's to say, right there on the page */}
+      {tableIn(draft.scoring) === null && (
+        <RangeEditor
+          key={handle}
+          parameter={schema}
+          recognition={recognition}
+          standing={standing.find((one) => one.recognitionId === recognition.id)}
+          onRefinement={onRefinement}
+        />
+      )}
     </EditorSheet>
   )
 }

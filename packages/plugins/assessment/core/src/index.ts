@@ -35,6 +35,7 @@ import { ItemTypes, Scoring } from './plugin.ts'
 import { constantDriver } from './item/constant.ts'
 import { declarationDriver } from './item/declaration.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
+import { LOOKUP_REF } from './scoring/score-table.ts'
 import { scoringRuntimeProvider } from './scoring/runtime-provider.ts'
 import { scoringAuthoringPolicyProvider } from './scoring/authoring-policy-provider.ts'
 import { permissions } from './permissions.ts'
@@ -125,6 +126,18 @@ const plugin = Plugin.define(
           ref: 'fixed@1',
           label: text(m.items_calculatorFixed),
           order: 10,
+          editor: 'line',
+        },
+        visibility: permissionOf('assessment.batch.manage'),
+      },
+      {
+        collection: calculatorAuthoringOptions,
+        id: 'assessment/table-calculator',
+        value: {
+          ref: LOOKUP_REF,
+          label: text(m.items_calculatorTable),
+          order: 15,
+          editor: 'page',
         },
         visibility: permissionOf('assessment.batch.manage'),
       },
@@ -136,6 +149,13 @@ const plugin = Plugin.define(
         component: Ui.react('./client/items/FixedCalculatorEditor'),
         visibility: permissionOf('assessment.batch.manage'),
         order: 10,
+      },
+      {
+        key: calculatorEditorSlot.key,
+        id: 'assessment/table-calculator-editor',
+        component: Ui.react('./client/items/TableCalculatorEditor'),
+        visibility: permissionOf('assessment.batch.manage'),
+        order: 15,
       },
     ],
   }),

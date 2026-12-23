@@ -1,5 +1,6 @@
 import type { ItemDto } from '../../entry/model.ts'
-import { configOf, itemTypeOf, type Contract, type Draft } from './model.ts'
+import { tableContract, tableIn } from '../table/scoring.ts'
+import { configOf, itemTypeOf, type Contract, type Draft, type ScoringDraft } from './model.ts'
 
 // What the page asks the server about a question as it is composed, and the
 // name each answer is kept under.
@@ -16,9 +17,20 @@ export const calculatorOf = (draft: Draft): { ref: string; config: unknown } =>
     ? draft.scoring.calculator
     : { ref: 'fixed@1', config: { value: draft.fixedValue } }
 
+/**
+ * What the arithmetic takes, where the page can read that by itself: a table
+ * says it, while only the server can say it of a formula.
+ *
+ * `unnamed` is what a condition goes by until it is named.
+ */
+export const ownContract = (scoring: ScoringDraft, unnamed = ''): Contract | null => {
+  const table = tableIn(scoring)
+  return table === null ? null : tableContract(table, unnamed)
+}
+
 /** whether there is a rule to ask about: one chosen, in a language this screen writes */
 export const asksContract = (draft: Draft): boolean =>
-  draft.scoring.language === 'v2' && draft.scoring.configured
+  draft.scoring.language === 'v2' && draft.scoring.configured && tableIn(draft.scoring) === null
 
 /** what the arithmetic takes, asked of the form it would be fed from */
 export const contractRead = (

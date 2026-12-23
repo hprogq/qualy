@@ -6,6 +6,7 @@ import { Effect } from 'effect'
 import WorkspaceShell from '@qualy/plugin-layout-default/client/WorkspaceShell'
 import type { ReviewGap } from '../../src/client/items/ReviewGapNotice.tsx'
 import ItemSettingsPage from '../../src/client/items/ItemSettingsPage.tsx'
+import { LOOKUP_REF, tableOf, type ScoreTable } from '../../src/scoring/score-table.ts'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 
 // A round's questions as whoever sets them up meets them: the structure, one
@@ -191,11 +192,34 @@ export const CALCULATOR_SURFACES = {
         ref: 'fixed@1',
         label: '固定分值',
         order: 10,
+        editor: 'line',
       },
     ],
   },
   slots: {
     'assessment/calculator-editor': [{ id: 'assessment/fixed-calculator-editor', order: 10 }],
+  },
+}
+
+/** the methods this plugin brings itself: one amount, and a table of them */
+export const OWN_CALCULATORS = {
+  collections: {
+    'assessment/calculator-authoring-options': [
+      ...CALCULATOR_SURFACES.collections['assessment/calculator-authoring-options'],
+      {
+        id: 'assessment/table-calculator',
+        ref: LOOKUP_REF,
+        label: '分值表',
+        order: 15,
+        editor: 'page',
+      },
+    ],
+  },
+  slots: {
+    'assessment/calculator-editor': [
+      ...CALCULATOR_SURFACES.slots['assessment/calculator-editor'],
+      { id: 'assessment/table-calculator-editor', order: 15 },
+    ],
   },
 }
 
@@ -391,10 +415,43 @@ export const triedWith = (amounts: readonly (string | null)[]) => {
   }
 }
 
-/** a fixed amount for every record, which is all the harness can work out itself */
+/** the amount a table gives a record, once everything it asks was filed or determined */
+const lookedUp = (
+  table: ScoreTable,
+  config: Record<string, any>,
+  { payload, recognition }: TrialCall['records'][number],
+): string | null => {
+  const scoring = config['scoringConfig']
+  // what nobody determined by hand is taken from the field it starts from
+  const filed = (handle: string) => {
+    const { defaultFromFieldId } = scoring['recognitions'].find(
+      (one: { handle: string }) => one.handle === handle,
+    )
+    const field = config['formConfig'].fields.find(
+      (one: { id: string }) => one.id === defaultFromFieldId,
+    )
+    return field === undefined ? undefined : payload[field.key]
+  }
+  const places = table.axes.map((axis) => {
+    const binding = scoring['bindings'][axis.key]
+    const value =
+      binding.kind === 'constant'
+        ? binding.value
+        : (recognition[binding.handle] ?? filed(binding.handle))
+    return axis.options.findIndex((one) => one.value === value)
+  })
+  return places.includes(-1) ? null : Number(table.amounts[places[0]!]![places[1] ?? 0]!).toFixed(2)
+}
+
+/** what each record is worth by a fixed amount or a table, which the harness can work out itself */
 const worthEach = (asked: TrialCall) => {
-  const value = asked.config['scoringConfig']?.calculator?.config?.value
-  const amount = value === undefined ? null : Number(value).toFixed(2)
+  const scoring = asked.config['scoringConfig']
+  const config = scoring?.calculator?.config
+  const table = scoring?.calculator?.ref === LOOKUP_REF ? tableOf(config) : null
+  if (table !== null) {
+    return triedWith(asked.records.map((one) => lookedUp(table, asked.config, one)))
+  }
+  const amount = config?.value === undefined ? null : Number(config.value).toFixed(2)
   return triedWith(asked.itemType === 'constant' ? [amount] : asked.records.map(() => amount))
 }
 
@@ -700,6 +757,9 @@ export const open = (
         'assessment/calculator-editor': {
           'assessment/fixed-calculator-editor': lazy(
             () => (() => import('../../src/client/items/FixedCalculatorEditor.tsx'))() as never,
+          ),
+          'assessment/table-calculator-editor': lazy(
+            () => (() => import('../../src/client/items/TableCalculatorEditor.tsx'))() as never,
           ),
           'assessment-formula/calculator-editor': lazy(
             () =>

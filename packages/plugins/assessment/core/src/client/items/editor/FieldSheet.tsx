@@ -9,6 +9,7 @@ import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Input } from '@qualy/ui/input'
 
+import { tableIn } from '../table/scoring.ts'
 import { EditorSheet } from './EditorSheet.tsx'
 import { sheetStyles } from './shared-styles.ts'
 import { FieldSettingsForm } from './FieldSettings.tsx'
@@ -185,10 +186,19 @@ export function FieldSheet({
         </Field>
       </div>
     )
+    const overview = (
+      <div {...stylex.props(styles.overview)}>
+        <span {...stylex.props(styles.overviewKey)}>{m.items_fieldType()}</span>
+        <span>{kindWords(admitted)}</span>
+        <span {...stylex.props(styles.overviewKey)}>{m.items_columnRange()}</span>
+        <span>{boundsWords(admitted, locale, listJoin)}</span>
+      </div>
+    )
     if (draft.mode === 'direct') {
       // no determination panel under direct handling: the field is the
       // only place the range can be reached, so it is edited here and
-      // written to the determination it belongs to
+      // written to the determination it belongs to - unless it is a table's
+      // condition, whose options are the table's to say
       return (
         <EditorSheet
           open={open}
@@ -200,13 +210,17 @@ export function FieldSheet({
           testId="field-sheet"
         >
           {words}
-          <RangeEditor
-            key={link.handle}
-            parameter={parameter}
-            recognition={link.recognition}
-            standing={standing.find((one) => one.recognitionId === link.recognition.id)}
-            onRefinement={(next) => onRefinement(link.handle, next)}
-          />
+          {tableIn(draft.scoring) === null ? (
+            <RangeEditor
+              key={link.handle}
+              parameter={parameter}
+              recognition={link.recognition}
+              standing={standing.find((one) => one.recognitionId === link.recognition.id)}
+              onRefinement={(next) => onRefinement(link.handle, next)}
+            />
+          ) : (
+            overview
+          )}
           <label {...stylex.props(styles.checkLabel)}>
             <Checkbox checked disabled />
             {m.items_fieldRequired()}
@@ -251,12 +265,7 @@ export function FieldSheet({
               <ChevronRightIcon aria-hidden {...stylex.props(styles.icon12)} />
             </button>
           </div>
-          <div {...stylex.props(styles.overview)}>
-            <span {...stylex.props(styles.overviewKey)}>{m.items_fieldType()}</span>
-            <span>{kindWords(admitted)}</span>
-            <span {...stylex.props(styles.overviewKey)}>{m.items_columnRange()}</span>
-            <span>{boundsWords(admitted, locale, listJoin)}</span>
-          </div>
+          {overview}
         </div>
       </EditorSheet>
     )

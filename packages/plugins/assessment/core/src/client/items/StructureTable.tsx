@@ -831,7 +831,12 @@ function ItemRow({
       ? m.items_structureEachByRule()
       : row.each === undefined
         ? ''
-        : trimAmount(row.each)
+        : row.each.least === row.each.most
+          ? trimAmount(row.each.most)
+          : m.items_rangeBetween({
+              min: trimAmount(row.each.least),
+              max: trimAmount(row.each.most),
+            })
   const most = composing ? '' : row.most === undefined ? m.items_structureUnlimited() : row.most
   const source =
     row.channels === undefined || row.channels.length === 0
@@ -932,7 +937,7 @@ function ItemRow({
       <span
         {...stylex.props(styles.cell, styles.figure, row.byRule === true && styles.none)}
         data-testid="structure-each"
-        data-each={row.byRule === true ? 'rule' : (row.each ?? '')}
+        data-each={row.byRule === true ? 'rule' : (row.each?.most ?? '')}
       >
         {each}
       </span>

@@ -1,5 +1,6 @@
 import { amountOf, unitsOf, type ItemDto } from '../entry/model.ts'
 import type { Placement, TreeDraft, TreeGroup } from './paper.ts'
+import { worthOf, type Worth } from './worth.ts'
 
 // The paper as rows: what the table draws, worked out away from the drawing.
 //
@@ -14,15 +15,15 @@ export interface StructureRow {
   kind: 'group' | 'item' | 'draft'
   id: string
   name: string
-  /** what one approved entry is worth, for a question */
-  each?: string | undefined
+  /** what one approved entry is worth, for a question: one amount, or from the least to the most */
+  each?: Worth | undefined
   /** how many entries one person may file, for a question */
   most?: string | undefined
   /** the doors open on a question: who files it */
   channels?: readonly ('participant' | 'administrative')[] | undefined
   /** how a question's records are settled: its two routes' lengths, or no review at all */
   review?: ReviewShape | undefined
-  /** a question scored by a rule rather than a fixed amount per entry */
+  /** a question scored by a rule whose amounts nobody can read off it */
   byRule?: boolean | undefined
   status?: 'draft' | 'active' | 'voided' | 'composing' | undefined
   cap?: string | null
@@ -113,12 +114,14 @@ export const groupChoicesOf = (
   return [...choices, { id: paperId, label: words.paper }]
 }
 
-const eachOf = (item: ItemDto): string | undefined =>
+const calculatorOf = (item: ItemDto) =>
   (
     item.currentRevision?.scoringConfig as
-      | { calculator?: { config?: { value?: string } } }
+      | { calculator?: { ref?: string; config?: unknown } }
       | undefined
-  )?.calculator?.config?.value
+  )?.calculator
+
+const eachOf = (item: ItemDto): Worth | undefined => worthOf(calculatorOf(item)) ?? undefined
 
 /** how a question's records are settled, read off its stored policy */
 export type ReviewShape =
@@ -155,9 +158,8 @@ const reviewOf = (item: ItemDto): ReviewShape | undefined => {
 }
 
 const byRuleOf = (item: ItemDto): boolean => {
-  const ref = (item.currentRevision?.scoringConfig as { calculator?: { ref?: string } } | undefined)
-    ?.calculator?.ref
-  return ref !== undefined && ref !== 'fixed@1'
+  const ref = calculatorOf(item)?.ref
+  return ref !== undefined && ref !== 'fixed@1' && eachOf(item) === undefined
 }
 
 /** which of a person's entries a question's rule can ever count */
@@ -192,8 +194,8 @@ const foldingOf = (item: ItemDto): Folding => {
 }
 
 /**
- * What one question can contribute at most, in whole ten-thousandths: its
- * value times the number of entries its folding rule counts. Counted rather
+ * What one question can contribute at most, in whole ten-thousandths: the most
+ * a record is worth times the number of entries its folding rule counts. Counted rather
  * than floated, because 0.1 three times is not 0.3 in a float and this
  * number is printed.
  */
@@ -202,7 +204,7 @@ export const itemCeiling = (item: ItemDto): number | null => {
   if (each === undefined) return null
   const counted = countedEntries(foldingOf(item), item.maxEntries)
   if (counted === null) return null
-  return unitsOf(each) * counted
+  return unitsOf(each.most) * counted
 }
 
 /** the limits one question's score passes through on its way to the total, nearest first */

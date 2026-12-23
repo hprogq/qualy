@@ -26,6 +26,8 @@ import {
   wantingOf,
 } from '../src/client/items/editor/pane/trial.ts'
 import { fieldsOf } from '../src/client/entry/model.ts'
+import { withTable } from '../src/client/items/table/conditions.ts'
+import { LOOKUP_REF, type ScoreTable } from '../src/scoring/score-table.ts'
 
 // Two compositions of one question told apart, setting by setting, and what
 // is typed into one being tried out read against it.
@@ -319,6 +321,164 @@ describe('what is different between two compositions of a question', () => {
     }))
     expect(between(was, renamed, { contract: null }).map((one) => [one.from, one.to])).toEqual([
       ['Rank found', 'Place'],
+    ])
+  })
+
+  // ---- score tables ----------------------------------------------------
+
+  const TABLE: ScoreTable = {
+    axes: [
+      {
+        key: 'level',
+        title: 'Level',
+        options: [
+          { value: 'national', label: 'National' },
+          { value: 'provincial', label: 'Provincial' },
+        ],
+      },
+      {
+        key: 'place',
+        title: 'Place',
+        options: [
+          { value: 'first', label: 'First' },
+          { value: 'second', label: 'Second' },
+        ],
+      },
+    ],
+    amounts: [
+      ['10', '8'],
+      ['8', '6'],
+    ],
+  }
+  const tabled = (table: ScoreTable = TABLE): Draft =>
+    draft(
+      {},
+      {
+        scoringConfig: {
+          version: 2,
+          calculator: { ref: LOOKUP_REF, config: table },
+          aggregator: { ref: 'sum@1', config: {} },
+          recognitions: {
+            'r-level': { label: 'Level', refinement: null, defaultFromFieldId: 'level' },
+            'r-place': { label: 'Place', refinement: null, defaultFromFieldId: null },
+          },
+          bindings: Object.fromEntries(
+            table.axes.map(({ key }) => [key, { kind: 'recognition', recognitionId: `r-${key}` }]),
+          ),
+        },
+      },
+    )
+  const amount = (value: string) => m.items_ceilingAmount({ value })
+
+  it('tells two tables apart cell by cell, under the names the cells go by', () => {
+    const now = tabled({
+      ...TABLE,
+      amounts: [
+        ['10', '8.00'],
+        ['8', '5'],
+      ],
+    })
+    expect(between(tabled(), now)).toEqual([
+      {
+        area: 'scoring',
+        kind: 'changed',
+        name: ['Provincial', 'Second'].join(m.items_listSeparator()),
+        from: amount('6'),
+        to: amount('5'),
+      },
+    ])
+  })
+
+  it('says a condition that was renamed once, with what goes by its name', () => {
+    const was = tabled()
+    const now = withTable(was, {
+      ...TABLE,
+      axes: [{ ...TABLE.axes[0]!, title: 'Rank of the contest' }, TABLE.axes[1]!],
+    })
+    expect(between(was, now)).toEqual([
+      {
+        area: 'scoring',
+        kind: 'changed',
+        name: m.items_changeConditionName(),
+        from: 'Level',
+        to: 'Rank of the contest',
+      },
+      {
+        area: 'form',
+        kind: 'changed',
+        name: m.items_changeFieldName(),
+        from: 'Level',
+        to: 'Rank of the contest',
+      },
+    ])
+  })
+
+  it('names the amounts of an option that came, and the options there were and are', () => {
+    const was = tabled()
+    const now = tabled({
+      axes: [
+        {
+          ...TABLE.axes[0]!,
+          options: [...TABLE.axes[0]!.options, { value: 'city', label: 'City' }],
+        },
+        TABLE.axes[1]!,
+      ],
+      amounts: [...TABLE.amounts, ['4', '3']],
+    })
+    const list = (names: string[]) => names.join(m.items_listSeparator())
+    expect(between(was, now)).toEqual([
+      {
+        area: 'scoring',
+        kind: 'changed',
+        name: m.items_changeAspect({ name: 'Level', what: m.items_options() }),
+        from: list(['National', 'Provincial']),
+        to: list(['National', 'Provincial', 'City']),
+      },
+      { area: 'scoring', kind: 'added', name: list(['City', 'First']), to: amount('4') },
+      { area: 'scoring', kind: 'added', name: list(['City', 'Second']), to: amount('3') },
+    ])
+  })
+
+  it('compares no cells of tables told apart by different things', () => {
+    const changes = between(tabled(), tabled({ axes: [TABLE.axes[0]!], amounts: [['10'], ['8']] }))
+    expect(kinds(changes)).toEqual([
+      ['scoring', 'changed', m.items_calculatorTable()],
+      ['scoring', 'removed', 'Place'],
+    ])
+  })
+
+  it('counts what is left of a table that changed all over', () => {
+    const wide = (by: number): ScoreTable => ({
+      axes: [
+        {
+          key: 'level',
+          title: 'Level',
+          options: Array.from({ length: 20 }, (_, at) => ({ value: `o${at}`, label: `No ${at}` })),
+        },
+      ],
+      amounts: Array.from({ length: 20 }, (_, at) => [String(at + by)]),
+    })
+    const changes = between(tabled(wide(1)), tabled(wide(2)))
+    expect(changes).toHaveLength(13)
+    expect(changes.at(-1)!.name).toBe(m.items_changeMoreCells({ count: 8 }))
+  })
+
+  it('says what a record is worth by the method that came instead', () => {
+    const changes = between(draft(), tabled())
+    expect(changes.slice(0, 2)).toEqual([
+      {
+        area: 'scoring',
+        kind: 'changed',
+        name: m.items_scoringMethod(),
+        from: 'method formula@1',
+        to: `method ${LOOKUP_REF}`,
+      },
+      {
+        area: 'scoring',
+        kind: 'added',
+        name: m.items_structureColEach(),
+        to: amount(m.items_rangeBetween({ min: '6', max: '10' })),
+      },
     ])
   })
 

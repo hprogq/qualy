@@ -62,16 +62,16 @@ const item = (over: Record<string, unknown> = {}): ItemDto =>
 // trace, and one of a round that has run is withdrawn with a reason.
 describe('what may be done to a question', () => {
   it.each([
-    ['a round being set up', 'draft', 'draft', ['publish', 'delete']],
-    ['a round being set up', 'draft', 'active', ['delete']],
-    ['a round being set up', 'draft', 'voided', ['restore', 'delete']],
-    ['a running round', 'active', 'draft', ['publish', 'delete']],
-    ['a running round', 'active', 'active', ['void']],
-    ['a running round', 'active', 'voided', ['restore']],
+    ['a round being set up', 'draft', 'draft', ['copy', 'publish', 'delete']],
+    ['a round being set up', 'draft', 'active', ['copy', 'delete']],
+    ['a round being set up', 'draft', 'voided', ['copy', 'restore', 'delete']],
+    ['a running round', 'active', 'draft', ['copy', 'publish', 'delete']],
+    ['a running round', 'active', 'active', ['copy', 'void']],
+    ['a running round', 'active', 'voided', ['copy', 'restore']],
     ['a closed round', 'archived', 'draft', []],
     ['a closed round', 'archived', 'active', []],
     ['a closed round', 'archived', 'voided', []],
-    ['a running round', 'active', undefined, []],
+    ['a running round', 'active', undefined, ['copy']],
   ] as const)('in %s (%s), for one that is %s', (_name, batchStatus, status, expected) => {
     const acts = questionActs(status, batchStatus)
     expect(

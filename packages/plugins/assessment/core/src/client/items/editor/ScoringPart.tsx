@@ -12,12 +12,14 @@ import { calculatorEditorSlot, calculatorSummarySlot } from '../../../surfaces.t
 import { amountOf, trimAmount, unitsOf } from '../../entry/model.ts'
 import { type Placement } from '../paper.ts'
 import { countedEntries } from '../structure.ts'
+import { worthOf } from '../worth.ts'
 import { ParameterTable } from './ParameterTable.tsx'
 import { PartCount } from './PartCount.tsx'
-import { EmptyRow, FormCard, FormPart, Setting } from './Rows.tsx'
+import { EmptyRow, FormCard, FormPart, ProblemLine, Setting } from './Rows.tsx'
 import { ScoringMethodDialog } from './ScoringMethodDialog.tsx'
 import { form } from './form.stylex.ts'
-import { foldingOf, type Draft } from './model.ts'
+import { foldingOf, recognitionRows, type Draft } from './model.ts'
+import { calculatorOf } from './reads.ts'
 import { type Question } from './use-question.ts'
 import { problemWords, sentences } from './words.ts'
 import * as m from '#messages'
@@ -78,6 +80,14 @@ const styles = stylex.create({
   unknown: { color: tokens.mutedForeground },
   prose: { fontSize: 12, lineHeight: 1.5, color: tokens.mutedForeground, textWrap: 'pretty' },
   notice: { paddingInline: 14, paddingBlock: 10 },
+  // what is wrong with a method set up on the page, under the whole of it
+  refused: {
+    paddingInline: 14,
+    paddingBlock: 8,
+    borderBottomWidth: { default: 1, ':last-child': 0 },
+    borderBottomStyle: 'solid',
+    borderBottomColor: tokens.divider,
+  },
 })
 
 export function ScoringPart({
@@ -101,13 +111,28 @@ export function ScoringPart({
   const automatic = draft.mode === 'automatic'
   const versioned = draft.scoring.language === 'v2'
   const configured = draft.scoring.language !== 'v2' || draft.scoring.configured
-  const fixed = chosenCalculator.ref === 'fixed@1'
-  const label = calculators.find((one) => one.ref === chosenCalculator.ref)?.label
+  const option = calculators.find((one) => one.ref === chosenCalculator.ref)
+  const label = option?.label
   const amountPer = automatic ? ('item' as const) : ('entry' as const)
   const slotContext = { batchId, itemId: item?.id ?? null, calculator: chosenCalculator }
   const wrong = question.problems.find(
     (one) => one.block === 'method' && one.tone === 'error' && one.code !== 'contract-refused',
   )
+  // the table says itself what it still wants; what only the server found
+  // wrong with it has no cell to be said in
+  const refused = question.problems.find((one) => one.block === 'table' && one.reason !== undefined)
+  const editing = {
+    ...slotContext,
+    amountPer,
+    disabled: false,
+    standing: Object.fromEntries(
+      recognitionRows(draft, contract).map(({ parameter, recognition }) => [
+        parameter,
+        question.standing.find((one) => one.recognitionId === recognition.id)?.determined ?? [],
+      ]),
+    ),
+    onChange: question.onCalculatorApply,
+  }
   const section = placement.sections[0]
 
   return (
@@ -152,23 +177,16 @@ export function ScoringPart({
                   ))}
                 </ToggleGroup>
               )}
-              {fixed ? (
+              {option?.editor === 'line' && (
                 <span
                   {...stylex.props(wrong !== undefined && styles.bad)}
                   data-testid="scoring-fixed-method"
                   data-invalid={wrong === undefined ? undefined : true}
                 >
-                  <UiSlot
-                    token={calculatorEditorSlot}
-                    context={{
-                      ...slotContext,
-                      amountPer,
-                      disabled: false,
-                      onChange: question.onCalculatorApply,
-                    }}
-                  />
+                  <UiSlot token={calculatorEditorSlot} context={editing} />
                 </span>
-              ) : (
+              )}
+              {option?.editor === undefined && (
                 <div
                   {...stylex.props(styles.method)}
                   data-invalid={wrong === undefined ? undefined : true}
@@ -208,6 +226,17 @@ export function ScoringPart({
           </Setting>
         )}
 
+        {option?.editor === 'page' && draft.scoring.language !== 'unsupported' && (
+          <UiSlot token={calculatorEditorSlot} context={editing} />
+        )}
+        {refused !== undefined && (
+          <div {...stylex.props(styles.refused)}>
+            <ProblemLine testId="block-problem" code={refused.code}>
+              {problemWords(refused)}
+            </ProblemLine>
+          </div>
+        )}
+
         {versioned && contractState.kind === 'pending' && (
           <EmptyRow testId="contract-pending">{m.items_contractPending()}</EmptyRow>
         )}
@@ -228,7 +257,9 @@ export function ScoringPart({
         )}
 
         {!automatic && <Counting question={question} seat={seat} />}
-        {!automatic && fixed && <Ceiling draft={draft} placement={placement} locale={locale} />}
+        {!automatic && option?.editor !== undefined && (
+          <Ceiling draft={draft} placement={placement} locale={locale} />
+        )}
       </FormCard>
 
       {choosing && (
@@ -341,7 +372,7 @@ function Counting({ question, seat }: { question: Question; seat: string }) {
   )
 }
 
-/** the most one person can score here, where a fixed amount lets it be worked out */
+/** the most one person can score here, where the way of scoring lets it be worked out */
 function Ceiling({
   draft,
   placement,
@@ -353,23 +384,28 @@ function Ceiling({
 }) {
   const entries = draft.maxEntries.trim() === '' ? null : Number(draft.maxEntries)
   const folding = foldingOf(draft)
-  const typed = draft.fixedValue.trim()
+  const worth = worthOf(calculatorOf(draft))
   const counted = countedEntries(folding, entries)
-  // with no amount yet there is a limit, only not one anybody can name
-  const known = typed !== '' && Number.isFinite(Number(typed)) && !Number.isNaN(counted ?? 0)
-  const ceiling = !known || counted === null ? null : amountOf(unitsOf(typed) * counted)
-  const value = known ? trimAmount(typed) : ''
+  // with an amount still to be given there is a limit, only not one anybody can name
+  const known = worth !== null && !Number.isNaN(counted ?? 0)
+  const ceiling = !known || counted === null ? null : amountOf(unitsOf(worth.most) * counted)
+  const each =
+    worth === null
+      ? ''
+      : (worth.least === worth.most ? m.items_ceilingEach : m.items_ceilingEachMost)({
+          value: trimAmount(worth.most),
+        })
   const how = !known
     ? ''
     : folding.rule === 'max'
-      ? m.items_ceilingHowMax({ value })
+      ? m.items_ceilingHowMax({ each })
       : folding.rule === 'top-n'
-        ? m.items_ceilingHowTopN({ value, count: counted ?? folding.n })
+        ? m.items_ceilingHowTopN({ each, count: counted ?? folding.n })
         : counted === null
-          ? m.items_ceilingHowAny({ value })
+          ? m.items_ceilingHowAny({ each })
           : counted === 1
             ? ''
-            : m.items_ceilingHow({ value, count: counted })
+            : m.items_ceilingHow({ each, count: counted })
   const chain = placement.sections
     .map((section) =>
       section.cap === null

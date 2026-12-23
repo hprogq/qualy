@@ -34,6 +34,13 @@ export interface CalculatorAuthoringOption {
    * would leave the reader guessing which of them counts.
    */
   readonly confirms?: 'itself'
+  /**
+   * Where the choice is set up: on the `line` that chose it, for a setting
+   * as small as one figure; on the `page` under that line, as wide as the
+   * form, for one that is worked on together with the rest of the question.
+   * Left out, it is set up in the chooser, which has a window to itself.
+   */
+  readonly editor?: 'line' | 'page'
 }
 
 /**
@@ -53,6 +60,7 @@ export const calculatorAuthoringOptions = defineUiCollection<CalculatorAuthoring
     label: TextSchema,
     order: Schema.optional(Schema.Number),
     confirms: Schema.optional(Schema.Literal('itself')),
+    editor: Schema.optional(Schema.Literals(['line', 'page'])),
   }),
 })
 
@@ -91,6 +99,12 @@ export interface CalculatorEditorContext {
    * calculator faces the same two cases.
    */
   readonly amountPer: 'entry' | 'item'
+  /**
+   * What records already stand on: for each parameter, the values some claim
+   * was determined as. An editor that could take one of them away holds it
+   * where it is, rather than letting it go and having the save refused.
+   */
+  readonly standing?: Readonly<Record<string, readonly string[]>>
   readonly disabled: boolean
   /** a change to what the question will be scored by; the editor owns the
    *  shape of `config` and nothing else reads into it */

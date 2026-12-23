@@ -271,6 +271,47 @@ describe('the structure', () => {
     expect(said('structure-review', 'data-review')).toEqual(['1+1', 'direct', '1+0'])
     expect(said('structure-each', 'data-each')).toEqual(['2.00', '2.00', 'rule'])
   })
+
+  // A table's amounts can all be read off it, so a question scored by one
+  // says what a record is worth instead of that some rule decides.
+  it('says the range of a table, and counts what a group can come to by the most in it', async () => {
+    const tabled = (amounts: string[][], id: string, title: string) =>
+      question(id, title, PAPER_ID, {
+        maxEntries: 2,
+        currentRevision: {
+          ...officerItem().currentRevision,
+          scoringConfig: {
+            version: 2,
+            calculator: {
+              ref: 'lookup@1',
+              config: {
+                axes: [
+                  {
+                    key: 'post',
+                    title: '职务',
+                    options: amounts.map((_, at) => ({ value: `o${at}`, label: `职务${at}` })),
+                  },
+                ],
+                amounts,
+              },
+            },
+            aggregator: { ref: 'sum@1', config: {} },
+            recognitions: {},
+            bindings: { post: { kind: 'constant', value: 'o0' } },
+          },
+        },
+      })
+    await open({
+      items: [
+        tabled([['8'], ['-1.5'], ['5']], '66666666-6666-4666-8666-6666666666c1', '任职'),
+        tabled([['3'], ['3.00']], '66666666-6666-4666-8666-6666666666c2', '值班'),
+      ],
+    })
+    const each = page.getByTestId('structure-each')
+    await expect.element(each.nth(0)).toMatchTextContent('-1.5 到 8')
+    await expect.element(each.nth(1)).toMatchTextContent('3')
+    await expect.element(each.nth(1)).not.toMatchTextContent('到')
+  })
 })
 
 describe('rearranging the structure', () => {

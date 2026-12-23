@@ -6,9 +6,12 @@ import {
   type ChoiceSchema,
 } from '@qualy/value-schema'
 
+import type { ScoreTable, TableAxis } from '../../../scoring/score-table.ts'
 import { trimAmount } from '../../entry/model.ts'
 import type { ItemOptions } from '../options.ts'
 import type { StageDraft } from '../StageSheet.tsx'
+import { tableIn } from '../table/scoring.ts'
+import { worthOf } from '../worth.ts'
 import {
   admittedSchemaOf,
   areasOf,
@@ -26,7 +29,7 @@ import {
   type RecognitionDraft,
   type ScoringDraft,
 } from './model.ts'
-import { calculatorOf } from './reads.ts'
+import { calculatorOf, ownContract } from './reads.ts'
 import { TYPE_LABEL, boundsWords, fieldBoundsWords, stepName, whoTakes } from './words.ts'
 import * as m from '#messages'
 
@@ -164,6 +167,87 @@ const constantWords = (
   return kind === 'choice' ? choiceLabel(schema as ChoiceSchema, value, locale) : value
 }
 
+/** what one record comes to by a way of scoring that says so itself, from the least to the most */
+const worthWords = (calculator: { ref: string; config: unknown }): string => {
+  const worth = worthOf(calculator)
+  if (worth === null) return ''
+  const [min, max] = [trimAmount(worth.least), trimAmount(worth.most)]
+  return m.items_ceilingAmount({ value: min === max ? max : m.items_rangeBetween({ min, max }) })
+}
+
+// ---- two score tables -------------------------------------------------------
+
+/** past this many cells the rest are counted rather than said */
+const CELLS_SAID = 12
+
+const conditionNamed = (axis: TableAxis): string =>
+  axis.title.trim() === '' ? m.items_conditionUnnamed() : axis.title.trim()
+
+const optionsOf = (axis: TableAxis): string => listed(axis.options.map((one) => one.label.trim()))
+
+/** every cell of a table, by the options that pick it, which stay when they are renamed */
+const cellsOf = ({ axes, amounts }: ScoreTable) =>
+  new Map(
+    axes[0]!.options.flatMap((row, down) =>
+      (axes[1]?.options ?? [null]).map((column, across) => [
+        `${row.value}\n${column?.value ?? ''}`,
+        {
+          name: listed([row.label.trim(), column?.label.trim() ?? '']),
+          amount: amounts[down]![across]!.trim(),
+        },
+      ]),
+    ),
+  )
+
+/**
+ * What one table says differently from another: its conditions, what each may
+ * be, and the amounts, cell by cell for as many as can be read. Two tables
+ * told apart by different things share no cell to compare.
+ */
+const tableChanges = (was: ScoreTable, now: ScoreTable): readonly Change[] => {
+  const area = 'scoring' as const
+  const before = new Map(was.axes.map((axis) => [axis.key, axis]))
+  const gone = was.axes.filter((axis) => !now.axes.some((one) => one.key === axis.key))
+  const conditions = [
+    ...now.axes.flatMap((axis): readonly Change[] => {
+      const old = before.get(axis.key)
+      const name = conditionNamed(axis)
+      return old === undefined
+        ? [{ area, kind: 'added', name, to: optionsOf(axis) }]
+        : [
+            ...said(area, m.items_changeConditionName(), conditionNamed(old), name),
+            ...said(area, aspect(name, m.items_options()), optionsOf(old), optionsOf(axis)),
+          ]
+    }),
+    ...gone.map((axis) => ({
+      area,
+      kind: 'removed' as const,
+      name: conditionNamed(axis),
+      from: optionsOf(axis),
+    })),
+  ]
+  if (gone.length > 0 || now.axes.length !== was.axes.length) {
+    return [{ area, kind: 'changed', name: m.items_calculatorTable() }, ...conditions]
+  }
+  const amounts = (amount: string) =>
+    amount === '' ? '' : m.items_ceilingAmount({ value: trimAmount(amount) })
+  const old = cellsOf(was)
+  const cells = [...cellsOf(now)].flatMap(([key, cell]) =>
+    said(area, cell.name, amounts(old.get(key)?.amount ?? ''), amounts(cell.amount)),
+  )
+  const left = cells.length - CELLS_SAID
+  return [
+    ...conditions,
+    // one line more than fits is said rather than counted as "one more"
+    ...(left > 1
+      ? [
+          ...cells.slice(0, CELLS_SAID),
+          { area, kind: 'changed' as const, name: m.items_changeMoreCells({ count: left }) },
+        ]
+      : cells),
+  ]
+}
+
 type Versioned = Extract<ScoringDraft, { language: 'v2' }>
 
 const fieldNamed = (draft: Draft, id: string | null): string => {
@@ -178,8 +262,13 @@ const parameterChanges = (
   now: { draft: Draft; scoring: Versioned },
   naming: Naming,
 ): readonly Change[] => {
-  const { contract, locale } = naming
+  const { locale } = naming
+  // a table says itself what its conditions are, in each version of it
+  const contractOf = (scoring: Versioned) =>
+    ownContract(scoring, m.items_conditionUnnamed()) ?? naming.contract
+  const contract = contractOf(now.scoring)
   const schema = parameterSchemaOf(contract, parameter)
+  const schemaThen = parameterSchemaOf(contractOf(was.scoring), parameter)
   const before = own(was.scoring.bindings, parameter)
   const after = own(now.scoring.bindings, parameter)
   // a rule nobody has the contract of any more is known by what its
@@ -190,12 +279,16 @@ const parameterChanges = (
     schema === undefined
       ? (labelled(now.scoring, after) ?? labelled(was.scoring, before) ?? parameter)
       : parameterTitle(contract, parameter, locale)
-  const sourceOf = (draft: Draft, binding: BindingDraft | undefined): string => {
+  const sourceOf = (
+    draft: Draft,
+    binding: BindingDraft | undefined,
+    read: AtomicSchema | undefined,
+  ): string => {
     if (binding === undefined) return ''
     if (binding.kind === 'recognition') {
       return (draft.mode === 'direct' ? m.items_sourceFiled : m.items_sourceRecognition)()
     }
-    const value = constantWords(schema, binding, locale)
+    const value = constantWords(read, binding, locale)
     return value === '' ? '' : m.items_constantOf({ value })
   }
   if (before?.kind !== 'recognition' || after?.kind !== 'recognition') {
@@ -204,21 +297,41 @@ const parameterChanges = (
       ? said(
           'scoring',
           name,
-          constantWords(schema, before, locale),
+          constantWords(schemaThen, before, locale),
           constantWords(schema, after, locale),
         )
-      : said('scoring', name, sourceOf(was.draft, before), sourceOf(now.draft, after))
+      : said(
+          'scoring',
+          name,
+          sourceOf(was.draft, before, schemaThen),
+          sourceOf(now.draft, after, schema),
+        )
   }
   const held = own(was.scoring.recognitions, before.handle)
   const holds = own(now.scoring.recognitions, after.handle)
   if (held === undefined || holds === undefined) return []
+  // a table says itself what its conditions are called and may be, and what
+  // goes by them has only followed
+  const titled = (scoring: Versioned) =>
+    tableIn(scoring)
+      ?.axes.find((axis) => axis.key === parameter)
+      ?.title.trim()
+  const follows =
+    titled(was.scoring) === held.label.trim() && titled(now.scoring) === holds.label.trim()
   const rangeOf = (one: RecognitionDraft) =>
     schema === undefined && one.refinement === null
       ? ''
       : boundsWords(admittedSchemaOf(one, schema!), locale, listed)
   return [
-    ...said('scoring', name, sourceOf(was.draft, before), sourceOf(now.draft, after)),
-    ...said('scoring', aspect(name, m.items_name()), held.label.trim(), holds.label.trim()),
+    ...said(
+      'scoring',
+      name,
+      sourceOf(was.draft, before, schemaThen),
+      sourceOf(now.draft, after, schema),
+    ),
+    ...(follows
+      ? []
+      : said('scoring', aspect(name, m.items_name()), held.label.trim(), holds.label.trim())),
     ...(held.fieldId === holds.fieldId
       ? []
       : said(
@@ -227,7 +340,9 @@ const parameterChanges = (
           fieldNamed(was.draft, held.fieldId),
           fieldNamed(now.draft, holds.fieldId),
         )),
-    ...said('scoring', aspect(name, m.items_range()), rangeOf(held), rangeOf(holds)),
+    ...(titled(now.scoring) === undefined
+      ? said('scoring', aspect(name, m.items_range()), rangeOf(held), rangeOf(holds))
+      : []),
     ...said(
       'scoring',
       aspect(name, m.items_recognitionDescription()),
@@ -249,24 +364,27 @@ const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
   const after = calculatorOf(now)
   const fixed = after.ref === 'fixed@1'
   const each = (now.mode === 'automatic' ? m.items_changeEachPerson : m.items_structureColEach)()
+  const [had, holds] = [tableIn(was.scoring), tableIn(now.scoring)]
+  const tables = had !== null && holds !== null
   const parameters =
-    !fixed &&
-    before.ref === after.ref &&
-    same(before.config, after.config) &&
-    was.scoring.language === 'v2' &&
-    now.scoring.language === 'v2'
-      ? [
-          ...new Set([
-            ...(naming.contract === null ? [] : inputOrder(naming.contract.inputSchema)),
-            ...Object.keys(now.scoring.bindings),
-            ...Object.keys(was.scoring.bindings),
-          ]),
-        ]
-      : []
+    fixed || was.scoring.language !== 'v2' || now.scoring.language !== 'v2'
+      ? []
+      : tables
+        ? // a condition that came or went is said with the table
+          holds.axes.flatMap(({ key }) => (had.axes.some((one) => one.key === key) ? [key] : []))
+        : before.ref === after.ref && same(before.config, after.config)
+          ? [
+              ...new Set([
+                ...(naming.contract === null ? [] : inputOrder(naming.contract.inputSchema)),
+                ...Object.keys(now.scoring.bindings),
+                ...Object.keys(was.scoring.bindings),
+              ]),
+            ]
+          : []
   return [
     ...(before.ref !== after.ref
       ? said('scoring', method, naming.method(before.ref), naming.method(after.ref))
-      : !fixed && !same(before.config, after.config)
+      : !fixed && !tables && !same(before.config, after.config)
         ? [{ area: 'scoring', kind: 'changed', name: method } as const]
         : []),
     ...(fixed
@@ -276,7 +394,10 @@ const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
           before.ref === after.ref ? amountWords(before.config) : '',
           amountWords(after.config),
         )
-      : []),
+      : before.ref === after.ref
+        ? []
+        : said('scoring', each, '', worthWords(after))),
+    ...(tables ? tableChanges(had, holds) : []),
     ...parameters.flatMap((parameter) =>
       parameterChanges(
         parameter,

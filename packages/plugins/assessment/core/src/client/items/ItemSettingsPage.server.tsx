@@ -7,7 +7,7 @@ import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
 import { calculatorSummarySlot, calculatorEditorSlot } from '../../surfaces.ts'
 import { draftOf, type Contract } from './editor/model.ts'
 import { coverageRequestsOf } from './editor/coverage.ts'
-import { asksContract, checkRead, contractRead } from './editor/reads.ts'
+import { asksContract, checkRead, contractRead, ownContract } from './editor/reads.ts'
 import ItemSettingsPage from './ItemSettingsPage.tsx'
 
 export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
@@ -60,7 +60,7 @@ async function prepare(params: Readonly<Record<string, string | undefined>>) {
       if (item !== undefined) {
         const locale = renderRequest().locale
         const draft = draftOf(item, groupResult.value.groups, optionResult.value)
-        let contract: Contract | null = null
+        let contract: Contract | null = ownContract(draft.scoring)
         if (asksContract(draft)) {
           const read = contractRead(batchId, draft, item, locale)
           const key = read.keyOf(read.form)

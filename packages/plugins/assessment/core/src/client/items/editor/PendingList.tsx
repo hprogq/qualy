@@ -196,14 +196,18 @@ export function PendingList({
   if (problems.length === 0) return null
   const wrong = problems.filter((one) => one.tone === 'error').length
   const tone = wrong > 0 ? 'error' : 'pending'
-  const words =
-    failed !== null
-      ? (failed === 'save' ? m.items_saveFailedCount : m.items_publishFailedCount)({
-          count: problems.length,
-        })
-      : wrong > 0
-        ? m.items_fixCount({ count: problems.length })
-        : m.items_pendingCount({ count: problems.length })
+  // what is wrong is counted apart from what is only still to be set, unless
+  // a save was refused over all of them
+  const count = failed !== null || wrong === 0 ? problems.length : wrong
+  const words = (
+    failed === 'save'
+      ? m.items_saveFailedCount
+      : failed !== null
+        ? m.items_publishFailedCount
+        : wrong > 0
+          ? m.items_fixCount
+          : m.items_pendingCount
+  )({ count })
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -222,7 +226,7 @@ export function PendingList({
           <Dot tone={tone} />
           <span {...stylex.props(styles.wordsWide)}>{words}</span>
           <span aria-hidden {...stylex.props(styles.countNarrow)}>
-            {problems.length}
+            {count}
           </span>
           <ChevronDownIcon aria-hidden {...stylex.props(styles.icon12)} />
         </button>

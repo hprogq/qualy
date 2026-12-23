@@ -82,7 +82,8 @@ export const determinationsOf = (
 ): readonly Determination[] =>
   recognitionRows(draft, contract).flatMap(({ parameter, handle, recognition }) => {
     const seat = parameterSchemaOf(contract, parameter)
-    if (seat === undefined) return []
+    // a condition with nothing to choose from yet cannot be determined either
+    if (seat === undefined || validateAtomicProfile(seat).length > 0) return []
     const admitted = admittedSchemaOf(recognition, seat)
     const field = draft.fields.find((one) => one.id === recognition.fieldId)
     const filed = field === undefined ? null : fieldSchemaOf(field)
