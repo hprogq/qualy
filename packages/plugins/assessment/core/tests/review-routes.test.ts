@@ -1,183 +1,122 @@
 import { describe, expect, it } from 'vitest'
+import type { PolicyStage, ReviewPolicy } from '../src/review/policy.ts'
 import {
-  escalationOpen,
-  enterableFrom,
-  isRouteEnd,
-  nextAfter,
-  readResolved,
-  stageById,
-  type ResolvedPolicy,
-} from '../src/review/chain.ts'
-import { readPolicy } from '../src/review/policy.ts'
+  ownSteps,
+  routesInUse,
+  usualRoute,
+  type Askable,
+  type ReviewedQuestion,
+} from '../src/review/routes.ts'
 
-// Two routes, and the one thing that must never change under a round: what
-// the policy it was opened with says, however that policy was written down.
+// Which ways through review a round has, whoever asks: the form that offers
+// them, and whatever sets a question up without the form.
 
-const selector = { kind: 'roleAt' as const, nodeTypeId: 'type', roleIds: ['role'] }
-const quorum = { type: 'any' as const }
+const askable: Askable = {
+  roles: [{ id: 'lead' }, { id: 'counsellor' }],
+  orgTypes: [{ id: 'class' }, { id: 'college' }],
+}
 
-describe('reading a stored policy', () => {
-  it('reads two routes as two routes', () => {
-    const policy = readPolicy({
-      normal: { stages: [{ id: 'n1', selector, quorum }] },
-      escalation: { stages: [{ id: 'd1', selector, quorum }] },
-    })
-    expect(policy.normal.map((one) => one.id)).toEqual(['n1'])
-    expect(policy.escalation.map((one) => one.id)).toEqual(['d1'])
-  })
+let made = 0
+const at = (label: string, roleIds = ['lead'], nodeTypeId = 'class'): PolicyStage => ({
+  id: `s${(made += 1)}`,
+  label,
+  selector: { kind: 'roleAt', nodeTypeId, roleIds },
+  quorum: { type: 'any' },
+})
+const nearest = (label: string, roleId = 'counsellor'): PolicyStage => ({
+  id: `s${(made += 1)}`,
+  label,
+  selector: { kind: 'nearestRole', roleId },
+  quorum: { type: 'any' },
+})
+const question = (
+  title: string,
+  normal: readonly PolicyStage[],
+  escalation: readonly PolicyStage[] = [],
+  over: Partial<ReviewedQuestion> = {},
+): ReviewedQuestion => ({
+  id: title,
+  title,
+  itemType: 'evidence',
+  status: 'active',
+  scoreGroupId: 'conduct',
+  currentRevision: {
+    reviewPolicy: { normal: { stages: normal }, escalation: { stages: escalation } },
+  },
+  ...over,
+})
+const titles = (routes: ReturnType<typeof routesInUse>) =>
+  routes.map(({ questions }) => questions.map(({ title }) => title))
 
-  it('splits one list with a marker in it where the marker says', () => {
-    // everything up to and including the marker was the ordinary flow;
-    // everything after it was what an escalation walked
-    const policy = readPolicy({
-      stages: [
-        { selector, quorum },
-        { selector, quorum },
-        { selector, quorum },
+describe('the ways through review a round has in use', () => {
+  it('puts questions together by whom their steps ask, and the way most go first', () => {
+    const all = { ...at('Together'), quorum: { type: 'all' as const } }
+    const routes = routesInUse(
+      [
+        question('one step', [at('Class')]),
+        question('two steps', [at('Class', ['lead', 'counsellor']), nearest('College')]),
+        question('the same two', [at(' Class ', ['counsellor', 'lead']), nearest('College')]),
+        question('another name', [at('Grade')]),
+        question('a panel', [at('Class')], [all, nearest('College')]),
       ],
-      normalTerminal: 1,
-    })
-    expect(policy.normal.map((one) => one.id)).toEqual(['legacy-0', 'legacy-1'])
-    expect(policy.escalation.map((one) => one.id)).toEqual(['legacy-2'])
-  })
-
-  it('names a step written before names by where it sat in that one list', () => {
-    // the same derivation the round rows were backfilled with, so a round
-    // standing at position 2 still finds position 2
-    const policy = readPolicy({
-      stages: [
-        { selector, quorum },
-        { selector, quorum },
-      ],
-    })
-    expect(policy.normal.map((one) => one.id)).toEqual(['legacy-0'])
-    expect(policy.escalation.map((one) => one.id)).toEqual(['legacy-1'])
-  })
-
-  it('reads a round frozen before the split the same way', () => {
-    const frozen = readResolved({
-      normalTerminal: 0,
-      stages: [
-        { index: 0, selector, quorum, roleIds: ['role'], nodeId: 'a', skipped: null },
-        { index: 1, selector, quorum, roleIds: ['role'], nodeId: 'b', skipped: null },
-      ],
-    })
-    expect(frozen.normal).toEqual([
-      {
-        id: 'legacy-0',
-        // frozen before steps had names: read back nameless, not undefined
-        label: null,
-        route: 'normal',
-        index: 0,
-        selector,
-        quorum,
-        roleIds: ['role'],
-        nodeId: 'a',
-        skipped: null,
-      },
-    ])
-    expect(frozen.escalation.map((one) => ({ id: one.id, index: one.index }))).toEqual([
-      { id: 'legacy-1', index: 0 },
+      askable,
+    )
+    expect(titles(routes)).toEqual([
+      ['two steps', 'the same two'],
+      ['one step'],
+      ['another name'],
+      ['a panel'],
     ])
   })
 
-  it('gives nothing for a policy that is not one', () => {
-    expect(readPolicy(null)).toEqual({ normal: [], escalation: [] })
-    expect(readPolicy('a chain, honest')).toEqual({ normal: [], escalation: [] })
-  })
-})
-
-const stage = (
-  id: string,
-  route: 'normal' | 'escalation',
-  index: number,
-  nodeId: string | null,
-  /**
-   * Why it resolved to no unit, when it did.
-   *
-   * `no-such-level` is a level this participant does not sit under and may
-   * be stepped over; `no-holder` is a vacancy and must not be. They were one
-   * thing here for a long time, which is why only the first was ever walked.
-   */
-  vacant: 'no-such-level' | 'no-holder' = 'no-such-level',
-) => ({
-  id,
-  label: null,
-  route,
-  index,
-  selector,
-  quorum,
-  roleIds: ['role'],
-  nodeId,
-  skipped: nodeId === null ? vacant : null,
-})
-
-describe('walking a resolved policy', () => {
-  const policy: ResolvedPolicy = {
-    normal: [
-      stage('n1', 'normal', 0, 'a'),
-      stage('n2', 'normal', 1, null),
-      stage('n3', 'normal', 2, 'c'),
-    ],
-    escalation: [stage('d1', 'escalation', 0, 'x'), stage('d2', 'escalation', 1, 'y')],
-  }
-
-  it('steps over a level this person sits under no unit of', () => {
-    expect(nextAfter(policy, policy.normal[0]!)?.id).toBe('n3')
-  })
-
-  it('stops at a duty nobody holds rather than stepping over it', () => {
-    // ADR 0007 and §32.62 clause eight: a `nearestRole` step with no holder
-    // anywhere on this lineage is a vacancy, not a level to skip. Stepping
-    // over it made the step before it the route's end, so a claim was
-    // approved and scored with that reviewer never having seen it.
-    const vacancy: ResolvedPolicy = {
-      normal: [
-        stage('n1', 'normal', 0, 'a'),
-        stage('n2', 'normal', 1, null, 'no-holder'),
-        stage('n3', 'normal', 2, 'c'),
+  it('passes over what says nothing about how the round reviews, and steps that ask nobody', () => {
+    const routes = routesInUse(
+      [
+        question('withdrawn', [at('Class')], [], { status: 'voided' }),
+        question('granted to all', [at('Class')], [], { itemType: 'constant' }),
+        question('not reviewed', []),
+        question('unnamed step', [at('')]),
+        question('role gone', [at('Class', ['nobody'])]),
+        question('unit gone', [at('Class', ['lead'], 'faculty')]),
+        question('nearest gone', [nearest('College', 'nobody')]),
+        question('one of two gone', [at('Class', ['nobody', 'lead'])]),
       ],
-      escalation: [],
+      askable,
+    )
+    expect(titles(routes)).toEqual([['one of two gone']])
+    expect(routes[0]!.policy.normal[0]!.selector).toMatchObject({ roleIds: ['lead'] })
+  })
+
+  it('is usually the way of the group, or of the round where the group has none', () => {
+    const items = [
+      question('a', [at('Class')], [], { scoreGroupId: 'sports' }),
+      question('b', [nearest('College')]),
+      question('c', [nearest('College')]),
+    ]
+    const label = (group: string) =>
+      usualRoute(items, group, askable)?.policy.normal.map((stage) => stage.label)
+    expect(label('sports')).toEqual(['Class'])
+    expect(label('conduct')).toEqual(['College'])
+    expect(label('empty')).toEqual(['College'])
+    expect(usualRoute([], 'conduct', askable)).toBeUndefined()
+  })
+
+  it('is taken over under names of its own, but for the steps that were there', () => {
+    const held = at('Class')
+    const had: ReviewPolicy = { normal: [held], escalation: [] }
+    const taken: ReviewPolicy = {
+      normal: [at('Class'), at('Class'), nearest('College')],
+      escalation: [nearest('College')],
     }
-    const next = nextAfter(vacancy, vacancy.normal[0]!)
-    expect(next?.id).toBe('n2')
-    // and it carries no unit, which is what makes an arrival read it as
-    // blocked for want of an assignee
-    expect(next?.nodeId).toBeNull()
-    // so the step before it is not the end of the route
-    expect(isRouteEnd(vacancy, vacancy.normal[0]!)).toBe(false)
-  })
-
-  it('has nowhere to go when the vacancy is the last step', () => {
-    const vacancy: ResolvedPolicy = {
-      normal: [stage('n1', 'normal', 0, 'a'), stage('n2', 'normal', 1, null, 'no-holder')],
-      escalation: [],
-    }
-    // the round stands at the vacancy, and there is nothing after it
-    expect(nextAfter(vacancy, vacancy.normal[1]!)).toBeNull()
-    expect(isRouteEnd(vacancy, vacancy.normal[1]!)).toBe(true)
-  })
-
-  it('knows the end of a route without looking at the other one', () => {
-    expect(isRouteEnd(policy, policy.normal[2]!)).toBe(true)
-    // the last ordinary step is the end of the ordinary route even though
-    // the escalation route has steps after it - they are not after it
-    expect(isRouteEnd(policy, policy.escalation[0]!)).toBe(false)
-    expect(isRouteEnd(policy, policy.escalation[1]!)).toBe(true)
-  })
-
-  it('finds a step by name, and only in the route it belongs to', () => {
-    expect(stageById(policy, 'normal', 'n3')?.index).toBe(2)
-    expect(stageById(policy, 'escalation', 'n3')).toBeNull()
-  })
-
-  it('offers escalating only when there is a route to escalate onto', () => {
-    expect(escalationOpen(policy)).toBe(true)
-    expect(escalationOpen({ normal: policy.normal, escalation: [] })).toBe(false)
-    // an escalation route none of whose steps resolved is no route at all
-    expect(
-      escalationOpen({ normal: policy.normal, escalation: [stage('d1', 'escalation', 0, null)] }),
-    ).toBe(false)
-    expect(enterableFrom(policy, 'escalation', 0)?.id).toBe('d1')
+    const named: string[] = []
+    const own = ownSteps(taken, had, (stage, route, place) => {
+      named.push(`${route} ${place} ${stage.label}`)
+      return `n${named.length}`
+    })
+    expect(own.normal.map(({ id }) => id)).toEqual([held.id, 'n1', 'n2'])
+    expect(own.escalation.map(({ id }) => id)).toEqual(['n3'])
+    expect(named).toEqual(['normal 1 Class', 'normal 2 College', 'escalation 0 College'])
+    // nothing but the names differs
+    expect(own.normal[2]).toEqual({ ...taken.normal[2], id: 'n2' })
   })
 })

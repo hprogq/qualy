@@ -12,7 +12,7 @@ import { calculatorEditorSlot, calculatorSummarySlot } from '../../../surfaces.t
 import { amountOf, trimAmount, unitsOf } from '../../entry/model.ts'
 import { type Placement } from '../paper.ts'
 import { countedEntries } from '../structure.ts'
-import { worthOf } from '../worth.ts'
+import { worthOf } from '../../../scoring/worth.ts'
 import { ParameterTable } from './ParameterTable.tsx'
 import { PartCount } from './PartCount.tsx'
 import { EmptyRow, FormCard, FormPart, ProblemLine, Setting } from './Rows.tsx'

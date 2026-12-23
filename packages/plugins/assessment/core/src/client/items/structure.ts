@@ -1,6 +1,6 @@
 import { amountOf, unitsOf, type ItemDto } from '../entry/model.ts'
 import type { Placement, TreeDraft, TreeGroup } from './paper.ts'
-import { worthOf, type Worth } from './worth.ts'
+import { worthOf, type Worth } from '../../scoring/worth.ts'
 
 // The paper as rows: what the table draws, worked out away from the drawing.
 //

@@ -839,7 +839,7 @@ export function useQuestion({
     }))
   /** both routes of another question, instead of what stood here */
   const takeRoute = (stages: readonly StageDraft[]) =>
-    setDraft((previous) => ({ ...previous, stages: ownSteps(stages, previous.stages) }))
+    setDraft((previous) => ({ ...previous, stages: ownSteps(stages, previous.stages, options) }))
 
   // ---- what the server has said since -------------------------------------
   /** the question as it was saved, taken as the version composed against from here on */

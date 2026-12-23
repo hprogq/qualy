@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect'
-import { AssessmentItemCandidates, ItemTypeCatalog } from '../plugin.ts'
+import { AssessmentItemCandidates, ItemTypeCatalog, type ItemFrame } from '../plugin.ts'
 import { Assessment } from './index.ts'
 
 // The narrow face for questions and groups somebody else proposes. Every act
@@ -13,6 +13,21 @@ export const make = Effect.fn('AssessmentItemCandidates.make')(function* () {
   const itemTypes = yield* ItemTypeCatalog
   const installed = [...itemTypes.keys()].sort()
   return AssessmentItemCandidates.of({
+    rounds: (tenantId, filter, as) =>
+      Effect.map(
+        assessment.pageBatches(tenantId, filter, as),
+        ({ items, total, page, pageSize }) => ({
+          items: items.map(({ id, name, status, manageable }) => ({
+            id,
+            name,
+            status: status as ItemFrame['batch']['status'],
+            manageable,
+          })),
+          total,
+          page,
+          pageSize,
+        }),
+      ),
     frame: (tenantId, batchId, as) =>
       Effect.gen(function* () {
         const listed = yield* assessment.listScoreGroups(tenantId, batchId, as)

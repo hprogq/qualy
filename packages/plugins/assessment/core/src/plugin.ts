@@ -36,6 +36,7 @@ export type {
 export type { ItemConfigInput } from './item/config.ts'
 // how a stored route is read, whichever version wrote it
 export { policyModeOf, readPolicy, type PolicyStage, type ReviewPolicy } from './review/policy.ts'
+export { ownSteps, routesInUse, usualRoute, type RouteInUse } from './review/routes.ts'
 export { MAX_ISSUES } from './issues.ts'
 
 // This domain's two faces in the descriptor model: what a plugin writes to
@@ -645,6 +646,9 @@ export interface ItemFrame {
  * Questions and groups proposed by somebody other than the editor, put
  * through the same gate the editor's own saves go through.
  *
+ * `rounds` are the batches somebody can see, by what they are called, for a
+ * caller that was only told a name.
+ *
  * `frame` says what a candidate may be placed on and made of: the batch's
  * score groups, its questions as they stand, the question kinds installed,
  * and the roles and kinds of unit a step of a route may name. `find` is one
@@ -666,6 +670,16 @@ export interface ItemFrame {
 export class AssessmentItemCandidates extends Context.Service<
   AssessmentItemCandidates,
   {
+    readonly rounds: (
+      tenantId: string,
+      filter: { readonly q?: string; readonly page: number; readonly limit: number },
+      as: Principal,
+    ) => Effect.Effect<{
+      readonly items: readonly (ItemFrame['batch'] & Pick<ItemFrame, 'manageable'>)[]
+      readonly total: number
+      readonly page: number
+      readonly pageSize: number
+    }>
     readonly frame: (
       tenantId: string,
       batchId: string,

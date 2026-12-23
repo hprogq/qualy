@@ -25,6 +25,7 @@ import {
 } from '@qualy/web-value-form/model'
 import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../api.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../../../entry/summary.ts'
+import { readPolicy, type PolicyStage, type ReviewPolicy } from '../../../review/policy.ts'
 import type { ItemDto } from '../../entry/model.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import type { ItemOptions } from '../options.ts'
@@ -367,66 +368,29 @@ const scoringDraftOf = (stored: unknown): ScoringDraft => {
   }
 }
 
-interface StoredStage {
-  id?: string
-  label?: string
-  selector?: { kind?: string; nodeTypeId?: string; roleIds?: string[]; roleId?: string }
-  quorum?: { type?: string }
+/** two routes as the pen holds them, one list with each step saying which it is on */
+export const stagesFrom = (policy: ReviewPolicy, options: ItemOptions): StageDraft[] => {
+  const drafted =
+    (chain: StageDraft['chain']) =>
+    ({ id, label = '', selector, quorum }: PolicyStage): StageDraft => ({
+      key: id,
+      label,
+      kind: selector.kind,
+      nodeTypeId: options.orgTypes[0]?.id ?? '',
+      roleIds: [],
+      roleId: options.roles[0]?.id ?? '',
+      ...(selector.kind === 'roleAt'
+        ? { nodeTypeId: selector.nodeTypeId, roleIds: [...selector.roleIds] }
+        : { roleId: selector.roleId }),
+      participation: quorum.type === 'all' ? 'all' : 'any',
+      chain,
+    })
+  return [...policy.normal.map(drafted('normal')), ...policy.escalation.map(drafted('escalation'))]
 }
 
-/**
- * The stored policy back into the pen, whichever version wrote it: a policy
- * written as one list with `normalTerminal` in it is read as the split it
- * always described, and its steps keep the names they are known by.
- */
-export const stagesOf = (stored: unknown, options: ItemOptions): StageDraft[] => {
-  const held = stored as
-    | {
-        normal?: { stages?: StoredStage[] }
-        escalation?: { stages?: StoredStage[] }
-        doubt?: { stages?: StoredStage[] }
-        stages?: StoredStage[]
-        normalTerminal?: number
-      }
-    | undefined
-  const other = held?.escalation ?? held?.doubt
-  const draftOne = (stage: StoredStage, chain: 'normal' | 'escalation', id: string): StageDraft =>
-    stage.selector?.kind === 'nearestRole'
-      ? {
-          key: id,
-          label: stage.label ?? '',
-          kind: 'nearestRole',
-          nodeTypeId: options.orgTypes[0]?.id ?? '',
-          roleIds: [],
-          roleId: stage.selector.roleId ?? options.roles[0]?.id ?? '',
-          participation: stage.quorum?.type === 'all' ? 'all' : 'any',
-          chain,
-        }
-      : {
-          key: id,
-          label: stage.label ?? '',
-          kind: 'roleAt',
-          nodeTypeId: stage.selector?.nodeTypeId ?? options.orgTypes[0]?.id ?? '',
-          roleIds: stage.selector?.roleIds ?? [],
-          roleId: options.roles[0]?.id ?? '',
-          participation: stage.quorum?.type === 'all' ? 'all' : 'any',
-          chain,
-        }
-  if (Array.isArray(held?.normal?.stages) || Array.isArray(other?.stages)) {
-    return [
-      ...(held?.normal?.stages ?? []).map((stage, index) =>
-        draftOne(stage, 'normal', stage.id ?? `legacy-${index}`),
-      ),
-      ...(other?.stages ?? []).map((stage, index) =>
-        draftOne(stage, 'escalation', stage.id ?? `legacy-${index}`),
-      ),
-    ]
-  }
-  const terminal = held?.normalTerminal ?? 0
-  return (held?.stages ?? []).map((stage, index) =>
-    draftOne(stage, index > terminal ? 'escalation' : 'normal', stage.id ?? `legacy-${index}`),
-  )
-}
+/** the stored policy back into the pen, whichever version wrote it */
+export const stagesOf = (stored: unknown, options: ItemOptions): StageDraft[] =>
+  stagesFrom(readPolicy(stored), options)
 
 /** the stored question back into the pen; nothing is invented for a new one */
 export const draftOf = (
@@ -992,7 +956,7 @@ export const levelsAsked = (
 // last escalation step is a step the chain still owes a successor, said as
 // such on the chain and holding the save (see `problemsOf`); writing it as
 // "any" instead changed a choice nobody had taken back.
-const storedStage = (stage: StageDraft) => ({
+const storedStage = (stage: StageDraft): PolicyStage => ({
   id: stage.key,
   ...(stage.label.trim() !== '' ? { label: stage.label.trim() } : {}),
   selector:
@@ -1005,12 +969,17 @@ const storedStage = (stage: StageDraft) => ({
   },
 })
 
+/** the steps the pen holds as the two routes they are */
+export const policyFrom = (stages: readonly StageDraft[]): ReviewPolicy => {
+  const on = (chain: StageDraft['chain']) =>
+    stages.filter((one) => one.chain === chain).map(storedStage)
+  return { normal: on('normal'), escalation: on('escalation') }
+}
+
 export const reviewPolicyOf = (draft: Draft) => {
   if (draft.mode !== 'review') return { mode: 'none' }
-  return {
-    normal: { stages: stagesOn(draft, 'normal').map(storedStage) },
-    escalation: { stages: stagesOn(draft, 'escalation').map(storedStage) },
-  }
+  const { normal, escalation } = policyFrom(draft.stages)
+  return { normal: { stages: normal }, escalation: { stages: escalation } }
 }
 
 /**

@@ -11,7 +11,7 @@ import { trimAmount } from '../../entry/model.ts'
 import type { ItemOptions } from '../options.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import { tableIn } from '../table/scoring.ts'
-import { worthOf } from '../worth.ts'
+import { worthOf } from '../../../scoring/worth.ts'
 import {
   admittedSchemaOf,
   areasOf,

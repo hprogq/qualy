@@ -1,12 +1,14 @@
 import { compareDecimal, parseDecimal } from '@qualy/value-schema'
 
-import { isAmount } from '../../scoring/amount.ts'
-import { LOOKUP_REF, tableOf } from '../../scoring/score-table.ts'
+import { isAmount } from './amount.ts'
+import { LOOKUP_REF, tableOf } from './score-table.ts'
 
 // What one record of a question comes to, as far as that can be read off the
 // way it is scored: a fixed amount is one figure, a table is everything
 // between its lowest cell and its highest. A formula says nothing until it is
 // run, and neither does a table with a cell still to be filled in.
+//
+// Pure, and read on both sides, wherever a question is told by its worth.
 
 /** the least and the most one record comes to, the same words twice where they are one amount */
 export interface Worth {

@@ -78,6 +78,38 @@ describe.runIf(postgresAvailable)('questions composed outside the editor', () =>
     await db?.dispose()
   })
 
+  it('finds the rounds somebody can see by what they are called', async () => {
+    const { all, fresh, none, strange } = ok(
+      await run(
+        db.url,
+        withFace(
+          Effect.gen(function* () {
+            const f = yield* seed('candidates-rounds')
+            yield* runningBatch(f)
+            yield* emptyRound(f)
+            const candidates = yield* AssessmentItemCandidates
+            const rounds = (who: string, q: string) =>
+              candidates.rounds(f.t, { q, page: 1, limit: 10 }, f.principal(who))
+            return {
+              all: yield* rounds(f.admin, ''),
+              fresh: yield* rounds(f.admin, 'fresh'),
+              none: yield* rounds(f.admin, 'no such round'),
+              strange: yield* rounds(f.recorder, ''),
+            }
+          }),
+        ),
+      ),
+    )
+    expect(all).toMatchObject({ total: 2, page: 1, pageSize: 10 })
+    expect(all.items.every(({ manageable }) => manageable)).toBe(true)
+    expect(fresh.items).toEqual([
+      { id: expect.any(String), name: 'Fresh round', status: 'draft', manageable: true },
+    ])
+    expect(none).toMatchObject({ items: [], total: 0 })
+    // whoever works on a round without preparing it is told so
+    expect(strange.items.map(({ manageable }) => manageable)).toEqual([false, false])
+  })
+
   it('says what one may be placed on, and whether this person may place it', async () => {
     const { frame, stranger, itemId } = ok(
       await run(

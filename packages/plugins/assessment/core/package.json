@@ -89,7 +89,8 @@
     "./server/scoring-authoring-access": "./src/server/scoring-authoring-access.ts",
     "./score-table": "./src/scoring/score-table.ts",
     "./surfaces": "./src/surfaces.ts",
-    "./testkit": "./src/testkit.ts"
+    "./testkit": "./src/testkit.ts",
+    "./worth": "./src/scoring/worth.ts"
   },
   "imports": {
     "#messages": {
