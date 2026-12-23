@@ -527,9 +527,6 @@ importers:
         specifier: workspace:*
         version: link:packages/plugins/infra/web
     devDependencies:
-      '@effect/ai-openai-compat':
-        specifier: 'catalog:'
-        version: 4.2.1(effect@4.2.1)
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.2.1)

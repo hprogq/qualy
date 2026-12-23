@@ -44,7 +44,6 @@
     "@qualy/plugin-web": "workspace:*"
   },
   "devDependencies": {
-    "@effect/ai-openai-compat": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
@@ -135,8 +134,6 @@
     "sandbox:down": "docker compose --profile sandbox down sandbox-runtime sandbox-authoring",
     "sandbox:smoke": "node tools/quality/sandbox-smoke.ts",
     "smoke:formula-production": "node tools/quality/formula-production-smoke.ts",
-    "i18n": "node packages/build/messages/src/cli.ts",
-    "ai:eval": "node --env-file-if-exists=.env tools/ai/eval-items.ts",
-    "ai:eval:formulas": "node --env-file-if-exists=.env tools/ai/eval-formulas.ts"
+    "i18n": "node packages/build/messages/src/cli.ts"
   }
 }
