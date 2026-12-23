@@ -35,7 +35,7 @@ import {
   recognitionSourceOf,
 } from './plan.ts'
 import { db } from '../server/db.ts'
-import { policyModeOf } from '../review/chain.ts'
+import { policyModeOf } from '../review/policy.ts'
 import { readEntryChannels } from '../item/channels.ts'
 
 const RANGE = /^\[(\d{4}-\d{2}-\d{2}),(\d{4}-\d{2}-\d{2})\)$/

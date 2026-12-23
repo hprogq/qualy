@@ -262,6 +262,20 @@ export const itemCountOf = (tenantId: string, batchId: string) =>
     )
     .pipe(Effect.map((row) => Number(row.count)))
 
+/** the place after every question a group holds, where one that says nothing goes */
+export const nextPlaceIn = (tenantId: string, batchId: string, scoreGroupId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentItem')
+        .select((eb) => eb.fn.max('sortOrder').as('last'))
+        .where('tenantId', '=', tenantId)
+        .where('batchId', '=', batchId)
+        .where('scoreGroupId', '=', scoreGroupId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (row?.last == null ? 0 : Number(row.last) + 1)))
+
 export const itemOf = (tenantId: string, itemId: string) =>
   db
     .query((k) =>

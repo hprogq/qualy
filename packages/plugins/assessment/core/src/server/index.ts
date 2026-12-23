@@ -1,9 +1,7 @@
 import { validateReviewPolicy } from '../item/policy.ts'
 import { readReviewRoutes, type ReviewRouteStage } from '../review/tracking.ts'
-import {
-  readPolicy as trackingPolicyOf,
-  resolvePolicy as resolveTrackingPolicy,
-} from '../review/chain.ts'
+import { resolvePolicy as resolveTrackingPolicy } from '../review/chain.ts'
+import { readPolicy as trackingPolicyOf } from '../review/policy.ts'
 import { instanceOf as trackingInstanceOf } from '../review/db.ts'
 import { AttachmentUnavailable } from '../errors.ts'
 import { entryFileIds, historyFileIds, reviewFileIds } from '../attachment/citations.ts'
@@ -1999,6 +1997,7 @@ export class Assessment extends Context.Service<
     readonly setItemStatus: ItemMethods['setItemStatus']
     readonly listScoreGroups: ItemMethods['listScoreGroups']
     readonly replaceScoreGroups: ItemMethods['replaceScoreGroups']
+    readonly addScoreGroups: ItemMethods['addScoreGroups']
     readonly previewScoring: ItemMethods['previewScoring']
     readonly checkItem: ItemMethods['checkItem']
     readonly tryItem: ItemMethods['tryItem']

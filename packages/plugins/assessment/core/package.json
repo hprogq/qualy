@@ -87,6 +87,7 @@
     "./server/configuration-access": "./src/server/configuration-access.ts",
     "./server/item-candidates": "./src/server/item-candidates.ts",
     "./server/scoring-authoring-access": "./src/server/scoring-authoring-access.ts",
+    "./score-table": "./src/scoring/score-table.ts",
     "./surfaces": "./src/surfaces.ts",
     "./testkit": "./src/testkit.ts"
   },

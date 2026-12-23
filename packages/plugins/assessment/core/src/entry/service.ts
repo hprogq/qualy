@@ -99,13 +99,8 @@ import {
   type OwnerWorkFacts,
   type ParticipantAnchor,
 } from './db.ts'
-import {
-  enterableFrom,
-  stageArrival,
-  policyModeOf,
-  readPolicy,
-  resolvePolicy,
-} from '../review/chain.ts'
+import { enterableFrom, resolvePolicy, stageArrival } from '../review/chain.ts'
+import { policyModeOf, readPolicy } from '../review/policy.ts'
 import {
   openSupplementsOfEntries,
   supplementsOfInstances,

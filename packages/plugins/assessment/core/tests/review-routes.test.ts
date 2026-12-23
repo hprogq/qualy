@@ -4,11 +4,11 @@ import {
   enterableFrom,
   isRouteEnd,
   nextAfter,
-  readPolicy,
   readResolved,
   stageById,
   type ResolvedPolicy,
 } from '../src/review/chain.ts'
+import { readPolicy } from '../src/review/policy.ts'
 
 // Two routes, and the one thing that must never change under a round: what
 // the policy it was opened with says, however that policy was written down.

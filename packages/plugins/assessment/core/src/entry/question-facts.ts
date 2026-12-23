@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { db } from '../server/db.ts'
-import { policyModeOf, readPolicy, routeReaches, type PolicyStage } from '../review/chain.ts'
+import { routeReaches } from '../review/chain.ts'
+import { policyModeOf, readPolicy, type PolicyStage } from '../review/policy.ts'
 import { opensTo, readEntryChannels } from '../item/channels.ts'
 
 /**

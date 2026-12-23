@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
-import { readPolicy, readResolved, type ReviewRoute } from '../review/chain.ts'
+import { readResolved, type ReviewRoute } from '../review/chain.ts'
+import { readPolicy } from '../review/policy.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
 import type { LiveEntryRow, OpenRoundRow } from './db.ts'
 

@@ -91,7 +91,6 @@ import type { GateDecision } from '../phase/gate.ts'
 import {
   escalationOpen,
   isPanelStage,
-  readPolicy,
   resolveArrival,
   resolvePolicy,
   isRouteEnd,
@@ -101,6 +100,7 @@ import {
   type ResolvedPolicy,
   type ResolvedStage,
 } from './chain.ts'
+import { readPolicy } from './policy.ts'
 import { standingPlace } from '../entry/db.ts'
 import {
   activeReviewBatches,

@@ -1004,4 +1004,42 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
     ])
     expect(result.onceAsked.total).toBe('5.00')
   })
+
+  it('puts a question that names no place after the others of its group, new or moved', async () => {
+    const { titles, moved } = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('lifecycle-places')
+          const assessment = yield* Assessment
+          const admin = f.principal(f.admin)
+          const { batch, item } = yield* runningBatch(f)
+          const paper = item.scoreGroupId
+          const { added } = yield* assessment.addScoreGroups(
+            f.t,
+            batch.id,
+            [{ name: 'Another group', cap: null, floor: null, into: { id: paper } }],
+            admin,
+          )
+          // somebody arranged them: the first of all was dragged down
+          yield* assessment.updateItem(f.t, item.id, { sortOrder: 5 }, admin)
+          const second = yield* compose(f, batch.id, paper, 'second', '1.00')
+          yield* compose(f, batch.id, paper, 'third', '1.00')
+          const listed = Effect.map(
+            assessment.listItems(f.t, batch.id, admin),
+            ({ items }) => items,
+          )
+          const titles = (yield* listed).map((one) => one.title)
+          yield* compose(f, batch.id, added[0]!, 'elsewhere', '1.00')
+          yield* assessment.updateItem(f.t, second.id, { scoreGroupId: added[0]! }, admin)
+          const moved = (yield* listed)
+            .filter((one) => one.scoreGroupId === added[0])
+            .map((one) => one.title)
+          return { titles, moved }
+        }),
+      ),
+    )
+    expect(titles).toEqual(['退役复学', 'second', 'third'])
+    expect(moved).toEqual(['elsewhere', 'second'])
+  })
 })

@@ -2,14 +2,17 @@ import { Context, Layer } from 'effect'
 import type { Effect, Schema } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
-import type { BatchNotFound, ItemNotFound } from './errors.ts'
+import type { BatchNotFound, BatchReadOnly, ItemNotFound, ScoreGroupInvalid } from './errors.ts'
 import type {
   CreateItemError,
   CreateItemInput,
   ItemCheckInput,
   ItemCheckView,
   ItemView,
+  NewScoreGroup,
   ScoreGroupView,
+  UpdateItemError,
+  UpdateItemInput,
 } from './item/service.ts'
 import type {
   AtomicSchema,
@@ -19,7 +22,20 @@ import type {
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { boundIssues } from './issues.ts'
 
-export type { CreateItemInput, ItemView } from './item/service.ts'
+export type {
+  CheckIssue,
+  CreateItemError,
+  CreateItemInput,
+  ItemRevisionView,
+  ItemView,
+  NewScoreGroup,
+  ScoreGroupView,
+  UpdateItemError,
+  UpdateItemInput,
+} from './item/service.ts'
+export type { ItemConfigInput } from './item/config.ts'
+// how a stored route is read, whichever version wrote it
+export { policyModeOf, readPolicy, type PolicyStage, type ReviewPolicy } from './review/policy.ts'
 export { MAX_ISSUES } from './issues.ts'
 
 // This domain's two faces in the descriptor model: what a plugin writes to
@@ -608,25 +624,44 @@ export class AssessmentScoringAuthoringAccess extends Context.Service<
   }
 >()('@qualy/plugin-assessment/ScoringAuthoringAccess') {}
 
+/** what a question proposed for a round may be placed on, and made of */
+export interface ItemFrame {
+  readonly batch: {
+    readonly id: string
+    readonly name: string
+    readonly status: 'draft' | 'active' | 'archived'
+  }
+  readonly groups: readonly ScoreGroupView[]
+  /** the round's questions as they stand, the withdrawn ones among them */
+  readonly items: readonly ItemView[]
+  readonly itemTypes: readonly string[]
+  /** who a step of a route may ask, and at which kind of unit; nothing for a mere reader */
+  readonly roles: readonly { readonly id: string; readonly name: string }[]
+  readonly orgTypes: readonly { readonly id: string; readonly name: string }[]
+  readonly manageable: boolean
+}
+
 /**
- * Questions proposed by somebody other than the editor, put through the
- * same gate the editor's own saves go through.
+ * Questions and groups proposed by somebody other than the editor, put
+ * through the same gate the editor's own saves go through.
  *
- * Three acts and nothing more. `frame` says what a candidate may be placed
- * on: the batch's score groups, its questions (whose review routes are the
- * only ones a candidate may take - a route names the tenant's own roles and
- * units, which nobody outside the editor gets to make up) and the question
- * kinds installed. `check` is
- * the save gauntlet without the write - the same checks, in the same order,
- * under the same batch lock - and answers every reason at once. `create` is
- * the save itself, refused for every reason a save from the editor would be.
- * Whoever proposes the question decides nothing about it: authority is
- * asked of the principal passed in, on every call, exactly as the editor's
- * screen would be asked.
+ * `frame` says what a candidate may be placed on and made of: the batch's
+ * score groups, its questions as they stand, the question kinds installed,
+ * and the roles and kinds of unit a step of a route may name. `find` is one
+ * question by itself. `check` is the save gauntlet without the write - the
+ * same checks, in the same order, under the same batch lock - and answers
+ * every reason at once. `create` and `update` are the saves themselves,
+ * refused for every reason a save from the editor would be, and `addGroups`
+ * puts groups beside the ones there are and touches none of those.
  *
- * `create` joins a transaction its caller opened, as every write here does,
- * so a caller that records its own side of the act - which candidate became
- * which question - can commit both or neither.
+ * Whoever proposes decides nothing about it: authority is asked of the
+ * principal passed in, on every call, exactly as the editor's screen would
+ * be asked. Publishing a question is not here, and neither is taking one
+ * away: those are pressed where the question can be looked at.
+ *
+ * Every write joins a transaction its caller opened, as every write of this
+ * plugin does, so a caller that records its own side of the act - which
+ * candidate became which question - can commit both or neither.
  */
 export class AssessmentItemCandidates extends Context.Service<
   AssessmentItemCandidates,
@@ -635,16 +670,12 @@ export class AssessmentItemCandidates extends Context.Service<
       tenantId: string,
       batchId: string,
       as: Principal,
-    ) => Effect.Effect<
-      {
-        readonly groups: readonly ScoreGroupView[]
-        /** the batch's questions as they stand, whose review routes a candidate may borrow */
-        readonly items: readonly ItemView[]
-        readonly itemTypes: readonly string[]
-        readonly manageable: boolean
-      },
-      BatchNotFound | AccessDenied
-    >
+    ) => Effect.Effect<ItemFrame, BatchNotFound | AccessDenied>
+    readonly find: (
+      tenantId: string,
+      itemId: string,
+      as: Principal,
+    ) => Effect.Effect<ItemView & { readonly manageable: boolean }, ItemNotFound | AccessDenied>
     readonly check: (
       tenantId: string,
       batchId: string,
@@ -664,6 +695,34 @@ export class AssessmentItemCandidates extends Context.Service<
       { readonly itemId: string; readonly revisionId: string | null; readonly item: ItemView },
       CreateItemError,
       ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+    >
+    /**
+     * A change to a question nobody stands under yet. One that would move
+     * what somebody already has comes back undone, with what it would move:
+     * that is decided on the question's own page.
+     */
+    readonly update: (
+      tenantId: string,
+      itemId: string,
+      input: UpdateItemInput,
+      as: Principal,
+    ) => Effect.Effect<
+      ItemView,
+      UpdateItemError,
+      ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+    >
+    readonly addGroups: (
+      tenantId: string,
+      batchId: string,
+      groups: readonly NewScoreGroup[],
+      as: Principal,
+    ) => Effect.Effect<
+      {
+        readonly groups: readonly ScoreGroupView[]
+        /** the ids of the new ones, in the order they were given */
+        readonly added: readonly string[]
+      },
+      BatchNotFound | BatchReadOnly | AccessDenied | ScoreGroupInvalid
     >
   }
 >()('@qualy/plugin-assessment/ItemCandidates') {}

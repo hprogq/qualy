@@ -4,6 +4,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog, type RuntimeRef } from '../plugin.ts'
+import { MAX_SCORE_GROUPS } from '../api.ts'
 import {
   ItemActionRefused,
   BatchNotFound,
@@ -48,7 +49,7 @@ import { kindOf, type NormalizedAtomicSchema } from '@qualy/value-schema'
 import { patternWeightIssues } from '@qualy/value-schema/regex'
 import { normalizeScoringAuthoring } from '../scoring/authoring.ts'
 import { tryRecords, type TrialRecord, type TriedRecord } from './trial.ts'
-import { policyModeOf } from '../review/chain.ts'
+import { policyModeOf, readPolicy } from '../review/policy.ts'
 import type { EntryChannel } from './channels.ts'
 import {
   ITEMS_PER_BATCH_MOST,
@@ -73,7 +74,6 @@ import {
 import {
   enterableFrom,
   isPanelStage,
-  readPolicy,
   resolvePolicy,
   routeOf,
   stageArrival,
@@ -108,6 +108,7 @@ import {
   itemsOf,
   frozenProposalsOfItem,
   liveEntryPayloads,
+  nextPlaceIn,
   nextRevisionNo,
   openRoundsOfItem,
   revisionOf,
@@ -185,15 +186,9 @@ export interface CreateItemInput {
   readonly title: string
   readonly scoreGroupId: string
   readonly maxEntries: number | null
+  /** where it stands in its group; after the ones there are when it does not say */
   readonly sortOrder?: number
   readonly config: ItemConfigInput
-  /**
-   * Optional batch item whose reviewPolicy is dynamically borrowed at creation
-   * time (used by AI candidate adoption under §32.107(2)). Re-verified under
-   * the batch lock so a concurrent void cannot slip between preview and save;
-   * omitted for explicit review policies and user-confirmed snapshots.
-   */
-  readonly borrowedPolicyItemId?: string | undefined
 }
 
 export interface UpdateItemInput {
@@ -206,6 +201,7 @@ export interface UpdateItemInput {
   readonly itemType?: string
   readonly scoreGroupId?: string
   readonly maxEntries?: number | null
+  /** where it stands in its group; after the others when it moves and does not say */
   readonly sortOrder?: number
   readonly config?: ItemConfigInput
   readonly reason?: string
@@ -230,6 +226,18 @@ export interface ScoreGroupSpec {
   readonly cap: string | null
   readonly floor: string | null
   readonly sortOrder?: number
+}
+
+/** a group the round does not have yet */
+export interface NewScoreGroup {
+  readonly name: string
+  readonly cap: string | null
+  readonly floor: string | null
+  /**
+   * What it adds up into: a group of the round, or one listed before it, by
+   * its place in the list. Null for the one everything else is inside.
+   */
+  readonly into: { readonly id: string } | { readonly at: number } | null
 }
 
 export interface ReplaceScoreGroupsInput {
@@ -343,6 +351,26 @@ export interface ItemMethods {
     input: ReplaceScoreGroupsInput,
     as: Principal,
   ) => Effect.Effect<{ groups: readonly ScoreGroupView[]; version: number }, ReplaceGroupsError>
+  /**
+   * Groups put beside the ones there are, which stay exactly as they are.
+   *
+   * For a caller that has only something to add. It never saw the rest of
+   * the tree as its own to send back, so nothing somebody else saved
+   * meanwhile is in its way or at its mercy.
+   */
+  readonly addScoreGroups: (
+    tenantId: string,
+    batchId: string,
+    groups: readonly NewScoreGroup[],
+    as: Principal,
+  ) => Effect.Effect<
+    {
+      groups: readonly ScoreGroupView[]
+      /** the ids of the new ones, in the order they were given */
+      added: readonly string[]
+    },
+    BatchNotFound | BatchReadOnly | AccessDenied | ScoreGroupInvalid
+  >
   readonly previewScoring: (
     tenantId: string,
     batchId: string,
@@ -1549,24 +1577,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
                 issues: [{ path: 'batch', reason: 'too-many-items' }],
               })
             }
-            let submittedConfig = input.config
-            if (input.borrowedPolicyItemId !== undefined) {
-              const source = yield* itemOf(tenantId, input.borrowedPolicyItemId)
-              const sourceRevision =
-                source === null ||
-                source.batchId !== batchId ||
-                source.status === 'voided' ||
-                source.currentRevisionId === null
-                  ? null
-                  : yield* revisionOf(tenantId, source.currentRevisionId)
-              if (sourceRevision === null) {
-                return yield* new ItemConfigInvalid({
-                  issues: [{ path: 'reviewPolicy', reason: 'policy-source-unavailable' }],
-                })
-              }
-              submittedConfig = { ...input.config, reviewPolicy: sourceRevision.reviewPolicy }
-            }
-            const heavy = weightIssues(submittedConfig)
+            const heavy = weightIssues(input.config)
             if (heavy.length > 0) return yield* new ItemConfigInvalid({ issues: heavy })
             const batch = yield* oneBatch(tenantId, batchId)
             const groups = yield* groupsOf(tenantId, batchId)
@@ -1582,7 +1593,8 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
               title: input.title,
               scoreGroupId: input.scoreGroupId,
               maxEntries: input.maxEntries,
-              sortOrder: input.sortOrder ?? 0,
+              sortOrder:
+                input.sortOrder ?? (yield* nextPlaceIn(tenantId, batchId, input.scoreGroupId)),
             })
             const item = (yield* itemOf(tenantId, itemId))!
             const materialRange = deps.parseRange(String(batch!.materialRange))
@@ -1590,13 +1602,13 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
             // are minted at creation, not at some later edit
             const normalized = yield* normalizeScoringAuthoring({
               current: null,
-              submitted: submittedConfig.scoringConfig,
+              submitted: input.config.scoringConfig,
               mint: mintRecognitionIds,
             })
             if ('issues' in normalized) {
               return yield* new ItemConfigInvalid({ issues: normalized.issues })
             }
-            const config = { ...submittedConfig, scoringConfig: normalized.config }
+            const config = { ...input.config, scoringConfig: normalized.config }
             const appended = yield* appendRevision({
               tenantId,
               item,
@@ -1850,15 +1862,20 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
               if (target.itemType !== item.itemType) {
                 fieldDiff['itemType'] = [item.itemType, target.itemType]
               }
-              if (input.scoreGroupId !== undefined && input.scoreGroupId !== item.scoreGroupId) {
-                fieldDiff['scoreGroupId'] = [item.scoreGroupId, input.scoreGroupId]
-              }
+              const moved =
+                input.scoreGroupId !== undefined && input.scoreGroupId !== item.scoreGroupId
+              if (moved) fieldDiff['scoreGroupId'] = [item.scoreGroupId, input.scoreGroupId]
+              // coming into a group without a place to stand is coming last,
+              // whether the question is new or moved
+              const sortOrder =
+                input.sortOrder ??
+                (moved
+                  ? yield* nextPlaceIn(tenantId, item.batchId, input.scoreGroupId)
+                  : item.sortOrder)
               if (input.maxEntries !== undefined && input.maxEntries !== item.maxEntries) {
                 fieldDiff['maxEntries'] = [item.maxEntries, input.maxEntries]
               }
-              if (input.sortOrder !== undefined && input.sortOrder !== item.sortOrder) {
-                fieldDiff['sortOrder'] = [item.sortOrder, input.sortOrder]
-              }
+              if (sortOrder !== item.sortOrder) fieldDiff['sortOrder'] = [item.sortOrder, sortOrder]
 
               // On a running round, changing what a question is worth needs a
               // sentence saying why (assessment-design §32.8): the scoring
@@ -1900,7 +1917,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
                           ? { scoreGroupId: input.scoreGroupId }
                           : {}),
                         ...(input.maxEntries !== undefined ? { maxEntries: input.maxEntries } : {}),
-                        ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+                        sortOrder,
                       },
                     }),
               )
@@ -2164,6 +2181,18 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
 
   /** an amount as the engine's integer, or null; the schema already vetted it */
   const scaled = (value: string | null) => (value === null ? null : scaledAmount(value))
+  /**
+   * Whether a group can never keep to both its limits. Compared as the
+   * engine's own integers: a float comparison here would be a second
+   * arithmetic beside the scoring one.
+   */
+  const crossed = ({
+    cap,
+    floor,
+  }: {
+    readonly cap: string | null
+    readonly floor: string | null
+  }) => cap !== null && floor !== null && scaled(floor)! > scaled(cap)!
 
   const replaceScoreGroups: ItemMethods['replaceScoreGroups'] = Effect.fn(
     'Assessment.replaceScoreGroups',
@@ -2191,13 +2220,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
             if (spec.id !== undefined && !existingById.has(spec.id)) {
               refusals.push({ reason: 'group-not-found', groupId: spec.id, index })
             }
-            // compared as the engine's own integers: a float comparison here
-            // would be a second arithmetic beside the scoring one
-            if (
-              spec.cap !== null &&
-              spec.floor !== null &&
-              scaled(spec.floor)! > scaled(spec.cap)!
-            ) {
+            if (crossed(spec)) {
               refusals.push({ reason: 'floor-above-cap', groupId: spec.id ?? null, index })
             }
           }
@@ -2356,6 +2379,75 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
       ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
     )
   })
+
+  const addScoreGroups: ItemMethods['addScoreGroups'] = Effect.fn('Assessment.addScoreGroups')(
+    function* (tenantId, batchId, wanted, as) {
+      return yield* withDb(
+        transaction(
+          Effect.gen(function* () {
+            const locked = yield* lockBatch(tenantId, batchId)
+            if (!locked) return yield* new BatchNotFound()
+            yield* deps.requireRosterReach(as, tenantId, batchId)
+            if (locked.status === 'archived') return yield* new BatchReadOnly()
+            const existing = yield* groupsOf(tenantId, batchId)
+            const known = new Set(existing.map((group) => group.id))
+            const refusals: { reason: string; groupId: null; index: number }[] = []
+            const refused = (reason: string, index: number) =>
+              refusals.push({ reason, groupId: null, index })
+            let papers = existing.filter((group) => group.parentGroupId === null).length
+            for (const [index, group] of wanted.entries()) {
+              const { into } = group
+              if (crossed(group)) refused('floor-above-cap', index)
+              if (into === null) {
+                papers += 1
+                if (papers > 1) refused('one-paper-only', index)
+              } else if ('id' in into ? !known.has(into.id) : !(into.at >= 0 && into.at < index)) {
+                refused('parent-not-in-batch', index)
+              }
+            }
+            if (existing.length + wanted.length > MAX_SCORE_GROUPS) {
+              refused('too-many-groups', wanted.length - 1)
+            }
+            if (refusals.length > 0) return yield* new ScoreGroupInvalid({ refusals })
+            if (wanted.length === 0) {
+              return { groups: yield* groupsView(tenantId, batchId), added: [] }
+            }
+
+            // after everything there is, so that no group changes its place
+            const after = Math.max(-1, ...existing.map((group) => group.sortOrder)) + 1
+            const added: string[] = []
+            for (const [index, { name, cap, floor, into }] of wanted.entries()) {
+              added.push(
+                yield* insertGroup({
+                  tenantId,
+                  batchId,
+                  parentGroupId: into === null ? null : 'id' in into ? into.id : added[into.at]!,
+                  name,
+                  cap,
+                  floor,
+                  sortOrder: after + index,
+                }),
+              )
+            }
+            yield* bumpScoreGroupsVersion(tenantId, batchId)
+            yield* deps.recordConfigChange(
+              tenantId,
+              batchId,
+              locked.status,
+              { scoreGroups: { added: wanted.map((group) => group.name) } },
+              as.userId,
+              null,
+            )
+            yield* announce(tenantId, batchId, [
+              { kind: 'item-changed' },
+              { kind: 'result-changed' },
+            ])
+            return { groups: yield* groupsView(tenantId, batchId), added }
+          }),
+        ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
+      )
+    },
+  )
 
   const refuse = (action: string, reason: string) => new ItemActionRefused({ action, reason })
 
@@ -3103,6 +3195,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
     setItemStatus,
     listScoreGroups,
     replaceScoreGroups,
+    addScoreGroups,
     previewScoring,
     checkItem,
     tryItem,

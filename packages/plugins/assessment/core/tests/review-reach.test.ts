@@ -3,13 +3,8 @@ import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
-import {
-  enterableFrom,
-  resolvePolicy,
-  routeReaches,
-  type PolicyStage,
-  type ReviewPolicy,
-} from '../src/review/chain.ts'
+import { enterableFrom, resolvePolicy, routeReaches } from '../src/review/chain.ts'
+import type { PolicyStage, ReviewPolicy } from '../src/review/policy.ts'
 import type { EntryChannel } from '../src/item/channels.ts'
 import { errorOf, ok, one, run, runningBatch, seed, type Seeded } from './support/round.ts'
 
