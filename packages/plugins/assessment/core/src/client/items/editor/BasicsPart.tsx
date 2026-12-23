@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type Ref } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Input } from '@qualy/ui/input'
@@ -10,7 +10,7 @@ import { BASIS_MOST } from '../../../api.ts'
 import { Choice } from '../Choice.tsx'
 import type { GroupChoice } from '../structure.ts'
 import { FormCard, FormPart, Setting } from './Rows.tsx'
-import type { Draft, EditorProblem, Mode } from './model.ts'
+import { TITLE_MOST, type Draft, type EditorProblem, type Mode } from './model.ts'
 import { problemWords } from './words.ts'
 import * as m from '#messages'
 
@@ -60,6 +60,7 @@ export function BasicsPart({
   automaticLocked,
   problems,
   attempted,
+  nameRef,
   onPatch,
   onMode,
 }: {
@@ -76,6 +77,8 @@ export function BasicsPart({
    * under the records already filed against it.
    */
   automaticLocked: boolean
+  /** the name's own box */
+  nameRef?: Ref<HTMLInputElement>
   onPatch: (next: Partial<Draft>) => void
   /** a mode chosen; the editor decides whether a migration has to be asked first */
   onMode: (next: Mode) => void
@@ -105,9 +108,10 @@ export function BasicsPart({
         >
           <Input
             id={`${seat}-title`}
+            ref={nameRef}
             wrapperXstyle={styles.control}
             value={draft.title}
-            maxLength={100}
+            maxLength={TITLE_MOST}
             required
             autofill={false}
             aria-invalid={titleProblem !== undefined || undefined}

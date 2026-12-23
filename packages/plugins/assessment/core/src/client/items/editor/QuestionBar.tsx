@@ -76,6 +76,7 @@ export function QuestionBar({
   narrow,
   onGo,
   onNext,
+  onDuplicate,
   onVoid,
   onDelete,
 }: {
@@ -92,6 +93,7 @@ export function QuestionBar({
   onGo: (problem: EditorProblem) => void
   /** the next question not in use yet, once this one is finished */
   onNext?: (() => void) | undefined
+  onDuplicate?: (() => void) | undefined
   /** what may be done to a saved question besides changing it; absent where it may not */
   onVoid?: (() => void) | undefined
   onDelete?: (() => void) | undefined
@@ -125,7 +127,7 @@ export function QuestionBar({
     }
   })()
   const revision = item?.currentRevision ?? null
-  const menu = [
+  const acts = [
     ...(narrow && keys.second !== undefined
       ? [
           <DropdownMenuItem
@@ -138,6 +140,13 @@ export function QuestionBar({
           </DropdownMenuItem>,
         ]
       : []),
+    ...(onDuplicate === undefined
+      ? []
+      : [
+          <DropdownMenuItem key="copy" onSelect={onDuplicate} data-testid="item-duplicate">
+            {m.items_copy()}
+          </DropdownMenuItem>,
+        ]),
     ...(onVoid === undefined
       ? []
       : [
@@ -145,15 +154,17 @@ export function QuestionBar({
             {m.items_void()}
           </DropdownMenuItem>,
         ]),
-    ...(onDelete === undefined
-      ? []
+  ]
+  const menu =
+    onDelete === undefined
+      ? acts
       : [
-          ...(narrow && keys.second !== undefined ? [<DropdownMenuSeparator key="rule" />] : []),
+          ...acts,
+          ...(acts.length === 0 ? [] : [<DropdownMenuSeparator key="rule" />]),
           <DropdownMenuItem key="delete" variant="destructive" disabled={busy} onSelect={onDelete}>
             {m.items_delete()}
           </DropdownMenuItem>,
-        ]),
-  ]
+        ]
   return (
     <header
       {...stylex.props(styles.root)}

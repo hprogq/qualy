@@ -2597,5 +2597,17 @@
   "items_versionDiscardHint": "The form goes back to what was last saved",
   "items_versionPutBack": "Restore this version",
   "items_versionPutBackTitle": "Restore version {no}?",
-  "items_versionPutBackHint": "Unsaved changes will be replaced"
+  "items_versionPutBackHint": "Unsaved changes will be replaced",
+  "items_copy": "Duplicate",
+  "items_copyTitle": "{title} copy",
+  "items_routeReuse": "Use another question’s",
+  "items_routeReuseTitle": "Processes used in this round",
+  "items_routeUsedBy": "{count, plural, =1 {{title}} other {{title} and others, # questions}}",
+  "items_routeUnset": "None",
+  "items_routeCurrent": "Current",
+  "items_routeSame": "Same as {count, plural, =1 {another question} other {# other questions}}",
+  "items_routeStep": "{name} ({who})",
+  "items_routeReplaceTitle": "Replace the current process?",
+  "items_routeReplaceHint": "No other question uses the current one, and it is not kept.",
+  "items_routeReplace": "Replace"
 }

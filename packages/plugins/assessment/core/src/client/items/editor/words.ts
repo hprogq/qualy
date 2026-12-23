@@ -11,6 +11,8 @@ import {
 import type { Message } from '@qualy/i18n-contract'
 
 import { FILE_KINDS, kindsOf } from '../../file-kinds.ts'
+import type { ItemOptions } from '../options.ts'
+import type { StageDraft } from '../StageSheet.tsx'
 import {
   linkOf,
   type Contract,
@@ -35,6 +37,22 @@ export type ListJoin = (items: readonly string[]) => string
 
 /** names side by side, with the separator the language uses for a list of names */
 const named = (items: readonly string[]): string => items.join(m.items_listSeparator())
+
+/** a review step by its name, or as one that has none yet */
+export const stepName = (stage: StageDraft): string =>
+  stage.label.trim() === '' ? m.items_stageUnnamed() : stage.label.trim()
+
+/** who takes a review step: the level it is asked at, and the roles that hold it there */
+export const whoTakes = (stage: StageDraft, options: ItemOptions): string => {
+  const roles = options.roles.filter((role) =>
+    stage.kind === 'roleAt' ? stage.roleIds.includes(role.id) : role.id === stage.roleId,
+  )
+  const level =
+    stage.kind === 'roleAt'
+      ? options.orgTypes.find((one) => one.id === stage.nodeTypeId)?.name
+      : m.items_stageWalkUp()
+  return named([...(level === undefined ? [] : [level]), ...roles.map((role) => role.name)])
+}
 
 /** whole sentences one after another: a space between them, unless the language writes none */
 export const sentences = (parts: readonly string[], locale: string): string =>

@@ -27,7 +27,7 @@ import {
   type ScoringDraft,
 } from './model.ts'
 import { calculatorOf } from './reads.ts'
-import { TYPE_LABEL, boundsWords, fieldBoundsWords } from './words.ts'
+import { TYPE_LABEL, boundsWords, fieldBoundsWords, stepName, whoTakes } from './words.ts'
 import * as m from '#messages'
 
 // What is different between two compositions of one question, setting by
@@ -394,21 +394,6 @@ const form = (was: Draft, now: Draft): readonly Change[] => {
 
 // ---- who reviews it -----------------------------------------------------------
 
-const stepName = (stage: StageDraft): string =>
-  stage.label.trim() === '' ? m.items_stageUnnamed() : stage.label.trim()
-
-const whoWords = (stage: StageDraft, options: ItemOptions): string => {
-  const roles = options.roles.filter((role) =>
-    stage.kind === 'roleAt' ? stage.roleIds.includes(role.id) : role.id === stage.roleId,
-  )
-  return listed([
-    stage.kind === 'roleAt'
-      ? (options.orgTypes.find((one) => one.id === stage.nodeTypeId)?.name ?? '')
-      : m.items_stageWalkUp(),
-    ...roles.map((role) => role.name),
-  ])
-}
-
 const route = (
   area: 'review' | 'escalation',
   was: readonly StageDraft[],
@@ -423,14 +408,14 @@ const route = (
       const name = stepName(stage)
       const old = before.get(stage.key)
       return old === undefined
-        ? [{ area, kind: 'added', name, to: whoWords(stage, options) }]
+        ? [{ area, kind: 'added', name, to: whoTakes(stage, options) }]
         : [
             ...said(area, m.items_stageLabel(), stepName(old), name),
             ...said(
               area,
               aspect(name, m.items_changeReviewers()),
-              whoWords(old, options),
-              whoWords(stage, options),
+              whoTakes(old, options),
+              whoTakes(stage, options),
             ),
             ...(area === 'escalation'
               ? said(area, aspect(name, m.items_stageParticipation()), rule(old), rule(stage))

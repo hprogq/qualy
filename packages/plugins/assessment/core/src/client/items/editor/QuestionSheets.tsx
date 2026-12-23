@@ -262,6 +262,13 @@ function Asked({
           confirm: m.items_goToScoring(),
           act: () => onGo('scoring'),
         }
+      case 'replace-route':
+        return {
+          title: m.items_routeReplaceTitle(),
+          body: m.items_routeReplaceHint(),
+          confirm: m.items_routeReplace(),
+          act: () => question.takeRoute(asked.stages),
+        }
       case 'adjust': {
         const recognition = question.recognitionOf(asked.handle)
         const seat = question.parameterOf(asked.handle)

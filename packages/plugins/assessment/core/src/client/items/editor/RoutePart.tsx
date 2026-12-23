@@ -13,7 +13,7 @@ import { CardFoot, EmptyRow, FootAction, FormCard, FormPart, ProblemLine, Tag } 
 import { form } from './form.stylex.ts'
 import { levelsAsked, stagesOn, stageSettled, type EditorProblem } from './model.ts'
 import { type Question } from './use-question.ts'
-import { problemWords } from './words.ts'
+import { problemWords, stepName } from './words.ts'
 import * as m from '#messages'
 
 // One route a record walks, a line to a step, in the order it walks them.
@@ -176,12 +176,15 @@ export function RoutePart({
   chain,
   options,
   attempted,
+  note,
   actions,
 }: {
   question: Question
   chain: 'normal' | 'escalation'
   options: ItemOptions
   attempted: boolean
+  /** a few quiet words beside its name */
+  note?: string | undefined
   /** what can be done to the route as a whole, at the far end of its heading */
   actions?: ReactNode
 }) {
@@ -197,8 +200,6 @@ export function RoutePart({
   // put one, so no place offers itself (the save would be refused anyway)
   const full = steps.length >= MAX_STAGES_PER_ROUTE
   const reach = levelsAsked(draft, chain)
-  const nameOf = (stage: StageDraft) =>
-    stage.label.trim() === '' ? m.items_stageUnnamed() : stage.label.trim()
 
   return (
     <FormPart
@@ -206,7 +207,7 @@ export function RoutePart({
       area={area}
       block={area}
       testId={chain === 'normal' ? 'review-chain' : 'escalation-chain'}
-      {...(chain === 'escalation' ? { note: m.items_escalationWhen() } : {})}
+      {...(note === undefined ? {} : { note })}
       count={<PartCount problems={problems} area={area} attempted={attempted} />}
       actions={actions}
     >
@@ -239,7 +240,7 @@ export function RoutePart({
                     data-at={index}
                     aria-label={(chain === 'normal'
                       ? m.items_stageInsert
-                      : m.items_escalationInsert)({ n: index + 1, name: nameOf(stage) })}
+                      : m.items_escalationInsert)({ n: index + 1, name: stepName(stage) })}
                   >
                     <PlusIcon aria-hidden {...stylex.props(styles.insertIcon)} />
                   </button>
@@ -328,7 +329,7 @@ function Step({
         {/* the mark says which step this is; a reader who cannot see it
             hears it first */}
         <VisuallyHidden>{m.items_stagePositionOption({ n: index + 1 })} </VisuallyHidden>
-        {named ? stage.label.trim() : m.items_stageUnnamed()}
+        {stepName(stage)}
       </span>
       <span {...stylex.props(styles.who)}>
         {stageSettled(stage, options) && (

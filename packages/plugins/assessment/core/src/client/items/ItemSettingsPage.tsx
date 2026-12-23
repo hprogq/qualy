@@ -32,7 +32,8 @@ import { type ItemDto } from '../entry/model.ts'
 import { type BatchDto } from '../phase/model.ts'
 import { DRAFT, draftKey, itemKey, useCompositions } from './compositions.ts'
 import { QuestionDesk, type DeskHandle, type PaneState } from './editor/QuestionDesk.tsx'
-import { draftOf, type Draft, type EditorArea } from './editor/model.ts'
+import { copyOf, draftOf, type Draft, type EditorArea } from './editor/model.ts'
+import { usualRoute } from './editor/routes.ts'
 import { type Outline } from './editor/problems.ts'
 import { GroupEditor } from './GroupEditor.tsx'
 import { PaperLimits, PaperShare } from './PaperShare.tsx'
@@ -206,8 +207,14 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
       : ''
   const blank = useMemo(
     (): Draft | null =>
-      options === undefined ? null : { ...draftOf(null, groups, options), scoreGroupId: intoGroup },
-    [groups, options, intoGroup],
+      options === undefined
+        ? null
+        : {
+            ...draftOf(null, groups, options),
+            scoreGroupId: intoGroup,
+            stages: usualRoute(items, intoGroup, options),
+          },
+    [groups, items, options, intoGroup],
   )
 
   // ---- the paper as rows, unsaved questions among them ---------------------
@@ -226,7 +233,10 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
   const at = questions.findIndex((row) => keyOf(row) === composing)
 
   // ---- moving about --------------------------------------------------------
-  const go = (row: StructureRow, part: EditorArea | null = null) =>
+  /** the question started last, whose name is where the reader begins */
+  const [begun, setBegun] = useState<string | null>(null)
+  const go = (row: StructureRow, part: EditorArea | null = null) => {
+    setBegun(null)
     address(
       {
         question: row.kind === 'draft' ? draftKey(row.id) : row.id,
@@ -235,8 +245,25 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
       },
       { history: 'push' },
     )
-  const compose = (groupId: string) =>
-    address({ question: draftKey(freshHandle()), group: groupId, panel: '' }, { history: 'push' })
+  }
+  const compose = (groupId: string) => {
+    const key = draftKey(freshHandle())
+    setBegun(key)
+    address({ question: key, group: groupId, panel: '' }, { history: 'push' })
+  }
+  /**
+   * Another question like one of these, open and still to be saved. It is
+   * measured against a blank page, so that it counts as written from the
+   * moment it is there.
+   */
+  const duplicate = (draft: Draft) => {
+    if (options === undefined) return
+    const copy = copyOf(draft, (title) => m.items_copyTitle({ title }))
+    const key = draftKey(freshHandle())
+    compositions.hold(key, { draft: copy, base: null, opening: draftOf(null, groups, options) })
+    setBegun(key)
+    address({ question: key, group: copy.scoreGroupId, panel: '' }, { history: 'push' })
+  }
   // a panel put away stays away; which of its two views was open does not matter any more
   const leave = (history: 'push' | 'replace') =>
     address({ question: '', group: '', panel: '', pane: pane.off ? 'off' : '' }, { history })
@@ -486,6 +513,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
               compositions={compositions}
               composing={composing}
               blank={blank}
+              begun={begun === desk}
               arriving={arriving}
               pane={pane}
               lead={lead}
@@ -496,6 +524,7 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
               onReload={refresh}
               onSaved={(now, sent, staying) => void saved(now, sent, staying)}
               onNext={nextUnused === undefined ? undefined : () => go(nextUnused)}
+              onDuplicate={acts.copy ? duplicate : undefined}
               onVoid={acts.void && item !== null ? () => setVoiding(item) : undefined}
               onDelete={
                 item === null
@@ -559,6 +588,11 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
           onPublish={edits.publish}
           onVoid={(id) => setVoiding(items.find((one) => one.id === id) ?? null)}
           onRestore={edits.restore}
+          onDuplicate={(id) => {
+            const found = items.find((one) => one.id === id)
+            if (found === undefined || options === undefined) return
+            duplicate(compositions.resume(itemKey(id))?.draft ?? draftOf(found, groups, options))
+          }}
           onDelete={(id) => {
             const found = items.find((one) => one.id === id)
             if (found !== undefined) askToDelete(found)

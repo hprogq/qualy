@@ -363,6 +363,7 @@ export function StructureTable({
   onPublish,
   onVoid,
   onRestore,
+  onDuplicate,
   onDelete,
 }: {
   /** which round this is, so the folds a reader made are its own */
@@ -395,6 +396,7 @@ export function StructureTable({
   onPublish: (itemId: string) => void
   onVoid: (itemId: string) => void
   onRestore: (itemId: string) => void
+  onDuplicate: (itemId: string) => void
   onDelete: (itemId: string) => void
 }) {
   const [search, setSearch] = useState('')
@@ -595,6 +597,7 @@ export function StructureTable({
                 onPublish={() => onPublish(row.id)}
                 onVoid={() => onVoid(row.id)}
                 onRestore={() => onRestore(row.id)}
+                onDuplicate={() => onDuplicate(row.id)}
                 onDelete={() => onDelete(row.id)}
               />
             ),
@@ -792,6 +795,7 @@ function ItemRow({
   onPublish,
   onVoid,
   onRestore,
+  onDuplicate,
   onDelete,
 }: {
   row: StructureRow
@@ -808,6 +812,7 @@ function ItemRow({
   onPublish: () => void
   onVoid: () => void
   onRestore: () => void
+  onDuplicate: () => void
   onDelete: () => void
 }) {
   const composing = row.kind === 'draft'
@@ -949,6 +954,9 @@ function ItemRow({
             <DropdownMenuItem onSelect={onOpen}>{m.items_structureOpen()}</DropdownMenuItem>
             {acts.publish && (
               <DropdownMenuItem onSelect={onPublish}>{m.items_publish()}</DropdownMenuItem>
+            )}
+            {acts.copy && (
+              <DropdownMenuItem onSelect={onDuplicate}>{m.items_copy()}</DropdownMenuItem>
             )}
             {acts.void && <DropdownMenuItem onSelect={onVoid}>{m.items_void()}</DropdownMenuItem>}
             {acts.restore && (

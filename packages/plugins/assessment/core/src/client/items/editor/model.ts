@@ -558,6 +558,29 @@ export const withOwnDeterminations = (draft: Draft, kept: ReadonlySet<string>): 
   }
 }
 
+/** whether the pen holds all of a question, which one it cannot read it does not */
+export const copyable = (draft: Draft): boolean => draft.scoring.language !== 'unsupported'
+
+/** the longest a question's name may be, as the server takes it */
+export const TITLE_MOST = 100
+
+/**
+ * Another question set up the way this one is.
+ *
+ * Everything carries over but what belongs to one question alone: its
+ * determinations and its steps are known by names of their own, and it is
+ * called a copy - in the words `named` has for one - until somebody names it.
+ */
+export const copyOf = (draft: Draft, named: (title: string) => string): Draft => {
+  const title = draft.title.trim()
+  const over = Math.max(0, named(title).length - TITLE_MOST)
+  return {
+    ...withOwnDeterminations(draft, new Set()),
+    title: title === '' ? '' : named(over === 0 ? title : title.slice(0, -over).trimEnd()),
+    stages: draft.stages.map((stage) => ({ ...stage, key: nextStageId() })),
+  }
+}
+
 /** a version of a question as its history keeps it */
 export type QuestionVersion = NonNullable<ItemDto['currentRevision']>
 

@@ -15,6 +15,7 @@ import { useLingering } from '@qualy/ui/use-lingering'
 
 import { type ItemDto } from '../../entry/model.ts'
 import { useWidthOf } from '../../entry/workspace/layout.ts'
+import { useFinePointer } from '../../review/pointer.ts'
 import { ImpactDialog } from '../ImpactDialog.tsx'
 import { ReasonDialog } from '../ReasonDialog.tsx'
 import { type Compositions } from '../compositions.ts'
@@ -25,6 +26,8 @@ import { BasicsPart } from './BasicsPart.tsx'
 import { QuestionBar } from './QuestionBar.tsx'
 import { QuestionSheets } from './QuestionSheets.tsx'
 import { ReviewRouteTest } from './ReviewRouteTest.tsx'
+import { RouteReuse } from './RouteReuse.tsx'
+import { alikeOn, routesInUse } from './routes.ts'
 import { RoutePart } from './RoutePart.tsx'
 import { FailureList, FailureNotice } from './SaveFailure.tsx'
 import { ScoringPart } from './ScoringPart.tsx'
@@ -34,6 +37,7 @@ import { type Naming } from './compare.ts'
 import { bar, form } from './form.stylex.ts'
 import {
   areasOf,
+  copyable,
   stagesOn,
   type Draft,
   type EditorArea,
@@ -143,6 +147,7 @@ export function QuestionDesk({
   compositions,
   composing,
   blank,
+  begun,
   arriving,
   pane,
   lead,
@@ -153,6 +158,7 @@ export function QuestionDesk({
   onReload,
   onSaved,
   onNext,
+  onDuplicate,
   onVoid,
   onDelete,
 }: {
@@ -172,6 +178,8 @@ export function QuestionDesk({
   composing: string
   /** what a question never saved opens as */
   blank: Draft
+  /** it was started a moment ago, and what it is called is what comes first */
+  begun: boolean
   /** the part the address asked for */
   arriving: EditorArea | null
   pane: PaneState
@@ -187,6 +195,8 @@ export function QuestionDesk({
   onSaved: (saved: ItemDto, sent: Draft, staying: boolean) => void
   /** the next question not in use yet; absent when there is none */
   onNext?: (() => void) | undefined
+  /** another question like this one, as it stands here */
+  onDuplicate?: ((draft: Draft) => void) | undefined
   onVoid?: (() => void) | undefined
   /** told what is written in it by now, or null when nothing would be lost */
   onDelete?: ((written: string | null) => void) | undefined
@@ -251,6 +261,16 @@ export function QuestionDesk({
     if (arriving !== null && arriving !== 'basics') goTo(arriving, { glide: false })
   }, [arriving, goTo])
 
+  // A question just started is named before anything else, a copy as much as
+  // a blank one. A finger is left alone: a box in focus brings the keyboard.
+  const nameBox = useRef<HTMLInputElement>(null)
+  const nameFirst = useFinePointer() && begun
+  useEffect(() => {
+    if (!nameFirst) return
+    nameBox.current?.focus({ preventScroll: true })
+    nameBox.current?.select()
+  }, [nameFirst])
+
   // what was refused is said at the top of the form, which a reader who
   // pressed save from the foot of it is not looking at
   const refused = saving.refused !== null
@@ -273,6 +293,12 @@ export function QuestionDesk({
     [groups, paperId],
   )
   const archived = batchStatus === 'archived'
+
+  // ---- the ways the round's other questions are reviewed -------------------
+  const saved = question.item?.id
+  const others = useMemo(() => items.filter((one) => one.id !== saved), [items, saved])
+  const routes = useMemo(() => routesInUse(others, options), [others, options])
+  const alike = useMemo(() => alikeOn('normal', draft.stages, routes), [draft.stages, routes])
 
   // ---- what stands beside the form ----------------------------------------
   // The page says whether the panel is wanted; whether there is room for it
@@ -331,6 +357,9 @@ export function QuestionDesk({
         narrow={width !== null && width < NARROW_BAR}
         onGo={onProblem}
         onNext={!dirty && status === 'active' ? onNext : undefined}
+        onDuplicate={
+          onDuplicate === undefined || !copyable(draft) ? undefined : () => onDuplicate(draft)
+        }
         onVoid={onVoid}
         onDelete={onDelete === undefined ? undefined : () => onDelete(dirty ? draft.title : null)}
       />
@@ -373,6 +402,7 @@ export function QuestionDesk({
                 automaticLocked={question.item !== null && question.item.status !== 'draft'}
                 problems={problems}
                 attempted={saving.attempted}
+                nameRef={nameBox}
                 onPatch={question.patch}
                 onMode={question.setMode}
               />
@@ -391,10 +421,14 @@ export function QuestionDesk({
                   chain="normal"
                   options={options}
                   attempted={saving.attempted}
+                  note={alike === 0 ? undefined : m.items_routeSame({ count: alike })}
                   actions={
-                    stagesOn(draft, 'normal').length > 0 ? (
-                      <ReviewRouteTest batchId={batchId} draft={draft} />
-                    ) : undefined
+                    <>
+                      <RouteReuse question={question} routes={routes} options={options} />
+                      {stagesOn(draft, 'normal').length > 0 && (
+                        <ReviewRouteTest batchId={batchId} draft={draft} />
+                      )}
+                    </>
                   }
                 />
               )}
@@ -404,6 +438,7 @@ export function QuestionDesk({
                   chain="escalation"
                   options={options}
                   attempted={saving.attempted}
+                  note={m.items_escalationWhen()}
                 />
               )}
             </fieldset>

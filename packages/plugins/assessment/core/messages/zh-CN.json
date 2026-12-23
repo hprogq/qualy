@@ -2597,5 +2597,17 @@
   "items_versionDiscardHint": "表单将恢复为最近一次保存的内容",
   "items_versionPutBack": "恢复此版本",
   "items_versionPutBackTitle": "恢复第 {no} 版？",
-  "items_versionPutBackHint": "未保存的修改将被替换"
+  "items_versionPutBackHint": "未保存的修改将被替换",
+  "items_copy": "复制",
+  "items_copyTitle": "{title} 副本",
+  "items_routeReuse": "沿用其他项目",
+  "items_routeReuseTitle": "本批次使用的流程",
+  "items_routeUsedBy": "{count, plural, =1 {{title}} other {{title}等 {count} 个项目}}",
+  "items_routeUnset": "未设置",
+  "items_routeCurrent": "当前流程",
+  "items_routeSame": "与其他 {count} 个项目相同",
+  "items_routeStep": "{name}（{who}）",
+  "items_routeReplaceTitle": "替换当前流程？",
+  "items_routeReplaceHint": "没有其他项目使用当前流程，替换后不会保留。",
+  "items_routeReplace": "替换"
 }

@@ -34,6 +34,8 @@ export interface StructureRow {
 
 /** what may be done to a question besides changing it */
 export interface QuestionActs {
+  /** another one like it, which takes nothing from this one */
+  readonly copy: boolean
   readonly publish: boolean
   readonly void: boolean
   readonly restore: boolean
@@ -50,6 +52,7 @@ export const questionActs = (status: string | undefined, batchStatus: string): Q
   const open = batchStatus !== 'archived'
   const running = open && batchStatus !== 'draft'
   return {
+    copy: open,
     publish: open && status === 'draft',
     void: running && status === 'active',
     restore: open && status === 'voided',

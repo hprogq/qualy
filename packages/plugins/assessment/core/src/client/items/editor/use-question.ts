@@ -48,6 +48,7 @@ import {
   type Standing,
 } from './model.ts'
 import { staffingProblems } from './problems.ts'
+import { ownSteps } from './routes.ts'
 import { calculatorOf, checkRead, contractRead } from './reads.ts'
 import { type LinkVerdict } from './words.ts'
 
@@ -90,6 +91,7 @@ export type Ask =
   | { kind: 'disable-option'; key: string; optionId: string }
   | { kind: 'to-direct'; handles: readonly string[] }
   | { kind: 'to-automatic'; parameters: readonly string[] }
+  | { kind: 'replace-route'; stages: readonly StageDraft[] }
   | { kind: 'adjust'; handle: string; fieldId: string }
   | { kind: 'mapping'; handle: string; fieldId: string }
 
@@ -765,6 +767,9 @@ export function useQuestion({
       ...previous,
       stages: previous.stages.filter((one) => one.key !== key),
     }))
+  /** both routes of another question, instead of what stood here */
+  const takeRoute = (stages: readonly StageDraft[]) =>
+    setDraft((previous) => ({ ...previous, stages: ownSteps(stages, previous.stages) }))
 
   // ---- what the server has said since -------------------------------------
   /** the question as it was saved, taken as the version composed against from here on */
@@ -864,6 +869,7 @@ export function useQuestion({
     addStage,
     applyStage,
     removeStage,
+    takeRoute,
     settle,
     restart,
     putBack,
