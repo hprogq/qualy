@@ -9,7 +9,7 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { assembledLayer } from '@qualy/api-kit/assembled'
-import { sandboxLayer } from '@qualy/plugin-sandbox/service'
+import { sandboxLayer } from '@qualy/plugin-sandbox/engine'
 import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/testkit'
 import { configurationAccessLayer } from '@qualy/plugin-assessment/server/configuration-access'
 import {

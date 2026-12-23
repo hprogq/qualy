@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createPackageResolver, type PackageResolver } from './metadata.ts'
-import { lockPathFor, productRootFor } from './manifest.ts'
+import { lockPathFor, productRootFor, readManifest } from './manifest.ts'
 import { readLock } from './lock.ts'
 import { resolveAssembly, type Resolution } from './resolve.ts'
 
@@ -49,6 +49,27 @@ export const resolvePluginExport = (id: string, subpath: string, manifestPath: s
       { cause: error },
     )
   }
+}
+
+/**
+ * The selected plugins that export such a subpath, each with the url of the
+ * module behind it.
+ *
+ * For what reads one export of whichever plugins have it and nothing else of
+ * any of them: no descriptor is loaded to find out, only package.json.
+ */
+export const pluginsExporting = (
+  subpath: `./${string}`,
+  manifestPath: string,
+): ReadonlyMap<string, string> => {
+  const resolver = hostResolver(manifestPath)
+  const found = new Map<string, string>()
+  for (const [id, { enabled }] of readManifest(manifestPath).plugins) {
+    if (enabled && resolver.readMetadata(id).exports[subpath] !== undefined) {
+      found.set(id, resolver.resolveModuleUrl(`${id}${subpath.slice(1)}`))
+    }
+  }
+  return found
 }
 
 // resolution walks every plugin package and imports every capability

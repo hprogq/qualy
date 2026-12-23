@@ -7,18 +7,24 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./dev": "./src/dev.ts",
+    "./engine": "./src/engine/service.ts",
+    "./engine/testkit": "./src/testkit/engine.ts",
     "./package.json": "./package.json",
     "./service": "./src/service.ts",
-    "./testkit": "./src/local.ts"
+    "./testkit": "./src/testkit/index.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
+    "@qualy/assembly": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",
+    "@qualy/sandbox": "workspace:*",
     "@qualy/sandbox-rpc": "workspace:*",
     "@qualy/telemetry": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@qualy/program": "workspace:*",
     "@qualy/sandbox-engine": "workspace:*",
     "@qualy/sandbox-runtime": "workspace:*"
   }

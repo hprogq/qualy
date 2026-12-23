@@ -26,14 +26,14 @@ import {
   SandboxTimeout,
   SandboxWorkerLost,
   type SandboxError,
-} from './errors.ts'
+} from '../engine/errors.ts'
 import {
   refuseOversize,
   sha256,
   Sandbox,
   type SandboxAnswer,
   type SandboxInvocation,
-} from './service.ts'
+} from '../engine/service.ts'
 
 const settled = (response: InvokeResponse): Effect.Effect<string, SandboxError> => {
   switch (response.verdict) {

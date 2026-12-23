@@ -15,9 +15,9 @@ import {
   sandboxLayer,
   type SandboxAnswer,
   type SandboxInvocation,
-} from '../src/service.ts'
-import { sandboxLocalLayer } from '../src/local.ts'
-import type { SandboxError } from '../src/errors.ts'
+} from '../../src/engine/service.ts'
+import { sandboxLocalLayer } from '../../src/testkit/engine.ts'
+import type { SandboxError } from '../../src/engine/errors.ts'
 
 // Local and remote are the SAME service or the remote one does not ship:
 // every invocation below runs through the in-process engine and through a

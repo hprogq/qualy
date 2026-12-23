@@ -8,7 +8,7 @@
  */
 
 import { Effect } from 'effect'
-import type { Sandbox } from '@qualy/plugin-sandbox/service'
+import type { Sandbox } from '@qualy/plugin-sandbox/engine'
 import type { FormulaScoringLimits } from './limits.ts'
 
 export const invokeForScore = (

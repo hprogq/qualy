@@ -1,0 +1,21 @@
+{
+  "name": "@qualy/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./language": "./src/language.ts",
+    "./module": "./src/module.ts",
+    "./package.json": "./package.json",
+    "./server": "./src/server/index.ts",
+    "./testkit": "./src/testkit.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@qualy/program": "workspace:*",
+    "effect": "catalog:"
+  }
+}

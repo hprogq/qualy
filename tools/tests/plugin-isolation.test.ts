@@ -385,6 +385,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-captcha/contract': 'the proof a request carries and the refusal that asks for one',
   '@qualy/plugin-settings/client/terms': 'the hook every screen reads a tenant word through',
   '@qualy/plugin-sandbox/service': 'the sandbox capability',
+  '@qualy/plugin-sandbox/engine': 'the engine formulas still run on, until they are programs',
   '@qualy/plugin-llm/server':
     'the model gateway: the one service a business plugin calls a model through',
   '@qualy/plugin-ui-registry/server/authorizer':

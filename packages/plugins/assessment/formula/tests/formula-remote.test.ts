@@ -12,8 +12,8 @@ import {
   postgresAvailable,
   runSql,
 } from '@qualy/plugin-database/testkit'
-import { sandboxLayer } from '@qualy/plugin-sandbox/service'
-import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
+import { sandboxLayer } from '@qualy/plugin-sandbox/engine'
+import { sandboxLocalLayer } from '@qualy/plugin-sandbox/engine/testkit'
 import { formulaAuthoringLayer } from '../src/server/authoring.ts'
 import { formulaAuthoringLocalLayer } from '@qualy/plugin-assessment-formula/testkit'
 import { FormulaLibrary, layer as formulaLayer } from '../src/server/index.ts'

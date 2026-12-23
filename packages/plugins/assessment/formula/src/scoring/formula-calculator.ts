@@ -35,7 +35,7 @@ import {
   type CompiledCalculator,
   type FrozenCalculatorContract,
 } from '@qualy/plugin-assessment/plugin'
-import { Sandbox } from '@qualy/plugin-sandbox/service'
+import { Sandbox } from '@qualy/plugin-sandbox/engine'
 import {
   FormulaRuntimeStore,
   type FormulaRuntimeResolutionError,

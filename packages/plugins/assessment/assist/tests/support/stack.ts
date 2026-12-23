@@ -58,7 +58,7 @@ import {
 import { entities as llmEntities } from '@qualy/plugin-llm/db'
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
-import { sandboxLocalLayer } from '@qualy/plugin-sandbox/testkit'
+import { sandboxLocalLayer } from '@qualy/plugin-sandbox/engine/testkit'
 import {
   candidatesTestLayer,
   formula1,

@@ -70,7 +70,7 @@ const REGISTERED: Record<string, string> = {
   'packages/plugins/infra/rum-tencent/src/index.ts':
     'an assembly-tier CLI command that files source maps, loaded by the command runner; it reaches two cloud sdks the serving process must never pay for',
   'packages/plugins/infra/sandbox/src/index.ts':
-    'an assembly-tier CLI command that asks both sandbox processes for their capabilities, loaded by the command runner rather than by a running server',
+    'an assembly-tier CLI command that asks after the sandbox, loaded by the command runner rather than by a running server',
   'packages/plugins/infra/database/src/assembly/index.ts':
     'inside the capability module: the generator, the differ and the migrator, each loaded by the command that needs it',
 }

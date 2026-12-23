@@ -28,9 +28,10 @@ export interface ProgramAnswer {
 /**
  * `broke`: it stopped itself - a failed check of the language's, a division
  * by zero, or its fixed memory was not enough; WebAssembly says no more than
- * that. `too-deep`: it called itself until the stack ran out.
+ * that. `too-deep`: it called itself until the stack ran out. `overrun`: it
+ * did not come back in its time, which only whoever ended its thread can say.
  */
-export type ProgramFailureKind = 'given-too-long' | 'broke' | 'too-deep'
+export type ProgramFailureKind = 'given-too-long' | 'broke' | 'too-deep' | 'overrun'
 
 export class ProgramFailure extends Error {
   readonly kind: ProgramFailureKind

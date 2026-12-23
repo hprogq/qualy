@@ -4,6 +4,7 @@
     "*.config.ts",
     "tools",
     "apps/cli/src",
+    "apps/sandbox/src",
     "apps/sandbox-authoring/src",
     "apps/sandbox-authoring/tests",
     "apps/sandbox-runtime/src",

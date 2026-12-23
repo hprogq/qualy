@@ -26,7 +26,7 @@ import {
   SANDBOX_ABI_VERSION,
   Sandbox,
   type SandboxRuntimeIdentity,
-} from '@qualy/plugin-sandbox/service'
+} from '@qualy/plugin-sandbox/engine'
 import { FORMULA_ABI_VERSION, SCORE_AMOUNT_SCHEMA } from '@qualy/formula'
 import { MAX_COMPILED_ARTIFACT_BYTES, SOURCE_LIMIT } from '@qualy/sandbox-rpc'
 import { FormulaAuthoring } from './authoring.ts'

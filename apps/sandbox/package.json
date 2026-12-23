@@ -1,0 +1,13 @@
+{
+  "name": "@qualy/sandbox-app",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@qualy/assembly": "workspace:*",
+    "@qualy/sandbox": "workspace:*",
+    "effect": "catalog:"
+  }
+}
