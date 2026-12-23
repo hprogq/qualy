@@ -145,5 +145,7 @@
   "openObject": "打开 {name}",
   "reason_closed": "本机构没有开通这项能力",
   "reason_paused": "使用条款有变动，等待本机构管理员确认",
-  "reason_unsupported": "当前没有可以处理这类资料的模型"
+  "reason_unsupported": "当前没有可以处理这类资料的模型",
+  "stepUnchanged": "没有需要改动的内容",
+  "stepTooLarge": "内容太长，未能读取"
 }

@@ -3,10 +3,12 @@ import { Prompt, type Tool } from 'effect/ai'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { render } from '@qualy/text'
 import type { AbilityCatalog } from '../capability.ts'
-import { changesIn, statusFor, type ChangeRow } from './changes.ts'
+import { changesIn } from './changes.ts'
 import type { Message } from './db.ts'
-import { SYSTEM } from './prompt.ts'
+import { decode, encode, gateOf, resultPart } from './log.ts'
+import { SYSTEM, facts, type AbilityFact, type PageFact } from './prompt.ts'
 import { PLATFORM, isPlatform, toolBytes } from './tools.ts'
+import type { Summary } from './work.ts'
 
 // What a model is sent of a conversation (docs/plans/assistant-platform.md, 4).
 //
@@ -20,9 +22,6 @@ import { PLATFORM, isPlatform, toolBytes } from './tools.ts'
 // what came from an ability that may no longer be used here is not sent at
 // all; the same pass tells the gateway which abilities are in it.
 
-export const decode = S.decodeUnknownSync(Prompt.Prompt)
-export const encode = S.encodeSync(Prompt.Prompt)
-
 /** the whole of a request; a conversation that would be longer is carried into a new one */
 export const REQUEST_BYTES = 128 * 1024
 
@@ -34,8 +33,9 @@ export interface Standing {
   readonly allowed: boolean
 }
 
-export const DECLINED = 'user-declined-capability'
-export const UNAVAILABLE = 'capability-unavailable'
+/** why a tool of an ability did not run, as a model reads it */
+export const DECLINED = 'user-declined'
+export const UNAVAILABLE = 'unavailable'
 
 const Opened = S.Struct({ ability: S.String })
 const isOpened = S.is(Opened)
@@ -46,7 +46,7 @@ const isTold = S.is(Told)
 
 /** the messages of a conversation as they were sent; a reply held back for a permission was not */
 const sent = (rows: readonly Message[]) =>
-  rows.filter((row) => !row.artifact?.['gate']).flatMap((row) => decode(row.parts).content)
+  rows.filter((row) => !gateOf(row)).flatMap((row) => decode(row.parts).content)
 
 /** what has been opened here, in that order */
 export const openedIn = (rows: readonly Message[]): readonly string[] => [
@@ -63,32 +63,6 @@ export const openedIn = (rows: readonly Message[]): readonly string[] => [
   ),
 ]
 
-export const resultPart = (
-  call: { readonly id: string; readonly name: string },
-  result: unknown,
-  isFailure = false,
-) => Prompt.makePart('tool-result', { ...call, isFailure, result, providerExecuted: false })
-
-export const toolMessage = (...content: readonly Prompt.ToolResultPart[]) =>
-  Prompt.fromMessages([Prompt.makeMessage('tool', { content })])
-
-/** a call the platform makes in the model's place, together with its answer */
-const exchange = (id: string, name: string, params: unknown, result: unknown) =>
-  Prompt.fromMessages([
-    Prompt.makeMessage('assistant', {
-      content: [Prompt.makePart('tool-call', { id, name, params, providerExecuted: false })],
-    }),
-    Prompt.makeMessage('tool', { content: [resultPart({ id, name }, result)] }),
-  ])
-
-/** what became of a change, said where the conversation has got to */
-export const outcome = (change: ChangeRow) =>
-  exchange(`change_${change.number}`, 'change_status', { change: change.number }, statusFor(change))
-
-/** an ability opened before the model asks for it */
-export const opening = (id: string, ability: string) =>
-  exchange(id, 'open_ability', { code: ability }, { ability })
-
 export interface Transcript {
   readonly prompt: Prompt.Prompt
   readonly tools: readonly Tool.Any[]
@@ -101,14 +75,17 @@ export interface Transcript {
 
 export const transcript = (input: {
   readonly rows: readonly Message[]
-  readonly facts: string
+  readonly abilities: readonly AbilityFact[]
+  readonly pages: readonly PageFact[]
+  /** what this conversation went on from */
+  readonly carried?: Summary | undefined
   readonly catalog: AbilityCatalog
   readonly standing: ReadonlyMap<string, Standing>
   /** turned down since the person last wrote */
   readonly declined: ReadonlySet<string>
   readonly locale: SupportedLocale
 }): Transcript => {
-  const { rows, catalog, standing, declined, locale } = input
+  const { rows, abilities, pages, carried, catalog, standing, declined, locale } = input
   const usable = (code: string) => catalog.abilities.has(code) && !!standing.get(code)?.usable
   const readable = (code: string | undefined): code is string =>
     code !== undefined && usable(code) && !!standing.get(code)?.allowed && !declined.has(code)
@@ -165,6 +142,13 @@ export const transcript = (input: {
       ),
     })
   })
+  // what was done in the conversation before is its abilities' to tell as well
+  const brought = carried && {
+    ...carried,
+    results: carried.results.filter(({ object }) =>
+      include(catalog.objects.get(object.type)?.ability),
+    ),
+  }
   const tools = [
     ...PLATFORM,
     ...open.flatMap((code) =>
@@ -175,7 +159,11 @@ export const transcript = (input: {
   ]
   const prompt = Prompt.fromMessages([
     Prompt.makeMessage('system', { content: SYSTEM }),
-    Prompt.makeMessage('user', { content: [Prompt.makePart('text', { text: input.facts })] }),
+    Prompt.makeMessage('user', {
+      content: [
+        Prompt.makePart('text', { text: facts({ locale, abilities, pages, carried: brought }) }),
+      ],
+    }),
     ...history,
   ])
   return {

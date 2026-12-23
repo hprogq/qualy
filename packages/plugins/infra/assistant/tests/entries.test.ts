@@ -1,0 +1,393 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { Prompt } from 'effect/ai'
+import { compileAbilities, type AbilityTools } from '../src/capability.ts'
+import { changesIn } from '../src/server/changes.ts'
+import { project } from '../src/server/entries.ts'
+import { opening, outcome, resultPart, silent, toolMessage } from '../src/server/log.ts'
+import { blank, type Work } from '../src/server/work.ts'
+import type { ChangeEntry } from '../src/view.ts'
+import { abilityIn, answers, asks, calls, kept, written, writes, type Row } from './support/rows.ts'
+import { installWords, roomTools } from './support/rooms.ts'
+
+beforeAll(installWords)
+
+const rooms = abilityIn(roomTools)
+const catalog = compileAbilities([rooms])
+const today = { usable: true, allowed: true, conditions: 'today' }
+const show = (rows: readonly Row[], over: Partial<Parameters<typeof project>[0]> = {}) =>
+  project({
+    rows: written(...rows),
+    work: blank,
+    catalog,
+    standing: new Map([['rooms.booking', today]]),
+    asked: null,
+    locale: 'zh-CN',
+    ...over,
+  })
+
+const id = '00000000-0000-4000-8000-000000000001'
+const BOOKING = { id, room: '二楼小会议室', time: '周四', revision: 1, guests: [] }
+const move = { id, revision: 1, time: '周五', note: '改到周五' }
+const booking = { type: 'booking', id, name: '二楼小会议室', version: '1' }
+const submitted = (over: Parameters<typeof kept>[0] = {}, status = 'pending'): readonly Row[] => [
+  { says: calls('move_booking', move) },
+  {
+    says: answers('move_booking', { status: 'pending', change: 2 }),
+    status,
+    artifact: kept({ object: booking, ...over }),
+  },
+]
+const card = (
+  over: Parameters<typeof kept>[0] = {},
+  status = 'pending',
+  more: Partial<Parameters<typeof project>[0]> = {},
+) => show(submitted(over, status), more).entries[0] as ChangeEntry
+
+describe('what a reader gets of a conversation', () => {
+  const talk: readonly Row[] = [
+    {
+      says: asks('我的预订改到周五，行吗？'),
+      artifact: { text: '我的预订改到周五，行吗？', attachments: ['议程.txt'] },
+    },
+    { says: opening(1, 'rooms.booking').prompt, artifact: { opened: 'rooms.booking' } },
+    { says: calls('read_booking', { id }) },
+    { says: answers('read_booking', BOOKING), artifact: { came: 'done' } },
+    ...submitted(),
+    { says: writes('请在卡片上确认。') },
+  ]
+
+  it('is what happened, in the words of its abilities, and none of the machinery', () => {
+    const { entries } = show(talk)
+    expect(entries).toMatchObject([
+      { kind: 'user', text: '我的预订改到周五，行吗？', files: ['议程.txt'] },
+      {
+        kind: 'step',
+        state: 'done',
+        label: '读取预订',
+        outcome: null,
+        object: { type: 'booking', label: '预订', icon: 'calendar-clock', id, name: BOOKING.room },
+      },
+      { kind: 'change', change: 6, status: 'pending', operation: '调整预订时间' },
+      { kind: 'text', text: '请在卡片上确认。' },
+    ])
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length)
+    const said = JSON.stringify(entries)
+    for (const inner of ['read_booking', 'move_booking', 'rooms.booking', 'revision', 'guide'])
+      expect(said).not.toContain(inner)
+  })
+
+  it('follows the language of the page that asks', () => {
+    expect(show(talk, { locale: 'en-US' }).entries.slice(1, 3)).toMatchObject([
+      { label: 'Read a booking', object: { label: 'Booking' } },
+      { operation: 'Move a booking', undo: 'You can move it back' },
+    ])
+  })
+
+  it('says how each call came out, and nothing of one the model had to put right', () => {
+    const came = (kind: string, value: unknown, tool = 'move_booking') =>
+      show([
+        { says: calls('read_booking', { id }) },
+        { says: answers('read_booking', BOOKING), artifact: { came: 'done' } },
+        { says: calls(tool, move) },
+        { says: answers(tool, value, tool, kind !== 'unchanged'), artifact: { came: kind } },
+      ]).entries[1]
+    // the plugin has words for its own refusals, and the name is known from before
+    expect(came('refused', { error: 'taken' })).toMatchObject({
+      state: 'failed',
+      label: '调整预订时间',
+      outcome: '这个时间已被占用',
+      object: { id, name: BOOKING.room },
+    })
+    expect(came('refused', { error: 'not-found' })).toMatchObject({
+      state: 'failed',
+      outcome: '未完成',
+    })
+    expect(came('unchanged', { status: 'unchanged' })).toMatchObject({
+      state: 'done',
+      outcome: '没有需要改动的内容',
+    })
+    expect(came('too-large', { error: 'too-large' })).toMatchObject({
+      state: 'failed',
+      outcome: '内容太长，未能读取',
+    })
+    expect(came('unavailable', { error: 'unavailable' })).toMatchObject({
+      state: 'refused',
+      outcome: '未能使用',
+    })
+    expect(came('corrected', { error: 'invalid-parameters' })).toBeUndefined()
+  })
+
+  it('has a line for what no declaration has words for any more', () => {
+    const generic = { kind: 'step', state: 'done', label: '完成一步操作', object: null }
+    const old = (name: string, params: unknown, given = catalog) =>
+      show([{ says: calls(name, params) }, { says: answers(name, { x: '机密' }) }], {
+        catalog: given,
+      }).entries
+    expect(old('gone_tool', { x: '机密' })).toMatchObject([generic])
+    expect(old('read_booking', { id: '机密' })).toMatchObject([generic])
+    // one that breaks on what is stored loses its own line, not the conversation
+    const breaking: AbilityTools = {
+      ...rooms,
+      tools: Object.fromEntries(
+        Object.entries(rooms.tools).map(([key, tool]) => [
+          key,
+          {
+            ...tool,
+            say: () => {
+              throw new Error('no words')
+            },
+          },
+        ]),
+      ),
+    }
+    expect(old('read_booking', { id }, compileAbilities([breaking]))).toMatchObject([generic])
+  })
+
+  it('pairs an answer with its question, and leaves out what was not answered', () => {
+    const asked = Prompt.fromMessages([
+      Prompt.makeMessage('assistant', {
+        content: ['哪一间？', '几个人？', '要投影吗？'].map((question, at) =>
+          Prompt.makePart('tool-call', {
+            id: `q${at}`,
+            name: 'ask_user',
+            params: { question },
+            providerExecuted: false,
+          }),
+        ),
+      }),
+    ])
+    const reply = (at: number, value: unknown) =>
+      resultPart({ id: `q${at}`, name: 'ask_user' }, value)
+    const { entries } = show([
+      { says: asked },
+      {
+        says: toolMessage(
+          reply(0, { choice: '二楼小会议室', note: '靠窗' }),
+          reply(1, { choice: null, note: '12 人' }),
+          reply(2, { skipped: true }),
+        ),
+      },
+    ])
+    expect(entries).toMatchObject([
+      {
+        kind: 'answers',
+        pairs: [
+          { question: '哪一间？', answer: '二楼小会议室\n靠窗' },
+          { question: '几个人？', answer: '12 人' },
+        ],
+      },
+    ])
+  })
+
+  it('keeps what was said about an ability where it was said', () => {
+    const gate = (decision?: string) => ({
+      says: calls('read_booking', { id }),
+      artifact: {
+        gate: true,
+        requiresCapability: 'rooms.booking',
+        conditions: 'today',
+        name: 'Room booking',
+        ...(decision ? { decision } : {}),
+      },
+    })
+    const { entries } = show([gate('decline'), gate('skipped'), gate(), gate()], { asked: 'm-4' })
+    expect(entries).toMatchObject([
+      { kind: 'permission', name: '会议室预订', decision: 'decline' },
+      { kind: 'permission', decision: 'skipped' },
+      // nobody answered, and nobody is asked any more
+      { kind: 'permission', decision: 'unavailable' },
+      { kind: 'permission', decision: null },
+    ])
+  })
+
+  it('shows the step under way and the one that was stopped in the same words', () => {
+    const step = rooms.tools['read']!.say({ id })
+    const known = {
+      says: asks('这个预订'),
+      artifact: {
+        text: '这个预订',
+        page: { id: 'rooms/booking', params: { id }, object: booking },
+      },
+    }
+    const { entries, running } = show(
+      [known, { says: silent, artifact: { stopped: { type: 'booking', step } } }],
+      { running: { type: 'booking', step } },
+    )
+    expect(running).toMatchObject({ label: '正在读取预订', object: { name: BOOKING.room } })
+    expect(entries[1]).toMatchObject({
+      kind: 'step',
+      state: 'stopped',
+      label: '读取预订',
+      outcome: '已停止',
+      object: { name: BOOKING.room },
+    })
+  })
+
+  it('offers a page by its name and what it needs', () => {
+    const { entries } = show([
+      { says: calls('read_booking', { id }) },
+      { says: answers('read_booking', BOOKING), artifact: { came: 'done' } },
+      { says: calls('offer_page', { page: 'rooms/booking', id }) },
+      {
+        says: answers('offer_page', { status: 'button shown' }),
+        artifact: {
+          offer: { page: 'rooms/booking', params: { id }, object: { type: 'booking', id } },
+        },
+      },
+    ])
+    expect(entries[1]).toMatchObject({
+      kind: 'page',
+      page: 'rooms/booking',
+      params: { id },
+      object: { label: '预订', name: BOOKING.room },
+    })
+  })
+})
+
+describe('a card', () => {
+  it('is drawn by the ability, or is a list of names and values', () => {
+    expect(card({ detail: { history: ['周四'] } })).toMatchObject({
+      note: '改到周五',
+      undo: '可以再改回来',
+      shared: false,
+      choices: ['object', 'operation'],
+      component: 'rooms/moved',
+      card: { from: '周四', to: '周五' },
+      facts: [],
+      detail: true,
+      by: null,
+      grant: null,
+      object: { version: '第 1 版' },
+    })
+    const release = {
+      operation: 'rooms.booking.release',
+      tool: 'release_booking',
+      card: { time: '周四' },
+    }
+    expect(card(release)).toMatchObject({
+      operation: '取消预订',
+      // nobody can take it back, so it is asked about every time
+      undo: null,
+      choices: [],
+      component: null,
+      card: null,
+      facts: [{ label: '时间', value: '周四' }],
+      detail: false,
+    })
+    const invite = { operation: 'rooms.booking.invite', tool: 'invite_guests' }
+    expect(card({ ...invite, card: { guests: ['甲'] } })).toMatchObject({
+      shared: true,
+      undo: '可以撤回邀请',
+      choices: [],
+    })
+  })
+
+  it('offers no choice about an object that does not exist yet', () => {
+    const made = {
+      operation: 'rooms.booking.book',
+      tool: 'book_room',
+      object: { type: 'booking', name: '二楼小会议室' },
+      card: { time: '周五' },
+    }
+    expect(card(made)).toMatchObject({ choices: ['operation'], object: { id: null } })
+  })
+
+  it('waits only as long as somebody could decide on it', () => {
+    for (const standing of [
+      new Map(),
+      new Map([['rooms.booking', { ...today, usable: false }]]),
+      new Map([['rooms.booking', { ...today, allowed: false }]]),
+      new Map([['rooms.booking', { ...today, conditions: 'tomorrow' }]]),
+    ])
+      expect(card({}, 'pending', { standing })).toMatchObject({ status: 'expired', choices: [] })
+    // what is over stays what it was
+    expect(card({}, 'declined', { standing: new Map() }).status).toBe('declined')
+  })
+
+  it('says how it ended and who let it through', () => {
+    const at = '2026-12-23T00:00:00Z'
+    const reason = { code: 'taken', details: null }
+    expect(card({ reason, decision: { by: 'card', at } }, 'failed')).toMatchObject({
+      status: 'failed',
+      by: 'card',
+      outcome: '这个时间已被占用',
+      choices: [],
+    })
+    const grant = { scope: 'object' } as const
+    const done = { decision: { by: 'card', at } as const, grant, result: { id, revision: 2 } }
+    expect(card(done, 'done')).toMatchObject({ by: 'card', grant: 'object', outcome: null })
+    expect(card({ ...done, grant: { ...grant, revokedAt: at } }, 'done').grant).toBeNull()
+    const standing = new Map([['rooms.booking', { ...today, conditions: 'tomorrow' }]])
+    expect(card(done, 'done', { standing }).grant).toBeNull()
+  })
+
+  it('stays readable without the ability it came from', () => {
+    expect(card({}, 'done', { catalog: compileAbilities([]) })).toMatchObject({
+      status: 'done',
+      operation: '完成一步操作',
+      object: { name: '二楼小会议室', label: '', icon: 'box' },
+      component: null,
+      facts: [],
+    })
+    // drawn by a component that would get what it does not know
+    expect(card({ card: { other: 1 } })).toMatchObject({ component: null, card: null })
+  })
+})
+
+describe('the overview', () => {
+  const work: Work = {
+    goal: '',
+    decisions: [{ statement: '哪一间？', evidence: '二楼的' }],
+    sources: [{ type: 'file', id: 'f-1', name: '议程.txt' }],
+    pending: [],
+    carried: {
+      goal: '安排周会',
+      decisions: [{ statement: '几个人？', evidence: '12 人' }],
+      sources: [],
+      results: [
+        {
+          operation: 'rooms.booking.book',
+          object: { type: 'booking', id: 'b-9', name: '三楼大会议室' },
+        },
+        { operation: 'rooms.booking.book', object: { type: 'booking', id, name: '旧名字' } },
+      ],
+    },
+  }
+
+  it('has the last thing done to each object, with what was brought along', () => {
+    const { overview } = show([...submitted({}, 'done'), ...submitted({}, 'declined')], { work })
+    expect(overview).toMatchObject({
+      goal: '安排周会',
+      decisions: [{ statement: '几个人？' }, { statement: '哪一间？' }],
+      sources: ['议程.txt'],
+      results: [
+        { operation: '预订会议室', object: { id: 'b-9' } },
+        { operation: '调整预订时间', object: { id, name: '二楼小会议室' } },
+      ],
+      grants: [],
+    })
+  })
+
+  it('lists what may go on without asking, for as long as it may', () => {
+    const grants = (
+      scope: 'object' | 'operation',
+      more: Partial<Parameters<typeof project>[0]> = {},
+      revokedAt?: string,
+    ) =>
+      show(submitted({ grant: { scope, ...(revokedAt ? { revokedAt } : {}) } }, 'done'), more)
+        .overview.grants
+    expect(grants('object')).toEqual([
+      { change: 2, operation: '调整预订时间', object: '二楼小会议室' },
+    ])
+    expect(grants('operation')).toEqual([{ change: 2, operation: '调整预订时间', object: null }])
+    expect(grants('operation', {}, 'now')).toEqual([])
+    expect(grants('operation', { standing: new Map() })).toEqual([])
+  })
+
+  it('is not told twice: what the model was told is no entry', () => {
+    const rows = submitted({ result: { id, revision: 2 } }, 'done')
+    const told = outcome(changesIn(written(...rows))[0]!)
+    const { entries } = show([...rows, { says: told.prompt, artifact: told.artifact }])
+    expect(entries).toHaveLength(1)
+  })
+})

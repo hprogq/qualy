@@ -1,0 +1,332 @@
+import { Option, Schema as S } from 'effect'
+import type { Prompt } from 'effect/ai'
+import type { SupportedLocale } from '@qualy/i18n-contract'
+import { alwaysAsked } from '@qualy/plugin-llm/plugin'
+import { isText, render, text, type Text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
+import type { AbilityCatalog, AbilityTool, Outcome, Step } from '../capability.ts'
+import type { ChangeEntry, Entry, Overview, StepEntry, Thing } from '../view.ts'
+import { changesIn, type ChangeRow } from './changes.ts'
+import type { Message } from './db.ts'
+import { cameOf, decode, gateOf, offerOf, saidOf, stoppedOf, type Came } from './log.ts'
+import { isPlatform } from './tools.ts'
+import type { Standing } from './transcript.ts'
+import { summaryOf, type Work } from './work.ts'
+
+// What a reader gets of a conversation (docs/plans/assistant-platform.md, 7.1).
+//
+// The messages are kept as a model needs them; this is the other reading of
+// them. The words come from the declarations of today, in the language of the
+// page that asks, so an old conversation follows both. Where a declaration no
+// longer fits what was stored, there is a line that says something was done,
+// and never one that shows what is stored.
+
+const m = messageRefs<typeof M>(import.meta.url)
+
+const Reply = S.Struct({ choice: S.NullOr(S.String), note: S.NullOr(S.String) })
+const isReply = S.is(Reply)
+const Refusal = S.Struct({ error: S.String, details: S.optional(S.Unknown) })
+const isRefusal = S.is(Refusal)
+
+/**
+ * The words for a call. A declaration that throws on what an earlier release
+ * stored loses its own line and nobody else's.
+ */
+export const stepOf = (
+  { parameters, result, say }: AbilityTool,
+  params: unknown,
+  came: Came | undefined,
+  value: unknown,
+): Step | undefined => {
+  const given = S.decodeUnknownOption(parameters)(params)
+  if (Option.isNone(given)) return undefined
+  const outcome = (): Outcome<unknown> | undefined => {
+    if (came === 'refused' && isRefusal(value))
+      return { kind: 'refused', code: value.error, details: value.details ?? null }
+    const decoded = came === 'done' ? S.decodeUnknownOption(result)(value) : Option.none()
+    return Option.isSome(decoded) ? { kind: 'done', result: decoded.value } : undefined
+  }
+  try {
+    return say(given.value, outcome())
+  } catch {
+    return undefined
+  }
+}
+
+export interface Projection {
+  readonly entries: readonly Entry[]
+  readonly overview: Overview
+  /** the words for the step under way */
+  readonly running: { readonly label: string; readonly object: Thing | null } | null
+}
+
+export const project = (input: {
+  readonly rows: readonly Message[]
+  readonly work: Work
+  readonly catalog: AbilityCatalog
+  /** how each ability stands for the reader, with the terms it has now */
+  readonly standing: ReadonlyMap<string, Standing & { readonly conditions: string }>
+  /** the message a permission is waited for on */
+  readonly asked: string | null
+  readonly running?: { readonly type: string | null; readonly step: Step } | undefined
+  readonly locale: SupportedLocale
+}): Projection => {
+  const { rows, work, catalog, standing, asked, locale } = input
+  const say = (words: Text) => render(words, { locale })
+  const names = new Map<string, string>()
+  const keyOf = (type: string, id: string) => JSON.stringify([type, id])
+
+  /** a thing by its name, which may only have come up earlier */
+  const thing = (
+    type: string | null | undefined,
+    about:
+      | {
+          readonly id?: string | undefined
+          readonly name?: string | undefined
+          readonly version?: string | undefined
+        }
+      | undefined,
+  ): Thing | null => {
+    if (!type || !about) return null
+    const { id, version } = about
+    const name = about.name || (id && names.get(keyOf(type, id)))
+    if (!name) return null
+    if (id) names.set(keyOf(type, id), name)
+    const kind = catalog.objects.get(type)
+    return {
+      type,
+      label: kind ? say(kind.label) : '',
+      icon: kind?.icon ?? 'box',
+      id: id ?? null,
+      name,
+      version: version && kind?.version ? say(kind.version(version)) : null,
+    }
+  }
+  const operationOf = (row: Pick<ChangeRow, 'operation'>) => {
+    for (const { code, operations } of catalog.abilities.values()) {
+      const id = row.operation.startsWith(code + '.') ? row.operation.slice(code.length + 1) : ''
+      if (Object.hasOwn(operations, id)) return operations[id]
+    }
+    return undefined
+  }
+  const nameOf = (row: Pick<ChangeRow, 'operation'>) =>
+    say(operationOf(row)?.label ?? text(m.stepOther))
+  /** its ability is still what it was when this was asked for */
+  const holds = ({ ability, conditions }: ChangeRow) => {
+    const now = standing.get(ability)
+    return !!now?.usable && now.allowed && now.conditions === conditions
+  }
+  const changes = new Map(changesIn(rows).map((row) => [row.messageId, row]))
+
+  const lineOf = (
+    id: string,
+    definition: AbilityTool | undefined,
+    params: unknown,
+    came: Came,
+    value: unknown,
+  ): StepEntry | null => {
+    // it never got to run, and what it was sent is put right in the next step
+    if (came === 'corrected') return null
+    const step = definition && stepOf(definition, params, came, value)
+    const own = step?.outcome && say(step.outcome)
+    const line = (state: StepEntry['state'], outcome: string | null): StepEntry => ({
+      kind: 'step',
+      id,
+      state,
+      label: say(step?.label ?? text(m.stepOther)),
+      outcome,
+      object: thing(definition?.object, step?.object),
+    })
+    switch (came) {
+      case 'done':
+        return line('done', own ?? null)
+      case 'unchanged':
+        return line('done', say(text(m.stepUnchanged)))
+      case 'refused':
+        return line('failed', own ?? say(text(m.stepFailed)))
+      case 'too-large':
+        return line('failed', say(text(m.stepTooLarge)))
+      case 'unavailable':
+        return line('refused', say(text(m.stepUnavailable)))
+    }
+  }
+
+  const cardOf = (row: ChangeRow, params: unknown): ChangeEntry => {
+    const tool = catalog.tools.get(row.tool)?.definition
+    const operation = operationOf(row)
+    const status = row.status === 'pending' && !holds(row) ? 'expired' : row.status
+    const kept =
+      tool?.kind === 'operation'
+        ? Option.getOrUndefined(S.decodeUnknownOption(tool.card)(row.card))
+        : undefined
+    const drawn = tool?.kind === 'operation' && kept !== undefined ? tool.component : undefined
+    const facts = tool?.kind === 'operation' && kept !== undefined ? tool.facts?.(kept) : undefined
+    const came = status === 'done' ? 'done' : status === 'failed' ? 'refused' : undefined
+    const value =
+      status === 'done'
+        ? row.result
+        : row.reason && { error: row.reason.code, details: row.reason.details }
+    const step = tool && came && stepOf(tool, params, came, value)
+    return {
+      kind: 'change',
+      id: row.messageId,
+      change: row.number,
+      status,
+      operation: nameOf(row),
+      object: thing(row.object.type, row.object) ?? {
+        type: row.object.type,
+        label: '',
+        icon: 'box',
+        id: null,
+        name: row.object.name,
+        version: null,
+      },
+      note: row.note,
+      undo: operation?.undo ? say(operation.undo) : null,
+      shared: operation?.reach === 'shared',
+      choices:
+        status !== 'pending' || !operation || alwaysAsked(operation)
+          ? []
+          : row.object.id === undefined
+            ? ['operation']
+            : ['object', 'operation'],
+      component: drawn ?? null,
+      card: drawn ? row.card : null,
+      facts: (facts ?? []).map(({ label, value }) => ({
+        label: say(label),
+        value: isText(value) ? say(value) : String(value),
+      })),
+      detail: row.detail !== undefined,
+      by: row.decision?.by ?? null,
+      grant: row.grant && !row.grant.revokedAt && holds(row) ? row.grant.scope : null,
+      outcome: step?.outcome ? say(step.outcome) : null,
+    }
+  }
+
+  const entries: Entry[] = []
+  /** the calls of the reply that is being answered */
+  let calls = new Map<string, Prompt.ToolCallPart>()
+  for (const row of rows) {
+    const { id, role } = row
+    const gate = gateOf(row)
+    if (gate) {
+      const ability = catalog.abilities.get(gate.requiresCapability)
+      entries.push({
+        kind: 'permission',
+        id,
+        name: ability ? say(ability.name) : gate.name,
+        decision: id === asked ? null : (gate.decision ?? 'unavailable'),
+      })
+      continue
+    }
+    const stopped = stoppedOf(row)
+    if (stopped) {
+      entries.push({
+        kind: 'step',
+        id,
+        state: 'stopped',
+        label: say(stopped.step.label),
+        outcome: say(text(m.stepStopped)),
+        object: thing(stopped.type, stopped.step.object),
+      })
+      continue
+    }
+    if (role === 'user') {
+      const { text, attachments = [], page, references = [] } = saidOf(row)
+      for (const one of [page?.object, ...references])
+        if (one) names.set(keyOf(one.type, one.id), one.name)
+      entries.push({ kind: 'user', id, text, files: [...attachments] })
+      continue
+    }
+    // what the platform said in the model's place was news to the model only
+    if (role === 'assistant' && row.artifact) continue
+    for (const [index, message] of decode(row.parts).content.entries()) {
+      if (message.role === 'assistant') {
+        calls = new Map(
+          message.content.flatMap((part) => (part.type === 'tool-call' ? [[part.id, part]] : [])),
+        )
+        for (const [at, part] of message.content.entries())
+          if (part.type === 'text' && part.text.trim())
+            entries.push({ kind: 'text', id: `${id}:${index}:${at}`, text: part.text })
+        continue
+      }
+      if (message.role !== 'tool') continue
+      const pairs: { question: string; answer: string }[] = []
+      for (const part of message.content) {
+        if (part.type !== 'tool-result') continue
+        const params = calls.get(part.id)?.params
+        if (part.name === 'ask_user') {
+          // set aside for a message of the reader's own, which says the rest
+          if (part.isFailure || !isReply(part.result)) continue
+          const { choice, note } = part.result
+          const question = (params as { question?: unknown } | undefined)?.question
+          pairs.push({
+            question: String(question ?? ''),
+            answer: [choice, note].filter(Boolean).join('\n'),
+          })
+          continue
+        }
+        const change = changes.get(id)
+        if (change) {
+          entries.push(cardOf(change, params))
+          continue
+        }
+        const offer = offerOf(row)
+        if (offer) {
+          const { page, params: needs, object } = offer
+          entries.push({
+            kind: 'page',
+            id,
+            page,
+            params: { ...needs },
+            object: thing(object?.type, object),
+          })
+          continue
+        }
+        if (isPlatform(part.name)) continue
+        const line = lineOf(
+          id,
+          catalog.tools.get(part.name)?.definition,
+          params,
+          cameOf(row) ?? (part.isFailure ? 'refused' : 'done'),
+          part.result,
+        )
+        if (line) entries.push(line)
+      }
+      if (pairs.length) entries.push({ kind: 'answers', id, pairs })
+    }
+  }
+
+  const all = [...changes.values()]
+  const { goal, decisions, sources, results } = summaryOf(work, all)
+  return {
+    entries,
+    overview: {
+      goal,
+      decisions,
+      sources: sources.map(({ name }) => name),
+      results: results.flatMap((result) => {
+        const object = thing(result.object.type, result.object)
+        return object ? [{ operation: nameOf(result), object }] : []
+      }),
+      grants: all.flatMap((row) =>
+        row.grant && !row.grant.revokedAt && holds(row)
+          ? [
+              {
+                change: row.number,
+                operation: nameOf(row),
+                object: row.grant.scope === 'object' ? row.object.name : null,
+              },
+            ]
+          : [],
+      ),
+    },
+    running: input.running
+      ? {
+          label: say(input.running.step.doing),
+          object: thing(input.running.type, input.running.step.object),
+        }
+      : null,
+  }
+}

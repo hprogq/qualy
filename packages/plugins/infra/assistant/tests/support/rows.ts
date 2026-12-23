@@ -2,22 +2,21 @@ import { Prompt } from 'effect/ai'
 import type { AbilityTools } from '../../src/capability.ts'
 import { artifactOf, digestOf, type Change } from '../../src/server/changes.ts'
 import type { Message } from '../../src/server/db.ts'
-import { encode, resultPart, toolMessage } from '../../src/server/transcript.ts'
+import { encode, resultPart, toolMessage } from '../../src/server/log.ts'
 
+export interface Row {
+  readonly says: Prompt.Prompt
+  readonly turn?: string
+  readonly status?: string | null
+  readonly artifact?: Record<string, unknown> | null
+}
 /** a conversation written down by hand, as its table holds it */
-export const written = (
-  ...messages: readonly {
-    readonly says: Prompt.Prompt
-    readonly turn?: string
-    readonly status?: string | null
-    readonly artifact?: Record<string, unknown> | null
-  }[]
-): Message[] =>
+export const written = (...messages: readonly Row[]): Message[] =>
   messages.map(({ says, turn = 'turn-1', status = null, artifact = null }, index) => ({
     id: `m-${index + 1}`,
     sequence: index + 1,
     turnId: turn,
-    role: says.content[0]!.role,
+    role: says.content[0]?.role ?? 'assistant',
     parts: { ...encode(says) },
     artifact,
     status,

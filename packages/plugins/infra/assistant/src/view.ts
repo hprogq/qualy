@@ -1,0 +1,134 @@
+import { Schema as S } from 'effect'
+
+// A conversation as its reader gets it: what is on the screen, in their
+// language, and nothing behind it. No name of a tool, no parameter, no result
+// and no source of anything reaches a browser this way.
+
+/** something a step or a change is about */
+export const Thing = S.Struct({
+  type: S.String,
+  /** what its kind is called */
+  label: S.String,
+  /** a drawing of the shared icon set, by its name */
+  icon: S.String,
+  /** there is none while it does not exist yet */
+  id: S.NullOr(S.String),
+  name: S.String,
+  version: S.NullOr(S.String),
+})
+export type Thing = typeof Thing.Type
+
+const id = S.String
+const Said = S.Struct({
+  kind: S.Literal('user'),
+  id,
+  text: S.String,
+  files: S.Array(S.String),
+})
+const Written = S.Struct({ kind: S.Literal('text'), id, text: S.String })
+const Step = S.Struct({
+  kind: S.Literal('step'),
+  id,
+  /** `failed` was tried and refused, `refused` was not to be tried at all */
+  state: S.Literals(['done', 'failed', 'refused', 'stopped']),
+  label: S.String,
+  outcome: S.NullOr(S.String),
+  object: S.NullOr(Thing),
+})
+export type StepEntry = typeof Step.Type
+const Answered = S.Struct({
+  kind: S.Literal('answers'),
+  id,
+  pairs: S.Array(S.Struct({ question: S.String, answer: S.String })),
+})
+const Permission = S.Struct({
+  kind: S.Literal('permission'),
+  id,
+  /** the ability it is about */
+  name: S.String,
+  /** null while the reader is asked; `skipped` when they wrote something instead */
+  decision: S.NullOr(S.Literals(['allow', 'decline', 'skipped', 'unavailable'])),
+})
+const Changed = S.Struct({
+  kind: S.Literal('change'),
+  id,
+  /** its number in this conversation, which every interface about it takes */
+  change: S.Int,
+  status: S.Literals([
+    'pending',
+    'done',
+    'failed',
+    'moved',
+    'declined',
+    'withdrawn',
+    'replaced',
+    'expired',
+  ]),
+  /** what is to be done, in the words of the institution's terms */
+  operation: S.String,
+  object: Thing,
+  /** what the assistant says of it; all else on a card is worked out by the server */
+  note: S.String,
+  /** how to take it back; null where nobody can */
+  undo: S.NullOr(S.String),
+  /** others are affected as well */
+  shared: S.Boolean,
+  /** what else may be allowed than this once, while it waits */
+  choices: S.Array(S.Literals(['object', 'operation'])),
+  /** the component that draws the contents, with what it draws; or names and values */
+  component: S.NullOr(S.String),
+  card: S.NullOr(S.Json),
+  facts: S.Array(S.Struct({ label: S.String, value: S.String })),
+  /** there is more to see than what is on the card */
+  detail: S.Boolean,
+  /** who let it through: somebody on the card, on a page, or before, for the conversation */
+  by: S.NullOr(S.Literals(['card', 'grant', 'page'])),
+  /** what its card lets the assistant go on doing, until it is taken back */
+  grant: S.NullOr(S.Literals(['object', 'operation'])),
+  outcome: S.NullOr(S.String),
+})
+export type ChangeEntry = typeof Changed.Type
+const Offered = S.Struct({
+  kind: S.Literal('page'),
+  id,
+  /** a page of the reader's own list, which has its title and its path */
+  page: S.String,
+  params: S.Record(S.String, S.String),
+  object: S.NullOr(Thing),
+})
+export const Entry = S.Union([Said, Written, Step, Answered, Permission, Changed, Offered])
+export type Entry = typeof Entry.Type
+
+/** the whole task at a glance, beside the conversation */
+export const Overview = S.Struct({
+  goal: S.String,
+  results: S.Array(S.Struct({ operation: S.String, object: Thing })),
+  decisions: S.Array(S.Struct({ statement: S.String, evidence: S.String })),
+  sources: S.Array(S.String),
+  /** what the assistant may go on doing here without asking; for one object, or for all */
+  grants: S.Array(S.Struct({ change: S.Int, operation: S.String, object: S.NullOr(S.String) })),
+})
+export type Overview = typeof Overview.Type
+
+/** what an ability is, to somebody who is asked about it */
+export const Ability = S.Struct({
+  code: S.String,
+  name: S.String,
+  purpose: S.String,
+  data: S.Array(S.String),
+  /** `always` is asked about every single time */
+  operations: S.Array(S.Struct({ label: S.String, always: S.Boolean })),
+  providers: S.Array(S.Struct({ name: S.String, company: S.String, region: S.String })),
+})
+
+/** what the assistant cannot go on without */
+export const Waiting = S.Union([
+  S.Struct({
+    kind: S.Literal('questions'),
+    questions: S.Array(
+      S.Struct({ callId: S.String, question: S.String, options: S.Array(S.String) }),
+    ),
+  }),
+  S.Struct({ kind: S.Literal('permission'), messageId: S.String, ability: Ability }),
+])
+export type Waiting = typeof Waiting.Type

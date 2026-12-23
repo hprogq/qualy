@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { compileAbilities } from '../src/capability.ts'
 import type { Message } from '../src/server/db.ts'
 import { SYSTEM, facts, type AbilityFact } from '../src/server/prompt.ts'
-import { opening, outcome, transcript, type Standing } from '../src/server/transcript.ts'
+import { opening, outcome } from '../src/server/log.ts'
+import { transcript, type Standing } from '../src/server/transcript.ts'
 import { changesIn } from '../src/server/changes.ts'
 import { answers, abilityIn, asks, calls, kept, written, writes } from './support/rows.ts'
 import { installWords, roomTools, rooms } from './support/rooms.ts'
@@ -20,12 +21,12 @@ const fact = (over: Partial<AbilityFact> = {}): AbilityFact => ({
   state: 'open',
   ...over,
 })
-const now = facts({ locale: 'zh-CN', abilities: [fact()], pages: [] })
 const send = (rows: readonly Message[], over: Partial<Parameters<typeof transcript>[0]> = {}) => {
   const made = transcript({
     rows,
     catalog,
-    facts: now,
+    abilities: [fact()],
+    pages: [],
     standing: new Map([[ROOMS, open]]),
     declined: new Set(),
     locale: 'zh-CN',
@@ -36,7 +37,7 @@ const send = (rows: readonly Message[], over: Partial<Parameters<typeof transcri
 const BOOKING = { id: 'b-1', room: '二楼小会议室', time: '周四', revision: 1, guests: [] }
 const read = [
   { says: asks('我的预订是什么时候？') },
-  { says: opening('open_1', ROOMS) },
+  { says: opening(1, ROOMS).prompt },
   { says: calls('read_booking', { id: 'b-1' }) },
   { says: answers('read_booking', BOOKING) },
 ]
@@ -48,7 +49,7 @@ describe('what a model is told of itself', () => {
       send([]),
       send(written(...read)),
       send(written(...read), { catalog: none, standing: new Map() }),
-      send([], { locale: 'en-US', facts: facts({ locale: 'en-US', abilities: [], pages: [] }) }),
+      send([], { locale: 'en-US', abilities: [] }),
     ].map(({ messages }) => messages[0])
     for (const message of said) expect(message).toMatchObject({ role: 'system', content: SYSTEM })
     expect(SYSTEM).not.toMatch(/\p{Script=Han}|\$\{|undefined/u)
@@ -149,7 +150,7 @@ describe('what is sent of a conversation', () => {
     const [decided] = changesIn(all)
     const whole = [
       ...all,
-      ...written({ says: outcome(decided!), artifact: { told: 8 } }).map((row) => ({
+      ...written({ says: outcome(decided!).prompt, artifact: { told: 8 } }).map((row) => ({
         ...row,
         sequence: 10,
       })),
@@ -187,7 +188,7 @@ describe('what is sent of a conversation', () => {
       { says: writes('好的。') },
     )
     rows.push({
-      ...written({ says: outcome(changesIn(rows)[0]!), artifact: { told: 6 } })[0]!,
+      ...written({ says: outcome(changesIn(rows)[0]!).prompt, artifact: { told: 6 } })[0]!,
       sequence: 8,
     })
     for (const standing of [
@@ -200,7 +201,7 @@ describe('what is sent of a conversation', () => {
       expect(includes).toEqual([])
       for (const gone of ['二楼小会议室', '周五', '机密', rooms.ability.guide])
         expect(said).not.toContain(gone)
-      expect(said).toContain('capability-unavailable')
+      expect(said).toContain('"error":"unavailable"')
       expect(said).toContain('我的预订是什么时候')
     }
     // not asked yet: the guide is no data, what the tools read is
@@ -218,10 +219,10 @@ describe('what is sent of a conversation', () => {
   it('offers no tool of what was just turned down, and keeps the reason', () => {
     const rows = written(
       { says: asks('我的预订是什么时候？') },
-      { says: opening('open_1', ROOMS) },
+      { says: opening(1, ROOMS).prompt },
       { says: calls('read_booking', { id: 'b-1' }) },
       {
-        says: answers('read_booking', { error: 'user-declined-capability' }, 'read_booking', true),
+        says: answers('read_booking', { error: 'user-declined' }, 'read_booking', true),
       },
     )
     const { names, messages } = send(rows, {
@@ -230,13 +231,37 @@ describe('what is sent of a conversation', () => {
     })
     expect(names).toHaveLength(7)
     expect(messages.at(-1)).toMatchObject({
-      content: [{ isFailure: true, result: { error: 'user-declined-capability' } }],
+      content: [{ isFailure: true, result: { error: 'user-declined' } }],
     })
+  })
+
+  it('takes along what an earlier conversation came to, as far as that may be told', () => {
+    const carried = {
+      goal: '安排周会',
+      decisions: [{ statement: '哪一间？', evidence: '二楼的' }],
+      sources: [],
+      results: [
+        { operation: 'rooms.booking.move', object: { type: 'booking', id: 'b-1', name: '周会' } },
+        { operation: 'notes.write.change', object: { type: 'note', id: 'n-1', name: '机密' } },
+      ],
+    }
+    const told = send([], { carried })
+    expect(told.includes).toEqual([{ code: ROOMS, allowed: true }])
+    expect(JSON.stringify(told.messages[1])).toContain('b-1')
+    // an ability that is not here, or not allowed, has nothing to tell
+    expect(JSON.stringify(told.messages[1])).not.toContain('机密')
+    const asked = send([], {
+      carried,
+      standing: new Map([[ROOMS, { usable: true, allowed: false }]]),
+    })
+    expect(asked.includes).toEqual([])
+    expect(JSON.stringify(asked.messages[1])).not.toContain('b-1')
+    expect(JSON.stringify(asked.messages[1])).toContain('安排周会')
   })
 
   it('is measured with its tools', () => {
     const closed = send(written({ says: asks('x') }))
-    const opened = send(written({ says: asks('x') }, { says: opening('o', ROOMS) }))
+    const opened = send(written({ says: asks('x') }, { says: opening(1, ROOMS).prompt }))
     const schemas = JSON.stringify(
       [...catalog.tools.values()].map(({ definition }) => Tool.getJsonSchema(definition.tool)),
     ).length

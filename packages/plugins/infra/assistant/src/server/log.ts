@@ -1,0 +1,141 @@
+import { Schema as S } from 'effect'
+import { Prompt } from 'effect/ai'
+import type { Step } from '../capability.ts'
+import { statusFor, type ChangeRow } from './changes.ts'
+import type { Message } from './db.ts'
+import { Reference } from './work.ts'
+
+// A conversation as it is kept: rows that are only ever added.
+//
+// Each holds messages as a model reads them. What a reader sees of it, or
+// what the platform has to know again later, lies beside them in `artifact`:
+//
+//   user       what was typed, when something was sent along with it
+//   assistant  nothing for a reply of the model's. Otherwise the platform put
+//              it there: a reply held until its reader allows an ability, one
+//              step that was stopped, or something said in the model's place
+//   tool       how a call came out, a page that was offered, or a change
+//
+// A change is the one thing whose row says something new later on, and it
+// says that beside the message, never in it (changes.ts).
+
+export const decode = S.decodeUnknownSync(Prompt.Prompt)
+export const encode = S.encodeSync(Prompt.Prompt)
+
+const Page = S.Struct({
+  id: S.String,
+  params: S.Record(S.String, S.String),
+  /** the one thing it is about */
+  object: S.optional(Reference),
+})
+/** what a person wrote, and what came with it */
+export const Said = S.Struct({
+  text: S.String,
+  /** the names of files */
+  attachments: S.optional(S.Array(S.String)),
+  page: S.optional(Page),
+  references: S.optional(S.Array(Reference)),
+})
+export type Said = typeof Said.Type
+const isSaid = S.is(Said)
+
+/** a reply that asks for an ability its reader has not allowed yet */
+export const Gate = S.Struct({
+  gate: S.Literal(true),
+  requiresCapability: S.String,
+  conditions: S.String,
+  name: S.String,
+  decision: S.optional(S.Literals(['allow', 'decline', 'skipped', 'unavailable'])),
+})
+export type Gate = typeof Gate.Type
+const isGate = S.is(Gate)
+
+/** the step that was under way when somebody stopped it, in the words it had then */
+export interface Stopped {
+  readonly type: string | null
+  readonly step: Step
+}
+
+/** a page that was offered, with what it needs to be opened */
+export const Offer = S.Struct({
+  page: S.String,
+  params: S.Record(S.String, S.String),
+  object: S.optional(S.Struct({ type: S.String, id: S.String })),
+})
+export type Offer = typeof Offer.Type
+const isOffer = S.is(Offer)
+
+/**
+ * How a call of an ability's tool came out. `corrected` never got to run: what
+ * was sent was wrong, and the model puts it right in its next step.
+ */
+export type Came = 'done' | 'refused' | 'unchanged' | 'too-large' | 'unavailable' | 'corrected'
+
+type Kept = Pick<Message, 'artifact'>
+export const gateOf = ({ artifact }: Kept): Gate | undefined =>
+  isGate(artifact) ? artifact : undefined
+export const stoppedOf = ({ artifact }: Kept): Stopped | undefined =>
+  artifact?.['stopped'] as Stopped | undefined
+export const offerOf = ({ artifact }: Kept): Offer | undefined => {
+  const offer = artifact?.['offer']
+  return isOffer(offer) ? offer : undefined
+}
+export const cameOf = ({ artifact }: Kept): Came | undefined =>
+  artifact?.['came'] as Came | undefined
+
+/** what somebody wrote, without what was sent along with it */
+export const saidOf = ({ parts, artifact }: Pick<Message, 'parts' | 'artifact'>): Said => {
+  if (isSaid(artifact)) return artifact
+  const [message] = decode(parts).content
+  const [first] = message?.role === 'user' ? message.content : []
+  return { text: first?.type === 'text' ? first.text : '' }
+}
+
+/** a step of the model's own, among the rows it did not write */
+export const isReply = ({ role, artifact }: Pick<Message, 'role' | 'artifact'>): boolean =>
+  role === 'assistant' && artifact === null
+
+export const resultPart = (
+  call: { readonly id: string; readonly name: string },
+  result: unknown,
+  isFailure = false,
+) =>
+  Prompt.makePart('tool-result', {
+    id: call.id,
+    name: call.name,
+    isFailure,
+    result,
+    providerExecuted: false,
+  })
+
+export const toolMessage = (...content: readonly Prompt.ToolResultPart[]) =>
+  Prompt.fromMessages([Prompt.makeMessage('tool', { content })])
+
+/** a call the platform makes in the model's place, together with its answer */
+const exchange = (id: string, name: string, params: unknown, result: unknown) =>
+  Prompt.fromMessages([
+    Prompt.makeMessage('assistant', {
+      content: [Prompt.makePart('tool-call', { id, name, params, providerExecuted: false })],
+    }),
+    Prompt.makeMessage('tool', { content: [resultPart({ id, name }, result)] }),
+  ])
+
+/** what became of a change, said where the conversation has got to */
+export const outcome = (change: ChangeRow) => ({
+  prompt: exchange(
+    `change_${change.number}`,
+    'change_status',
+    { change: change.number },
+    statusFor(change),
+  ),
+  artifact: { told: change.number },
+})
+
+/** an ability opened before the model asks for it */
+export const opening = (sequence: number, ability: string) => ({
+  prompt: exchange(`open_${sequence}`, 'open_ability', { code: ability }, { ability }),
+  artifact: { opened: ability },
+})
+
+/** nothing a model is sent, for a row that only its reader sees */
+export const silent = Prompt.fromMessages([])

@@ -145,5 +145,7 @@
   "openObject": "Open {name}",
   "reason_closed": "This institution has not turned it on",
   "reason_paused": "Its terms have changed and an administrator has yet to confirm them",
-  "reason_unsupported": "No model here may process this kind of material"
+  "reason_unsupported": "No model here may process this kind of material",
+  "stepUnchanged": "Nothing to change",
+  "stepTooLarge": "Too long to read"
 }
