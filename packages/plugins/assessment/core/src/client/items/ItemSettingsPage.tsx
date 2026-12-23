@@ -95,8 +95,12 @@ const styles = stylex.create({
   bounded: { minHeight: 0 },
   // a reading that failed is a card as tall as what it says, not the
   // height of the paper that did not arrive, and stands off the rail as the
-  // paper does
-  failure: { flexGrow: 0, margin: { default: 24, [breakpoints.phone]: 16 } },
+  // paper does: as wide as what its margins leave
+  failure: {
+    width: 'auto',
+    flexGrow: 0,
+    margin: { default: 24, [breakpoints.phone]: 16 },
+  },
   listTop: {
     display: 'flex',
     height: 48,

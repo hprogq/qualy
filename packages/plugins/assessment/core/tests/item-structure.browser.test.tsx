@@ -350,6 +350,19 @@ describe('a way to make questions that another plugin brings', () => {
     expect(asked).toEqual([{ id: BATCH_ID, name: batch().name }])
   })
 
+  it('leaves the words of the others whole, in the longer language too', async () => {
+    await page.viewport(900, 800)
+    try {
+      await open({ groups: [], making: Way, locale: 'en-US' })
+      const mark = page.getByText('Recommended', { exact: true })
+      await expect.element(mark).toBeVisible()
+      const { scrollWidth, clientWidth } = mark.element()
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+    } finally {
+      await page.viewport(1280, 800)
+    }
+  })
+
   it.each([
     ['with everything it had', [paper], [officerItem()]],
     ['that never had anything', [], []],
@@ -762,6 +775,10 @@ describe('when the round cannot be read', () => {
     expect(failure.getAttribute('data-state')).toBe('failed')
     // on the page's bare ground: a heading under the page's own, not a line
     expect(failure.querySelector('h2')).not.toBeNull()
+    // and off both edges of it alike
+    const card = failure.getBoundingClientRect()
+    expect(card.left).toBe(24)
+    expect(document.documentElement.clientWidth - card.right).toBe(24)
     fail = false
     await page.getByRole('button', { name: '重试' }).click()
     await vi.waitFor(() =>

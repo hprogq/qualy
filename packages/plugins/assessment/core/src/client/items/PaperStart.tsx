@@ -81,6 +81,8 @@ const styles = stylex.create({
     fontSize: 14,
     fontWeight: 600,
   },
+  // the title goes on to another line before the mark loses a letter
+  suggestion: { flexShrink: 0 },
   cardHint: {
     flexGrow: 1,
     flexShrink: 1,
@@ -127,7 +129,11 @@ export function StartCard({
     <div {...stylex.props(styles.card, suggested && styles.cardSuggested)}>
       <p {...stylex.props(styles.cardTitleRow)}>
         <span {...stylex.props(styles.cardTitle)}>{title}</span>
-        {suggested && <Badge>{m.items_paperStartSuggested()}</Badge>}
+        {suggested && (
+          <Badge className={stylex.props(styles.suggestion).className}>
+            {m.items_paperStartSuggested()}
+          </Badge>
+        )}
       </p>
       <p {...stylex.props(styles.cardHint)}>{hint}</p>
       <Button
