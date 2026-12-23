@@ -293,7 +293,7 @@ describe('a change the assistant asks for', () => {
       ),
     })
     await resume(of)
-    const why = '页面上的「周三例会」有未保存的修改，保存或放弃后才能允许。'
+    const why = '页面上的「周三例会」有未保存的修改。请先保存或放弃，再允许执行。'
     await expect.element(cards.first().getByRole('status')).toHaveTextContent(why)
     await expect.element(key('允许')).toBeDisabled()
     await expect.element(key('更多允许方式')).toBeDisabled()
@@ -341,8 +341,8 @@ describe('a change the assistant asks for', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     await show(of, { ...drawnBy(Broken), assistant: { decideChange } })
     await resume(of)
-    await expect.element(cards.first()).toMatchTextContent('内容没有显示出来。')
-    await expect.element(cards.first()).toMatchTextContent('看到内容后才能允许。')
+    await expect.element(cards.first()).toMatchTextContent('内容未能显示。')
+    await expect.element(cards.first()).toMatchTextContent('内容显示后才能允许。')
     // said once, though its keys did not come up either
     expect(key('重新加载').elements()).toHaveLength(1)
     await expect.element(key('允许')).toBeDisabled()
@@ -354,7 +354,7 @@ describe('a change the assistant asks for', () => {
     quiet.mockRestore()
 
     await key('允许').click()
-    await expect.element(page.getByText('暂时无法处理，请稍后再试。')).toBeVisible()
+    await expect.element(page.getByText('暂时无法处理，请稍后重试。')).toBeVisible()
     await expect.element(cards.first()).toMatchTextContent('待确认')
     await expect.element(key('允许')).toBeEnabled()
   })
@@ -638,7 +638,7 @@ describe('a change the assistant asks for', () => {
     await key('在页面中核对').click()
     await expect.element(page.getByTestId('review')).toHaveTextContent('"the detail"')
     await page.getByRole('button', { name: '核对完了' }).click()
-    await expect.element(page.getByText('暂时无法处理，请稍后再试。')).toBeVisible()
+    await expect.element(page.getByText('暂时无法处理，请稍后重试。')).toBeVisible()
     await expect.element(key('允许')).toBeEnabled()
     await expect.element(cards.first()).toMatchTextContent('待确认')
   })

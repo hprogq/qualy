@@ -14,7 +14,7 @@ import { FEATURE } from './server/db.ts'
 import { closeAbility, closeAll } from './server/closing.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { assistantApi } from './api.ts'
-import { provider } from './server/index.ts'
+import { config, provider } from './server/index.ts'
 import { apiHandlers } from './server/handlers.ts'
 import { Decided } from './actions.ts'
 const m = messageRefs<typeof M>(import.meta.url)
@@ -40,6 +40,7 @@ export default Plugin.define(
       '@qualy/plugin-storage',
       '@qualy/plugin-ui-registry',
     ],
+    config,
   },
   Db.entities([...entities], { compositeForeignKeys }),
   Access.permissions('assistant', permissions),

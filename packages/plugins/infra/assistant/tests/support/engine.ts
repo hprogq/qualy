@@ -53,12 +53,11 @@ import { assistantFeature } from '../../src/index.ts'
 import type { Send } from '../../src/input.ts'
 import { permissions } from '../../src/permissions.ts'
 import type { Decision } from '../../src/server/approvals.ts'
-
-import { Conversations, makeConversations } from '../../src/server/conversations.ts'
+import { Conversations } from '../../src/server/conversations.ts'
 import type { Entry } from '../../src/view.ts'
 import { people, peopleTools } from './people.ts'
 import { behaviour, createBookings, roomTools, rooms } from './rooms.ts'
-import { abilityIn } from '../../src/testkit.ts'
+import { abilityIn, conversationsLayer } from '../../src/testkit.ts'
 
 // The whole engine over a real database, with real permissions, terms and
 // audit records; only the provider and the business are made up.
@@ -108,6 +107,8 @@ export const layerOf = (
   url: string,
   provider: ReturnType<typeof scriptedProvider>,
   abilities: readonly AbilityTools[] = [abilityIn(roomTools), abilityIn(peopleTools)],
+  /** what the deployment says of the assistant */
+  manifest: unknown = {},
 ) => {
   const storage = storageLayer.pipe(
     Layer.provideMerge(backendLayer(backend)),
@@ -187,7 +188,7 @@ export const layerOf = (
       ),
     ),
   )
-  return Layer.effect(Conversations, makeConversations(abilities)).pipe(
+  return conversationsLayer(abilities, manifest).pipe(
     Layer.provideMerge(Layer.merge(gateway, storage)),
     Layer.provideMerge(base),
   )
@@ -208,8 +209,11 @@ export const onDatabase = async (work: (url: string) => Promise<void>) => {
 export const run = async <E>(
   provider: ReturnType<typeof scriptedProvider>,
   work: Effect.Effect<void, E, Services>,
+  manifest?: unknown,
 ) => {
-  await onDatabase((url) => Effect.runPromise(work.pipe(Effect.provide(layerOf(url, provider)))))
+  await onDatabase((url) =>
+    Effect.runPromise(work.pipe(Effect.provide(layerOf(url, provider, undefined, manifest)))),
+  )
   expect(provider.requests.flatMap(unanswered)).toEqual([])
 }
 

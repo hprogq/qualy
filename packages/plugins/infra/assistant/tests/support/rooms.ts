@@ -35,6 +35,7 @@ const WORDS = {
   searching: ['正在查找会议室', 'Looking for rooms'],
   search: ['查找会议室', 'Look for rooms'],
   found: ['找到 {} 间', '{} found'],
+  paused: ['会议室查询已暂停', 'Rooms cannot be looked up for now'],
   reading: ['正在读取预订', 'Reading a booking'],
   read: ['读取预订', 'Read a booking'],
   submitting: ['正在准备', 'Getting it ready'],
@@ -102,7 +103,12 @@ const search = rooms.read({
   say: (_, outcome) => ({
     doing: say('searching'),
     label: say('search'),
-    outcome: outcome?.kind === 'done' ? say('found', outcome.result.rooms.length) : undefined,
+    outcome:
+      outcome?.kind === 'done'
+        ? say('found', outcome.result.rooms.length)
+        : outcome?.code === 'paused'
+          ? say('paused')
+          : undefined,
   }),
 })
 const read = rooms.read({

@@ -191,15 +191,29 @@ export const TurnStatus = S.Literals([
   'interrupted',
 ])
 
+/** why a turn was broken off, as far as its reader can do something about it */
+export const Broken = S.Literals([
+  /** they stopped it themselves */
+  'stopped',
+  /** nothing more fits in the conversation */
+  'full',
+  /** an ability was closed, or came to have other terms */
+  'changed',
+  /** nobody answers until somebody who runs it has seen to it */
+  'unavailable',
+  /** it may well work in a moment */
+  'failed',
+])
+export type Broken = typeof Broken.Type
+
 export const View = S.Struct({
   conversation: Summary,
   turn: S.NullOr(
     S.Struct({
       id: S.String,
       status: TurnStatus,
-      /** it used up its steps */
-      limit: S.Boolean,
-      errorCode: S.NullOr(S.String),
+      /** what broke it off; there is none unless it was interrupted */
+      broken: S.NullOr(Broken),
       /** the step under way */
       current: S.NullOr(S.Struct({ label: S.String, object: S.NullOr(Thing) })),
     }),

@@ -18,6 +18,7 @@ import { changesIn } from './changes.ts'
 import { recover } from './closing.ts'
 import { makeCore } from './core.ts'
 import { FEATURE, db, latest, owned, purge, refuse, type Conversation, type Message } from './db.ts'
+import { LAPSED, brokenBy } from './ending.ts'
 import { project } from './entries.ts'
 import {
   alongPart,
@@ -355,7 +356,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 : {
                     status: 'interrupted',
                     finishedAt: new Date(),
-                    errorCode: 'capability-unavailable',
+                    errorCode: LAPSED,
                   },
             )
             .where('tenantId', '=', as.tenantId)
@@ -537,8 +538,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const turn = yield* latest(row)
         const asked = askedOn(rows, turn, standing)
         const lapsed = turn?.status === 'permission' && !asked
-        const limit = turn?.status === 'completed-limit'
-        const status = limit ? 'completed' : turn?.status
+        const status = !lapsed && isTurnStatus(turn?.status) ? turn.status : 'interrupted'
         const at = turn?.status === 'running' ? turns.underWay(turn.id) : undefined
         const { entries, overview, running } = project({
           rows,
@@ -562,9 +562,9 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           turn: turn
             ? {
                 id: turn.id,
-                status: !lapsed && isTurnStatus(status) ? status : 'interrupted',
-                limit,
-                errorCode: lapsed ? 'capability-unavailable' : turn.errorCode,
+                status,
+                broken:
+                  status === 'interrupted' ? brokenBy(lapsed ? LAPSED : turn.errorCode) : null,
                 current: running,
               }
             : null,

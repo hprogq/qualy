@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Fiber, Option, Schema as S, Stream } from 'effect'
+import { Cause, Deferred, Effect, Fiber, Schema as S, Stream } from 'effect'
 import { Prompt } from 'effect/ai'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
@@ -29,8 +29,10 @@ import {
   turnedDown,
   untold,
 } from './changes.ts'
+import { AssistantConfig } from './config.ts'
 import type { Core } from './core.ts'
-import { FEATURE, db, end, latest, owned, refuse, type Conversation } from './db.ts'
+import { FEATURE, db, end, latest, owned, type Conversation } from './db.ts'
+import { cutBy, failureCode } from './ending.ts'
 import { stepOf } from './entries.ts'
 import {
   circles,
@@ -45,7 +47,7 @@ import {
   type Came,
   type Offer,
 } from './log.ts'
-import { IN_CIRCLES, NAMING, OUT_OF_STEPS, needsOf } from './prompt.ts'
+import { CLOSING, NAMING, needsOf, type Cut } from './prompt.ts'
 import { quoting } from './quotes.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
@@ -71,23 +73,8 @@ import { workOf, type Work } from './work.ts'
 
 const m = messageRefs<typeof M>(import.meta.url)
 
-const STEPS = 16
+/** how much one reply may call */
 const CALLS = 12
-/**
- * What one turn may come to, three yuan. A request is let through against the
- * most it could cost, a token for every byte, and the longest conversation
- * alone comes to half of this. A smaller amount would cut it off in its first
- * step.
- */
-const BUDGET_MICROS = 3_000_000n
-
-const failureCode = (cause: Cause.Cause<unknown>): string => {
-  const error = Option.getOrUndefined(Cause.findErrorOption(cause))
-  if (!error || typeof error !== 'object' || !('_tag' in error)) return 'interrupted'
-  if (error._tag === 'LLM_REFUSED' && 'reason' in error && error.reason === 'run-budget')
-    return 'run-budget'
-  return typeof error._tag === 'string' ? error._tag : 'interrupted'
-}
 
 /**
  * What each naming call came back with, word for word, used or not: where a
@@ -125,8 +112,8 @@ type Ran =
       readonly context: ToolContext
       readonly worked: Worked
     }
-/** where a turn stands after a step; going round in circles, it is closed as one out of steps is */
-type Stands = 'on' | 'over' | 'in circles'
+/** where a turn stands after a step: it goes on, its model has ended it, or it is cut short */
+type Stands = 'on' | 'over' | Cut
 
 /** what is said to a call in the end, with what is kept beside it */
 interface Said {
@@ -151,6 +138,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   const { catalog, features, reads, conditions, withDb, safe, tx, active, access, may, compose } =
     core
   const model = yield* Llm
+  const { turn: limits } = yield* AssistantConfig
   const scope = yield* Effect.scope
   /** the call each turn is at, in the words of its ability */
   const under = new Map<string, { readonly type: string | null; readonly step: Step }>()
@@ -161,12 +149,17 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     id: string,
     turnId: string,
     request: Omit<Parameters<(typeof model)['streamTurn']>[0], 'as' | 'feature' | 'run'>,
+    /** the last word of a turn is let through whatever it has spent */
+    last = false,
   ) =>
     model
       .streamTurn({
         as,
         feature: FEATURE,
-        run: { ref: `assistant:${id}:${turnId}`, budgetMicros: BUDGET_MICROS },
+        run: {
+          ref: `assistant:${id}:${turnId}`,
+          ...(last ? {} : { budgetMicros: limits.budgetMicros }),
+        },
         ...request,
       })
       .pipe(Stream.provideService(LlmFeatures, features))
@@ -432,31 +425,38 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     )
     const response =
       context.held ??
-      (yield* Effect.gen(function* () {
-        const parts = yield* withDb(
-          ask(as, id, turnId, {
-            prompt: context.prompt,
-            tools: context.tools,
-            capabilities: context.includes,
-            maxOutputTokens: 8192,
-          }).pipe(Stream.runCollect),
-        )
-        if (parts.at(-1)?.type !== 'finish') return yield* refuse('invalid')
+      (yield* withDb(
+        ask(as, id, turnId, {
+          prompt: context.prompt,
+          tools: context.tools,
+          capabilities: context.includes,
+          maxOutputTokens: 8192,
+        }).pipe(Stream.runCollect),
+      ).pipe(
         // One completed part per message, never a row per delta. No tool runs
         // until the gateway has settled the turn and accepted the reply.
-        return Prompt.fromResponseParts(parts)
-      }))
+        Effect.map((parts) =>
+          parts.at(-1)?.type === 'finish' ? Prompt.fromResponseParts(parts) : 'unusable',
+        ),
+        Effect.catch((error) => {
+          const cut = cutBy(error)
+          return cut ? Effect.succeed(cut) : Effect.fail(error)
+        }),
+      ))
     // whoever has the answer on the screen is not told of a title after it
     yield* named
+    if (typeof response === 'string') return response
     const reply = response.content[0]
-    if (reply?.role !== 'assistant' || !reply.content.length) return yield* refuse('invalid')
+    if (reply?.role !== 'assistant') return 'unusable'
     const calls = reply.content.filter((part) => part.type === 'tool-call')
+    const wrote = reply.content.some((part) => part.type === 'text' && !!part.text.trim())
     if (
+      (!calls.length && !wrote) ||
       calls.length > CALLS ||
       calls.some((call) => !call.id || call.id.length > 256) ||
       new Set(calls.map((call) => call.id)).size !== calls.length
     )
-      return yield* refuse('invalid')
+      return 'unusable'
     const asking = calls.some((call) => call.name === 'ask_user')
 
     // Whoever has not yet allowed an ability is asked before anything of the
@@ -498,7 +498,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         }),
         true,
       )
-      if (waits) return 'over' as const
+      if (waits) return 'over'
     }
 
     const ran = new Map<string, Ran>()
@@ -569,18 +569,86 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           yield* end(row, turnId, 'waiting')
           return { stands: 'over' as const, grants }
         }
-        const wrote = reply.content.some((part) => part.type === 'text' && !!part.text.trim())
         // something was decided while the model wrote: it has yet to hear of it
         const news = untold(log.rows).some((one) => continues(log.rows, one.turnId))
         const over = !news && (!calls.length || (quiet && wrote))
         if (over) yield* end(row, turnId, 'completed')
-        const stands: Stands = over ? 'over' : circles(log.rows, turnId) ? 'in circles' : 'on'
+        const stands: Stands = over ? 'over' : circles(log.rows, turnId) ? 'circles' : 'on'
         return { stands, grants }
       }),
       ran.size > 0,
     )
     for (const grant of grants) yield* approvals.granted(...grant)
     return stands
+  })
+
+  /**
+   * The end of a turn that is cut short. Its model is told where it stands and
+   * writes the last message itself, with nothing left to call. Only when it
+   * does not manage that either is there a sentence ready in its place.
+   */
+  const sumUp = Effect.fn('Assistant.sumUp')(function* (
+    as: Principal,
+    id: string,
+    turnId: string,
+    locale: SupportedLocale,
+    named: Effect.Effect<void>,
+    cut: Cut,
+  ) {
+    const context = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        const log = yield* open(row)
+        yield* log.tell(turnId)
+        if (log.revision !== row.revision) yield* log.save()
+        return yield* compose(as, log.rows, workOf(row), locale)
+      }),
+    )
+    const words =
+      context.bytes > REQUEST_BYTES
+        ? ''
+        : yield* withDb(
+            ask(
+              as,
+              id,
+              turnId,
+              {
+                prompt: Prompt.concat(
+                  context.prompt,
+                  Prompt.make([{ role: 'user', content: CLOSING[cut] }]),
+                ),
+                tools: [],
+                capabilities: context.includes,
+                maxOutputTokens: 2048,
+              },
+              true,
+            ).pipe(
+              Stream.runCollect,
+              Effect.match({
+                onFailure: () => '',
+                onSuccess: (parts) =>
+                  parts
+                    .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
+                    .join('')
+                    .trim(),
+              }),
+            ),
+          )
+    yield* named
+    const leftOff = cut === 'steps' || cut === 'budget'
+    const said = words || render(text(leftOff ? m.closedOpen : m.closedStill), { locale })
+    yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        const log = yield* open(row)
+        yield* log.append(turnId, { prompt: Prompt.make([{ role: 'assistant', content: said }]) })
+        yield* log.save()
+        // why it was cut short is for whoever runs this, and for nobody who reads it
+        yield* end(row, turnId, 'completed', cut)
+      }),
+    )
   })
 
   const loop = Effect.fn('Assistant.loop')(function* (
@@ -598,56 +666,9 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       }),
     )
     let stands: Stands = 'on'
-    for (let i = used; i < STEPS && stands === 'on'; i++)
-      stands = yield* step(as, id, turnId, locale, named)
-    if (stands === 'over') return
-    const circling = stands === 'in circles'
-    // it says where things stand, with nothing left to call
-    const context = yield* tx(
-      as,
-      Effect.gen(function* () {
-        const row = yield* active(as, id, turnId)
-        const log = yield* open(row)
-        yield* log.tell(turnId)
-        if (log.revision !== row.revision) yield* log.save()
-        return yield* compose(as, log.rows, workOf(row), locale)
-      }),
-    )
-    const fallback = render(text(circling ? m.circlesFallback : m.limitFallback), { locale })
-    const said =
-      context.bytes > REQUEST_BYTES
-        ? fallback
-        : yield* withDb(
-            ask(as, id, turnId, {
-              prompt: Prompt.concat(
-                context.prompt,
-                Prompt.make([{ role: 'user', content: circling ? IN_CIRCLES : OUT_OF_STEPS }]),
-              ),
-              tools: [],
-              capabilities: context.includes,
-              maxOutputTokens: 512,
-            }).pipe(
-              Stream.runCollect,
-              Effect.match({
-                onFailure: () => fallback,
-                onSuccess: (parts) =>
-                  parts
-                    .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
-                    .join('')
-                    .trim() || fallback,
-              }),
-            ),
-          )
-    yield* tx(
-      as,
-      Effect.gen(function* () {
-        const row = yield* active(as, id, turnId)
-        const log = yield* open(row)
-        yield* log.append(turnId, { prompt: Prompt.make([{ role: 'assistant', content: said }]) })
-        yield* log.save()
-        yield* end(row, turnId, circling ? 'completed' : 'completed-limit')
-      }),
-    )
+    for (let i = used; stands === 'on'; i++)
+      stands = i < limits.steps ? yield* step(as, id, turnId, locale, named) : 'steps'
+    if (stands !== 'over') yield* sumUp(as, id, turnId, locale, named, stands)
   })
 
   const nameFirst = Effect.fn('Assistant.nameFirst')(function* (

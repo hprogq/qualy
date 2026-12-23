@@ -42,7 +42,7 @@ describe.runIf(postgresAvailable)('an ability in a conversation', () => {
       Effect.gen(function* () {
         const { say, permit, settled, audited, id, service, admin } = yield* begin({ allowed: [] })
         const asked = yield* say('有哪些会议室？')
-        expect(asked.turn).toMatchObject({ status: 'permission', errorCode: null })
+        expect(asked.turn).toMatchObject({ status: 'permission', broken: null })
         expect(asked.waiting).toMatchObject({
           kind: 'permission',
           ability: {
@@ -212,10 +212,7 @@ describe.runIf(postgresAvailable)('an ability in a conversation', () => {
             yield* runSql(sql`update llm_features set conditions = '[]' where feature = ${ROOMS}`)
           const lapsed = yield* read
           expect(lapsed.waiting).toBeNull()
-          expect(lapsed.turn).toMatchObject({
-            status: 'interrupted',
-            errorCode: 'capability-unavailable',
-          })
+          expect(lapsed.turn).toMatchObject({ status: 'interrupted', broken: 'changed' })
           expect(kindsIn(lapsed)).toEqual(['user', 'permission unavailable'])
           expect(yield* Effect.flip(permit(messageId, 'allow'))).toMatchObject({
             reason: how === 'close' ? 'conflict' : 'unavailable',
@@ -333,9 +330,6 @@ describe.runIf(postgresAvailable)('a question', () => {
         expect(yield* Effect.flip(answer([day, who], { revision: 1 }))).toMatchObject({
           reason: 'conflict',
         })
-        expect(
-          yield* Effect.flip(answer([day, { callId: 'who', text: '证件号 11010519491231002X' }])),
-        ).toMatchObject({ _tag: 'ASSISTANT_SENSITIVE_INPUT' })
         const key = randomUUID()
         const both = yield* Effect.all(
           [

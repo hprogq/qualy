@@ -3,6 +3,7 @@ import { Plugin } from '@qualy/plugin-kit'
 import { AbilityDeclarations } from '../capability.ts'
 import { Conversations, makeConversations } from './conversations.ts'
 
+export { config } from './config.ts'
 export { Conversations } from './conversations.ts'
 
 /** the assistant, over every ability this product was assembled with */

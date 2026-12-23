@@ -113,4 +113,11 @@ plugins:
         tenant: '100'
         tenantWindowDays: 30
   '@qualy/plugin-assessment-assist': {}
-  '@qualy/plugin-assistant': {}
+  # The assistant. A turn is all it does on its own after one message; when it
+  # comes to one of these limits it says where things stand and waits.
+  '@qualy/plugin-assistant':
+    config:
+      turn:
+        # calls to a model, and yuan at list price
+        steps: 32
+        budget: '3'

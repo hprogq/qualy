@@ -29,7 +29,7 @@ import { BackHead, Head } from './Head.tsx'
 import { History } from './History.tsx'
 import { Overview } from './Overview.tsx'
 import { Permission } from './Permission.tsx'
-import { Thread, type Outbox } from './Thread.tsx'
+import { BROKEN, Thread, type Outbox } from './Thread.tsx'
 import { useChanges } from './use-changes.ts'
 import { useDraft } from './use-draft.ts'
 import { useQuiz } from './use-quiz.ts'
@@ -287,8 +287,8 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
         ? m.needsPermit({ name: permitting.ability.name })
         : deciding
           ? m.toDecide({ count: deciding })
-          : activity === 'interrupted'
-            ? m.interrupted()
+          : thread?.turn?.broken
+            ? BROKEN[thread.turn.broken]()
             : m.done()
   useEffect(() => {
     updateAssistant({ activity, progress })
@@ -355,7 +355,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const icons = new Map(
     abilities.flatMap(({ objects }) => objects.map(({ type, icon }) => [type, icon] as const)),
   )
-  const limit = full || thread?.turn?.errorCode === 'ASSISTANT_CONVERSATION_FULL'
+  const limit = full || thread?.turn?.broken === 'full'
   return (
     <>
       <ConfirmDialog

@@ -1,4 +1,4 @@
-import { Effect, Schema as S } from 'effect'
+import { Effect, Layer, Schema as S } from 'effect'
 import { Prompt } from 'effect/ai'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { PluginFeature } from '@qualy/plugin-kit'
@@ -13,6 +13,8 @@ import type {
   ToolContext,
 } from './capability.ts'
 import { givenOf } from './server/approvals.ts'
+import { config } from './server/config.ts'
+import { Conversations, makeConversations } from './server/conversations.ts'
 import { encode } from './server/log.ts'
 import { quoting } from './server/quotes.ts'
 import { decodeParameters } from './server/tools.ts'
@@ -21,11 +23,15 @@ export { assistantFeature } from './index.ts'
 export { Decided } from './actions.ts'
 export { entities } from './db/entities.ts'
 export { permissions } from './permissions.ts'
-export { Conversations, makeConversations } from './server/conversations.ts'
+export { Conversations } from './server/conversations.ts'
 
 /** what `Assistant.tools` carries into the assembly, for a suite that has none */
 export const abilityIn = (feature: PluginFeature): AbilityTools =>
   (feature as unknown as { readonly value: AbilityTools }).value
+
+/** the assistant over these abilities, configured the way a manifest would say it */
+export const conversationsLayer = (abilities: readonly AbilityTools[], manifest: unknown = {}) =>
+  Layer.effect(Conversations, makeConversations(abilities)).pipe(Layer.provide(config(manifest)))
 
 type Given = Readonly<Record<string, unknown>>
 

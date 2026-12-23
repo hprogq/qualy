@@ -72,8 +72,8 @@ describe('the facts of a conversation', () => {
       pages: [{ id: 'rooms/approvals', title: '预订审批', needs: ['officeId'] }],
     })
     expect(said).toContain('- rooms.booking | 会议室预订 | 查询和预订会议室 | available')
-    expect(said).toMatch(/a\.closed .* unavailable: 本机构没有开通这项能力/)
-    expect(said).toMatch(/a\.paused .* unavailable: 使用条款有变动/)
+    expect(said).toMatch(/a\.closed .* unavailable: 本机构未开通此能力/)
+    expect(said).toMatch(/a\.paused .* unavailable: 使用条款已变更/)
     expect(said).toMatch(/a\.unsupported .* unavailable: /)
     expect(said).not.toContain('a.forbidden')
     expect(said).toContain('- rooms/approvals | 预订审批 | needs officeId')

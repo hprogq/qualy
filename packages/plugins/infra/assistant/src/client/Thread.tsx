@@ -5,7 +5,7 @@ import { Button } from '@qualy/ui/button'
 import { Spinner } from '@qualy/ui/spinner'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
-import type { ChangeEntry } from '../view.ts'
+import type { Broken, ChangeEntry } from '../view.ts'
 import { Sent } from './Files.tsx'
 import { ObjectName } from './Steps.tsx'
 import { Asked, Timeline } from './Timeline.tsx'
@@ -82,6 +82,15 @@ export interface Outbox {
   readonly text: string
   readonly files?: readonly string[]
   readonly pairs?: readonly { readonly question: string; readonly answer: string }[]
+}
+
+/** what a turn that was broken off leaves its reader with */
+export const BROKEN: Record<Broken, () => string> = {
+  stopped: m.brokenStopped,
+  full: m.full,
+  changed: m.brokenChanged,
+  unavailable: m.brokenUnavailable,
+  failed: m.failed,
 }
 
 /** the cards that wait for the reader and are not on the screen, the first one first */
@@ -222,16 +231,14 @@ export function Thread({
                     )}
                   </div>
                 )}
-                {turn?.limit && <div {...stylex.props(s.hint)}>{m.steps()}</div>}
-                {turn?.status === 'interrupted' && !limit && (
+                {turn?.broken && !limit && (
                   <div
-                    {...stylex.props(turn.errorCode === 'capability-unavailable' ? s.hint : s.warn)}
+                    data-testid="assistant-broken"
+                    {...stylex.props(
+                      turn.broken === 'failed' || turn.broken === 'unavailable' ? s.warn : s.hint,
+                    )}
                   >
-                    {turn.errorCode === 'run-budget'
-                      ? m.budget()
-                      : turn.errorCode === 'capability-unavailable'
-                        ? m.closedMeanwhile()
-                        : m.interrupted()}
+                    {BROKEN[turn.broken]()}
                   </div>
                 )}
                 {limit && (

@@ -3,6 +3,7 @@ import { Deferred, Effect } from 'effect'
 import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import type { RecordedRequest } from '@qualy/plugin-llm/testkit'
 import {
   ROOMS,
   begin,
@@ -90,50 +91,77 @@ describe.runIf(postgresAvailable)('a turn', () => {
   })
 
   const twice = call('search_rooms', { query: '' }, 'x')
+  const usage = { prompt: 300, completion: 60 }
+  /** how the last turn is on record, which is more than its reader is told */
+  const recorded = runSql(
+    sql`select status, error_code as why from assistant_turns order by created_at desc, id desc limit 1`,
+  ).pipe(Effect.map(({ rows }) => rows[0]))
+  /** a turn is asked to close with nothing left to call, and with a note only its model sees */
+  const closedBy = (request: RecordedRequest) => {
+    const { tools, said } = sent(request)
+    expect(tools).toEqual([])
+    expect(said.at(-1)).toMatch(/^user A note from Qualy, not written by the person\./)
+    return said.at(-1)
+  }
+
   it.each([
-    ['nothing at all', { content: '', usage: { prompt: 1, completion: 1 } }],
+    ['nothing at all', { content: '', usage }],
+    ['nothing anybody could read', { content: ' \n', usage }],
     ['the same call twice', calls(twice, twice)],
     ['more calls than anybody reads', calls(...Array.from({ length: 13 }, () => search()))],
-    ['half an answer', { ...writes('有两'), incomplete: true }],
-  ])('is cut off when the reply is %s', async (_, reply) => {
-    const provider = script(reply, writes('有两间。'))
+    ['half an answer', { ...writes('有两'), incomplete: true as const }],
+    ['longer than an answer may be', { ...writes('有两'), incomplete: 'length' as const }],
+  ])('has its model close it when a reply is %s', async (_, reply) => {
+    const provider = script(reply, writes('还没有查到，换个日期可以再试。'), writes('有两间。'))
     await run(
       provider,
       Effect.gen(function* () {
         const { say } = yield* begin()
-        const cut = yield* say('有哪些会议室？', { ability: ROOMS })
-        expect(cut.turn?.status).toBe('interrupted')
-        expect(kindsIn(cut)).toEqual(['user'])
-        // and can be gone on with
-        expect((yield* say('继续')).turn?.status).toBe('completed')
+        const view = yield* say('有哪些会议室？', { ability: ROOMS })
+        // the reader has an answer, and nothing beside it
+        expect(view.turn).toMatchObject({ status: 'completed', broken: null })
+        expect(view.entries?.slice(1)).toEqual([
+          expect.objectContaining({ kind: 'text', text: '还没有查到，换个日期可以再试。' }),
+        ])
+        expect(closedBy(provider.requests[1]!)).toContain('could not be used')
+        expect(yield* recorded).toEqual({ status: 'completed', why: 'unusable' })
+        expect((yield* say('明天呢？')).turn?.status).toBe('completed')
+        expect(sent(provider.requests[2]!).said.join('\n')).not.toContain('A note from Qualy')
       }),
     )
   })
 
-  it.each([false, true])('sums up when it is out of steps, failing %s', async (failing) => {
+  it.each([
+    ['as often as one turn may', { steps: 3 }, 3, 'steps'],
+    // the first request fits, and with it on the bill the second does not
+    ['as much as one turn may spend', { budget: '0.5' }, 1, 'budget'],
+  ])('has its model close it once it asked %s', async (_, turn, steps, why) => {
     const provider = script(
-      ...Array.from({ length: 16 }, (_, floor) => calls(search(`${floor} 楼`))),
-      failing ? { status: 500 } : writes('先查到这里，回复“继续”接着查。'),
-      writes('好的。'),
+      ...Array.from({ length: steps }, (_, floor) => ({
+        ...calls(search(`${floor} 楼`)),
+        usage: { prompt: 20_000, completion: 60 },
+      })),
+      writes('已查到二楼。三楼还没有查，需要的话我接着查。'),
+      writes('三楼没有。'),
     )
     await run(
       provider,
       Effect.gen(function* () {
         const { say } = yield* begin()
-        const view = yield* say('一直查', { ability: ROOMS })
-        expect(view.turn).toMatchObject({ status: 'completed', limit: true })
-        expect(kindsIn(view)).toHaveLength(18)
-        expect(view.entries?.at(-1)).toMatchObject({
-          kind: 'text',
-          text: expect.stringContaining('继续'),
-        })
-        const summing = sent(provider.requests[16]!)
-        expect(summing.tools).toEqual([])
-        expect(summing.said.at(-1)).toContain('The step limit has been reached.')
-        const after = yield* say('继续')
-        expect(after.turn).toMatchObject({ status: 'completed', limit: false })
-        expect(sent(provider.requests.at(-1)!).said.join('\n')).not.toContain('step limit')
+        const view = yield* say('一层一层查', { ability: ROOMS })
+        expect(view.turn).toMatchObject({ status: 'completed', broken: null })
+        expect(kindsIn(view)).toEqual([
+          'user',
+          ...Array.from({ length: steps }, () => 'step done'),
+          'text',
+        ])
+        expect(closedBy(provider.requests[steps]!)).toContain('as long as one message allows')
+        expect(yield* recorded).toEqual({ status: 'completed', why })
+        // every turn has what one turn may have
+        expect((yield* say('接着查')).turn).toMatchObject({ status: 'completed', broken: null })
+        expect(yield* recorded).toEqual({ status: 'completed', why: null })
       }),
+      { turn },
     )
   })
 
@@ -141,7 +169,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
     ['what became of a change that waits', () => call('change_status', { change: 3 })],
     ['a mistake it does not see', () => call('search_rooms', { query: 4 })],
     ['what it has read', () => search('二楼')],
-  ])('sums up when it asks again and again: %s', async (_, asked) => {
+  ])('has its model close it when it asks again and again: %s', async (_, asked) => {
     let booking = ''
     const provider = script(
       () => calls(move(booking, '周五')),
@@ -156,11 +184,59 @@ describe.runIf(postgresAvailable)('a turn', () => {
         const view = yield* say('改到周五', { ability: ROOMS })
         // asked once it is an answer, twice it is a slip
         expect(provider.used).toBe(5)
-        expect(view.turn).toMatchObject({ status: 'completed', limit: false })
+        expect(view.turn).toMatchObject({ status: 'completed', broken: null })
         expect(kindsIn(view).at(-1)).toBe('text')
-        const closing = sent(provider.requests[4]!)
-        expect(closing.tools).toEqual([])
-        expect(closing.said.at(-1)).toContain('were told the same')
+        expect(closedBy(provider.requests[4]!)).toContain('were told the same')
+        expect(yield* recorded).toEqual({ status: 'completed', why: 'circles' })
+      }),
+    )
+  })
+
+  it.each([
+    ['is out of steps', { steps: 2 }, () => search(randomUUID()), '本轮尚未全部完成。'],
+    ['goes round in circles', {}, () => search('二楼'), '本轮暂无新的结果。'],
+  ])(
+    'has a sentence ready when it %s and does not close it either',
+    async (_, turn, asked, said) => {
+      for (const reply of [{ status: 500 }, { content: ' ', usage }]) {
+        const all = 'steps' in turn ? 2 : 3
+        const provider = script(...Array.from({ length: all }, () => calls(asked())), reply)
+        await run(
+          provider,
+          Effect.gen(function* () {
+            const { say } = yield* begin()
+            const view = yield* say('查一下', { ability: ROOMS })
+            expect(provider.used).toBe(all + 1)
+            expect(view.turn).toMatchObject({ status: 'completed', broken: null })
+            expect(view.entries?.at(-1)).toMatchObject({
+              kind: 'text',
+              text: expect.stringContaining(said),
+            })
+          }),
+          { turn },
+        )
+      }
+    },
+  )
+
+  it.each([
+    [{ status: 500 }, 'failed', 'provider-error'],
+    [{ status: 429 }, 'failed', 'rate-limited'],
+    [{ transportFailure: true as const }, 'failed', 'unreachable'],
+    // nobody answers until whoever runs it has seen to the key
+    [{ status: 401 }, 'unavailable', 'rejected'],
+  ])('says that it was broken off when no model answers: %o', async (reply, broken, why) => {
+    const provider = script(reply, writes('有两间。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        const view = yield* say('有哪些会议室？', { ability: ROOMS })
+        expect(view.turn).toMatchObject({ status: 'interrupted', broken })
+        expect(kindsIn(view)).toEqual(['user'])
+        expect(yield* recorded).toEqual({ status: 'interrupted', why })
+        // and can be gone on with
+        expect((yield* say('再试一次')).turn).toMatchObject({ status: 'completed', broken: null })
       }),
     )
   })
@@ -183,7 +259,11 @@ describe.runIf(postgresAvailable)('a turn', () => {
           reason: 'conflict',
         })
         yield* service.cancel(admin, id, turn)
-        expect((yield* read).turn).toMatchObject({ status: 'interrupted', current: null })
+        expect((yield* read).turn).toMatchObject({
+          status: 'interrupted',
+          broken: 'stopped',
+          current: null,
+        })
         // pressed again, it is stopped already
         yield* service.cancel(admin, id, turn)
         expect(kindsIn(yield* read)).toEqual(['user', 'step done'])

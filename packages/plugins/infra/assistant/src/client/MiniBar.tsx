@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { CheckIcon, ChevronUpIcon } from 'lucide-react'
+import { CheckIcon, ChevronUpIcon, CircleAlertIcon } from 'lucide-react'
 import { Spinner } from '@qualy/ui/spinner'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { updateAssistant } from '@qualy/web-runtime'
@@ -97,6 +97,8 @@ export function MiniBar({
         <span {...stylex.props(shared.dot)} />
       ) : activity === 'running' ? (
         <Spinner />
+      ) : activity === 'interrupted' ? (
+        <CircleAlertIcon size={17} {...stylex.props(shared.stepFailed)} />
       ) : (
         <CheckIcon size={17} {...stylex.props(shared.success)} />
       )}

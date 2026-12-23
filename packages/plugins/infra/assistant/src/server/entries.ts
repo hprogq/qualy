@@ -157,7 +157,10 @@ export const project = (input: {
       case 'unchanged':
         return line('done', say(text(m.stepUnchanged)))
       case 'refused':
-        return line('failed', own ?? say(text(m.stepFailed)))
+        // What was submitted and sent back is put right before anybody sees it.
+        // Of what could not be looked up there is a line where its ability has
+        // words for how it came out: that it did not work tells nobody anything.
+        return own && definition?.kind === 'read' ? line('failed', own) : null
       case 'too-large':
         return line('failed', say(text(m.stepTooLarge)))
       case 'unavailable':

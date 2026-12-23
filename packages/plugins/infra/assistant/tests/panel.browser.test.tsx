@@ -195,7 +195,7 @@ describe('docked assistant', () => {
       entries: [...of.now().entries!, wrote('挪之前有两处需要你确认。')],
     })
     await expect.element(bar).toHaveAttribute('data-state', 'waiting')
-    await expect.element(bar).toMatchTextContent('助手需要你回答')
+    await expect.element(bar).toMatchTextContent('等待你回答')
     await bar.click()
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
     await expect
@@ -413,7 +413,7 @@ describe('docked assistant', () => {
 
   it('leads to the things and the pages it speaks of, saves a file, and says what lapsed', async () => {
     const of = talk({
-      turn: turn('interrupted', { errorCode: 'capability-unavailable' }),
+      turn: turn('interrupted', { broken: 'changed' }),
       entries: [
         said('看下这份名单', ['名单.txt']),
         step('读取预订', { object: booking() }),
@@ -465,7 +465,7 @@ describe('docked assistant', () => {
       .element(thread.getByRole('link', { name: '预订详情 周三例会' }))
       .toHaveAttribute('href', '/bookings/b-1')
     expect(thread.getByRole('link').elements()).toHaveLength(3)
-    await expect.element(page.getByText(/可继续发送消息/)).toBeVisible()
+    await expect.element(page.getByTestId('assistant-broken')).toBeVisible()
 
     const made = vi.spyOn(URL, 'createObjectURL')
     const saved: string[] = []
@@ -483,6 +483,28 @@ describe('docked assistant', () => {
     click.mockRestore()
     made.mockRestore()
   })
+
+  it.each([
+    [null, null],
+    ['stopped', '已停止回答。'],
+    ['unavailable', 'AI 助手暂时无法使用，请稍后重试或联系管理员。'],
+    ['failed', '未能完成，请稍后重试。'],
+  ] as const)(
+    'says no more of how a turn ended than its reader can act on: %s',
+    async (broken, words) => {
+      const of = talk({
+        turn: turn(broken ? 'interrupted' : 'completed', { broken }),
+        entries: [said('有哪些会议室？'), wrote('查到两间。')],
+      })
+      await show(of)
+      await resume(of)
+      await expect.element(page.getByText('查到两间。')).toBeVisible()
+      const line = page.getByTestId('assistant-broken')
+      if (words) await expect.element(line).toHaveTextContent(words)
+      else expect(line.elements()).toHaveLength(0)
+      await expect.element(send).toBeInTheDocument()
+    },
+  )
 
   it('keeps what was written when the panel is drawn again under another shell', async () => {
     await show(talk(), {

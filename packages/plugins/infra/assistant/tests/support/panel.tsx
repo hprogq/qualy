@@ -109,8 +109,7 @@ type Turn = NonNullable<View['turn']>
 export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => ({
   id: 'turn',
   status,
-  limit: false,
-  errorCode: null,
+  broken: null,
   current: null,
   ...more,
 })

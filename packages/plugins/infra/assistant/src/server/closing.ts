@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { db } from './db.ts'
+import { LAPSED } from './ending.ts'
 
 // What is over when an ability is closed, or somebody takes back their word
 // (§32.111 ⑤, §32.112 ④⑤): whatever waited for a decision, and whatever was
@@ -75,7 +76,7 @@ const close = Effect.fn('Assistant.close')(function* (
   yield* db.query((k) =>
     k
       .updateTable('AssistantTurn')
-      .set({ status: 'interrupted', finishedAt: new Date(), errorCode: 'capability-unavailable' })
+      .set({ status: 'interrupted', finishedAt: new Date(), errorCode: LAPSED })
       .where('tenantId', '=', tenantId)
       .where('conversationId', 'in', ids)
       .where('status', '=', 'permission')

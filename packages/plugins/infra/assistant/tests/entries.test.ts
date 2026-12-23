@@ -89,31 +89,31 @@ describe('what a reader gets of a conversation', () => {
   })
 
   it('says how each call came out, and nothing of one the model had to put right', () => {
-    const came = (kind: string, value: unknown, tool = 'move_booking') =>
+    const came = (kind: string, value: unknown, tool = 'move_booking', params: object = move) =>
       show([
         { says: calls('read_booking', { id }) },
         { says: answers('read_booking', BOOKING), artifact: { came: 'done' } },
-        { says: calls(tool, move) },
+        { says: calls(tool, params) },
         { says: answers(tool, value, tool, kind !== 'unchanged'), artifact: { came: kind } },
       ]).entries[1]
-    // the plugin has words for its own refusals, and the name is known from before
-    expect(came('refused', { error: 'taken' })).toMatchObject({
+    // the plugin has words for its own refusals
+    const searched = (error: string) => came('refused', { error }, 'search_rooms', { query: '' })
+    expect(searched('paused')).toMatchObject({
       state: 'failed',
-      label: '调整预订时间',
-      outcome: '这个时间已被占用',
-      object: { id, name: BOOKING.room },
+      label: '查找会议室',
+      outcome: '会议室查询已暂停',
     })
-    expect(came('refused', { error: 'not-found' })).toMatchObject({
-      state: 'failed',
-      outcome: '未完成',
-    })
+    // that something did not work says nothing to anybody without words for it
+    expect(searched('not-found')).toBeUndefined()
+    // and what was submitted and sent back is put right before anybody sees it
+    expect(came('refused', { error: 'taken' })).toBeUndefined()
     expect(came('unchanged', { status: 'unchanged' })).toMatchObject({
       state: 'done',
-      outcome: '没有需要改动的内容',
+      outcome: '无需修改',
     })
     expect(came('too-large', { error: 'too-large' })).toMatchObject({
       state: 'failed',
-      outcome: '内容太长，未能读取',
+      outcome: '内容过长，未能读取',
     })
     expect(came('unavailable', { error: 'unavailable' })).toMatchObject({
       state: 'refused',
@@ -125,7 +125,7 @@ describe('what a reader gets of a conversation', () => {
   })
 
   it('has a line for what no declaration has words for any more', () => {
-    const generic = { kind: 'step', state: 'done', label: '完成一步操作', object: null }
+    const generic = { kind: 'step', state: 'done', label: '完成一项操作', object: null }
     const old = (name: string, params: unknown, given = catalog) =>
       show([{ says: calls(name, params) }, { says: answers(name, { x: '机密' }) }], {
         catalog: given,
@@ -352,7 +352,7 @@ describe('a card', () => {
   it('stays readable without the ability it came from', () => {
     expect(card({}, 'done', { catalog: compileAbilities([]) })).toMatchObject({
       status: 'done',
-      operation: '完成一步操作',
+      operation: '完成一项操作',
       object: { name: '二楼小会议室', label: '', icon: 'box' },
       component: null,
       facts: [],
