@@ -32,6 +32,7 @@ const styles = stylex.create({
 
 export function DatePicker({
   id,
+  'aria-label': ariaLabel,
   value,
   onChange,
   placeholder,
@@ -46,6 +47,8 @@ export function DatePicker({
   xstyle,
 }: {
   id?: string
+  /** the field's spoken name, for a seat whose row already shows it */
+  'aria-label'?: string
   /** a calendar date as YYYY-MM-DD, or null when nothing is set */
   value: string | null
   onChange: (next: string | null) => void
@@ -75,6 +78,7 @@ export function DatePicker({
   return (
     <DatePickerInput
       id={id}
+      {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
       data-slot="date-picker"
       value={value === '' ? null : value}
       onChange={(next) => onChange(typeof next === 'string' && next !== '' ? next : null)}
