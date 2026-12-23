@@ -827,6 +827,12 @@ const itemRevisionView = Schema.Struct({
   createdAt: Schema.String,
 })
 
+/** one step of a question's history: what it was, and who made it so */
+const itemRevisionRecordView = Schema.Struct({
+  ...itemRevisionView.fields,
+  authorName: Schema.NullOr(Schema.String),
+})
+
 export const itemView = Schema.Struct({
   id: Schema.String,
   batchId: Schema.String,
@@ -2828,6 +2834,18 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
         capabilities: Schema.Struct({ canManage: Schema.Boolean }),
       }),
       error: [AccessDenied, ItemNotFound],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // newest first: the page before a revision is what came before it
+    HttpApiEndpoint.get('listItemRevisions', '/assessment/items/:itemId/revisions', {
+      params: Schema.Struct({ itemId: uuidInput }),
+      query: Schema.Struct(pageQuery),
+      success: Schema.Struct({
+        revisions: Schema.Array(itemRevisionRecordView),
+        nextCursor: Schema.NullOr(Schema.String),
+      }),
+      error: [AccessDenied, ItemNotFound, BadRequest],
     }).middleware(Authenticated),
   )
   .add(

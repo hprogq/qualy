@@ -405,6 +405,38 @@ export const revisionsByIdOf = (tenantId: string, revisionIds: readonly string[]
           ),
         )
 
+/** one page of a question's revisions, newest first, each with who saved it */
+export const revisionPageOf = (
+  tenantId: string,
+  itemId: string,
+  page: { readonly before?: number | undefined; readonly limit: number },
+) =>
+  db
+    .query((k) => {
+      const all = k
+        .selectFrom('AssessmentItemRevision as r')
+        .leftJoin('User as u', (join) =>
+          join.onRef('u.tenantId', '=', 'r.tenantId').onRef('u.id', '=', 'r.createdBy'),
+        )
+        .select(revisionColumns.map((column) => `r.${column}` as const))
+        .select(['u.displayName as authorName'])
+        .select([epoch('r.created_at').as('createdMs')])
+        .where('r.tenantId', '=', tenantId)
+        .where('r.itemId', '=', itemId)
+      return (page.before === undefined ? all : all.where('r.revisionNo', '<', page.before))
+        .orderBy('r.revisionNo', 'desc')
+        .limit(page.limit)
+        .execute()
+    })
+    .pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          ...toRevision(row as Record<string, unknown>),
+          authorName: row.authorName ?? null,
+        })),
+      ),
+    )
+
 export const revisionsOf = (tenantId: string, itemIds: readonly string[]) =>
   itemIds.length === 0
     ? Effect.succeed(new Map<string, ItemRevisionRow>())

@@ -110,6 +110,7 @@ import {
   nextRevisionNo,
   openRoundsOfItem,
   revisionOf,
+  revisionPageOf,
   revisionsOf,
   scoreGroupsVersionOf,
   setCurrentRevision,
@@ -145,6 +146,11 @@ export interface ItemRevisionView {
   readonly displayConfig: unknown
   readonly reason: string | null
   readonly createdAt: EpochMillis
+}
+
+/** a revision as the question's history lists it */
+export interface ItemRevisionRecord extends ItemRevisionView {
+  readonly authorName: string | null
 }
 
 export interface ItemView {
@@ -290,6 +296,13 @@ export interface ItemMethods {
     itemId: string,
     as: Principal,
   ) => Effect.Effect<ItemView & { manageable: boolean }, ItemNotFound | AccessDenied>
+  /** what the question has been, newest first, for whoever composes the round */
+  readonly listItemRevisions: (
+    tenantId: string,
+    itemId: string,
+    page: { readonly before?: number | undefined; readonly limit: number },
+    as: Principal,
+  ) => Effect.Effect<readonly ItemRevisionRecord[], ItemNotFound | AccessDenied>
   readonly updateItem: (
     tenantId: string,
     itemId: string,
@@ -1658,6 +1671,22 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
     },
   )
 
+  const listItemRevisions: ItemMethods['listItemRevisions'] = Effect.fn(
+    'Assessment.listItemRevisions',
+  )(function* (tenantId, itemId, page, as) {
+    return yield* withDb(
+      Effect.gen(function* () {
+        const found = yield* itemOf(tenantId, itemId)
+        if (found === null) return yield* new ItemNotFound()
+        // earlier wordings are the composer's own working history; whoever
+        // files or reviews reads the revision their claim names
+        yield* deps.requireRosterReach(as, tenantId, found.batchId)
+        const rows = yield* revisionPageOf(tenantId, itemId, page)
+        return rows.map((row) => ({ ...toRevisionView(row), authorName: row.authorName }))
+      }).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
+    )
+  })
+
   /**
    * The trial a scoring change owes, and the facts it needs.
    *
@@ -2935,6 +2964,7 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
     createItem,
     getItem,
     getRecognitionContract,
+    listItemRevisions,
     updateItem,
     deleteItem,
     setItemStatus,

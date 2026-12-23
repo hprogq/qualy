@@ -67,7 +67,12 @@ import {
   ScoringRuntimeCatalog,
   type AttachmentRef,
 } from '../plugin.ts'
-import { makeItemMethods, type ItemMethods, type ItemView } from '../item/service.ts'
+import {
+  makeItemMethods,
+  type ItemMethods,
+  type ItemRevisionView,
+  type ItemView,
+} from '../item/service.ts'
 import {
   activeItemChannelsOf,
   currentBatchConfigs,
@@ -1988,6 +1993,7 @@ export class Assessment extends Context.Service<
     readonly createItem: ItemMethods['createItem']
     readonly getItem: ItemMethods['getItem']
     readonly getRecognitionContract: ItemMethods['getRecognitionContract']
+    readonly listItemRevisions: ItemMethods['listItemRevisions']
     readonly updateItem: ItemMethods['updateItem']
     readonly deleteItem: ItemMethods['deleteItem']
     readonly setItemStatus: ItemMethods['setItemStatus']
@@ -7031,6 +7037,18 @@ const supplementDto = (supplement: ReviewDetailView['supplements'][number]) => (
         },
 })
 
+const itemRevisionDto = (revision: ItemRevisionView) => ({
+  id: revision.id,
+  revisionNo: revision.revisionNo,
+  entryChannels: revision.entryChannels,
+  formConfig: revision.formConfig,
+  scoringConfig: revision.scoringConfig,
+  reviewPolicy: revision.reviewPolicy,
+  displayConfig: revision.displayConfig,
+  reason: revision.reason,
+  createdAt: new Date(revision.createdAt).toISOString(),
+})
+
 const itemDto = (item: ItemView) => ({
   id: item.id,
   batchId: item.batchId,
@@ -7041,20 +7059,7 @@ const itemDto = (item: ItemView) => ({
   sortOrder: item.sortOrder,
   status: item.status,
   voidReason: item.voidReason,
-  currentRevision:
-    item.currentRevision === null
-      ? null
-      : {
-          id: item.currentRevision.id,
-          revisionNo: item.currentRevision.revisionNo,
-          entryChannels: item.currentRevision.entryChannels,
-          formConfig: item.currentRevision.formConfig,
-          scoringConfig: item.currentRevision.scoringConfig,
-          reviewPolicy: item.currentRevision.reviewPolicy,
-          displayConfig: item.currentRevision.displayConfig,
-          reason: item.currentRevision.reason,
-          createdAt: new Date(item.currentRevision.createdAt).toISOString(),
-        },
+  currentRevision: item.currentRevision === null ? null : itemRevisionDto(item.currentRevision),
   createdAt: new Date(item.createdAt).toISOString(),
 })
 
@@ -9174,6 +9179,35 @@ export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (
         const principal = yield* CurrentUser
         const item = yield* assessment.getItem(principal.tenantId, params.itemId, principal)
         return { item: itemDto(item), capabilities: { canManage: item.manageable } }
+      }),
+    )
+    .handle(
+      'listItemRevisions',
+      Effect.fn('assessment.listItemRevisions.handler')(function* ({ params, query }) {
+        const assessment = yield* Assessment
+        const principal = yield* CurrentUser
+        const limit = pageSize(query.limit, DEFAULT_PAGE_SIZE)
+        const fingerprint = `assessment.item-revisions:${params.itemId}`
+        const key = readQueryCursor(query.cursor, fingerprint, ['text'])
+        const before = key === undefined || key === null ? undefined : Number(key[0])
+        if (key === null || (before !== undefined && !Number.isSafeInteger(before))) {
+          return yield* cursorUnusable()
+        }
+        const found = yield* assessment.listItemRevisions(
+          principal.tenantId,
+          params.itemId,
+          { before, limit: limit + 1 },
+          principal,
+        )
+        const page = found.slice(0, limit)
+        const last = page[page.length - 1]
+        return {
+          revisions: page.map((one) => ({ ...itemRevisionDto(one), authorName: one.authorName })),
+          nextCursor:
+            found.length > limit && last !== undefined
+              ? encodeQueryCursor(fingerprint, [String(last.revisionNo)])
+              : null,
+        }
       }),
     )
     .handle(
