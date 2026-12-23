@@ -13,6 +13,7 @@
       "default": "./src/client/FormulaCard.tsx"
     },
     "./client/FormulaReview": "./src/client/FormulaReview.tsx",
+    "./client/ItemCard": "./src/client/ItemCard.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json"
   },

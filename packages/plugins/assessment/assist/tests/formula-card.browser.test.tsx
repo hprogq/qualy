@@ -99,6 +99,8 @@ const draft = {
   draftTests: [SAMPLE] as readonly FormulaEditorTest[],
 }
 
+const OPERATIONS = { create: '新建公式草稿', change: '修改公式草稿', publish: '发布公式' }
+
 interface Wrote {
   saves: unknown[]
   tried: { source: string; inputs: unknown[] }[]
@@ -118,7 +120,7 @@ const open = (
     id: 'card',
     change: 1,
     status: given.status ?? 'pending',
-    operation: given.card.kind === 'create' ? '新建公式草稿' : '修改公式草稿',
+    operation: OPERATIONS[given.card.kind],
     lines: [
       {
         object: {
@@ -425,6 +427,24 @@ describe('a formula on the assistant’s cards', () => {
     await expect.element(card).toMatchTextContent('10 条示例全部通过')
     await expect.element(page.getByTestId('assistant-card-keys-loading')).not.toBeInTheDocument()
     await expect.element(button('撤销新建')).not.toBeInTheDocument()
+  })
+
+  it('says what would be published, and as which version', async () => {
+    const { inputs, moreInputs, passed, examples } = created
+    await open({
+      card: {
+        kind: 'publish',
+        version: 3,
+        name: '科研加倍',
+        notes: '科研成果按双倍基础分计分',
+        inputs,
+        moreInputs,
+        passed,
+        examples,
+      },
+    })
+    for (const words of ['第 3 次发布', '科研加倍', '科研成果按双倍基础分计分', '竞赛一等奖3.25'])
+      await expect.element(card).toMatchTextContent(words)
   })
 
   it('says which lines and examples a change touches', async () => {

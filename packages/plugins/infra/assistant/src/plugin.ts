@@ -15,4 +15,5 @@ export {
   type Refused,
   type Standing,
   type Step,
+  type ToolContext,
 } from './capability.ts'

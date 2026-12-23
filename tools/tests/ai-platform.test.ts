@@ -79,6 +79,16 @@ const REGISTER: Record<string, unknown> = {
       'assessment.formula.publish': 'every time',
     },
   },
+  'assessment.items': {
+    kind: 'conversation',
+    permission: 'assessment.batch.manage',
+    data: { 'assistant.items': 'tenant_content' },
+    operations: {
+      'assessment.items.group': 'every time',
+      'assessment.items.create': 'every time',
+      'assessment.items.change': 'every time',
+    },
+  },
 }
 
 /** the ruling that lets an ability read about people, by the kind of data */
@@ -186,6 +196,8 @@ const ORDINARY = [
   '页面公示的《附表',
   '届时公示的配置说明',
   '已公示的第三方模型服务商',
+  // the head of a table of terms, whose rows are particulars of any kind
+  '| 项目 | 说明 |',
 ]
 
 /** the names every ability brings along, so that a new one is looked for at once */
