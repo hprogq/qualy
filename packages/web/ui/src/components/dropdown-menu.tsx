@@ -39,11 +39,17 @@ function DropdownMenu({
   open,
   defaultOpen,
   onOpenChange,
+  align = 'start',
+  width,
   children,
 }: {
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /** which edge of its trigger the list keeps to, as far as the window lets it */
+  align?: 'start' | 'end'
+  /** in pixels; as wide as its longest row otherwise */
+  width?: number
   children?: React.ReactNode
 }) {
   const [inner, setInner] = React.useState(defaultOpen ?? false)
@@ -77,7 +83,8 @@ function DropdownMenu({
       opened={opened}
       onOpen={() => change(true)}
       onClose={() => change(false)}
-      position="bottom-start"
+      position={`bottom-${align}`}
+      {...(width === undefined ? {} : { width })}
     >
       <MenuCtx value={state}>{children}</MenuCtx>
     </MMenu>
