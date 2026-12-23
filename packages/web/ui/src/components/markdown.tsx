@@ -3,7 +3,7 @@
 import { Children, createContext, isValidElement, useContext } from 'react'
 import type * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { seatOf } from '../lib/xstyle.ts'
@@ -200,9 +200,34 @@ type Place = 'sheet' | 'meta' | 'meta-last' | 'clause' | 'item' | 'under-clause'
 interface Block {
   type: string
   depth?: number
+  ordered?: boolean | null
   value?: string
   children?: Block[]
-  data?: { hProperties?: Record<string, string> }
+  position?: { start: { offset?: number } }
+  data?: { hProperties?: Record<string, string | number> }
+}
+
+/**
+ * Gives an item of a numbered list the number it was written with. Left to
+ * itself a list counts on from its first number, and the third and the fifth
+ * clause of some rules would read as the third and the fourth. A number that
+ * goes no further than the one before it is how a list asks to be counted.
+ */
+const numbered = () => (tree: Block, file: { toString: () => string }) => {
+  const source = String(file)
+  const visit = (block: Block) => {
+    let last = -1
+    for (const child of block.children ?? []) {
+      if (block.type === 'list' && block.ordered) {
+        const written = /^\d+/.exec(source.slice(child.position?.start.offset))
+        const number = written === null ? -1 : Number(written[0])
+        if (number > last) child.data = { hProperties: { value: number } }
+        last = Math.max(last, number)
+      }
+      visit(child)
+    }
+  }
+  visit(tree)
 }
 
 /**
@@ -271,7 +296,11 @@ const components: Components = {
       {children}
     </ol>
   ),
-  li: ({ children }) => <li {...stylex.props(styles.item)}>{children}</li>,
+  li: ({ children, value }) => (
+    <li value={value} {...stylex.props(styles.item)}>
+      {children}
+    </li>
+  ),
   strong: ({ children }) => <strong {...stylex.props(styles.strong)}>{children}</strong>,
   a: ({ children, href }) => (
     <a href={href} target="_blank" rel="noreferrer noopener" {...stylex.props(styles.link)}>
@@ -361,8 +390,10 @@ const documentComponents: Components = {
   },
 }
 
-const plugins = [remarkGfm]
-const documentPlugins = [remarkGfm, placed]
+// Two ranges in one paragraph, "2~5" and "10~20", are no words struck out:
+// that takes the tilde doubled.
+const extended: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], numbered]
+const documentPlugins = [...extended, placed]
 
 function Markdown({
   children,
@@ -388,7 +419,7 @@ function Markdown({
       {...seatOf(stylex.props(whole ? doc.root : styles.root, xstyle), className, style)}
     >
       <ReactMarkdown
-        remarkPlugins={whole ? documentPlugins : plugins}
+        remarkPlugins={whole ? documentPlugins : extended}
         components={whole ? documentComponents : components}
       >
         {children}

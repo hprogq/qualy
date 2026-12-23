@@ -42,6 +42,28 @@ describe('Markdown', () => {
     expect(root.textContent).not.toContain('**')
   })
 
+  it('leaves a range written with a tilde as it is', async () => {
+    const view = await show('Each time 2~5, over the year 10~20. ~~Three~~ four at most.')
+    const root = view.container.querySelector('[data-slot="markdown"]')!
+    expect(root.textContent).toBe('Each time 2~5, over the year 10~20. Three four at most.')
+    expect([...root.querySelectorAll('del')].map((one) => one.textContent)).toEqual(['Three'])
+  })
+
+  it('counts a list by the numbers it was written with', async () => {
+    const numbers = async (source: string) => {
+      const view = await show(source)
+      const items = [...view.container.querySelectorAll('ol > li')] as HTMLLIElement[]
+      return items.map((one) => [one.textContent, one.value])
+    }
+    expect(await numbers('3. third clause\n5. fifth clause\n6. sixth clause')).toEqual([
+      ['third clause', 3],
+      ['fifth clause', 5],
+      ['sixth clause', 6],
+    ])
+    // every item written as the first is how a list asks to be counted
+    expect((await numbers('1. one\n1. two')).map(([, value]) => value)).toEqual([1, 0])
+  })
+
   it('keeps raw html as text and never requests an image', async () => {
     const view = await show(
       '<img src="https://example.invalid/a.png" onerror="alert(1)">\n\n![receipt](https://example.invalid/leak?q=1)',
