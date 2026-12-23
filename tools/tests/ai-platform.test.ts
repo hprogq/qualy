@@ -169,8 +169,23 @@ const SCHOOLS = {
 }
 /** ordinary in code, where a message not sent yet is a draft, and not in what people read */
 const SAID = 'draft drafts'
-/** ordinary everywhere, although a plugin calls something of its own by it: an example */
-const ORDINARY = '示例'
+/** where such a word says something else, so nothing of the business is meant */
+const ORDINARY = [
+  // an example, although a plugin calls something of its own by it
+  '示例',
+  // the name of the product
+  '综合素质测评系统',
+  // what a provider does with whatever it is sent
+  '内容审核',
+  // what a court finds
+  '被认定无效',
+  // what a system tells whoever uses it about itself
+  '系统公示信息',
+  '系统公示的联系方式',
+  '页面公示的《附表',
+  '届时公示的配置说明',
+  '已公示的第三方模型服务商',
+]
 
 /** the names every ability brings along, so that a new one is looked for at once */
 const brought = (() => {
@@ -200,10 +215,7 @@ const brought = (() => {
 
 const list = (words: string) => words.split(' ')
 const chinese = new RegExp(
-  [BUSINESS.zh, SCHOOLS.zh]
-    .flatMap(list)
-    .concat(brought.zh.filter((word) => !list(ORDINARY).includes(word)))
-    .join('|'),
+  [BUSINESS.zh, SCHOOLS.zh].flatMap(list).concat(brought.zh).join('|'),
   'g',
 )
 const single = new Set([
@@ -214,7 +226,8 @@ const phrases = brought.en.filter((word) => !/^[a-z]+$/i.test(word))
 
 /** `stepFormula`, `formula-tools` and `FORMULA_CODE` all name a formula */
 const wordsOf = (text: string) => text.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g) ?? []
-const spoken = (file: string, text: string) => {
+const spoken = (file: string, whole: string) => {
+  const text = ORDINARY.reduce((rest, said) => rest.replaceAll(said, ' '), whole)
   const read = /(^|\/)messages\/|\.md$/.test(file)
   const words = read ? new Set([...single, ...list(SAID)]) : single
   return [
@@ -224,28 +237,17 @@ const spoken = (file: string, text: string) => {
   ]
 }
 
-/**
- * What is still there, by file, and goes with the step named beside it. The
- * numbers are compared exactly, so they only ever get smaller.
- */
-const LEFT: Record<string, number> = {
-  // the agreement and the first notice, until the final text is in
-  'packages/plugins/infra/llm/src/server/service-agreement-2026-12-22.md': 34,
-  'packages/plugins/infra/llm/messages/zh-CN.json': 5,
-  'packages/plugins/infra/llm/messages/en-US.json': 3,
-}
-
 describe('the gateway and the assistant', () => {
   it('speak of no business, and of no kind of institution', () => {
-    const found: Record<string, number> = {}
+    const found: Record<string, readonly string[]> = {}
     for (const dir of PLATFORM)
       for (const full of walkFiles(path.join(root, dir))) {
         const file = path.relative(root, full).split(path.sep).join('/')
         if (!/\.(tsx?|md|json)$/.test(file) || /(package|tsconfig)\.json$/.test(file)) continue
         const words = spoken(file, fs.readFileSync(full, 'utf8'))
-        if (words.length) found[file] = words.length
+        if (words.length) found[file] = words
       }
-    expect(found).toEqual(LEFT)
+    expect(found).toEqual({})
   })
 
   it('look for what the abilities of today are called', () => {

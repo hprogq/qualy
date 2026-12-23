@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Deferred, Fiber, Stream, Schema } from 'effect'
 import { Prompt, Tool } from 'effect/ai'
 import { alwaysAsked, compileFeatures, type AiConversation, type AiFeature } from '../src/plugin.ts'
-import { describeCapability } from '../src/server/terms.ts'
+import { deploymentFor, describeCapability } from '../src/server/terms.ts'
 import { derive, LlmFeatures, covers, keyOf, Condition } from '../src/server/features.ts'
 import { Llm } from '../src/server/service.ts'
 import { scriptedProvider } from '../src/testkit/index.ts'
@@ -480,6 +480,25 @@ it('keeps paired processing destinations, role-specific models and the material 
   expect(current.terms.some((t) => t._tag === 'agreement')).toBe(false)
 })
 
+it('says in the annex what every ability is for, reads and may do', () => {
+  const config = settings()
+  const moving = ability('moving', {
+    purpose: { id: 'purpose.moving', label: literal('调整已有的预订。') },
+    data: [{ id: 'data.moving', label: literal('预订记录'), class: 'synthetic' }],
+    operations: [
+      { id: 'moving.move', label: literal('改期'), undo: literal('改回原来的时间'), reach: 'own' },
+      { id: 'moving.cancel', label: literal('取消'), undo: null, reach: 'own' },
+    ],
+  })
+  const looking = ability('looking')
+  const catalog = [feature, moving, looking]
+  const [service, ...scope] = catalog.map((item) => derive(config, catalog, item)!)
+  const { body } = deploymentFor(config, service!, scope, DETAILS)
+  expect(body.split('\n').find((line) => line.startsWith('| 已开通功能范围'))).toBe(
+    '| 已开通功能范围 | test；moving（调整已有的预订，预订记录，可执行的操作：改期、取消）；looking（looking，looking） |',
+  )
+})
+
 it.runIf(postgresAvailable)(
   'sends what an ability read only to a model that may have it, and records how sensitive it was',
   async () => {
@@ -747,7 +766,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
       expect(first[0]!.operation_id).toBe(first[1]!.operation_id)
       expect(first[0]!.occurred_at).toEqual(first[1]!.occurred_at)
       expect(first.every((r) => r.snapshot)).toBe(true)
-      expect(first[0]!.snapshot).toMatchObject({ locale: 'zh-CN', version: '2026-12-22' })
+      expect(first[0]!.snapshot).toMatchObject({ locale: 'zh-CN', version: '2026-12-23' })
       const body = Schema.decodeUnknownSync(Schema.Struct({ body: Schema.String }))(
         first[0]!.snapshot,
       ).body

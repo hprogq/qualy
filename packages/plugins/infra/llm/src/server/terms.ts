@@ -183,9 +183,15 @@ export const deploymentFor = (
       cell(
         [
           say(service.feature.name),
-          ...capabilities.map(
-            (c) => c.name + '（' + c.purpose.replace(/。$/u, '') + '，' + c.data.join('、') + '）',
-          ),
+          ...capabilities.map(({ name, purpose, data, operations }) => {
+            const does = operations.map((x) => x.label).join('、')
+            const said = [
+              purpose.replace(/。$/u, ''),
+              data.join('、'),
+              ...(does ? ['可执行的操作：' + does] : []),
+            ]
+            return name + '（' + said.join('，') + '）'
+          }),
         ].join(sep),
       ),
     ],

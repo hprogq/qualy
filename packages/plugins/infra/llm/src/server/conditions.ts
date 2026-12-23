@@ -50,9 +50,9 @@ export const minus = (a: readonly Term[], b: readonly Term[]) => {
 export const covers = (accepted: readonly Term[], current: readonly Term[]) =>
   minus(current, accepted).length === 0
 
-export const agreementVersion = '2026-12-22'
+export const agreementVersion = '2026-12-23'
 // Change this only when obligations or processing rules materially change.
-export const agreementRevision = '2026-12-22'
+export const agreementRevision = '2026-12-23'
 export const derive = (
   settings: LlmSettings,
   catalog: readonly AiFeature[],
