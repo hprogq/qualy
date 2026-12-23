@@ -57,6 +57,31 @@ describe('the structure', () => {
       items,
     })
 
+  // A fact that went on to the next line took the hairline before it along,
+  // and that line began with a mark and stood further in than the first.
+  it('begins every line of facts at the same edge on a phone, with no mark before it', async () => {
+    await page.viewport(320, 800)
+    await withSections([
+      { ...officerWithAppeals(), title: '学生干部任职', scoreGroupId: CLASSWORK, maxEntries: null },
+    ])
+    const facts = page.getByTestId('structure-row').getByTestId('structure-facts').last()
+    await expect.element(facts).toBeVisible()
+    const run = facts.element()
+    const starts = new Map<number, number>()
+    for (const fact of run.children) {
+      const words = document.createRange()
+      words.selectNodeContents(fact)
+      const { top, left } = words.getBoundingClientRect()
+      starts.set(top, Math.min(left, starts.get(top) ?? Infinity))
+    }
+    expect(starts.size).toBeGreaterThan(1)
+    expect(new Set(starts.values()).size).toBe(1)
+    // what stands before that edge is cut off
+    const edge = [...starts.values()][0]! - run.getBoundingClientRect().left
+    expect(getComputedStyle(run).clipPath).toBe(`inset(0px 0px 0px ${edge}px)`)
+    await page.viewport(1280, 800)
+  })
+
   // In English between 768 and 1024 the head could not hold the paper's
   // name, its limits and the tools on one line: the limits were cut short
   // and the way to add something dropped under the search field.

@@ -226,20 +226,35 @@ const styles = stylex.create({
   groupFacts: {
     display: { default: 'inline-flex', [STACKED]: 'none' },
     flexShrink: 0,
-    alignItems: 'center',
-    gap: 8,
     marginInlineStart: 10,
     fontSize: 12,
     fontVariantNumeric: 'tabular-nums',
     whiteSpace: 'nowrap',
     color: tokens.mutedForeground,
   },
-  factItem: { display: 'inline-flex', alignItems: 'center', gap: 8 },
-  factRule: {
-    width: 1,
-    height: 10,
-    flexShrink: 0,
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 12%, transparent)`,
+  // Every fact brings the hairline before it, and the strip it would stand
+  // in at the start of a line is cut off: whichever fact a line begins with.
+  factRun: {
+    display: 'flex',
+    minWidth: 0,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 2,
+    marginInlineStart: -9,
+    clipPath: 'inset(0 0 0 9px)',
+  },
+  factItem: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 8,
+    '::before': {
+      width: 1,
+      height: 10,
+      flexShrink: 0,
+      backgroundColor: `color-mix(in oklab, ${tokens.foreground} 12%, transparent)`,
+      content: '""',
+    },
   },
   cell: {
     display: { default: 'block', [STACKED]: 'none' },
@@ -276,14 +291,10 @@ const styles = stylex.create({
   // Narrow, what the columns would have said goes on a line under the name,
   // each fact carrying its column's word, since there is no head above it.
   facts: {
-    display: { default: 'none', [STACKED]: 'flex' },
+    display: { default: 'none', [STACKED]: 'block' },
     gridColumn: '1 / -1',
     gridRow: 2,
     minWidth: 0,
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 2,
     fontSize: 12,
     fontVariantNumeric: 'tabular-nums',
     color: tokens.mutedForeground,
@@ -793,14 +804,13 @@ function DepthSpacer({ depth }: { depth: number }) {
 /** a few quiet facts with a hairline between them */
 function FactRun({ facts }: { facts: readonly string[] }) {
   return (
-    <>
+    <span {...stylex.props(styles.factRun)} data-testid="structure-facts">
       {facts.map((fact, index) => (
         <span key={`${index}:${fact}`} {...stylex.props(styles.factItem)}>
-          {index > 0 && <span aria-hidden {...stylex.props(styles.factRule)} />}
           {fact}
         </span>
       ))}
-    </>
+    </span>
   )
 }
 
