@@ -67,8 +67,6 @@ import {
 import { permissions as formulaPermissions } from '@qualy/plugin-assessment-formula/permissions'
 import { formulaActions } from '@qualy/plugin-assessment-formula/actions'
 import { entities as formulaEntities } from '@qualy/plugin-assessment-formula/db'
-import { assistActions } from '../../src/actions.ts'
-import { entities } from '../../src/db/entities.ts'
 
 export const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 export const rows = <T>(result: unknown) => (result as { rows: T[] }).rows
@@ -83,7 +81,6 @@ const closure = [
   ...storageEntities,
   ...assessmentEntities,
   ...formulaEntities,
-  ...entities,
 ] as const
 
 const contributed = <T>(values: readonly T[]): readonly Contributed<T>[] =>
@@ -111,7 +108,6 @@ export const stackFor = (url: string) => {
                 { owner: 'rbac', actions: accessActions },
                 { owner: 'assessment', actions: assessmentActions },
                 { owner: 'assessment-formula', actions: formulaActions },
-                { owner: 'assist', actions: assistActions },
                 { owner: 'assistant', actions: [Decided] },
                 { owner: 'llm', actions: llmActions },
               ]),

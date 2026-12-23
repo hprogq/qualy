@@ -36,34 +36,6 @@ import type { AuditAction } from '../../packages/contracts/audit/src/action.ts'
 // `UserDeleted as UserDeletedAction`, because an error class in the same module
 // already holds that name.
 
-// Retired actions: declared so the rows written before still read with a name
-// and can still be filtered for, and recorded by nothing any more. Each one is
-// named here with where its history went; the check below also refuses a
-// retired action that something records again, so this list cannot hide a
-// live one.
-const RETIRED: ReadonlyMap<string, string> = new Map([
-  // a draft save is a draft revision row now, with the source and examples it
-  // saved - a recent history bounded per formula, not a complete one: the
-  // oldest revisions are recycled, and the recycling itself is recorded
-  // nowhere (docs/assessment-formula-recognition.md 14.3)
-  [
-    'assessment.formula.draft.update',
-    'assessment_formula_draft_revisions, bounded per formula, oldest recycled',
-  ],
-  // The tenant switch and per-feature controls were replaced by assistant
-  // settings. Historical events still use their original action names.
-  ['llm.tenant.enable', 'llm.settings.change and llm_changes'],
-  ['llm.tenant.reconfirm', 'llm.settings.change and llm_changes'],
-  ['llm.tenant.details-update', 'llm.settings.change and llm_changes'],
-  ['llm.tenant.disable', 'llm.settings.change and llm_changes'],
-  ['llm.feature.change', 'llm.settings.change and llm_changes'],
-  // the pipeline that proposed questions is gone; which one was taken as which
-  // question is still in its own table
-  ['assist.item-candidate.adopt', 'assist_adoptions'],
-  // deletion is final: nothing restores a person, so there is nothing to record
-  ['auth.user.restore', 'nothing (a deleted person does not come back)'],
-])
-
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const pluginsDir = path.join(root, 'packages/plugins')
 
@@ -139,18 +111,6 @@ describe('the audit action catalog', () => {
     const described = ({ code, name, declaredIn }: Declared) =>
       `${code} (${name}, declared in ${declaredIn})`
 
-    const orphans = declared
-      .filter((one) => !RETIRED.has(one.code) && !recorded(one))
-      .map(described)
-    expect(orphans).toEqual([])
-
-    // retired means recorded by nothing; one recorded again is live, and
-    // belongs off the list
-    const revived = declared.filter((one) => RETIRED.has(one.code) && recorded(one)).map(described)
-    expect(revived).toEqual([])
-    // and a name on the list is still declared, or the list is stale
-    expect(
-      [...RETIRED.keys()].filter((code) => !declared.some((one) => one.code === code)),
-    ).toEqual([])
+    expect(declared.filter((one) => !recorded(one)).map(described)).toEqual([])
   })
 })

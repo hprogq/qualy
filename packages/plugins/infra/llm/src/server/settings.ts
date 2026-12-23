@@ -153,22 +153,10 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
                 .execute(),
             )
           : []
-        const legacy = ids.length
-          ? yield* db.query((k) =>
-              k
-                .selectFrom('LlmFeatureConfirmation')
-                .where('tenantId', '=', as.tenantId)
-                .where('id', 'in', ids)
-                .select(['id', 'confirmedAt'])
-                .execute(),
-            )
-          : []
         const state = (item: AiFeature) => {
           const row = rows.find((r) => r.feature === item.code),
             config = current.get(item.code)
           const source = sources.find((s) => s.id === row?.confirmationId)
-          const last =
-            source?.occurredAt ?? legacy.find((s) => s.id === row?.confirmationId)?.confirmedAt
           const labels = source ? Schema.decodeUnknownSync(Labels)(source.labels) : []
           const previous = decode(row?.conditions ?? [])
             .map(keyOf)
@@ -177,7 +165,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
             ...snapshot(item, config, row, locale),
             ...describeCapability(item, locale),
             enabled: !!row?.enabled,
-            lastConfirmedAt: last ? new Date(last).toISOString() : null,
+            lastConfirmedAt: source ? new Date(source.occurredAt).toISOString() : null,
             confirmedBy: source?.id ?? null,
             unchanged: unchanged(row, config),
             previous,
@@ -192,10 +180,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         )
         return {
           service,
-          details: yield* institution(
-            as.tenantId,
-            rows.find((r) => r.feature === root.code),
-          ),
+          details: institution(rows.find((r) => r.feature === root.code)),
           version: agreementVersion,
           providers,
           capabilities: children.map((s) =>

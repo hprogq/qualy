@@ -95,52 +95,6 @@ create unique index "uq_assessment_items_tenant_batch_id" on "assessment_items" 
 
 create unique index "uq_assessment_items_tenant_id_id" on "assessment_items" ("tenant_id", "id");
 
-create table "assist_adoptions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "candidate_id" uuid not null, "revision" int4 not null, "base_revision" int4 null, "idempotency_key" uuid not null, "item_id" uuid not null, "item_revision_id" uuid null, "submission_digest" varchar(64) null, "created_meta" jsonb null, "adopted_by_user_id" uuid not null, "adopted_at" timestamptz(6) not null, primary key ("id"));
-
-create index "idx_assist_adoptions_item" on "assist_adoptions" ("tenant_id", "item_id");
-
-create unique index "uq_assist_adoptions_candidate" on "assist_adoptions" ("candidate_id");
-
-create unique index "uq_assist_adoptions_key" on "assist_adoptions" ("tenant_id", "idempotency_key");
-
-create table "assist_candidate_revisions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "candidate_id" uuid not null, "revision" int4 not null, "proposal" jsonb not null, "score_group_id" uuid null, "policy_item_id" uuid null, "author" varchar(15) not null, "created_by_user_id" uuid null, "created_at" timestamptz(6) not null, primary key ("id"));
-
-create unique index "uq_assist_candidate_revisions_candidate_revision" on "assist_candidate_revisions" ("candidate_id", "revision");
-
-create table "assist_candidates" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "batch_id" uuid not null, "run_id" uuid not null, "position" int4 not null, "created_at" timestamptz(6) not null, primary key ("id"));
-
-CREATE INDEX idx_assist_candidates_run ON public.assist_candidates USING btree (run_id, "position");
-
-create table "assist_formula_adoptions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "round_id" uuid not null, "function_id" uuid not null, "from_draft_revision" int4 not null, "draft_revision" int4 not null, "idempotency_key" uuid not null, "adopted_by_user_id" uuid not null, "adopted_at" timestamptz(6) not null, primary key ("id"));
-
-create unique index "uq_assist_formula_adoptions_key" on "assist_formula_adoptions" ("tenant_id", "idempotency_key");
-
-create unique index "uq_assist_formula_adoptions_round" on "assist_formula_adoptions" ("round_id");
-
-create table "assist_formula_proposals" ("run_id" uuid not null, "tenant_id" uuid not null, "proposal" jsonb not null, "created_at" timestamptz(6) not null, primary key ("run_id"));
-
-create table "assist_formula_rounds" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "run_id" uuid not null, "generation" int4 not null, "source" text not null, "answer" jsonb not null, "verdict" jsonb null, "evaluation_error" varchar(63) null, "created_at" timestamptz(6) not null, primary key ("id"));
-
-create unique index "uq_assist_formula_rounds_run_generation" on "assist_formula_rounds" ("run_id", "generation");
-
-create table "assist_inputs" ("run_id" uuid not null, "tenant_id" uuid not null, "kind" varchar(15) not null, "text" text null, "media_type" varchar(63) null, "bytes" bytea null, "digest" varchar(64) not null, "size" int4 not null, primary key ("run_id"));
-
-create table "assist_run_steps" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "run_id" uuid not null, "seq" int4 not null, "code" varchar(31) not null, "at" timestamptz(6) not null, primary key ("id"));
-
-create unique index "uq_assist_run_steps_run_seq" on "assist_run_steps" ("run_id", "seq");
-
-create table "assist_runs" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "batch_id" uuid null, "function_id" uuid null, "base_draft_revision" int4 null, "conversation_id" uuid null, "purpose" varchar(63) not null, "prompt_version" varchar(31) not null, "status" varchar(15) not null default 'queued', "llm_generation" int4 not null, "created_by_user_id" uuid not null, "created_at" timestamptz(6) not null, "lease_owner" varchar(63) null, "lease_generation" int4 not null default 0, "lease_expires_at" timestamptz(6) null, "attempts" int4 not null default 0, "started_at" timestamptz(6) null, "finished_at" timestamptz(6) null, "error_code" varchar(63) null, "expires_at" timestamptz(6) null, primary key ("id"));
-
-create index "idx_assist_runs_batch_created" on "assist_runs" ("tenant_id", "batch_id", "created_at" DESC, "id" DESC);
-
-create index "idx_assist_runs_claimable" on "assist_runs" ("created_at") where (status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]);
-
-create index "idx_assist_runs_conversation" on "assist_runs" ("tenant_id", "conversation_id", "created_at") where conversation_id IS NOT NULL;
-
-create index "idx_assist_runs_expires" on "assist_runs" ("expires_at") where expires_at IS NOT NULL;
-
-create index "idx_assist_runs_function_created" on "assist_runs" ("tenant_id", "function_id", "created_at" DESC, "id" DESC) where function_id IS NOT NULL;
-
 create table "assistant_conversations" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "created_at" timestamptz(6) not null default now(), "owner_id" uuid not null, "title" text not null, "work_record" jsonb not null, "revision" int4 not null default 0, "last_active_at" timestamptz(6) not null default now(), "deleted_at" timestamptz(6) null, primary key ("id"));
 
 create index "idx_assistant_history" on "assistant_conversations" ("tenant_id", "owner_id", "last_active_at" DESC, "id" DESC) where deleted_at IS NULL;
@@ -343,17 +297,7 @@ create table "llm_changes" ("id" uuid not null default uuidv7(), "tenant_id" uui
 
 create unique index "idx_llm_changes_history" on "llm_changes" ("tenant_id", "occurred_at" DESC, "operation_id" DESC, "sequence");
 
-create table "llm_feature_confirmations" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "feature" varchar(63) not null, "kind" varchar(255) not null, "locale" varchar(255) not null, "body" text not null, "body_digest" varchar(64) not null, "disclosure" jsonb not null, "conditions" jsonb not null, "confirmed_by" uuid not null, "confirmed_at" timestamptz(6) not null, "ended_at" timestamptz(6) null, "end_reason" varchar(255) null, primary key ("id"));
-
 create table "llm_features" ("tenant_id" uuid not null, "feature" varchar(63) not null, "enabled" bool not null, "conditions" jsonb not null, "confirmation_id" uuid null, "details" jsonb null, "changed_at" timestamptz(6) not null, "changed_by" uuid not null, constraint "pk_llm_features" primary key ("tenant_id", "feature"));
-
-create table "llm_tenant_confirmations" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "kind" varchar(15) not null, "generation" int4 not null, "terms_version" varchar(31) not null, "locale" varchar(15) not null, "body" text not null, "body_digest" varchar(64) not null, "scope_digest" varchar(64) not null, "disclosure" jsonb not null, "confirmed_by_user_id" uuid not null, "confirmed_at" timestamptz(6) not null, "ended_at" timestamptz(6) null, "end_reason" varchar(15) null, primary key ("id"));
-
-create index "idx_llm_tenant_confirmations_tenant_confirmed" on "llm_tenant_confirmations" ("tenant_id", "confirmed_at" DESC, "id" DESC);
-
-create unique index "uq_llm_tenant_confirmations_open" on "llm_tenant_confirmations" ("tenant_id") where ended_at IS NULL;
-
-create table "llm_tenant_switches" ("tenant_id" uuid not null, "enabled" bool not null, "generation" int4 not null default 0, "terms_version" varchar(31) null, "scope_digest" varchar(64) null, "confirmation_id" uuid null, "changed_at" timestamptz(6) not null default now(), "changed_by_user_id" uuid null, primary key ("tenant_id"));
 
 create table "llm_user_notices" ("tenant_id" uuid not null, "feature" varchar(63) not null, "user_id" uuid not null, "conditions" jsonb not null, "seen_at" timestamptz(6) not null, constraint "pk_llm_user_notices" primary key ("tenant_id", "feature", "user_id"));
 
@@ -717,16 +661,6 @@ alter table "assessment_items" add constraint "chk_assessment_items_title_not_bl
 
 alter table "assessment_items" add constraint "chk_assessment_items_void_state_shape" check (((status <> 'voided'::text) AND (voided_at IS NULL) AND (voided_by IS NULL) AND (void_reason IS NULL)) OR ((status = 'voided'::text) AND (voided_at IS NOT NULL) AND (voided_by IS NOT NULL) AND (btrim(void_reason) <> ''::text)));
 
-alter table "assist_candidate_revisions" add constraint "chk_assist_candidate_revisions_author" check (((author = 'model'::text) AND (created_by_user_id IS NULL)) OR ((author = 'person'::text) AND (created_by_user_id IS NOT NULL)));
-
-alter table "assist_formula_rounds" add constraint "chk_assist_formula_rounds_tried" check ((verdict IS NULL) <> (evaluation_error IS NULL));
-
-alter table "assist_inputs" add constraint "chk_assist_inputs_kind" check (((kind = ANY (ARRAY['text'::character varying, 'formula'::character varying])) AND (text IS NOT NULL) AND (bytes IS NULL)) OR ((kind = 'image'::text) AND (bytes IS NOT NULL) AND (media_type IS NOT NULL) AND (text IS NULL)));
-
-alter table "assist_runs" add constraint "chk_assist_runs_scope" check (((purpose = 'assessment-assist.item-proposal'::text) AND (batch_id IS NOT NULL) AND (function_id IS NULL) AND (base_draft_revision IS NULL)) OR ((purpose = 'assessment-assist.formula-candidate'::text) AND (batch_id IS NULL) AND (function_id IS NOT NULL) AND (base_draft_revision IS NOT NULL)));
-
-alter table "assist_runs" add constraint "chk_assist_runs_status" check ("status" in ('queued', 'running', 'succeeded', 'failed', 'cancelled'));
-
 alter table "assistant_messages" add constraint "fk_assistant_turn" foreign key ("tenant_id", "conversation_id", "turn_id") references "assistant_turns" ("tenant_id", "conversation_id", "id") on update no action on delete cascade;
 
 alter table "assistant_turns" add constraint "fk_assistant_conversation" foreign key ("tenant_id", "conversation_id") references "assistant_conversations" ("tenant_id", "id") on update no action on delete cascade;
@@ -946,14 +880,6 @@ alter table "llm_calls" add constraint "chk_llm_calls_reserved_cost" check (rese
 alter table "llm_calls" add constraint "chk_llm_calls_settled" check (((status = 'reserved'::text) = (settled_at IS NULL)) AND ((status = 'reserved'::text) = (cost_micros IS NULL)));
 
 alter table "llm_calls" add constraint "chk_llm_calls_status" check ("status" in ('reserved', 'succeeded', 'invalid_output', 'failed', 'unknown'));
-
-alter table "llm_tenant_confirmations" add constraint "chk_llm_tenant_confirmations_end" check (((ended_at IS NULL) = (end_reason IS NULL)) AND ((end_reason IS NULL) OR (end_reason = ANY (ARRAY['disabled'::character varying, 'superseded'::character varying]))));
-
-alter table "llm_tenant_confirmations" add constraint "chk_llm_tenant_confirmations_kind" check ("kind" in ('enable', 'reconfirm', 'update'));
-
-alter table "llm_tenant_switches" add constraint "chk_llm_tenant_switches_generation" check (generation >= 0);
-
-alter table "llm_tenant_switches" add constraint "chk_llm_tenant_switches_terms" check ((NOT enabled) OR (terms_version IS NOT NULL));
 
 alter table "org_nodes" add constraint "fk_org_nodes_org_type" foreign key ("tenant_id", "org_type_id") references "org_types" ("tenant_id", "id") on update no action on delete restrict;
 

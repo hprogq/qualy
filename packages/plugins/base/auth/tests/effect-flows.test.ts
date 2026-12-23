@@ -917,7 +917,7 @@ describe.runIf(postgresAvailable)('an account bound from the other side', () => 
       expect(reasonOf(answer.forged)).toBe('not-a-bind')
       expect(answer.found).toMatchObject({ id: answer.bound.bindingId, userId: expect.any(String) })
       expect(reasonOf(answer.again)).toBe('already-bound')
-      expect(answer.audited.map((row) => row.action)).toContain('auth.identity.bind')
+      expect(answer.audited.map((row) => row.action)).toContain('auth.binding.write')
     } finally {
       await db.dispose()
     }

@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:0a6074dbb1c5acda4a3cac7fbfe0dd0d3da8c59fd5ac5f800dcd9add5587cbdc",
-  "resolutionHash": "sha256:264ba2594117f629eb9a55075415c0829a702b8b0615fc6de0d053bdcb38e8f6",
+  "resolutionHash": "sha256:d7540dfc27f340ea6deca1731a9c6c8ea08f86c97291a6cb8b50f69fb606e63a",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -73,23 +73,7 @@
     },
     "@qualy/plugin-assessment-assist": {
       "version": "0.0.0",
-      "state": "active",
-      "contributions": {
-        "database": {
-          "entities": [
-            "AssistAdoption",
-            "AssistCandidate",
-            "AssistCandidateRevision",
-            "AssistFormulaAdoption",
-            "AssistFormulaProposal",
-            "AssistFormulaRound",
-            "AssistInput",
-            "AssistRun",
-            "AssistRunStep"
-          ],
-          "dependsOn": []
-        }
-      }
+      "state": "active"
     },
     "@qualy/plugin-assessment-evidence": {
       "version": "0.0.0",
@@ -272,9 +256,6 @@
             "LlmCall",
             "LlmChange",
             "LlmFeature",
-            "LlmFeatureConfirmation",
-            "LlmTenantConfirmation",
-            "LlmTenantSwitch",
             "LlmUserNotice"
           ],
           "dependsOn": []
@@ -441,7 +422,6 @@
           "@qualy/plugin-rbac",
           "@qualy/plugin-storage",
           "@qualy/plugin-assessment",
-          "@qualy/plugin-assessment-assist",
           "@qualy/plugin-assessment-formula",
           "@qualy/plugin-assistant",
           "@qualy/plugin-audit",

@@ -74,7 +74,7 @@ export const management = Effect.fn('Llm.management')(function* (
           )
           const original = states.get(service)
           const initial = !original?.confirmationId && !original?.details
-          const before = yield* institution(tenantId, original)
+          const before = institution(original)
           const enabled = (c: AiFeature) => !!states.get(c.code)?.enabled
           const same = (c: AiFeature) => unchanged(states.get(c.code), current.get(c.code))
           const rootOn = enabled(root) && same(root)

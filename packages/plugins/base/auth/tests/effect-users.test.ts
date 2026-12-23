@@ -830,7 +830,7 @@ describe.runIf(postgresAvailable).concurrent('the way in written for a person', 
       })
       // a changed secret that left the old session alive would have locked nobody out
       expect(answer.sessions).toBe(0)
-      expect(answer.events).toEqual(['auth.identity.bind@2', 'auth.identity.bind@2'])
+      expect(answer.events).toEqual(['auth.binding.write@1', 'auth.binding.write@1'])
     } finally {
       await db.dispose()
     }

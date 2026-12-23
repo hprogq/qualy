@@ -11,9 +11,6 @@ import { routeOf, PROVIDER_NAMES } from './disclosure.ts'
 const m = messageRefs<typeof M>(import.meta.url)
 const id = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,126}$/i))
 export const Condition = Schema.TaggedUnion({
-  // Kept solely for decoding confirmations predating paired destinations.
-  recipient: { id },
-  region: { id },
   destination: { id, region: id },
   agreement: { id },
   operator: { id },

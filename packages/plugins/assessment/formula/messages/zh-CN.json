@@ -6,7 +6,6 @@
   "permissionHint_share": "将自己已发布的公式共享给指定单位内可编写公式的成员。",
   "permissionGroup_assessment": "综合测评",
   "audit_create": "新建计分公式",
-  "audit_draftUpdate": "更新公式草稿",
   "audit_sharingChange": "修改公式共享范围",
   "audit_templateCopy": "从模板复制公式",
   "audit_detailsChange": "修改计分公式信息",

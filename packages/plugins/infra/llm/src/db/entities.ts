@@ -89,94 +89,6 @@ export const LlmCall = defineEntity({
   ],
 })
 
-/**
- * Whether one tenant used models, from before abilities were opened one by
- * one. Nothing reads or writes it any more; what stands now is LlmFeature.
- */
-export const LlmTenantSwitch = defineEntity({
-  name: 'LlmTenantSwitch',
-  tableName: 'llm_tenant_switches',
-  properties: {
-    tenantId: p.uuid().primary(),
-    enabled: p.boolean(),
-    generation: p.integer().default(0),
-    /** which version of the service terms the tenant accepted when it last enabled */
-    termsVersion: p.string().length(31).nullable(),
-    /**
-     * The material conditions the tenant confirmed - recipients, purposes,
-     * data classes, regions, operator, environment - as a digest. The gateway
-     * sends only while it equals what this deployment would disclose now.
-     */
-    scopeDigest: p.string().length(64).nullable(),
-    /** the confirmation in effect while enabled */
-    confirmationId: p.uuid().nullable(),
-    changedAt: p.datetime().defaultRaw('now()'),
-    changedByUserId: p.uuid().nullable(),
-  },
-  checks: [
-    { name: 'chk_llm_tenant_switches_generation', expression: 'generation >= 0' },
-    {
-      name: 'chk_llm_tenant_switches_terms',
-      expression: 'NOT enabled OR terms_version IS NOT NULL',
-    },
-  ],
-})
-
-/**
- * One notice a tenant confirmed for that switch, exactly as it was shown.
- * Nothing reads or writes it any more either; what is confirmed now is kept
- * with each change of an ability.
- */
-export const LlmTenantConfirmation = defineEntity({
-  name: 'LlmTenantConfirmation',
-  tableName: 'llm_tenant_confirmations',
-  properties: {
-    id: p.uuid().primary().defaultRaw('uuidv7()'),
-    tenantId: p.uuid(),
-    /** enable, reconfirm or update */
-    kind: p.string().length(15),
-    /** the switch generation this confirmation is in effect under */
-    generation: p.integer(),
-    termsVersion: p.string().length(31),
-    locale: p.string().length(15),
-    /** the notice as shown, every section rendered */
-    body: p.text(),
-    /** sha256 of the body, hex */
-    bodyDigest: p.string().length(64),
-    scopeDigest: p.string().length(64),
-    /** the facts the body was rendered from: institution, contact, operator, recipients, features, retention */
-    disclosure: p.json<Record<string, unknown>>(),
-    confirmedByUserId: p.uuid(),
-    confirmedAt: p.datetime(),
-    endedAt: p.datetime().nullable(),
-    /** disabled or superseded */
-    endReason: p.string().length(15).nullable(),
-  },
-  checks: [
-    {
-      name: 'chk_llm_tenant_confirmations_kind',
-      expression: `kind IN ('enable', 'reconfirm', 'update')`,
-    },
-    {
-      name: 'chk_llm_tenant_confirmations_end',
-      expression: `(ended_at IS NULL) = (end_reason IS NULL) AND (end_reason IS NULL OR end_reason IN ('disabled', 'superseded'))`,
-    },
-  ],
-  indexes: [
-    {
-      name: 'idx_llm_tenant_confirmations_tenant_confirmed',
-      expression:
-        'create index idx_llm_tenant_confirmations_tenant_confirmed on llm_tenant_confirmations (tenant_id, confirmed_at desc, id desc)',
-    },
-    {
-      // at most one confirmation in effect per tenant
-      name: 'uq_llm_tenant_confirmations_open',
-      expression:
-        'create unique index uq_llm_tenant_confirmations_open on llm_tenant_confirmations (tenant_id) where ended_at is null',
-    },
-  ],
-})
-
 const scope = () => ({ tenantId: p.uuid().primary(), feature: p.string().length(63).primary() })
 const accepted = () => p.json<unknown[]>()
 export const LlmFeature = defineEntity({
@@ -202,27 +114,8 @@ export const LlmUserNotice = defineEntity({
     seenAt: p.datetime(),
   },
 })
-export const LlmFeatureConfirmation = defineEntity({
-  name: 'LlmFeatureConfirmation',
-  tableName: 'llm_feature_confirmations',
-  properties: {
-    id: p.uuid().primary().defaultRaw('uuidv7()'),
-    tenantId: p.uuid(),
-    feature: p.string().length(63),
-    kind: p.string(),
-    locale: p.string(),
-    body: p.text(),
-    bodyDigest: p.string().length(64),
-    disclosure: p.json<Record<string, unknown>>(),
-    conditions: accepted(),
-    confirmedBy: p.uuid(),
-    confirmedAt: p.datetime(),
-    endedAt: p.datetime().nullable(),
-    endReason: p.string().nullable(),
-  },
-})
-// Independent of the legacy confirmation history. Existing rows are never
-// ended or rewritten; each subsequent change identifies its source snapshot.
+// One change to what is open and under which terms. A row is never rewritten:
+// it holds what was shown for it, or names the rows it goes on resting on.
 export const LlmChange = defineEntity({
   name: 'LlmChange',
   tableName: 'llm_changes',
@@ -247,12 +140,4 @@ export const LlmChange = defineEntity({
     },
   ],
 })
-export const entities = [
-  LlmChange,
-  LlmFeature,
-  LlmFeatureConfirmation,
-  LlmUserNotice,
-  LlmCall,
-  LlmTenantSwitch,
-  LlmTenantConfirmation,
-] as const
+export const entities = [LlmChange, LlmFeature, LlmUserNotice, LlmCall] as const

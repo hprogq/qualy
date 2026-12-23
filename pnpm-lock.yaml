@@ -1259,15 +1259,9 @@ importers:
 
   packages/plugins/assessment/assist:
     dependencies:
-      '@mikro-orm/core':
-        specifier: 'catalog:'
-        version: 7.2.15
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
-      '@qualy/audit-contract':
-        specifier: workspace:*
-        version: link:../../../contracts/audit
       '@qualy/plugin-assessment':
         specifier: workspace:*
         version: link:../core
@@ -1277,9 +1271,6 @@ importers:
       '@qualy/plugin-assistant':
         specifier: workspace:*
         version: link:../../infra/assistant
-      '@qualy/plugin-database':
-        specifier: workspace:*
-        version: link:../../infra/database
       '@qualy/plugin-kit':
         specifier: workspace:*
         version: link:../../../core/plugin-kit
@@ -1319,9 +1310,6 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.1
-      kysely:
-        specifier: 'catalog:'
-        version: 0.29.9
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -1329,6 +1317,9 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1
     devDependencies:
+      '@qualy/audit-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/audit
       '@qualy/plugin-assessment-evidence':
         specifier: workspace:*
         version: link:../evidence
@@ -1338,6 +1329,9 @@ importers:
       '@qualy/plugin-auth':
         specifier: workspace:*
         version: link:../../base/auth
+      '@qualy/plugin-database':
+        specifier: workspace:*
+        version: link:../../infra/database
       '@qualy/plugin-llm':
         specifier: workspace:*
         version: link:../../infra/llm

@@ -358,7 +358,7 @@ describe.runIf(postgresAvailable)('the reader’s own account', () => {
       expect(answer.sessions).toEqual([f.adaByPassword])
       expect(answer.binding).toEqual({ revoked: true, revoked_by: f.ada })
       expect(answer.audited).toEqual([
-        { action_code: 'auth.identity.revoke', actor_user_id: f.ada },
+        { action_code: 'auth.binding.revoke', actor_user_id: f.ada },
       ])
       expect(tagOf(answer.again)).toBe('AUTH_BINDING_NOT_FOUND')
       expect(tagOf(answer.password)).toBe('AUTH_BINDING_UNSUPPORTED')

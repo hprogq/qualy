@@ -62,9 +62,7 @@ export const UserDisabled = AuditAction.define({
 export const UserDeleted = AuditAction.define({
   code: 'auth.user.delete',
   target: 'auth.user',
-  // version 1 rows count `revokedIdentities`; the same fact, before the
-  // table was named for bindings
-  version: 2,
+  version: 1,
   name: text(m.audit_userDelete),
   // the counts say what fell with the person; the ids say where they stood,
   // which the row itself stops saying if the unit or type is later removed
@@ -75,16 +73,6 @@ export const UserDeleted = AuditAction.define({
     revokedBindings: Schema.Number,
     endedSessions: Schema.Number,
   }),
-})
-
-// Retired: deletion is final and nothing restores a person, so nothing
-// records this. Declared so the events already in the trail keep a name.
-export const UserRestored = AuditAction.define({
-  code: 'auth.user.restore',
-  target: 'auth.user',
-  version: 1,
-  name: text(m.audit_userRestore),
-  details: Schema.Struct({ userTypeId: id, orgNodeId: id }),
 })
 
 const placementMode = Schema.Literals(['unrestricted', 'allow-list'])
@@ -145,11 +133,11 @@ export const ProviderAudienceUpdated = AuditAction.define({
   version: 1,
   name: text(m.audit_providerAudience),
   // `endedSessions`: the sessions of people it no longer admits, signed out
-  // with the change; absent from rows written before it signed anybody out
+  // with the change
   details: Schema.Struct({
     mode: placementMode,
     userTypeCount: Schema.Number,
-    endedSessions: Schema.optional(Schema.Number),
+    endedSessions: Schema.Number,
   }),
 })
 
@@ -191,11 +179,10 @@ export const ProviderStatusChanged = AuditAction.define({
   target: 'auth.provider',
   version: 1,
   name: text(m.audit_providerStatus),
-  // `endedSessions`: signed out because the entrance went out of service;
-  // absent from rows written before taking one out ended anything
+  // `endedSessions`: signed out because the entrance went out of service
   details: Schema.Struct({
     status: Schema.Literals(['active', 'disabled']),
-    endedSessions: Schema.optional(Schema.Number),
+    endedSessions: Schema.Number,
   }),
 })
 
@@ -204,9 +191,8 @@ export const ProvidersReordered = AuditAction.define({
   target: 'auth.provider',
   version: 1,
   name: text(m.audit_providerReorder),
-  // `primary`: the doors listed in full, first in `order`; absent from rows
-  // written before the page had two groups
-  details: Schema.Struct({ order: Schema.Array(id), primary: Schema.optional(Schema.Array(id)) }),
+  // `primary`: the doors listed in full, first in `order`
+  details: Schema.Struct({ order: Schema.Array(id), primary: Schema.Array(id) }),
 })
 
 export const ProviderRecommended = AuditAction.define({
@@ -224,8 +210,6 @@ export const ProviderIconChanged = AuditAction.define({
   target: 'auth.provider',
   version: 1,
   name: text(m.audit_providerIcon),
-  // `surface` and `version` arrived with images for a dark surface; rows
-  // written before them are an image for a light one
   details: Schema.Struct({
     icon: Schema.Literals(['builtin', 'upload', 'svg', 'clear', 'default']),
     key: Schema.optional(Schema.String),
@@ -238,15 +222,13 @@ export const ProviderIconChanged = AuditAction.define({
 
 // A way in, written for a person or withdrawn from them. The door and the
 // binding are in the details and nothing the person proves themselves with
-// is: who could come in as whom is what an investigation asks. The codes are
-// the ones the trail has always used; version 1 rows name the binding
-// `identityId`.
+// is: who could come in as whom is what an investigation asks.
 export const BindingWritten = AuditAction.define({
-  code: 'auth.identity.bind',
+  code: 'auth.binding.write',
   target: 'auth.user',
-  version: 2,
-  name: text(m.audit_identityBind),
-  subject: text(m.auditSubject_identityBind),
+  version: 1,
+  name: text(m.audit_bindingWrite),
+  subject: text(m.auditSubject_bindingWrite),
   details: Schema.Struct({
     providerId: id,
     bindingId: id,
@@ -257,11 +239,11 @@ export const BindingWritten = AuditAction.define({
 })
 
 export const BindingRevoked = AuditAction.define({
-  code: 'auth.identity.revoke',
+  code: 'auth.binding.revoke',
   target: 'auth.user',
-  version: 2,
-  name: text(m.audit_identityRevoke),
-  subject: text(m.auditSubject_identityRevoke),
+  version: 1,
+  name: text(m.audit_bindingRevoke),
+  subject: text(m.auditSubject_bindingRevoke),
   details: Schema.Struct({ providerId: id, bindingId: id, endedSessions: Schema.Number }),
 })
 
@@ -300,7 +282,6 @@ export const userActions = [
   UserEnabled,
   UserDisabled,
   UserDeleted,
-  UserRestored,
   UserTypeCreated,
   UserTypeUpdated,
   UserTypeEnabled,

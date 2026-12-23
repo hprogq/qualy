@@ -6,7 +6,6 @@
   "permissionHint_share": "Offer your published formulas to the authors working under this unit.",
   "permissionGroup_assessment": "Assessment",
   "audit_create": "Create scoring formula",
-  "audit_draftUpdate": "Update formula draft",
   "audit_sharingChange": "Change formula sharing",
   "audit_templateCopy": "Copy formula template",
   "audit_detailsChange": "Change scoring formula details",

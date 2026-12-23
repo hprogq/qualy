@@ -17,26 +17,9 @@ const m = messageRefs<typeof M>(import.meta.url)
 export const FormulaFunctionCreated = AuditAction.define({
   code: 'assessment.formula.create',
   target: 'assessment.formula',
-  // 2: the owning node it used to record is not a fact about a formula any
-  // more - authorship is, and the audit row already carries the actor
-  version: 2,
+  version: 1,
   name: text(m.audit_create),
   details: Schema.Struct({}),
-})
-
-/**
- * A draft save, as it was recorded before draft revisions existed.
- *
- * No longer recorded: the revision row is that history now, and a second
- * account of the same save would be two sources for one fact. Kept in the
- * catalog so the rows written before still read with a name.
- */
-export const FormulaDraftReplaced = AuditAction.define({
-  code: 'assessment.formula.draft.update',
-  target: 'assessment.formula',
-  version: 1,
-  name: text(m.audit_draftUpdate),
-  details: Schema.Struct({ draftRevision: Schema.Number }),
 })
 
 /**
@@ -152,7 +135,6 @@ export const FormulaTemplateCopied = AuditAction.define({
 
 export const formulaActions = [
   FormulaFunctionCreated,
-  FormulaDraftReplaced,
   FormulaFunctionDetailsChanged,
   FormulaFunctionArchived,
   FormulaFunctionDeleted,

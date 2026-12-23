@@ -7,13 +7,12 @@ const m = messageRefs<typeof M>(import.meta.url)
 
 /**
  * What somebody decided about a change the assistant submitted, and what came
- * of it. Its first version said which tool had run and with what result; the
- * rows written then stay what they are.
+ * of it.
  */
 export const Decided = AuditAction.define({
   code: 'assistant.operation',
   target: 'assistant.conversation',
-  version: 2,
+  version: 1,
   name: text(m.audit),
   details: Schema.Struct({
     ability: Schema.String,

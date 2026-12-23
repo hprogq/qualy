@@ -108,7 +108,7 @@ export const makeFeatures = Effect.gen(function* () {
     return yield* safe(
       Effect.gen(function* () {
         const row = yield* load(as.tenantId, code)
-        const details = yield* institution(as.tenantId, row)
+        const details = institution(row)
         if (!row?.enabled || !covers(decode(row.conditions), config.terms) || !details)
           return yield* new LlmTenantUnavailable()
         const scope: Ready[] = []
