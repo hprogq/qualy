@@ -1,6 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -18,15 +19,31 @@ import { PROTOCOL, type ChildMessage } from '../src/dev/protocol.ts'
 // 503 saying so, rather than a connection error the page cannot tell from
 // being offline.
 
-const port = 3204
-const webPort = 5198
 const serviceEntry = path.resolve(import.meta.dirname, '../src/dev/service-runner.ts')
 
+/** two ports nobody has at the moment: whatever else runs on a developer's machine keeps its own */
+const freePorts = async (): Promise<readonly [number, number]> => {
+  const servers = [createServer(), createServer()] as const
+  const ports = await Promise.all(
+    servers.map(
+      (server) =>
+        new Promise<number>((resolve) => {
+          server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port))
+        }),
+    ),
+  )
+  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))))
+  return [ports[0]!, ports[1]!]
+}
+
+let port = 0
+let webPort = 0
 let sourceRoot = ''
 let backend: Server | null = null
 let service: ChildProcess | null = null
 
-beforeAll(() => {
+beforeAll(async () => {
+  ;[port, webPort] = await freePorts()
   sourceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'qualy-proxy-'))
   fs.writeFileSync(path.join(sourceRoot, 'package.json'), '{ "type": "module" }\n')
   fs.writeFileSync(
@@ -99,7 +116,7 @@ describe('the browser server in front of the api', () => {
     await startWeb()
     const response = await fetch(`http://127.0.0.1:${String(webPort)}/api/whatever`)
     const seen = (await response.json()) as { host: string; url: string }
-    // what the browser asked for, not 127.0.0.1:3204
+    // what the browser asked for, not the address behind it
     expect(seen.host).toBe(`127.0.0.1:${String(webPort)}`)
     // and the path is untouched
     expect(seen.url).toBe('/api/whatever')
