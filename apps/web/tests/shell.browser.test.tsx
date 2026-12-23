@@ -1229,10 +1229,11 @@ describe('a screen’s own column, in the rail’s place', () => {
   // is in a column of its own beside its work, marked in its html, and the
   // shell stands its rail down for as long as the column is there: the
   // stylesheet's doing, so html a server drew is already laid out so.
-  function Beside() {
+  function Beside({ fills = false }: { fills?: boolean }) {
     const [holding, setHolding] = useState(true)
     return (
       <div data-testid="beside">
+        {fills && <ScreenFill from="always" />}
         {holding && (
           <aside data-screen-aside="" aria-label="郭航旗">
             <div data-testid="own-column">郭航旗</div>
@@ -1244,14 +1245,14 @@ describe('a screen’s own column, in the rail’s place', () => {
       </div>
     )
   }
-  const mount = () =>
+  const mount = (fills = false) =>
     renderScreen({
       client: fakeClient({ app: { getManifest: () => Effect.succeed(settledManifest()) } }),
       route: `/assessment/batches/${BATCH_ID}/phases`,
       children: (
         <Routes>
           <Route element={<WorkspaceShell />}>
-            <Route path="/assessment/batches/:batchId/phases" element={<Beside />} />
+            <Route path="/assessment/batches/:batchId/phases" element={<Beside fills={fills} />} />
           </Route>
         </Routes>
       ),
@@ -1294,6 +1295,22 @@ describe('a screen’s own column, in the rail’s place', () => {
       await expect
         .poll(() => main.element().getBoundingClientRect().width - main.element().clientWidth)
         .toBeGreaterThan(0)
+    } finally {
+      await page.viewport(1280, 800)
+    }
+  })
+
+  // One that scrolls inside itself has no use for the strip at any width,
+  // column or no column.
+  it('keeps no strip there for a screen that fills the room it is given', async () => {
+    await page.viewport(800, 900)
+    try {
+      await mount(true)
+      const main = page.getByRole('main')
+      await expect.element(page.getByTestId('beside')).toBeVisible()
+      await expect
+        .poll(() => main.element().getBoundingClientRect().width - main.element().clientWidth)
+        .toBe(0)
     } finally {
       await page.viewport(1280, 800)
     }

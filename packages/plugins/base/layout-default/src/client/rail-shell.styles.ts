@@ -107,10 +107,11 @@ export const styles = stylex.create({
       [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
       [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
       // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls
+      // only the gutter goes - a long account beside it still scrolls. A
+      // narrower window has no such column, and the rules above decide:
+      // a screen may be both, and fills the room there as well
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: 'stable',
-        [breakpoints.phone]: 'auto',
+        default: null,
         [breakpoints.desktop]: 'auto',
       },
     },
@@ -393,10 +394,11 @@ export const styles = stylex.create({
       [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
       [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
       // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls
+      // only the gutter goes - a long account beside it still scrolls. A
+      // narrower window has no such column, and the rules above decide:
+      // a screen may be both, and fills the room there as well
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: 'stable',
-        [breakpoints.phone]: 'auto',
+        default: null,
         [breakpoints.desktop]: 'auto',
       },
     },
@@ -521,10 +523,11 @@ export const styles = stylex.create({
       [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
       [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
       // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls
+      // only the gutter goes - a long account beside it still scrolls. A
+      // narrower window has no such column, and the rules above decide:
+      // a screen may be both, and fills the room there as well
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: 'stable',
-        [breakpoints.phone]: 'auto',
+        default: null,
         [breakpoints.desktop]: 'auto',
       },
     },
