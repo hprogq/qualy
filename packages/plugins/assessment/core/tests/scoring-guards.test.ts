@@ -29,8 +29,8 @@ import { fixedScoring } from '../src/scoring/configuration.ts'
 // What the scoring layer refuses.
 //
 // Each of these is a way a wrong answer could have reached a student's page
-// looking like a right one: a saved amount the frozen output schema would
-// later reject, an aggregator whose decisions land on the wrong claims, a
+// looking like a right one: a saved amount that would later be refused as no
+// score amount, an aggregator whose decisions land on the wrong claims, a
 // stored plan from a build that is not this one, a configuration key that is
 // a JavaScript prototype rather than a name.
 
@@ -57,9 +57,9 @@ const fixedConfig = (value: string) => fixedScoring(value)
 
 describe('what a fixed amount may be spelled as', () => {
   it('refuses a spelling its own answer would fail on', async () => {
-    // the platform amount's grammar has no leading zeros, and the frozen
-    // output schema is checked after the calculator answers - so accepting
-    // "03.00" here would save a question that fails on a results page
+    // the platform amount's grammar has no leading zeros, and what a
+    // calculator answers is held to it - so accepting "03.00" here would save
+    // a question that fails on a results page
     for (const wrong of ['03.00', '0001', '-00.50', '3.', '+3', '1e3', '99999999.99999']) {
       const outcome = await compile(fixedConfig(wrong))
       expect('issues' in outcome, wrong).toBe(true)
@@ -82,10 +82,10 @@ describe('what a fixed amount may be spelled as', () => {
     }
   })
 
-  it('answers inside its own frozen output schema, for every accepted config', () => {
+  it('answers a score amount, for every accepted config', () => {
     // the invariant the leading-zero grammar broke: whatever a saved config
-    // makes this calculator answer has to pass the schema the plan froze,
-    // because that is checked after the answer comes back
+    // makes this calculator answer has to be a score amount, because that is
+    // checked after the answer comes back
     return Effect.runPromise(
       Effect.gen(function* () {
         const bound = yield* fixed1.bind
@@ -96,14 +96,13 @@ describe('what a fixed amount may be spelled as', () => {
               config: compiled.config,
               contractHash: compiled.contractHash,
               inputSchema: compiled.inputSchema,
-              outputSchema: compiled.outputSchema,
               valueSchemaProfileVersion: VALUE_SCHEMA_PROFILE_VERSION,
               regexProfileVersion: REGEX_PROFILE_VERSION,
             },
             testHost,
           )
           const answer = yield* prepared.evaluate({})
-          expect(validateValue(compiled.outputSchema, answer), value).toEqual([])
+          expect(validateValue(SCORE_AMOUNT_SCHEMA, answer), value).toEqual([])
         }
       }),
     )
@@ -216,10 +215,6 @@ describe('the plan language, at the read', () => {
       }),
     ),
   ) as Record<string, unknown>
-  const output = JSON.parse(JSON.stringify(normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA))) as Record<
-    string,
-    unknown
-  >
 
   const lawful = () => ({
     version: 1 as const,
@@ -240,7 +235,6 @@ describe('the plan language, at the read', () => {
     },
     aggregator: { ref: 'sum@1', config: {} },
     inputSchema: input,
-    outputSchema: output,
   })
 
   const sealed = (body: Record<string, unknown>) => ({
@@ -440,14 +434,6 @@ describe('the plan language, at the read', () => {
     }
     expect(Exit.isFailure(await read(tampered))).toBe(true)
   })
-
-  it('still requires the answer to be a score', async () => {
-    const body = {
-      ...lawful(),
-      outputSchema: JSON.parse(JSON.stringify(normalizeAtomicSchema({ type: 'boolean' }))),
-    }
-    expect(Exit.isFailure(await read(sealed(body)))).toBe(true)
-  })
 })
 
 describe('what the account refuses to total', () => {
@@ -586,7 +572,6 @@ describe('what a configuration key may be', () => {
             required: ['level'],
             additionalProperties: false,
           }),
-          outputSchema: normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA),
           contractHash: 'test:proto',
         }),
       verify: () => Effect.void,

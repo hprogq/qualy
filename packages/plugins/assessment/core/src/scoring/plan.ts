@@ -81,7 +81,6 @@ export interface ScoringPlan {
   readonly aggregator: { readonly ref: string; readonly config: unknown }
   /** the calculator's own input contract, for validating an assembled input */
   readonly inputSchema: NormalizedInputSchema
-  readonly outputSchema: NormalizedAtomicSchema
   readonly planHash: string
 }
 
@@ -141,7 +140,6 @@ export const semanticPlanBody = (plan: Omit<ScoringPlan, 'planHash'>) => ({
   defaultBindings: plan.defaultBindings,
   aggregator: plan.aggregator,
   inputSchema: canonicalizeInputSchema(plan.inputSchema),
-  outputSchema: canonicalizeAtomicSchema(plan.outputSchema),
 })
 
 /** a plan with its identity, which is what is stored */
@@ -156,7 +154,6 @@ export const frozenCalculatorOf = (plan: ScoringPlan): FrozenCalculatorContract 
   contractHash: plan.calculator.contractHash,
   ...(plan.calculator.runtimeRef === undefined ? {} : { runtimeRef: plan.calculator.runtimeRef }),
   inputSchema: plan.inputSchema,
-  outputSchema: plan.outputSchema,
   valueSchemaProfileVersion: plan.valueSchemaProfileVersion,
   regexProfileVersion: plan.regexProfileVersion,
 })

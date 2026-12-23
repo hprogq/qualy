@@ -109,14 +109,16 @@ describe('evaluating one determination', () => {
     }
   })
 
-  it('reads an answer the frozen contract refuses as a program that failed to compute', async () => {
+  it('reads an answer no score could carry as a program that failed to compute', async () => {
     // the program ran and returned; what it returned is not a lawful
     // amount. That is not the rule refusing these values
-    const wrong = failureOf(
-      await Effect.runPromiseExit(evaluateRecognition(answering('not a number'), fact(lawful))),
-    )
-    expect(wrong.kind).toBe('execution')
-    expect(wrong.reason.startsWith('output ')).toBe(true)
+    for (const answer of ['not a number', '1.00001', '100000000']) {
+      const wrong = failureOf(
+        await Effect.runPromiseExit(evaluateRecognition(answering(answer), fact(lawful))),
+      )
+      expect(wrong.kind, answer).toBe('execution')
+      expect(wrong.reason.startsWith('output '), answer).toBe(true)
+    }
   })
 
   it('reads an input the frozen contract refuses as an invariant this process broke', async () => {

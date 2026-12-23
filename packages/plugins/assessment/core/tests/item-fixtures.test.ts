@@ -7,8 +7,7 @@ import type { EntryChannel } from '../src/item/channels.ts'
 import { builtinAggregators, builtinCalculators } from '../src/scoring/builtins.ts'
 import { testDefinitions, testHost, testRuntime } from './support/catalogs.ts'
 import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
+import { normalizeInputSchema } from '@qualy/value-schema'
 import type { CalculatorRegistration } from '../src/plugin.ts'
 import { Schema } from 'effect'
 import { fixedScoring } from '../src/scoring/configuration.ts'
@@ -154,7 +153,6 @@ describe('the real driver feeding the real compiler', () => {
             required: ['hours', 'level'],
             additionalProperties: false,
           }),
-          outputSchema: normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA),
           contractHash: 'test:typed',
         }),
       verify: () => Effect.void,

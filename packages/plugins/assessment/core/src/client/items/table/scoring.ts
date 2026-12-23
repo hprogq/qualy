@@ -1,6 +1,4 @@
 import { type NormalizedInputSchema } from '@qualy/value-schema'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
-
 import {
   LOOKUP_REF,
   TABLE_WORDS_MOST,
@@ -42,7 +40,6 @@ export const tableContract = (table: ScoreTable, unnamed: string): Contract => (
       options: axis.options.filter((one) => one.label.trim() !== ''),
     })),
   }) as NormalizedInputSchema,
-  outputSchema: SCORE_AMOUNT_SCHEMA,
   form: { valid: true, issues: [] },
   bindableFields: [],
 })

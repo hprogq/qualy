@@ -14,11 +14,7 @@ import type {
   UpdateItemError,
   UpdateItemInput,
 } from './item/service.ts'
-import type {
-  AtomicSchema,
-  NormalizedAtomicSchema,
-  NormalizedInputSchema,
-} from '@qualy/value-schema'
+import type { AtomicSchema, NormalizedInputSchema } from '@qualy/value-schema'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { boundIssues } from './issues.ts'
 
@@ -252,9 +248,7 @@ export interface CalculatorCompileContext extends CalculatorHostContext {
 export interface CalculatorContract {
   /** the typed input this calculator needs, under this configuration */
   readonly inputSchema: NormalizedInputSchema
-  /** what it answers with; a scoring item's must fit the platform amount */
-  readonly outputSchema: NormalizedAtomicSchema
-  /** the two schemas' semantic identity - annotations never move it */
+  /** the semantic identity of what it needs - annotations never move it */
   readonly contractHash: string
 }
 
@@ -350,7 +344,6 @@ export interface FrozenCalculatorContract {
   readonly contractHash: string
   readonly runtimeRef?: RuntimeRef
   readonly inputSchema: NormalizedInputSchema
-  readonly outputSchema: NormalizedAtomicSchema
   readonly valueSchemaProfileVersion: number
   readonly regexProfileVersion: number
 }

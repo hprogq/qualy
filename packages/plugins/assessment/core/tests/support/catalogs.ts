@@ -4,8 +4,7 @@ import { DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
 import { registryLayer } from '@qualy/plugin-storage/server/registry'
 import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
 import { backendLayer, memoryBackend, type MemoryBackend } from '@qualy/plugin-storage/testkit'
-import { normalizeAtomicSchema, normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
+import { normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
   CalculatorContractError,
@@ -156,21 +155,13 @@ export const testItemType: ItemTypeDriver = {
 /**
  * A calculator whose answer depends on something a reviewer decides.
  *
- * Production has one calculator that reads nothing, so a suite built only on
- * fixed@1 cannot tell "the determination was carried forward" from "the
- * determination was re-read off the student's claim" - both look like the
- * empty object. This one pays a national award more than a provincial one,
- * which makes the difference visible in a number.
+ * A suite built only on fixed@1, which reads nothing, cannot tell "the
+ * determination was carried forward" from "the determination was re-read off
+ * the claim" - both look like the empty object. This one pays a national
+ * award more than a provincial one, which makes the difference visible in a
+ * number. Its registration is free of services: bind succeeds at once and
+ * prepare closes over nothing.
  */
-const testAmount = normalizeAtomicSchema({
-  type: 'string',
-  format: 'qualy-decimal',
-  'x-qualy-maxScale': 2,
-  'x-qualy-minimum': '-99999999.99',
-  'x-qualy-maximum': '99999999.99',
-})
-
-/** a service-free registration: bind succeeds at once, prepare closes over nothing */
 const testCalculator = (spec: {
   readonly ref: string
   readonly contractHash: string
@@ -191,7 +182,6 @@ const testCalculator = (spec: {
           required: [...spec.required],
           additionalProperties: false,
         }),
-        outputSchema: testAmount,
         contractHash: spec.contractHash,
       }),
     verify: () => Effect.void,
@@ -237,7 +227,6 @@ export const probeTest: CalculatorRegistration = {
           required: ['level', 'ordinal'],
           additionalProperties: false,
         }),
-        outputSchema: testAmount,
         contractHash: 'test:probe',
       }),
     verify: () => Effect.void,
@@ -314,7 +303,6 @@ export const probeLevelTest: CalculatorRegistration = {
           required: ['level'],
           additionalProperties: false,
         }),
-        outputSchema: testAmount,
         contractHash: 'test:probe-level',
       }),
     verify: () => Effect.void,
@@ -373,7 +361,6 @@ export const probeGrantTest: CalculatorRegistration = {
           required: [],
           additionalProperties: false,
         }),
-        outputSchema: testAmount,
         contractHash: 'test:probe-grant',
       }),
     verify: () => Effect.void,
@@ -485,7 +472,6 @@ export const storedTest: CalculatorRegistration = {
           required: [],
           additionalProperties: false,
         }),
-        outputSchema: normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA),
         contractHash: programShaOf(`contract:${spec.program}`),
         // the continuation lands in the frozen execution config, so a suite
         // can prove from the PERSISTED plan what the compile was handed: an
@@ -637,7 +623,6 @@ export const shapedTest: CalculatorRegistration = {
           required: [],
           additionalProperties: false,
         }),
-        outputSchema: normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA),
         contractHash: shapeOf(config),
       }),
     verify: () => Effect.void,

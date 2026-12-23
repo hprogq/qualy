@@ -1,6 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { canonicalDecimal, normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
+import { canonicalDecimal, normalizeInputSchema } from '@qualy/value-schema'
 import { CalculatorContractError } from '../plugin.ts'
 import { isAmount } from './amount.ts'
 import { FIXED_REF } from './configuration.ts'
@@ -98,8 +97,7 @@ const fixedContract: CalculatorContract = (() => {
     required: [],
     additionalProperties: false,
   })
-  const outputSchema = normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA)
-  return { inputSchema, outputSchema, contractHash: contractHashOf({ inputSchema, outputSchema }) }
+  return { inputSchema, contractHash: contractHashOf({ inputSchema }) }
 })()
 
 export const fixed1: CalculatorRegistration = {

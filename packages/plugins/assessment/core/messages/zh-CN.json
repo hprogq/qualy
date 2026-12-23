@@ -2410,7 +2410,6 @@
   "items_problemSummaryInvalid": "列表展示的字段设置无效",
   "items_problemFoldingRefused": "多条记录的计分方式不被接受",
   "items_problemCalculatorGone": "所选计分方式已不可用",
-  "items_problemCalculatorOutput": "所选公式的结果不是分值",
   "items_problemCalculatorRefused": "计分方式的设置不被接受",
   "items_problemFormRefused": "申报表单的设置不被接受",
   "items_fixCount": "{count} 处需要修正",

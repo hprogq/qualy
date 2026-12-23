@@ -276,7 +276,6 @@ export const previewFor = (ref: string, over: { parameters?: Record<string, unkn
           additionalProperties: false,
         }
       : { type: 'object', properties: {}, required: [], additionalProperties: false },
-  outputSchema: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2 },
   form: { valid: true, issues: [] },
   bindableFields: [],
 })

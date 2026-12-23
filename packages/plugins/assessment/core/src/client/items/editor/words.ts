@@ -109,7 +109,6 @@ const PROBLEM_LABEL: Record<string, Message> = {
   'fixed-value-invalid': m.items_problemFixedValueInvalid,
   'calculator-unset': m.items_problemCalculatorUnset,
   'calculator-gone': m.items_problemCalculatorGone,
-  'calculator-output': m.items_problemCalculatorOutput,
   'calculator-refused': m.items_problemCalculatorRefused,
   'table-blank': m.items_problemTableBlank,
   'table-condition-unnamed': m.items_problemTableConditionUnnamed,

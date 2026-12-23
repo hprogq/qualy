@@ -13,21 +13,16 @@ import {
 import { bindScoringRuntimes } from '../src/scoring/runtime-provider.ts'
 import { bindAuthoringPolicies } from '../src/scoring/authoring-policy-provider.ts'
 import { builtinAggregators, builtinCalculators, fixed1, sum1 } from '../src/scoring/builtins.ts'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
+import { normalizeInputSchema } from '@qualy/value-schema'
 import type { CalculatorContract } from '../src/plugin.ts'
 
-/** the smallest legal contract: needs nothing, answers a decimal */
+/** the smallest legal contract: needs nothing */
 const emptyContract: CalculatorContract = {
   inputSchema: normalizeInputSchema({
     type: 'object',
     properties: {},
     required: [],
     additionalProperties: false,
-  }),
-  outputSchema: normalizeAtomicSchema({
-    type: 'string',
-    format: 'qualy-decimal',
-    'x-qualy-maxScale': 4,
   }),
   contractHash: 'test-contract',
 }

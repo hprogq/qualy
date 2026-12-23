@@ -231,7 +231,7 @@ const resolveFrozenWith = (
       )
     }
     const identity = yield* Effect.try({
-      try: () => contractIdentityOf(frozen.inputSchema, frozen.outputSchema),
+      try: () => contractIdentityOf(frozen.inputSchema, resolved.outputSchema),
       catch: () => integrity('the frozen schemas cannot be read as a contract'),
     })
     if (identity.contractSha256 !== frozen.contractHash) {
@@ -442,7 +442,6 @@ export const formula1: CalculatorRegistration<
         }
         return {
           inputSchema: resolved.inputSchema,
-          outputSchema: resolved.outputSchema,
           contractHash: resolved.contractSha256,
           config: { versionId: decoded.versionId },
           runtimeRef: {

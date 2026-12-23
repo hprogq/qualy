@@ -1,7 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  normalizeAtomicSchema,
   normalizeInputSchema,
   INTEGER_TO_DECIMAL,
   VALUE_SCHEMA_PROFILE_VERSION,
@@ -43,15 +42,6 @@ const decimal = (maxScale: number): AtomicSchema => ({
   'x-qualy-maxScale': maxScale,
 })
 
-/** what a scoring answer has to look like: bounded by the platform amount */
-const scoreAmount: AtomicSchema = {
-  type: 'string',
-  format: 'qualy-decimal',
-  'x-qualy-maxScale': 2,
-  'x-qualy-minimum': '-99999999.99',
-  'x-qualy-maximum': '99999999.99',
-}
-
 const contractOf = (properties: Record<string, AtomicSchema>): CalculatorContract => {
   const inputSchema = normalizeInputSchema({
     type: 'object',
@@ -59,8 +49,7 @@ const contractOf = (properties: Record<string, AtomicSchema>): CalculatorContrac
     required: Object.keys(properties),
     additionalProperties: false,
   })
-  const outputSchema = normalizeAtomicSchema(scoreAmount)
-  return { inputSchema, outputSchema, contractHash: `test:${Object.keys(properties).join(',')}` }
+  return { inputSchema, contractHash: `test:${Object.keys(properties).join(',')}` }
 }
 
 /** a calculator with real parameters, so bindings have something to prove */
@@ -78,30 +67,6 @@ const graded: CalculatorRegistration = {
           ordinal: { type: 'integer', minimum: 1, maximum: 10 },
           base: decimal(2),
         }),
-      }),
-    verify: () => Effect.void,
-    prepare: () => Effect.succeed({ evaluate: () => Effect.succeed('1.00') }),
-  }),
-}
-
-/** one whose answer no score can carry: proof of the output gate */
-const overflowing: CalculatorRegistration = {
-  kind: 'calculator',
-  ref: 'overflowing-test@1',
-  configSchema: Schema.Struct({}),
-  bind: Effect.succeed({
-    ref: 'overflowing-test@1',
-    compile: (config) =>
-      Effect.succeed({
-        config,
-        inputSchema: normalizeInputSchema({
-          type: 'object',
-          properties: {},
-          required: [],
-          additionalProperties: false,
-        }),
-        outputSchema: normalizeAtomicSchema(decimal(9)),
-        contractHash: 'test:overflowing',
       }),
     verify: () => Effect.void,
     prepare: () => Effect.succeed({ evaluate: () => Effect.succeed('1.00') }),
@@ -138,7 +103,7 @@ const itemType: ItemTypeDriver = {
 
 const batch: BatchContext = { materialRange: { start: '2026-01-01', end: '2026-12-31' } }
 
-const registrations = [fixed1, graded, overflowing, storedTest]
+const registrations = [fixed1, graded, storedTest]
 const definitions = testDefinitions(registrations, builtinAggregators)
 const runtime = testRuntime(registrations)
 
@@ -407,11 +372,6 @@ describe('what a question may not be saved as', () => {
     expect(
       reasons(await compile({ ...fixedConfig, aggregator: { ref: 'ghost@1', config: {} } })),
     ).toContain('scoringConfig.aggregator.ref:aggregator-not-installed')
-  })
-
-  it('refuses an answer no score could carry', async () => {
-    const outcome = await compile(bare('overflowing-test@1'))
-    expect(reasons(outcome)).toContain('scoringConfig.calculator:output-not-a-score-amount')
   })
 
   it('refuses a shape that is not a scoring configuration at all', async () => {

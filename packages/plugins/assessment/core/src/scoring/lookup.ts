@@ -1,6 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { canonicalDecimal, normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
+import { canonicalDecimal, normalizeInputSchema } from '@qualy/value-schema'
 import {
   CalculatorContractError,
   CalculatorEvaluationError,
@@ -148,11 +147,9 @@ export const lookup1: CalculatorRegistration = {
           )
         }
         const inputSchema = normalizeInputSchema(tableInputSchema(table))
-        const outputSchema = normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA)
         return {
           inputSchema,
-          outputSchema,
-          contractHash: contractHashOf({ inputSchema, outputSchema }),
+          contractHash: contractHashOf({ inputSchema }),
           config: executed(table),
         }
       }),

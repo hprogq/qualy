@@ -30,7 +30,6 @@ import {
   validateInputProfile,
 } from '@qualy/value-schema'
 import { REGEX_PROFILE_VERSION, patternIssues } from '@qualy/value-schema/regex'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { validateValue } from '@qualy/value-schema/validate'
 import { canonicalizeValue } from '@qualy/value-schema/values'
 import { canonicalJson, hashCanonicalJson } from '@qualy/value-schema/hash'
@@ -94,7 +93,6 @@ const planShape = Schema.Struct({
   ),
   aggregator: driverShape,
   inputSchema: Schema.Unknown,
-  outputSchema: Schema.Unknown,
   planHash: Schema.String,
 })
 
@@ -135,14 +133,12 @@ export const readScoringPlan = (revision: {
     }
     const schemas: readonly (readonly [string, unknown])[] = [
       ['inputSchema', plan.inputSchema],
-      ['outputSchema', plan.outputSchema],
       ...Object.entries(plan.recognitionSchemas).map(
         ([id, schema]) => [`recognitionSchemas.${id}`, schema] as const,
       ),
     ]
     const foreign = [
       ...validateInputProfile(plan.inputSchema),
-      ...validateAtomicProfile(plan.outputSchema),
       ...Object.values(plan.recognitionSchemas).flatMap((schema) => validateAtomicProfile(schema)),
     ]
     if (foreign.length > 0) {
@@ -162,8 +158,6 @@ export const readScoringPlan = (revision: {
     // evaluator would then execute as written
     const denormalized =
       canonicalJson(normalizeInputSchema(plan.inputSchema)) !== canonicalJson(plan.inputSchema) ||
-      canonicalJson(normalizeAtomicSchema(plan.outputSchema)) !==
-        canonicalJson(plan.outputSchema) ||
       Object.values(plan.recognitionSchemas).some(
         (schema) => canonicalJson(normalizeAtomicSchema(schema)) !== canonicalJson(schema),
       )
@@ -246,14 +240,6 @@ export const readScoringPlan = (revision: {
       if (!Object.hasOwn(plan.recognitionSchemas, id)) {
         return yield* refuse('a default seeds a recognition the plan does not declare')
       }
-    }
-    // the answer still has to be a score
-    const intoScore = assignmentPlan(
-      normalizeAtomicSchema(plan.outputSchema),
-      normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA),
-    )
-    if (intoScore.kind !== 'direct') {
-      return yield* refuse('the calculator output is no longer a score amount')
     }
     const { planHash, ...body } = plan
     const rehashed = yield* Effect.try({

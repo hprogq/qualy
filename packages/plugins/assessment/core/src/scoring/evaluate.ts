@@ -14,6 +14,7 @@
  */
 
 import { Data, Effect } from 'effect'
+import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { validateValue } from '@qualy/value-schema/validate'
 import type { CalculatorFailureKind, PreparedCalculator } from '../plugin.ts'
 import { own, type ScoringPlan } from './plan.ts'
@@ -70,8 +71,8 @@ export interface EvaluationFact extends RecognitionEvaluationFact {
  * so it must not be flattened into prose on the way up. The two failures
  * this file finds itself have kinds of their own: an input the frozen
  * contract rejects was assembled from facts this process stored, so it is
- * an invariant broken; an answer the frozen contract rejects came from a
- * program that failed to compute a lawful one.
+ * an invariant broken; an answer that is no score amount came from a program
+ * that failed to compute one.
  */
 export class ScoringEvaluationFailed extends Data.TaggedError(
   'ASSESSMENT_SCORING_EVALUATION_FAILED',
@@ -137,7 +138,7 @@ export const evaluateRecognition = (
           }),
       ),
     )
-    const outputWrong = validateValue(plan.outputSchema, answer)
+    const outputWrong = validateValue(SCORE_AMOUNT_SCHEMA, answer)
     if (outputWrong.length > 0) {
       return yield* new ScoringEvaluationFailed({
         itemId: fact.itemId,

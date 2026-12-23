@@ -899,7 +899,6 @@ describe.runIf(postgresAvailable)('formula scoring, end to end', () => {
                 sha256: resolved.runtimeSha256,
               },
               inputSchema: resolved.inputSchema,
-              outputSchema: resolved.outputSchema,
               valueSchemaProfileVersion: resolved.valueSchemaProfileVersion,
               regexProfileVersion: resolved.regexProfileVersion,
             }
@@ -1191,7 +1190,6 @@ export default defineFormula({
                 sha256: resolved.runtimeSha256,
               },
               inputSchema: resolved.inputSchema,
-              outputSchema: resolved.outputSchema,
               valueSchemaProfileVersion: resolved.valueSchemaProfileVersion,
               regexProfileVersion: resolved.regexProfileVersion,
             }

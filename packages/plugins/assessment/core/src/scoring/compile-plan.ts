@@ -17,7 +17,6 @@ import {
   type NormalizedAtomicSchema,
 } from '@qualy/value-schema'
 import { REGEX_PROFILE_VERSION, patternIssues } from '@qualy/value-schema/regex'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { validateValue } from '@qualy/value-schema/validate'
 import { canonicalizeValue } from '@qualy/value-schema/values'
 import type {
@@ -258,13 +257,7 @@ export const compileScoringPlan = (
       config: authoring.calculator.config,
     })
     if ('issues' in compiled) return { issues: [...issues, ...compiled.issues] }
-    const {
-      inputSchema,
-      outputSchema,
-      contractHash,
-      config: executionConfig,
-      runtimeRef,
-    } = compiled.contract
+    const { inputSchema, contractHash, config: executionConfig, runtimeRef } = compiled.contract
     // a reference the reader would refuse must never be written: the writer
     // holds it to the same lexical guard
     if (runtimeRef !== undefined && runtimeRefIssues(runtimeRef).length > 0) {
@@ -283,13 +276,6 @@ export const compileScoringPlan = (
     }
     if (!isJsonValue(aggregatorConfig)) {
       issues.push({ path: 'scoringConfig.aggregator.config', reason: 'aggregator-config-not-json' })
-    }
-
-    // an item's amount has to be carryable by the platform's own amount, or
-    // this question can never contribute a score to anybody
-    const intoScore = assignmentPlan(outputSchema, normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA))
-    if (intoScore.kind !== 'direct') {
-      issues.push({ path: 'scoringConfig.calculator', reason: 'output-not-a-score-amount' })
     }
 
     const { recognitions, bindings } = authoring
@@ -493,7 +479,6 @@ export const compileScoringPlan = (
         defaultBindings,
         aggregator: { ref: authoring.aggregator.ref, config: aggregatorConfig },
         inputSchema,
-        outputSchema,
       }),
     }
   })

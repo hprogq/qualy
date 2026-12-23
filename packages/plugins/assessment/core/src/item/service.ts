@@ -536,7 +536,6 @@ export interface ScoringPreviewInput {
 export interface ScoringPreviewView {
   readonly calculator: { readonly ref: string; readonly contractHash: string }
   readonly inputSchema: unknown
-  readonly outputSchema: unknown
   /** how the form stands right now, and why it does not stand */
   readonly form: {
     readonly valid: boolean
@@ -3160,7 +3159,6 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
                 contractHash: compiled.contract.contractHash,
               },
               inputSchema: compiled.contract.inputSchema,
-              outputSchema: compiled.contract.outputSchema,
               form: {
                 valid: form.issues.length === 0,
                 issues: form.issues.map((issue) => ({ path: issue.path, reason: issue.reason })),

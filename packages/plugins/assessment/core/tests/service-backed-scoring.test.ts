@@ -3,8 +3,7 @@ import { Context, Effect, Exit, Layer, Schema, Scope } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { assembledLayer } from '@qualy/api-kit/assembled'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
+import { normalizeInputSchema } from '@qualy/value-schema'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
   ItemTypeCatalog,
@@ -57,7 +56,6 @@ const serviceBacked: CalculatorRegistration<Shelf> = {
             required: ['level'],
             additionalProperties: false,
           }),
-          outputSchema: normalizeAtomicSchema(SCORE_AMOUNT_SCHEMA),
           contractHash: 'test:service-backed',
         }),
       verify: () => Effect.void,

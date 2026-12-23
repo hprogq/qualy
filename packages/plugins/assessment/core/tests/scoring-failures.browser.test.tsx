@@ -416,7 +416,6 @@ describe('a rule that re-prices what stands', () => {
                 required: [],
                 additionalProperties: false,
               },
-              outputSchema: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2 },
               bindableFields: [],
             }),
           updateItem,

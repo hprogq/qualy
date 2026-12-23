@@ -141,15 +141,13 @@ describe.runIf(postgresAvailable)('the stored-plan boot gate', () => {
       expect(spoken).toContain(revision)
       expect(spoken).toContain('the frozen runtime fact is gone')
       // and what verify received was the whole frozen fact of the stored
-      // plan: contract identity, both schemas and the profiles they were
-      // proven under, with no invented runtime reference for a plan that
-      // froze none
+      // plan: contract identity, the schema and the profiles it was proven
+      // under, with no invented runtime reference for a plan that froze none
       expect(handed).toEqual([
         {
           config: body.calculator.config,
           contractHash: body.calculator.contractHash,
           inputSchema: body.inputSchema,
-          outputSchema: body.outputSchema,
           valueSchemaProfileVersion: VALUE_SCHEMA_PROFILE_VERSION,
           regexProfileVersion: REGEX_PROFILE_VERSION,
         },

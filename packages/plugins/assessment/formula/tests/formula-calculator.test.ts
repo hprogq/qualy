@@ -385,7 +385,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
               sha256: resolved.runtimeSha256,
             },
             inputSchema: resolved.inputSchema,
-            outputSchema: resolved.outputSchema,
             valueSchemaProfileVersion: resolved.valueSchemaProfileVersion,
             regexProfileVersion: resolved.regexProfileVersion,
           }
@@ -508,7 +507,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             contractHash: resolved.contractSha256,
             runtimeRef: { kind: 'formula-version', id: versionId, sha256: resolved.runtimeSha256 },
             inputSchema: resolved.inputSchema,
-            outputSchema: resolved.outputSchema,
             valueSchemaProfileVersion: resolved.valueSchemaProfileVersion,
             regexProfileVersion: resolved.regexProfileVersion,
           }
@@ -606,7 +604,6 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
             contractHash: resolved.contractSha256,
             runtimeRef: { kind: 'formula-version', id: versionId, sha256: resolved.runtimeSha256 },
             inputSchema: resolved.inputSchema,
-            outputSchema: resolved.outputSchema,
             valueSchemaProfileVersion: resolved.valueSchemaProfileVersion,
             regexProfileVersion: resolved.regexProfileVersion,
           }

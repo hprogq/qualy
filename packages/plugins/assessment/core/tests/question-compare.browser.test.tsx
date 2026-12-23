@@ -73,7 +73,6 @@ const contract = {
     required: ['level', 'rank', 'step'],
     additionalProperties: false,
   } as never),
-  outputSchema: { type: 'string' },
   form: { valid: true, issues: [] },
   bindableFields: [],
 } as unknown as Contract

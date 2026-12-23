@@ -1897,7 +1897,6 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment')
       success: Schema.Struct({
         calculator: Schema.Struct({ ref: Schema.String, contractHash: Schema.String }),
         inputSchema: Schema.Unknown,
-        outputSchema: Schema.Unknown,
         /** how the form stands, which is a separate question from the
          *  calculator's: a question is composed by naming the arithmetic
          *  first, and its parameters are what the form is then built from */

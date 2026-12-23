@@ -2410,7 +2410,6 @@
   "items_problemSummaryInvalid": "The fields shown in lists are not valid",
   "items_problemFoldingRefused": "This way of counting several records is not accepted",
   "items_problemCalculatorGone": "The scoring method chosen is no longer available",
-  "items_problemCalculatorOutput": "The formula chosen does not produce a score",
   "items_problemCalculatorRefused": "The scoring method as set is not accepted",
   "items_problemFormRefused": "The form as set is not accepted",
   "items_fixCount": "{count, plural, one {# thing to correct} other {# things to correct}}",

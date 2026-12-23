@@ -178,7 +178,6 @@ export interface Draft {
 /** the calculator's contract as the server compiled it, once it has */
 export interface Contract {
   readonly inputSchema: NormalizedInputSchema
-  readonly outputSchema: AtomicSchema
   readonly form: {
     readonly valid: boolean
     readonly issues: readonly { readonly path: string; readonly reason: string }[]
@@ -2348,11 +2347,9 @@ export const problemsFromIssues = (input: {
         code:
           reason === 'calculator-not-installed'
             ? 'calculator-gone'
-            : reason === 'output-not-a-score-amount'
-              ? 'calculator-output'
-              : reason === 'recognition-without-determiner'
-                ? 'recognition-in-automatic'
-                : 'calculator-refused',
+            : reason === 'recognition-without-determiner'
+              ? 'recognition-in-automatic'
+              : 'calculator-refused',
         tone: 'error',
         reason,
       })

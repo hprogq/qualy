@@ -28,9 +28,6 @@ const plan = {
     required: ['level'],
     additionalProperties: false,
   },
-  // the calculator answers a decimal string; the plan says so, and the
-  // boundary checks it before it counts as an amount
-  outputSchema: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2 },
   recognitionSchemas: {},
 } as unknown as ScoringPlan
 
