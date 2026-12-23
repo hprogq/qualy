@@ -279,7 +279,7 @@ describe('a copy of a question', () => {
       items: [{ ...formulaItem(), id: OTHER_ID }],
       surfaces: BOTH_CALCULATORS,
       question: OTHER_ID,
-      saved: saved as never,
+      saved,
       touched,
     })
     // as it stands here, changes and all
