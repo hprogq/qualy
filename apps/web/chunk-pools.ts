@@ -36,9 +36,11 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     },
     // Query's providers and observers are one document-level dependency.
     // They import no product module and can share a stable vendor chunk.
+    // What makes a query of a call stands with them: every document makes
+    // some, and not every one of them calls the hooks beside it.
     {
       name: 'query',
-      test: /[\\/](?:node_modules[\\/]@tanstack[\\/](?:query-core|react-query)[\\/]|packages[\\/]web[\\/]runtime[\\/]src[\\/]data[\\/]query(?:-hydration)?\.tsx?$)/,
+      test: /[\\/](?:node_modules[\\/]@tanstack[\\/](?:query-core|react-query)[\\/]|packages[\\/]web[\\/]runtime[\\/]src[\\/](?:data[\\/](?:query(?:-hydration|-key)?|api-query)|feedback[\\/]problem-reference)\.tsx?$)/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -58,7 +60,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background)\.|hooks[\\/](?:use-hydrating|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|routing[\\/](?:links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:entrance|page-title|document-now|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|routing[\\/](?:links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
@@ -68,6 +70,40 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     {
       name: 'batch-timeline',
       test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]batch[\\/](?:flow|flow-request|when)\.ts$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // How a round is marked wherever it is named: its state and its zone.
+    // The list of rounds and the bar over every page of one draw them all;
+    // a page that asks only what state it is in stands under that bar.
+    {
+      name: 'batch-marks',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // An entry in two parts, for they are not wanted together: how one
+    // reads and what it is worth, which every page of a round asks for, and
+    // the words for what is wrong with one, which only a page that takes or
+    // settles entries does. Pooled as one they brought the entry form's
+    // messages to pages that have no entry form.
+    {
+      name: 'entry-shape',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/](?:entry[\\/]summary|item[\\/]display|client[\\/]entry[\\/]model)\.ts$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: 'entry-words',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]entry[\\/](?:issues|refusals|source|recognition-values|attachment-files)\.ts$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // What a value may be and how it reads, without what checks one: the
+    // pattern engine that brings is some 150 KB, for the pages that check.
+    {
+      name: 'value-shape',
+      test: /[\\/]packages[\\/]core[\\/]value-schema[\\/]src[\\/](?:profile|decimal|display|convert)\.ts$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
