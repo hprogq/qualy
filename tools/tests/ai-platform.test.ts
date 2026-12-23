@@ -11,7 +11,9 @@ import {
   compileFeatures,
   type AiFeature,
 } from '@qualy/plugin-llm/plugin'
+import { UiSurfaceDeclarations } from '@qualy/plugin-ui-registry/plugin'
 import { isText, render } from '@qualy/text'
+import { assistantCards, isVisibleTo } from '@qualy/ui-contract'
 import { walkFiles } from '../lib/walk.ts'
 
 // The gateway and the assistant serve whatever is built on them
@@ -116,6 +118,28 @@ describe('what AI may do in this product', () => {
   it('is declared as the gateway and the assistant require', () => {
     compileFeatures(declared)
     compileAbilities(abilities)
+  })
+
+  it('is decided on cards that everybody asked to decide can read', () => {
+    const drawn = plugins
+      .flatMap(({ descriptor }) => Plugin.contributionsOf(descriptor, UiSurfaceDeclarations))
+      .flatMap(({ slots = [] }) => slots)
+      .filter(({ key }) => key === assistantCards.key)
+    // nobody can agree to a card with nothing on it, so it would wait for good
+    const blank = abilities.flatMap(({ ability, tools }) => {
+      const { permission } = ability.declaration
+      const viewer = { authenticated: true, permissions: new Set([permission]) }
+      return Object.values(tools).flatMap((tool) =>
+        tool.kind === 'operation' &&
+        tool.component !== undefined &&
+        !drawn.some(
+          ({ id, visibility }) => id === tool.component && isVisibleTo(visibility, viewer),
+        )
+          ? [`${tool.tool.name} ${tool.component}`]
+          : [],
+      )
+    })
+    expect(blank).toEqual([])
   })
 
   it('is told to a model in one short line for each', () => {
