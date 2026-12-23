@@ -1612,7 +1612,7 @@
   "items_paperAllocated": "各分组已分配 {sum} / {total}",
   "items_paperAllocatedFree": "各分组上限合计 {sum}",
   "items_paperCapOver": "各分组上限合计 {sum}，已超过总分 {total}",
-  "items_paperCapUnset": "存在未设置上限的顶层分组，因此评分结构不设总分上限",
+  "items_paperCapUnset": "有分组未设上限，无法统计已分配的分值",
   "items_listSeparator": "、",
   "items_structureSubtotal": "小计 {sum}",
   "items_structureOpen": "打开",

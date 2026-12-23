@@ -1612,7 +1612,7 @@
   "items_paperAllocated": "Group limits allocated: {sum} of {total}",
   "items_paperAllocatedFree": "Combined group limits: {sum}",
   "items_paperCapOver": "Combined group limits are {sum}, exceeding the total score of {total}",
-  "items_paperCapUnset": "At least one top-level group has no upper limit, so the scoring structure has no overall upper limit",
+  "items_paperCapUnset": "Some groups have no upper limit, so the limits cannot be added up",
   "items_listSeparator": ", ",
   "items_structureSubtotal": "Subtotal {sum}",
   "items_structureOpen": "Open",
