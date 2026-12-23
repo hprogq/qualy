@@ -26,7 +26,7 @@
 - [沙箱架构](architecture/sandbox.md)：公式编译与运行隔离。
 - [公式运行时](architecture/formula-runtime.md)：认定、assignment、calculator 发布与执行边界。
 - [租户设置与术语](architecture/settings.md)：设置目录和文档上下文。
-- [AI 助手的边界](adr/0014-assistant-platform-boundary.md)：网关、助手和业务插件的分工。[施工方案](plans/assistant-platform.md)已定，代码尚未达到这个形状。
+- [AI 网关与助手](architecture/assistant.md)：一项能力怎么声明，发给模型什么，操作怎么批准。分工的理由见 [ADR 0014](adr/0014-assistant-platform-boundary.md)。
 - [生产部署](deployment.md)：镜像、迁移、双色切换、回滚和备份。
 - [架构决策记录](adr/)：为什么采用当前方案，以及被替代方案的背景。
 

@@ -22,7 +22,7 @@ import {
 import { behaviour, installWords } from './support/rooms.ts'
 
 // What an ability needs before it is used, and what a question holds back
-// (docs/plans/assistant-platform.md, 4.4 to 4.6 and 5).
+// (docs/architecture/assistant.md, 4.4 to 4.6 and 5).
 
 beforeAll(installWords)
 

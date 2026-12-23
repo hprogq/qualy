@@ -24,7 +24,7 @@ import {
 import { behaviour, installWords } from './support/rooms.ts'
 
 // What comes of a change that was submitted, when somebody decides on it
-// (docs/plans/assistant-platform.md, 6.3).
+// (docs/architecture/assistant.md, 6.3).
 
 beforeAll(installWords)
 

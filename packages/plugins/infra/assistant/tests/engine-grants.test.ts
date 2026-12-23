@@ -28,7 +28,7 @@ import { abilityIn } from '../src/testkit.ts'
 
 // What becomes of a change without anybody deciding on it there and then: what
 // may go on by itself, what lapses, and what takes the place of what
-// (docs/plans/assistant-platform.md, 6.2 and 6.4).
+// (docs/architecture/assistant.md, 6.2 and 6.4).
 
 beforeAll(installWords)
 

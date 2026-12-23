@@ -24,7 +24,7 @@ import { isPlatform } from './tools.ts'
 import { DECLINED, type Standing } from './transcript.ts'
 import { summaryOf, type Work } from './work.ts'
 
-// What a reader gets of a conversation (docs/plans/assistant-platform.md, 7.1).
+// What a reader gets of a conversation (docs/architecture/assistant.md, 7.1).
 //
 // The messages are kept as a model needs them; this is the other reading of
 // them. The words come from the declarations of today, in the language of the

@@ -9,7 +9,7 @@ import { Assistant, refused, type ToolContext } from '../../src/capability.ts'
 
 // An ability nobody ships: booking meeting rooms. The suites of the platform
 // use it and no other, so that what they prove holds for every ability
-// (docs/plans/assistant-platform.md, the gates).
+// (docs/architecture/assistant.md, the gates).
 //
 // It covers each way an operation can stand: `book` makes something new,
 // `move` can be taken back and is done on a page as well, `release` cannot be

@@ -10,7 +10,7 @@ import type { Message } from './db.ts'
 // conversation goes and there is one place to look. Its number is that
 // message's place in the conversation. What the model was told at the time is
 // never edited; what became of a request is added at the end
-// (docs/plans/assistant-platform.md, 4.5 and 6).
+// (docs/architecture/assistant.md, 4.5 and 6).
 
 const Target = S.Struct({
   type: S.String,

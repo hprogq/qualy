@@ -21,7 +21,7 @@ import {
 import { installWords } from './support/rooms.ts'
 
 // How a turn goes, step by step, and how it ends
-// (docs/plans/assistant-platform.md, 5).
+// (docs/architecture/assistant.md, 5).
 
 beforeAll(installWords)
 

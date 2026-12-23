@@ -49,7 +49,7 @@ import {
 } from './transcript.ts'
 import { workOf, type Work } from './work.ts'
 
-// How a turn goes (docs/plans/assistant-platform.md, 5).
+// How a turn goes (docs/architecture/assistant.md, 5).
 //
 // A step asks the model once, runs what it called and writes all of it down
 // at once. What is slow, the model and the tools, happens with nothing held

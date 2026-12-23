@@ -10,7 +10,7 @@ import { SYSTEM, facts, type AbilityFact, type PageFact } from './prompt.ts'
 import { PLATFORM, isPlatform, toolBytes } from './tools.ts'
 import type { Summary } from './work.ts'
 
-// What a model is sent of a conversation (docs/plans/assistant-platform.md, 4).
+// What a model is sent of a conversation (docs/architecture/assistant.md, 4).
 //
 // The constant, the tools, the facts of now, and then everything that was
 // said, in the order it was said and only ever longer: a provider charges a

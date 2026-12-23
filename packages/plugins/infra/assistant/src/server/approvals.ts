@@ -19,7 +19,7 @@ import { goOn, open, type Log } from './store.ts'
 import { decodeParameters } from './tools.ts'
 import type { Standing } from './transcript.ts'
 
-// What comes of a change that was submitted (docs/plans/assistant-platform.md, 6).
+// What comes of a change that was submitted (docs/architecture/assistant.md, 6).
 //
 // A model never does anything but submit. This is the one place where what it
 // submitted is done, and there is one way to get here: somebody pressed the

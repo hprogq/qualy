@@ -11,7 +11,7 @@ const m = messageRefs<typeof M>(import.meta.url)
  *
  * It is a constant, and every byte of it is the same whatever is installed,
  * opened or on the screen, in whichever language: nothing is ever put into it
- * or behind it (docs/plans/assistant-platform.md, 4.2). A model that does
+ * or behind it (docs/architecture/assistant.md, 4.2). A model that does
  * badly at one ability is helped by that ability's guide, by a tool's
  * description or by what a tool answers when it refuses. Only what goes wrong
  * with any ability belongs here, and changing it means asking a real model

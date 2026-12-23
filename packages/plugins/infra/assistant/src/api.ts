@@ -14,7 +14,7 @@ import { AssistantRefused, ConversationFull, SensitiveInput } from './errors.ts'
 import { Answer, Decide, Permit, Rename, Send } from './input.ts'
 import { Ability, ChangeStatus, OpenAbility, Summary, View } from './view.ts'
 
-// What a browser asks of the assistant (docs/plans/assistant-platform.md, 7.1).
+// What a browser asks of the assistant (docs/architecture/assistant.md, 7.1).
 //
 // A change is spoken of by its number and nothing else: what is to be done was
 // fixed when it was submitted, and what a page says about it counts for nothing.
