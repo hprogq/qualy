@@ -1,6 +1,6 @@
 import { inspect } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import { Effect, Exit, Fiber, Layer } from 'effect'
+import { Deferred, Effect, Exit, Fiber, Layer } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
@@ -123,21 +123,28 @@ describe.runIf(postgresAvailable)('the bindable formula catalog', () => {
           const catalog = yield* BindableFormulaCatalog
           const published = yield* publishedVersion(f.t, f.authorA, '锁下公式')
 
+          // begun only once the proof is held: begun beside it, whichever
+          // session opened first would have won
+          const held = yield* Deferred.make<void>()
           const contender = yield* Effect.forkChild(
-            Effect.promise(async () => {
-              const started = Date.now()
-              await db.query(
-                `update assessment_formula_functions set archived_at = now() where id = $1`,
-                [published.functionId],
-              )
-              return Date.now() - started
-            }),
+            Effect.andThen(
+              Deferred.await(held),
+              Effect.promise(async () => {
+                const started = Date.now()
+                await db.query(
+                  `update assessment_formula_functions set archived_at = now() where id = $1`,
+                  [published.functionId],
+                )
+                return Date.now() - started
+              }),
+            ),
           )
 
           // the save's own transaction: prove the binding, hold, commit
           const inside = yield* transaction(
             Effect.gen(function* () {
               const proven = yield* catalog.requireBindable(f.t, published.versionId)
+              yield* Deferred.succeed(held, undefined)
               // long enough that an unlocked contender would certainly have
               // landed before the commit
               yield* Effect.promise(() => new Promise((done) => setTimeout(done, 300)))
