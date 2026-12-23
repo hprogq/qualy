@@ -124,9 +124,9 @@ describe.runIf(postgresAvailable)('the item ability', () => {
       Effect.gen(function* () {
         const f = yield* seeded('ability-round')
         const { tools, me, by, bystander, batchId, moralGroupId, sportsGroupId } = f
-        const named = { batchId, name: 'ability-round batch', state: 'preparing', manageable: true }
+        const named = { batchId, name: 'ability-round batch', state: 'preparing' }
         expect(yield* tools.read('search_batches', { query: 'round' }, me)).toEqual({
-          batches: [named],
+          batches: [{ ...named, manageable: true }],
           page: 1,
           pageSize: 20,
           total: 1,
@@ -661,7 +661,7 @@ export default defineFormula({
     run(
       Effect.gen(function* () {
         const f = yield* seeded('ability-running')
-        const { tools, me, honour, contest, make, read, assessment, t, admin, batchId } = f
+        const { tools, me, by, honour, contest, make, read, assessment, t, admin, batchId } = f
         const [itemId = '', other = ''] = yield* make(honour, contest)
         yield* assessment.setItemStatus(t, itemId, { status: 'active' }, admin)
         const [published] = yield* read(itemId)
@@ -684,6 +684,18 @@ export default defineFormula({
           code: 'on-its-page',
         })
         expect(yield* change(other, waiting!.version)).not.toBe('unchanged')
+        // somebody assessed in it can see the round now, and is told no more than its name
+        const assessed = by(f.bystander)
+        expect(yield* tools.read('search_batches', { query: '' }, assessed)).toMatchObject({
+          batches: [{ batchId, state: 'running', manageable: false }],
+        })
+        for (const [tool, asked] of [
+          ['read_batch', { batchId }],
+          ['read_items', { batchId, itemIds: [itemId] }],
+        ] as const)
+          expect(yield* Effect.flip(tools.read(tool, asked, assessed))).toMatchObject({
+            code: 'forbidden',
+          })
         yield* assessment.setItemStatus(t, itemId, { status: 'voided', reason: '重复' }, admin)
         const [gone] = yield* read(itemId)
         expect(yield* Effect.flip(change(itemId, gone!.version))).toMatchObject({

@@ -171,7 +171,7 @@ const findBatches = items.read({
         batchId: S.String,
         name: S.String,
         state: stateOfBatch,
-        /** whether this person may set its items up */
+        /** whether this person sets its items up; of any other there is only the name */
         manageable: S.Boolean,
       }),
     ),
@@ -204,7 +204,6 @@ const readBatch = items.read({
     batchId: S.String,
     name: S.String,
     state: stateOfBatch,
-    manageable: S.Boolean,
     groups: S.Array(
       S.Struct({
         id: S.String,
@@ -391,12 +390,16 @@ export const itemTools = Assistant.tools(
     const formulas = yield* FormulaCandidates
     const scoring = yield* Effect.context<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>()
 
-    const frameOf = (batchId: string, as: Principal) =>
-      candidates.frame(as.tenantId, batchId.toLowerCase(), as).pipe(Effect.mapError(refusalOf))
-    /** a round this person may set up, and still can */
+    /** a round this person sets up; what the terms name is those, and not every one they can see */
+    const frameOf = Effect.fn('Items.frame')(function* (batchId: string, as: Principal) {
+      const frame = yield* candidates
+        .frame(as.tenantId, batchId.toLowerCase(), as)
+        .pipe(Effect.mapError(refusalOf))
+      return frame.manageable ? frame : yield* refused('forbidden')
+    })
+    /** one that still can be */
     const workable = Effect.fn('Items.workable')(function* (batchId: string, as: Principal) {
       const frame = yield* frameOf(batchId, as)
-      if (!frame.manageable) return yield* refused('forbidden')
       if (frame.batch.status === 'archived') return yield* refused('archived')
       return frame
     })
@@ -530,14 +533,14 @@ export const itemTools = Assistant.tools(
               batchId: id,
               name,
               state: batchState(status),
-              manageable: manageable && status !== 'archived',
+              manageable,
             })),
           })),
         ),
       readBatch: ({ batchId, page = 1 }, { principal }) =>
         frameOf(batchId, principal).pipe(
           Effect.map((frame) => {
-            const { batch, groups, roles, orgTypes, manageable } = frame
+            const { batch, groups, roles, orgTypes } = frame
             const names = namesOf(frame)
             // group by group, as the page has them
             const place = new Map(groups.map(({ id }, at) => [id, at]))
@@ -548,7 +551,6 @@ export const itemTools = Assistant.tools(
               batchId: batch.id,
               name: batch.name,
               state: batchState(batch.status),
-              manageable: manageable && batch.status !== 'archived',
               groups: groups.map(({ id, name, parentGroupId, cap, floor }) => ({
                 id,
                 name,

@@ -55,7 +55,7 @@
   "step_revising": "正在准备修改",
   "cap_items": "项目编写",
   "cap_itemsPurpose": "根据计分规则读取和整理测评批次的分组与项目，提出新建和修改建议。",
-  "cap_itemsData": "本人可管理批次的分组与项目配置",
+  "cap_itemsData": "本人可见批次的名称，以及可管理批次的分组与项目配置",
   "cap_itemsOffers": "根据计分规则新建和修改测评项目",
   "cap_itemsStarterDraft": "把一份计分规则整理成测评项目",
   "cap_itemsStarterCheck": "对照计分规则检查一个批次的项目",

@@ -55,7 +55,7 @@
   "step_revising": "Getting the change ready",
   "cap_items": "Item authoring",
   "cap_itemsPurpose": "Read and set up the groups and items of an assessment batch from its scoring rules, and suggest changes.",
-  "cap_itemsData": "Groups and item settings of the batches you manage",
+  "cap_itemsData": "Names of the batches you can see, and the groups and item settings of those you manage",
   "cap_itemsOffers": "set up and change assessment items from scoring rules",
   "cap_itemsStarterDraft": "Turn scoring rules into assessment items",
   "cap_itemsStarterCheck": "Check the items of a batch against its rules",
