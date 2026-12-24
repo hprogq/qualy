@@ -61,6 +61,7 @@ export function SearchSelect({
   placeholder,
   noMatches,
   onOpen,
+  onSearch,
   onValueChange,
 }: {
   id: string
@@ -72,6 +73,11 @@ export function SearchSelect({
   placeholder: string
   noMatches: string
   onOpen?: () => void
+  /**
+   * What is typed, for a caller whose options are only the first of many and
+   * who brings those that match; nothing once the list closes.
+   */
+  onSearch?: (text: string) => void
   onValueChange: (value: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -133,7 +139,11 @@ export function SearchSelect({
       }}
       data={data}
       searchValue={draft ?? selected}
-      onSearchChange={(next) => setDraft(next === selected ? null : next)}
+      onSearchChange={(next) => {
+        const typed = next === selected ? null : next
+        setDraft(typed)
+        onSearch?.(typed ?? '')
+      }}
       onDropdownOpen={() => {
         setOpened(true)
         onOpen?.()
@@ -141,6 +151,7 @@ export function SearchSelect({
       onDropdownClose={() => {
         setOpened(false)
         setDraft(null)
+        onSearch?.('')
       }}
       onFocus={(event) => event.currentTarget.select()}
       onClick={(event) => {

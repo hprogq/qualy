@@ -1227,6 +1227,7 @@
   "review_findItem": "Find a project",
   "review_findPerson": "Find a name or number",
   "review_findNone": "No matches",
+  "review_findMore": "{count, plural, one {One more match} other {# more matches}}. Type more to narrow them down",
   "review_dayToday": "Today",
   "review_dayFacts": "{count, plural, one {# filing} other {# filings}}",
   "review_windowCloses": "Reviewing will close on {when}",

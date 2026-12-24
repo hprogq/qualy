@@ -18,6 +18,12 @@ export interface InboxQuery {
   groupPage: number
   groupOrder?: 'largest'
   /**
+   * Only the groups called this: a question by its title, a person by their
+   * name, number or unit. It narrows which groups are told, and nothing of
+   * what the queue holds.
+   */
+  groupSearch?: string
+  /**
    * With no group named, read a grouped queue as an overview: the oldest
    * OVERVIEW_ROWS filings of every group on the page, rather than all of
    * the first group's.
@@ -197,7 +203,21 @@ export const inboxNumberedPage = (input: InboxQuery) =>
     const clock = input.batchClock === true ? sql`b.timezone` : sql`'UTC'`
     const dayOf = sql<string>`to_char(ri.created_at at time zone ${clock}, 'YYYY-MM-DD')`
     const groupKey = byDay ? dayOf : person ? sql`bp.id` : sql`e.item_id`
-    const groupedQuery = filtered
+    const sought = byDay ? '' : (input.groupSearch?.trim() ?? '')
+    const called = likeContains(sought)
+    const named =
+      sought === ''
+        ? filtered
+        : filtered.where((eb) =>
+            person
+              ? eb.or([
+                  eb('su.displayName', 'ilike', called),
+                  eb('su.businessNo', 'ilike', called),
+                  eb('un.name', 'ilike', called),
+                ])
+              : eb('i.title', 'ilike', called),
+          )
+    const groupedQuery = named
       .clearSelect()
       .select([
         byDay ? dayOf.as('key') : person ? 'bp.id as key' : 'e.itemId as key',

@@ -17,17 +17,18 @@ export function useQueueIndex(grouping: Grouping, data: QueuePage) {
     person
       ? [group.businessNo, group.unitName].filter((part) => part !== null).join('\u3000') || null
       : null
-  const entries: IndexEntry[] = data.groups.map((group) => ({
-    key: group.key,
-    name: nameOf(group),
-    note: noteOf(group),
-    count: group.count,
-  }))
+  const entriesOf = (groups: QueuePage['groups']): readonly IndexEntry[] =>
+    groups.map((group) => ({
+      key: group.key,
+      name: nameOf(group),
+      note: noteOf(group),
+      count: group.count,
+    }))
   const all: IndexEntry = {
     key: '',
     name: byDay ? m.review_allDays() : person ? m.review_allPeople() : m.review_filterAllItems(),
     note: null,
     count: data.filteredTotal,
   }
-  return { all, entries, nameOf, noteOf }
+  return { all, entries: entriesOf(data.groups), entriesOf, nameOf, noteOf }
 }

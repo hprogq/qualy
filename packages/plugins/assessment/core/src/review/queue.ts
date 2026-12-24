@@ -57,6 +57,7 @@ export interface QueueMethods {
       search?: string
       groupPage?: string
       groupOrder?: 'largest'
+      groupSearch?: string
       layout?: 'overview'
       day?: string
       mark?: QueueMark

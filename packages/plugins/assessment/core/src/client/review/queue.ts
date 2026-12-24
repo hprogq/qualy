@@ -15,6 +15,7 @@ export type QueueRequest = {
   search?: string
   groupPage?: string
   groupOrder?: 'largest'
+  groupSearch?: string
   layout?: 'overview'
   day?: string
   mark?: 'escalated' | 'resubmitted' | 'supplemented'

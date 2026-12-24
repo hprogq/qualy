@@ -41,6 +41,7 @@ import {
 } from './inbox-reads.ts'
 import { type InboxItemDto, pageNumberOf } from './model.ts'
 import { QueueScope, QueueScopeSkeleton } from './queue-board/QueueIndex.tsx'
+import { useGroupFind } from './queue-board/use-group-find.ts'
 import { QueueSkeleton } from './queue-board/QueueSkeleton.tsx'
 import { reviewLayout } from './queue-layout.stylex.ts'
 import { rememberQueuePlace } from './queue-place.ts'
@@ -407,6 +408,10 @@ function QueueBody({
   const pick = (key: 'item' | 'person' | 'day', value: string) => narrow({ [key]: value }, 'push')
 
   const data = queue.inbox.data
+  // one for the index and one for the select that stands in for it: a select
+  // forgets what was typed as it closes, and the index keeps it
+  const indexFind = useGroupFind(batchId, queue.request, data)
+  const scopeFind = useGroupFind(batchId, queue.request, data)
   const summary = queue.summary
   const unitOptions = (summary?.unitOptions ?? []).map(({ id, name }) => [id, name] as const)
   const scopeReady = data !== undefined && data.queueTotal > 0
@@ -541,6 +546,7 @@ function QueueBody({
                 <QueueScope
                   grouping={view}
                   data={data}
+                  find={scopeFind}
                   loadingSelection={queue.loadingSelection}
                   onPick={(key) => pick(groupKey(view), key)}
                 />
@@ -667,6 +673,7 @@ function QueueBody({
             <QueueBoard
               grouping={view}
               data={data}
+              find={indexFind}
               loadingSelection={queue.loadingSelection}
               fetching={queue.inbox.isFetching}
               onPick={(key) => pick(groupKey(view), key)}

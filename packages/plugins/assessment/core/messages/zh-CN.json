@@ -1227,6 +1227,7 @@
   "review_findItem": "查找项目",
   "review_findPerson": "查找姓名或学号",
   "review_findNone": "没有匹配的结果",
+  "review_findMore": "还有 {count} 个匹配结果，请输入更完整的内容",
   "review_dayToday": "今天",
   "review_dayFacts": "{count} 条",
   "review_windowCloses": "审核将于 {when} 截止",

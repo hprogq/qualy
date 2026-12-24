@@ -117,6 +117,7 @@ export function useQueue(batchId: string, reviewing: boolean) {
     (last?.batchId === batchId && last.filterKey === filterKey)
   return {
     inbox,
+    request,
     invalid,
     summary: invalid ? undefined : summary,
     start: invalid ? undefined : start,

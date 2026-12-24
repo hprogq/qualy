@@ -397,6 +397,47 @@ describe('the queue, a page at a time', () => {
     expect(addressNow()).toContain('groupPage=2')
   })
 
+  /** twenty-five people with one filing each, more than a page of the index */
+  const crowd = () => filings(25, 0).map((row, at) => ({ ...row, participantId: rowId(500 + at) }))
+
+  // A page of the index is not the queue: whoever stands on another page of
+  // it was said not to be there.
+  it('finds somebody by their number whichever page of the index they are on', async () => {
+    await page.viewport(1440, 900)
+    await queue(inboxOf(crowd()), '?view=person')
+    const find = page.getByRole('searchbox', { name: '查找姓名或学号' })
+    await expect.element(page.getByTestId('review-groups-pager')).toBeVisible()
+    await find.fill('2023000024')
+    await expect.poll(() => index().elements().length).toBe(1)
+    await expect.element(index().first()).toMatchTextContent('参评人24')
+    // the pages of the whole index are no pages of what was found
+    expect(page.getByTestId('review-groups-pager').elements()).toHaveLength(0)
+
+    await index().first().click()
+    await expect.element(group()).toHaveAttribute('data-key', rowId(524))
+    await expect.element(index().first()).toHaveAttribute('aria-current', 'true')
+
+    // more than one page of matches says how many it leaves out, and none says so
+    await find.fill('参评人')
+    await expect.element(page.getByTestId('queue-index-found')).toMatchTextContent('5')
+    await find.fill('没有这个人')
+    await expect.element(page.getByTestId('queue-index-found')).toBeVisible()
+    expect(index().elements()).toHaveLength(0)
+    await find.fill('')
+    await expect.poll(() => index().elements().length).toBeGreaterThan(5)
+  })
+
+  it('finds them in the select that stands in for the index as well', async () => {
+    await page.viewport(414, 896)
+    await queue(inboxOf(crowd()), '?view=person')
+    const pick = page.getByTestId('queue-scope').getByRole('combobox', { name: '查找姓名或学号' })
+    await pick.click()
+    await pick.fill('参评人24')
+    await page.getByRole('option', { name: /参评人24/ }).click()
+    await expect.element(group()).toHaveAttribute('data-key', rowId(524))
+    await expect.element(pick).toHaveValue('参评人24')
+  })
+
   // Every row of the queue is waiting; a word saying so on each of them was
   // a column of noise. Only a round that is not simply waiting is marked.
   it('marks only the rounds that are more than waiting', async () => {

@@ -12,6 +12,7 @@ import { type Grouping, indexLabel } from './queue-board/grouping.ts'
 import { QueueSkeletonCards } from './queue-board/QueueSkeleton.tsx'
 import { skeletonRowsOf } from './queue-board/rows.ts'
 import { queueStyles } from './queue-board/styles.ts'
+import type { GroupFind } from './queue-board/use-group-find.ts'
 import { INDEX_PAGE, useQueueIndex } from './queue-board/use-queue-index.ts'
 import { reviewLayout } from './queue-layout.stylex.ts'
 import type { QueuePage } from './queue.ts'
@@ -46,6 +47,7 @@ const listOf = (page: number, size: number, total: number, shown: number) => ({
 export function QueueBoard({
   grouping,
   data,
+  find,
   loadingSelection,
   fetching,
   onPick,
@@ -56,6 +58,7 @@ export function QueueBoard({
 }: {
   grouping: Grouping
   data: QueuePage
+  find: GroupFind
   loadingSelection: string | null
   /** said in the list's place where the narrowed queue holds nothing */
   empty?: ReactNode
@@ -67,7 +70,7 @@ export function QueueBoard({
   onOpen: (row: Pick<InboxItemDto, 'instanceId'>, run: string) => void
 }) {
   const zone = useBatchZone()
-  const { all, entries, nameOf, noteOf } = useQueueIndex(grouping, data)
+  const { all, entries, entriesOf, nameOf, noteOf } = useQueueIndex(grouping, data)
   const itemPage = listOf(data.page, data.pageSize, data.total, data.items.length)
   const person = grouping === 'person'
   const byDay = grouping === 'time'
@@ -154,6 +157,8 @@ export function QueueBoard({
           total={data.groupTotal}
           all={all}
           entries={entries}
+          find={find}
+          found={find.matches === null ? null : entriesOf(find.matches.groups)}
           picked={picked}
           groupPager={groupPagerAt('review-groups-pager')}
           onPick={onPick}

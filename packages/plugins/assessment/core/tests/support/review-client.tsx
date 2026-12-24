@@ -70,14 +70,28 @@ export function reviewPage(
         })
     }
   }
+  const called = byDay ? '' : (request.groupSearch?.trim().toLowerCase() ?? '')
+  if (called !== '') {
+    groups.splice(
+      0,
+      groups.length,
+      ...groups.filter((group) =>
+        [group.name, group.businessNo ?? '', group.unitName ?? ''].some((part) =>
+          part.toLowerCase().includes(called),
+        ),
+      ),
+    )
+  }
   if (request.groupOrder === 'largest') groups.sort((a, b) => b.count - a.count)
   else if (byDay) groups.sort((a, b) => b.key.localeCompare(a.key))
+  const requested = byDay ? request.day : person ? request.person : request.itemId
+  // the page of the index is the one the group asked for stands on
+  const place = groups.findIndex((group) => group.key === requested)
   const groupPage = Math.min(
-    Number(request.groupPage ?? 1),
+    place >= 0 ? Math.floor(place / 20) + 1 : Number(request.groupPage ?? 1),
     Math.max(1, Math.ceil(groups.length / 20)),
   )
   const shownGroups = groups.slice((groupPage - 1) * 20, groupPage * 20)
-  const requested = byDay ? request.day : person ? request.person : request.itemId
   // as the server reads it: nothing named, an overview gives every group on
   // the page its oldest three rather than opening the first
   const overview = groups.length > 0 && request.layout === 'overview' && requested === undefined

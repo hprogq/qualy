@@ -375,10 +375,39 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
             },
             reviewer,
           )
-          return { firstPage, largest, largestId, firstInstanceId }
+          // found by its title from any page of them, which narrows the
+          // groups and says nothing else of what the queue holds
+          const found = yield* assessment.listReviewInbox(
+            f.t,
+            {
+              batchId: g.batch.id,
+              view: 'item',
+              layout: 'overview',
+              groupSearch: ' question 20 ',
+              limit: '1',
+            },
+            reviewer,
+          )
+          const byNumber = yield* assessment.listReviewInbox(
+            f.t,
+            { batchId: g.batch.id, view: 'person', groupSearch: 'zhang', limit: '1' },
+            reviewer,
+          )
+          const nobody = yield* assessment.listReviewInbox(
+            f.t,
+            { batchId: g.batch.id, view: 'person', groupSearch: '100%', limit: '1' },
+            reviewer,
+          )
+          return { firstPage, largest, largestId, firstInstanceId, found, byNumber, nobody }
         }),
       ),
     )
+    expect(result.found.groups.map(({ key, count }) => ({ key, count }))).toEqual([
+      { key: result.largestId, count: 3 },
+    ])
+    expect(result.found).toMatchObject({ groupTotal: 1, filteredTotal: 23, queueTotal: 23 })
+    expect(result.byNumber.groups).toHaveLength(1)
+    expect(result.nobody).toMatchObject({ groups: [], groupTotal: 0, filteredTotal: 23 })
     expect(result.firstPage.groupTotal).toBe(21)
     expect(result.firstPage.groups).toHaveLength(20)
     expect(result.firstPage.groups.some((group) => group.key === result.largestId)).toBe(false)

@@ -453,6 +453,8 @@ export const reviewEndpoints = [
       search: Schema.optional(boundedText(200)),
       groupPage: Schema.optional(Schema.String),
       groupOrder: Schema.optional(Schema.Literal('largest')),
+      /** only the groups called this, on whichever page of them they are */
+      groupSearch: Schema.optional(boundedText(200)),
       /**
        * With no item or person named, each group on the page brings its
        * oldest few filings instead of the first group bringing all of its.

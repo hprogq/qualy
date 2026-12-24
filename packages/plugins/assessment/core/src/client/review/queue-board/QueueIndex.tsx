@@ -1,14 +1,16 @@
 import * as stylex from '@stylexjs/stylex'
 import { SearchIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { SearchSelect } from '@qualy/ui/search-select'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 import { reviewLayout } from '../queue-layout.stylex.ts'
 import type { QueuePage } from '../queue.ts'
 import type { Grouping } from './grouping.ts'
 import { queueStyles } from './styles.ts'
+import type { GroupFind } from './use-group-find.ts'
 import { useQueueIndex } from './use-queue-index.ts'
 
 // The questions or people the queue is made of, to jump between.
@@ -45,6 +47,14 @@ const styles = stylex.create({
     color: 'inherit',
     fontFamily: 'inherit',
     fontSize: 13,
+  },
+  indexNote: {
+    margin: 0,
+    paddingBlock: 8,
+    paddingInline: 10,
+    fontSize: 12.5,
+    lineHeight: 1.5,
+    color: tokens.mutedForeground,
   },
   indexNameOn: { fontWeight: 600 },
   indexCount: {
@@ -85,6 +95,8 @@ export function QueueIndex({
   total,
   all,
   entries,
+  find,
+  found,
   picked,
   groupPager,
   onPick,
@@ -95,18 +107,22 @@ export function QueueIndex({
   total: number
   all: IndexEntry
   entries: readonly IndexEntry[]
+  find: GroupFind
+  /** what was found in the whole queue; null while this page of it is all there is */
+  found: readonly IndexEntry[] | null
   picked: string
   groupPager: ReactNode
   onPick: (key: string) => void
 }) {
-  const [find, setFind] = useState('')
-  const needle = find.trim().toLowerCase()
+  const needle = find.text.trim().toLowerCase()
   const shown =
     needle === ''
       ? entries
-      : entries.filter((entry) =>
+      : (found ??
+        entries.filter((entry) =>
           [entry.name, entry.note ?? ''].some((part) => part.toLowerCase().includes(needle)),
-        )
+        ))
+  const more = (find.matches?.groupTotal ?? 0) - shown.length
   const row = (entry: IndexEntry) => {
     const on = entry.key === picked
     return (
@@ -142,15 +158,16 @@ export function QueueIndex({
         {label}
         <span>{total}</span>
       </span>
-      {total > FINDABLE && (
+      {(total > FINDABLE || needle !== '') && (
         <label {...stylex.props(styles.indexFind)}>
           <SearchIcon aria-hidden className={stylex.props(styles.indexFindIcon).className} />
           <input
             type="search"
             aria-label={findLabel}
             placeholder={findLabel}
-            value={find}
-            onChange={(event) => setFind(event.target.value)}
+            value={find.text}
+            maxLength={200}
+            onChange={(event) => find.onText(event.target.value)}
             {...stylex.props(styles.indexFindInput)}
           />
         </label>
@@ -159,7 +176,12 @@ export function QueueIndex({
         {needle === '' && row(all)}
         {shown.map(row)}
       </ul>
-      {groupPager}
+      {needle !== '' && !find.looking && (shown.length === 0 || more > 0) && (
+        <p role="status" data-testid="queue-index-found" {...stylex.props(styles.indexNote)}>
+          {shown.length === 0 ? m.review_findNone() : m.review_findMore({ count: more })}
+        </p>
+      )}
+      {needle === '' && groupPager}
     </nav>
   )
 }
@@ -167,15 +189,29 @@ export function QueueIndex({
 export function QueueScope({
   grouping,
   data,
+  find,
   loadingSelection,
   onPick,
 }: {
   grouping: Grouping
   data: QueuePage
+  find: GroupFind
   loadingSelection: string | null
   onPick: (key: string) => void
 }) {
-  const { all, entries } = useQueueIndex(grouping, data)
+  const { all, entries, entriesOf } = useQueueIndex(grouping, data)
+  const value = (loadingSelection ?? data.selected) || ALL
+  const found = find.matches === null ? null : entriesOf(find.matches.groups)
+  // the one picked stays among them, or the select could not say its name
+  const offered =
+    found === null
+      ? entries
+      : [
+          ...entries.filter(
+            (entry) => entry.key === value && !found.some(({ key }) => key === entry.key),
+          ),
+          ...found,
+        ]
   const label =
     grouping === 'person'
       ? m.review_findPerson()
@@ -187,12 +223,13 @@ export function QueueScope({
       <SearchSelect
         id="review-queue-scope"
         aria-label={label}
-        value={(loadingSelection ?? data.selected) || ALL}
+        value={value}
         placeholder={label}
-        noMatches={m.review_findNone()}
+        noMatches={find.looking ? commonMessages.state_loading() : m.review_findNone()}
+        onSearch={find.onText}
         options={[
           { value: ALL, label: all.name, count: all.count },
-          ...entries.map((entry) => ({
+          ...offered.map((entry) => ({
             value: entry.key,
             label: entry.name,
             count: entry.count,
