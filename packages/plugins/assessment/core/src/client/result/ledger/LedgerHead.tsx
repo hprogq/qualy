@@ -8,8 +8,7 @@ import { Ticker } from '@qualy/ui/ticker'
 import * as m from '#messages'
 import type { Closed } from '../ResultLedger.tsx'
 import type { LedgerModel } from '../ledger.ts'
-import { inkAt } from './LedgerOutline.tsx'
-import { ledgerStyles } from './styles.ts'
+import { inkAt, ledgerStyles } from './styles.ts'
 import { plain, two } from './words.ts'
 
 // What an account comes to, before anything it came from.

@@ -3,7 +3,7 @@ import { Card } from '@qualy/ui/screen'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { GroupColumns } from './GroupCard.tsx'
 import { type Grouping, indexLabel } from './grouping.ts'
-import { tracksOf } from './QueueRow.tsx'
+import { skeletonRowsOf, tracksOf } from './rows.ts'
 import { ANSWER_AREAS, queueStyles } from './styles.ts'
 
 // The outline of the queue while it is read.
@@ -69,12 +69,6 @@ export function QueueSkeleton({
       </div>
     </div>
   )
-}
-
-// Keep the preview small, and don't draw more rows than the known total.
-export function skeletonRowsOf(total: number | undefined, scoped: boolean): readonly number[] {
-  const preview = Math.min(3, Math.max(1, total ?? 3))
-  return scoped || preview === 1 ? [preview] : [1, preview - 1]
 }
 
 export function QueueSkeletonCards({

@@ -2,23 +2,15 @@ import * as stylex from '@stylexjs/stylex'
 import { ChevronRightIcon } from 'lucide-react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
-import { SUMMARY_FIELDS_MOST } from '../../../entry/summary.ts'
 import { type InboxItemDto, useQueueClock } from '../model.ts'
 import type { Grouping } from './grouping.ts'
+import { answersOf } from './rows.ts'
 import { ANSWER_AREAS, queueStyles } from './styles.ts'
 
 // One round waiting in the queue.
 
 /** the room a row needs to lay its answers out as columns */
 const ROWS_WIDE = '@container review-rows (min-width: 680px)'
-
-/** the columns a row's parts stand in, shared by the head over the rows */
-export const tracksOf = (count: number) =>
-  [
-    'minmax(9rem, 1.1fr)',
-    ...['minmax(0, 1.3fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)'].slice(0, count),
-    'min-content 7rem 14px',
-  ].join(' ')
 
 const styles = stylex.create({
   answersEmpty: { display: { default: 'none', [ROWS_WIDE]: 'contents' } },
@@ -74,10 +66,6 @@ function RoundMarks({ row }: { row: InboxItemDto }) {
     </span>
   ))
 }
-
-/** The server supplies the item's summary, in configured order, with blanks. */
-export const answersOf = (row: InboxItemDto) =>
-  row.values.filter((pair) => pair.files === null).slice(0, SUMMARY_FIELDS_MOST)
 
 export function QueueRow({
   row,

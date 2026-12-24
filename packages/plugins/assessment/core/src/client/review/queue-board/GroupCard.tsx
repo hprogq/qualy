@@ -9,7 +9,8 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 import type { InboxItemDto } from '../model.ts'
 import type { Grouping } from './grouping.ts'
-import { answersOf, QueueRow, tracksOf } from './QueueRow.tsx'
+import { QueueRow } from './QueueRow.tsx'
+import { answersOf, tracksOf } from './rows.ts'
 import { queueStyles } from './styles.ts'
 
 // The rounds of one question or one person, as many as fit before the rest.

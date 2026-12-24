@@ -26,3 +26,12 @@ export const ledgerStyles = stylex.create({
     outlineOffset: -2,
   },
 })
+
+const inks = stylex.create({
+  first: { backgroundColor: tokens.foreground },
+  second: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 72%, ${tokens.surface})` },
+  third: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 50%, ${tokens.surface})` },
+  fourth: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 32%, ${tokens.surface})` },
+})
+const SHARE_INKS = [inks.first, inks.second, inks.third, inks.fourth] as const
+export const inkAt = (index: number) => SHARE_INKS[index % SHARE_INKS.length]
