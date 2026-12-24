@@ -11,12 +11,12 @@ import { readScoringPlan } from '../scoring/read-plan.ts'
 import { type ItemConfigInput, validateItemConfig } from './config.ts'
 import {
   insertItemRevision,
-  itemHasEntries,
   type ItemRevisionRow,
   type ItemRow,
   nextRevisionNo,
   setCurrentRevision,
 } from './db.ts'
+import { itemHasEntries } from './standing-db.ts'
 import type { ItemDeps } from './deps.ts'
 
 // What a question says, checked and compiled, and written down as its next

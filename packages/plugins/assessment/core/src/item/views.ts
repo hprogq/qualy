@@ -1,7 +1,8 @@
 import { Effect } from 'effect'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import type { EntryChannel } from './channels.ts'
-import { groupsOf, type ItemRevisionRow, type ItemRow } from './db.ts'
+import { groupsOf } from './group-db.ts'
+import type { ItemRevisionRow, ItemRow } from './db.ts'
 
 // A question and its section as they are read.
 

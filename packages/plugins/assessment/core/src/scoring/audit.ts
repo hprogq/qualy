@@ -25,7 +25,8 @@ import {
   type CalculatorFailureKind,
   type PreparedCalculator,
 } from '../plugin.ts'
-import { liveEntryPayloads, revisionOf } from '../item/db.ts'
+import { liveEntryPayloads } from '../item/standing-db.ts'
+import { revisionOf } from '../item/db.ts'
 import { auditableItems, type AuditableItem } from './db.ts'
 import { evaluateRecognition, type ScoringEvaluationFailed } from './evaluate.ts'
 import { EVALUATION_CONCURRENCY } from './impact-probe.ts'

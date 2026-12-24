@@ -28,7 +28,8 @@ import {
   type SchedulePhaseError,
   TemplateNotFound,
 } from '../errors.ts'
-import { groupsOf as groupRowsOf, itemsOf as itemRowsOf } from '../item/db.ts'
+import { groupsOf as groupRowsOf } from '../item/group-db.ts'
+import { itemsOf as itemRowsOf } from '../item/db.ts'
 import { announce } from '../live/events.ts'
 import {
   OFFERED_PHASE_CODES,

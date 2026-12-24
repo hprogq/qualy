@@ -6,14 +6,8 @@ import { carriesInto, type ScoringPlan } from '../scoring/plan.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { judgeRecognition, type RecognitionValues } from '../scoring/recognition.ts'
 import type { ItemConfigInput } from './config.ts'
-import {
-  frozenProposalsOfItem,
-  type ItemRevisionRow,
-  type ItemRow,
-  liveEntryPayloads,
-  openRoundsOfItem,
-  revisionOf,
-} from './db.ts'
+import { frozenProposalsOfItem, liveEntryPayloads, openRoundsOfItem } from './standing-db.ts'
+import { type ItemRevisionRow, type ItemRow, revisionOf } from './db.ts'
 import type { ItemDeps } from './deps.ts'
 import { impactOf, type Incompatible, type ScoringImpact } from './impact.ts'
 

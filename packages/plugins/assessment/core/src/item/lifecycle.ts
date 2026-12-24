@@ -25,15 +25,8 @@ import { ScoringRuntimeCatalog } from '../plugin.ts'
 import { type FailureSite, probeIdentity } from '../scoring/failure-boundary.ts'
 import { trialDerivedGrant } from '../scoring/impact-probe.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
-import {
-  deleteItemRows,
-  itemAloneInPhaseScope,
-  itemHasEntries,
-  itemOf,
-  openRoundsOfItem,
-  revisionOf,
-  setItemLifecycle,
-} from './db.ts'
+import { deleteItemRows, itemOf, revisionOf, setItemLifecycle } from './db.ts'
+import { itemAloneInPhaseScope, itemHasEntries, openRoundsOfItem } from './standing-db.ts'
 import type { ItemDefinition } from './definition.ts'
 import type { ItemDeps } from './deps.ts'
 import { type ItemView, toView } from './views.ts'

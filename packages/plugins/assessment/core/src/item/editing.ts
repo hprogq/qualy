@@ -24,17 +24,17 @@ import {
 import { recognitionEvaluationHash } from '../scoring/plan.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { type ItemConfigInput, ITEMS_PER_BATCH_MOST, weightIssues } from './config.ts'
+import { groupsOf } from './group-db.ts'
 import {
-  groupsOf,
   insertItem,
   itemCountOf,
-  itemHasEntries,
   itemOf,
   mintRecognitionIds,
   nextPlaceIn,
   revisionOf,
   updateItemFields,
 } from './db.ts'
+import { itemHasEntries } from './standing-db.ts'
 import { type ItemDefinition, sameJson } from './definition.ts'
 import type { ItemDeps } from './deps.ts'
 import {

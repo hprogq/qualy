@@ -4,14 +4,8 @@ import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, ItemNotFound } from '../errors.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { recognitionFormFields } from '../scoring/recognition.ts'
-import {
-  itemOf,
-  itemsOf,
-  revisionOf,
-  revisionPageOf,
-  revisionsOf,
-  scoreGroupsVersionOf,
-} from './db.ts'
+import { itemOf, itemsOf, revisionOf, revisionPageOf, revisionsOf } from './db.ts'
+import { scoreGroupsVersionOf } from './group-db.ts'
 import type { ItemDeps } from './deps.ts'
 import {
   groupsView,

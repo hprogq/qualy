@@ -3,7 +3,7 @@ import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import type { ResolvedPolicy, ReviewRoute } from '../review/chain.ts'
 import { readPolicy } from '../review/policy.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
-import type { LiveEntryRow, OpenRoundRow } from './db.ts'
+import type { LiveEntryRow, OpenRoundRow } from './standing-db.ts'
 
 // What a configuration change would do to work already under way, and the
 // vocabulary an administrator answers with (§32.62).

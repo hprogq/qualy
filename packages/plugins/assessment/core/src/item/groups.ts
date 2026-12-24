@@ -12,7 +12,13 @@ import {
 } from '../errors.ts'
 import { announce } from '../live/events.ts'
 import { scaledAmount } from '../scoring/builtins.ts'
-import { bumpScoreGroupsVersion, deleteGroups, groupsOf, insertGroup, updateGroup } from './db.ts'
+import {
+  bumpScoreGroupsVersion,
+  deleteGroups,
+  groupsOf,
+  insertGroup,
+  updateGroup,
+} from './group-db.ts'
 import type { ItemDeps } from './deps.ts'
 import { groupsView, type ScoreGroupView } from './views.ts'
 

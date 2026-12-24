@@ -20,7 +20,8 @@ import {
 } from '../review/chain.ts'
 import { createPanel } from '../review/panel-db.ts'
 import { readPolicy } from '../review/policy.ts'
-import type { ItemRow, OpenRoundRow } from './db.ts'
+import type { ItemRow } from './db.ts'
+import type { OpenRoundRow } from './standing-db.ts'
 import type { ChangeEffects, Incompatible } from './impact.ts'
 
 // Carrying a changed question to the claims and the reviews that stand on it.

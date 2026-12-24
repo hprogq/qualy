@@ -24,8 +24,8 @@ import {
   currentBatchConfigs,
   liveBatchPayloads,
   liveBatchRecognitions,
-  revisionsByIdOf,
-} from '../item/db.ts'
+} from '../item/standing-db.ts'
+import { revisionsByIdOf } from '../item/db.ts'
 import { announce } from '../live/events.ts'
 import { BATCH_STAFF_CODES } from '../permissions.ts'
 import {

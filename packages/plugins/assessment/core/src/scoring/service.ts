@@ -13,7 +13,8 @@ import {
 } from '../errors.ts'
 import { oneBatch } from '../batch/db.ts'
 import { oneParticipant } from '../roster/db.ts'
-import { groupsOf, itemsOf, revisionsByIdOf } from '../item/db.ts'
+import { groupsOf } from '../item/group-db.ts'
+import { itemsOf, revisionsByIdOf } from '../item/db.ts'
 import {
   calcParticipant,
   type Breakdown,

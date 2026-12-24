@@ -9,15 +9,9 @@ import { normalizeScoringAuthoring } from '../scoring/authoring.ts'
 import { contractOf } from '../scoring/compile-plan.ts'
 import type { RecognitionValues } from '../scoring/recognition.ts'
 import { type ItemConfigInput, weightIssues } from './config.ts'
-import {
-  groupsOf,
-  itemHasEntries,
-  itemOf,
-  type ItemRow,
-  liveEntryPayloads,
-  openRoundsOfItem,
-  revisionOf,
-} from './db.ts'
+import { groupsOf } from './group-db.ts'
+import { itemHasEntries, liveEntryPayloads, openRoundsOfItem } from './standing-db.ts'
+import { itemOf, type ItemRow, revisionOf } from './db.ts'
 import { continuationOf, type ItemDefinition, payloadPath } from './definition.ts'
 import type { ItemDeps } from './deps.ts'
 import type { StrandingReading } from './stranding.ts'
