@@ -2,7 +2,7 @@ import { Context, Effect, type Layer } from 'effect'
 import { HttpMethod, HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { HttpApi, type HttpApiGroup } from 'effect/http-api'
 import { insideApi } from './route-fallback.ts'
-import { BadRequest, carriesUnstorableText, unstorableText } from './schema.ts'
+import { BadRequest, carriesUnstorableText } from './schema.ts'
 
 // Text under the api that PostgreSQL could not keep, refused before any
 // endpoint decodes it.
