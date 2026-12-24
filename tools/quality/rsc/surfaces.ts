@@ -7,6 +7,7 @@ import { acceptAccessPaint } from './access-paint.ts'
 import { acceptEntries } from './entries.ts'
 import { hydrated, inPage, manifestOf, pageOf, signedInContext, signIn } from './reader.ts'
 import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
+import { LANGUAGE } from '../support/formula-chain.ts'
 import { accounts, check, type Scratch, site } from './run.ts'
 
 // What a page may do under the policy and the reader's grants.
@@ -478,7 +479,7 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
   const response = await fetch(`${site}/api/assessment/formula-functions`, {
     method: 'POST',
     headers: { cookie: await signIn('admin'), 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'RSC entry acceptance' }),
+    body: JSON.stringify({ name: 'RSC entry acceptance', language: LANGUAGE }),
   })
   if (!response.ok) throw new Error(`could not create the entry's formula: ${response.status}`)
   const { function: formula } = (await response.json()) as { function: { id: string } }

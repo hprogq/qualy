@@ -23,8 +23,12 @@ export const publicAssetNames = () => {
     named,
   )
   const scripts = files.filter((file) => file.endsWith('.js'))
+  // the pointer a browser follows is a comment at the end of the script; a
+  // compiler that writes source maps of its own holds the words as text
   const maps = scripts.filter((file) =>
-    fs.readFileSync(path.join(directory, file), 'utf8').includes('sourceMappingURL'),
+    /\/\/[#@]\s*sourceMappingURL=[^\s'"]+\s*$/.test(
+      fs.readFileSync(path.join(directory, file), 'utf8'),
+    ),
   )
   check(
     'keeps source map pointers out of the public RSC scripts',

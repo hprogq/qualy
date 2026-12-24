@@ -67,19 +67,17 @@ export async function acceptItemEditor({
     const geometry = () =>
       page.evaluate<{
         heading: string | null
-        band: number[]
-        tabs: number[]
-        panel: number[]
+        bar: number[]
+        form: number[]
+        parts: number[][]
         pending: string | null
-        method: string | null
       }>(String.raw`(() => {
-      const band = document.querySelector('[data-testid="item-band"]')
-      const tabs = [...document.querySelectorAll('[data-testid="item-tabs"]')].find((node) => node.checkVisibility())
-      const panel = document.querySelector('[data-testid="item-editor-panel"]')
+      const bar = document.querySelector('[data-testid="question-bar"]')
+      const form = document.querySelector('[data-testid="question-form"]')
+      const parts = [...document.querySelector('[data-testid="question-parts"]').children]
       const rect = (element) => { const box = element.getBoundingClientRect(); return [box.x, box.y, box.width, box.height] }
-      return { heading: band.textContent, band: rect(band), tabs: rect(tabs), panel: rect(panel),
+      return { heading: bar.querySelector('h1').textContent, bar: rect(bar), form: rect(form), parts: parts.map(rect),
         pending: document.querySelector('[data-testid="pending-trigger"]')?.textContent ?? null,
-        method: document.querySelector('[data-testid="calculator-summary"]')?.textContent ?? null,
       }
     })()`)
 
@@ -88,28 +86,27 @@ export async function acceptItemEditor({
         await held
         await route.continue()
       })
-      await page.goto(
-        `${site}/assessment/batches/${batchId}/items?question=${item.id}&panel=scoring`,
-        { waitUntil: 'commit' },
-      )
-      await page.getByTestId('item-band').waitFor({ state: 'visible' })
-      await page.getByTestId('item-editor-panel').waitFor({ state: 'visible' })
+      await page.goto(`${site}/assessment/batches/${batchId}/items?question=${item.id}`, {
+        waitUntil: 'commit',
+      })
+      await page.getByTestId('question-bar').waitFor({ state: 'visible' })
+      await page.getByTestId('question-form').waitFor({ state: 'visible' })
       const before = await geometry()
       release()
       await hydrated(page)
       await page.waitForTimeout(250)
       const after = await geometry()
+      const placed = (one: typeof before) => [one.bar, one.form, ...one.parts].flat()
       const delta = Math.max(
-        ...(['band', 'tabs', 'panel'] as const).flatMap((part) =>
-          before[part].map((value, i) => Math.abs(value - after[part][i]!)),
-        ),
+        ...placed(before).map((value, i) => Math.abs(value - (placed(after)[i] ?? Infinity))),
       )
       check(
-        `keeps editor title, navigation and problem summary through hydration (${width}px)`,
+        `keeps a question's name, its parts and what is wrong with it through hydration (${width}px)`,
         before.heading?.includes(title) === true &&
           after.heading?.includes(title) === true &&
           before.pending === after.pending &&
-          before.method === after.method &&
+          before.parts.length > 0 &&
+          before.parts.length === after.parts.length &&
           delta <= 1 &&
           errors.length === 0,
         { before, after, delta, errors },

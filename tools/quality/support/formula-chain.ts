@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 // proves it against the image, its sandbox and the way the two are joined,
 // which is the part no suite sees.
 
-const LANGUAGE = 'moonbit'
+export const LANGUAGE = 'moonbit'
 const SOURCE = `fn score(given : Input) -> Decimal {
   given.value * dec("1.5")
 }
