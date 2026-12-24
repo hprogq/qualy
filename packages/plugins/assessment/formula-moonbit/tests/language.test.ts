@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { runFormula, type FormulaText } from '@qualy/plugin-assessment-formula/language'
+import type { FormulaText } from '@qualy/plugin-assessment-formula/language'
+import { runFormula } from '@qualy/plugin-assessment-formula/language/run'
 import { languageContract } from '@qualy/plugin-assessment-formula/testkit/language-contract'
 import { loadProgram } from '@qualy/program'
 import { normalizeInputSchema, type InputSchema } from '@qualy/value-schema'

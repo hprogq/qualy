@@ -9,13 +9,7 @@
  * settled here, once, for every language and for both sides that run one.
  */
 
-import {
-  ProgramFailure,
-  callProgram,
-  type LoadedProgram,
-  type ProgramAnswer,
-  type ProgramFailureKind,
-} from '@qualy/program'
+import type { ProgramAnswer, ProgramFailureKind } from '@qualy/program'
 import {
   canonicalDecimal,
   kindOf,
@@ -216,18 +210,4 @@ export const readFormulaAnswer = ({ status, text }: ProgramAnswer): FormulaAnswe
     return failed({ kind: 'amount-invalid', amount: text, reason: wrong[0]!.reason })
   }
   return { outcome: 'amount', amount: canonicalDecimal(text) ?? text }
-}
-
-/** one run, on a thread its caller can end */
-export const runFormula = (
-  program: LoadedProgram,
-  parameters: InputSchema,
-  input: Readonly<Record<string, unknown>>,
-): FormulaAnswer => {
-  try {
-    return readFormulaAnswer(callProgram(program, programValues(parameters, input)))
-  } catch (error) {
-    if (error instanceof ProgramFailure) return failed({ kind: error.kind })
-    throw error
-  }
 }

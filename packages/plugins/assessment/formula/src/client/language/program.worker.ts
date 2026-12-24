@@ -1,6 +1,7 @@
 import { loadProgram, type LoadedProgram } from '@qualy/program'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
-import { runFormula, type FormulaAnswer } from '../../language/index.ts'
+import type { FormulaAnswer } from '../../language/index.ts'
+import { runFormula } from '../../language/run.ts'
 import { answerCalls } from './worker-answer.ts'
 
 // Runs formulas, whatever they were written in: nobody else on the page does,

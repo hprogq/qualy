@@ -1,105 +1,105 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { exportedFile, packageOf, reachedFrom, workspacePackages } from '../lib/imports.ts'
 
-// The dependency gate of the process-isolation spec (§47): once compilation
-// and execution live behind sockets, the business server's production
-// dependency closure must not contain a formula compiler or a guest engine.
-// Walked over package.json dependencies only - devDependencies are exactly
-// where the in-process test stand-ins are allowed to stay.
+// The line between the server and the sandbox (docs/architecture/sandbox.md).
+//
+// They are two processes of one image, so what keeps them apart is not what
+// is installed but what each one loads: the server never compiles or runs
+// what people wrote, and the sandbox has no way to anything worth taking.
+// Asked of every module either could reach, whatever it is called.
 
-const root = path.resolve(import.meta.dirname, '..', '..')
+const ROOT = path.resolve(import.meta.dirname, '../..')
+const at = (file: string) => path.relative(ROOT, file)
 
-const manifestOf = (dir: string): { name: string; dependencies?: Record<string, string> } =>
-  JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
+const packages = [...workspacePackages(ROOT).values()]
+const plugins = packages.filter(({ dir }) => at(dir).startsWith('packages/plugins/'))
+const published = (subpath: string) =>
+  plugins.flatMap((plugin) => exportedFile(plugin, subpath) ?? [])
 
-const workspaceDirs = (): Map<string, string> => {
-  const found = new Map<string, string>()
-  const globs = ['packages/core', 'packages/contracts', 'packages/web', 'packages/build']
-  for (const base of globs) {
-    for (const entry of fs.readdirSync(path.join(root, base))) {
-      const dir = path.join(root, base, entry)
-      if (fs.existsSync(path.join(dir, 'package.json'))) found.set(manifestOf(dir).name, dir)
-    }
-  }
-  for (const family of fs.readdirSync(path.join(root, 'packages/plugins'))) {
-    const familyDir = path.join(root, 'packages/plugins', family)
-    if (!fs.statSync(familyDir).isDirectory()) continue
-    for (const entry of fs.readdirSync(familyDir)) {
-      const dir = path.join(familyDir, entry)
-      if (fs.existsSync(path.join(dir, 'package.json'))) found.set(manifestOf(dir).name, dir)
-    }
-  }
-  for (const entry of fs.readdirSync(path.join(root, 'apps'))) {
-    const dir = path.join(root, 'apps', entry)
-    if (fs.existsSync(path.join(dir, 'package.json'))) found.set(manifestOf(dir).name, dir)
-  }
-  // the product package: the repository root, whose dependencies are the
-  // plugins the product installs
-  found.set(manifestOf(root).name, root)
-  return found
-}
+describe('the server', () => {
+  const reached = reachedFrom(ROOT, [
+    ...['apps/server/src/run.ts', 'apps/server/src/main.ts', 'apps/cli/src/main.ts'].map((file) =>
+      path.join(ROOT, file),
+    ),
+    ...published('.'),
+  ])
 
-const closureOf = (start: string): Set<string> => {
-  const dirs = workspaceDirs()
-  const seen = new Set<string>()
-  const queue = [start]
-  while (queue.length > 0) {
-    const name = queue.pop()!
-    if (seen.has(name)) continue
-    seen.add(name)
-    const dir = dirs.get(name)
-    if (dir === undefined) continue
-    for (const dependency of Object.keys(manifestOf(dir).dependencies ?? {})) {
-      if (!seen.has(dependency)) queue.push(dependency)
-    }
-  }
-  return seen
-}
-
-describe('the sandbox dependency gate', () => {
-  it('keeps the compiler out of the formula plugin', () => {
-    const deps = Object.keys(
-      manifestOf(path.join(root, 'packages/plugins/assessment/formula')).dependencies ?? {},
-    )
-    for (const banned of ['typescript', 'typescript6', 'esbuild', '@qualy/formula-compiler'])
-      expect(deps, banned).not.toContain(banned)
+  it('was looked at', () => {
+    expect(plugins.length).toBeGreaterThan(10)
+    expect(reached.size).toBeGreaterThan(300)
   })
 
-  it('keeps the engine out of the sandbox plugin', () => {
-    const deps = Object.keys(
-      manifestOf(path.join(root, 'packages/plugins/infra/sandbox')).dependencies ?? {},
-    )
-    for (const banned of [
-      '@qualy/sandbox-engine',
-      'quickjs-emscripten-core',
-      '@jitl/quickjs-wasmfile-release-sync',
-      '@jitl/quickjs-wasmfile-debug-sync',
-    ])
-      expect(deps, banned).not.toContain(banned)
+  it('loads nothing of the sandbox: not what it is made of, not what plugins bring it', () => {
+    const inside = [
+      ...published('./sandbox'),
+      path.join(ROOT, 'packages/core/sandbox/src/server/index.ts'),
+    ]
+    expect(inside.length).toBeGreaterThan(1)
+    expect(inside.filter((file) => reached.has(file)).map(at)).toEqual([])
   })
 
-  // Two closures, because the plugins moved. The server is a generic host and
-  // depends on no product plugin any more, so its closure alone would pass
-  // this gate whatever the plugins pulled in; the product package - the
-  // repository root - is where the plugins are declared, and its closure is
-  // what a deployment actually installs.
-  it.each([
-    ['server', '@qualy/app'],
-    ['product', manifestOf(root).name],
-  ])('keeps guest execution and compilation out of the %s closure', (_, start) => {
-    const closure = closureOf(start)
-    for (const banned of [
-      '@qualy/sandbox-engine',
-      '@qualy/formula-compiler',
-      '@qualy/sandbox-runtime',
-      '@qualy/sandbox-authoring',
-      'quickjs-emscripten-core',
-      '@jitl/quickjs-wasmfile-release-sync',
-      'esbuild',
-      'typescript',
-      'typescript6',
+  it('looks at programs and never runs one', () => {
+    const running = [...reached.keys()]
+      .filter((file) => !at(file).startsWith('packages/core/program/'))
+      .filter((file) =>
+        /\b(?:loadProgram|callProgram|WebAssembly|node:vm)\b/.test(
+          fs.readFileSync(file, 'utf8').replace(/^\s*(?:\/\/|\/?\*).*$/gm, ''),
+        ),
+      )
+    expect(running.map(at)).toEqual([])
+  })
+})
+
+describe('the sandbox', () => {
+  const reached = reachedFrom(ROOT, [
+    path.join(ROOT, 'apps/sandbox/src/main.ts'),
+    path.join(ROOT, 'packages/core/sandbox/src/server/tool-worker.ts'),
+    path.join(ROOT, 'packages/core/sandbox/src/server/program-worker.ts'),
+    ...published('./sandbox'),
+  ])
+
+  it('was looked at', () => {
+    expect(published('./sandbox').length).toBeGreaterThan(0)
+    expect(reached.size).toBeGreaterThan(20)
+  })
+
+  it('reaches no database, no store, no secret and no service of a plugin', () => {
+    const wrong = [...reached].flatMap(([file, imports]) =>
+      imports
+        .filter(
+          (specifier) =>
+            ['pg', 'kysely'].includes(specifier) ||
+            specifier.startsWith('@mikro-orm/') ||
+            // another plugin's module, unless it is about what is brought here
+            (packageOf(specifier).startsWith('@qualy/plugin-') &&
+              !/^@qualy\/plugin-(?:kit(?:\/|$)|.*\/sandbox$)/.test(specifier) &&
+              !specifier.endsWith('/language')),
+        )
+        .map((specifier) => `${at(file)} imports ${specifier}`),
+    )
+    expect(wrong).toEqual([])
+  })
+
+  it('reads nothing of its surroundings but where it listens and what it is', () => {
+    const read = new Set(
+      // what finds the manifest and reads it is shared with everything
+      [...reached.keys()]
+        .filter((file) => !at(file).startsWith('packages/core/assembly/'))
+        .flatMap((file) =>
+          [
+            ...fs
+              .readFileSync(file, 'utf8')
+              .matchAll(/process\.env(?:\.(\w+)|\[['"](\w+)['"]\]|\b)/g),
+          ].map((match) => `${at(file)}: ${match[1] ?? match[2] ?? 'all of it'}`),
+        ),
+    )
+    expect([...read].sort()).toEqual([
+      // where the manifest is, asked of what is shared with everything
+      'apps/sandbox/src/main.ts: all of it',
+      'packages/core/sandbox/src/whereabouts.ts: QUALY_SANDBOX_SOCKET',
+      'packages/core/sandbox/src/whereabouts.ts: QUALY_VERSION',
     ])
-      expect([...closure], banned).not.toContain(banned)
   })
 })

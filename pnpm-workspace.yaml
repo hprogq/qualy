@@ -30,14 +30,7 @@ catalog:
   # semantics in pure JS, linear-time matching, identical in Node and the
   # browser - part of the scoring-contract interpreter, pinned like one
   re2js: 2.8.7
-  # the scoring sandbox engine, three parts that move as one version: the
-  # core drives a QuickJS compiled to WASM; the release variant runs
-  # formulas, the debug variant double-runs the escape suite in tests
-  quickjs-emscripten-core: 0.32.0
-  '@jitl/quickjs-wasmfile-release-sync': 0.32.0
-  '@jitl/quickjs-wasmfile-debug-sync': 0.32.0
-  # bundles admin formulas into self-contained sandbox artifacts at publish
-  # time; a runtime dependency of the formula plugin, not just tooling
+  # bundles what a package publishes to a browser of its own (storage-cos)
   esbuild: 0.28.2
   # the reader's syntax highlighting: a formula template is somebody else's
   # code being read, not edited, and Monaco is the editor's chunk. Taken in
@@ -89,9 +82,6 @@ catalog:
   '@vitest/coverage-v8': 5.1.2
   # accessibility rules the end-to-end journeys run on key screens (tools/e2e)
   axe-core: 4.14.1
-  # not the repository's formatter (that is oxfmt): the formula editor's
-  # language server in sandbox-authoring formats documents with it at runtime
-  prettier: 3.10.3
   # the message compiler (docs/adr/0011-i18n-paraglide.md): build-time only,
   # pinned exactly and upgraded on their own, since the ICU plugin is young
   # and a range would move the compiler of every sentence silently

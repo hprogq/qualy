@@ -9,8 +9,8 @@ import {
   parameterOrder,
   programValues,
   readFormulaAnswer,
-  runFormula,
 } from '../src/language/index.ts'
+import { runFormula } from '../src/language/run.ts'
 
 // What every language is held to, seen without any: the programs here are put
 // together by hand.

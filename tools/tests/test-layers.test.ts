@@ -313,7 +313,6 @@ describe('test layering', () => {
       // deliberate detached-fiber seams: a transport deadline must not inherit
       // an uninterruptible write's fate, so the call runs outside the tree
       'packages/plugins/infra/sandbox/src/service.ts',
-      'packages/plugins/infra/sandbox/src/engine/service.ts',
 
       // the process entry, and it runs exactly two: codegen with the
       // application's own logger, and the application itself

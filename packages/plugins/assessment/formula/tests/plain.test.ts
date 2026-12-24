@@ -1,7 +1,7 @@
 import { loadProgram } from '@qualy/program'
 import { normalizeInputSchema } from '@qualy/value-schema'
 import { describe, expect, it } from 'vitest'
-import { runFormula } from '../src/language/index.ts'
+import { runFormula } from '../src/language/run.ts'
 import { compilePlain } from '../src/testkit/plain.ts'
 
 // The language the other suites write their formulas in. It is held to its

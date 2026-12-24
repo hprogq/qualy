@@ -15,11 +15,11 @@ import { inspectProgram, loadProgram } from '@qualy/program'
 import { normalizeInputSchema, type InputSchema } from '@qualy/value-schema'
 import {
   parameterIssues,
-  runFormula,
   type FormulaAnswer,
   type FormulaCompilation,
   type FormulaText,
 } from '../language/index.ts'
+import { runFormula } from '../language/run.ts'
 
 export interface LanguageUnderTest {
   readonly compile: (formula: FormulaText) => FormulaCompilation | Promise<FormulaCompilation>

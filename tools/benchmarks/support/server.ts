@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -9,15 +9,14 @@ import { startQualyServer } from '../../lib/qualy-server.ts'
 
 // The system under test, from the outside: a benchmark assembly of its own,
 // the real production entry spawned over it, the readiness and shutdown the
-// deployment relies on, and the three places its numbers can be read from -
-// the process table, the sandbox container's cgroup, and the metrics the
-// server itself exports.
+// deployment relies on, the sandbox beside it, and the two places its numbers
+// can be read from - the process table, and the metrics the server exports.
 
 export const benchDir = path.join(repoRoot, '.qualy', 'benchmarks')
 export const cli = path.join(repoRoot, 'apps/cli/src/main.ts')
 
-const RUNTIME_SOCKET = '.qualy/run/sandbox/runtime/runtime.sock'
-const AUTHORING_SOCKET = '.qualy/run/sandbox/authoring/authoring.sock'
+/** a socket of its own: a developer's sandbox is somebody else's */
+export const sandboxSocket = path.join(benchDir, 'sandbox.sock')
 
 /**
  * The assembly the benchmark runs: the repository's. Configuration is outside
@@ -48,51 +47,37 @@ export const writeBenchManifest = (): { manifest: string; resolutionHash: string
   return { manifest, resolutionHash: lock.resolutionHash }
 }
 
-/** production refuses to serve assets built for another assembly; say so before it does */
-export const assertStagedAssets = (resolutionHash: string): void => {
-  const staged = path.join(repoRoot, 'packages/plugins/infra/web/client-dist/.qualy-assembly.json')
-  if (!fs.existsSync(staged)) {
-    throw new Error(`no staged web assets at ${staged}; run \`pnpm build\` first`)
+interface RunningSandbox {
+  readonly pid: number
+  readonly stop: () => Promise<void>
+}
+
+/** the sandbox as a deployment runs it, without the container: there once its socket is */
+export const startSandbox = async (manifest: string): Promise<RunningSandbox> => {
+  fs.rmSync(sandboxSocket, { force: true })
+  const child = spawn(process.execPath, [path.join(repoRoot, 'apps/sandbox/src/main.ts')], {
+    cwd: repoRoot,
+    // it is told where to listen and what to load, and nothing else
+    env: { PATH: process.env.PATH, QUALY_CONFIG: manifest, QUALY_SANDBOX_SOCKET: sandboxSocket },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  })
+  const ended = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+  const deadline = Date.now() + 30_000
+  while (!fs.existsSync(sandboxSocket)) {
+    if (child.exitCode !== null) throw new Error(`the sandbox exited ${String(child.exitCode)}`)
+    if (Date.now() > deadline) throw new Error('the sandbox did not come up in 30s')
+    await delay(50)
   }
-  const built = JSON.parse(fs.readFileSync(staged, 'utf8')) as { resolutionHash?: string }
-  if (built.resolutionHash !== resolutionHash) {
-    throw new Error(
-      `the staged web assets were built for ${built.resolutionHash ?? '(unknown)'}, this assembly resolves to ${resolutionHash}; run \`pnpm build\``,
-    )
+  return {
+    pid: child.pid!,
+    stop: async () => {
+      child.kill('SIGTERM')
+      await ended
+    },
   }
 }
 
-/** the sandbox is its own lifecycle; this only requires it to be up */
-export const requireSandbox = (): { containerId: string } => {
-  for (const socket of [RUNTIME_SOCKET, AUTHORING_SOCKET]) {
-    if (!fs.existsSync(path.join(repoRoot, socket))) {
-      throw new Error(`sandbox socket not found at ${socket}; run \`pnpm sandbox:up\` first`)
-    }
-  }
-  const out = execFileSync(
-    'docker',
-    ['compose', '--profile', 'sandbox', 'ps', '-q', 'sandbox-runtime'],
-    { cwd: repoRoot, encoding: 'utf8' },
-  ).trim()
-  if (out === '') throw new Error('sandbox-runtime is not running; run `pnpm sandbox:up` first')
-  return { containerId: out.split('\n')[0]! }
-}
-
-/** the container's cpu time, in seconds, from its own cgroup; null when it cannot be read */
-export const sandboxCpuSeconds = (containerId: string): number | null => {
-  try {
-    const out = execFileSync('docker', ['exec', containerId, 'cat', '/sys/fs/cgroup/cpu.stat'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    const usage = /usage_usec (\d+)/.exec(out)
-    return usage ? Number(usage[1]) / 1_000_000 : null
-  } catch {
-    return null
-  }
-}
-
-/** the server process, from the process table: resident bytes and cpu seconds so far */
+/** a process, from the process table: resident bytes and cpu seconds so far */
 export const sampleProcess = (pid: number): { rssBytes: number; cpuSeconds: number } | null => {
   try {
     const out = execFileSync('ps', ['-o', 'rss=,cputime=', '-p', String(pid)], {
@@ -114,7 +99,7 @@ export const sampleProcess = (pid: number): { rssBytes: number; cpuSeconds: numb
   }
 }
 
-export interface LogLine {
+interface LogLine {
   readonly level: string
   readonly message: string
   readonly annotations: Readonly<Record<string, unknown>>
@@ -165,6 +150,7 @@ export const startServer = (options: {
       QUALY_MIGRATIONS: undefined,
       QUALY_CONFIG: options.manifest,
       DATABASE_URL: options.databaseUrl,
+      QUALY_SANDBOX_SOCKET: sandboxSocket,
       QUALY_LOG_FORMAT: 'json',
       QUALY_LOG_LEVEL: options.level,
       QUALY_ACCESS_LOG: 'off',
@@ -275,7 +261,7 @@ export interface Snapshot {
   readonly metrics: readonly Metric[]
 }
 
-export interface OtlpReceiver {
+interface OtlpReceiver {
   readonly endpoint: string
   readonly latest: () => Snapshot | undefined
   readonly exports: () => number

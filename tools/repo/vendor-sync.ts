@@ -6,7 +6,7 @@ import path from 'node:path'
 
 // Upstream source, vendored at exactly the version this repository installs.
 //
-// It is here so that anything reasoning about Effect or Drizzle reads the code
+// It is here so that anything reasoning about Effect or MikroORM reads the code
 // that actually runs rather than remembering an older API. Effect v4 is in
 // beta and the modules this project depends on are marked `@stability unstable`, where
 // a minor release is allowed to change them, so "the docs said" is not a
@@ -68,21 +68,10 @@ export const VENDORED: readonly VendoredSource[] = [
     // is pinned to documents itself in docs/docs, which stays.
     supersededPaths: ['docs/versioned_docs', 'docs/versioned_sidebars'],
   },
-  // The scoring sandbox engine. Its runtime/context lifecycle, interrupt and
-  // memory semantics gate what untrusted formulas can do, so the sandbox is
-  // written against this tree's sources and tests, not against memory of the
-  // README.
-  {
-    name: 'quickjs-emscripten',
-    repository: 'https://github.com/justjake/quickjs-emscripten.git',
-    packageName: 'quickjs-emscripten-core',
-    tagFor: (version) => `v${version}`,
-    versionFile: 'packages/quickjs-emscripten-core/package.json',
-  },
   // The pattern engine behind the value-schema profile's `pattern` keyword.
   // It interprets a frozen part of the scoring contract, so a dialect or
-  // semantics question is answered from this tree's sources and tests - the
-  // same discipline as the sandbox engine above.
+  // semantics question is answered from this tree's sources and tests, not from
+  // memory of the README.
   {
     name: 're2js',
     repository: 'https://github.com/le0pard/re2js.git',

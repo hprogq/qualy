@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fixedScoring } from '@qualy/plugin-assessment/testkit'
 import { repoRoot } from '../../lib/manifest.ts'
 import type { Db } from './pg.ts'
-import { benchDir, cli } from './server.ts'
+import { benchDir, cli, sandboxSocket } from './server.ts'
 import { sessionCookieNames } from '../../../packages/plugins/base/auth/src/server/session-cookie.ts'
 
 /**
@@ -21,7 +21,7 @@ export interface SessionCookie {
 }
 
 /** the session cookie a sign-in set, under whichever name this entry uses */
-export const sessionFromResponse = (response: Response): SessionCookie | undefined => {
+const sessionFromResponse = (response: Response): SessionCookie | undefined => {
   const cookie = new RegExp(`(${sessionCookieNames.join('|')})=([^;]+)`).exec(
     response.headers.get('set-cookie') ?? '',
   )
@@ -29,32 +29,41 @@ export const sessionFromResponse = (response: Response): SessionCookie | undefin
 }
 
 // The dataset the benchmark reads: a fixed recipe, built through the real
-// product paths wherever a path exists - formulas published through the
-// authoring sandbox, questions bound and published over the api, the roster
+// product paths wherever a path exists - formulas compiled and published by
+// the sandbox, questions bound and published over the api, the roster
 // imported by the round's creation - and by hand only where no path exists
 // at all: a hundred students with sessions and nobody's password, and
 // thousands of determinations already in force. What stands is proven by
 // the audit before a single number is taken.
 
-export const RECIPE = 'formula-provisional-scoring-v1'
-export const FORMULA = 'passthrough-decimal-v1'
-export const STUDENTS = 100
+const RECIPE = 'formula-provisional-scoring-v2'
+const FORMULA = 'passthrough-decimal-v2'
+const STUDENTS = 100
 export const CONTROL_ITEMS = 10
 export const ADMIN_EMAIL = 'admin@benchmark.example'
 export const ADMIN_PASSWORD = 'benchmark-admin-password'
 const AMOUNT = '3'
 
-/** the cheapest deterministic formula: one decimal in, the same decimal out */
-export const PASSTHROUGH = `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    value: Schema.decimal({ minimum: '0', maximum: '10', maxScale: 2, title: '分值' }),
-  }),
-  output: Schema.scoreAmount({ maxScale: 2 }),
-  run: (input) => input.value,
-})
-`
+/** the cheapest formula there is: one decimal in, the same decimal out */
+const PASSTHROUGH = {
+  source: 'fn score(given : Input) -> Decimal {\n  given.value\n}\n',
+  parameters: {
+    type: 'object',
+    properties: {
+      value: {
+        type: 'string',
+        format: 'qualy-decimal',
+        'x-qualy-minimum': '0',
+        'x-qualy-maximum': '10',
+        'x-qualy-maxScale': 2,
+        title: '分值',
+      },
+    },
+    required: ['value'],
+    additionalProperties: false,
+  },
+  examples: [{ name: 'passes through', input: { value: AMOUNT }, expected: AMOUNT }],
+}
 
 export interface DatasetBatch {
   readonly id: string
@@ -77,7 +86,7 @@ export interface Dataset {
   readonly sessions: readonly string[]
 }
 
-export const datasetFile = path.join(benchDir, 'dataset.json')
+const datasetFile = path.join(benchDir, 'dataset.json')
 
 /** what a result page of `items` questions worth `AMOUNT` each totals to, as the server spells it */
 export const expectedTotal = (items: number): string => (Number(AMOUNT) * items).toFixed(2)
@@ -87,7 +96,7 @@ export const cellName = (items: number, kind: DatasetBatch['kind']) =>
 
 // --- the api, as a browser would use it -----------------------------------
 
-export interface Api {
+interface Api {
   readonly call: <T>(
     method: string,
     route: string,
@@ -95,7 +104,7 @@ export interface Api {
   ) => Promise<{ status: number; body: T; text: string }>
 }
 
-export const clientFor = (base: string, session: SessionCookie): Api => ({
+const clientFor = (base: string, session: SessionCookie): Api => ({
   call: async (method, route, body) => {
     const response = await fetch(`${base}/api${route}`, {
       method,
@@ -208,7 +217,7 @@ const studentsOf = async (db: Db, tenant: Tenant): Promise<string[]> => {
 }
 
 /** a session per student, minted by hand: nobody's password is involved */
-export const sessionsFor = async (db: Db, tenantId: string, userIds: readonly string[]) => {
+const sessionsFor = async (db: Db, tenantId: string, userIds: readonly string[]) => {
   const tokens: string[] = []
   for (const userId of userIds) {
     const token = randomBytes(24).toString('hex')
@@ -240,7 +249,7 @@ const publishFormula = async (db: Db, api: Api, tenantId: string, name: string) 
     await api.call<{ function: { id: string; draftRevision: number } }>(
       'POST',
       '/assessment/formula-functions',
-      { name },
+      { name, language: 'moonbit' },
     ),
     `create ${name}`,
   )
@@ -248,18 +257,14 @@ const publishFormula = async (db: Db, api: Api, tenantId: string, name: string) 
     await api.call<{ function: { draftRevision: number } }>(
       'PATCH',
       `/assessment/formula-functions/${created.function.id}`,
-      {
-        expectedDraftRevision: created.function.draftRevision,
-        name,
-        draftSourceTs: PASSTHROUGH,
-        draftTests: [{ name: 'passes through', input: { value: AMOUNT }, expected: AMOUNT }],
-      },
+      { expectedDraftRevision: created.function.draftRevision, draft: PASSTHROUGH },
     ),
     `draft ${name}`,
   )
   must(
     await api.call('POST', `/assessment/formula-functions/${created.function.id}/versions`, {
       expectedDraftRevision: drafted.function.draftRevision,
+      releaseName: 'first',
     }),
     `publish ${name}`,
   )
@@ -336,7 +341,8 @@ const standingDeterminations = async (
   )
   await db.query(
     `update entries e
-     set status = 'approved', current_revision_id = r.id, current_recognition_id = rec.id, updated_at = now()
+     set status = 'approved', current_revision_id = r.id, current_recognition_id = rec.id,
+       last_submitted_revision_id = r.id, updated_at = now()
      from entry_revisions r, entry_recognitions rec
      where r.tenant_id = e.tenant_id and r.entry_id = e.id and r.revision_no = 1
        and rec.tenant_id = e.tenant_id and rec.entry_id = e.id
@@ -468,26 +474,14 @@ export interface DatasetAudit {
   readonly exitCode: number | null
   readonly verdict: string
   readonly counts: Readonly<Record<string, number>>
-  /** the deadlines crossed, told apart by the failure's own words */
-  readonly timeouts: { readonly soft: number; readonly hard: number }
-  /**
-   * The dataset itself is sound: nothing refused, unreadable, unprepared or
-   * broken, and the only executions that failed are the ones a deadline
-   * ended. Anything else a formula did wrong is a defect of the dataset.
-   */
-  readonly sound: boolean
   readonly output: string
 }
 
 /**
- * The audit over the dataset, as the gate on what was built - and, at the
- * same time, the first number of the benchmark: it evaluates every standing
- * determination four at a time through the same sandbox, so a deadline it
- * crosses is the runtime's behaviour under load, recorded and reported by
- * phase, never a defect of the dataset. The goal remains a clean verdict;
- * until the deadlines are calibrated the timeouts are counted, not hidden.
+ * The audit over the dataset, as the gate on what was built: it evaluates
+ * every standing determination, four at a time, through the same sandbox.
  */
-export const auditDataset = (databaseUrl: string, tenantId: string): DatasetAudit => {
+const auditDataset = (databaseUrl: string, tenantId: string): DatasetAudit => {
   const { QUALY_MIGRATIONS: _migrations, ...inherited } = process.env
   const ran = spawnSync(
     process.execPath,
@@ -495,7 +489,12 @@ export const auditDataset = (databaseUrl: string, tenantId: string): DatasetAudi
     {
       cwd: repoRoot,
       encoding: 'utf8',
-      env: { ...inherited, DATABASE_URL: databaseUrl, NODE_ENV: 'development' },
+      env: {
+        ...inherited,
+        DATABASE_URL: databaseUrl,
+        QUALY_SANDBOX_SOCKET: sandboxSocket,
+        NODE_ENV: 'development',
+      },
       timeout: 600_000,
     },
   )
@@ -505,21 +504,10 @@ export const auditDataset = (databaseUrl: string, tenantId: string): DatasetAudi
     counts[match[1]!.trim()] = Number(match[2])
   }
   const verdict = /verdict: (\S+)/.exec(ran.stdout)?.[1] ?? 'unknown'
-  const timeouts = {
-    soft: (ran.stdout.match(/evaluate execution: .*soft deadline/g) ?? []).length,
-    hard: (ran.stdout.match(/evaluate execution: .*hard deadline/g) ?? []).length,
+  if (ran.status !== 0 || verdict !== 'clean') {
+    throw new Error(`the dataset is not sound:\n${output}`)
   }
-  const sound =
-    ran.status !== null &&
-    verdict !== 'unknown' &&
-    (counts['refused'] ?? 0) === 0 &&
-    (counts['unreadable'] ?? 0) === 0 &&
-    (counts['unprepared'] ?? 0) === 0 &&
-    (counts['integrity failed'] ?? 0) === 0 &&
-    (counts['invariant failed'] ?? 0) === 0 &&
-    (counts['unavailable'] ?? 0) === 0 &&
-    (counts['execution failed'] ?? 0) === timeouts.soft + timeouts.hard
-  return { exitCode: ran.status, verdict, counts, timeouts, sound, output }
+  return { exitCode: ran.status, verdict, counts, output }
 }
 
 // --- the dataset, present or built ---------------------------------------------
@@ -614,7 +602,6 @@ export const ensureDataset = async (options: {
       }
     }
     const audit = auditDataset(options.databaseUrl, dataset.tenantId)
-    if (!audit.sound) throw new Error(`the dataset is not sound:\n${audit.output}`)
     fs.writeFileSync(datasetFile, `${JSON.stringify(dataset, null, 2)}\n`)
     log(`dataset present, audit ${audit.verdict}`)
     return { dataset, audit, cookieName: signedIn.name }
@@ -656,7 +643,6 @@ export const ensureDataset = async (options: {
     }
   }
   const audit = auditDataset(options.databaseUrl, tenant.tenantId)
-  if (!audit.sound) throw new Error(`the dataset is not sound:\n${audit.output}`)
   const dataset: Dataset = {
     version: 1,
     recipe: RECIPE,

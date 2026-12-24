@@ -24,16 +24,14 @@ import {
   type PgStats,
 } from './support/pg.ts'
 import {
-  assertStagedAssets,
   benchDir,
   cli,
   counterOf,
   histogramOf,
   percentiles,
-  requireSandbox,
   sampleProcess,
-  sandboxCpuSeconds,
   startOtlpReceiver,
+  startSandbox,
   startServer,
   writeBenchManifest,
   type Percentiles,
@@ -47,7 +45,7 @@ import {
 // of published formulas and determinations in force, and one student after
 // another opening the results page: p50/p95 as the browser would see them,
 // and what the server, the database and the sandbox did to answer. Run by
-// hand, never in CI; `pnpm sandbox:up` and `pnpm build` first.
+// hand, never in CI; `pnpm build` first.
 //
 //   pnpm benchmark:formula-scoring [--cells 1,5,10,50] [--rounds 2] [--concurrency 1]
 //                                  [--warmup 1] [--control] [--reseed] [--soak N]
@@ -107,29 +105,12 @@ interface RoundResult {
   }
   readonly pg: PgStats
   readonly process: { rssMaxBytes: number; cpuSeconds: number }
-  readonly sandbox: { cpuSeconds: number | null }
-  /** deadlines crossed during the round, by phase, from the server's own log */
-  readonly timeouts: { soft: number; hard: number }
+  readonly sandbox: { cpuSeconds: number }
   readonly wallMs: number
   readonly requestsPerSecond: number
   readonly expected: { invokes: number; total: string }
   readonly holds: boolean
 }
-
-const timeoutsIn = (
-  lines: readonly { message: string; annotations: Readonly<Record<string, unknown>> }[],
-) =>
-  lines.reduce(
-    (total, line) => {
-      if (line.message !== 'scoring failed') return total
-      const reason = String(line.annotations['reason'] ?? '')
-      return {
-        soft: total.soft + (reason.includes('soft deadline') ? 1 : 0),
-        hard: total.hard + (reason.includes('hard deadline') ? 1 : 0),
-      }
-    },
-    { soft: 0, hard: 0 },
-  )
 
 interface CellResult {
   readonly name: string
@@ -211,9 +192,7 @@ const main = async () => {
     cwd: repoRoot,
     encoding: 'utf8',
   }).trim()
-  const sandbox = requireSandbox()
   const { manifest, resolutionHash } = writeBenchManifest()
-  assertStagedAssets(resolutionHash)
   log(`assembly ${resolutionHash} over ${path.relative(repoRoot, manifest)}`)
 
   const databaseUrl = benchmarkUrl()
@@ -234,6 +213,7 @@ const main = async () => {
   // the receiver before the server: an exporter whose first post fails goes
   // quiet for a minute, which is longer than a round
   const receiver = await startOtlpReceiver(otlpPort)
+  const sandbox = await startSandbox(manifest)
   const db = await openDb(databaseUrl)
   const serve = (level: 'info' | 'debug') =>
     startServer({
@@ -271,13 +251,6 @@ const main = async () => {
     dataset = ensured.dataset
     datasetAudit = ensured.audit
     cookieName = ensured.cookieName
-    if (datasetAudit.verdict !== 'clean') {
-      // the runtime under four-way load, before a single page was asked for:
-      // reported with the rest, never hidden behind a retry
-      log(
-        `audit over the dataset: ${datasetAudit.verdict} (execution failed ${datasetAudit.counts['execution failed'] ?? 0}, unavailable ${datasetAudit.counts['unavailable'] ?? 0})`,
-      )
-    }
 
     const plan: { name: string; batch: DatasetBatch }[] = cells.map((items) => ({
       name: cellName(items, 'formula'),
@@ -306,11 +279,10 @@ const main = async () => {
         const before = {
           otlp: receiver.latest(),
           pg: await pgStatSnapshot(db),
-          sandbox: sandboxCpuSeconds(sandbox.containerId),
+          sandbox: sampleProcess(sandbox.pid),
           process: sampleProcess(server.pid),
         }
         let rssMax = before.process?.rssBytes ?? 0
-        const firstLine = server.lines.length
         const startedAt = performance.now()
         const sampler = setInterval(() => {
           const sample = sampleProcess(server!.pid)
@@ -352,11 +324,10 @@ const main = async () => {
         // two more exports after the last answer, so every counter has landed
         if (telemetry) await receiver.awaitExports(2)
         else await delay(2_500)
-        const timeouts = timeoutsIn(server.lines.slice(firstLine))
         const after = {
           otlp: receiver.latest(),
           pg: await pgStatSnapshot(db),
-          sandbox: sandboxCpuSeconds(sandbox.containerId),
+          sandbox: sampleProcess(sandbox.pid),
           process: sampleProcess(server.pid),
         }
         const evaluationBefore = evaluationCounts(before.otlp)
@@ -400,12 +371,8 @@ const main = async () => {
             cpuSeconds: (after.process?.cpuSeconds ?? 0) - (before.process?.cpuSeconds ?? 0),
           },
           sandbox: {
-            cpuSeconds:
-              before.sandbox === null || after.sandbox === null
-                ? null
-                : after.sandbox - before.sandbox,
+            cpuSeconds: (after.sandbox?.cpuSeconds ?? 0) - (before.sandbox?.cpuSeconds ?? 0),
           },
-          timeouts,
           wallMs,
           requestsPerSecond: (students.length / wallMs) * 1000,
           expected: { invokes: expectedInvokes, total: expectedTotalString },
@@ -413,7 +380,6 @@ const main = async () => {
             http5xx === 0 &&
             mismatched === 0 &&
             unanswered === 0 &&
-            timeouts.soft + timeouts.hard === 0 &&
             (!telemetry ||
               (evaluation.execution === 0 &&
                 evaluation.unavailable === 0 &&
@@ -430,7 +396,7 @@ const main = async () => {
           break
         }
         log(
-          `${name} round ${round}: p50 ${result.latencyMs.p50.toFixed(1)}ms p95 ${result.latencyMs.p95.toFixed(1)}ms ${result.requestsPerSecond.toFixed(1)} req/s invokes ${invokes}/${expectedInvokes} timeouts soft ${timeouts.soft} hard ${timeouts.hard}${result.holds ? '' : ' (INVARIANT BROKEN)'}`,
+          `${name} round ${round}: p50 ${result.latencyMs.p50.toFixed(1)}ms p95 ${result.latencyMs.p95.toFixed(1)}ms ${result.requestsPerSecond.toFixed(1)} req/s invokes ${invokes}/${expectedInvokes}${result.holds ? '' : ' (INVARIANT BROKEN)'}`,
         )
       }
       cellResults.push({
@@ -496,6 +462,7 @@ const main = async () => {
     }
   } finally {
     server?.kill()
+    await sandbox.stop()
     await receiver.close()
     await db.end()
   }
@@ -508,7 +475,6 @@ const main = async () => {
     args: { cells, rounds, concurrency, warmup, control, soak, port, telemetry, nodeArgs },
     assembly: { manifest: path.relative(repoRoot, manifest), resolutionHash },
     server: { port, ...boot },
-    sandbox,
     dataset:
       dataset === undefined ? null : { tenantId: dataset.tenantId, students: dataset.students },
     datasetAudit:
@@ -516,7 +482,6 @@ const main = async () => {
         ? null
         : {
             verdict: datasetAudit.verdict,
-            timeouts: datasetAudit.timeouts,
             exitCode: datasetAudit.exitCode,
             counts: datasetAudit.counts,
           },
@@ -541,8 +506,6 @@ const main = async () => {
     '5xx',
     'invokes',
     'exec',
-    'soft',
-    'hard',
     'unavail',
     'sql/req',
     'fv.idx_scan',
@@ -568,14 +531,12 @@ const main = async () => {
         ? `${OUTCOMES.reduce((total, outcome) => total + round.server.evaluation[outcome], 0)}/${round.expected.invokes}`
         : `n/a/${round.expected.invokes}`,
       telemetry ? String(round.server.evaluation.execution) : 'n/a',
-      String(round.timeouts.soft),
-      String(round.timeouts.hard),
       telemetry ? String(round.server.evaluation.unavailable) : 'n/a',
       telemetry ? (round.server.dbOperations / round.requests).toFixed(1) : 'n/a',
       String(round.pg.formulaVersionsIdxScan),
       `${(round.process.rssMaxBytes / 1_048_576).toFixed(0)}MiB`,
       round.process.cpuSeconds.toFixed(1),
-      round.sandbox.cpuSeconds === null ? '?' : round.sandbox.cpuSeconds.toFixed(2),
+      round.sandbox.cpuSeconds.toFixed(2),
       round.holds ? 'yes' : 'NO',
     ]),
   )
@@ -585,14 +546,12 @@ const main = async () => {
   const line = (row: readonly string[]) =>
     row.map((cell, column) => cell.padEnd(widths[column]!)).join('  ')
   console.log('')
-  console.log(
-    `formula provisional scoring — ${commit} ${summary.startedAt}   server port ${port}   sandbox ${sandbox.containerId.slice(0, 12)}`,
-  )
+  console.log(`formula provisional scoring — ${commit} ${summary.startedAt}   server port ${port}`)
   console.log(line(header))
   for (const row of rows) console.log(line(row))
   if (datasetAudit) {
     console.log(
-      `audit (qualy assessment audit-scoring, 4 in flight): ${datasetAudit.verdict}; timeouts soft ${datasetAudit.timeouts.soft} hard ${datasetAudit.timeouts.hard}; ${Object.entries(
+      `audit (qualy assessment audit-scoring, 4 in flight): ${datasetAudit.verdict}; ${Object.entries(
         datasetAudit.counts,
       )
         .map(([key, value]) => `${key} ${value}`)

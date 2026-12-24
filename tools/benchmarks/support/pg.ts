@@ -10,7 +10,7 @@ const DEFAULT_URL = 'postgres://qualy:qualy@localhost:5432/qualy'
 const BENCHMARK_DATABASE = 'qualy_benchmark'
 
 /** a database of the given name on the configured server: the compose stack's by default */
-export const databaseUrlFor = (name: string): string => {
+const databaseUrlFor = (name: string): string => {
   const url = new URL(process.env.DATABASE_URL ?? DEFAULT_URL)
   url.pathname = `/${name}`
   return url.toString()
