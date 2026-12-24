@@ -404,7 +404,10 @@ function useLiveProblem(
 ): { touched: boolean; problem: string | undefined } {
   const [problem, setProblem] = useState<string | undefined>(undefined)
   const [touched, setTouched] = useState(false)
-  const first = useRef(true)
+  // The draft this field opened with is not something somebody typed. Held as
+  // a value rather than told by the first run of the effect: a form that is
+  // hidden and shown again, as in a sheet, has its effects run once more.
+  const [opened] = useState(draft)
   // Whether this field has ever held an answer. Emptiness is only worth
   // saying once it is a deletion: a field nobody has reached yet is not a
   // mistake, and a form that opens covered in "required" has told the
@@ -412,12 +415,7 @@ function useLiveProblem(
   const held = useRef(false)
   if (draft !== undefined && draft !== '') held.current = true
   useEffect(() => {
-    if (explain === undefined) return
-    // the draft this field opened with is not something somebody typed
-    if (first.current) {
-      first.current = false
-      return
-    }
+    if (explain === undefined || (!touched && draft === opened)) return
     setTouched(true)
     const timer = setTimeout(() => {
       const reason = checkField(schema, draft)
@@ -425,7 +423,7 @@ function useLiveProblem(
       setProblem(said === undefined ? undefined : explain(schema, name, said))
     }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [schema, name, draft, explain])
+  }, [schema, name, draft, explain, touched, opened])
   return { touched, problem }
 }
 
