@@ -283,6 +283,25 @@ export const unstorableText = (value: string): boolean =>
   value.includes('\u0000') || /\p{Cs}/u.test(value)
 
 /**
+ * The same of everything there is in a json value, its keys among it.
+ *
+ * Walked with a list rather than by recursion: a two-megabyte body can nest
+ * deeper than the stack.
+ */
+export const carriesUnstorableText = (value: unknown): boolean => {
+  const pending: unknown[] = [value]
+  while (pending.length > 0) {
+    const next = pending.pop()
+    if (typeof next === 'string') {
+      if (unstorableText(next)) return true
+    } else if (typeof next === 'object' && next !== null) {
+      for (const [key, item] of Object.entries(next)) pending.push(key, item)
+    }
+  }
+  return false
+}
+
+/**
  * Checked on the primitives rather than field by field, because every text
  * field in the product is built from one of them. Every address under the
  * api, and every JSON payload an endpoint decodes, is also checked as a whole

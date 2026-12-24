@@ -2,7 +2,7 @@ import { Context, Effect, type Layer } from 'effect'
 import { HttpMethod, HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { HttpApi, type HttpApiGroup } from 'effect/http-api'
 import { insideApi } from './route-fallback.ts'
-import { BadRequest, unstorableText } from './schema.ts'
+import { BadRequest, carriesUnstorableText, unstorableText } from './schema.ts'
 
 // Text under the api that PostgreSQL could not keep, refused before any
 // endpoint decodes it.
@@ -58,33 +58,14 @@ const carriesBody = (headers: Readonly<Record<string, string | undefined>>): boo
  * is nearly every body: JSON.stringify writes that escape only for control
  * characters and lone surrogates. A body that does not parse is left to the
  * endpoint, which refuses it in its own words.
- *
- * Walked with a list rather than by recursion: a two-megabyte body can nest
- * deeper than the stack.
  */
-const carriesUnstorableText = (body: string): boolean => {
+const unstorableBody = (body: string): boolean => {
   if (!body.includes('\\u')) return false
-  let parsed: unknown
   try {
-    parsed = JSON.parse(body)
+    return carriesUnstorableText(JSON.parse(body))
   } catch {
     return false
   }
-  const pending: unknown[] = [parsed]
-  while (pending.length > 0) {
-    const value = pending.pop()
-    if (typeof value === 'string') {
-      if (unstorableText(value)) return true
-    } else if (Array.isArray(value)) {
-      for (const item of value) pending.push(item)
-    } else if (typeof value === 'object' && value !== null) {
-      for (const [key, item] of Object.entries(value)) {
-        if (unstorableText(key)) return true
-        pending.push(item)
-      }
-    }
-  }
-  return false
 }
 
 /**
@@ -158,7 +139,7 @@ export const storableBodies = <Id extends string, Groups extends HttpApiGroup.Co
       const type = request.headers['content-type']
       if (type === undefined || mediaType(type) !== 'application/json') return httpEffect
       return Effect.flatMap(Effect.result(request.text), (read) =>
-        read._tag === 'Success' && carriesUnstorableText(read.success)
+        read._tag === 'Success' && unstorableBody(read.success)
           ? refuse('body')
           : httpEffect,
       )
