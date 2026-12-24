@@ -812,14 +812,6 @@ export const makeBatchMethods = (
               // a new one; either way every screen already open is offering
               // acts the round no longer permits. It was the one
               // phase-affecting write here that said nothing.
-              // Archiving closes every door in the round and reopening opens
-              // a new one; either way every screen already open is offering
-              // acts the round no longer permits. It was the one
-              // phase-affecting write here that said nothing.
-              // Archiving closes every door in the round and reopening opens
-              // a new one; either way every screen already open is offering
-              // acts the round no longer permits. It was the one
-              // phase-affecting write here that said nothing.
               yield* announce(tenantId, batchId, [
                 { kind: 'phase-changed' },
                 { kind: 'plan-changed' },
