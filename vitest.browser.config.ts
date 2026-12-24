@@ -8,7 +8,7 @@ import { type BrowserCommand } from 'vitest/node'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
-import { qualyPlugins, qualyRelease } from '@qualy/web-build/vite'
+import { qualyPlugins, qualyRelease, qualyScriptFunctions } from '@qualy/web-build/vite'
 import { qualyMessages } from '@qualy/message-build/vite'
 import { coverageScope } from './tools/quality/coverage-scope.ts'
 import { WeightedShards } from './tools/quality/weighted-shards.ts'
@@ -47,6 +47,7 @@ export default defineConfig({
     // vitest server answers for it, as the app's dev server does
     qualyRelease(),
     qualyPlugins(),
+    qualyScriptFunctions(),
     // every package's messages, compiled before anything resolves #messages,
     // and the one outside plugin's whose own test runs here
     qualyMessages({

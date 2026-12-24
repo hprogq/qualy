@@ -10,7 +10,7 @@ import rsc, { getPluginApi } from '@vitejs/plugin-rsc'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, minifySync, parseSync, type Plugin, type PluginOption } from 'vite'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
-import { qualyEnvironmentModules, qualyRelease } from '@qualy/web-build/vite'
+import { qualyEnvironmentModules, qualyRelease, qualyScriptFunctions } from '@qualy/web-build/vite'
 import { qualyChunkGraph } from '../../packages/build/web/src/chunk-graph.ts'
 import { qualyChunkIdentity } from './chunk-identity.ts'
 import { opensWithClientDirective } from '../../packages/build/web/src/client-directive.ts'
@@ -185,6 +185,7 @@ export default defineConfig(({ command, mode }) => ({
   plugins: [
     qualyRelease(),
     qualyEnvironmentModules(),
+    qualyScriptFunctions(),
     qualyMessages({ documentLocaleModule: '@qualy/web-rsc/document-locale' }),
     slowDevelopmentRender,
     // StyleX wherever components are drawn: a client component in the html
@@ -294,6 +295,7 @@ export default defineConfig(({ command, mode }) => ({
   },
   worker: {
     format: 'es',
+    plugins: () => [qualyScriptFunctions()],
     rollupOptions: {
       output: {
         entryFileNames: 'assets/w-[hash].js',

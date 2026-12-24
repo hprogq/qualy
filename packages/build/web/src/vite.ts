@@ -12,6 +12,7 @@ import {
 } from './collect.ts'
 
 export { qualyChunkGraph } from './chunk-graph.ts'
+export { qualyScriptFunctions } from './script-function.ts'
 export {
   BROWSER_SURFACE_MAP,
   BUILD_REVISION_VARIABLE,
