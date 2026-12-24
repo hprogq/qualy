@@ -139,9 +139,7 @@ export const storableBodies = <Id extends string, Groups extends HttpApiGroup.Co
       const type = request.headers['content-type']
       if (type === undefined || mediaType(type) !== 'application/json') return httpEffect
       return Effect.flatMap(Effect.result(request.text), (read) =>
-        read._tag === 'Success' && unstorableBody(read.success)
-          ? refuse('body')
-          : httpEffect,
+        read._tag === 'Success' && unstorableBody(read.success) ? refuse('body') : httpEffect,
       )
     }),
   ).layer
