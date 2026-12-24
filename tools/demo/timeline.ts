@@ -72,6 +72,7 @@ export const MOVED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   administrative_record_operations: ['created_at'],
   administrative_record_operation_rows: ['created_at'],
   batch_config_revisions: ['created_at'],
+  batch_state_changes: ['began_at', 'recorded_at'],
 }
 
 /**
@@ -174,6 +175,60 @@ export class Timeline {
   }
 }
 
+/**
+ * The times said inside a round's notes of its stages, moved as the columns
+ * they were read from: when a stage was entered by the step that entered it,
+ * and when it is due by the step that first said so. What the last note of a
+ * stage says is what its row says.
+ */
+const STAGE_NOTES = [
+  `update batch_state_changes c
+      set state = jsonb_set(c.state, '{entered}', to_jsonb(assessment_instant(
+            w.at + ((c.state->>'entered')::timestamptz - w.started_at))))
+     from demo_windows w
+    where c.kind = 'stage' and w.clock = 'node'
+      and (c.state->>'entered')::timestamptz between w.started_at and w.ended_at`,
+  `update batch_state_changes c
+      set state = jsonb_set(c.state, '{planned}', to_jsonb(assessment_instant(
+            (c.state->>'planned')::timestamptz + (w.at - w.started_at))))
+     from (select distinct on (batch_id, subject_id, state->>'planned')
+                  batch_id, subject_id, state->>'planned' as planned, began_at
+             from batch_state_changes
+            where kind = 'stage' and state->>'planned' is not null
+            order by batch_id, subject_id, state->>'planned', id) said,
+          demo_windows w
+    where c.kind = 'stage' and w.clock = 'db'
+      and c.batch_id = said.batch_id and c.subject_id = said.subject_id
+      and c.state->>'planned' = said.planned
+      and said.began_at between w.started_at and w.ended_at`,
+]
+const STAGES_AS_THEY_ARE = `update batch_state_changes c
+      set state = assessment_state_of_stage(p)
+     from batch_phases p
+    where c.kind = 'stage' and c.subject_id = p.id
+      and c.id = (select max(o.id) from batch_state_changes o
+                   where o.kind = 'stage' and o.subject_id = p.id)`
+
+/**
+ * A round is read by the order of its notes, which is the order things
+ * happened in. Two steps the story puts at one moment each bring their own
+ * offsets into it, so what the notes say is dealt out again by its time; the
+ * notes of any one thing already are in order, and stay so.
+ */
+const NOTES_IN_ORDER = `with places as (
+    select id, batch_id, row_number() over (partition by batch_id order by id) as place
+      from batch_state_changes
+  ), told as (
+    select id as was, batch_id, kind, subject_id, state, recorded_at, actor_id, began_at,
+           row_number() over (partition by batch_id order by recorded_at, id) as place
+      from batch_state_changes
+  )
+  update batch_state_changes c
+     set kind = told.kind, subject_id = told.subject_id, state = told.state,
+         recorded_at = told.recorded_at, actor_id = told.actor_id, began_at = told.began_at
+    from places join told using (batch_id, place)
+   where c.id = places.id and told.was <> c.id`
+
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
 
 /**
@@ -186,6 +241,9 @@ export const rewrite = async (pool: Pool, timeline: Timeline): Promise<number> =
   let moved = 0
   try {
     await client.query('begin')
+    // the product keeps what was written as it was written, and notes down
+    // every change: this is neither a change nor the product's to refuse
+    await client.query(`set local session_replication_role = replica`)
     await client.query(
       `create temporary table demo_windows (clock text, started_at timestamptz, ended_at timestamptz, at timestamptz) on commit drop`,
     )
@@ -196,6 +254,8 @@ export const rewrite = async (pool: Pool, timeline: Timeline): Promise<number> =
       )
     }
     const clockOf = (table: string, column: string) => (onNodeClock(table, column) ? 'node' : 'db')
+    // before the notes themselves are moved, by which these are placed
+    for (const statement of STAGE_NOTES) await client.query(statement)
     // companions first, while the column they follow still holds real time
     for (const [table, companions] of Object.entries(COMPANION_COLUMNS)) {
       for (const [column, follows] of Object.entries(companions)) {
@@ -262,6 +322,8 @@ export const rewrite = async (pool: Pool, timeline: Timeline): Promise<number> =
         moved += result.rowCount ?? 0
       }
     }
+    await client.query(STAGES_AS_THEY_ARE)
+    await client.query(NOTES_IN_ORDER)
     await client.query('commit')
   } catch (error) {
     await client.query('rollback')
