@@ -14,17 +14,16 @@ import { EditorSheet } from './EditorSheet.tsx'
 import { sheetStyles } from './shared-styles.ts'
 import { FieldSettingsForm } from './FieldSettings.tsx'
 import { RangeEditor } from './RecognitionSheet.tsx'
+import { admittedSchemaOf, parameterSchemaOf } from './draft/schema.ts'
 import {
-  admittedSchemaOf,
-  linkOf,
-  parameterSchemaOf,
   type Contract,
   type Draft,
-  type Standing,
   type FieldDraft,
   type FieldType,
+  linkOf,
   type RecognitionDraft,
-} from './model.ts'
+} from './draft/shape.ts'
+import type { Standing } from './draft/server-issues.ts'
 import { boundsWords, kindWords } from './words.ts'
 import * as m from '#messages'
 

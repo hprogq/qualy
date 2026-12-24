@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { copyOf, draftOf, stagesOn } from '../src/client/items/editor/model.ts'
+import { copyOf, draftOf } from '../src/client/items/editor/draft/reading.ts'
+import { stagesOn } from '../src/client/items/editor/draft/writing.ts'
 import { routesInUse, usualRoute } from '../src/client/items/editor/routes.ts'
 import type { ItemDto } from '../src/client/entry/model.ts'
 import { addressNow } from './support/screen.tsx'

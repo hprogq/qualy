@@ -3,15 +3,13 @@ import { coverageKeyOf } from './coverage.ts'
 import {
   areaOf,
   areasOf,
-  mergedProblems,
-  problemsFromIssues,
-  problemsOf,
-  type Contract,
-  type Draft,
   type EditorArea,
   type EditorProblem,
-  type ServerIssue,
-} from './model.ts'
+  mergedProblems,
+} from './draft/problem.ts'
+import { problemsFromIssues, type ServerIssue } from './draft/server-issues.ts'
+import { problemsOf } from './draft/checks.ts'
+import type { Contract, Draft } from './draft/shape.ts'
 
 // Everything between a composition and a save, whoever found it: this
 // screen as it is typed, the server reading the same composition, and the

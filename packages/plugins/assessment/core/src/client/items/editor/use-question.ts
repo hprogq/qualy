@@ -27,40 +27,34 @@ import { tableIn } from '../table/scoring.ts'
 import { coverageKeyOf, coverageRequestsOf } from './coverage.ts'
 import {
   admittedSchemaOf,
-  blankField,
-  blankStage,
-  broughtBack,
   describedRefinement,
-  draftOf,
-  draftProposed,
   fieldFromSchema,
   fieldTypeOf,
   freshRecognition,
-  handleFor,
-  linkOf,
-  mergedProblems,
-  nextKey,
-  nextOptionKey,
   parameterSchemaOf,
-  problemsFromIssues,
-  problemsOf,
-  recognitionRows,
-  spelled,
-  stated,
-  stagesOn,
-  withStageAt,
-  withoutField,
+} from './draft/schema.ts'
+import {
+  blankField,
+  blankStage,
   type Contract,
   type Draft,
   type FieldDraft,
   type FieldType,
+  handleFor,
+  linkOf,
   type Mode,
-  type QuestionVersion,
+  nextKey,
+  nextOptionKey,
   type RecognitionDraft,
+  recognitionRows,
   type ScoringDraft,
-  type ServerIssue,
-  type Standing,
-} from './model.ts'
+  withoutField,
+} from './draft/shape.ts'
+import { broughtBack, draftOf, draftProposed, type QuestionVersion } from './draft/reading.ts'
+import { mergedProblems } from './draft/problem.ts'
+import { problemsFromIssues, type ServerIssue, type Standing } from './draft/server-issues.ts'
+import { problemsOf } from './draft/checks.ts'
+import { spelled, stagesOn, stated, withStageAt } from './draft/writing.ts'
 import { staffingProblems } from './problems.ts'
 import { ownSteps } from './routes.ts'
 import { asksContract, calculatorOf, checkRead, contractRead, ownContract } from './reads.ts'

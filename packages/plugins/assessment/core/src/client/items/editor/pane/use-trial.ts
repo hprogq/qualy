@@ -8,7 +8,7 @@ import type { FieldDraft as ValueDraft } from '@qualy/web-value-form/model'
 import { assessmentApi } from '../../../api.ts'
 import type { EvidencePayload } from '../../../entry/EvidenceForm.tsx'
 import { fieldsOf } from '../../../entry/model.ts'
-import type { EditorProblem } from '../model.ts'
+import type { EditorProblem } from '../draft/problem.ts'
 import { trialRead } from '../reads.ts'
 import type { Question } from '../use-question.ts'
 import {

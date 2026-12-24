@@ -5,7 +5,7 @@ import { page } from 'vitest/browser'
 import { ReviewTracking } from '../src/client/review/ReviewTracking.tsx'
 import { ReviewRecognitions } from '../src/client/review/ReviewRecognitions.tsx'
 import { ReviewRouteTest } from '../src/client/items/editor/ReviewRouteTest.tsx'
-import { draftOf } from '../src/client/items/editor/model.ts'
+import { draftOf } from '../src/client/items/editor/draft/reading.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const entryId = '11111111-1111-4111-8111-111111111111'

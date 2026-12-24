@@ -10,7 +10,8 @@ import {
   questionMakingSlot,
   questionReviewSlot,
 } from '../../surfaces.ts'
-import { draftOf, type Contract } from './editor/model.ts'
+import { draftOf } from './editor/draft/reading.ts'
+import type { Contract } from './editor/draft/shape.ts'
 import { coverageRequestsOf } from './editor/coverage.ts'
 import { asksContract, checkRead, contractRead, ownContract } from './editor/reads.ts'
 import ItemSettingsPage from './ItemSettingsPage.tsx'

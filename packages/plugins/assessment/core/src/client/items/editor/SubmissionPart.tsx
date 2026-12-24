@@ -17,13 +17,8 @@ import {
 } from './Rows.tsx'
 import { SummaryChoice } from './SummaryChoice.tsx'
 import { form } from './form.stylex.ts'
-import {
-  admittedSchemaOf,
-  linkOf,
-  parameterSchemaOf,
-  parameterTitle,
-  type FieldDraft,
-} from './model.ts'
+import { admittedSchemaOf, parameterSchemaOf, parameterTitle } from './draft/schema.ts'
+import { type FieldDraft, linkOf } from './draft/shape.ts'
 import { type Question } from './use-question.ts'
 import { TYPE_LABEL, fieldTakesOf, kindWords, problemWords, takesOf } from './words.ts'
 import * as m from '#messages'

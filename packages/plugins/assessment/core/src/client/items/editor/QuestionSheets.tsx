@@ -9,16 +9,10 @@ import { AddFieldDialog } from './AddFieldDialog.tsx'
 import { ChoiceMappingDialog } from './ChoiceMappingDialog.tsx'
 import { FieldSheet } from './FieldSheet.tsx'
 import { RecognitionSheet } from './RecognitionSheet.tsx'
-import {
-  admittedSchemaOf,
-  fieldSchemaOf,
-  linkOf,
-  parameterTitle,
-  recognitionRows,
-  stagesOn,
-  type EditorArea,
-  type FieldDraft,
-} from './model.ts'
+import { admittedSchemaOf, fieldSchemaOf, parameterTitle } from './draft/schema.ts'
+import { type FieldDraft, linkOf, recognitionRows } from './draft/shape.ts'
+import { stagesOn } from './draft/writing.ts'
+import type { EditorArea } from './draft/problem.ts'
 import { type Ask, type Question } from './use-question.ts'
 import { boundsWords } from './words.ts'
 import * as m from '#messages'

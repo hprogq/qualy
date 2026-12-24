@@ -11,7 +11,7 @@ import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { draftKey, itemKey, type UnsavedQuestion } from './compositions.ts'
-import { type EditorArea } from './editor/model.ts'
+import type { EditorArea } from './editor/draft/problem.ts'
 import { type Outline } from './editor/problems.ts'
 import { AREA_LABEL } from './editor/words.ts'
 import { shownRows, type StructureRow } from './structure.ts'

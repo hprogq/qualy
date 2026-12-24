@@ -24,7 +24,7 @@ import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { acceptOf, FILE_KINDS, kindsOf, unwritableTokens } from '../../file-kinds.ts'
 
 import { Choice } from '../Choice.tsx'
-import { nextOptionKey, type FieldDraft, type FieldType, type OptionDraft } from './model.ts'
+import { type FieldDraft, type FieldType, nextOptionKey, type OptionDraft } from './draft/shape.ts'
 import { lastDay } from '../../entry/model.ts'
 import { TYPE_LABEL } from './words.ts'
 import * as m from '#messages'

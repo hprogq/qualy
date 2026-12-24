@@ -4,7 +4,7 @@ import { renderHook } from 'vitest-browser-react'
 import { Effect } from 'effect'
 import { useAssistant } from '@qualy/web-runtime'
 import { PendingList } from '../src/client/items/editor/PendingList.tsx'
-import type { EditorProblem } from '../src/client/items/editor/model.ts'
+import type { EditorProblem } from '../src/client/items/editor/draft/problem.ts'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 import {
   ITEM_ID,

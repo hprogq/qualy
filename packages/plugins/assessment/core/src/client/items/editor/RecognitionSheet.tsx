@@ -25,16 +25,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy
 import { tableIn } from '../table/scoring.ts'
 import { EditorSheet } from './EditorSheet.tsx'
 import { sheetStyles } from './shared-styles.ts'
-import {
-  admittedSchemaOf,
-  boundProblem,
-  parameterSchemaOf,
-  refinementOf,
-  type Contract,
-  type Draft,
-  type RecognitionDraft,
-  type Standing,
-} from './model.ts'
+import { admittedSchemaOf, parameterSchemaOf, refinementOf } from './draft/schema.ts'
+import { boundProblem } from './draft/checks.ts'
+import type { Contract, Draft, RecognitionDraft } from './draft/shape.ts'
+import type { Standing } from './draft/server-issues.ts'
 import * as m from '#messages'
 
 // What only a determination has: the name and the words a reviewer reads,

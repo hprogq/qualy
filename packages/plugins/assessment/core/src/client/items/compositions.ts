@@ -2,7 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { QuestionProposal } from '../../surfaces.ts'
 import type { ItemDto } from '../entry/model.ts'
-import { draftOf, withMintedIds, type Draft } from './editor/model.ts'
+import { draftOf, withMintedIds } from './editor/draft/reading.ts'
+import type { Draft } from './editor/draft/shape.ts'
 import type { ItemOptions } from './options.ts'
 
 // What has been typed into the round's questions and not saved yet, kept for

@@ -6,7 +6,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 
 import { Dot } from './Rows.tsx'
-import { areaOf, type EditorProblem } from './model.ts'
+import { areaOf, type EditorProblem } from './draft/problem.ts'
 import { type Verb } from './use-question-saving.ts'
 import { bar } from './form.stylex.ts'
 import { AREA_LABEL, BLOCK_LABEL, problemWords } from './words.ts'

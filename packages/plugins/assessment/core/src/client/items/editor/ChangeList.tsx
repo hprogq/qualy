@@ -4,7 +4,7 @@ import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 
 import { Tag } from './Rows.tsx'
 import type { Change } from './compare.ts'
-import type { EditorArea } from './model.ts'
+import type { EditorArea } from './draft/problem.ts'
 import { AREA_LABEL } from './words.ts'
 import * as m from '#messages'
 

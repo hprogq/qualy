@@ -6,14 +6,12 @@ import type { ItemOptions } from '../src/client/items/options.ts'
 import { compareDrafts, type Change, type Naming } from '../src/client/items/editor/compare.ts'
 import {
   broughtBack,
-  configOf,
   draftOf,
-  type Contract,
-  type Draft,
-  type EditorProblem,
-  type FieldDraft,
   type QuestionVersion,
-} from '../src/client/items/editor/model.ts'
+} from '../src/client/items/editor/draft/reading.ts'
+import { configOf } from '../src/client/items/editor/draft/writing.ts'
+import type { Contract, Draft, FieldDraft } from '../src/client/items/editor/draft/shape.ts'
+import type { EditorProblem } from '../src/client/items/editor/draft/problem.ts'
 import {
   blankRecord,
   determinationsOf,

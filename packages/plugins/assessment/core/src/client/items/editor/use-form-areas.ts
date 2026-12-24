@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
-import { areaOf, type EditorArea, type EditorProblem } from './model.ts'
+import { areaOf, type EditorArea, type EditorProblem } from './draft/problem.ts'
 
 // Which part of a question's form is being read, and going to one.
 //

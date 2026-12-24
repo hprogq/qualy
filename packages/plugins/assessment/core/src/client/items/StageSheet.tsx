@@ -16,7 +16,7 @@ import { assessmentApi } from '../api.ts'
 import { Choice } from './Choice.tsx'
 
 import { EditorSheet } from './editor/EditorSheet.tsx'
-import { stageIssuesOf } from './editor/model.ts'
+import { stageIssuesOf } from './editor/draft/checks.ts'
 import type { ItemOptions } from './options.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'

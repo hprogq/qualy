@@ -9,7 +9,9 @@ import {
 import type { ItemDto } from '../../entry/model.ts'
 import type { ItemOptions } from '../options.ts'
 import type { StageDraft } from '../StageSheet.tsx'
-import { nextStageId, policyFrom, stagesFrom } from './model.ts'
+import { nextStageId } from './draft/shape.ts'
+import { policyFrom } from './draft/writing.ts'
+import { stagesFrom } from './draft/reading.ts'
 
 // The round's own ways through review, with their steps as the pen holds
 // them. Which there are and which one is usual is the review's to say.

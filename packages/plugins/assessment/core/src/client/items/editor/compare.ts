@@ -13,23 +13,18 @@ import type { ItemOptions } from '../options.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import { tableIn } from '../table/scoring.ts'
 import { worthOf } from '../../../scoring/worth.ts'
-import {
-  admittedSchemaOf,
-  areasOf,
-  foldingOf,
-  maxEntriesOf,
-  parameterSchemaOf,
-  parameterTitle,
-  stagesOn,
-  type BindingDraft,
-  type Contract,
-  type Draft,
-  type EditorArea,
-  type FieldDraft,
-  type Mode,
-  type RecognitionDraft,
-  type ScoringDraft,
-} from './model.ts'
+import { admittedSchemaOf, parameterSchemaOf, parameterTitle } from './draft/schema.ts'
+import { areasOf, type EditorArea } from './draft/problem.ts'
+import { foldingOf, maxEntriesOf, stagesOn } from './draft/writing.ts'
+import type {
+  BindingDraft,
+  Contract,
+  Draft,
+  FieldDraft,
+  Mode,
+  RecognitionDraft,
+  ScoringDraft,
+} from './draft/shape.ts'
 import { calculatorOf, ownContract } from './reads.ts'
 import { TYPE_LABEL, boundsWords, fieldBoundsWords, stepName, whoTakes } from './words.ts'
 import * as m from '#messages'

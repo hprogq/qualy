@@ -25,10 +25,9 @@ import {
   parameterDescription,
   parameterSchemaOf,
   parameterTitle,
-  type Contract,
-  type EditorProblem,
-  type RecognitionDraft,
-} from './model.ts'
+} from './draft/schema.ts'
+import type { Contract, RecognitionDraft } from './draft/shape.ts'
+import type { EditorProblem } from './draft/problem.ts'
 import { type Question } from './use-question.ts'
 import { kindWords, linkVerdictOf, problemWords, takesOf, type LinkVerdict } from './words.ts'
 import * as m from '#messages'

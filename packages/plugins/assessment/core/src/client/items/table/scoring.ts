@@ -9,7 +9,8 @@ import {
   type ScoreTable,
   type TableIssue,
 } from '../../../scoring/score-table.ts'
-import type { Contract, EditorProblem, ScoringDraft } from '../editor/model.ts'
+import type { Contract, ScoringDraft } from '../editor/draft/shape.ts'
+import type { EditorProblem } from '../editor/draft/problem.ts'
 import { isBlank, tidy, writtenColumns, writtenRows } from './edits.ts'
 import { TITLE_CELLS, cellAt, nameCell } from './places.ts'
 

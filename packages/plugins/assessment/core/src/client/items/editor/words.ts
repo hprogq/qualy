@@ -14,15 +14,13 @@ import { FILE_KINDS, kindsOf } from '../../file-kinds.ts'
 import type { ItemOptions } from '../options.ts'
 import type { StageDraft } from '../StageSheet.tsx'
 import {
-  linkOf,
   type Contract,
   type Draft,
-  type EditorArea,
-  type EditorBlock,
-  type EditorProblem,
   type FieldDraft,
   type FieldType,
-} from './model.ts'
+  linkOf,
+} from './draft/shape.ts'
+import type { EditorArea, EditorBlock, EditorProblem } from './draft/problem.ts'
 import * as m from '#messages'
 
 // The words the editor uses for types, bounds and what is left to do.

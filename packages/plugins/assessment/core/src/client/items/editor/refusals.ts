@@ -11,7 +11,7 @@ import type {
 } from '../../../errors.ts'
 import type { ChangeImpact } from '../ImpactDialog.tsx'
 import { scoringIncompatibleValues } from '../scoring-refusals.ts'
-import type { ServerIssue } from './model.ts'
+import type { ServerIssue } from './draft/server-issues.ts'
 import * as m from '#messages'
 
 // What a refused save or publication means for the question it was about.

@@ -4,7 +4,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Button } from '@qualy/ui/button'
 
 import { ProblemRows } from './PendingList.tsx'
-import type { EditorProblem } from './model.ts'
+import type { EditorProblem } from './draft/problem.ts'
 import type { Refused } from './refusals.ts'
 import type { Verb } from './use-question-saving.ts'
 import * as m from '#messages'

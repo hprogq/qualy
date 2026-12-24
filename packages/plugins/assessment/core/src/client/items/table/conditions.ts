@@ -3,15 +3,15 @@ import type { ChoiceSchema } from '@qualy/value-schema'
 import type { ScoreTable, TableAxis } from '../../../scoring/score-table.ts'
 import {
   blankField,
-  handleFor,
-  nextKey,
-  withoutField,
   type ConditionSeat,
   type Draft,
   type FieldDraft,
+  handleFor,
+  nextKey,
   type RecognitionDraft,
   type ScoringDraft,
-} from '../editor/model.ts'
+  withoutField,
+} from '../editor/draft/shape.ts'
 import { tableIn } from './scoring.ts'
 
 // What hangs on a table's conditions, moved with them.

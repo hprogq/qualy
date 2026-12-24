@@ -1,4 +1,4 @@
-import { areaOf, type EditorArea, type EditorProblem } from './model.ts'
+import { areaOf, type EditorArea, type EditorProblem } from './draft/problem.ts'
 import { SectionCount } from './Rows.tsx'
 import * as m from '#messages'
 

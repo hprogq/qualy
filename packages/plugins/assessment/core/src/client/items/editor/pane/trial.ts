@@ -14,17 +14,10 @@ import {
 
 import { type EvidenceFieldSpec, type EvidencePayload } from '../../../entry/EvidenceForm.tsx'
 import { answerOf, offeredOptions } from '../../../entry/model.ts'
-import {
-  admittedSchemaOf,
-  areaOf,
-  fieldSchemaOf,
-  maxEntriesOf,
-  parameterSchemaOf,
-  recognitionRows,
-  type Contract,
-  type Draft,
-  type EditorProblem,
-} from '../model.ts'
+import { admittedSchemaOf, fieldSchemaOf, parameterSchemaOf } from '../draft/schema.ts'
+import { areaOf, type EditorProblem } from '../draft/problem.ts'
+import { maxEntriesOf } from '../draft/writing.ts'
+import { type Contract, type Draft, recognitionRows } from '../draft/shape.ts'
 import { TRIAL_RECORDS_MOST } from '../../../../api/items.ts'
 import { inOwnWords } from '../../../../scoring/own-words.ts'
 

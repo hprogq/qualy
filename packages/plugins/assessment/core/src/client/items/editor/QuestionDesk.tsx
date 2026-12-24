@@ -38,15 +38,10 @@ import { SubmissionPart } from './SubmissionPart.tsx'
 import { NARROW_BAR } from './bar-shape.ts'
 import { type Naming } from './compare.ts'
 import { bar, form } from './form.stylex.ts'
-import {
-  areasOf,
-  copyable,
-  stagesOn,
-  type Draft,
-  type EditorArea,
-  type EditorEntity,
-  type EditorProblem,
-} from './model.ts'
+import { areasOf, type EditorArea, type EditorEntity, type EditorProblem } from './draft/problem.ts'
+import { copyable } from './draft/reading.ts'
+import { stagesOn } from './draft/writing.ts'
+import type { Draft } from './draft/shape.ts'
 import { QuestionPane, type PaneTab } from './pane/QuestionPane.tsx'
 import { useTrial } from './pane/use-trial.ts'
 import { outlineOf, type Outline } from './problems.ts'

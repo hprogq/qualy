@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { UnreachableDialog } from '../src/client/roster/UnreachableDialog.tsx'
 import { PendingList } from '../src/client/items/editor/PendingList.tsx'
-import type { EditorProblem } from '../src/client/items/editor/model.ts'
+import type { EditorProblem } from '../src/client/items/editor/draft/problem.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const BATCH = '11111111-1111-4111-8111-111111111111'

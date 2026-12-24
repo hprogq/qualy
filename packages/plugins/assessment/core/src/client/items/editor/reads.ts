@@ -1,7 +1,8 @@
 import { FIXED_REF } from '../../../scoring/configuration.ts'
 import type { ItemDto } from '../../entry/model.ts'
 import { tableContract, tableIn } from '../table/scoring.ts'
-import { configOf, itemTypeOf, type Contract, type Draft, type ScoringDraft } from './model.ts'
+import { configOf, itemTypeOf } from './draft/writing.ts'
+import type { Contract, Draft, ScoringDraft } from './draft/shape.ts'
 
 // What the page asks the server about a question as it is composed, and the
 // name each answer is kept under.
