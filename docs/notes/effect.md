@@ -25,6 +25,19 @@ schema 体)不做对象结构解析,不受影响——恰好实现「envelope �
 它会把整块静默放行,正是该 helper 要防的失败。database 插件的 `server/config.ts` 因此在 decode 之后
 自己检查 `Object.keys(block)` 非空即拒绝并指路。其他想声明「零配置」的插件照此办理,不要依赖空 Struct。
 
+## 4.2.1 → 4.2.2(2026-12-24)
+
+依据是 `repos/effect`(tag `effect@4.2.2`)与 `packages/effect/CHANGELOG.md` 的 4.2.2 一节。没有需要改代码才能通过的变化:
+
+- **`LanguageModel.layerProviderTransformer`**(#11845):在应答解码之前处理提供方的请求与应答,上游明确把
+  「解码失败时仍能看到用量」作为用途。模型网关的计费改用它,见 [effect-ai.md](effect-ai.md#网关如何取得解码失败时的用量)。
+  源码注释写 `@since 4.3.0`,实际已随 4.2.2 的 npm 包发布。`AiErrorReason` 因此多一个 `RequestRejectedError`,
+  只在自己的 transformer 拒绝请求时出现,网关不用它:预算与开通在请求之前检查,有各自的错误类型。
+- 与本仓库有关的修正:并发的 `Effect.all`/`Effect.forEach` 在启动途中失败时会等被中断的 fiber 清理完(#12054);
+  `HttpApiBuilder` 对单一 payload 保留逐字段的校验错误(#11757);省略可选的对象查询参数不再要求它的字段(#11982)。
+- OTLP 导出的异常事件多带错误 `reason` 的标签(`effect.error.reason`,#12199)。它只是类型名;导出内容不含参数值
+  仍由 `packages/plugins/infra/database/tests/tracing.test.ts` 检查。
+
 ## 4.0.6 → 4.2.1(2026-12-19)
 
 4.0.7、4.1.0 至 4.1.7、4.2.0、4.2.1 一次升级,`@effect/tsgo` 从 0.59.0 同步到 0.78.0。依据是 `repos/effect`

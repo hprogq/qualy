@@ -62,6 +62,14 @@ fixture 并要求诊断出现。
 - 不按 active 集合动态增删数据库对象(停用不改变 schema 聚合,不变式测试守护)。
 - 共享输出文件单一 owner:插件声明贡献,聚合器拥有 contracts.gen/plugins.gen。
 
+## 发布不满一天的版本(2026-12-24)
+
+pnpm 默认不装发布不满 24 小时的版本,用来避开刚被投毒的包。但直接运行 `pnpm install` 时,它会把 catalog 里写明的
+新版本自动加进 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`,不提示就放行。这段豁免不要提交:等满一天后它就
+没有用处;确实急着升级,先核对来源再在本地临时保留。核对方法是读
+`https://registry.npmjs.org/-/npm/v1/attestations/<包>@<版本>`,确认由官方仓库的对应提交构建,并且其中的 sha512
+与锁文件一致。
+
 ## TypeScript 7(2026-08-11 换装,已实测)
 
 `pnpm typecheck` 从 ~34s 降到 ~9s(12 个 program 全量,root program 单独由 9.5s 降到 2.4s),

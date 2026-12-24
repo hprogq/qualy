@@ -7,10 +7,10 @@
       "contentSha256": "9c5fd0f2b631701a02389246833fd0b6e7012a31d4fffbf5eedb56e5debe3c55"
     },
     "effect": {
-      "packageVersion": "4.2.1",
-      "tag": "effect@4.2.1",
-      "commit": "97bb35b0d030a3423dd7ddb3517adfe7a1e4592b",
-      "contentSha256": "9a44140f26b3362b15bf6ef496978da108f8d6c7bb050e073a289efe9d66e54b"
+      "packageVersion": "4.2.2",
+      "tag": "effect@4.2.2",
+      "commit": "41ae3ce37fa43400c9ec758dfaaaa07ee7708e82",
+      "contentSha256": "6340f0c7dd1b75161a9cbd6eaa84f4423d1f8ccd8e60780b183bbe8aaae90c8f"
     },
     "re2js": {
       "packageVersion": "2.8.7",

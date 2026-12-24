@@ -8,7 +8,7 @@
 
 - 主开发分支：`main`。
 - 产品形态：单一代码库、单一产品、单一发布物；仓库根是 composition root。
-- 后端：Effect v4（4.2.1）是唯一运行时，API 使用 Effect HttpApi。
+- 后端：Effect v4（4.2.2）是唯一运行时，API 使用 Effect HttpApi。
 - 前端：React Server Components（data mode，已合入 `main` 并在生产运行）、Mantine 和 StyleX；Paraglide 只负责消息编译，运行时由 Qualy 管理文档语言。
 - 数据：PostgreSQL、MikroORM 实体、Kysely 查询；中央 SQL migration lineage 位于 `db/migrations`。
 - 运行时：Node 由 `mise.toml` 固定（当前 26 LTS），只有 Web 开发服务使用 Bun；类型门禁运行在 tsrs 上。
