@@ -122,6 +122,8 @@ const styles = stylex.create({
     backgroundColor: 'transparent',
     fontSize: 12.5,
     color: tokens.foreground,
+    // the box has a key of its own for this, and browsers draw another
+    '::-webkit-search-cancel-button': { display: 'none' },
   },
   searchClose: {
     display: 'inline-flex',
