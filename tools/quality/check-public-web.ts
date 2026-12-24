@@ -55,9 +55,12 @@ const shellBody = fs.existsSync(shell) ? fs.readFileSync(shell, 'utf8') : ''
 
 // A source map is the whole source, and a pointer to one is an invitation to
 // look for it. The store filters them out; this reads what is actually there.
+// A pointer is a comment that ends its line. The words alone are none: a
+// compiler that can write such pointers has them among its texts.
+const POINTER = /(?:\/\/|\/\*)[#@]\s*sourceMappingURL=[^\s'"`]+\s*(?:\*\/)?\s*$/m
 {
   const maps = served.filter((one) => /\.map(?:\.br|\.gz)?$/.test(one.asset))
-  const pointers = text.filter((one) => one.body.includes('sourceMappingURL'))
+  const pointers = text.filter((one) => POINTER.test(one.body))
   if (maps.length > 0) fail(`the release serves ${String(maps.length)} source map(s)`)
   if (pointers.length > 0) {
     fail(`${pointers.length} served file(s) point at a source map: ${pointers[0]!.asset}`)
