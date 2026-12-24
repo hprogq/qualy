@@ -362,16 +362,12 @@ describe('rows, columns and conditions', () => {
         },
       ],
     })
+    await (await cell('0:key')).click()
+    // what stands on the table arrives after the table does
     await expect
-      .poll(async () => {
-        await (await cell('0:key')).click()
-        const item = page.getByRole('menuitem', { name: /^删除行/ })
-        await expect.element(item).toBeVisible()
-        const held = item.element().hasAttribute('data-disabled')
-        await userEvent.keyboard('{Escape}')
-        return held
-      })
-      .toBe(true)
+      .element(page.getByRole('menuitem', { name: /^删除行/ }))
+      .toHaveAttribute('data-disabled')
+    await userEvent.keyboard('{Escape}')
     await (await cell('1:key')).click()
     await expect
       .element(page.getByRole('menuitem', { name: '删除行', exact: true }))
