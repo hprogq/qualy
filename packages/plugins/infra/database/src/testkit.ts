@@ -471,7 +471,12 @@ const TEST_POOL_SIZE = 2
 
 export const databaseFor = (
   url: string,
-  options: { migrations?: 'apply' | 'off'; entities?: readonly EntitySchema[] } = {},
+  options: {
+    migrations?: 'apply' | 'off'
+    entities?: readonly EntitySchema[]
+    /** more than a suite has, for one about several people at once */
+    poolSize?: number
+  } = {},
 ): Layer.Layer<Orm | DatabaseNotifications, StartupFailure> =>
   databaseLayer.pipe(
     Layer.provide(
@@ -482,7 +487,7 @@ export const databaseFor = (
             url: Redacted.make(url),
             migrations: options.migrations ?? 'apply',
             migrationsFolder,
-            poolSize: TEST_POOL_SIZE,
+            poolSize: options.poolSize ?? TEST_POOL_SIZE,
           }),
         ),
         // A suite asserting one plugin's queries hands in that plugin's own
