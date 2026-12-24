@@ -107,6 +107,7 @@
     "demo:check": "node --env-file-if-exists=.env tools/demo/check.ts",
     "demo:preview": "node --env-file-if-exists=.env tools/demo/preview.ts",
     "benchmark:formula-scoring": "node tools/benchmarks/formula-provisional-scoring.ts",
+    "benchmark:sandbox": "node tools/benchmarks/sandbox.ts",
     "brand:export": "node tools/brand/export.ts",
     "brand:preview": "node tools/brand/preview.ts",
     "brand:record": "node --env-file-if-exists=.env tools/brand/record.ts",
