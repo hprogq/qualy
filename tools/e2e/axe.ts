@@ -17,10 +17,23 @@ interface Violation {
   readonly id: string
   readonly impact: string | null
   readonly help: string
-  readonly nodes: { readonly target: readonly string[]; readonly summary?: string }[]
+  /** the elements it was found on, as they are written: their classes are hashes and name nobody */
+  readonly nodes: { readonly html: string; readonly summary?: string }[]
 }
 
 const audit = async (page: Page): Promise<Violation[]> => {
+  // as it stands: what is still fading in is fainter than anybody reads it
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (one) =>
+            one.playState === 'running' && one.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((one) => one.finished),
+    ).then(() => undefined),
+  )
   await page.addScriptTag({ content: axe })
   return page.evaluate(async () => {
     const result = await (
@@ -39,8 +52,8 @@ const audit = async (page: Page): Promise<Violation[]> => {
       impact,
       help,
       // axe's own node shape, which says why each one fails
-      nodes: (nodes as unknown as { target: unknown[]; failureSummary?: string }[]).map(
-        ({ target, failureSummary }) => ({ target: target.map(String), summary: failureSummary }),
+      nodes: (nodes as unknown as { html: string; failureSummary?: string }[]).map(
+        ({ html, failureSummary }) => ({ html, summary: failureSummary }),
       ),
     }))
   })
@@ -51,7 +64,14 @@ export const graveViolations = async (page: Page, named: string): Promise<string
   const violations = await audit(page)
   const report = violations.map(
     (one) =>
-      `${one.impact ?? '?'} ${one.id} (${String(one.nodes.length)}): ${one.help} - ${one.nodes[0]?.target.join(' ') ?? ''} ${one.nodes[0]?.summary?.replace(/\s+/g, ' ').slice(0, 220) ?? ''}`,
+      `${one.impact ?? '?'} ${one.id} (${String(one.nodes.length)}): ${one.help}\n` +
+      one.nodes
+        .slice(0, 3)
+        .map(
+          ({ html, summary }) =>
+            `    ${html.replace(/ class="[^"]*"/g, '').slice(0, 200)}\n    ${summary?.replace(/\s+/g, ' ').slice(0, 220) ?? ''}`,
+        )
+        .join('\n'),
   )
   console.log(`${named}:\n  ${report.join('\n  ') || 'none'}`)
   return violations

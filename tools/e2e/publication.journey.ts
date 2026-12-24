@@ -24,6 +24,8 @@ describe('a round published', () => {
     // a draft: how the results lie, and nobody but its lead sees it
     await page.getByTestId('publication-facts').waitFor({ timeout: 60_000 })
     await page.getByRole('heading', { name: NAME }).waitFor()
+    // read once the dialog is gone, with what it laid over the page
+    await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
     expect(await graveViolations(page, 'a draft publication')).toEqual([])
 
     // what it says of the student, as whoever publishes reads it
