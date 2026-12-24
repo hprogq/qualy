@@ -39,7 +39,7 @@ import { userActions } from '../src/actions.ts'
 import { AuthConfig } from '../src/server/auth-config.ts'
 import { serviceLayer as authLayer } from '../src/server/index.ts'
 import { LoginIcons, loginIconsLayer, loginIconApiHandlers } from '../src/server/icons.ts'
-import { loginIconApiGroup } from '../src/api.ts'
+import { loginIconApiGroup } from '../src/api/login-icons.ts'
 import { SYSTEM_ACCOUNT_USER_TYPE } from '../src/constants.ts'
 import { authClosure } from './support/closure.ts'
 

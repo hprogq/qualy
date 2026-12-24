@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
-import { LOGIN_ICON_SVG_MAX_BYTES } from '../api.ts'
+import { LOGIN_ICON_SVG_MAX_BYTES } from '../api/login-icons.ts'
 
 // Whether a piece of SVG may stand as a door's icon.
 //

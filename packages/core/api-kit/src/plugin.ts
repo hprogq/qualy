@@ -9,6 +9,7 @@ import {
 
 import { ExtensionPoint, Plugin, type AnyLayer, type PluginFeature } from '@qualy/plugin-kit'
 import { QUALY_API_ID, QUALY_API_PREFIX } from './index.ts'
+import { handlersIn } from './handlers.ts'
 import { Api as BrowserSafeApi } from './local.ts'
 import { storableBodies } from './storable-text.ts'
 import { validateErrorCodes } from './error-codes.ts'
@@ -66,6 +67,9 @@ export const Api = {
    * this module leads to the reference ui and the whole server surface.
    */
   local: BrowserSafeApi.local,
+
+  /** types the handlers of one of its groups when they are written in several files */
+  handlersIn,
 
   /** declares one group and the handlers behind it */
   group: (group: HttpApiGroup.Constraint, handlers: AnyLayer): PluginFeature =>

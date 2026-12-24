@@ -1,7 +1,10 @@
 import { HttpApiClient } from 'effect/http-api'
 import { Api } from '@qualy/api-kit/local'
 import { accessApiGroup } from '@qualy/plugin-rbac/api'
-import { identityApiGroup, loginIconApiGroup, selfApiGroup, sessionApiGroup } from '../api.ts'
+import { identityApiGroup } from '../api.ts'
+import { loginIconApiGroup } from '../api/login-icons.ts'
+import { selfApiGroup } from '../api/self.ts'
+import { sessionApiGroup } from '../api/session.ts'
 
 // This plugin's typed client surface: its own groups plus the one neighbour
 // contract its screens call - the user screens grant roles, which is rbac's

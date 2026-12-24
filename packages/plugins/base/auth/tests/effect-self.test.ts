@@ -27,7 +27,7 @@ import {
 import { driver as localDriver } from '@qualy/plugin-auth-local'
 import { userActions } from '../src/actions.ts'
 import { AuthConfig } from '../src/server/auth-config.ts'
-import { Iam, serviceLayer as authLayer } from '../src/server/index.ts'
+import { serviceLayer as authLayer, Iam } from '../src/server/index.ts'
 import { SYSTEM_ACCOUNT_USER_TYPE } from '../src/constants.ts'
 import { authClosure } from './support/closure.ts'
 

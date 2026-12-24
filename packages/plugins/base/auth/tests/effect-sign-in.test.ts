@@ -25,8 +25,8 @@ import {
   driver as localDriver,
 } from '@qualy/plugin-auth-local'
 import { authLocalApiGroup } from '@qualy/plugin-auth-local/api'
-import { sessionApiGroup } from '../src/api.ts'
-import { sessionApiHandlers } from '../src/server/index.ts'
+import { sessionApiGroup } from '../src/api/session.ts'
+import { sessionApiHandlers } from '../src/server/http/session.ts'
 import { AuthConfig } from '../src/server/auth-config.ts'
 import { layer as signInLayer } from '../src/server/sign-in.ts'
 import { sessionCookieName } from '@qualy/auth-contract/session'

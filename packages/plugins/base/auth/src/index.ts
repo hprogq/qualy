@@ -39,16 +39,17 @@ import {
   primaryNavigation,
 } from '@qualy/ui-contract'
 import { config } from './server/auth-config.ts'
-import { identityApiGroup, loginIconApiGroup, selfApiGroup, sessionApiGroup } from './api.ts'
+import { identityApiGroup } from './api.ts'
+import { loginIconApiGroup } from './api/login-icons.ts'
+import { selfApiGroup } from './api/self.ts'
+import { sessionApiGroup } from './api/session.ts'
 import { loginIconApiHandlers } from './server/icons.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
-import {
-  identityApiHandlers,
-  pluginLayer,
-  selfApiHandlers,
-  sessionApiHandlers,
-} from './server/index.ts'
+import { identityApiHandlers } from './server/http/identity.ts'
+import { pluginLayer } from './server/index.ts'
+import { selfApiHandlers } from './server/http/self.ts'
+import { sessionApiHandlers } from './server/http/session.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'

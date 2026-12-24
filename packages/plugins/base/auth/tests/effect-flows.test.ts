@@ -41,7 +41,7 @@ import {
   PUBLIC_URL_REQUIRED,
   SESSION_TTL_TOO_SHORT,
 } from '../src/server/auth-config.ts'
-import { Iam, serviceLayer as authLayer } from '../src/server/index.ts'
+import { serviceLayer as authLayer, Iam } from '../src/server/index.ts'
 import { AnonymousTenantResolver } from '../src/server/tenancy.ts'
 import { safeReturnPath } from '../src/server/flows.ts'
 import { HARD_LIMITS } from '../src/server/limiter.ts'

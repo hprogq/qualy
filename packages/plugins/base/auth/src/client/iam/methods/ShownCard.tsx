@@ -29,7 +29,11 @@ import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { authApi } from '../../api.ts'
-import { LOGIN_ICON_MAX_BYTES, LOGIN_ICON_SVG_MAX_BYTES, LOGIN_ICON_TYPES } from '../../../api.ts'
+import {
+  LOGIN_ICON_MAX_BYTES,
+  LOGIN_ICON_SVG_MAX_BYTES,
+  LOGIN_ICON_TYPES,
+} from '../../../api/login-icons.ts'
 import { LoginMethodGlyph, type IconSurface } from '../../sign-in/glyph.tsx'
 import { type ProviderRow } from './MethodSheet.tsx'
 
