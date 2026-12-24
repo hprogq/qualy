@@ -3,14 +3,10 @@ import type { Orm } from '@qualy/plugin-database/server'
 import type { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { BatchNotFound } from '../errors.ts'
+import type { ActionDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 
 // What importing needs from the rest of this domain.
-
-/** one act's answer from the batch's authority and the phase gate */
-export type ActionDecision =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly layer: string; readonly reason: string }
 
 export interface AdministrativeImportDeps {
   readonly withDb: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Orm>>

@@ -30,7 +30,8 @@ import {
   entryRevisionsOf,
   type EntryRow,
 } from './db.ts'
-import { type ActionAvailability, type ActionDecision, byPanel, type EntryDeps } from './deps.ts'
+import type { ActionDecision } from '../phase/gate.ts'
+import { type ActionAvailability, byPanel, type EntryDeps } from './deps.ts'
 import { heldInRoundOf } from './limit-db.ts'
 import { accountRefusalOf } from './limit.ts'
 import { type ParticipantAnchor, participantOf, staffReachesParticipant } from './participant-db.ts'

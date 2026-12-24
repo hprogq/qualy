@@ -3,7 +3,7 @@ import { sql } from 'kysely'
 import { runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import type { PhaseRow } from '../../src/phase/db.ts'
-import type { ActionDecision } from '../../src/phase/gates.ts'
+import type { ActionDecision } from '../../src/phase/gate.ts'
 import type { PhaseSpecInput } from '../../src/phase/plan.ts'
 import { one, reasonsOf } from './round.ts'
 

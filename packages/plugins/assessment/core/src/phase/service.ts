@@ -61,8 +61,8 @@ import {
 import { effectiveState } from './engine/queue.ts'
 import { deriveTimeline, type TimelineEntry } from './engine/timeline.ts'
 import type { EpochMillis } from './engine/types.ts'
-import type { GateContext, GateDecision } from './gate.ts'
-import type { ActionDecision, PhaseGates } from './gates.ts'
+import type { ActionDecision, GateContext, GateDecision } from './gate.ts'
+import type { PhaseGates } from './gates.ts'
 import {
   fieldEditsOf,
   type PhaseSpecInput,

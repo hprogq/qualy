@@ -51,6 +51,22 @@ export type GateDecision =
         | 'participant-out-of-scope'
     }
 
+/** whether somebody may do one thing now: their authority, the gate and the policy asked in turn */
+export type ActionDecision =
+  | { readonly allowed: true }
+  | {
+      readonly allowed: false
+      /**
+       * Which of the three questions said no.
+       *
+       * 'authority' rather than 'rbac': a participant refused here never went
+       * near a role, and calling it an rbac refusal sent whoever read it
+       * looking for a grant that was never going to exist.
+       */
+      readonly layer: 'authority' | 'gate' | 'policy'
+      readonly reason: string
+    }
+
 export function gateAllows(input: GateInput): GateDecision {
   // the gate has no opinion about codes it does not govern; rbac and the
   // resource policy still do

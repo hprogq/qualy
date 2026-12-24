@@ -93,7 +93,7 @@ it('serializes competing tab saves and keeps both versions through resolution an
 it('keeps other accounts current drafts when a reviewer sweeps their own expired work', async () => {
   const id = `reader-b:${crypto.randomUUID()}:approve`
   await leaveDraft(id, { comment: 'other account' })
-  await forgetStaleDrafts(30 * 24 * 60 * 60 * 1000, 'reader-a')
+  await forgetStaleDrafts(30 * 24 * 60 * 60 * 1000)
   expect((await readDraft(id))?.value).toEqual({ comment: 'other account' })
 })
 

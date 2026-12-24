@@ -6,25 +6,10 @@ import { BatchNotFound } from '../errors.ts'
 import { PARTICIPANT_ACTION_CODES } from '../permissions.ts'
 import { activeParticipantByUser } from '../roster/db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
-import type { GateContext, GateDecision } from './gate.ts'
+import type { ActionDecision, GateContext, GateDecision } from './gate.ts'
 import { decide, gateView } from './standing.ts'
 
 // What the stage in hand lets through, asked together with who is asking.
-
-export type ActionDecision =
-  | { readonly allowed: true }
-  | {
-      readonly allowed: false
-      /**
-       * Which of the three questions said no.
-       *
-       * 'authority' rather than 'rbac': a participant refused here never went
-       * near a role, and calling it an rbac refusal sent whoever read it
-       * looking for a grant that was never going to exist.
-       */
-      readonly layer: 'authority' | 'gate' | 'policy'
-      readonly reason: string
-    }
 
 export const makePhaseGates = ({ withDb }: ServiceContext, { batchAuthority }: AccessReading) => {
   const authorizeAction = Effect.fn('Assessment.authorizeEntryAction')(function* (

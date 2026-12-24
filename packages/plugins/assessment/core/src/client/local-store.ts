@@ -129,7 +129,7 @@ export const draftRevision = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}-${Math.random()}`
 
 /** Expiration never deletes another account's still-current drafts. */
-export const forgetStaleDrafts = (olderThanMs: number, _owner?: string): Promise<void> =>
+export const forgetStaleDrafts = (olderThanMs: number): Promise<void> =>
   inDrafts(
     'readwrite',
     (store) => {

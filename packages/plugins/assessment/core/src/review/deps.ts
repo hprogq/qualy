@@ -3,15 +3,10 @@ import type { Orm } from '@qualy/plugin-database/server'
 import type { AttachmentMeta } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { BatchNotFound, EntryActionRefused } from '../errors.ts'
-import type { GateDecision } from '../phase/gate.ts'
+import type { ActionDecision, GateDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 
 // What judging needs from the rest of this domain, and the words it shares.
-
-/** who may act now, and why not; the same shape the entry acts pass through */
-type ActionDecision =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly layer: string; readonly reason: string }
 
 export interface ReviewDeps {
   readonly withDb: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Orm>>

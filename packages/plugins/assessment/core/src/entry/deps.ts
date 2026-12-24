@@ -5,14 +5,11 @@ import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, EntryActionRefused } from '../errors.ts'
 import type { GateContext } from '../phase/gate.ts'
+import type { ActionDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 import type { AccountReading } from './participant-db.ts'
 
 // What filing needs from the rest of this domain, and the words it shares.
-
-export type ActionDecision =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly layer: string; readonly reason: string }
 
 /**
  * What a screen may do with one act on one claim: offer it, offer it
