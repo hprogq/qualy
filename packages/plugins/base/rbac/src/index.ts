@@ -19,7 +19,8 @@ import {
 import { accessApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
-import { accessApiHandlers, serviceLayer } from './server/index.ts'
+import { accessApiHandlers } from './server/http/access.ts'
+import { serviceLayer } from './server/index.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -122,4 +123,4 @@ export default plugin
 
 // the handler layers stay named exports beside the descriptor: tests build
 // single groups from them, and a value export costs nothing
-export { accessApiHandlers as apiHandlers } from './server/index.ts'
+export { accessApiHandlers as apiHandlers } from './server/http/access.ts'

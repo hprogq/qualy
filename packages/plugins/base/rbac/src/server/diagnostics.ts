@@ -4,8 +4,7 @@ import { orgNodeRowExists, userExists } from './db.ts'
 
 import type { ActivePermission } from '@qualy/rbac-contract'
 import { explainRows } from './authorization.ts'
-import { GrantNodeNotFound, GrantUserNotFound } from './grants.ts'
-import { PermissionNotFound } from './roles.ts'
+import { GrantNodeNotFound, GrantUserNotFound, PermissionNotFound } from './errors.ts'
 
 import { AccessTargetRequired } from './errors.ts'
 

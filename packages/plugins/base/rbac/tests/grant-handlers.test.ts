@@ -27,7 +27,8 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { compileActionCatalog } from '@qualy/audit-contract/plugin'
 import { entities as rbacEntities } from '../src/db/entities.ts'
 import { accessApiGroup } from '../src/api.ts'
-import { accessApiHandlers, serviceLayer as rbacLayer } from '../src/server/index.ts'
+import { accessApiHandlers } from '../src/server/http/access.ts'
+import { serviceLayer as rbacLayer } from '../src/server/index.ts'
 import { accessActions } from '../src/actions.ts'
 
 // What the grant form is told, read through the handlers the browser calls.
