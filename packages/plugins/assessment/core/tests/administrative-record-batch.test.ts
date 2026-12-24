@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Orm } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
-import { actRowsCursor } from '../src/administrative-record/service.ts'
+import { actRowsCursor } from '../src/administrative-record/model.ts'
 import { recordItem } from './support/administrative.ts'
 import { datedScoring, probeHold, probeScoring } from './support/catalogs.ts'
 import {
