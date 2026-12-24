@@ -11,9 +11,9 @@ import type {
   CalculatorRuntimeError,
   FrozenCalculatorContract,
 } from '../plugin.ts'
-import { db } from '../server/db.ts'
 import { frozenCalculatorOf } from './plan.ts'
 import { readScoringPlan } from './read-plan.ts'
+import { db } from '../db/sql.ts'
 
 /** a stored plan depends on a driver this assembly no longer provides */
 export class StoredScoringDriverMissing extends Data.TaggedError(

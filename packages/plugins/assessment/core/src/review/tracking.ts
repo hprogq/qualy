@@ -1,7 +1,8 @@
 import { Effect } from 'effect'
-import { db } from '../server/db.ts'
-import { chainNames, livePanelSeats, openPanelOf } from './db.ts'
+import { chainNames } from './chain-db.ts'
+import { livePanelSeats, openPanelOf } from './panel-db.ts'
 import { isPanelStage, stageArrival, stageStaffing, type ResolvedPolicy } from './chain.ts'
+import { db } from '../db/sql.ts'
 
 export interface ReviewRouteStage {
   readonly id: string

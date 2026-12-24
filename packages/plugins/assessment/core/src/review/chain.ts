@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
-import { nearestRoleNode, reviewersAt } from './db.ts'
+import { nearestRoleNode } from './chain-db.ts'
+import { reviewersAt } from './reviewers-db.ts'
 import type { PolicyStage, ReviewPolicy } from './policy.ts'
 
 // The two routes of one item revision, resolved against one participant's

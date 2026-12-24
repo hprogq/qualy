@@ -46,7 +46,8 @@ import { configurationAccessLayer } from './server/configuration-access.ts'
 import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.ts'
 import { itemCandidatesLayer } from './server/item-candidates.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
-import { assessmentApiHandlers, serviceLayer } from './server/index.ts'
+import { assessmentApiHandlers } from './server/http/index.ts'
+import { serviceLayer } from './server/index.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -690,4 +691,4 @@ export default plugin
 
 // the handler layers stay named exports beside the descriptor: tests build
 // single groups from them, and a value export costs nothing
-export { assessmentApiHandlers as apiHandlers } from './server/index.ts'
+export { assessmentApiHandlers as apiHandlers } from './server/http/index.ts'

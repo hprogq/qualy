@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { MAX_STAGES_PER_ROUTE } from '../src/api.ts'
+import { MAX_STAGES_PER_ROUTE } from '../src/api/limits.ts'
 import { validateReviewPolicy } from '../src/item/policy.ts'
 
 // The policy validator on its own: the frozen grammar of §14 accepted whole,

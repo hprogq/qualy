@@ -2,19 +2,11 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { readEntryChannels, type EntryChannel } from './channels.ts'
 import type { ResolvedPolicy } from '../review/chain.ts'
-import { db } from '../server/db.ts'
+import { db, epoch, jsonb, msOf } from '../db/sql.ts'
 
 // The item and score-group rows, as the configuration screens need them.
 // Same conventions as the batch queries next door: instants leave as epoch
 // milliseconds, jsonb comes back parsed, amounts stay strings.
-
-const epoch = (column: string) =>
-  sql<number | null>`(extract(epoch from ${sql.ref(column)}) * 1000)::float8`
-
-const msOf = (value: unknown): number =>
-  value instanceof Date ? value.getTime() : Number(value ?? 0)
-
-const jsonb = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`
 
 export interface ScoreGroupRow {
   id: string

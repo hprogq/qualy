@@ -1,7 +1,8 @@
 import { sql } from 'kysely'
 import { likeContains, pageWindow } from '@qualy/api-kit/schema'
-import { db } from '../server/db.ts'
-import { answeredAsk, awaitingQuery, inboxQuery, requirementsOf, type InboxRow } from './db.ts'
+import { answeredAsk, awaitingQuery, inboxQuery, type InboxRow } from './inbox-db.ts'
+import { requirementsOf } from './supplement-db.ts'
+import { db, msOf } from '../db/sql.ts'
 
 export interface InboxQuery {
   tenantId: string
@@ -92,9 +93,6 @@ const summaryMatches = (pattern: string) => sql<boolean>`exists (
  */
 const inWrittenOrder = (k: Parameters<Parameters<typeof db.query>[0]>[0]) =>
   sql`set local join_collapse_limit = 1`.execute(k)
-
-const msOf = (value: unknown): number =>
-  value instanceof Date ? value.getTime() : Number(value ?? 0)
 
 export const inboxNumberedPage = (input: InboxQuery) =>
   db.query(async (k) => {

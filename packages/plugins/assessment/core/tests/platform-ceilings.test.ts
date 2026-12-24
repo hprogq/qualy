@@ -11,7 +11,7 @@ import {
   MAX_ENTRIES_PER_ACCOUNT,
   MAX_ENTRIES_PER_ITEM,
   MAX_PARTICIPANT_ENTRIES_PER_ACCOUNT,
-} from '../src/api.ts'
+} from '../src/api/limits.ts'
 import { ITEMS_PER_BATCH_MOST } from '../src/item/config.ts'
 import { currentRevisionOf, numbered, recordItem, workbook } from './support/administrative.ts'
 import {

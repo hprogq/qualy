@@ -19,7 +19,8 @@ import {
 import { AuthConfig } from '@qualy/plugin-auth/server/sign-in'
 import { hashSessionToken } from '../../../base/auth/src/session.ts'
 import { assessmentApiGroup } from '../src/api.ts'
-import { Assessment, assessmentApiHandlers } from '../src/server/index.ts'
+import { Assessment } from '../src/server/index.ts'
+import { assessmentApiHandlers } from '../src/server/http/index.ts'
 import { AssessmentLive } from '../src/live/service.ts'
 import { ok, one, run, seed, stack } from './support/round.ts'
 

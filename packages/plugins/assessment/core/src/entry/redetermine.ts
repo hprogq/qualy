@@ -19,18 +19,12 @@ import { provenRecognition } from '../scoring/proven-recognition.ts'
 import { canonicalRecognition, recognitionHash } from '../scoring/recognition.ts'
 import { currentRecognitionOf, insertRecognition } from '../scoring/recognition-db.ts'
 import { ProbeNeeded, probeIdentity, settleWithProbe } from '../scoring/failure-boundary.ts'
-import { lockBatch, oneBatch } from '../server/db.ts'
+import { lockBatch, oneBatch } from '../batch/db.ts'
 import type { RedeterminationKind } from '../review/conclusion.ts'
-import {
-  bumpParticipantAttention,
-  cancelReviewInstance,
-  entryOf,
-  insertEntryEvent,
-  insertReviewEvent,
-  participantOf,
-  setEntryState,
-  staffReachesParticipant,
-} from './db.ts'
+import { bumpParticipantAttention } from './attention-db.ts'
+import { cancelReviewInstance, insertReviewEvent } from './round-db.ts'
+import { entryOf, insertEntryEvent, setEntryState } from './db.ts'
+import { participantOf, staffReachesParticipant } from './participant-db.ts'
 import { openRoundOf } from '../review/db.ts'
 
 // Re-determining a concluded claim (rulings of 2026-09-25).

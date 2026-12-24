@@ -1,10 +1,10 @@
 import { Effect } from 'effect'
 import type { NodeUsageReporter } from '@qualy/org-contract/plugin'
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
-import { db } from './db.ts'
 import { text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
+import { db } from '../db/sql.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)

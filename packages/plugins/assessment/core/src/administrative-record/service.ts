@@ -43,8 +43,9 @@ import { bindCitedAttachments, type CitedAttachmentStorage } from '../entry/bind
 import { announce } from '../live/events.ts'
 import { effectiveEntryCounts } from '../administrative-import/db.ts'
 import { entryRefusalOf, NOTHING_HELD } from '../entry/limit.ts'
-import { STATISTICS_REFRESH_AT, refreshEntryStatistics } from '../entry/db.ts'
-import { lockBatch, oneBatch, resolveRecordTargets } from '../server/db.ts'
+import { refreshEntryStatistics, STATISTICS_REFRESH_AT } from '../entry/db.ts'
+import { lockBatch, oneBatch } from '../batch/db.ts'
+import { resolveRecordTargets } from '../roster/db.ts'
 import {
   eventsOfOperation,
   operationRowsPage,
@@ -57,6 +58,9 @@ import {
   reversalCandidatesOfOperation,
   standingOfOperations,
 } from './db.ts'
+import { dieQuery } from '../server/context.ts'
+import type { AttachmentRef } from '../plugin.ts'
+import { BadRequest } from '@qualy/api-kit/schema'
 
 // One administrative finding, settled on a group of people.
 //
@@ -197,25 +201,145 @@ export interface AdministrativeRecordCommit extends AdministrativeRecordInput {
 export const fingerprintOf = (participantIds: readonly string[]): string =>
   hashCanonicalJson([...participantIds].sort())
 
-export const administrativeRecordService = (deps: AdministrativeRecordDeps) => {
-  /**
-   * A database that refused is not a refusal this api can express: nothing
-   * the caller did caused it and nothing they can do fixes it, so it leaves
-   * as a defect rather than as an error in every signature above.
-   */
-  const dieQuery = <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, Exclude<E, { _tag: 'QueryFailed' }>, R> =>
-    effect.pipe(
-      Effect.catchIf(
-        (error): error is E & { _tag: 'QueryFailed' } =>
-          typeof error === 'object' &&
-          error !== null &&
-          (error as { _tag?: string })._tag === 'QueryFailed',
-        (error) => Effect.die(error),
-      ),
-    ) as never
+export interface AdministrativeRecordMethods {
+  /** who one bulk administrative act would reach, and what would refuse it */
+  readonly previewAdministrativeRecord: (
+    tenantId: string,
+    batchId: string,
+    input: AdministrativeRecordInput,
+    as: Principal,
+  ) => Effect.Effect<
+    AdministrativeRecordPreview & { files: readonly AttachmentRef[] },
+    | BatchNotFound
+    | BatchReadOnly
+    | AccessDenied
+    | ItemNotFound
+    | ItemRevisionConflict
+    | DeterminationRefused
+    | EntryPayloadInvalid
+    // a selection past the ceiling is refused here too, so a reader is
+    // never shown a set the write would then refuse
+    | AdministrativeRecordRefused
+    | ScoringUnavailable,
+    ScoringRuntimeCatalog
+  >
+  /** what a determination being composed would score, before anything is written */
+  readonly previewRecordDetermination: (
+    tenantId: string,
+    batchId: string,
+    itemId: string,
+    values: unknown,
+    as: Principal,
+  ) => Effect.Effect<
+    {
+      readonly issues: readonly { readonly recognitionId: string; readonly reason: string }[]
+      readonly amount: string | null
+      readonly refusal: string | null
+    },
+    BatchNotFound | AccessDenied | ItemNotFound | ScoringUnavailable,
+    ScoringRuntimeCatalog
+  >
+  /** the act itself, all of it or none of it */
+  readonly recordAdministrativeBatch: (
+    tenantId: string,
+    batchId: string,
+    input: AdministrativeRecordCommit,
+    as: Principal,
+  ) => Effect.Effect<
+    { operationId: string; recordedCount: number },
+    | BatchNotFound
+    | BatchReadOnly
+    | AccessDenied
+    | ItemNotFound
+    | ItemRevisionConflict
+    | DeterminationRefused
+    | EntryPayloadInvalid
+    | ScoringUnavailable
+    | AdministrativeRecordTargetsChanged
+    | AdministrativeRecordFilesNotShareable
+    | AdministrativeRecordRefused,
+    ScoringRuntimeCatalog
+  >
+  /** the acts of one round, newest first, with what each comes to now */
+  readonly listAdministrativeRecords: (
+    tenantId: string,
+    batchId: string,
+    filter: { page?: number; limit: number },
+    as: Principal,
+  ) => Effect.Effect<
+    {
+      items: readonly {
+        id: string
+        itemId: string
+        itemTitle: string
+        targetKind: string
+        targetSpec: Record<string, unknown>
+        recordedCount: number
+        voidedCount: number
+        actorName: string | null
+        createdAt: string
+      }[]
+      total: number
+      page: number
+      pageSize: number
+    },
+    AccessDenied
+  >
+  /** one act, what it came to, and what has been done to it */
+  readonly getAdministrativeRecord: (
+    tenantId: string,
+    operationId: string,
+    as: Principal,
+    /** where the list of people resumes; an act may name thousands */
+    rowsCursor?: string,
+  ) => Effect.Effect<
+    {
+      id: string
+      batchId: string
+      itemId: string
+      itemTitle: string
+      itemRevisionId: string
+      targetKind: string
+      targetSpec: Record<string, unknown>
+      actorId: string | null
+      actorName: string | null
+      recordedCount: number
+      voidedCount: number
+      createdAt: string
+      rowsNextCursor: string | null
+      rows: readonly {
+        entryId: string
+        participantId: string
+        displayName: string
+        businessNo: string | null
+        status: string
+      }[]
+      events: readonly {
+        id: string
+        kind: string
+        reason: string | null
+        affectedCount: number
+        actorName: string | null
+        createdAt: string
+      }[]
+    },
+    AdministrativeRecordNotFound | BadRequest
+  >
+  /** taking a whole act back, along the rows it actually wrote */
+  readonly reverseAdministrativeRecord: (
+    tenantId: string,
+    operationId: string,
+    input: { reason: string },
+    as: Principal,
+  ) => Effect.Effect<
+    { affectedCount: number },
+    AdministrativeRecordNotFound | BatchReadOnly | EntryActionRefused | AdministrativeRecordRefused
+  >
+}
 
+export const makeAdministrativeRecordMethods = (
+  deps: AdministrativeRecordDeps,
+): AdministrativeRecordMethods => {
   const withDb = <A, E, R>(effect: Effect.Effect<A, E, R>) => dieQuery(deps.withDb(effect))
 
   /**
@@ -982,7 +1106,12 @@ export const administrativeRecordService = (deps: AdministrativeRecordDeps) => {
     }
   })
 
-  return { preview, previewDetermination, record, reverse, list, detail, shapeOf }
+  return {
+    previewAdministrativeRecord: preview,
+    previewRecordDetermination: previewDetermination,
+    recordAdministrativeBatch: record,
+    listAdministrativeRecords: list,
+    getAdministrativeRecord: detail,
+    reverseAdministrativeRecord: reverse,
+  }
 }
-
-export type { ScoringUnavailable }

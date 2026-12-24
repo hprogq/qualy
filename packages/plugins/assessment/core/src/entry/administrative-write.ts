@@ -2,17 +2,16 @@ import { Effect } from 'effect'
 import { insertRecognitionsWithIds } from '../scoring/recognition-db.ts'
 import {
   approveNewEntries,
-  bumpParticipantAttention,
-  cancelReviewInstance,
+  type EntrySource,
+  type EntryStatus,
   insertEntriesWithIds,
   insertEntryEvent,
   insertEntryRevisionsWithIds,
-  insertReviewEvent,
   insertRevisionAttachments,
   setEntryState,
-  type EntrySource,
-  type EntryStatus,
 } from './db.ts'
+import { bumpParticipantAttention } from './attention-db.ts'
+import { cancelReviewInstance, insertReviewEvent } from './round-db.ts'
 import { uuidv7 } from './uuid-v7.ts'
 
 // Writing one administrative fact, inside a transaction somebody else opened.

@@ -56,7 +56,7 @@ import {
 import { pageNumber, pageSize, type BadRequest } from '@qualy/api-kit/schema'
 import type { ItemTypeDriver } from '../plugin.ts'
 import { announce } from '../live/events.ts'
-import { bumpParticipantAttention } from '../entry/db.ts'
+import { bumpParticipantAttention } from '../entry/attention-db.ts'
 import { reviewersVeiled, unnamedUnlessOwn } from './veil.ts'
 import { conclusionOfEntry, targetColumns, type ConclusionTarget } from './conclusion.ts'
 import {
@@ -70,24 +70,26 @@ import {
   ReviewNotFound,
   ScoringUnavailable,
 } from '../errors.ts'
-import { activeParticipantByUser, lockBatch, lockTenant, oneBatch } from '../server/db.ts'
+import { activeParticipantByUser } from '../roster/db.ts'
+import { lockBatch, lockTenant, oneBatch } from '../batch/db.ts'
 import { itemOf, revisionOf } from '../item/db.ts'
 import { basisOf } from '../item/display.ts'
 import {
   advanceReviewInstance,
-  entryAttachmentHistory,
-  entryRevisionOf,
   hasOpenRound,
   insertReviewEvent,
   insertReviewInstance,
-  lockAttachments,
   nextRoundNo,
-  participantOf,
-  revisionAttachmentsOf,
   roundsOfEntry,
+} from '../entry/round-db.ts'
+import {
+  entryAttachmentHistory,
+  entryRevisionOf,
+  lockAttachments,
+  revisionAttachmentsOf,
   setEntryState,
-  staffReachesParticipant,
 } from '../entry/db.ts'
+import { participantOf, staffReachesParticipant } from '../entry/participant-db.ts'
 import type { GateDecision } from '../phase/gate.ts'
 import {
   escalationOpen,
@@ -102,60 +104,65 @@ import {
   type ResolvedStage,
 } from './chain.ts'
 import { readPolicy } from './policy.ts'
-import { standingPlace } from '../entry/db.ts'
+import { standingPlace } from '../entry/participant-db.ts'
+import { activeReviewBatches } from './inbox-db.ts'
 import {
-  activeReviewBatches,
   claimPanelSeat,
   createPanel,
-  earlierConclusions,
-  closeSupplementRequest,
-  completeInstance,
-  decisionsToday,
   endPanelAssignment,
+  insertVote,
+  livePanelSeats,
+  lockPanelRecognition,
+  openPanelOf,
+  panelRecognitionOf,
+  type PanelVoteRow,
+  resolvedPanelOpinions,
+  resolvePanel,
+  supersedeOpenPanels,
+  votesOfPanel,
+} from './panel-db.ts'
+import {
+  decisionsToday,
+  earlierConclusions,
+  previousConclusion,
+  revisionBefore,
+  scoreGroupOf,
+  siblingEntries,
+  siblingFilingOf,
+  votesToday,
+} from './context-db.ts'
+import {
+  closeSupplementRequest,
   insertSupplementAttachments,
   insertSupplementRequest,
   insertSupplementResponse,
-  insertVote,
-  instanceOf,
-  chainNames,
-  holderNamesAt,
-  livePanelSeats,
-  lockReviewInstance,
   nextSupplementNo,
-  openPanelOf,
-  previousConclusion,
-  resolvedPanelOpinions,
-  resolvePanel,
-  revisionBefore,
-  reviewEventsOf,
-  scoreGroupOf,
-  setInstanceState,
+  openAskRequesterOf,
   setInstanceSupplementState,
-  siblingEntries,
-  siblingFilingOf,
-  supersedeOpenPanels,
   supplementAttachmentHistory,
   supplementRequestOf,
-  openAskRequesterOf,
-  supplementsOf,
-  isOpenReviewState,
-  userMayReview,
-  votesOfPanel,
-  votesToday,
-  type PanelVoteRow,
-  type ReviewInstanceDetailRow,
   type SupplementRequirement,
   type SupplementRow,
+  supplementsOf,
+} from './supplement-db.ts'
+import {
   appealContextOf,
+  completeInstance,
   instanceLineageOf,
+  instanceOf,
   lastRecognitionOf,
   lockedProposalOf,
+  lockReviewInstance,
   recognitionOfInstance,
-  lockPanelRecognition,
-  panelRecognitionOf,
+  reviewEventsOf,
+  type ReviewInstanceDetailRow,
   revisionAuthorOf,
   revisionPayloadOf,
+  setInstanceState,
 } from './db.ts'
+import { chainNames, holderNamesAt } from './chain-db.ts'
+import { isOpenReviewState, userMayReview } from './reviewers-db.ts'
+import { dieQuery } from '../server/context.ts'
 
 // The single review stage, worked: a queue that is answered rather than
 // assigned, a detail that shows exactly what was judged, and a decision
@@ -767,19 +774,6 @@ const reasonsOf = (value: unknown): { reject: readonly string[]; escalate: reado
 
 export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
   const { withDb } = deps
-
-  const dieQuery = <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, Exclude<E, { _tag: 'QueryFailed' }>, R> =>
-    effect.pipe(
-      Effect.catchIf(
-        (error): error is E & { _tag: 'QueryFailed' } =>
-          typeof error === 'object' &&
-          error !== null &&
-          (error as { _tag?: string })._tag === 'QueryFailed',
-        (error) => Effect.die(error),
-      ),
-    ) as never
 
   /** the batches where judging is open this minute, out of those with work */
   const openBatches = (tenantId: string, batchIds: readonly string[]) =>

@@ -5,7 +5,8 @@ import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
-import { Assessment, type PhaseSpecInput } from '../src/server/index.ts'
+import { Assessment } from '../src/server/index.ts'
+import type { PhaseSpecInput } from '../src/phase/plan.ts'
 import {
   scoringRegistrations,
   shapeOf,

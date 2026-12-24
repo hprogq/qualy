@@ -5,7 +5,7 @@ import { sql } from 'kysely'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { transaction } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
-import { bumpParticipantAttention } from '../src/entry/db.ts'
+import { bumpParticipantAttention } from '../src/entry/attention-db.ts'
 import { GATED, ok, one, run, runningBatch, seed } from './support/round.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 

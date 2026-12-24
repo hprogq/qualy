@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
-import { db } from '../server/db.ts'
 import { routeReaches } from '../review/chain.ts'
 import { policyModeOf, readPolicy, type PolicyStage } from '../review/policy.ts'
 import { opensTo, readEntryChannels } from '../item/channels.ts'
+import { db } from '../db/sql.ts'
 
 /**
  * What a question itself allows on the claims filed under it, whatever the

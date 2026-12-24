@@ -25,7 +25,7 @@ import {
   type Draft,
   type EditorProblem,
 } from '../model.ts'
-import { TRIAL_RECORDS_MOST } from '../../../../api.ts'
+import { TRIAL_RECORDS_MOST } from '../../../../api/items.ts'
 import { inOwnWords } from '../../../../scoring/own-words.ts'
 
 // What is typed into a question being tried out, read against the question

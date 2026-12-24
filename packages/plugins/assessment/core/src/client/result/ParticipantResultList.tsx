@@ -91,7 +91,7 @@ import { ADMIN_ALERTS_FRESH_MS, adminAlertReads } from '../batch/admin-alert-rea
 import { useBatchLive } from '../live.ts'
 import { ROSTER_MAX_WAIT, ROSTER_SETTLE, settler, SYNC_FRESH } from '../roster/live-settle.ts'
 import { ScoresNotice } from '../roster/ScoresNotice.tsx'
-import { type BatchLiveEvent } from '../../api.ts'
+import type { BatchLiveEvent } from '../../api/batches.ts'
 import { ParticipantRosterRows } from './ParticipantRosterSkeleton.tsx'
 import { rosterStyles } from './roster-presentation.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'

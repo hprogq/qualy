@@ -1,4 +1,4 @@
-import { ACCESS_STANDINGS } from '../../api.ts'
+import { ACCESS_STANDINGS } from '../../api/access.ts'
 import { BATCH_STAFF_CODES } from '../../permission-codes.ts'
 
 // Which of a round's staff the page is showing, as the address says it: the

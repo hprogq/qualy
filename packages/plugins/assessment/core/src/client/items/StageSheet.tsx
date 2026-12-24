@@ -11,7 +11,7 @@ import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Input } from '@qualy/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
-import { MAX_STAGES_PER_ROUTE } from '../../api.ts'
+import { MAX_STAGES_PER_ROUTE } from '../../api/limits.ts'
 import { assessmentApi } from '../api.ts'
 import { Choice } from './Choice.tsx'
 

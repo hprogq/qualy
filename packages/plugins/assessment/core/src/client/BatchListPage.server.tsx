@@ -3,7 +3,7 @@ import { pageNumber } from '@qualy/api-kit/schema'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { readApiExit, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { isSessionRefusal, serverQueries, settle } from '@qualy/web-rsc/queries'
-import { batchListQuery } from '../api.ts'
+import { batchListQuery } from '../api/batches.ts'
 import { assessmentApi } from './api.ts'
 import { batchListRead, batchStandingRead, batchStatusOf } from './batch-list-reads.ts'
 

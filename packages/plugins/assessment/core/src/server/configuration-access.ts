@@ -4,7 +4,8 @@ import { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { AssessmentConfigurationAccess } from '../plugin.ts'
-import { batchWithinReach, managementAnchors, oneBatch } from './db.ts'
+import { batchWithinReach } from '../batch/visibility.ts'
+import { managementAnchors, oneBatch } from '../batch/db.ts'
 import { BatchNotFound } from '../errors.ts'
 
 /** the one spelling of the batch-administration permission */

@@ -14,7 +14,7 @@ import {
 } from '@qualy/plugin-auth/server/session'
 import { AuthConfig } from '@qualy/plugin-auth/server/sign-in'
 import { assessmentApiGroup } from '../../src/api.ts'
-import { assessmentApiHandlers } from '../../src/server/index.ts'
+import { assessmentApiHandlers } from '../../src/server/http/index.ts'
 import { AssessmentLive } from '../../src/live/service.ts'
 import { catalogLayers } from './catalogs.ts'
 import { one, stack } from './round.ts'

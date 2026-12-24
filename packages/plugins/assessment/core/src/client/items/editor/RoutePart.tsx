@@ -4,7 +4,7 @@ import { ChevronRightIcon, PlusIcon } from 'lucide-react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 
-import { MAX_STAGES_PER_ROUTE } from '../../../api.ts'
+import { MAX_STAGES_PER_ROUTE } from '../../../api/limits.ts'
 import { type ItemOptions } from '../options.ts'
 import { type StageDraft } from '../StageSheet.tsx'
 import { PartCount } from './PartCount.tsx'

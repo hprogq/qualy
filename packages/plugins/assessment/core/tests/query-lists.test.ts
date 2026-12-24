@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { idList, isoDate } from '../src/api.ts'
+import { idList, isoDate } from '../src/api/shared.ts'
 
 // A list-valued query parameter is a list only when it repeats.
 //

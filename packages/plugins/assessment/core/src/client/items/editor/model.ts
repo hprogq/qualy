@@ -23,7 +23,7 @@ import {
   materializeField,
   type FieldDraft as ValueDraft,
 } from '@qualy/web-value-form/model'
-import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../api.ts'
+import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../api/limits.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../../../entry/summary.ts'
 import { readPolicy, type PolicyStage, type ReviewPolicy } from '../../../review/policy.ts'
 import {

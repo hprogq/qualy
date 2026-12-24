@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
-import { MAX_ENTRIES_PER_ITEM } from '../src/api.ts'
+import { MAX_ENTRIES_PER_ITEM } from '../src/api/limits.ts'
 import { apiError } from './support/screen.tsx'
 import {
   BOTH_CALCULATORS,

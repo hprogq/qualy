@@ -1,4 +1,4 @@
-import { MAX_ENTRIES_PER_ITEM } from '../../api.ts'
+import { MAX_ENTRIES_PER_ITEM } from '../../api/limits.ts'
 import type { EvidencePayload } from './EvidenceForm.tsx'
 import {
   amountOf,

@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { startBatch } from './support/lifecycle.ts'
-import { Assessment, type PhaseSpecInput } from '../src/server/index.ts'
+import { Assessment } from '../src/server/index.ts'
+import type { PhaseSpecInput } from '../src/phase/plan.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
 
 // The roster is the batch's only population.

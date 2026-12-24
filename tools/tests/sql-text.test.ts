@@ -64,13 +64,8 @@ const ALLOWED: Record<string, string> = {
 
 /** identifiers named from a variable, per file; a change here is a change to review */
 const DYNAMIC_IDENTIFIERS: Record<string, number> = {
-  'packages/plugins/assessment/core/src/administrative-import/db.ts': 1,
-  'packages/plugins/assessment/core/src/entry/db.ts': 1,
-  'packages/plugins/assessment/core/src/item/db.ts': 1,
-  'packages/plugins/assessment/core/src/review/db.ts': 1,
-  'packages/plugins/assessment/core/src/scoring/db.ts': 1,
-  'packages/plugins/assessment/core/src/scoring/recognition-db.ts': 1,
-  'packages/plugins/assessment/core/src/server/db.ts': 13,
+  'packages/plugins/assessment/core/src/db/sql.ts': 1,
+  'packages/plugins/assessment/core/src/roster/placement-db.ts': 12,
   'packages/plugins/base/auth/src/server/db.ts': 1,
   'packages/plugins/infra/storage/src/server/db.ts': 1,
 }

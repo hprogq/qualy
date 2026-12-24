@@ -4,7 +4,7 @@ import { hashKey, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useApi, useApiQuery, useLiveChannel, type LiveChannelState } from '@qualy/web-runtime'
 import { assessmentApi, assessmentUrls } from './api.ts'
-import { batchLiveEvent, type BatchLiveEvent } from '../api.ts'
+import { batchLiveEvent, type BatchLiveEvent } from '../api/batches.ts'
 import { settler } from './roster/live-settle.ts'
 import { phaseAlarm } from './phase-alarm.ts'
 

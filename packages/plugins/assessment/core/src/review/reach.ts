@@ -1,9 +1,9 @@
 import { Effect } from 'effect'
 import { expressionBuilder, sql, type Expression } from 'kysely'
-import { db, type Schema } from '../server/db.ts'
 import { readEntryChannels } from '../item/channels.ts'
 import { routeLevels, type ReviewRoute } from './chain.ts'
 import { policyModeOf, readPolicy } from './policy.ts'
+import { db, type Schema } from '../db/sql.ts'
 
 // Who on the roster a question's review routes have nowhere to stand for.
 //

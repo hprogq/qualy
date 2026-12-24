@@ -9,13 +9,7 @@
  */
 
 import { Effect } from 'effect'
-import { sql } from 'kysely'
-import { db } from '../server/db.ts'
-
-const jsonb = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`
-
-const epoch = (column: string) =>
-  sql<number | null>`(extract(epoch from ${sql.ref(column)}) * 1000)::float8`
+import { db, epoch, jsonb } from '../db/sql.ts'
 
 export interface RecognitionWrite {
   readonly tenantId: string

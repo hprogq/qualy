@@ -4,7 +4,7 @@ import { Effect, Schema as S } from 'effect'
 import { boundedText, uuidInput } from '@qualy/api-kit/schema'
 import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
 import { formulaTerms } from '@qualy/plugin-assessment-formula/terms'
-import { BASIS_MOST } from '@qualy/plugin-assessment/api'
+import { BASIS_MOST } from '@qualy/plugin-assessment/api/limits'
 import {
   AssessmentItemCandidates,
   routesInUse,

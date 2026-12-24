@@ -1,13 +1,9 @@
 import { Effect } from 'effect'
-import { db } from '../server/db.ts'
-import { OPEN_REVIEW_STATES } from '../review/db.ts'
-import {
-  bumpParticipantAttention,
-  cancelReviewInstance,
-  insertReviewEvent,
-  repointReviewRound,
-  setEntryState,
-} from './db.ts'
+import { OPEN_REVIEW_STATES } from '../review/reviewers-db.ts'
+import { bumpParticipantAttention } from './attention-db.ts'
+import { cancelReviewInstance, insertReviewEvent, repointReviewRound } from './round-db.ts'
+import { setEntryState } from './db.ts'
+import { db } from '../db/sql.ts'
 
 // What taking somebody off a round's roster does to the work still moving on
 // their claims (§9, BatchParticipant). Membership is what a participant's every act is made

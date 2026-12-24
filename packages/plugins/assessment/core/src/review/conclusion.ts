@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { db } from '../server/db.ts'
+import { db } from '../db/sql.ts'
 
 // What a decided claim currently stands on, and whether its participant may
 // still contest it (rulings of 2026-09-25).

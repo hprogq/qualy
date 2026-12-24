@@ -5,7 +5,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { DatabaseNotifications, transaction, type Orm } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
 import { ASSESSMENT_LIVE_CHANNEL } from '../src/live/events.ts'
-import { MAX_ADMINISTRATIVE_ENTRIES_PER_ACCOUNT, MAX_ENTRIES_PER_ITEM } from '../src/api.ts'
+import { MAX_ADMINISTRATIVE_ENTRIES_PER_ACCOUNT, MAX_ENTRIES_PER_ITEM } from '../src/api/limits.ts'
 import { counts, numbered, recordItem, workbook } from './support/administrative.ts'
 import { determinationIds, errorOf, ok, one, run, runningBatch, seed } from './support/round.ts'
 import { datedScoring, gradedScoring } from './support/catalogs.ts'

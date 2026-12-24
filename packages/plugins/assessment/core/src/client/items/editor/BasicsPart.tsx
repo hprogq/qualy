@@ -6,7 +6,7 @@ import { Textarea } from '@qualy/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import type { Message } from '@qualy/i18n-contract'
 
-import { BASIS_MOST } from '../../../api.ts'
+import { BASIS_MOST } from '../../../api/limits.ts'
 import { Choice } from '../Choice.tsx'
 import type { GroupChoice } from '../structure.ts'
 import { FormCard, FormPart, Setting } from './Rows.tsx'

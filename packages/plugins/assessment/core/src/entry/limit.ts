@@ -2,7 +2,7 @@ import {
   MAX_ADMINISTRATIVE_ENTRIES_PER_ACCOUNT,
   MAX_ENTRIES_PER_ITEM,
   MAX_PARTICIPANT_ENTRIES_PER_ACCOUNT,
-} from '../api.ts'
+} from '../api/limits.ts'
 import type { EntryChannel } from '../item/channels.ts'
 
 /**

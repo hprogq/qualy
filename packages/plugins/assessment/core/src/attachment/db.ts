@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { db } from '../server/db.ts'
+import { db } from '../db/sql.ts'
 
 /** Exact frozen revision, after the caller has authorized the sibling business object. */
 export const siblingFileIds = (tenantId: string, entryId: string, revisionNo: number) =>

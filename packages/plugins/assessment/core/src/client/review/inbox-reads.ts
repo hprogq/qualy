@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { boundedText, uuidInput } from '@qualy/api-kit/schema'
-import { isoDate } from '../../api.ts'
+import { isoDate } from '../../api/shared.ts'
 import type { QueueRequest } from './queue.ts'
 
 // What the review queue reads, and with what (ReviewInboxPage.tsx).

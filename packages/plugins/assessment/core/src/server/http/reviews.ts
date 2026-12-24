@@ -1,0 +1,272 @@
+import { Effect } from 'effect'
+import { BadRequest, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { CurrentUser } from '@qualy/auth-contract/session'
+import { withDatabase } from '@qualy/plugin-database/server'
+import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
+import { listed } from '../../api/shared.ts'
+import { siblingFileIds } from '../../attachment/db.ts'
+import { Assessment } from '../index.ts'
+import { handlersOf } from './handler.ts'
+import { reviewWithFiles } from './wire.ts'
+
+export const reviewHandlers = handlersOf({
+  listReviewInbox: Effect.fn('assessment.listReviewInbox.handler')(function* ({ query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listReviewInbox(
+      principal.tenantId,
+      {
+        ...query,
+        exclude:
+          query.exclude === undefined
+            ? undefined
+            : typeof query.exclude === 'string'
+              ? [query.exclude]
+              : query.exclude,
+      },
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((item) => ({
+        ...item,
+        submittedAt: new Date(item.submittedAt).toISOString(),
+      })),
+      handledToday: page.handledToday,
+      judging: page.judging,
+    }
+  }),
+
+  listAwaitingSupplements: Effect.fn('assessment.listAwaitingSupplements.handler')(function* ({
+    query,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listAwaitingSupplements(
+      principal.tenantId,
+      {
+        batchId: query.batchId,
+        ...(query.page !== undefined ? { page: query.page } : {}),
+        ...(query.limit !== undefined ? { limit: query.limit } : {}),
+      },
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((item) => ({
+        ...item,
+        requestedAt: new Date(item.requestedAt).toISOString(),
+        answeredAt: item.answeredAt === null ? null : new Date(item.answeredAt).toISOString(),
+      })),
+    }
+  }),
+
+  getReviewInstance: Effect.fn('assessment.getReviewInstance.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const review = yield* assessment.getReviewInstance(
+      principal.tenantId,
+      params.instanceId,
+      principal,
+    )
+    return {
+      review: yield* reviewWithFiles(review, principal),
+    }
+  }),
+
+  getReviewSibling: Effect.fn('assessment.getReviewSibling.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const sibling = yield* assessment.getReviewSibling(
+      principal.tenantId,
+      params.instanceId,
+      params.entryId,
+      principal,
+    )
+    return {
+      sibling: {
+        ...sibling,
+        submittedAt: new Date(sibling.submittedAt).toISOString(),
+        files: yield* presentAttachmentMetadata(
+          principal.tenantId,
+          yield* (yield* withDatabase)(
+            siblingFileIds(principal.tenantId, params.entryId, sibling.revision.revisionNo),
+          ).pipe(Effect.orDie),
+        ),
+      },
+    }
+  }),
+
+  previewDetermination: Effect.fn('assessment.previewDetermination.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.previewDetermination(
+      principal.tenantId,
+      params.instanceId,
+      payload.values,
+      principal,
+    )
+  }),
+
+  decideReview: Effect.fn('assessment.decideReview.handler')(function* ({ params, payload }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const review = yield* assessment.decideReview(
+      principal.tenantId,
+      params.instanceId,
+      {
+        decision: payload.decision,
+        expectedStage: payload.expectedStage,
+        ...(payload.reason !== undefined ? { reason: payload.reason } : {}),
+        ...(payload.comment !== undefined ? { comment: payload.comment } : {}),
+        ...(payload.suggestedPayload !== undefined
+          ? { suggestedPayload: payload.suggestedPayload }
+          : {}),
+        ...(payload.recognition !== undefined
+          ? {
+              recognition: {
+                values: payload.recognition.values,
+                ...(payload.recognition.reason !== undefined
+                  ? { reason: payload.recognition.reason }
+                  : {}),
+              },
+            }
+          : {}),
+      },
+      principal,
+    )
+    return {
+      review: yield* reviewWithFiles(review, principal),
+    }
+  }),
+
+  reviewAlerts: Effect.fn('assessment.reviewAlerts.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.reviewAlerts(
+      principal.tenantId,
+      params.batchId,
+      principal,
+      pageNumber(query.groupPage),
+    )
+  }),
+
+  getReviewTracking: Effect.fn('assessment.getReviewTracking.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.getReviewTracking(principal.tenantId, params.entryId, principal)
+  }),
+
+  previewReviewRoutes: Effect.fn('assessment.previewReviewRoutes.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.previewReviewRoutes(
+      principal.tenantId,
+      params.batchId,
+      payload,
+      principal,
+    )
+  }),
+
+  reviewCoverage: Effect.fn('assessment.reviewCoverage.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.reviewCoverage(
+      principal.tenantId,
+      params.batchId,
+      { nodeTypeId: query.nodeTypeId, roleIds: listed(query.roleIds) },
+      principal,
+    )
+  }),
+
+  listUnreachableParticipants: Effect.fn('assessment.listUnreachableParticipants.handler')(
+    function* ({ params, query }) {
+      const assessment = yield* Assessment
+      const principal = yield* CurrentUser
+      const levels = listed(query.nodeTypeIds)
+      // one question or one composed route: both at once, or neither, is
+      // a request that does not say which people it is about
+      if ((query.itemId === undefined) === (query.nodeTypeIds === undefined)) {
+        return yield* new BadRequest({ message: 'name one question or one set of unit kinds' })
+      }
+      const limit = pageSize(query.limit, UNREACHABLE_PAGE_SIZE)
+      const found = yield* assessment.listUnreachableParticipants(
+        principal.tenantId,
+        params.batchId,
+        {
+          route:
+            query.itemId !== undefined
+              ? { kind: 'item', itemId: query.itemId, route: query.route ?? 'normal' }
+              : { kind: 'levels', nodeTypeIds: levels },
+          page: pageNumber(query.page),
+          limit,
+        },
+        principal,
+      )
+      return { items: found.rows, total: found.total, page: found.page, pageSize: limit }
+    },
+  ),
+
+  requestSupplement: Effect.fn('assessment.requestSupplement.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const review = yield* assessment.requestSupplement(
+      principal.tenantId,
+      params.instanceId,
+      {
+        instructions: payload.instructions,
+        requirements: payload.requirements,
+        expectedStage: payload.expectedStage,
+      },
+      principal,
+    )
+    return {
+      review: yield* reviewWithFiles(review, principal),
+    }
+  }),
+
+  cancelSupplement: Effect.fn('assessment.cancelSupplement.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const review = yield* assessment.cancelSupplement(
+      principal.tenantId,
+      params.requestId,
+      principal,
+    )
+    return {
+      review: yield* reviewWithFiles(review, principal),
+    }
+  }),
+
+  answerSupplement: Effect.fn('assessment.answerSupplement.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const review = yield* assessment.answerSupplement(
+      principal.tenantId,
+      params.requestId,
+      { payload: payload.payload },
+      principal,
+    )
+    return {
+      review: yield* reviewWithFiles(review, principal),
+    }
+  }),
+})
+
+// Watching over the reviewing of a round: who can judge what, and what nobody
+// can.
+
+/** a list read in a dialog beside the notice that counts it */
+const UNREACHABLE_PAGE_SIZE = 10

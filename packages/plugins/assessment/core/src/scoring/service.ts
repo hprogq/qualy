@@ -4,14 +4,15 @@ import { ScoringRuntimeCatalog } from '../plugin.ts'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
-import { MAX_ACCOUNT_EVALUATIONS } from '../api.ts'
+import { MAX_ACCOUNT_EVALUATIONS } from '../api/limits.ts'
 import {
   BatchNotFound,
   ParticipantNotFound,
   ScoringAccountTooLarge,
   ScoringUnavailable,
 } from '../errors.ts'
-import { oneBatch, oneParticipant } from '../server/db.ts'
+import { oneBatch } from '../batch/db.ts'
+import { oneParticipant } from '../roster/db.ts'
 import { groupsOf, itemsOf, revisionsByIdOf } from '../item/db.ts'
 import {
   calcParticipant,
@@ -27,7 +28,7 @@ import { readScoringPlan } from './read-plan.ts'
 import type { ScoringPlan } from './plan.ts'
 import { participantEntries, participantRowByUser, type ScoredEntryRow } from './db.ts'
 import { linkingOnly } from './linking.ts'
-import type { AccountReading } from '../entry/db.ts'
+import type { AccountReading } from '../entry/participant-db.ts'
 
 // The two halves of scoring, joined here and nowhere else: facts are
 // gathered, amounts are evaluated against each item's frozen plan, and only

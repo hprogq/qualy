@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { supportedLocales } from '@qualy/i18n-contract'
-import { MAX_PLAN_PHASES } from '../src/api.ts'
+import { MAX_PLAN_PHASES } from '../src/api/limits.ts'
 import * as m from '#messages'
 
 // A refused plan names its limit in the sentence the administrator reads.

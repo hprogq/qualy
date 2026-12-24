@@ -1,4 +1,4 @@
-import { MAX_STAGES_PER_ROUTE } from '../api.ts'
+import { MAX_STAGES_PER_ROUTE } from '../api/limits.ts'
 import { isUuid } from './uuid.ts'
 // The review policy an item revision may store: the frozen policy language
 // of assessment-design §14, and nothing outside it.

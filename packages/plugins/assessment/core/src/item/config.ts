@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { BASIS_MOST, DESCRIPTION_MOST } from '../api.ts'
+import { BASIS_MOST, DESCRIPTION_MOST } from '../api/limits.ts'
 import { SUMMARY_FIELDS_MOST, summaryFieldIdsOf } from '../entry/summary.ts'
 import type { AggregatorDriver, CalculatorDefinition, ItemTypeDriver } from '../plugin.ts'
 import { validateReviewPolicy, type PolicyIssue } from './policy.ts'

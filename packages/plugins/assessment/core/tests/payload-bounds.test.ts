@@ -1,6 +1,8 @@
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { assessmentApiGroup, MAX_PLAN_PHASES, MAX_SCORE_GROUPS } from '../src/api.ts'
+import { assessmentApiGroup } from '../src/api.ts'
+import { MAX_PLAN_PHASES } from '../src/api/limits.ts'
+import { MAX_SCORE_GROUPS } from '../src/api/items.ts'
 import { BATCH_STAFF_CODES } from '../src/permissions.ts'
 
 // What one request may carry.

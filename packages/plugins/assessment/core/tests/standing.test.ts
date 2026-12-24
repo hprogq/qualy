@@ -3,8 +3,9 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
-import { MAX_RUNNING_BATCH_CARDS } from '../src/api.ts'
-import { Assessment, type MyStanding } from '../src/server/index.ts'
+import { MAX_RUNNING_BATCH_CARDS } from '../src/api/batches.ts'
+import { Assessment } from '../src/server/index.ts'
+import type { MyStanding } from '../src/standing/service.ts'
 import { GATED, ok, phase, run, runningBatch, seed } from './support/round.ts'
 
 // What a reader has to do in the rounds under way, asked of every round at

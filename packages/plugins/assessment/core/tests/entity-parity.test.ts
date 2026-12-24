@@ -4,7 +4,7 @@ import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
-import { entities, compositeForeignKeys } from '../src/db/entities.ts'
+import { compositeForeignKeys, entities } from '../src/db/entities.ts'
 
 // Is the schema these entities build the schema assessment runs on?
 //

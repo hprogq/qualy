@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ENTRIES_PER_ITEM } from '../src/api.ts'
+import { MAX_ENTRIES_PER_ITEM } from '../src/api/limits.ts'
 import { abandonConsequence, mayFile, roomLeft } from '../src/client/entry/standing.ts'
 
 // Whether the paper still offers a new claim on a question. A question

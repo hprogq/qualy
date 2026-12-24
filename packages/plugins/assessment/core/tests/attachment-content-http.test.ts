@@ -23,7 +23,7 @@ import {
   Viewer,
 } from '@qualy/auth-contract/session'
 import { assessmentApiGroup } from '../src/api.ts'
-import { assessmentApiHandlers } from '../src/server/index.ts'
+import { assessmentApiHandlers } from '../src/server/http/index.ts'
 import { AssessmentLive } from '../src/live/service.ts'
 import { catalogLayers } from './support/catalogs.ts'
 import { backend, ok, run, seed, staged, stack } from './support/round.ts'

@@ -11,9 +11,10 @@ import {
   MAX_ADMINISTRATIVE_ENTRIES_PER_ACCOUNT,
   MAX_ENTRIES_PER_ACCOUNT,
   MAX_ENTRIES_PER_ITEM,
-} from '../src/api.ts'
+} from '../src/api/limits.ts'
 import type { ParsedWorkbook, TemplateColumn } from '../src/administrative-import/workbook.ts'
-import { AdministrativeEntryImportRow, EntryRevision } from '../src/db/entities.ts'
+import { AdministrativeEntryImportRow } from '../src/db/entities/administrative.ts'
+import { EntryRevision } from '../src/db/entities/entry.ts'
 
 // Judging a workbook without writing anything.
 //

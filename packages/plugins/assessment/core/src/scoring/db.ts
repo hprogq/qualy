@@ -1,18 +1,11 @@
 import { Effect } from 'effect'
-import { sql } from 'kysely'
-import { db } from '../server/db.ts'
 import { VOIDED_WITH_ITEM } from '../entry/db.ts'
+import { db, epoch, msOf } from '../db/sql.ts'
 
 // What input collection reads that no other module already provides: the
 // participant's entries with the payload each stands on, and the caller's
 // own membership row whatever its status - an excluded member still reads
 // the history they took part in (§32.56).
-
-const epoch = (column: string) =>
-  sql<number | null>`(extract(epoch from ${sql.ref(column)}) * 1000)::float8`
-
-const msOf = (value: unknown): number =>
-  value instanceof Date ? value.getTime() : Number(value ?? 0)
 
 export const participantRowByUser = (tenantId: string, batchId: string, userId: string) =>
   db

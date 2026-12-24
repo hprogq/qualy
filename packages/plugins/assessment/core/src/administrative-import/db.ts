@@ -2,21 +2,16 @@ import { pageWindow } from '@qualy/api-kit/schema'
 import { transaction } from '@qualy/plugin-database/server'
 import { Effect } from 'effect'
 import { expressionBuilder, sql, type Expression } from 'kysely'
-import { db, staffReachOver, type Schema } from '../server/db.ts'
+import { staffReachOver } from '../access/db.ts'
 import type { EntryStatus } from '../entry/db.ts'
 import { PARTICIPANT_SOURCES, type HeldEntries } from '../entry/limit.ts'
+import { db, epoch, msOf, type Schema } from '../db/sql.ts'
 
 // The reads a bulk administrative act needs, each of them one statement.
 //
 // A workbook of two thousand rows is two thousand chances to write a loop
 // that asks the database once per row. Everything here is shaped the other
 // way round: the whole set goes in, the whole answer comes back.
-
-const epoch = (column: string) =>
-  sql<number | null>`(extract(epoch from ${sql.ref(column)}) * 1000)::float8`
-
-const msOf = (value: unknown): number =>
-  value instanceof Date ? value.getTime() : Number(value ?? 0)
 
 export interface ResolvedImportParticipant {
   readonly businessNo: string

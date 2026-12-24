@@ -2,8 +2,9 @@ import { pageWindow } from '@qualy/api-kit/schema'
 import { transaction } from '@qualy/plugin-database/server'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { db, staffReachOver } from '../server/db.ts'
+import { staffReachOver } from '../access/db.ts'
 import type { EntryStatus } from '../entry/db.ts'
+import { db } from '../db/sql.ts'
 
 // What one bulk administrative act left behind.
 //

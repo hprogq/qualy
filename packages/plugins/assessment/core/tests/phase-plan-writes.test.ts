@@ -3,14 +3,10 @@ import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
-import {
-  Assessment,
-  parseSpec,
-  planFingerprintOf,
-  type PhaseSpecInput,
-  type PlanPhase,
-} from '../src/server/index.ts'
-import { MAX_PLAN_PHASES } from '../src/api.ts'
+import { Assessment } from '../src/server/index.ts'
+import { parseSpec } from '../src/server/http/phases.ts'
+import { type PhaseSpecInput, planFingerprintOf, type PlanPhase } from '../src/phase/plan.ts'
+import { MAX_PLAN_PHASES } from '../src/api/limits.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
 
 // A plan write states the plan it wants, and every caller states it by

@@ -25,7 +25,7 @@ import {
   voidAdministrativeEntryTx,
   type AdministrativeWrite,
 } from '../entry/administrative-write.ts'
-import { STATISTICS_REFRESH_AT, refreshEntryStatistics, type EntryStatus } from '../entry/db.ts'
+import { type EntryStatus, refreshEntryStatistics, STATISTICS_REFRESH_AT } from '../entry/db.ts'
 import { entryRefusalOf, heldWith, NOTHING_HELD } from '../entry/limit.ts'
 import { itemOf, revisionOf as itemRevisionOf, revisionsByIdOf } from '../item/db.ts'
 import { opensTo } from '../item/channels.ts'
@@ -41,7 +41,7 @@ import {
   judgeRecognition,
   recognitionFormFields,
 } from '../scoring/recognition.ts'
-import { lockBatch, oneBatch } from '../server/db.ts'
+import { lockBatch, oneBatch } from '../batch/db.ts'
 import {
   effectiveEntryCounts,
   eventsOfImport,
@@ -68,6 +68,7 @@ import {
   parseAdministrativeWorkbook,
   WorkbookUnreadable,
 } from './workbook.ts'
+import { dieQuery } from '../server/context.ts'
 
 // Administrative facts in bulk: a workbook in, a whole import out or nothing,
 // and afterwards the history of what each import did and the one way to take
@@ -489,19 +490,6 @@ export const makeAdministrativeImportMethods = (
   deps: AdministrativeImportDeps,
 ): AdministrativeImportMethods => {
   const { withDb, storage } = deps
-
-  const dieQuery = <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, Exclude<E, { _tag: 'QueryFailed' }>, R> =>
-    effect.pipe(
-      Effect.catchIf(
-        (error): error is E & { _tag: 'QueryFailed' } =>
-          typeof error === 'object' &&
-          error !== null &&
-          (error as { _tag?: string })._tag === 'QueryFailed',
-        (error) => Effect.die(error),
-      ),
-    ) as never
 
   /**
    * The one admission every bulk administrative act passes through.

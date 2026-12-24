@@ -4,7 +4,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog, type RuntimeRef } from '../plugin.ts'
-import { MAX_SCORE_GROUPS } from '../api.ts'
+import { MAX_SCORE_GROUPS } from '../api/items.ts'
 import {
   ItemActionRefused,
   BatchNotFound,
@@ -18,9 +18,9 @@ import {
   ScoreGroupVersionConflict,
   ScoringUnavailable,
 } from '../errors.ts'
-import { lockBatch, oneBatch } from '../server/db.ts'
+import { lockBatch, oneBatch } from '../batch/db.ts'
 import { announce } from '../live/events.ts'
-import { bumpParticipantAttention } from '../entry/db.ts'
+import { bumpParticipantAttention } from '../entry/attention-db.ts'
 import { scaledAmount } from '../scoring/builtins.ts'
 import {
   compileScoringPlan,
@@ -58,17 +58,18 @@ import {
 } from './config.ts'
 import {
   cancelReviewInstance,
-  insertEntryEvent,
   insertReviewEvent,
   insertReviewInstance,
   nextRoundNo,
-  nodePathOf,
-  openEntriesOfItem,
-  participantOf,
   repointReviewRound,
+} from '../entry/round-db.ts'
+import {
+  insertEntryEvent,
+  openEntriesOfItem,
   setEntryState,
   VOIDED_WITH_ITEM,
 } from '../entry/db.ts'
+import { nodePathOf, participantOf } from '../entry/participant-db.ts'
 import {
   enterableFrom,
   isPanelStage,
@@ -78,7 +79,7 @@ import {
   stageStaffing,
   type ResolvedPolicy,
 } from '../review/chain.ts'
-import { createPanel } from '../review/db.ts'
+import { createPanel } from '../review/panel-db.ts'
 import {
   candidateImpactHashOf,
   decisionNeeded,

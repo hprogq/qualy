@@ -15,7 +15,8 @@ import { catalogLayers } from './support/catalogs.ts'
 import { ok, one, servicesFor } from './support/round.ts'
 import { patrolSchedule, phasePause, schedulerLayer } from '../src/phase/scheduler.ts'
 import { AssessmentLive } from '../src/live/service.ts'
-import { Assessment, serviceLayer, type PhaseSpecInput } from '../src/server/index.ts'
+import { Assessment, serviceLayer } from '../src/server/index.ts'
+import type { PhaseSpecInput } from '../src/phase/plan.ts'
 
 // The scheduler under a clock the test moves.
 //

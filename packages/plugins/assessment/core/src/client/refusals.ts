@@ -1,5 +1,5 @@
 import type { Message } from '@qualy/i18n-contract'
-import { MAX_PLAN_PHASES } from '../api.ts'
+import { MAX_PLAN_PHASES } from '../api/limits.ts'
 import type { EditRefusalReason } from '../phase/engine/edits.ts'
 import * as m from '#messages'
 

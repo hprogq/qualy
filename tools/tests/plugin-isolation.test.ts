@@ -411,6 +411,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-org/db': 'a table closure',
   '@qualy/plugin-rbac/db': 'a table closure',
   '@qualy/plugin-assessment/api': 'the assessment read contract used by calculator slot prefetch',
+  '@qualy/plugin-assessment/api/limits': 'how much one request of the contract may hold',
   '@qualy/plugin-assessment/surfaces': 'the slot tokens assessment publishes',
   '@qualy/plugin-assessment/score-table': 'what a score table holds, and how large one may be',
   '@qualy/plugin-assessment/worth': 'what one entry comes to under a built-in way of scoring',
