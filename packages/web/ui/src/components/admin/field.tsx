@@ -24,6 +24,13 @@ const styles = stylex.create({
     display: 'grid',
     gap: 8,
   },
+  cardPairs: {
+    gridTemplateColumns: {
+      default: null,
+      [breakpoints.tablet]: 'repeat(2, minmax(0, 1fr))',
+      [breakpoints.desktop]: 'repeat(2, minmax(0, 1fr))',
+    },
+  },
   plainChoices: {
     display: 'grid',
     gap: 4,
@@ -392,6 +399,7 @@ export function RadioGroup({
   onChange,
   disabled,
   variant = 'list',
+  paired = false,
 }: {
   legend: string
   name: string
@@ -401,6 +409,8 @@ export function RadioGroup({
   disabled?: boolean
   /** 'cards' gives each option a full-width target, for a few real choices */
   variant?: 'list' | 'cards'
+  /** cards two to a line where there is room, over fields that stand in pairs */
+  paired?: boolean
 }) {
   if (variant === 'cards') {
     return (
@@ -411,7 +421,7 @@ export function RadioGroup({
           value={selected}
           onValueChange={onChange}
           {...(disabled !== undefined ? { disabled } : {})}
-          xstyle={styles.cardChoices}
+          xstyle={[styles.cardChoices, paired && styles.cardPairs]}
         >
           {options.map((option) => {
             const on = selected === option.value
@@ -419,7 +429,12 @@ export function RadioGroup({
               <label
                 key={option.value}
                 data-picked={on}
-                {...stylex.props(styles.card, on && styles.cardChecked)}
+                {...stylex.props(
+                  styles.card,
+                  on && styles.cardChecked,
+                  // one that cannot be had, not the group held while it saves
+                  option.disabled === true && styles.optionRowDisabled,
+                )}
               >
                 <span {...stylex.props(styles.cardBody)}>
                   <span {...stylex.props(styles.cardTitle)}>{option.label}</span>
