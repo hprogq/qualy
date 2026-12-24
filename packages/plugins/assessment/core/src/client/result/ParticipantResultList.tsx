@@ -1,101 +1,46 @@
-import { Effect } from 'effect'
-import {
-  useApiMutation,
-  useApi,
-  useApiQuery,
-  useHydrating,
-  useLoadFailure,
-} from '@qualy/web-runtime'
-import {
-  assertNever,
-  formatPlatformFailure as formatError,
-  type UseCaseApiFailure,
-} from '@qualy/web-i18n'
-
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { keepPreviousData, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { useQuery } from '@qualy/web-runtime/query'
-import { useHandedQueryState } from '@qualy/web-runtime/query-hydration'
 import * as stylex from '@stylexjs/stylex'
-import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
-import {
-  ChevronRightIcon,
-  EllipsisIcon,
-  ListTreeIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
-  SearchXIcon,
-  UsersIcon,
-} from 'lucide-react'
-
-import { useTerm } from '@qualy/plugin-settings/client/terms'
+import { SearchXIcon, UsersIcon } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { authTerms } from '@qualy/auth-contract/terms'
-
-import { AsyncSection, Feedback, ConfirmDialog } from '@qualy/ui/admin'
+import { useTerm } from '@qualy/plugin-settings/client/terms'
+import { AsyncSection, Feedback } from '@qualy/ui/admin'
+import { Button } from '@qualy/ui/button'
+import { Pager } from '@qualy/ui/pager'
 import {
-  Card,
   Blank,
+  Card,
   CardFoot,
-  Cell,
   DetailSheet,
   ResizableSplit,
-  SearchField,
-  Status,
   StickyFill,
   Table,
   TableHead,
-  TableRow,
 } from '@qualy/ui/screen'
-import { toast } from '@qualy/ui/toast'
-import { Badge } from '@qualy/ui/badge'
-import { Button } from '@qualy/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@qualy/ui/dropdown-menu'
-
-import { Pager } from '@qualy/ui/pager'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
-import { Spinner } from '@qualy/ui/spinner'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsBelow } from '@qualy/ui/use-mobile'
-import { AtWidth } from '@qualy/ui/at-width'
-import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-preferences'
-import { UnitPath } from '@qualy/ui/unit-path'
-import { VisuallyHidden } from '@qualy/ui/visually-hidden'
-import { AddPeopleDialog } from '../roster/AddPeopleDialog.tsx'
-import { ImportDialog } from '../roster/ImportDialog.tsx'
-import { PlacementDialog, type PlacementDecision } from '../roster/PlacementDialog.tsx'
-import { RosterNotices } from '../roster/RosterNotices.tsx'
-import { RosterUnitTree } from '../roster/RosterUnitTree.tsx'
-import { UnreachableDialog } from '../roster/UnreachableDialog.tsx'
-import { type AdmissionOutcomeFacts } from '../roster/AdmissionOutcome.tsx'
-import { RosterFilings, RosterFilingsHead } from '../roster/RosterFilings.tsx'
-import { waitsOnAnything } from '../roster/filings.ts'
-import { RosterScore } from '../roster/RosterScore.tsx'
-import { unitPathOf } from '../roster/unit-path.ts'
-import {
-  ROSTER_PAGE_SIZE,
-  ROSTER_WAITING,
-  rosterQueryOf,
-  useRosterSearch,
-  type RosterView,
-  type RosterWaiting,
-} from '../roster/roster-view.ts'
-
+import { formatPlatformFailure as formatError } from '@qualy/web-i18n'
+import * as commonMessages from '@qualy/web-i18n/messages'
+import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
+import { useQuery } from '@qualy/web-runtime/query'
+import * as m from '#messages'
 import { assessmentApi } from '../api.ts'
 import { ADMIN_ALERTS_FRESH_MS, adminAlertReads } from '../batch/admin-alert-reads.ts'
-import { useBatchLive } from '../live.ts'
-import { ROSTER_MAX_WAIT, ROSTER_SETTLE, settler, SYNC_FRESH } from '../roster/live-settle.ts'
+import { RosterFilingsHead } from '../roster/RosterFilings.tsx'
+import { RosterNotices } from '../roster/RosterNotices.tsx'
+import { RosterScore } from '../roster/RosterScore.tsx'
+import { RosterUnitTree } from '../roster/RosterUnitTree.tsx'
 import { ScoresNotice } from '../roster/ScoresNotice.tsx'
-import type { BatchLiveEvent } from '../../api/batches.ts'
+import { ROSTER_PAGE_SIZE, type RosterView } from '../roster/roster-view.ts'
 import { ParticipantRosterRows } from './ParticipantRosterSkeleton.tsx'
+import { RosterRow } from './list/RosterRow.tsx'
+import { RosterToolbar } from './list/RosterToolbar.tsx'
+import { usePlacementDecisions } from './list/use-placement-decisions.tsx'
+import { useRosterChanges } from './list/use-roster-changes.tsx'
+import { useRosterPage } from './list/use-roster-page.ts'
+import { useRosterUnits } from './list/use-roster-units.ts'
+import { TWO_COLUMNS } from './list/widths.ts'
 import { rosterStyles } from './roster-presentation.ts'
-import * as commonMessages from '@qualy/web-i18n/messages'
-import * as m from '#messages'
 
 // The roster, walked by page, with where each person stands.
 //
@@ -110,44 +55,6 @@ import * as m from '#messages'
 // so opening somebody and coming back lands on the same page of the same
 // question, and the account opened over it can walk to the next person.
 
-/**
- * The width from which the unit tree stands beside the list rather than
- * folding into one control in the toolbar.
- *
- * Counted from what the table needs, not from where two columns first fit:
- * a laptop's 1280 less the rail (224), a scrollbar's gutter (17), the page's
- * margins (48), the tree (312) and the gap (20) leaves the list 659 pixels.
- * The row takes its padding (32) and gaps (64), the number (104), a name
- * with its unit (144 at least), the waiting counts (144 at most), a total
- * (120) and a menu (32): 640. An inch narrower and the name is what gives.
- */
-const TWO_COLUMNS = 1280 as const
-
-/**
- * A select cannot hold the empty string as a value, so "no narrowing" needs
- * a word of its own, one that none of these selects' choices uses.
- */
-const ALL = 'all'
-
-/**
- * The wake-ups that can move somebody's total, rather than only what they
- * wait on. A `sync`, which opens every connection, is weighed on its own.
- */
-const MOVES_TOTALS: ReadonlySet<BatchLiveEvent['kind']> = new Set([
-  'entries-changed',
-  'review-instance-changed',
-  'item-changed',
-  'result-changed',
-])
-
-const WAITING_WORDS: Record<RosterWaiting, () => string> = {
-  inReview: m.roster_waitingInReview,
-  toSupplement: m.roster_waitingToSupplement,
-  reconsidering: m.roster_waitingReconsidering,
-  toRevise: m.roster_waitingToRevise,
-  blocked: m.roster_waitingBlocked,
-}
-
 const styles = stylex.create({
   count: {
     fontSize: 13,
@@ -161,81 +68,6 @@ const styles = stylex.create({
   },
   spacer: { display: { default: 'block', [breakpoints.phone]: 'none' }, flexGrow: 1 },
   unitsSeat: { display: 'flex', minHeight: 0, minWidth: 0, flexGrow: 1, flexDirection: 'column' },
-  // Which units the list is of, as one control in the toolbar: where the
-  // tree is folded away it says the unit and brings the tree back; where
-  // there is no room for a tree it opens it in a sheet. Shaped like the
-  // choices beside it, so the toolbar reads as one row of questions.
-  unitSwitch: {
-    display: 'inline-flex',
-    height: 36,
-    maxWidth: { default: '16rem', [breakpoints.tablet]: '12rem', [breakpoints.phone]: 'none' },
-    width: { default: 'auto', [breakpoints.phone]: '100%' },
-    // it says which units the list is of, so it keeps its words while the
-    // choices beside it, which have room to spare, give way first; a long
-    // unit's name is held to a width the row can always spare
-    flexShrink: 0,
-    minWidth: 0,
-    alignItems: 'center',
-    gap: 8,
-    paddingInline: 12,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    borderRadius: tokens.radiusMd,
-    backgroundColor: {
-      default: tokens.input,
-      ':hover': `color-mix(in oklab, ${tokens.surfaceMuted} 50%, ${tokens.input})`,
-    },
-    fontFamily: 'inherit',
-    fontSize: 14,
-    textAlign: 'start',
-    color: 'inherit',
-    cursor: 'pointer',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-  },
-  unitSwitchName: {
-    minWidth: 0,
-    flexGrow: 1,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  treeToggle: {
-    paddingInline: {
-      default: 0,
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 12,
-    },
-    justifyContent: {
-      default: 'center',
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 'flex-start',
-    },
-  },
-  treeOpenMark: {
-    display: {
-      default: 'block',
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 'none',
-    },
-  },
-  treeFoldedMark: {
-    display: {
-      default: 'none',
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 'block',
-    },
-  },
-  unitSwitchIcon: { width: 15, height: 15, flexShrink: 0, color: tokens.mutedForeground },
   // the unit the list is narrowed to, where the tree no longer holds it
   offTree: {
     display: 'flex',
@@ -247,13 +79,6 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   offTreeName: { minWidth: 0, overflowWrap: 'anywhere' },
-  busy: { width: 14, height: 14, flexShrink: 0, color: tokens.mutedForeground },
-  nameWithMark: { display: 'inline-flex', minWidth: 0, alignItems: 'center', gap: 8 },
-  name: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  mark: { display: 'inline-flex', flexShrink: 0 },
-  unitLine: { display: 'flex', minWidth: 0, fontWeight: 400 },
-  // a column's none, as light as the dash of a row with nothing waiting
-  none: { color: `color-mix(in oklab, ${tokens.mutedForeground} 55%, transparent)` },
 })
 
 export function ParticipantResultList({
@@ -274,41 +99,32 @@ export function ParticipantResultList({
   onOpen: (participantId: string) => void
 }) {
   const query = useApiQuery(assessmentApi)
-  const api = useApi(assessmentApi)
-
-  const queryClient = useQueryClient()
-
   const failures = useLoadFailure()
-  const [failure, setFailure] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [excluding, setExcluding] = useState<{ id: string; name: string } | null>(null)
-  const [reconciling, setReconciling] = useState(false)
   const businessNo = useTerm(authTerms.businessNumber)
   // the tree folds into one line at a width of its own; the rows stack only
   // on a phone, where the table has no head to line its columns up under
   const narrow = useIsBelow(TWO_COLUMNS)
   const [unitsOpen, setUnitsOpen] = useState(false)
-  const treeOpen = !useLayoutPreference('assessment-roster-tree-folded')
-  const hydrating = useHydrating()
 
-  // the same words, asked the same way, as the list beside an open account
-  const search = useRosterSearch(view.q, onView)
+  // whether the organization has anybody elsewhere: the totals ride on the
+  // first page, so one row is all this has to fetch to know
+  const placementsRead = query.assessment.listParticipantPlacements.queryOptions(
+    adminAlertReads(batchId).placements,
+  )
+  const placements = useQuery({
+    ...placementsRead,
+    staleTime: ADMIN_ALERTS_FRESH_MS,
+    enabled: manageable && !archived,
+  })
+  // Only the details opened from an admission outcome read this endpoint.
+  // Keep that open dialog fresh without fetching review alerts for the list.
+  const alertsRead = query.assessment.reviewAlerts.queryOptions({ params: { batchId }, query: {} })
 
-  const pageRows = query.assessment.listParticipantAccounts.queryOptions({
-    params: { batchId },
-    query: rosterQueryOf(view),
-  })
-  const participants = useQuery({
-    ...pageRows,
-    // the rows of the page being left stay up until the next one arrives,
-    // so turning a page does not blank the table
-    placeholderData: keepPreviousData,
-  })
-  // one list per answer, so what is measured from the rows is measured once
-  const rows = useMemo(() => participants.data?.items ?? [], [participants.data])
-  const total = participants.data?.total ?? 0
-  const page = participants.data?.page ?? view.page
+  const roster = useRosterPage(batchId, view, [alertsRead.queryKey, placementsRead.queryKey])
+  const { participants, rows, total, page, scores } = roster
+  const units = useRosterUnits(batchId, view)
+  const changes = useRosterChanges({ batchId, onOpen })
+  const placement = usePlacementDecisions(batchId)
 
   // The pager is at the foot of the list, and the next page is read from its
   // top. The jump waits for the new rows and is instant: a smooth scroll
@@ -327,314 +143,11 @@ export function ParticipantResultList({
     const under = (scroller && parseFloat(getComputedStyle(scroller).scrollPaddingTop)) || 0
     if (node.getBoundingClientRect().top < port + under) node.scrollIntoView({ block: 'start' })
   }, [participants.isPlaceholderData, rows])
-  // the page's totals, asked once its rows are known and never before: the
-  // rows are what somebody came for, and they must not wait on arithmetic
-  const ids = rows.map((row) => row.id)
-  const pageScores = query.assessment.listParticipantScores.queryOptions({
-    params: { batchId },
-    query: { participantIds: ids },
-  })
-  const scoreEnabled = ids.length > 0 && !participants.isPlaceholderData
-  const scores = useQuery({ ...pageScores, enabled: scoreEnabled })
-  const handedScores = useHandedQueryState<typeof scores.data>(pageScores.queryKey)
-  const scoreData = handedScores === undefined ? scores.data : handedScores?.data
-  const scoreError = handedScores === undefined ? scores.error : handedScores?.error
-  const scoreTime =
-    handedScores === undefined ? scores.dataUpdatedAt : (handedScores?.dataUpdatedAt ?? 0)
-  const scoreWaiting =
-    handedScores === undefined
-      ? scores.isPending && scores.fetchStatus !== 'idle'
-      : handedScores === null && scoreEnabled
-  const scored = new Map((scoreData?.scores ?? []).map((one) => [one.participantId, one]))
-  // the scoring service down answers as one row saying so and the rest
-  // deferred, which is a page without totals as surely as a failed question
-  const serviceDown = (scoreData?.scores ?? []).some(
-    (one) => one.state === 'unavailable' && one.reason === 'scoring-unavailable',
-  )
-
-  // Live: a claim that moved changes what somebody is waiting on and what
-  // they have, so the page and its totals are read again. A burst of
-  // wake-ups - a reviewer working down a queue - is one re-read rather than
-  // one per event, and never waits past the burst's longest wait: each
-  // re-read of the totals is a page of accounts. Only this page's own
-  // question is asked again; a person somebody asked about alone is not
-  // re-asked with it: their answer gives way to the page's newer one where
-  // that says something about them, and they are asked about alone again
-  // only where it defers them once more (RosterScore). Each wake-up is
-  // gathered as whether it may move a total.
-  const latestScores = useRef(pageScores.queryKey)
-  latestScores.current = pageScores.queryKey
-  const latestRows = useRef(pageRows.queryKey)
-  latestRows.current = pageRows.queryKey
-  // the notices' own readings, named below where they are read
-  const latestAlerts = useRef<QueryKey>([])
-  const latestPlacements = useRef<QueryKey>([])
-  const [movedAt, setMovedAt] = useState(0)
-  const live = useMemo(
-    () =>
-      settler<boolean>({
-        settle: ROSTER_SETTLE,
-        maxWait: ROSTER_MAX_WAIT,
-        fire: (moves) => {
-          void queryClient.invalidateQueries({
-            queryKey: query.assessment.listParticipantAccounts.key(),
-          })
-          if (moves.some(Boolean)) {
-            setMovedAt(Date.now())
-            void queryClient.invalidateQueries({ queryKey: latestScores.current, exact: true })
-          }
-        },
-      }),
-    [queryClient, query],
-  )
-  useEffect(() => () => live.cancel(), [live])
-  // A line that has just opened finds whatever was read before it may have
-  // moved while nobody was listening - after a reconnect, the rows and their
-  // totals both. What is being read right now, or was read a moment ago,
-  // has not: the page has only just asked for its rows and totals, and
-  // asking again would work out the whole page twice.
-  useBatchLive(batchId, ({ kinds, stale }) => {
-    if (kinds.has('sync')) {
-      const lately = Date.now() - SYNC_FRESH
-      // read at some point, not being read now, and not a moment ago; what
-      // has never been read is read when it is first asked for
-      const behind = (key: QueryKey) => {
-        const read = queryClient.getQueryState(key)
-        return (
-          read !== undefined &&
-          read.dataUpdatedAt > 0 &&
-          read.fetchStatus !== 'fetching' &&
-          read.dataUpdatedAt < lately
-        )
-      }
-      const totals = behind(latestScores.current)
-      if (totals || behind(latestRows.current)) live.wake(totals)
-      // and what the roster is waiting on its administrator for, on the
-      // same terms: a question's steps or the organization may have moved
-      for (const key of [latestAlerts.current, latestPlacements.current]) {
-        if (behind(key)) void queryClient.invalidateQueries({ queryKey: key, exact: true })
-      }
-    }
-    // a question's review steps changed: who they find nowhere may have too
-    if (kinds.has('item-changed'))
-      stale(query.assessment.reviewAlerts.key({ params: { batchId }, query: {} }))
-    // a queue or a plan moving changes nothing on this list
-    const others = [...kinds].filter(
-      (kind) => kind !== 'sync' && kind !== 'plan-changed' && kind !== 'review-inbox-changed',
-    )
-    if (others.length > 0) live.wake(others.some((kind) => MOVES_TOTALS.has(kind)))
-  })
-
-  // The units the people this list can show were admitted from: the tree the
-  // list is narrowed by, and the names of each row's unit. Read through this
-  // page's own door and over the standing the list is filtered to, so the
-  // tree holds no unit whose list comes back empty, and every row's units
-  // are in it.
-  const units = useQuery({
-    ...query.assessment.listRosterUnits.queryOptions({
-      params: { batchId },
-      query: { reading: 'accounts', status: view.status === '' ? 'all' : view.status },
-    }),
-    placeholderData: keepPreviousData,
-  })
-  const byUnit = useMemo(
-    () => new Map((units.data?.units ?? []).map((unit) => [unit.id, unit])),
-    [units.data],
-  )
-  /** a row's unit, said the way the heading over that person's account says it */
-  const unitPath = (lineage: readonly { nodeId: string }[]) =>
-    units.data === undefined
-      ? { steps: [], path: '', unknown: 0 }
-      : unitPathOf(lineage, (nodeId) => byUnit.get(nodeId)?.name)
-  const chosenUnit = view.unit === '' ? undefined : byUnit.get(view.unit)
-
-  // The unit the list is narrowed to can fall out of the tree: the tree is
-  // read over the standing the list shows, and a unit with nobody of that
-  // standing is not in it. The narrowing stays - the list answers the
-  // question that was asked - and is said, by the name it had, with a way
-  // to drop it, since the tree no longer offers one.
-  const named = useRef(new Map<string, string>())
-  useEffect(() => {
-    for (const unit of units.data?.units ?? []) named.current.set(unit.id, unit.name)
-  }, [units.data])
-  const unitName = view.unit === '' ? undefined : (chosenUnit?.name ?? named.current.get(view.unit))
-  const offTree =
-    view.unit !== '' &&
-    units.data !== undefined &&
-    !units.isPlaceholderData &&
-    !byUnit.has(view.unit)
-
-  // whether the organization has anybody elsewhere: the totals ride on the
-  // first page, so one row is all this has to fetch to know
-  const placementsRead = query.assessment.listParticipantPlacements.queryOptions(
-    adminAlertReads(batchId).placements,
-  )
-  const placements = useQuery({
-    ...placementsRead,
-    staleTime: ADMIN_ALERTS_FRESH_MS,
-    enabled: manageable && !archived,
-  })
-  latestPlacements.current = placementsRead.queryKey
-  // Only the details opened from an admission outcome read this endpoint.
-  // Keep that open dialog fresh without fetching review alerts for the list.
-  const alertsRead = query.assessment.reviewAlerts.queryOptions({ params: { batchId }, query: {} })
-  latestAlerts.current = alertsRead.queryKey
-  const [unreachableOpen, setUnreachableOpen] = useState(false)
-
-  // targeted invalidation: only this plugin's reads, never the whole cache
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: query.assessment.key() })
-  const onError = (
-    error: UseCaseApiFailure<
-      Effect.Error<
-        ReturnType<
-          | typeof api.assessment.addParticipants
-          | typeof api.assessment.importParticipants
-          | typeof api.assessment.setParticipantStatus
-        >
-      >
-    >,
-  ) => {
-    switch (error._tag) {
-      case 'ASSESSMENT_BATCH_NOT_FOUND':
-        setFailure(m.error_batchNotFound())
-        return
-      case 'ASSESSMENT_BATCH_READ_ONLY':
-        setFailure(m.error_batchReadOnly())
-        return
-      case 'ASSESSMENT_BATCH_REFERENCE_INVALID':
-        setFailure(m.error_batchReferenceInvalid())
-        return
-      case 'ASSESSMENT_PARTICIPANT_INVALID':
-        setFailure(m.error_participantInvalid())
-        return
-      case 'ASSESSMENT_PARTICIPANT_NOT_FOUND':
-        setFailure(m.error_participantNotFound())
-        return
-      default:
-        assertNever(error)
-    }
-  }
-  // What people put on the roster leave it with, where there is something
-  // to say, stays in the dialog that put them there until the reader is done
-  // with it; otherwise the dialog closes on a toast, as it always has.
-  const [added, setAdded] = useState<AdmissionOutcomeFacts | null>(null)
-  const [imported, setImported] = useState<AdmissionOutcomeFacts | null>(null)
-  const warns = (facts: AdmissionOutcomeFacts) =>
-    (facts.cannotSubmit ?? 0) > 0 || (facts.systemAccounts ?? 0) > 0
-  const addPeople = useApiMutation({
-    mutationFn: (userIds: readonly string[]) =>
-      api.assessment.addParticipants({
-        params: { batchId },
-        payload: { userIds: [...userIds] },
-      }),
-    onMutate: () => setFailure(null),
-    onSuccess: (result: AdmissionOutcomeFacts) => {
-      if (warns(result)) setAdded(result)
-      else {
-        setAdding(false)
-        toast.success(m.toast_added({ count: result.added }))
-      }
-      void invalidate()
-    },
-    onError,
-  })
-  const importPeople = useApiMutation({
-    mutationFn: (selection: { orgNodeIds: readonly string[]; userTypeIds: readonly string[] }) =>
-      api.assessment.importParticipants({
-        params: { batchId },
-        payload: {
-          orgNodeIds: [...selection.orgNodeIds],
-          userTypeIds: [...selection.userTypeIds],
-        },
-      }),
-    onMutate: () => setFailure(null),
-    onSuccess: (result: AdmissionOutcomeFacts) => {
-      if (warns(result)) setImported(result)
-      else {
-        setImporting(false)
-        toast.success(m.toast_imported({ count: result.added }))
-      }
-      void invalidate()
-    },
-    onError,
-  })
-  const closeAdding = () => {
-    setAdding(false)
-    setAdded(null)
-  }
-  const closeImporting = () => {
-    setImporting(false)
-    setImported(null)
-  }
-  // from what a write just said to the questions and people concerned
-  const review = () => {
-    closeAdding()
-    closeImporting()
-    setUnreachableOpen(true)
-  }
-
-  const setStatus = useApiMutation({
-    mutationFn: (input: { participantId: string; status: 'active' | 'excluded' }) =>
-      api.assessment
-        .setParticipantStatus({
-          params: { batchId, participantId: input.participantId },
-          payload: { status: input.status },
-        })
-        .pipe(Effect.map((answer) => ({ ...answer, status: input.status }))),
-    onMutate: () => setFailure(null),
-    onSuccess: (result: { status: 'active' | 'excluded' }) => {
-      setExcluding(null)
-      toast.success((result.status === 'excluded' ? m.toast_excluded : m.toast_restored)())
-      void invalidate()
-    },
-    onError,
-  })
-
-  const reconcile = useApiMutation({
-    mutationFn: (input: { decisions: readonly PlacementDecision[]; reason: string }) =>
-      api.assessment.reconcileParticipantPlacements({
-        params: { batchId },
-        payload: {
-          decisions: [...input.decisions],
-          ...(input.reason !== '' ? { reason: input.reason } : {}),
-        },
-      }),
-    onSuccess: (result: { synced: number; kept: number }) => {
-      toast.success(m.placement_settled({ count: result.synced + result.kept }))
-      void invalidate()
-    },
-    // a refusal is about what the dialog shows, so it is said there and the
-    // differences are read again: one that moved on is shown as it is now
-    onError: (error) => {
-      let failure: string
-      switch (error._tag) {
-        case 'ASSESSMENT_BATCH_NOT_FOUND':
-          failure = m.error_batchNotFound()
-          break
-        case 'ASSESSMENT_BATCH_READ_ONLY':
-          failure = m.error_batchReadOnly()
-          break
-        case 'ASSESSMENT_PARTICIPANT_INVALID':
-          failure = m.error_participantInvalid()
-          break
-        case 'ASSESSMENT_PARTICIPANT_NOT_FOUND':
-          failure = m.error_participantNotFound()
-          break
-        case 'ASSESSMENT_PARTICIPANT_PLACEMENT_CHANGED':
-          failure = m.error_participantPlacementChanged()
-          break
-        default:
-          assertNever(error)
-      }
-      toast.error(failure)
-      void invalidate()
-    },
-  })
 
   const treeIn = (bare: boolean) => (
     <RosterUnitTree
-      units={units.data?.units ?? []}
-      loading={units.isPending}
+      units={units.all}
+      loading={units.loading}
       bare={bare}
       selected={view.unit}
       scope={view.scope}
@@ -644,153 +157,30 @@ export function ParticipantResultList({
   )
 
   const narrowed = view.q !== '' || view.unit !== '' || view.status !== '' || view.waiting !== ''
-  const unitWord = view.unit === '' ? m.roster_unitsAll() : (unitName ?? m.roster_unitChosen())
-  const notices = manageable ? (
-    <RosterNotices
-      placements={archived ? null : (placements.data ?? null)}
-      onPlacements={() => setReconciling(true)}
-    />
-  ) : null
-
-  const listSection = (
+  const list = (
     <section
       ref={listTop}
       aria-label={m.participantResults_tab()}
       {...stylex.props(rosterStyles.listColumn)}
     >
-      <div {...stylex.props(rosterStyles.toolbar)}>
-        {/* the units as a key that opens them where the tree has no room
-            beside the list, and the way to fold the tree where it has */}
-        <AtWidth below={TWO_COLUMNS}>
-          <button
-            type="button"
-            data-testid="roster-unit-switch"
-            data-unit={view.unit}
-            data-off-tree={offTree}
-            aria-label={`${m.roster_units()} ${unitWord}`}
-            aria-haspopup="dialog"
-            {...stylex.props(styles.unitSwitch)}
-            onClick={() => setUnitsOpen(true)}
-          >
-            <ListTreeIcon aria-hidden {...stylex.props(styles.unitSwitchIcon)} />
-            <span {...stylex.props(styles.unitSwitchName)}>{unitWord}</span>
-            <ChevronRightIcon aria-hidden {...stylex.props(styles.unitSwitchIcon)} />
-          </button>
-        </AtWidth>
-        <AtWidth from={TWO_COLUMNS}>
-          {/* folded away, the control still says which units the list is
-              of, and brings the tree back */}
-          <button
-            type="button"
-            data-testid="roster-tree-toggle"
-            data-open={hydrating ? undefined : treeOpen}
-            data-unit={view.unit}
-            aria-expanded={hydrating ? undefined : treeOpen}
-            disabled={hydrating}
-            aria-label={
-              hydrating
-                ? m.roster_unitsFold()
-                : treeOpen
-                  ? m.roster_treeHide()
-                  : `${m.roster_treeShow()} ${unitWord}`
-            }
-            {...stylex.props(styles.unitSwitch, styles.treeToggle, rosterStyles.unitControlWidth)}
-            onClick={() => setLayoutPreference('assessment-roster-tree-folded', treeOpen)}
-          >
-            <PanelLeftCloseIcon
-              aria-hidden
-              {...stylex.props(styles.unitSwitchIcon, styles.treeOpenMark)}
-            />
-            <PanelLeftOpenIcon
-              aria-hidden
-              {...stylex.props(styles.unitSwitchIcon, styles.treeFoldedMark)}
-            />
-            <span {...stylex.props(styles.unitSwitchName, styles.treeFoldedMark)}>{unitWord}</span>
-          </button>
-        </AtWidth>
-        <SearchField
-          name="roster-search"
-          value={search.draft}
-          onChange={search.setDraft}
-          label={m.roster_search({ businessNo })}
-          xstyle={rosterStyles.search}
-        />
-        <Select
-          value={view.status === '' ? ALL : view.status}
-          onValueChange={(next) =>
-            onView({ status: next === ALL ? '' : (next as 'active' | 'excluded') })
-          }
-        >
-          <SelectTrigger
-            aria-label={m.roster_statusLabel()}
-            data-testid="roster-status"
-            xstyle={rosterStyles.choice}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{m.roster_statusAny()}</SelectItem>
-            <SelectItem value="active">{m.roster_active()}</SelectItem>
-            <SelectItem value="excluded">{m.roster_excluded()}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={view.waiting === '' ? ALL : view.waiting}
-          onValueChange={(next) =>
-            onView({ waiting: next === ALL ? '' : (next as 'any' | RosterWaiting) })
-          }
-        >
-          <SelectTrigger
-            aria-label={m.roster_waitingLabel()}
-            data-testid="roster-waiting"
-            xstyle={rosterStyles.choice}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{m.roster_waitingAny()}</SelectItem>
-            <SelectItem value="any">{m.roster_waitingSomething()}</SelectItem>
-            {ROSTER_WAITING.map((kind) => (
-              <SelectItem key={kind} value={kind}>
-                {WAITING_WORDS[kind]()}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={view.sort}
-          onValueChange={(next) => onView({ sort: next as RosterView['sort'] })}
-        >
-          <SelectTrigger
-            aria-label={m.roster_sortLabel()}
-            data-testid="roster-sort"
-            xstyle={rosterStyles.choice}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="unit">{m.roster_sortUnit()}</SelectItem>
-            <SelectItem value="name">{m.roster_sortName()}</SelectItem>
-            <SelectItem value="business-no">{m.roster_sortBusinessNo({ businessNo })}</SelectItem>
-          </SelectContent>
-        </Select>
-        {participants.isFetching && !participants.isPending && (
-          <Spinner
-            aria-label={commonMessages.state_loading()}
-            className={stylex.props(styles.busy).className}
-          />
-        )}
-      </div>
-      {offTree && (
+      <RosterToolbar
+        view={view}
+        unitWord={
+          view.unit === '' ? m.roster_unitsAll() : (units.chosenName ?? m.roster_unitChosen())
+        }
+        offTree={units.offTree}
+        busy={participants.isFetching && !participants.isPending}
+        onView={onView}
+        onUnits={() => setUnitsOpen(true)}
+      />
+      {units.offTree && (
         <div
           data-testid="roster-unit-off-tree"
           data-unit={view.unit}
           {...stylex.props(styles.offTree)}
         >
           <span {...stylex.props(styles.offTreeName)}>
-            {m.roster_unitNarrowed({
-              unit: unitName ?? m.roster_unitChosen(),
-            })}
+            {m.roster_unitNarrowed({ unit: units.chosenName ?? m.roster_unitChosen() })}
           </span>
           <Button
             size="xs"
@@ -804,19 +194,19 @@ export function ParticipantResultList({
       )}
       {/* the rows stand without their totals; why, and the way to ask
           for them again, said once above them rather than on each row */}
-      {scoreError != null ? (
+      {scores.error != null ? (
         <ScoresNotice
           cause="request"
-          reason={formatError(scoreError)}
-          busy={handedScores === undefined && scores.isFetching}
-          onRetry={() => void scores.refetch()}
+          reason={formatError(scores.error)}
+          busy={scores.asking}
+          onRetry={scores.askAgain}
         />
       ) : (
-        serviceDown && (
+        scores.serviceDown && (
           <ScoresNotice
             cause="scoring-unavailable"
-            busy={handedScores === undefined && scores.isFetching}
-            onRetry={() => void scores.refetch()}
+            busy={scores.asking}
+            onRetry={scores.askAgain}
           />
         )
       )}
@@ -854,167 +244,26 @@ export function ParticipantResultList({
                   description={narrowed ? m.roster_noMatchHint() : undefined}
                 />
               ) : (
-                rows.map((row) => {
-                  const { steps, path, unknown } = unitPath(row.anchorLineage)
-                  const who = (
-                    <span data-testid="participant-who" {...stylex.props(rosterStyles.who)}>
-                      <span {...stylex.props(styles.nameWithMark)}>
-                        <span data-testid="participant-name" {...stylex.props(styles.name)}>
-                          {row.displayName}
-                        </span>
-                        {/* taking part is what a roster row is, so only
-                          the exception is said, beside the name it is
-                          about rather than in a column of its own */}
-                        {row.status === 'excluded' && (
-                          <span {...stylex.props(styles.mark)}>
-                            <Status tone="bad" data-testid="participant-excluded">
-                              {m.roster_excluded()}
-                            </Status>
-                          </span>
-                        )}
-                        <PlacementMark placement={row.placement} />
-                      </span>
-                      {/* said from the unit's own end: the class tells two
-                        people apart, the college above it rarely does */}
-                      {steps.length > 0 && (
-                        <span
-                          data-testid="participant-unit"
-                          data-unknown={unknown}
-                          // the whole path as the row says it; the hint on
-                          // hover is the line's own
-                          data-path={path}
-                          {...stylex.props(styles.unitLine)}
-                        >
-                          <UnitPath steps={steps} title={path} />
-                        </span>
-                      )}
-                    </span>
-                  )
-                  return (
-                    <TableRow
-                      key={row.id}
-                      height="compact"
-                      nested
-                      onOpen={() => onOpen(row.id)}
-                      data-testid="participant-row"
-                      data-participant={row.id}
-                      data-participant-status={row.status}
-                    >
-                      {/* across a table the number leads, because that is
-                        what the list is scanned by; stacked, a row is a
-                        person with their facts under them */}
-                      <AtWidth below={768}>
-                        <>
-                          <Cell lead>{who}</Cell>
-                          <Cell
-                            numeric
-                            unlabelled
-                            tone={row.businessNo === null ? 'quiet' : 'muted'}
-                          >
-                            {row.businessNo ?? m.roster_noBusinessNo({ businessNo })}
-                          </Cell>
-                        </>
-                      </AtWidth>
-                      <AtWidth from={768}>
-                        <>
-                          {/* under its column's head a missing number is a
-                            dash, as a row with nothing waiting is: the words
-                            for it are longer than the column in some
-                            languages, and stay a hover and a reader away */}
-                          <Cell
-                            lead
-                            numeric
-                            tone={row.businessNo === null ? 'quiet' : 'plain'}
-                            title={
-                              row.businessNo === null
-                                ? m.roster_noBusinessNo({ businessNo })
-                                : undefined
-                            }
-                          >
-                            {row.businessNo ?? (
-                              <span data-testid="participant-no-number">
-                                <span aria-hidden {...stylex.props(styles.none)}>
-                                  —
-                                </span>
-                                <VisuallyHidden>
-                                  {m.roster_noBusinessNo({ businessNo })}
-                                </VisuallyHidden>
-                              </span>
-                            )}
-                          </Cell>
-                          <Cell tone="plain" unlabelled>
-                            {who}
-                          </Cell>
-                        </>
-                      </AtWidth>
-                      {/* in a column, nothing waiting is a dash; stacked
-                        under a name it is nothing at all, since a fact
-                        with no words would only leave its rule behind */}
-                      <Cell unlabelled>
-                        {waitsOnAnything(row.filings) ? (
-                          <RosterFilings filings={row.filings} />
-                        ) : (
-                          <AtWidth from={768}>
-                            <RosterFilings filings={row.filings} />
-                          </AtWidth>
-                        )}
-                      </Cell>
-                      {/* the total is what the list is scanned by, so
-                        stacked it keeps the end of the row */}
-                      <Cell narrow="end" end unlabelled>
-                        <span {...stylex.props(rosterStyles.scoreSeat)}>
-                          <RosterScore
-                            batchId={batchId}
-                            participantId={row.id}
-                            name={row.displayName}
-                            answer={scored.get(row.id)}
-                            answeredAt={scoreTime}
-                            waiting={scoreWaiting}
-                            movedAt={movedAt}
-                          />
-                        </span>
-                      </Cell>
-                      {/* the act on one person, where the person is */}
-                      <span {...stylex.props(rosterStyles.rowAct)}>
-                        {manageable && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                size="icon-xs"
-                                variant="ghost"
-                                data-testid="participant-actions"
-                                aria-label={m.roster_rowActions({ name: row.displayName })}
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                <EllipsisIcon aria-hidden />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onSelect={() => onOpen(row.id)}>
-                                {m.participantResults_open()}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                data-testid="participant-standing"
-                                onSelect={() =>
-                                  row.status === 'excluded'
-                                    ? setStatus.mutate({
-                                        participantId: row.id,
-                                        status: 'active',
-                                      })
-                                    : setExcluding({ id: row.id, name: row.displayName })
-                                }
-                              >
-                                {(row.status === 'excluded'
-                                  ? m.roster_restore
-                                  : m.roster_exclude)()}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </span>
-                    </TableRow>
-                  )
-                })
+                rows.map((row) => (
+                  <RosterRow
+                    key={row.id}
+                    row={row}
+                    unit={units.pathOf(row.anchorLineage)}
+                    onOpen={() => onOpen(row.id)}
+                    onStanding={manageable ? () => changes.turn(row) : undefined}
+                    score={
+                      <RosterScore
+                        batchId={batchId}
+                        participantId={row.id}
+                        name={row.displayName}
+                        answer={scores.of.get(row.id)}
+                        answeredAt={scores.answeredAt}
+                        waiting={scores.waiting}
+                        movedAt={roster.movedAt}
+                      />
+                    }
+                  />
+                ))
               )}
             </Table>
           </div>
@@ -1068,25 +317,30 @@ export function ParticipantResultList({
 
         {manageable && (
           <span {...stylex.props(rosterStyles.actions)}>
-            <Button size="sm" variant="outline" onClick={() => setImporting(true)}>
+            <Button size="sm" variant="outline" onClick={changes.startImport}>
               {m.roster_import()}
             </Button>
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <Button size="sm" onClick={changes.startAdding}>
               {m.roster_add()}
             </Button>
           </span>
         )}
       </header>
-      <Feedback message={failure} />
+      <Feedback message={changes.failure} />
       <ResizableSplit
         preference="assessment-roster-tree-width"
         handleLabel={m.roster_unitsResize()}
         // Keep the list mounted as the tree folds, retaining its focus and scroll.
         side={<StickyFill>{treeIn(false)}</StickyFill>}
       >
-        {listSection}
+        {list}
       </ResizableSplit>
-      {notices}
+      {manageable && (
+        <RosterNotices
+          placements={archived ? null : (placements.data ?? null)}
+          onPlacements={placement.open}
+        />
+      )}
 
       {narrow && (
         <DetailSheet
@@ -1101,72 +355,13 @@ export function ParticipantResultList({
         </DetailSheet>
       )}
 
-      <ConfirmDialog
-        open={excluding !== null}
-        title={m.roster_excludeTitle({ name: excluding?.name ?? '' })}
-        description={m.roster_excludeBody()}
-        confirmLabel={m.roster_exclude()}
-        cancelLabel={commonMessages.action_cancel()}
-        pending={setStatus.isPending}
-        tone="destructive"
-        onConfirm={() =>
-          excluding && setStatus.mutate({ participantId: excluding.id, status: 'excluded' })
-        }
-        onCancel={() => setExcluding(null)}
-      />
+      {changes.standingDialog}
       {manageable && (
         <>
-          <PlacementDialog
-            batchId={batchId}
-            open={reconciling}
-            pending={reconcile.isPending}
-            onDecide={(decisions, reason) => reconcile.mutate({ decisions, reason })}
-            onClose={() => setReconciling(false)}
-          />
-          <AddPeopleDialog
-            batchId={batchId}
-            open={adding}
-            pending={addPeople.isPending}
-            outcome={added}
-            onAdd={(userIds) => addPeople.mutate(userIds)}
-            onReview={review}
-            onClose={closeAdding}
-          />
-          <ImportDialog
-            batchId={batchId}
-            open={importing}
-            pending={importPeople.isPending}
-            outcome={imported}
-            onImport={(selection) => importPeople.mutate(selection)}
-            onReview={review}
-            onClose={closeImporting}
-          />
-          <UnreachableDialog
-            batchId={batchId}
-            open={unreachableOpen}
-            onClose={() => setUnreachableOpen(false)}
-            onOpenPerson={(participantId) => {
-              setUnreachableOpen(false)
-              onOpen(participantId)
-            }}
-          />
+          {placement.dialog}
+          {changes.admissionDialogs}
         </>
       )}
     </div>
-  )
-}
-
-/**
- * A light word beside a name whose person the organization has elsewhere.
- *
- * Only that it differs: where from and where to belong in the dialog, and a
- * roster that spelt out every move would be a roster of moves.
- */
-function PlacementMark({ placement }: { placement: 'current' | 'changed' | 'unavailable' }) {
-  if (placement === 'current') return null
-  return (
-    <Badge variant="outline" data-testid="placement-mark" data-placement={placement}>
-      {(placement === 'changed' ? m.roster_placementChanged : m.roster_placementUnavailable)()}
-    </Badge>
   )
 }
