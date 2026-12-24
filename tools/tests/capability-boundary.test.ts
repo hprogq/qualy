@@ -39,11 +39,13 @@ const INFRA = ['@qualy/plugin-database', '@qualy/plugin-ui-registry']
 const provider = (key: string) => `
 export default {
   key: ${JSON.stringify(key)},
-  parseContribution: (input) => {
-    if (typeof input.raw?.channel !== 'string') {
-      throw new Error(input.pluginId + ': qualy.contributions.${key}.channel must be a string')
+  contributionOf: ({ pluginId, descriptor }) => {
+    const declared = descriptor.features.find((one) => one.point?.capability === '${key}')
+    if (declared === undefined) return undefined
+    if (typeof declared.value?.channel !== 'string') {
+      throw new Error(pluginId + ': the channel it contributes to ${key} must be a string')
     }
-    return { channel: input.raw.channel }
+    return { channel: declared.value.channel }
   },
   resolve: (context) => ({
     channels: [...context.contributions.values()].map((c) => c.channel).sort(),
@@ -96,7 +98,7 @@ const ledgerPlugin = ({ command = false }: { command?: boolean } = {}) => {
         "{ _tag: 'Capability', key: 'ledger', load: () => import('./assembly.js') }" +
         `${command ? cli : ''}] }\n`,
       'assembly.js':
-        "export default { key: 'ledger', parseContribution: () => ({}), resolve: () => ({}) }\n",
+        "export default { key: 'ledger', contributionOf: () => undefined, resolve: () => ({}) }\n",
       'show.js': 'export const run = async () => {}\n',
     },
   }
@@ -104,7 +106,11 @@ const ledgerPlugin = ({ command = false }: { command?: boolean } = {}) => {
 
 const cacheUser = (id: string, channel: string) => ({
   id,
-  qualy: { contributions: { cache: { channel } } },
+  files: {
+    'index.js':
+      `export default { _tag: 'Plugin', id: '${id}', dependsOn: [], features: [` +
+      `{ _tag: 'Contribute', point: { id: 'cache-point', capability: 'cache' }, value: { channel: '${channel}' } }] }\n`,
+  },
 })
 
 const log = (): string[] => {

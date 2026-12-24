@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { defineCapabilityProvider, type ContributionInput } from '@qualy/assembly-contract'
+import { defineCapabilityProvider } from '@qualy/assembly-contract'
 import {
   declarationOf,
   lockedOwnsObjects,
@@ -45,15 +45,7 @@ const arg = (args: readonly string[], name: string) => {
 export default defineCapabilityProvider<DatabaseContribution, DatabaseState>({
   key: 'database',
 
-  // package.json declarations are refused by the core once the descriptor
-  // hook exists; this only satisfies the contract's shape
-  parseContribution: (input: ContributionInput): DatabaseContribution => {
-    throw new Error(
-      `${input.pluginId}: qualy.contributions.database moved into the plugin descriptor (Db.entities)`,
-    )
-  },
-
-  contributionFromDescriptor: ({ pluginId, descriptor, packageRoot }) => {
+  contributionOf: ({ pluginId, descriptor, packageRoot }) => {
     const declaration = declarationOf(pluginId, descriptor)
     if (!declaration) return undefined
     return parseDeclaration(pluginId, packageRoot, declaration)

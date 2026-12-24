@@ -256,55 +256,8 @@ export async function resolveAssembly(options: ResolveOptions): Promise<Resoluti
     .map(([id]) => id)
     .sort()
 
-  // Contributions are parsed by the capability that owns the key. A key nobody
-  // owns is a plugin asking for something this assembly cannot do, and the
-  // honest time to say so is now rather than halfway through a deployment.
+  // What each capability is contributed, by capability and then by plugin.
   const contributions = new Map<string, Map<string, unknown>>()
-  const orphaned: string[] = []
-  for (const [id, entry] of metadata) {
-    // A top-level qualy key that names a capability is a contribution written
-    // where contributions used to live. Ignoring it would leave the plugin
-    // contributing nothing, and the first sign of that is whatever the
-    // capability generates once the plugin has dropped out of its set.
-    for (const key of entry.otherKeys) {
-      if (!providers.has(key)) continue
-      orphaned.push(`${id} declares qualy.${key}, which belongs under qualy.contributions.${key}`)
-    }
-    if (entry.declaresProvider) {
-      // nothing reads it any more, and a plugin that believes it provides a
-      // capability while the assembly disagrees is not a plugin to ignore
-      orphaned.push(
-        `${id} declares qualy.capabilityProvider in package.json, but capabilities are declared on the plugin descriptor now (Plugin.capability)`,
-      )
-    }
-    for (const [key, raw] of Object.entries(entry.contributions)) {
-      const loaded = providers.get(key)
-      if (!loaded) {
-        orphaned.push(
-          `${id} contributes to capability ${key}, which no plugin in this assembly provides`,
-        )
-        continue
-      }
-      if (loaded.provider.contributionFromDescriptor) {
-        // one source, not a fallback chain: this capability reads descriptors
-        orphaned.push(
-          `${id} declares qualy.contributions.${key} in package.json, but capability ${key} reads contributions from the plugin descriptor now`,
-        )
-        continue
-      }
-      const parsed = loaded.provider.parseContribution({
-        pluginId: id,
-        packageRoot: entry.dir,
-        raw,
-      })
-      const perKey = contributions.get(key) ?? new Map<string, unknown>()
-      perKey.set(id, parsed)
-      contributions.set(key, perKey)
-    }
-  }
-  if (orphaned.length > 0) {
-    throw new Error(`incomplete assembly:\n  ${orphaned.join('\n  ')}`)
-  }
 
   const providerOwners = new Set([...providers.values()].map((loaded) => loaded.pluginId))
   // Which of those owners a work context is ever built for. `providerConfig`
@@ -346,10 +299,10 @@ export async function resolveAssembly(options: ResolveOptions): Promise<Resoluti
         )
       }
     }
-    // Descriptor-sourced contributions, for the capabilities that read them.
+    // Each capability reads what the plugin contributes to it. The values stay
+    // opaque here; only the capability that owns the key understands them.
     for (const [key, loaded] of providers) {
-      if (!loaded.provider.contributionFromDescriptor) continue
-      const parsed = loaded.provider.contributionFromDescriptor({
+      const parsed = loaded.provider.contributionOf({
         pluginId: id,
         descriptor,
         packageRoot: resolver.resolvePackageDir(id),

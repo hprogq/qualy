@@ -32,14 +32,6 @@ export interface AssemblyPlugin {
   retainedBy?: string[]
 }
 
-export interface ContributionInput {
-  pluginId: string
-  /** absolute, real path to the plugin package */
-  packageRoot: string
-  /** the value of qualy.contributions.<key> in that package, unvalidated */
-  raw: unknown
-}
-
 export interface CapabilityResolveContext<Contribution, State> {
   /** absolute path to the assembly manifest, which anchors every relative path */
   manifestPath: string
@@ -128,21 +120,14 @@ export interface AssemblyCapabilityProvider<Contribution = unknown, State = unkn
   readonly key: string
 
   /**
-   * Validate one plugin's raw declaration. Deterministic, and may read the
-   * plugin's own files, but must not reach any external system.
-   */
-  parseContribution(input: ContributionInput): Contribution
-
-  /**
-   * The same declaration, read from the plugin's descriptor instead.
+   * What one plugin contributes to this capability, read from its descriptor
+   * and validated; undefined when it contributes nothing.
    *
-   * When present, this capability's contributions come from descriptors and a
-   * package.json declaration for its key is refused - one source, not a
-   * fallback chain. The descriptor is untyped here because this package
-   * depends on nothing; the provider knows what it is. Returning undefined
-   * means the plugin contributes nothing to this capability.
+   * Deterministic, and may read the plugin's own files, but must not reach any
+   * external system. The descriptor is untyped here because this package
+   * depends on nothing; the provider knows what it is.
    */
-  contributionFromDescriptor?(input: {
+  contributionOf(input: {
     pluginId: string
     descriptor: unknown
     /** absolute, real path to the plugin package, for declarations that name files */

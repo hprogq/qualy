@@ -257,37 +257,6 @@ describe('resolution', () => {
     }
   })
 
-  it('refuses a declaration written outside contributions', async () => {
-    // ignoring it would leave the plugin contributing nothing, and the first
-    // sign of that is whatever the capability generates once the plugin has
-    // dropped out of its set
-    const workspace = createWorkspace([...INFRA, '@fake/plugin-misplaced'], {
-      synthetic: [{ id: '@fake/plugin-misplaced', qualy: { database: { entities: [] } } }],
-    })
-    try {
-      await expect(resolve(workspace.manifestPath)).rejects.toThrow(
-        /@fake\/plugin-misplaced declares qualy\.database, which belongs under qualy\.contributions\.database/,
-      )
-    } finally {
-      workspace.dispose()
-    }
-  })
-
-  it('ignores plugin metadata that names no capability', async () => {
-    // qualy.ui and its kind are read by one plugin from another at runtime and
-    // are none of the assembly's business; refusing every unknown key would
-    // make the core the registry of what plugins may say to each other
-    const workspace = createWorkspace([...INFRA, '@fake/plugin-meta'], {
-      synthetic: [{ id: '@fake/plugin-meta', qualy: { presentation: { entry: 'index.js' } } }],
-    })
-    try {
-      const resolution = await resolve(workspace.manifestPath)
-      expect(resolution.plugins.get('@fake/plugin-meta')!.contributions).toEqual({})
-    } finally {
-      workspace.dispose()
-    }
-  })
-
   it('refuses a descriptor that calls itself something else', async () => {
     // everything downstream is keyed by the package id while errors speak the
     // descriptor's; a mismatch would let the two vocabularies drift mid-sentence
@@ -581,7 +550,7 @@ describe('the modules capabilities derive', () => {
       'provider.js': [
         'export default {',
         `  key: '${key}',`,
-        '  parseContribution: () => ({}),',
+        '  contributionOf: () => undefined,',
         '  resolve: () => ({}),',
         `  modules: () => (${body}),`,
         '}',
@@ -629,11 +598,10 @@ describe('the modules capabilities derive', () => {
   })
 })
 
-describe('descriptor-sourced contributions', () => {
-  // A capability that implements contributionFromDescriptor reads the plugin
-  // module, and the package.json spelling of the same key stops being a second
-  // source. Asserted with a capability this repository does not have, same as
-  // above: the core pipes values it cannot read.
+describe('what a capability is contributed', () => {
+  // Read by the capability from the plugin's own descriptor. Asserted with a
+  // capability this repository does not have, same as above: the core pipes
+  // values it cannot read.
   const provider: SyntheticPackage = {
     id: '@fake/plugin-caps',
     files: {
@@ -642,8 +610,7 @@ describe('descriptor-sourced contributions', () => {
       'provider.js': [
         'export default {',
         "  key: 'caps',",
-        "  parseContribution: () => { throw new Error('unreachable: the core refuses first') },",
-        '  contributionFromDescriptor: ({ descriptor }) => {',
+        '  contributionOf: ({ descriptor }) => {',
         "    const declared = descriptor.features.filter((f) => f._tag === 'Contribute' && f.point.id === 'caps-point')",
         '    return declared.length > 0 ? { values: declared.map((f) => f.value) } : undefined',
         '  },',
@@ -678,23 +645,6 @@ describe('descriptor-sourced contributions', () => {
       expect(resolution.capabilities.get('caps')!.state).toEqual({
         order: ['@fake/plugin-declaring'],
       })
-    } finally {
-      workspace.dispose()
-    }
-  })
-
-  it('refuses the package.json declaration the hook replaced', async () => {
-    // one source, not a fallback chain: a stale package.json declaration would
-    // either shadow the descriptor or silently lose to it
-    const stale: SyntheticPackage = {
-      id: '@fake/plugin-stale',
-      qualy: { contributions: { caps: { entry: 'index.js' } } },
-    }
-    const workspace = createWorkspace([provider.id, stale.id], { synthetic: [provider, stale] })
-    try {
-      await expect(resolve(workspace.manifestPath)).rejects.toThrow(
-        /@fake\/plugin-stale declares qualy\.contributions\.caps in package\.json, but capability caps reads contributions from the plugin descriptor now/,
-      )
     } finally {
       workspace.dispose()
     }

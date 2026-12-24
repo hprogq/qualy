@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { Schema } from 'effect'
-import { defineCapabilityProvider, type ContributionInput } from '@qualy/assembly-contract'
+import { defineCapabilityProvider } from '@qualy/assembly-contract'
 import { RELEASE_STORE_VARIABLE, WebManifestConfig, rootsFrom } from '../config.ts'
 
 // A deployment's web release store, as deploy work.
@@ -27,13 +27,7 @@ type WebReleaseState = Record<string, never>
 export default defineCapabilityProvider<never, WebReleaseState>({
   key: 'web-release',
 
-  parseContribution: (input: ContributionInput): never => {
-    throw new Error(
-      `${input.pluginId}: nothing contributes to web-release; it is ${PLUGIN_ID}'s own deploy step`,
-    )
-  },
-
-  contributionFromDescriptor: () => undefined,
+  contributionOf: () => undefined,
 
   resolve: () => ({}),
 

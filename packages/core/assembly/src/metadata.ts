@@ -7,26 +7,14 @@ import { pathToFileURL } from 'node:url'
 // find packages the host never declared, and pnpm's isolation means those are
 // exactly the ones that fail at runtime.
 //
-// One `qualy` field is read here and nothing else: `contributions`, a map
-// from capability key to a declaration only that capability's provider
-// understands - for the capabilities that still read package.json rather
-// than the descriptor. Every other `qualy` field is metadata one plugin reads
-// from another at runtime, which is none of the assembly's business; the
-// names are kept so resolution can notice a contribution written outside
-// `contributions`, and `capabilityProvider` is remembered only so resolution
-// can refuse it - the declaration lives on the descriptor now.
+// What a plugin contributes is on its descriptor; package.json says only what
+// the package is.
 
 export interface PluginMetadata {
   id: string
   version: string
   /** absolute, real path to the package root */
   dir: string
-  /** capability key to raw declaration, uninterpreted */
-  contributions: Record<string, unknown>
-  /** whether package.json still carries the provider declaration this replaced */
-  declaresProvider: boolean
-  /** every other qualy.* key, so a misplaced contribution can be spotted later */
-  otherKeys: string[]
   exports: Record<string, unknown>
 }
 
@@ -41,14 +29,7 @@ export interface PackageResolver {
 interface RawManifest {
   version?: string
   exports?: Record<string, unknown>
-  qualy?: {
-    contributions?: Record<string, unknown>
-    capabilityProvider?: unknown
-  }
 }
-
-/** the `qualy` fields this layer reads; anything else is plugin-to-plugin metadata */
-const ASSEMBLY_KEYS = new Set(['contributions', 'capabilityProvider'])
 
 export function createPackageResolver(hostDir: string): PackageResolver {
   const host = path.resolve(hostDir)
@@ -106,21 +87,10 @@ export function createPackageResolver(hostDir: string): PackageResolver {
     if (cached) return cached
     const dir = resolvePackageDir(id)
     const raw = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as RawManifest
-    const contributions = raw.qualy?.contributions ?? {}
-    if (typeof contributions !== 'object' || Array.isArray(contributions)) {
-      throw new Error(
-        `${id}: qualy.contributions must be a mapping of capability key to declaration`,
-      )
-    }
     const metadata: PluginMetadata = {
       id,
       version: raw.version ?? '0.0.0',
       dir,
-      contributions,
-      declaresProvider: raw.qualy?.capabilityProvider !== undefined,
-      otherKeys: Object.keys((raw.qualy ?? {}) as Record<string, unknown>).filter(
-        (key) => !ASSEMBLY_KEYS.has(key),
-      ),
       exports: raw.exports ?? {},
     }
     cache.set(id, metadata)

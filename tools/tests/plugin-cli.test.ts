@@ -206,7 +206,9 @@ describe('qualy plugin add', () => {
         {
           id: '@acme/qualy-orphan',
           // it contributes to a capability this assembly has no provider for
-          qualy: { contributions: { nosuch: { entry: 'index.js' } } },
+          files: {
+            'index.js': `export default { _tag: 'Plugin', id: '@acme/qualy-orphan', dependsOn: [], features: [{ _tag: 'Contribute', point: { id: 'nosuch-point', capability: 'nosuch' }, value: {} }] }\n`,
+          },
         },
       ],
     })

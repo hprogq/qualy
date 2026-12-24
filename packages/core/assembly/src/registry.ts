@@ -43,7 +43,7 @@ export async function loadProviders(
   for (const [key, declared] of declarations) {
     const module = (await declared.load()) as { default?: AssemblyCapabilityProvider } | undefined
     const provider = module?.default
-    if (!provider || typeof provider.parseContribution !== 'function') {
+    if (!provider || typeof provider.contributionOf !== 'function') {
       throw new Error(
         `${declared.pluginId}: the module behind Plugin.capability('${key}', ...) must default-export a capability provider`,
       )

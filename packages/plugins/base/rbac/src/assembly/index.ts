@@ -1,5 +1,5 @@
 import { literal } from '@qualy/text'
-import { defineCapabilityProvider, type ContributionInput } from '@qualy/assembly-contract'
+import { defineCapabilityProvider } from '@qualy/assembly-contract'
 import { Plugin, isPluginDescriptor } from '@qualy/plugin-kit'
 import { compileCatalog, PermissionDeclarations } from '@qualy/rbac-contract/plugin'
 
@@ -32,15 +32,7 @@ export interface PermissionsState {
 export default defineCapabilityProvider<PermissionsContribution, PermissionsState>({
   key: 'permissions',
 
-  // package.json declarations are refused by the core once this hook exists;
-  // this only satisfies the contract's shape
-  parseContribution: (input: ContributionInput): PermissionsContribution => {
-    throw new Error(
-      `${input.pluginId}: qualy.contributions.permissions moved into the plugin descriptor (Access.permissions)`,
-    )
-  },
-
-  contributionFromDescriptor: ({ pluginId, descriptor }) => {
+  contributionOf: ({ pluginId, descriptor }) => {
     if (!isPluginDescriptor(descriptor)) return undefined
     const declarations = Plugin.contributionsOf(descriptor, PermissionDeclarations)
     if (declarations.length === 0) return undefined

@@ -59,7 +59,6 @@ export interface SyntheticPackage {
   /** whether the descriptor literal carries a config channel */
   takesConfig?: boolean
   id: string
-  qualy?: unknown
   /** extra files, keyed by package-relative path, written before resolution */
   files?: Record<string, string>
   /** extra export subpaths, for declarations a capability checks against them */
@@ -145,7 +144,7 @@ export function createWorkspace(
     }
     fs.writeFileSync(
       path.join(at, 'package.json'),
-      `${JSON.stringify({ name: entry.id, version: '0.0.0', type: 'module', exports, qualy: entry.qualy }, null, 2)}\n`,
+      `${JSON.stringify({ name: entry.id, version: '0.0.0', type: 'module', exports }, null, 2)}\n`,
     )
     // the root export is the plugin: a descriptor literal, so resolution's
     // import finds what a real package would give it
