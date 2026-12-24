@@ -1,0 +1,76 @@
+{
+  "name": "@qualy/plugin-assessment-publication",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./actions": "./src/actions.ts",
+    "./api": "./src/api.ts",
+    "./client/PublicationPage": {
+      "react-server": "./src/client/PublicationPage.server.tsx",
+      "default": "./src/client/PublicationPage.tsx"
+    },
+    "./client/PublicationsPage": {
+      "react-server": "./src/client/PublicationsPage.server.tsx",
+      "default": "./src/client/PublicationsPage.tsx"
+    },
+    "./client/RoundNotice": {
+      "react-server": "./src/client/RoundNotice.server.tsx",
+      "default": "./src/client/RoundNotice.tsx"
+    },
+    "./client/WaitingNotice": "./src/client/WaitingNotice.tsx",
+    "./client/api": "./src/client/api.ts",
+    "./db": "./src/db/entities.ts",
+    "./package.json": "./package.json",
+    "./permissions": "./src/permissions.ts",
+    "./testkit": "./src/testkit.ts"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "dependencies": {
+    "@mikro-orm/core": "catalog:",
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/audit-contract": "workspace:*",
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/i18n-contract": "workspace:*",
+    "@qualy/plugin-assessment": "workspace:*",
+    "@qualy/plugin-audit": "workspace:*",
+    "@qualy/plugin-auth": "workspace:*",
+    "@qualy/plugin-database": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-rbac": "workspace:*",
+    "@qualy/plugin-settings": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/rbac-contract": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/ui-contract": "workspace:*",
+    "@qualy/value-schema": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "kysely": "catalog:",
+    "lucide-react": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/plugin-assessment-evidence": "workspace:*",
+    "@qualy/plugin-storage": "workspace:*",
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*",
+    "@types/react": "catalog:"
+  }
+}

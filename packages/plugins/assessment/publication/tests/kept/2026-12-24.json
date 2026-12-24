@@ -1,0 +1,821 @@
+{
+  "round": {
+    "name": "Round",
+    "items": [
+      {
+        "id": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+        "type": "evidence",
+        "order": 0,
+        "title": "Service",
+        "status": "active",
+        "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+        "channels": ["participant"],
+        "planHash": "6e433b30276ec7bf2a18e05349340f671101ae13b88bfa4b139e709da220d933",
+        "calculator": "fixed@1",
+        "revisionId": "01a2a766-c42f-712f-970d-e6cac5d35e0c",
+        "revisionNo": 1
+      },
+      {
+        "id": "01a2a766-c444-7db2-bd85-8aa0b39c2415",
+        "type": "constant",
+        "order": 1,
+        "title": "Granted",
+        "status": "active",
+        "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+        "channels": [],
+        "planHash": "81ee9bf304ad6fe8db7c7d3a3a9787b1ef11592675f7f964c6370bd0e9b18eab",
+        "calculator": "fixed@1",
+        "revisionId": "01a2a766-c446-7d6c-8c7f-c1709f2461a6",
+        "revisionNo": 1
+      },
+      {
+        "id": "01a2a766-c460-7bf6-99c3-e56d295f3ef4",
+        "type": "evidence",
+        "order": 2,
+        "title": "Offence",
+        "status": "active",
+        "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+        "channels": ["administrative"],
+        "planHash": "b3a692c2548673a5fb5339f88439739d580f36a6593cd926ef71baf7869bcbd0",
+        "calculator": "fixed@1",
+        "revisionId": "01a2a766-c462-7cdf-a621-361976de09ab",
+        "revisionNo": 1
+      },
+      {
+        "id": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+        "type": "evidence",
+        "order": 0,
+        "title": "Race",
+        "status": "active",
+        "groupId": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+        "channels": ["participant"],
+        "planHash": "c19acd39dae6b68f9f72fd7f9ac6f38384f582ac67c06fec614163834fce8a5d",
+        "calculator": "fixed@1",
+        "revisionId": "01a2a766-c475-7991-aa20-3d8c7a4795dd",
+        "revisionNo": 1
+      }
+    ],
+    "groups": [
+      {
+        "id": "01a2a766-c416-714e-a69b-36c0e6fbf8d9",
+        "cap": "100.0000",
+        "name": "Sheet",
+        "floor": null,
+        "order": 0,
+        "parentId": null
+      },
+      {
+        "id": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+        "cap": "5.0000",
+        "name": "Conduct",
+        "floor": null,
+        "order": 1,
+        "parentId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+      },
+      {
+        "id": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+        "cap": "10.0000",
+        "name": "Sports",
+        "floor": null,
+        "order": 2,
+        "parentId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+      }
+    ],
+    "figures": {
+      "mean": "2.70",
+      "zero": 0,
+      "capped": 1,
+      "claims": {
+        "unsent": 0,
+        "counted": 6,
+        "uncounted": 1,
+        "undecided": 1
+      },
+      "lowest": "-0.50",
+      "median": "3.00",
+      "people": 5,
+      "spread": [
+        {
+          "to": "0.25",
+          "from": "-0.50",
+          "people": 1
+        },
+        {
+          "to": "1.01",
+          "from": "0.26",
+          "people": 1
+        },
+        {
+          "to": "1.77",
+          "from": "1.02",
+          "people": 0
+        },
+        {
+          "to": "2.53",
+          "from": "1.78",
+          "people": 0
+        },
+        {
+          "to": "3.29",
+          "from": "2.54",
+          "people": 2
+        },
+        {
+          "to": "4.05",
+          "from": "3.30",
+          "people": 0
+        },
+        {
+          "to": "4.81",
+          "from": "4.06",
+          "people": 0
+        },
+        {
+          "to": "5.57",
+          "from": "4.82",
+          "people": 0
+        },
+        {
+          "to": "6.33",
+          "from": "5.58",
+          "people": 0
+        },
+        {
+          "to": "7.09",
+          "from": "6.34",
+          "people": 1
+        }
+      ],
+      "highest": "7.00"
+    },
+    "timezone": "Asia/Shanghai",
+    "unitTypes": [
+      {
+        "id": "01a2a766-c3c4-7ba6-8d99-0737fd26b085",
+        "name": "Class"
+      },
+      {
+        "id": "01a2a766-c3c4-72dc-93c3-90d9f5d386fe",
+        "name": "College"
+      },
+      {
+        "id": "01a2a766-c3c3-77cf-a8cd-613b8d9e79bf",
+        "name": "School"
+      }
+    ],
+    "materialRange": "[2026-03-01,2026-09-01)"
+  },
+  "accounts": [
+    {
+      "units": [
+        {
+          "id": "01a2a766-c3c7-7e2b-9562-231236d1984c",
+          "name": "Class A1",
+          "typeId": "01a2a766-c3c4-7ba6-8d99-0737fd26b085"
+        },
+        {
+          "id": "01a2a766-c3c6-7ab5-a5de-ae5a5bb67c16",
+          "name": "College A",
+          "typeId": "01a2a766-c3c4-72dc-93c3-90d9f5d386fe"
+        },
+        {
+          "id": "01a2a766-c3c5-7beb-b010-778e23690d99",
+          "name": "Root",
+          "typeId": "01a2a766-c3c3-77cf-a8cd-613b8d9e79bf"
+        }
+      ],
+      "groups": {
+        "01a2a766-c416-714e-a69b-36c0e6fbf8d9": "7.00",
+        "01a2a766-c41e-7c2a-8c74-7303a125b116": "5.00",
+        "01a2a766-c41f-7b0a-9712-d617f94f1325": "2.00"
+      },
+      "items": {
+        "01a2a766-c429-779a-9dc9-4eb734d7bc37": "6.00",
+        "01a2a766-c444-7db2-bd85-8aa0b39c2415": "1.00",
+        "01a2a766-c473-7c35-a180-ebe6d81a2983": "2.00"
+      },
+      "account": {
+        "lines": [
+          {
+            "kind": "entry",
+            "label": "Service",
+            "value": "3.00",
+            "itemId": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+            "lineId": "entry:01a2a766-c4a3-701c-ae91-34d49ef4762e",
+            "provenance": {
+              "entryId": "01a2a766-c4a3-701c-ae91-34d49ef4762e",
+              "calculatorRef": "fixed@1",
+              "entryRevisionId": "01a2a766-c4a4-77f2-86f4-d7c92b049434",
+              "entryRecognitionId": "01a2a766-c4f7-7f70-a594-ca8d29d85bd2"
+            }
+          },
+          {
+            "kind": "entry",
+            "label": "Service",
+            "value": "3.00",
+            "itemId": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+            "lineId": "entry:01a2a766-c50e-7e5a-895e-a724c7a6ff55",
+            "provenance": {
+              "entryId": "01a2a766-c50e-7e5a-895e-a724c7a6ff55",
+              "calculatorRef": "fixed@1",
+              "entryRevisionId": "01a2a766-c50f-7d55-9869-124900c1fea7",
+              "entryRecognitionId": "01a2a766-c55c-7966-a26c-7373c8f5f89b"
+            }
+          },
+          {
+            "kind": "derived",
+            "label": "Granted",
+            "value": "1.00",
+            "itemId": "01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "lineId": "derived:01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "provenance": {
+              "calculatorRef": "fixed@1"
+            }
+          },
+          {
+            "kind": "group-adjustment",
+            "label": "Conduct",
+            "value": "-2.00",
+            "lineId": "grp:01a2a766-c41e-7c2a-8c74-7303a125b116:cap"
+          },
+          {
+            "kind": "entry",
+            "label": "Race",
+            "value": "2.00",
+            "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+            "lineId": "entry:01a2a766-c583-787d-9f27-88633affbcd9",
+            "provenance": {
+              "entryId": "01a2a766-c583-787d-9f27-88633affbcd9",
+              "calculatorRef": "fixed@1",
+              "entryRevisionId": "01a2a766-c584-7d31-a96c-3f246260f81e",
+              "entryRecognitionId": "01a2a766-c5ff-73eb-9ed5-ae9ddf309e2d"
+            }
+          }
+        ],
+        "total": "7.00",
+        "groups": [
+          {
+            "cap": "5.00",
+            "raw": "7.00",
+            "name": "Conduct",
+            "depth": 1,
+            "final": "5.00",
+            "floor": null,
+            "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+            "itemsTotal": "7.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "10.00",
+            "raw": "2.00",
+            "name": "Sports",
+            "depth": 1,
+            "final": "2.00",
+            "floor": null,
+            "groupId": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+            "itemsTotal": "2.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "100.00",
+            "raw": "7.00",
+            "name": "Sheet",
+            "depth": 0,
+            "final": "7.00",
+            "floor": null,
+            "groupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9",
+            "itemsTotal": "0.00",
+            "childrenTotal": "7.00",
+            "parentGroupId": null
+          }
+        ]
+      },
+      "claims": [
+        {
+          "worth": "3.00",
+          "itemId": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+          "source": "self",
+          "status": "approved",
+          "entryId": "01a2a766-c4a3-701c-ae91-34d49ef4762e",
+          "filedAt": 1798104859802.102,
+          "decidedAt": 1798104859868.589,
+          "revisionId": "01a2a766-c4a4-77f2-86f4-d7c92b049434",
+          "recognition": {},
+          "recognitionId": "01a2a766-c4f7-7f70-a594-ca8d29d85bd2",
+          "submittedRevisionId": "01a2a766-c4a4-77f2-86f4-d7c92b049434"
+        },
+        {
+          "worth": "3.00",
+          "itemId": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+          "source": "self",
+          "status": "approved",
+          "entryId": "01a2a766-c50e-7e5a-895e-a724c7a6ff55",
+          "filedAt": 1798104859911.954,
+          "decidedAt": 1798104859966.195,
+          "revisionId": "01a2a766-c50f-7d55-9869-124900c1fea7",
+          "recognition": {},
+          "recognitionId": "01a2a766-c55c-7966-a26c-7373c8f5f89b",
+          "submittedRevisionId": "01a2a766-c50f-7d55-9869-124900c1fea7"
+        },
+        {
+          "worth": "2.00",
+          "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+          "source": "self",
+          "status": "approved",
+          "entryId": "01a2a766-c583-787d-9f27-88633affbcd9",
+          "filedAt": 1798104860021.083,
+          "decidedAt": 1798104860117.43,
+          "revisionId": "01a2a766-c584-7d31-a96c-3f246260f81e",
+          "recognition": {},
+          "recognitionId": "01a2a766-c5ff-73eb-9ed5-ae9ddf309e2d",
+          "submittedRevisionId": "01a2a766-c584-7d31-a96c-3f246260f81e"
+        }
+      ],
+      "participantId": "01a2a766-c3ed-7426-aacc-ddb9a36f3253",
+      "userId": "01a2a766-c3cd-7aa7-a169-6abcd7313e83",
+      "displayName": "张三",
+      "businessNo": "20260001",
+      "factsHash": "8b2a6e065b993981c0a23bb1667ff1edbb0db46d7b68d49cc0b8aaed41ec86c1",
+      "contentHash": "e870f5e3bdb81f572df7d96bab74aa0fd3e1c4852e194197e9d57f893263741a",
+      "total": "7.00"
+    },
+    {
+      "units": [
+        {
+          "id": "01a2a766-c3c7-7e2b-9562-231236d1984c",
+          "name": "Class A1",
+          "typeId": "01a2a766-c3c4-7ba6-8d99-0737fd26b085"
+        },
+        {
+          "id": "01a2a766-c3c6-7ab5-a5de-ae5a5bb67c16",
+          "name": "College A",
+          "typeId": "01a2a766-c3c4-72dc-93c3-90d9f5d386fe"
+        },
+        {
+          "id": "01a2a766-c3c5-7beb-b010-778e23690d99",
+          "name": "Root",
+          "typeId": "01a2a766-c3c3-77cf-a8cd-613b8d9e79bf"
+        }
+      ],
+      "groups": {
+        "01a2a766-c416-714e-a69b-36c0e6fbf8d9": "3.00",
+        "01a2a766-c41e-7c2a-8c74-7303a125b116": "1.00",
+        "01a2a766-c41f-7b0a-9712-d617f94f1325": "2.00"
+      },
+      "items": {
+        "01a2a766-c444-7db2-bd85-8aa0b39c2415": "1.00",
+        "01a2a766-c473-7c35-a180-ebe6d81a2983": "2.00"
+      },
+      "account": {
+        "lines": [
+          {
+            "kind": "derived",
+            "label": "Granted",
+            "value": "1.00",
+            "itemId": "01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "lineId": "derived:01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "provenance": {
+              "calculatorRef": "fixed@1"
+            }
+          },
+          {
+            "kind": "entry",
+            "label": "Race",
+            "value": "2.00",
+            "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+            "lineId": "entry:01a2a766-c623-7623-8a2b-3e7ae7dffc5a",
+            "provenance": {
+              "entryId": "01a2a766-c623-7623-8a2b-3e7ae7dffc5a",
+              "calculatorRef": "fixed@1",
+              "entryRevisionId": "01a2a766-c624-748c-922b-400cb399d164",
+              "entryRecognitionId": "01a2a766-c69c-7ddd-b700-22414ee9b91d"
+            }
+          }
+        ],
+        "total": "3.00",
+        "groups": [
+          {
+            "cap": "5.00",
+            "raw": "1.00",
+            "name": "Conduct",
+            "depth": 1,
+            "final": "1.00",
+            "floor": null,
+            "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+            "itemsTotal": "1.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "10.00",
+            "raw": "2.00",
+            "name": "Sports",
+            "depth": 1,
+            "final": "2.00",
+            "floor": null,
+            "groupId": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+            "itemsTotal": "2.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "100.00",
+            "raw": "3.00",
+            "name": "Sheet",
+            "depth": 0,
+            "final": "3.00",
+            "floor": null,
+            "groupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9",
+            "itemsTotal": "0.00",
+            "childrenTotal": "3.00",
+            "parentGroupId": null
+          }
+        ]
+      },
+      "claims": [
+        {
+          "worth": "2.00",
+          "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+          "source": "self",
+          "status": "approved",
+          "entryId": "01a2a766-c623-7623-8a2b-3e7ae7dffc5a",
+          "filedAt": 1798104860181.547,
+          "decidedAt": 1798104860273.807,
+          "revisionId": "01a2a766-c624-748c-922b-400cb399d164",
+          "recognition": {},
+          "recognitionId": "01a2a766-c69c-7ddd-b700-22414ee9b91d",
+          "submittedRevisionId": "01a2a766-c624-748c-922b-400cb399d164"
+        }
+      ],
+      "participantId": "01a2a766-c3ed-7624-ae67-059df799ff32",
+      "userId": "01a2a766-c3ce-75bb-ae01-726aff7ca0c7",
+      "displayName": "张三",
+      "businessNo": "20260002",
+      "factsHash": "b3e44e6bfcd9d1596da07b55eb0aafbcb75d99ea215e15b380ce2dfeebb97a14",
+      "contentHash": "b4aacc84d7be8d6f471549ed835d74c3b90b18fa895de03616f7d685d7720810",
+      "total": "3.00"
+    },
+    {
+      "units": [
+        {
+          "id": "01a2a766-c3c7-7e2b-9562-231236d1984c",
+          "name": "Class A1",
+          "typeId": "01a2a766-c3c4-7ba6-8d99-0737fd26b085"
+        },
+        {
+          "id": "01a2a766-c3c6-7ab5-a5de-ae5a5bb67c16",
+          "name": "College A",
+          "typeId": "01a2a766-c3c4-72dc-93c3-90d9f5d386fe"
+        },
+        {
+          "id": "01a2a766-c3c5-7beb-b010-778e23690d99",
+          "name": "Root",
+          "typeId": "01a2a766-c3c3-77cf-a8cd-613b8d9e79bf"
+        }
+      ],
+      "groups": {
+        "01a2a766-c416-714e-a69b-36c0e6fbf8d9": "3.00",
+        "01a2a766-c41e-7c2a-8c74-7303a125b116": "1.00",
+        "01a2a766-c41f-7b0a-9712-d617f94f1325": "2.00"
+      },
+      "items": {
+        "01a2a766-c444-7db2-bd85-8aa0b39c2415": "1.00",
+        "01a2a766-c473-7c35-a180-ebe6d81a2983": "2.00"
+      },
+      "account": {
+        "lines": [
+          {
+            "kind": "derived",
+            "label": "Granted",
+            "value": "1.00",
+            "itemId": "01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "lineId": "derived:01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "provenance": {
+              "calculatorRef": "fixed@1"
+            }
+          },
+          {
+            "kind": "entry",
+            "label": "Race",
+            "value": "2.00",
+            "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+            "lineId": "entry:01a2a766-c6be-7819-8c7b-40fc0f76dc6a",
+            "provenance": {
+              "entryId": "01a2a766-c6be-7819-8c7b-40fc0f76dc6a",
+              "calculatorRef": "fixed@1",
+              "entryRevisionId": "01a2a766-c6bf-7bb7-a99f-6b967b718c0c",
+              "entryRecognitionId": "01a2a766-c739-7c51-91c5-8fcde565ddfd"
+            }
+          }
+        ],
+        "total": "3.00",
+        "groups": [
+          {
+            "cap": "5.00",
+            "raw": "1.00",
+            "name": "Conduct",
+            "depth": 1,
+            "final": "1.00",
+            "floor": null,
+            "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+            "itemsTotal": "1.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "10.00",
+            "raw": "2.00",
+            "name": "Sports",
+            "depth": 1,
+            "final": "2.00",
+            "floor": null,
+            "groupId": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+            "itemsTotal": "2.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "100.00",
+            "raw": "3.00",
+            "name": "Sheet",
+            "depth": 0,
+            "final": "3.00",
+            "floor": null,
+            "groupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9",
+            "itemsTotal": "0.00",
+            "childrenTotal": "3.00",
+            "parentGroupId": null
+          }
+        ]
+      },
+      "claims": [
+        {
+          "worth": "2.00",
+          "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+          "source": "self",
+          "status": "approved",
+          "entryId": "01a2a766-c6be-7819-8c7b-40fc0f76dc6a",
+          "filedAt": 1798104860337.528,
+          "decidedAt": 1798104860433.141,
+          "revisionId": "01a2a766-c6bf-7bb7-a99f-6b967b718c0c",
+          "recognition": {},
+          "recognitionId": "01a2a766-c739-7c51-91c5-8fcde565ddfd",
+          "submittedRevisionId": "01a2a766-c6bf-7bb7-a99f-6b967b718c0c"
+        }
+      ],
+      "participantId": "01a2a766-c3ed-7668-aaef-8d29d0ae7691",
+      "userId": "01a2a766-c3ce-7f53-8550-d39914ef4015",
+      "displayName": "李四",
+      "businessNo": "20260003",
+      "factsHash": "8b6a92524ff506aebaf4598e7ffed0fbb2a1aeb34f1c90b7be9800a1175e8b95",
+      "contentHash": "ff7591a9ff820810abaaa84841cf6f1bcebcc5d04ac3aa02a02fb69033a49fee",
+      "total": "3.00"
+    },
+    {
+      "units": [
+        {
+          "id": "01a2a766-c3c8-7957-8959-522e9ea13de8",
+          "name": "Class A2",
+          "typeId": "01a2a766-c3c4-7ba6-8d99-0737fd26b085"
+        },
+        {
+          "id": "01a2a766-c3c6-7ab5-a5de-ae5a5bb67c16",
+          "name": "College A",
+          "typeId": "01a2a766-c3c4-72dc-93c3-90d9f5d386fe"
+        },
+        {
+          "id": "01a2a766-c3c5-7beb-b010-778e23690d99",
+          "name": "Root",
+          "typeId": "01a2a766-c3c3-77cf-a8cd-613b8d9e79bf"
+        }
+      ],
+      "groups": {
+        "01a2a766-c416-714e-a69b-36c0e6fbf8d9": "1.00",
+        "01a2a766-c41e-7c2a-8c74-7303a125b116": "1.00",
+        "01a2a766-c41f-7b0a-9712-d617f94f1325": "0.00"
+      },
+      "items": {
+        "01a2a766-c429-779a-9dc9-4eb734d7bc37": "0.00",
+        "01a2a766-c444-7db2-bd85-8aa0b39c2415": "1.00"
+      },
+      "account": {
+        "lines": [
+          {
+            "kind": "excluded-evidence",
+            "label": "Service",
+            "value": "0.00",
+            "itemId": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+            "lineId": "entry:01a2a766-c75c-7fc0-9dea-7bfa27d9b4a3",
+            "provenance": {
+              "entryId": "01a2a766-c75c-7fc0-9dea-7bfa27d9b4a3",
+              "entryRevisionId": "01a2a766-c75d-7ec8-aa98-a05f951f5a68"
+            }
+          },
+          {
+            "kind": "derived",
+            "label": "Granted",
+            "value": "1.00",
+            "itemId": "01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "lineId": "derived:01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "provenance": {
+              "calculatorRef": "fixed@1"
+            }
+          }
+        ],
+        "total": "1.00",
+        "groups": [
+          {
+            "cap": "5.00",
+            "raw": "1.00",
+            "name": "Conduct",
+            "depth": 1,
+            "final": "1.00",
+            "floor": null,
+            "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+            "itemsTotal": "1.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "10.00",
+            "raw": "0.00",
+            "name": "Sports",
+            "depth": 1,
+            "final": "0.00",
+            "floor": null,
+            "groupId": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+            "itemsTotal": "0.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "100.00",
+            "raw": "1.00",
+            "name": "Sheet",
+            "depth": 0,
+            "final": "1.00",
+            "floor": null,
+            "groupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9",
+            "itemsTotal": "0.00",
+            "childrenTotal": "1.00",
+            "parentGroupId": null
+          }
+        ]
+      },
+      "claims": [
+        {
+          "worth": null,
+          "itemId": "01a2a766-c429-779a-9dc9-4eb734d7bc37",
+          "source": "self",
+          "status": "rejected",
+          "entryId": "01a2a766-c75c-7fc0-9dea-7bfa27d9b4a3",
+          "filedAt": 1798104860496.42,
+          "decidedAt": null,
+          "revisionId": "01a2a766-c75d-7ec8-aa98-a05f951f5a68",
+          "recognition": null,
+          "recognitionId": null,
+          "submittedRevisionId": "01a2a766-c75d-7ec8-aa98-a05f951f5a68"
+        },
+        {
+          "worth": null,
+          "itemId": "01a2a766-c473-7c35-a180-ebe6d81a2983",
+          "source": "self",
+          "status": "in_review",
+          "entryId": "01a2a766-c7c8-7751-8c9d-f81d25c8c340",
+          "filedAt": 1798104860604.981,
+          "decidedAt": null,
+          "revisionId": "01a2a766-c7c9-7a89-98fc-c46e30372894",
+          "recognition": null,
+          "recognitionId": null,
+          "submittedRevisionId": "01a2a766-c7c9-7a89-98fc-c46e30372894"
+        }
+      ],
+      "participantId": "01a2a766-c3ed-7699-9547-6811440259d0",
+      "userId": "01a2a766-c3cf-7761-94d3-64f38a2c4f8b",
+      "displayName": "王五",
+      "businessNo": "20260004",
+      "factsHash": "3dcf78339976efc1dfe3b8791ca530d275bd48aa01a70394fd1be60be384d905",
+      "contentHash": "c6202439f489979a4441ea254220fd86dc105d85c5c7f1413fdefbcbfa390895",
+      "total": "1.00"
+    },
+    {
+      "units": [
+        {
+          "id": "01a2a766-c3c9-74cd-a09d-adb64e399e9a",
+          "name": "Class B1",
+          "typeId": "01a2a766-c3c4-7ba6-8d99-0737fd26b085"
+        },
+        {
+          "id": "01a2a766-c3c7-7570-867c-5f76efef59b4",
+          "name": "College B",
+          "typeId": "01a2a766-c3c4-72dc-93c3-90d9f5d386fe"
+        },
+        {
+          "id": "01a2a766-c3c5-7beb-b010-778e23690d99",
+          "name": "Root",
+          "typeId": "01a2a766-c3c3-77cf-a8cd-613b8d9e79bf"
+        }
+      ],
+      "groups": {
+        "01a2a766-c416-714e-a69b-36c0e6fbf8d9": "-0.50",
+        "01a2a766-c41e-7c2a-8c74-7303a125b116": "-0.50",
+        "01a2a766-c41f-7b0a-9712-d617f94f1325": "0.00"
+      },
+      "items": {
+        "01a2a766-c444-7db2-bd85-8aa0b39c2415": "1.00",
+        "01a2a766-c460-7bf6-99c3-e56d295f3ef4": "-1.50"
+      },
+      "account": {
+        "lines": [
+          {
+            "kind": "derived",
+            "label": "Granted",
+            "value": "1.00",
+            "itemId": "01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "lineId": "derived:01a2a766-c444-7db2-bd85-8aa0b39c2415",
+            "provenance": {
+              "calculatorRef": "fixed@1"
+            }
+          },
+          {
+            "kind": "entry",
+            "label": "Offence",
+            "value": "-1.50",
+            "itemId": "01a2a766-c460-7bf6-99c3-e56d295f3ef4",
+            "lineId": "entry:01a2a766-c819-70e4-ab56-4f5f1b90b88d",
+            "provenance": {
+              "entryId": "01a2a766-c819-70e4-ab56-4f5f1b90b88d",
+              "calculatorRef": "fixed@1",
+              "entryRevisionId": "01a2a766-c819-7ab8-8ca9-6a6732b2ec48",
+              "entryRecognitionId": "01a2a766-c81a-75d2-bc19-fb801ec64107"
+            }
+          }
+        ],
+        "total": "-0.50",
+        "groups": [
+          {
+            "cap": "5.00",
+            "raw": "-0.50",
+            "name": "Conduct",
+            "depth": 1,
+            "final": "-0.50",
+            "floor": null,
+            "groupId": "01a2a766-c41e-7c2a-8c74-7303a125b116",
+            "itemsTotal": "-0.50",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "10.00",
+            "raw": "0.00",
+            "name": "Sports",
+            "depth": 1,
+            "final": "0.00",
+            "floor": null,
+            "groupId": "01a2a766-c41f-7b0a-9712-d617f94f1325",
+            "itemsTotal": "0.00",
+            "childrenTotal": "0.00",
+            "parentGroupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9"
+          },
+          {
+            "cap": "100.00",
+            "raw": "-0.50",
+            "name": "Sheet",
+            "depth": 0,
+            "final": "-0.50",
+            "floor": null,
+            "groupId": "01a2a766-c416-714e-a69b-36c0e6fbf8d9",
+            "itemsTotal": "0.00",
+            "childrenTotal": "-0.50",
+            "parentGroupId": null
+          }
+        ]
+      },
+      "claims": [
+        {
+          "worth": "-1.50",
+          "itemId": "01a2a766-c460-7bf6-99c3-e56d295f3ef4",
+          "source": "record",
+          "status": "approved",
+          "entryId": "01a2a766-c819-70e4-ab56-4f5f1b90b88d",
+          "filedAt": 1798104860675.601,
+          "decidedAt": 1798104860675.601,
+          "revisionId": "01a2a766-c819-7ab8-8ca9-6a6732b2ec48",
+          "recognition": {},
+          "recognitionId": "01a2a766-c81a-75d2-bc19-fb801ec64107",
+          "submittedRevisionId": "01a2a766-c819-7ab8-8ca9-6a6732b2ec48"
+        }
+      ],
+      "participantId": "01a2a766-c3ed-76c3-b921-6b2d1733eddc",
+      "userId": "01a2a766-c3d0-7135-a7d8-189c8c4dda08",
+      "displayName": "赵六",
+      "businessNo": "20260005",
+      "factsHash": "97d04757b53d0e79a5b8f9e6fd7ccd3c4e6635f3ab899e05e94457929fba24a8",
+      "contentHash": "13de9aa75dc57eb141b25e769071e586615fe9d9472242ca26c9e3c4f5411c7f",
+      "total": "-0.50"
+    }
+  ],
+  "hash": "38dd844f20a0c4da98bd3eaa21ec20a092bb39c33770eeab69e9ae70db7112d0"
+}

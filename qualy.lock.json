@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:acaf8009afa7f24d5974900f97b01a0cf062997b3fdbe3836b91158e9da82c88",
-  "resolutionHash": "sha256:eb66e5a2268bf77ddf1984f8721801f11b019f89ab1a78358f561385595eea81",
+  "manifestHash": "sha256:18b1c46fd57dd703cf57a3f05fb8c1bf6674b707c9701092700fd041f82a8eb2",
+  "resolutionHash": "sha256:bd0f826cd28de97e6e8911bb8012388e3f211f8576d92a08f52bc88fc723bcf8",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -110,10 +110,7 @@
     },
     "@qualy/plugin-assessment-publication": {
       "version": "0.0.0",
-      "state": "detached",
-      "retainedBy": [
-        "database"
-      ],
+      "state": "active",
       "contributions": {
         "database": {
           "entities": [
@@ -472,6 +469,7 @@
         "order": [
           "@qualy/plugin-assessment",
           "@qualy/plugin-assessment-formula",
+          "@qualy/plugin-assessment-publication",
           "@qualy/plugin-assistant",
           "@qualy/plugin-audit",
           "@qualy/plugin-auth",
@@ -494,6 +492,7 @@
       "@qualy/plugin-assessment-evidence",
       "@qualy/plugin-assessment-formula",
       "@qualy/plugin-assessment-formula-moonbit",
+      "@qualy/plugin-assessment-publication",
       "@qualy/plugin-assistant",
       "@qualy/plugin-audit",
       "@qualy/plugin-auth",

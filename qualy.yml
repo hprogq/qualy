@@ -117,3 +117,4 @@ plugins:
         # calls to a model, and yuan at list price
         steps: 32
         budget: '3'
+  '@qualy/plugin-assessment-publication': {}

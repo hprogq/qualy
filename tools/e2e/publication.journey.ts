@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { graveViolations } from './axe.ts'
+import { browsing, press, signIn, stack } from './support.ts'
+
+// What a round came to, published by whoever runs it and read by somebody in
+// it: a copy is made and looked over, confirmed, which works all of it out
+// again from the record, and is there for the student from that moment on -
+// saying of them what the lead was shown of them.
+
+const NAME = '旅程公示'
+
+describe('a round published', () => {
+  const session = browsing({ context: { bypassCSP: true } })
+
+  it('is made and confirmed by its lead, and read by somebody in it', async () => {
+    const page = session.page()
+    await signIn(page, 'lead')
+    await page.goto(`/assessment/batches/${stack.round}/publications`)
+    const name = page.getByRole('textbox', { name: '公示名称' })
+    await press(page.getByTestId('publication-new'), name)
+    await name.fill(NAME)
+    await page.getByTestId('publication-make').click()
+
+    // a draft: how the results lie, and nobody but its lead sees it
+    await page.getByTestId('publication-facts').waitFor({ timeout: 60_000 })
+    await page.getByRole('heading', { name: NAME }).waitFor()
+    expect(await graveViolations(page, 'a draft publication')).toEqual([])
+
+    // what it says of the student, as whoever publishes reads it
+    await page.getByRole('tab', { name: '公示名单' }).click()
+    await page.getByRole('searchbox').fill(stack.student.businessNo)
+    const row = page.getByTestId('publication-result')
+    await expect.poll(() => row.count(), { timeout: 20_000 }).toBe(1)
+    const total = /\d+\.\d\d/.exec((await row.textContent()) ?? '')?.[0]
+    expect(total).toBeDefined()
+
+    // what is still to be decided about it
+    await page.getByRole('tab', { name: '公示设置' }).click()
+    await page.getByTestId('publication-settings').waitFor()
+    expect(await graveViolations(page, 'the settings of a publication')).toEqual([])
+
+    await page.getByTestId('publication-ask-confirm').click()
+    await page.getByTestId('publication-confirm').click()
+    await expect
+      .poll(() => page.getByTestId('publication-state').getAttribute('data-state'), {
+        timeout: 60_000,
+      })
+      .toBe('open')
+
+    // the student is led to it, and reads the same
+    await page.context().clearCookies()
+    await signIn(page, 'student')
+    await page.goto(`/assessment/batches/${stack.round}`)
+    await page.getByTestId('publication-notice').filter({ hasText: NAME }).waitFor()
+    await page.goto(`/assessment/batches/${stack.round}/published`)
+    const shown = page.getByTestId('publication')
+    await shown.waitFor()
+    await expect.poll(() => shown.textContent()).toContain(NAME)
+    expect(await shown.textContent()).toContain(total)
+    expect(await graveViolations(page, 'a publication as its people read it')).toEqual([])
+  })
+})

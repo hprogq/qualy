@@ -13,6 +13,7 @@
     "@qualy/plugin-assessment-evidence": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
     "@qualy/plugin-assessment-formula-moonbit": "workspace:*",
+    "@qualy/plugin-assessment-publication": "workspace:*",
     "@qualy/plugin-assistant": "workspace:*",
     "@qualy/plugin-audit": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",

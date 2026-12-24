@@ -95,6 +95,24 @@ create unique index "uq_assessment_items_tenant_batch_id" on "assessment_items" 
 
 create unique index "uq_assessment_items_tenant_id_id" on "assessment_items" ("tenant_id", "id");
 
+create table "assessment_publication_accounts" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "publication_id" uuid not null, "participant_id" uuid not null, "user_id" uuid not null, "display_name" varchar(255) not null, "business_no" varchar(64) null, "units" jsonb not null, "total" numeric(14,2) not null, "groups" jsonb not null, "items" jsonb not null, "account" jsonb not null, "claims" jsonb not null, "facts_hash" varchar(64) not null, "content_hash" varchar(64) not null, primary key ("id"));
+
+create index "idx_assessment_publication_accounts_total" on "assessment_publication_accounts" ("tenant_id", "publication_id", "total" DESC);
+
+create unique index "uq_assessment_publication_accounts_participant" on "assessment_publication_accounts" ("tenant_id", "publication_id", "participant_id");
+
+create unique index "uq_assessment_publication_accounts_user" on "assessment_publication_accounts" ("tenant_id", "publication_id", "user_id");
+
+create table "assessment_publication_events" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "publication_id" uuid not null, "kind" varchar(16) not null, "actor_id" uuid not null, "details" jsonb not null default '{}', "occurred_at" timestamptz(6) not null default now(), primary key ("id"));
+
+create index "idx_assessment_publication_events_publication" on "assessment_publication_events" ("tenant_id", "publication_id", "occurred_at" DESC, "id" DESC);
+
+create table "assessment_publications" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "batch_id" uuid not null, "name" varchar(100) not null, "notes" text not null default '', "as_of" timestamptz(6) not null, "position" int8 not null, "round" jsonb not null, "people" int4 not null, "content_hash" varchar(64) not null, "made_at" timestamptz(6) not null, "made_by" uuid not null, "audience" jsonb not null, "stage_id" uuid null, "opens_at" timestamptz(6) null, "closes_at" timestamptz(6) null, "revision" int4 not null default 1, "confirmed_at" timestamptz(6) null, "confirmed_by" uuid null, "ended_at" timestamptz(6) null, "ended_by" uuid null, "end_reason" varchar(500) null, "created_at" timestamptz(6) not null default now(), "updated_at" timestamptz(6) not null default now(), primary key ("id"));
+
+create index "idx_assessment_publications_batch" on "assessment_publications" ("tenant_id", "batch_id", "created_at" DESC);
+
+create unique index "uq_assessment_publications_tenant_id_id" on "assessment_publications" ("tenant_id", "id");
+
 create table "assistant_conversations" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "created_at" timestamptz(6) not null default now(), "owner_id" uuid not null, "title" text not null, "work_record" jsonb not null, "revision" int4 not null default 0, "last_active_at" timestamptz(6) not null default now(), "deleted_at" timestamptz(6) null, primary key ("id"));
 
 create index "idx_assistant_history" on "assistant_conversations" ("tenant_id", "owner_id", "last_active_at" DESC, "id" DESC) where deleted_at IS NULL;
@@ -668,6 +686,30 @@ alter table "assessment_items" add constraint "chk_assessment_items_status" chec
 alter table "assessment_items" add constraint "chk_assessment_items_title_not_blank" check (btrim(title) <> ''::text);
 
 alter table "assessment_items" add constraint "chk_assessment_items_void_state_shape" check (((status <> 'voided'::text) AND (voided_at IS NULL) AND (voided_by IS NULL) AND (void_reason IS NULL)) OR ((status = 'voided'::text) AND (voided_at IS NOT NULL) AND (voided_by IS NOT NULL) AND (btrim(void_reason) <> ''::text)));
+
+alter table "assessment_publication_accounts" add constraint "assessment_publication_accounts_tenant_id_tenants_id_fkey" foreign key ("tenant_id") references "tenants" ("id") on update no action on delete cascade;
+
+alter table "assessment_publication_accounts" add constraint "fk_assessment_publication_accounts_publication" foreign key ("tenant_id", "publication_id") references "assessment_publications" ("tenant_id", "id") on update no action on delete cascade;
+
+alter table "assessment_publication_events" add constraint "assessment_publication_events_tenant_id_tenants_id_fkey" foreign key ("tenant_id") references "tenants" ("id") on update no action on delete cascade;
+
+alter table "assessment_publication_events" add constraint "fk_assessment_publication_events_publication" foreign key ("tenant_id", "publication_id") references "assessment_publications" ("tenant_id", "id") on update no action on delete cascade;
+
+alter table "assessment_publication_events" add constraint "chk_assessment_publication_events_kind" check ("kind" in ('made', 'remade', 'changed', 'checked', 'confirmed', 'withdrawn', 'ended'));
+
+alter table "assessment_publications" add constraint "assessment_publications_tenant_id_tenants_id_fkey" foreign key ("tenant_id") references "tenants" ("id") on update no action on delete cascade;
+
+alter table "assessment_publications" add constraint "fk_assessment_publications_batch" foreign key ("tenant_id", "batch_id") references "assessment_batches" ("tenant_id", "id") on update no action on delete cascade;
+
+alter table "assessment_publications" add constraint "chk_assessment_publications_confirmed" check (((confirmed_at IS NULL) = (confirmed_by IS NULL)) AND ((confirmed_at IS NULL) OR (stage_id IS NOT NULL) OR (opens_at IS NOT NULL)));
+
+alter table "assessment_publications" add constraint "chk_assessment_publications_ended" check (((ended_at IS NULL) AND (ended_by IS NULL) AND (end_reason IS NULL)) OR ((confirmed_at IS NOT NULL) AND (ended_at IS NOT NULL) AND (ended_by IS NOT NULL) AND (btrim(end_reason) <> ''::text)));
+
+alter table "assessment_publications" add constraint "chk_assessment_publications_name_not_blank" check (btrim(name) <> ''::text);
+
+alter table "assessment_publications" add constraint "chk_assessment_publications_people" check (people >= 1);
+
+alter table "assessment_publications" add constraint "chk_assessment_publications_timing" check (((stage_id IS NULL) OR ((opens_at IS NULL) AND (closes_at IS NULL))) AND ((opens_at IS NULL) OR (closes_at IS NULL) OR (opens_at < closes_at)));
 
 alter table "assistant_messages" add constraint "fk_assistant_turn" foreign key ("tenant_id", "conversation_id", "turn_id") references "assistant_turns" ("tenant_id", "conversation_id", "id") on update no action on delete cascade;
 
@@ -1469,3 +1511,48 @@ begin
   end loop;
 end;
 $$;
+
+-- qualy-baseline: @qualy/plugin-assessment-publication db/baseline/0001_publication_kept.sql ecf63787aed484a1
+-- What was published stays as it was published.
+--
+-- A publication can be made again while it is a draft. Once an administrator
+-- confirmed it, the copy of the round it holds is what people were shown and
+-- appeal against: the moment, the round, every account. Its name, its notes,
+-- who sees what of whom and when it closes may still be decided anew, and
+-- every such decision stays on record beside it.
+create or replace function assessment_publication_kept()
+returns trigger language plpgsql as $$
+declare
+  confirmed boolean;
+begin
+  if tg_table_name = 'assessment_publications' then
+    if tg_op = 'UPDATE' then
+      if old.confirmed_at is null or new.confirmed_at is null
+         or (new.batch_id, new.as_of, new.position, new.people, new.content_hash, new.round, new.confirmed_at)
+            is not distinct from
+            (old.batch_id, old.as_of, old.position, old.people, old.content_hash, old.round, old.confirmed_at) then
+        return new;
+      end if;
+    elsif old.confirmed_at is null or not exists (select 1 from assessment_batches where id = old.batch_id) then
+      return old;
+    end if;
+  elsif tg_op = 'DELETE' then
+    -- the accounts go when a draft is made again or deleted, and what was
+    -- decided about a publication only with the publication itself
+    select confirmed_at is not null or tg_table_name = 'assessment_publication_events'
+      into confirmed from assessment_publications where id = old.publication_id;
+    if not coalesce(confirmed, false) then
+      return old;
+    end if;
+  end if;
+  raise exception 'what was published is not rewritten: %', tg_table_name
+    using errcode = '23514', constraint = 'chk_assessment_publication_kept', table = tg_table_name;
+end;
+$$;
+
+create or replace trigger assessment_publication_kept before update or delete on assessment_publications
+  for each row execute function assessment_publication_kept();
+create or replace trigger assessment_publication_kept before update or delete on assessment_publication_accounts
+  for each row execute function assessment_publication_kept();
+create or replace trigger assessment_publication_kept before update or delete on assessment_publication_events
+  for each row execute function assessment_publication_kept();
