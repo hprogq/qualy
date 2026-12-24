@@ -194,47 +194,54 @@ export const claimsAt = (tenantId: string, batchId: string, position: Position) 
         ])
         // cancelled with its question: said on its own trail, or by the
         // closing word of the review it was in - by an act up to then, which
-        // the time both of them carry tells
+        // the time both of them carry tells. Asked of the few that are
+        // cancelled at all, and not of every claim of the round.
         .select((eb) =>
           eb
-            .exists(
-              eb
-                .selectFrom('BatchStateChange as c')
-                .select(eb.lit(1).as('one'))
-                .whereRef('c.tenantId', '=', 'stood.tenantId')
-                .where('c.batchId', '=', batchId)
-                .where('c.kind', '=', 'entry')
-                .whereRef('c.subjectId', '=', 'stood.subjectId')
-                .where('c.id', '<=', sql<never>`${position}::bigint`)
-                .where(sql<boolean>`c.state->>'status' = 'voided'`)
-                .where((or) =>
-                  or.or([
-                    or.exists(
-                      or
-                        .selectFrom('EntryEvent as ee')
-                        .select(or.lit(1).as('one'))
-                        .whereRef('ee.tenantId', '=', 'c.tenantId')
-                        .whereRef('ee.entryId', '=', 'c.subjectId')
-                        .whereRef('ee.createdAt', '=', 'c.beganAt')
-                        .where('ee.kind', '=', VOIDED_WITH_ITEM),
-                    ),
-                    or.exists(
-                      or
-                        .selectFrom('ReviewEvent as re')
-                        .innerJoin('ReviewInstance as ri', (join) =>
-                          join
-                            .onRef('ri.tenantId', '=', 're.tenantId')
-                            .onRef('ri.id', '=', 're.reviewInstanceId'),
-                        )
-                        .select(or.lit(1).as('one'))
-                        .whereRef('ri.tenantId', '=', 'c.tenantId')
-                        .whereRef('ri.entryId', '=', 'c.subjectId')
-                        .whereRef('re.createdAt', '=', 'c.beganAt')
-                        .where('re.kind', '=', 'cancelled-item-voided'),
-                    ),
-                  ]),
-                ),
+            .case()
+            .when(sql<string>`stood.state->>'status'`, '=', 'voided')
+            .then(
+              eb.exists(
+                eb
+                  .selectFrom('BatchStateChange as c')
+                  .select(eb.lit(1).as('one'))
+                  .whereRef('c.tenantId', '=', 'stood.tenantId')
+                  .where('c.batchId', '=', batchId)
+                  .where('c.kind', '=', 'entry')
+                  .whereRef('c.subjectId', '=', 'stood.subjectId')
+                  .where('c.id', '<=', sql<never>`${position}::bigint`)
+                  .where(sql<boolean>`c.state->>'status' = 'voided'`)
+                  .where((or) =>
+                    or.or([
+                      or.exists(
+                        or
+                          .selectFrom('EntryEvent as ee')
+                          .select(or.lit(1).as('one'))
+                          .whereRef('ee.tenantId', '=', 'c.tenantId')
+                          .whereRef('ee.entryId', '=', 'c.subjectId')
+                          .whereRef('ee.createdAt', '=', 'c.beganAt')
+                          .where('ee.kind', '=', VOIDED_WITH_ITEM),
+                      ),
+                      or.exists(
+                        or
+                          .selectFrom('ReviewEvent as re')
+                          .innerJoin('ReviewInstance as ri', (join) =>
+                            join
+                              .onRef('ri.tenantId', '=', 're.tenantId')
+                              .onRef('ri.id', '=', 're.reviewInstanceId'),
+                          )
+                          .select(or.lit(1).as('one'))
+                          .whereRef('ri.tenantId', '=', 'c.tenantId')
+                          .whereRef('ri.entryId', '=', 'c.subjectId')
+                          .whereRef('re.createdAt', '=', 'c.beganAt')
+                          .where('re.kind', '=', 'cancelled-item-voided'),
+                      ),
+                    ]),
+                  ),
+              ),
             )
+            .else(false)
+            .end()
             .as('voidedWithItem'),
         )
         .select([epoch('e.created_at').as('createdMs'), epoch('rec.created_at').as('decidedMs')])
@@ -254,7 +261,7 @@ export const claimsAt = (tenantId: string, batchId: string, position: Position) 
             recognitionId: state.recognition,
             recognition: recognition ?? {},
             wasSubmitted: state.submitted !== null,
-            voidedWithItem: state.status === 'voided' && voidedWithItem === true,
+            voidedWithItem: voidedWithItem === true,
             source: state.source,
             createdAt: msOf(createdMs),
             decidedAt: msOrNull(decidedMs),
