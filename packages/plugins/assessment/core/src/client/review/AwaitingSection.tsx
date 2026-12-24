@@ -14,7 +14,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { useHowLongAgo, useQueueClock, type AwaitingDto } from './model.ts'
 import { useAwaitingQuery } from './queue.ts'
-import { PagerFoot } from './QueueBoard.tsx'
+import { PagerFoot } from './queue-board/PagerFoot.tsx'
 import { QueueEmpty } from './QueueEmpty.tsx'
 import * as m from '#messages'
 

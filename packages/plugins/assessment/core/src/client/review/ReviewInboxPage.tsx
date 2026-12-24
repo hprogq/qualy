@@ -1,17 +1,18 @@
 'use client'
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type CompositionEvent,
-  type ReactNode,
-} from 'react'
-import { useLocation } from 'react-router'
-import { partialMatchKey } from '@tanstack/react-query'
-import { useQuery } from '@qualy/web-runtime/query'
+
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, InboxIcon, LockIcon, SearchIcon, SearchXIcon, ShieldIcon } from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
+import { AsyncSection } from '@qualy/ui/admin'
+import { Button } from '@qualy/ui/button'
+import { Input } from '@qualy/ui/input'
+import { Skeleton } from '@qualy/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@qualy/ui/tabs'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { VisuallyHidden } from '@qualy/ui/visually-hidden'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import {
   useApiQuery,
   useLoadFailure,
@@ -20,41 +21,33 @@ import {
   usePageQueryUpdate,
   usePageRouteParams,
 } from '@qualy/web-runtime'
-
-import { VisuallyHidden } from '@qualy/ui/visually-hidden'
-import { AsyncSection } from '@qualy/ui/admin'
-import { Button } from '@qualy/ui/button'
-import { Count } from '@qualy/ui/count'
-import { Input } from '@qualy/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
-import { Skeleton } from '@qualy/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@qualy/ui/tabs'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { useQuery } from '@qualy/web-runtime/query'
+import * as m from '#messages'
 import { assessmentApi } from '../api.ts'
-import { useBatchLive } from '../live.ts'
-
 import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { AwaitingSection } from './AwaitingSection.tsx'
-import { useAwaitingQuery, useQueueRefresh, useReviewQueueQuery, type QueuePage } from './queue.ts'
+import { QueueBoard } from './QueueBoard.tsx'
+import { QueueEmpty } from './QueueEmpty.tsx'
+import { Filter, StatusFilter } from './QueueFilters.tsx'
+import { ALL, markOf } from './marks.ts'
+import { ReviewActions } from './ReviewActions.tsx'
+import { ReviewDock } from './ReviewDock.tsx'
 import {
   queuePlaceOf,
   queueRequestOf,
   validQueueFilters,
-  viewOf,
   type View,
+  viewOf,
 } from './inbox-reads.ts'
+import { type InboxItemDto, pageNumberOf } from './model.ts'
+import { QueueScope, QueueScopeSkeleton } from './queue-board/QueueIndex.tsx'
+import { QueueSkeleton } from './queue-board/QueueSkeleton.tsx'
+import { reviewLayout } from './queue-layout.stylex.ts'
+import { rememberQueuePlace } from './queue-place.ts'
 import { readRunScope, writeRunScope } from './run-scope.ts'
 import { useDraftSweep } from './use-draft.ts'
-import { rememberQueuePlace } from './queue-place.ts'
-import { QueueBoard, QueueScope, QueueScopeSkeleton, QueueSkeleton } from './QueueBoard.tsx'
-import { QueueEmpty } from './QueueEmpty.tsx'
-import { ReviewDock } from './ReviewDock.tsx'
-import { pageNumberOf, type InboxItemDto } from './model.ts'
-import * as commonMessages from '@qualy/web-i18n/messages'
-import { ReviewActions } from './ReviewActions.tsx'
-import { reviewLayout } from './queue-layout.stylex.ts'
-import * as m from '#messages'
+import { BATCH_NOT_FOUND, type Queue, useQueue } from './use-queue.ts'
+import { useReviewSearch } from './use-review-search.ts'
 
 // The queue, laid out three ways: by question so one standard is applied in
 // a row, by submitted time to clear a backlog oldest first, by participant
@@ -66,8 +59,6 @@ import * as m from '#messages'
 
 const TOOLBAR_ROOM = '@container review-board (min-width: 560px)'
 const TOOLBAR_MID = '@container review-board (min-width: 560px) and (max-width: 879.98px)'
-const TOOLBAR_WIDE = '@container review-board (min-width: 1240px)'
-const SEARCH_DELAY = 250
 const BOARD_WIDE = reviewLayout.wide
 const FADE_SCROLL_DISTANCE = 64
 const FILTER_ONE = 'minmax(0, 1fr)'
@@ -186,70 +177,8 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
     color: tokens.mutedForeground,
   },
-  // the keys that narrow the queue to one kind of round: a quiet outline
-  // at rest, the product's ink where chosen
-  marks: {
-    display: { default: 'none', [TOOLBAR_WIDE]: 'flex' },
-    minWidth: 0,
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-    alignItems: 'center',
-    gap: 6,
-  },
-  markSelect: {
-    display: { default: 'block', [TOOLBAR_WIDE]: 'none' },
-    flex: '0 1 10rem',
-    minWidth: 0,
-  },
-  markTrigger: { width: '100%' },
-  markOption: {
-    display: 'flex',
-    width: '100%',
-    minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  markOptionLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
-  filterCount: { marginInlineStart: 0, flexShrink: 0 },
   groupingList: { height: reviewLayout.controlHeight, padding: 3 },
   groupingKey: { height: 30, paddingInline: 12, fontSize: 13.5 },
-  mark: {
-    display: 'inline-flex',
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 6,
-    height: 34,
-    paddingInline: 14,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: {
-      default: tokens.border,
-      ':hover': `color-mix(in oklab, ${tokens.foreground} 22%, transparent)`,
-    },
-    borderRadius: 999,
-    backgroundColor: tokens.surface,
-    color: tokens.foreground,
-    fontFamily: 'inherit',
-    fontSize: 13,
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    transitionProperty: 'background-color, border-color, color',
-    transitionDuration: '120ms',
-  },
-  markOn: {
-    borderColor: { default: tokens.primary, ':hover': tokens.primary },
-    backgroundColor: tokens.primary,
-    color: tokens.primaryForeground,
-    fontWeight: 500,
-  },
-  markCount: {
-    fontSize: 12,
-    fontWeight: 400,
-    fontVariantNumeric: 'tabular-nums',
-    color: tokens.mutedForeground,
-  },
-  markCountOn: { color: 'inherit', opacity: 0.72 },
   unitFilter: {
     display: { default: 'none', [TOOLBAR_ROOM]: 'block' },
     gridColumn: { default: '1 / -1', [TOOLBAR_ROOM]: 'auto' },
@@ -258,7 +187,6 @@ const styles = stylex.create({
     marginInlineStart: { default: 0, [BOARD_WIDE]: 'auto' },
   },
   unitFilterShown: { display: 'block' },
-  filterWidth: { width: '100%' },
   searchSeat: {
     gridArea: 'search',
     position: 'relative',
@@ -307,128 +235,6 @@ const styles = stylex.create({
     height: 20,
   },
 })
-
-/** the batch went while its queue was being read */
-const BATCH_NOT_FOUND = 'ASSESSMENT_BATCH_NOT_FOUND'
-
-type QueueSummary = Pick<
-  QueuePage,
-  | 'queueTotal'
-  | 'queueFirstId'
-  | 'filteredFirstId'
-  | 'filteredTotal'
-  | 'handledToday'
-  | 'marks'
-  | 'unitOptions'
->
-
-/**
- * Everything waiting for this reader's decision in the round, and what their
- * step has asked somebody else for: paged by the server, kept current by the batch's
- * wake-ups, and read at all only by somebody who reviews here.
- */
-function useQueue(batchId: string, reviewing: boolean) {
-  const [viewRaw] = usePageQueryState('view', 'item')
-  const [item] = usePageQueryState('item')
-  const [person] = usePageQueryState('person')
-  const [day] = usePageQueryState('day')
-  const [mark] = usePageQueryState('mark')
-  const [unit] = usePageQueryState('unit')
-  const [search] = usePageQueryState('q')
-  const [page] = usePageQueryState('page')
-  const [groupPage] = usePageQueryState('groupPage')
-  const query = useApiQuery(assessmentApi)
-  // queue changes arrive as wake-ups; the poll below is the fallback pace
-  const refreshQueue = useQueueRefresh(batchId)
-  const { live } = useBatchLive(batchId, ({ kinds, stale }) => {
-    const moves = [
-      'sync',
-      'phase-changed',
-      'review-inbox-changed',
-      'review-instance-changed',
-    ] as const
-    if (!moves.some((kind) => kinds.has(kind))) return
-    // the list and the rail's count, which is the desk's rather than this list's
-    refreshQueue(stale)
-    // a stage that began may have opened or closed reviewing
-    if (kinds.has('phase-changed')) stale(query.assessment.getTimeline.key({ params: { batchId } }))
-    stale(query.assessment.listAwaitingSupplements.key({ query: { batchId } }))
-  })
-  // The place in the address, read as the server reads it (inbox-reads.ts).
-  const request = queueRequestOf({
-    view: viewRaw,
-    item,
-    person,
-    day,
-    mark,
-    unit,
-    search,
-    page,
-    groupPage,
-  })
-  const invalid = !validQueueFilters(request)
-  const groupingKey = query.assessment.listReviewInbox.key({
-    query: { batchId, view: request.view, layout: request.layout },
-  })
-  const inbox = useQuery({
-    ...useReviewQueueQuery(batchId, request),
-    // Pages and filters can keep their old rows while reading. A different
-    // grouping cannot interpret the old response's group keys or row order.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery && partialMatchKey(previousQuery.queryKey, groupingKey) ? previous : undefined,
-    enabled: reviewing && !invalid,
-    refetchInterval: live ? 60_000 : 30_000,
-  })
-  // Keep the batch-wide controls steady while the new grouping is read.
-  const filterKey = JSON.stringify([request.search ?? '', request.unitId ?? '', request.mark ?? ''])
-  const [last, setLast] = useState<{ batchId: string; filterKey: string; summary: QueueSummary }>()
-  if (
-    inbox.data !== undefined &&
-    !inbox.isPlaceholderData &&
-    (last?.batchId !== batchId || last.filterKey !== filterKey || last.summary !== inbox.data)
-  ) {
-    setLast({ batchId, filterKey, summary: inbox.data })
-  }
-  const summary: QueueSummary | undefined =
-    inbox.data ?? (last?.batchId === batchId ? last.summary : undefined)
-  // what is out with somebody else, counted beside what can be decided now
-  const asked = useQuery({
-    ...useAwaitingQuery(batchId),
-    enabled: reviewing,
-    refetchInterval: live ? 60_000 : 30_000,
-  })
-  const selected =
-    (request.view === 'person'
-      ? request.person
-      : request.view === 'time'
-        ? request.day
-        : request.itemId) ?? ''
-  // A compatible placeholder still carries the index and filter options,
-  // but its rows belong to the previous selection.
-  const loadingSelection =
-    inbox.isPlaceholderData && (inbox.data?.selected ?? '') !== selected ? selected : null
-  const start =
-    inbox.data !== undefined && !inbox.isPlaceholderData
-      ? inbox.data
-      : last?.batchId === batchId
-        ? last.summary
-        : undefined
-  const startCurrent =
-    (inbox.data !== undefined && !inbox.isPlaceholderData) ||
-    (last?.batchId === batchId && last.filterKey === filterKey)
-  return {
-    inbox,
-    invalid,
-    summary: invalid ? undefined : summary,
-    start: invalid ? undefined : start,
-    startCurrent,
-    scoped: selected !== '',
-    loadingSelection,
-    awaiting: asked.data?.total ?? 0,
-  }
-}
-
-type Queue = ReturnType<typeof useQueue>
 
 /** opens a filing from the queue, remembering where in the queue it was opened from */
 function useOpenRow(batchId: string) {
@@ -898,167 +704,4 @@ function QueueBody({
   )
 }
 
-/**
- * One narrowing of the queue: everything, or one of something.
- *
- * The empty value is the whole list rather than a blank, so the control
- * always says what the reader is looking at instead of what they are not.
- */
-function Filter({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: string
-  options: readonly (readonly [string, string])[]
-  onChange: (next: string) => void
-}) {
-  return (
-    <Select
-      value={value === '' ? ALL : value}
-      onValueChange={(next) => onChange(next === ALL ? '' : next)}
-    >
-      <SelectTrigger aria-label={label} xstyle={styles.filterWidth}>
-        <SelectValue placeholder={label} />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL}>{label}</SelectItem>
-        {options.map(([id, name]) => (
-          <SelectItem key={id} value={id}>
-            {name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-/** a select cannot carry an empty value, so "no filter" needs a name of its own */
-const ALL = 'all'
-
 const groupKey = (view: 'item' | 'person' | 'time') => (view === 'time' ? 'day' : view)
-
-/**
- * The address records finished searches, not keystrokes. In particular a
- * composition must not navigate, even if a user pauses to pick a candidate.
- */
-function useReviewSearch(
-  search: string,
-  enabled: boolean,
-  update: ReturnType<typeof usePageQueryUpdate>,
-) {
-  const [draft, setDraft] = useState(search)
-  const [composing, setComposing] = useState(false)
-  const composingNow = useRef(false)
-  const sent = useRef<string | null>(null)
-  useEffect(() => {
-    if (sent.current === search) {
-      sent.current = null
-      return
-    }
-    if (!composingNow.current) setDraft(search)
-  }, [search])
-  useEffect(() => {
-    if (!enabled || composing || draft === search) return
-    const timer = setTimeout(() => {
-      if (composingNow.current) return
-      sent.current = draft
-      update({ q: draft, page: '', groupPage: '' })
-    }, SEARCH_DELAY)
-    return () => clearTimeout(timer)
-  }, [enabled, composing, draft, search, update])
-  const start = () => {
-    composingNow.current = true
-    setComposing(true)
-  }
-  return {
-    value: draft,
-    onChange: (event: ChangeEvent<HTMLInputElement>) => {
-      if (event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing) start()
-      setDraft(event.currentTarget.value.slice(0, 200))
-    },
-    onCompositionStart: start,
-    onCompositionEnd: (event: CompositionEvent<HTMLInputElement>) => {
-      setDraft(event.currentTarget.value.slice(0, 200))
-      composingNow.current = false
-      setComposing(false)
-    },
-    resetSearch: () => setDraft(''),
-  }
-}
-
-/** the kinds of round that are more than waiting, in the order their keys stand */
-const MARKS = ['escalated', 'resubmitted', 'supplemented'] as const
-type Mark = (typeof MARKS)[number]
-
-/** the address's word for a mark, where it names one */
-const markOf = (raw: string): Mark | undefined =>
-  (MARKS as readonly string[]).includes(raw) ? (raw as Mark) : undefined
-
-const markLabel = (mark: Mark) =>
-  mark === 'escalated'
-    ? m.review_markEscalated()
-    : mark === 'resubmitted'
-      ? m.review_markResubmitted()
-      : m.review_markSupplemented()
-
-function StatusFilter({
-  value,
-  counts,
-  onChange,
-}: {
-  value: Mark | typeof ALL
-  counts: QueuePage['marks']
-  onChange: (value: string) => void
-}) {
-  const options = [
-    { key: ALL, label: m.review_markAll(), count: counts.all },
-    ...MARKS.map((mark) => ({ key: mark, label: markLabel(mark), count: counts[mark] })),
-  ]
-  return (
-    <>
-      <div role="group" aria-label={m.review_markGroup()} {...stylex.props(styles.marks)}>
-        {options.map(({ key, label, count }) => (
-          <button
-            key={key}
-            type="button"
-            data-testid="review-mark"
-            data-mark={key}
-            aria-pressed={value === key}
-            onClick={() => onChange(key)}
-            {...stylex.props(styles.mark, value === key && styles.markOn)}
-          >
-            {label}
-            <span {...stylex.props(styles.markCount, value === key && styles.markCountOn)}>
-              {count}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div {...stylex.props(styles.markSelect)}>
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger aria-label={m.review_markGroup()} xstyle={styles.markTrigger}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map(({ key, label, count }) => {
-              const name = key === ALL ? m.review_markAllStatuses() : label
-              return (
-                <SelectItem key={key} value={key}>
-                  <span {...stylex.props(styles.markOption)}>
-                    <span title={name} {...stylex.props(styles.markOptionLabel)}>
-                      {name}
-                    </span>
-                    <Count xstyle={styles.filterCount}>{count}</Count>
-                  </span>
-                </SelectItem>
-              )
-            })}
-          </SelectContent>
-        </Select>
-      </div>
-    </>
-  )
-}
