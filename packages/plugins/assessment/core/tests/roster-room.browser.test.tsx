@@ -67,7 +67,7 @@ describe('the room the roster gives its rows', () => {
       checkDock()
       const search = page.getByRole('searchbox', { name: '按姓名或学工号搜索' })
       await search.fill('none')
-      await expect.element(page.getByText('没有符合条件的参评人员')).toBeVisible()
+      await expect.element(page.getByText('没有符合条件的参评人')).toBeVisible()
       expect(
         page.getByTestId('roster').element().querySelector('[data-slot="empty-icon"] svg'),
       ).not.toBeNull()

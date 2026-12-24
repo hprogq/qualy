@@ -229,7 +229,7 @@ const chooseItem = async (title: string) => {
  */
 const choosePerson = async (name: string) => {
   const { userEvent } = await import('vitest/browser')
-  await userEvent.click(page.getByRole('button', { name: '选择参评人员' }).element())
+  await userEvent.click(page.getByRole('button', { name: '选择参评人' }).element())
   await vi.waitFor(() => {
     const found = [...document.querySelectorAll('[data-testid="people-picker-row"]')].find((row) =>
       (row.textContent ?? '').includes(name),
