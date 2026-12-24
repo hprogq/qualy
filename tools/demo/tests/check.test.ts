@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { episodeHostOf, positionalOf, seedOptionsOf, termsToSeed } from '../options.ts'
 import { EPISODE_KINDS } from '../seed/episodes.ts'
 import { STAGING, shutDoors } from '../seed/stages.ts'
-import { TERM_PLANS } from '../seed/term.ts'
+import { TERM_PLANS } from '../seed/term/plan.ts'
 import {
   completedReviewHistoriesOf,
   judgeSituations,

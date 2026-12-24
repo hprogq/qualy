@@ -25,7 +25,7 @@ import {
   personaSituations,
   personaStandings,
 } from './situations.ts'
-import { TERM_PLANS } from './seed/term.ts'
+import { TERM_PLANS } from './seed/term/plan.ts'
 import { checkDemoCoverage } from './coverage.ts'
 import { productRootFor } from '@qualy/assembly'
 import { compileMessages } from '@qualy/message-build'

@@ -5,7 +5,7 @@ import { FormulaTemplateLibrary } from '@qualy/plugin-assessment-formula/testkit
 import { runSql } from '@qualy/plugin-database/testkit'
 import { principalOf } from './seed/context.ts'
 import type { DemoAccounts } from './accounts.ts'
-import { TERM_PLANS } from './seed/term.ts'
+import { TERM_PLANS } from './seed/term/plan.ts'
 import { SECONDARY_BATCHES } from './seed/secondary.ts'
 import { termsToSeed } from './options.ts'
 

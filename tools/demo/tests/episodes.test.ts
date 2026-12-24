@@ -5,7 +5,7 @@ import { PICTURES } from '../pictures.ts'
 import { itemsOf, type Term } from '../rules.ts'
 import { SCRIPTED_ASKS } from '../seed/asks.ts'
 import { EPISODE_KINDS, EPISODES, TRIAL_ITEM, episodesOf, type Episode } from '../seed/episodes.ts'
-import { TERM_PLANS } from '../seed/term.ts'
+import { TERM_PLANS } from '../seed/term/plan.ts'
 
 // The persona student's written-out terms are only ever played by a full
 // seeding run, which takes over an hour. These catch, in a second, the

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { OFFERED_PHASE_CODES } from '@qualy/plugin-assessment/permissions'
 import { itemsOf } from '../rules.ts'
 import { EPISODE_DOORS, EPISODE_KINDS, EPISODES, TRIAL_NOTICE } from '../seed/episodes.ts'
-import { SELECTION_DESCRIPTION, SELECTION_PHASES } from '../seed/selection.ts'
+import { SELECTION_DESCRIPTION, SELECTION_PHASES } from '../seed/selection/rules.ts'
 import {
   STAGING,
   descriptionsOf,
@@ -18,7 +18,7 @@ import {
   type Stage,
   type Staging,
 } from '../seed/stages.ts'
-import { TERM_PLANS } from '../seed/term.ts'
+import { TERM_PLANS } from '../seed/term/plan.ts'
 
 // Every term's batch is staged its own way (seed/stages.ts), and the story
 // played on it keeps the same moments whatever the plan. A plan that shuts a

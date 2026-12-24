@@ -7,7 +7,7 @@ import { claimsOf } from '../seed/claims.ts'
 import { makeRandom, randomOf } from '../seed/context.ts'
 import { PROOF_ASSETS } from '../seed/files.ts'
 import { CET4_REPORTS, PAPERS } from '../seed/papers.ts'
-import { TERM_PLANS } from '../seed/term.ts'
+import { TERM_PLANS } from '../seed/term/plan.ts'
 import type { Student } from '../seed/world.ts'
 
 // What the demonstration says was supplied has to be there when a visitor

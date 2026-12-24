@@ -27,7 +27,7 @@ export type Rejection = (typeof REJECTIONS)[number]
  * round it finds. A claim moved onto a changed route is looked at both by
  * that review and by the one the move schedules, so one of them can find it
  * already passed up. The escalation route is walked by its own schedule
- * (`decideEscalated` in term.ts): a refusal there is one step's opinion, the
+ * (`decideEscalated` in term/reviewing.ts): a refusal there is one step's opinion, the
  * claim stays under review, and judging it as a first-route refusal would
  * queue it to be filed again while it cannot be edited.
  */
