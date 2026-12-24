@@ -175,7 +175,9 @@ export interface TokenUsage {
  * Undefined when the totals are missing: a call whose usage never arrived is
  * not a call that cost nothing, and zero here would be read as exactly that.
  */
-export const usageOf = (usage: Response.Usage | undefined): TokenUsage | undefined => {
+export const usageOf = (
+  usage: Response.FinishPartEncoded['usage'] | undefined,
+): TokenUsage | undefined => {
   const input = usage?.inputTokens.total
   const output = usage?.outputTokens.total
   if (input === undefined || output === undefined) return undefined

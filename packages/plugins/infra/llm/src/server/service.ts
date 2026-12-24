@@ -14,7 +14,7 @@ import {
 } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { LlmFeatures } from './features.ts'
-import { Tool, type Toolkit, AiError, LanguageModel, Prompt, Response, Telemetry } from 'effect/ai'
+import { Tool, type Toolkit, AiError, LanguageModel, Prompt, type Response } from 'effect/ai'
 import { HttpClient } from 'effect/http'
 import * as OpenAiClient from '@effect/ai-openai-compat/OpenAiClient'
 import * as OpenAiLanguageModel from '@effect/ai-openai-compat/OpenAiLanguageModel'
@@ -424,13 +424,17 @@ export const make = Effect.fn('Llm.make')(function* () {
             reservedCostMicros: reserved,
           }).pipe(Effect.catchTag('QueryFailed', Effect.die))
 
-          // The provider's usage, caught on its way past the decoder: the span
-          // transformer sees every response part before the object is decoded, so
-          // an answer that fails the schema still tells us what it cost.
-          let finish: Response.Usage | undefined
-          const capture: Telemetry.SpanTransformer = ({ response }) => {
-            for (const part of response) if (part.type === 'finish') finish = part.usage
-          }
+          // Taken from the provider's answer before any of it is decoded, so one
+          // that fails the schema still tells us what it cost.
+          let usage: TokenUsage | undefined
+          const metered = LanguageModel.layerProviderTransformer({
+            generateText: Effect.tap((parts) =>
+              Effect.sync(() => {
+                usage = usageOf(parts.find((part) => part.type === 'finish')?.usage)
+              }),
+            ),
+            streamText: (stream) => stream,
+          })
           const model = models.get(profile.code)!
 
           const founded = yield* basis.pipe(
@@ -461,7 +465,7 @@ export const make = Effect.fn('Llm.make')(function* () {
           }).pipe(
             OpenAiLanguageModel.withConfigOverride({ max_output_tokens: maxOutputTokens }),
             Effect.provideService(LanguageModel.LanguageModel, model),
-            Effect.provideService(Telemetry.CurrentSpanTransformer, capture),
+            Effect.provide(metered),
             Effect.timeoutOrElse({
               duration: Duration.millis(settings.timeoutMs),
               orElse: () => Effect.succeed('timed-out' as const),
@@ -473,7 +477,7 @@ export const make = Effect.fn('Llm.make')(function* () {
             Effect.onInterrupt(() =>
               settle(callId, 'unknown', {
                 profile,
-                usage: usageOf(finish),
+                usage,
                 reserved,
                 withoutUsage: 'reservation',
                 startedAt,
@@ -482,7 +486,6 @@ export const make = Effect.fn('Llm.make')(function* () {
             ),
           )
 
-          const usage = usageOf(finish)
           const fields = { profile, usage, reserved, startedAt }
           if (Exit.isSuccess(outcome)) {
             if (outcome.value === 'timed-out') {

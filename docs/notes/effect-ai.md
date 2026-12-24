@@ -53,7 +53,9 @@
 
 ## 网关如何取得解码失败时的用量
 
-`LanguageModel.generateObject` 在解码前调用当前的 `Telemetry.CurrentSpanTransformer`，参数里含全部应答片段，其中 `finish` 片段带 `usage`（`repos/effect/packages/effect/src/ai/LanguageModel.ts` 的 `generateObject`，先 `applySpanTransformer`，后 `resolveStructuredOutput`）。网关为每次调用提供一个只记录 `finish.usage` 的转换器，因此 Schema 不通过的应答也能按真实用量结算，不需要包装传输层。这依赖上游调用顺序；升级 Effect 时由 `packages/plugins/infra/llm/tests/gateway.test.ts` 的「解码失败也计费」用例把关。
+网关用 `LanguageModel.layerProviderTransformer`（Effect 4.2.2，`repos/effect/packages/effect/src/ai/LanguageModel.ts`）包住每一次请求，在应答的任何部分解码之前记下 `finish` 片段的 `usage`。因此 Schema 不通过的应答也按真实用量结算。这是上游写明支持的用途，`packages/plugins/infra/llm/tests/gateway.test.ts` 的「解码失败也计费」用例把关。4.2.2 之前借用的是遥测的 `CurrentSpanTransformer`，依赖上游内部的调用顺序。
+
+对话的流式应答不需要这样做：用量在最后一个片段里，到那时前面的内容都已经解码。
 
 ## 网关的调用顺序、失败计费与预算语义（2026-12-19 修正）
 
