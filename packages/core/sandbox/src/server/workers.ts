@@ -13,6 +13,7 @@ import type { EventEmitter } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { deferred } from './deferred.ts'
+import { expendable } from './expendable.ts'
 
 /** what a worker says; `./attend.ts` is the other end */
 export type FromWorker =
@@ -73,13 +74,15 @@ interface Job {
 const UP_WITHIN_MS = 15_000
 
 /** either is told what it is to do and nothing of where it runs */
-const started = ({ module, processMb }: WorkersOptions): Worker | ChildProcess =>
-  processMb === undefined
-    ? new Worker(module, { env: {}, execArgv: [] })
-    : fork(fileURLToPath(module), {
-        env: {},
-        execArgv: [`--max-old-space-size=${String(processMb)}`],
-      })
+const started = ({ module, processMb }: WorkersOptions): Worker | ChildProcess => {
+  if (processMb === undefined) return new Worker(module, { env: {}, execArgv: [] })
+  const child = fork(fileURLToPath(module), {
+    env: {},
+    execArgv: [`--max-old-space-size=${String(processMb)}`],
+  })
+  expendable(child.pid)
+  return child
+}
 
 const post = (worker: Worker | ChildProcess, request: unknown): void => {
   if (worker instanceof Worker) worker.postMessage(request)

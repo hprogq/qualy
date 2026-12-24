@@ -38,6 +38,8 @@ export interface LanguageConversation {
   /** the program, speaking the language server protocol over its standard streams */
   readonly command: string
   readonly args: readonly string[]
+  /** what it may take beside its own code; one that wants more fails, and the next is a fresh one */
+  readonly memoryMb: number
   /** its whole environment */
   readonly env: Readonly<Record<string, string>>
   /** what the protocol calls the language */

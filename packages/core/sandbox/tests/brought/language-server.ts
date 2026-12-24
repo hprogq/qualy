@@ -20,6 +20,12 @@ interface Message {
 let text = fs.readFileSync('here/text.txt', 'utf8')
 const started = Date.now()
 
+/** what linux lets it take, in bytes */
+const allowance = (): number | undefined =>
+  process.platform === 'linux'
+    ? Number(/Max data size\s+(\d+)/.exec(fs.readFileSync('/proc/self/limits', 'utf8'))?.[1])
+    : undefined
+
 const range = (line: number, from: number, to: number) => ({
   start: { line, character: from },
   end: { line, character: to },
@@ -50,9 +56,8 @@ const answer = ({ method, params }: Message): unknown => {
     case 'textDocument/hover':
       if (text.startsWith('about me')) {
         const about = fs.readFileSync(new URL('./about.json', uri), 'utf8')
-        return {
-          contents: JSON.stringify({ started, about, env: Object.keys(process.env), text }),
-        }
+        const env = Object.keys(process.env)
+        return { contents: JSON.stringify({ started, about, env, text, allowance: allowance() }) }
       }
       return text.startsWith('blank')
         ? null

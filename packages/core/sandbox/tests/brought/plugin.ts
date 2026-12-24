@@ -26,6 +26,8 @@ const brought: SandboxModule = {
         command: process.execPath,
         args: [fileURLToPath(new URL('./language-server.ts', import.meta.url))],
         env: { ONLY: 'this' },
+        // node sets aside a good deal more than it uses
+        memoryMb: 4096,
         language: 'plain',
         document: 'here/text.txt',
         files: { 'here/about.json': JSON.stringify(about) },

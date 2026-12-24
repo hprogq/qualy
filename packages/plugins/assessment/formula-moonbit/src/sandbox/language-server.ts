@@ -61,6 +61,8 @@ export const languageServer = (): FormulaLanguageServer | null => {
     conversation: ({ parameters }, home) => ({
       command: path.join(home, 'bin', 'moon-lsp'),
       args: ['--stdio'],
+      // it goes about its work with 70
+      memoryMb: 256,
       env: around(home),
       language: 'moonbit',
       document: `${PACKAGE}/${AUTHORED}`,

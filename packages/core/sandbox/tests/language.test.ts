@@ -28,7 +28,12 @@ const opened = async (conversations: { servers?: number; idleMs?: number } = {})
   /** what the server that answers says of itself */
   const about = async (options: { conversation?: string; about?: Json } = {}) => {
     const found = (await ask('about me', undefined, options)) as { words: string }
-    return JSON.parse(found.words) as { started: number; about: string; env: string[] }
+    return JSON.parse(found.words) as {
+      started: number
+      about: string
+      env: string[]
+      allowance?: number
+    }
   }
   return { ask, about }
 }
@@ -105,6 +110,14 @@ describe('a conversation', () => {
     expect(self.env).not.toContain('PATH')
     expect(self.env).not.toContain('HOME')
   })
+
+  it.runIf(process.platform === 'linux')(
+    'has a server held to its allowance of memory',
+    async () => {
+      const { about } = await opened()
+      expect((await about()).allowance).toBe(4096 * 1024 * 1024)
+    },
+  )
 
   it('keeps its server from question to question, and has a new one for another subject', async () => {
     const { about } = await opened()

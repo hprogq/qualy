@@ -14,6 +14,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { LanguageConversation } from '../../module.ts'
 import { deferred, type Deferred } from '../deferred.ts'
+import { expendable } from '../expendable.ts'
 import { framed, unframer } from './frames.ts'
 
 /** the server answered that it cannot say, which is an answer */
@@ -48,6 +49,20 @@ const CAPABILITIES = {
   },
 }
 
+/**
+ * A native program knows no limit, and what it takes is not there for the
+ * programs that score. Linux holds it to its allowance; the machine of a
+ * developer does without.
+ */
+const heldTo = ({
+  command,
+  args,
+  memoryMb,
+}: LanguageConversation): readonly [command: string, args: readonly string[]] =>
+  process.platform === 'linux'
+    ? ['/bin/sh', ['-c', 'ulimit -d "$0" && exec "$@"', String(memoryMb * 1024), command, ...args]]
+    : [command, args]
+
 /** how long one that was told to go may take over it */
 const GOES_WITHIN_MS = 1_000
 
@@ -79,7 +94,7 @@ export class LanguageServerProcess {
     }
     const at = path.join(workspace, conversation.document)
     this.document = { uri: pathToFileURL(at).href, path: at }
-    const child = spawn(conversation.command, conversation.args, {
+    const child = spawn(...heldTo(conversation), {
       cwd: workspace,
       env: conversation.env,
       // its complaints would carry what was written
@@ -88,6 +103,7 @@ export class LanguageServerProcess {
       detached: true,
     })
     this.#child = child
+    expendable(child.pid)
     // whoever writes to one that is gone learns it from `gone`
     child.stdin.on('error', () => undefined)
     const hear = unframer((message) => this.#hear(message as Reply))
