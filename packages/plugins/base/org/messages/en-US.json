@@ -42,7 +42,6 @@
   "node_type": "Node type",
   "node_changeType": "Change type",
   "node_createChild": "New child node",
-  "node_namePlaceholder": "Name",
   "type_select": "Select a type",
   "action_create": "Create",
   "node_moveTo": "Move to",

@@ -7,7 +7,6 @@
   "terminology_title": "Terminology",
   "terminology_hint": "The words this institution uses on its screens. A language left blank keeps the default",
   "terminology_empty": "No term is open for customisation in this deployment",
-  "terminology_loadFailed": "Terminology could not be loaded",
   "terminology_loading": "Loading terminology",
   "terminology_retry": "Try again",
   "terminology_default": "Default: {value}",

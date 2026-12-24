@@ -42,7 +42,6 @@
   "node_type": "组织类型",
   "node_changeType": "修改类型",
   "node_createChild": "新建下级组织",
-  "node_namePlaceholder": "组织名称",
   "type_select": "选择类型",
   "action_create": "创建",
   "node_moveTo": "移动至",
