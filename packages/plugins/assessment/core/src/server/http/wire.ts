@@ -5,8 +5,8 @@ import type { Principal } from '@qualy/rbac-contract'
 import { entryFileIds, reviewFileIds } from '../../attachment/citations.ts'
 import type { BatchCardRow } from '../../batch/cards.ts'
 import { parseRange } from '../../batch/detail.ts'
-import type { EntryView } from '../../entry/service.ts'
-import type { ReviewDetailView } from '../../review/service.ts'
+import type { EntryView } from '../../entry/views.ts'
+import type { ReviewDetailView } from '../../review/views.ts'
 
 // What the service answers, as the wire carries it.
 

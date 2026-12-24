@@ -6,29 +6,25 @@ import type { BatchNotFound, BatchReadOnly, ItemNotFound, ScoreGroupInvalid } fr
 import type {
   CreateItemError,
   CreateItemInput,
-  ItemCheckInput,
-  ItemCheckView,
-  ItemView,
-  NewScoreGroup,
-  ScoreGroupView,
   UpdateItemError,
   UpdateItemInput,
-} from './item/service.ts'
+} from './item/editing.ts'
+import type { ItemCheckInput, ItemCheckView } from './item/checking.ts'
+import type { ItemView, ScoreGroupView } from './item/views.ts'
+import type { NewScoreGroup } from './item/groups.ts'
 import type { AtomicSchema, NormalizedInputSchema } from '@qualy/value-schema'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { boundIssues } from './issues.ts'
 
+export type { CheckIssue } from './item/checking.ts'
 export type {
-  CheckIssue,
   CreateItemError,
   CreateItemInput,
-  ItemRevisionView,
-  ItemView,
-  NewScoreGroup,
-  ScoreGroupView,
   UpdateItemError,
   UpdateItemInput,
-} from './item/service.ts'
+} from './item/editing.ts'
+export type { NewScoreGroup } from './item/groups.ts'
+export type { ItemRevisionView, ItemView, ScoreGroupView } from './item/views.ts'
 export type { ItemConfigInput } from './item/config.ts'
 // how a stored route is read, whichever version wrote it
 export { policyModeOf, readPolicy, type PolicyStage, type ReviewPolicy } from './review/policy.ts'

@@ -5,7 +5,7 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { attachmentInfo, presentAttachmentMetadata, Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { entryFileIds, historyFileIds } from '../../attachment/citations.ts'
-import type { EntryView } from '../../entry/service.ts'
+import type { EntryView } from '../../entry/views.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
 import {

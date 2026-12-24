@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
-import type { ItemRevisionView, ItemView } from '../../item/service.ts'
+import type { ItemRevisionView, ItemView } from '../../item/views.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
 

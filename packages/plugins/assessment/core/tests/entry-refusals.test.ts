@@ -81,6 +81,25 @@ const reasonLiterals = (expression: string): string[] => {
   return [...flat.matchAll(/'([a-z]+(?:-[a-z]+)*)'/g)].map((found) => found[1]!)
 }
 
+/** the shorthands that build a refusal, and which argument of each is the reason */
+const shorthands = serverFiles.flatMap(({ file, text }) =>
+  [...text.matchAll(/const (\w+) = \(([^)]*)\) =>\s*new EntryActionRefused\(/g)].map((found) => {
+    const params = found[2]!.split(',').map((param) => param.split(':')[0]!.trim())
+    const place = params.indexOf('reason')
+    expect(place, `${file}: ${found[1]} names no reason parameter`).toBeGreaterThanOrEqual(0)
+    return { name: found[1]!, place, file }
+  }),
+)
+
+/** whether a file has this shorthand: it declares it, or takes it from the file that does */
+const knows = (file: string, text: string, { name, file: home }: (typeof shorthands)[number]) =>
+  file === home ||
+  [...text.matchAll(/import \{([^}]*)\} from '(\.[^']*)'/g)].some(
+    ([, names, from]) =>
+      new RegExp(`\\b${name}\\b`).test(names!) &&
+      path.normalize(path.join(path.dirname(file), from!)) === home,
+  )
+
 const raised = new Map<string, string>()
 const note = (reason: string, file: string) => {
   if (!raised.has(reason)) raised.set(reason, file)
@@ -93,15 +112,11 @@ for (const { file, text } of serverFiles) {
     const reason = /reason:\s*([\s\S]*?)\s*}\s*$/.exec(args)
     if (reason !== null) for (const one of reasonLiterals(reason[1]!)) note(one, file)
   }
-  // a local shorthand that builds one, called with the reason at its place
-  for (const helper of text.matchAll(/const (\w+) = \(([^)]*)\) =>\s*new EntryActionRefused\(/g)) {
-    const params = helper[2]!.split(',').map((param) => param.split(':')[0]!.trim())
-    const place = params.indexOf('reason')
-    expect(place, `${file}: ${helper[1]} names no reason parameter`).toBeGreaterThanOrEqual(0)
-    for (const call of text.matchAll(new RegExp(`(?<![\\w.])${helper[1]}\\(`, 'g'))) {
-      if (call.index === helper.index + 'const '.length) continue
+  // a shorthand that builds one, called with the reason at its place
+  for (const shorthand of shorthands.filter((one) => knows(file, text, one))) {
+    for (const call of text.matchAll(new RegExp(`(?<![\\w.])${shorthand.name}\\(`, 'g'))) {
       const args = topLevel(argumentsAt(text, call.index + call[0].length - 1))
-      const argument = args[place]
+      const argument = args[shorthand.place]
       if (argument !== undefined) for (const one of reasonLiterals(argument)) note(one, file)
     }
   }

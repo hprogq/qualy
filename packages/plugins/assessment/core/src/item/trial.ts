@@ -1,14 +1,3 @@
-/**
- * A question tried out before anybody is asked it.
- *
- * Whoever composes a question fills in a few records the way a participant
- * and a reviewer would, and is told what each would come to and what they
- * would add up to together. The same decoder, the same determination
- * contract, the same arithmetic and the same fold an account is computed
- * by, over a plan compiled for the occasion: nothing here is a second,
- * kinder reading, and nothing is written.
- */
-
 import { Effect } from 'effect'
 import { ScoringUnavailable } from '../errors.ts'
 import type { ItemPayloadInvalid, ScoringRuntimeCatalog } from '../plugin.ts'
@@ -18,17 +7,18 @@ import { evaluateRecognition } from '../scoring/evaluate.ts'
 import {
   countEvaluation,
   defectAt,
-  mapRuntimeFailure,
   type FailureSite,
+  mapRuntimeFailure,
 } from '../scoring/failure-boundary.ts'
 import { frozenCalculatorOf } from '../scoring/plan.ts'
 import {
   canonicalRecognition,
   judgeRecognition,
-  seedFromEvidence,
   type RecognitionIssue,
   type RecognitionValues,
+  seedFromEvidence,
 } from '../scoring/recognition.ts'
+import type { ScoringImpact } from './impact.ts'
 
 /** one record made up for the trial */
 export interface TrialRecord {
@@ -190,3 +180,9 @@ export const tryRecords = (
       total: worked.length === 0 ? null : account.total,
     }
   })
+
+/** what a trial found for one state, carried into the second pass */
+export interface TrialReceipt {
+  readonly token: string
+  readonly scoring: ScoringImpact
+}

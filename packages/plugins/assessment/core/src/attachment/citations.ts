@@ -1,5 +1,5 @@
-import type { EntryHistoryView, EntryView } from '../entry/service.ts'
-import type { ReviewDetailView } from '../review/service.ts'
+import type { EntryHistoryView, EntryView } from '../entry/views.ts'
+import type { ReviewDetailView } from '../review/views.ts'
 
 // Citation positions are domain data. Do not recursively interpret arbitrary
 // payload keys as files: only the item type's validated citation list counts.
