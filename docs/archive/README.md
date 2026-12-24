@@ -9,7 +9,8 @@
 - 装配、composition root、插件描述器和浏览器插件边界的施工设计；
 - PrimeReact 到 Mantine、浏览器 RUM、OpenTelemetry 和开发监督者的实施计划；
 - 认证、验证码、外部登录、行政认定、批次、阶段、事项和页面重构讨论；
-- 旧 ORM、OCI、Web release 和沙箱落地方案；
+- 旧 ORM、OCI 和 Web release 落地方案；
+- TypeScript 公式时期的认定与计分设计、公式运行时施工计划，以及编译、运行两个沙箱的隔离设计（2026-12-24 由 [ADR 0015](../adr/0015-formula-languages-as-plugins.md) 取代）；
 - 统一 AI 助手首个里程碑的任务说明。
 
 这些材料保留“为什么这样做”和失败尝试，但其中的路径、阶段、版本和待办可能已经过期。与现行说明冲突时，不从归档恢复旧实现。

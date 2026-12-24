@@ -1,5 +1,7 @@
 # Qualy 严格类型认定与可编程计分系统：设计与开发规范
 
+> 已归档（2026-12-24）。TypeScript 公式和 QuickJS 已由 [ADR 0015](../../adr/0015-formula-languages-as-plugins.md) 取代，现行说明见[认定与公式计分](../../assessment-formula-recognition.md)和[公式运行时](../../architecture/formula-runtime.md)。
+
 > 状态：核心设计已实施；本文保留完整领域收敛过程，当前运行边界另见 `docs/architecture/formula-runtime.md`
 > 日期：2026-08-29
 > 适用仓库：`hprogq/qualy`

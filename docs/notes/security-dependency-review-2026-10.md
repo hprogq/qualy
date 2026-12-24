@@ -61,10 +61,10 @@ Qualy 的部分服务端出站请求使用 Node `fetch`，可进入自动解压�
 
 以下判断基于 npm 7.0.2 的 `gitHead` 对应的完整上游源码 `2bd066d87f5bafd315be9f40889d0a60b9e58e0b`，而不是后续主分支或仅仅依据容器网络配置：
 
-1. Qualy [编译调用](../../packages/core/formula-compiler/src/staging.ts) 使用 `execFile` 和固定 `-p <workspace> --pretty false` 参数；[工具链探测](../../packages/core/formula-compiler/src/toolchain.ts) 只使用 `--version`。公式源文本不是进程参数或 shell。
-2. [语言服务启动](../../apps/sandbox-authoring/src/lsp/manager.ts) 固定传入 `--lsp -stdio`，父子进程通过标准输入输出管道交换 LSP 数据。上游 [main.go](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/cmd/tsgo/main.go) 明确将 `--lsp` 路由到 [lsp.go](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/cmd/tsgo/lsp.go)；后者只支持 stdio，将 `os.Stdin`、`os.Stdout` 交给 LSP server。
+1. Qualy [编译调用](https://github.com/hprogq/qualy/blob/fa0231e8a/packages/core/formula-compiler/src/staging.ts) 使用 `execFile` 和固定 `-p <workspace> --pretty false` 参数；[工具链探测](https://github.com/hprogq/qualy/blob/fa0231e8a/packages/core/formula-compiler/src/toolchain.ts) 只使用 `--version`。公式源文本不是进程参数或 shell。
+2. [语言服务启动](https://github.com/hprogq/qualy/blob/fa0231e8a/apps/sandbox-authoring/src/lsp/manager.ts) 固定传入 `--lsp -stdio`，父子进程通过标准输入输出管道交换 LSP 数据。上游 [main.go](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/cmd/tsgo/main.go) 明确将 `--lsp` 路由到 [lsp.go](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/cmd/tsgo/lsp.go)；后者只支持 stdio，将 `os.Stdin`、`os.Stdout` 交给 LSP server。
 3. 对该提交所有非测试 Go 文件搜索 `net/http`、`crypto/tls`、HTTP/TLS 调用和文件服务入口均无匹配。[profiling 实现](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/internal/pprof/pprof.go) 使用 `runtime/pprof` 写本地文件，没有 `net/http/pprof` 监听器。TypeScript 的文件 URI 或 stdio LSP 消息不会转为 Go HTTP/TLS 会话。
-4. [部署配置](../../deploy/compose.yaml) 还将 authoring sandbox 置于 `network_mode: none`；这只是额外约束，不是全部论据。上游 LSP 存在 npm 安装回调，但当前[最终镜像](../../apps/sandbox-authoring/Dockerfile) 删除了 npm 和其他包管理器。
+4. [部署配置](../../deploy/compose.yaml) 还将 authoring sandbox 置于 `network_mode: none`；这只是额外约束，不是全部论据。上游 LSP 存在 npm 安装回调，但当前[最终镜像](https://github.com/hprogq/qualy/blob/fa0231e8a/apps/sandbox-authoring/Dockerfile) 删除了 npm 和其他包管理器。
 
 独立复核还检查了另外两条可能混淆的路径：`--api` 在 Linux 上使用 [Unix socket](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/internal/api/transport_unix.go)，既不是 HTTP/TLS，也不在 Qualy 的固定启动参数中；LSP telemetry 经同一 stdio 通道发送 `telemetry/event`，没有另外的 HTTP exporter。`go.mod` 和生产源码的外部导入也未发现隐藏的 HTTP/TLS 客户端；本次没有重编译全部 Go 传递依赖，结论限于上述源码与实际调用路径。
 

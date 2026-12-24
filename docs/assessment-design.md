@@ -469,7 +469,7 @@ record/import 来源 ──创建即──▶ approved（trusted，不建审核�
 - **算法实现也要版本化**（第二轮审计 §二十一）：内置计算器/聚合器注册表按 **`id@version`** 键（`fixed@1`、`count-tier@1`……），破坏评分语义的修改铸 `@2`、保留 `@1`（纯函数体积小养得起）；ScoreRun 记 `scoringEngineVersion` 与装配指纹。对题型驱动只承诺**记录到可解释**，不承诺永久可执行旧驱动代码——历史纠错的正道是 retract + 重发，不是养代码博物馆。
 
 - **内置计算器（M4）**：`fixed`（通过即 +3）、`lookup`（1–2 个枚举字段查配置矩阵：科研表）、`range`（值由 administrative 条目的 payload 携带，创建时按 [min,max] 校验；**不是审核人在审核时填**，见 §14）、`decrement`（名次递减：base − step×(名次−1)，集体减半；随竞赛实例落地）。计算器与聚合器经 core 的 registry ExtensionPoint **`assessment.calculator`** 解析（prepare 相编目录，core 自身贡献内置项）——为 M9 的 custom 计分器留出即插即用的缝，同时保证内置集合永久冻结在最小规模：一切校本逻辑走 custom，不往内核加计算器。（实现情况，2026-12-23：`fixed@1`，以及 `lookup@1` 即分值表，见 §32.115 ①；`range` 由公式取代，见 §32.77 一；`decrement` 未实现，用分值表或公式表达。）
-- **custom 计分器/聚合器（M9）**：管理员或 AI 生成的**纯函数**，由 `@qualy/plugin-sandbox` 提供的服务在 QuickJS-WASM 内执行（**交付主体是 sandbox 不是 formula**，增补 01 §8.1）。执行契约（缺一不可）：① 输入为单一 JSON（实例配置 + 该生该题的已确认 entries + 声明的外部事实快照 + run 冻结时间戳字段），输出为 JSON `{score, lines?: [{label, value}]}`（lines 并入 Breakdown，保住可解释性）；② 确定性——**`Date` 整体不可用**（不是只禁 `Date.now`：无参构造非确定，而"带参构造纯不纯"的甄别不值得做；材料日期以 epoch ms / ISO 字符串作为普通数据字段进 input）、无 `Math.random`、无网络/IO/异步/import，宿主零对象暴露；③ 中断句柄 + 内存上限 + 输出尺寸上限；④ TS 源码与编译后 JS 双存，**JS 工件的 sha256 进 ScoreRun input_manifest**——§16 不变量①对 custom 同样成立；⑤ **边界 = 单题内部**：不得跨题读数据、不得在函数内做组合封顶（ADR-5，组合永远归 ScoreGroup）；⑥ 失败语义：超时/越权/异常 → 整个 run FAILED 并定位到 (item, participant, input)，确定性保证可复现，**禁止静默给零分**。契约中 ②③ 的实施主体是 sandbox，①⑤⑥ 是 formula。
+- **custom 计分器/聚合器（M9）**（公式的现行做法见 §32.118，以下为最初的执行契约，其中 QuickJS 与 TypeScript 的部分已被取代）：管理员或 AI 生成的**纯函数**，由 `@qualy/plugin-sandbox` 提供的服务在 QuickJS-WASM 内执行（**交付主体是 sandbox 不是 formula**，增补 01 §8.1）。执行契约（缺一不可）：① 输入为单一 JSON（实例配置 + 该生该题的已确认 entries + 声明的外部事实快照 + run 冻结时间戳字段），输出为 JSON `{score, lines?: [{label, value}]}`（lines 并入 Breakdown，保住可解释性）；② 确定性——**`Date` 整体不可用**（不是只禁 `Date.now`：无参构造非确定，而"带参构造纯不纯"的甄别不值得做；材料日期以 epoch ms / ISO 字符串作为普通数据字段进 input）、无 `Math.random`、无网络/IO/异步/import，宿主零对象暴露；③ 中断句柄 + 内存上限 + 输出尺寸上限；④ TS 源码与编译后 JS 双存，**JS 工件的 sha256 进 ScoreRun input_manifest**——§16 不变量①对 custom 同样成立；⑤ **边界 = 单题内部**：不得跨题读数据、不得在函数内做组合封顶（ADR-5，组合永远归 ScoreGroup）；⑥ 失败语义：超时/越权/异常 → 整个 run FAILED 并定位到 (item, participant, input)，确定性保证可复现，**禁止静默给零分**。契约中 ②③ 的实施主体是 sandbox，①⑤⑥ 是 formula。
 - **v1 聚合器**：`sum@1`、`max@1`、`min@1`、`countTier@1`（1 项 0.5 / 2 项 0.8 / 3 项 1）。**`min` 不是过度设计**（第三轮审计 §7 抓出的真 bug）："同一事项重复扣分只扣最高"在负数域是 `min(-1,-2)=-2`——用 `max` 恰好选出扣得最少的那条，§32.6 的映射据此改写。计算器另有 `none@1`（贡献恒零，内建"成绩异议"题用，§15）。
 - **组树自底向上**：entry → item 聚合 → 子组 floor/cap → 父组 floor/cap → 总分（每级 `min(max(raw, floor), cap)`）。Breakdown 逐行保留截断与托底过程（"教官/国旗班组合封顶 −1.00"、"扣分后 −0.6 → 品德最低 0 分调整 +0.6 → 最终 0"）——学生必须能看懂"分是怎么来的"，这是砍申诉量最有效的投资。
 - **计分不变量（修正版，属性测试必须按此实现）**——因存在负分事实（扣分条目），"撤销任一条目总分单调不增"这类全局单调不变量**不成立，禁止使用**。正确集合：① 相同冻结输入 → 逐字节相同 Breakdown；② 任何 group 终值 ≤ cap（cap 幂等）；③ 移除一条**正分**已确认事实，在无特殊规则时其对应原始贡献不得增加；④ 移除一条**负分**事实，其对应原始贡献不得进一步降低；⑤ countTier 若要求单调，先校验 tier 配置本身单调。不要写超出业务模型保证范围的 property test。
@@ -760,6 +760,8 @@ sandbox 之于 formula，如 database 之于一切领域插件；formula 之于 
 **排程**：sandbox 零综测依赖，M1 之后任意时点可并行先行；formula 硬前置 = M4（registry 缝）+
 sandbox + llm。整体建议排序：**M5 → M9 → M6–M8**——先保住完整学期流程的底盘，紧接着上主特性，
 领域数据插件殿后。
+
+（M9a、M9b 的实现已由 §32.118 取代，保留作背景。）
 
 **M9a — `@qualy/plugin-sandbox`**（server-only 最小包：无表、无 api.ts、无 client、无权限点、
 无 TS→JS 转译、对 tenant/batch/item 零感知——**租户盲**，跨租户隔离由输入组装侧保证）
@@ -1584,7 +1586,7 @@ Aggregator/ScoreGroup。administrative record 继续表示「工作人员直接�
 不动。`suggestedPayload` 仍然只是驳回时的只读建议(§32.2 照旧),与 Recognition 语义相反,
 两者并存、互不替代。
 
-三、**实施裁决**:`@qualy/formula` SDK 手写零第三方依赖(蓝图 §8 原 TypeBox 建议不采用),
+三、**实施裁决**(已由 §32.118 取代):`@qualy/formula` SDK 手写零第三方依赖(蓝图 §8 原 TypeBox 建议不采用),
 `@qualy/value-schema` 的受限 JSON Schema 是唯一运行时合同;蓝图第四阶段拆为 4a(发布闭环 +
 服务端完整诊断)与 4b(Monaco + native TS7 LSP,非发布安全门禁);公式 typecheck 的临时
 tsconfig 不启用 @effect/language-service。施工按蓝图 §38 分阶段推进,第一批为 value-schema →
@@ -2173,3 +2175,19 @@ Entry。批量撤销沿这些已物化的记录进行，**绝不按 target 说�
 ⑧**独立插件**：公示由单独的插件提供，只读取批次，不修改批次。综测核心负责记录每一次变化、还原任意时刻的状态，不认识公示。
 
 ⑨**来源**：①至③、⑤和⑦依据用户的直接要求。④⑥是由此推出的做法，⑧由用户委托判断，都可以另行调整。
+
+**32.118 计分公式由语言插件提供，不再使用 TypeScript**（2026-12-23 用户裁决，2026-12-24 实施；取代 §16「custom 计分器」和 M9 中关于 QuickJS、TypeScript 与编辑器语言服务的部分，以及 §32.77 三）。规则见[认定与公式计分](assessment-formula-recognition.md)，理由见 [ADR 0015](adr/0015-formula-languages-as-plugins.md)。
+
+①**直接替换**：不保留 TypeScript 公式，不让两种写法并存，也不转换旧公式。此前没有需要保留的真实数据，迁移历史借这一次折叠为一条起始迁移，之后恢复只增不改。
+
+②**语言可以更换**：公式用什么语言写由插件提供，公式库、沙箱和两者之间的协议不点名任何语言。目前提供 MoonBit。以后增加语言只增加插件。
+
+③**参数单独设置**：参数和选项在界面上设置，不再从源码里提取。「参数名」和「选项值」用在公式代码里，「显示名称」给填写和审核的人看。改参数名时，代码里用到的地方一并修改。
+
+④**示例自动运行**：编写时在浏览器里编译并运行全部示例，不需要逐个点击。发布时服务端重新编译、重新运行，条件不变：至少一个示例，全部通过。
+
+⑤**编辑器帮助用官方的语言服务**：运行在服务器一侧的沙箱里，与编译器出自同一个官方构建，一问一答，不保持长连接。
+
+⑥**使用者写的名称暂不翻译**：批次名称与说明、阶段名称、项目名称、公式参数的显示名称都由使用者填写，界面切换语言时不变。以后作为一件事统一处理，不单独为公式做。
+
+⑦**来源**：①②⑤⑥依据用户的直接要求；③④为受托设计，可以另行调整。

@@ -20,7 +20,7 @@ Qualy 是面向高校综合素质测评的单一产品。它把一次测评中�
 不可变公示快照
 ```
 
-这条流程的细节和例外以[综测领域设计](../assessment-design.md)为准。五条基础业务决策另有 [ADR 0004–0008](../adr/)；公式认定和计分见[公式认定设计](../assessment-formula-recognition.md)与[公式运行时](formula-runtime.md)。
+这条流程的细节和例外以[综测领域设计](../assessment-design.md)为准。五条基础业务决策另有 [ADR 0004–0008](../adr/)；公式认定和计分见[认定与公式计分](../assessment-formula-recognition.md)与[公式运行时](formula-runtime.md)。
 
 ## 插件和装配
 
@@ -47,8 +47,8 @@ package.json + qualy.yml + qualy.lock.json
 - `apps/server`：生产和开发后端宿主；负责验证装配、建立 Effect runtime、绑定 HTTP 和优雅关闭。
 - `apps/web`：浏览器组合根；不声明产品插件，Vite 构建时从当前装配生成私有组件表。
 - `apps/cli`：`pnpm qualy` 的生命周期和能力命令宿主。
-- `apps/sandbox-*`：公式编写与运行的隔离进程。
-- `packages/core`：装配、插件工具、API、文本、公式、沙箱与遥测等稳定平台能力。
+- `apps/sandbox`：编译和运行公式的隔离进程。
+- `packages/core`：装配、插件工具、API、文本、参数类型、程序接口、沙箱与遥测等稳定平台能力。
 - `packages/contracts`：跨包共享的 wire 与领域契约。
 - `packages/web`：浏览器 runtime、UI、i18n、品牌和可观测性端口。
 - `packages/plugins`：基础设施、基础业务和综测业务插件。
@@ -67,13 +67,13 @@ Web 展示层由 RSC 渲染器和浏览器共同组成。构建期从插件描�
 
 实体由 MikroORM 定义，查询默认使用 Kysely。整个产品只有一条提交到 `db/migrations` 的中央迁移历史；构建不生成迁移，部署只应用已经审阅的迁移，启动只验证而不修复。详见[数据库与迁移](database.md)。
 
-一个 release 由同一提交、同一标签和同一平台的 server、runtime sandbox、authoring sandbox 三个不可变镜像组成。数据库部署和 Web release 安装发生在 deploy 阶段；生产使用蓝绿两套应用进程，在新颜色就绪并通过公网核对后切换流量。详见[生产部署](../deployment.md)。
+一个 release 是由一个提交构建的一个不可变镜像，服务端、部署任务和沙箱用不同的命令运行它。数据库部署和 Web release 安装发生在 deploy 阶段；生产使用蓝绿两套应用进程，在新颜色就绪并通过公网核对后切换流量。详见[生产部署](../deployment.md)。
 
 ## 关键取舍与限制
 
 - Effect 是后端唯一运行时；生产业务层不自行运行 Effect。
 - 插件拓扑按一次装配固定，不提供在线安装或进程内热插拔。
 - 正式公示是不可变快照；审核不确定性和参评人申诉是不同工作流。
-- 管理员提供的公式源码只在隔离沙箱中编译和执行，服务端重新校验所有输出。
+- 使用者写的公式由语言插件编译成程序，服务端只在隔离沙箱中编译和执行它，并重新校验所有输出。
 - 多租户隔离存在于数据和授权模型，但仓库不声称已有多个真实学校部署或使用。
 - AI 辅助审批、自动生成表单等早期设想不是当前已交付能力，不能从历史聊天或毕设选题材料推断为现状。

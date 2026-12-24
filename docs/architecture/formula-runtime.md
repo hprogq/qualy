@@ -1,53 +1,77 @@
-# 公式认定与计分运行时
+# 公式运行时
 
-Qualy 的可编程计分由三层组成：Assessment 定义业务事实和计划，Formula 插件提供 calculator，Sandbox 在隔离进程中编译和执行管理员提供的源码。业务服务不执行源码，沙箱也不认识租户、用户、审核或数据库。
+一条公式怎样从一段源码变成每个人的分数。规则（谁能发布、认定怎样绑定、算不出来怎么办）见[认定与公式计分](../assessment-formula-recognition.md)，隔离见[沙箱架构](sandbox.md)，为什么这样选见 [ADR 0015](../adr/0015-formula-languages-as-plugins.md)。
 
-## 类型和事实
+## 几部分各管什么
 
-`@qualy/value-schema` 是 typed value 的唯一协议，负责 schema、规范化、赋值兼容、canonicalization 和 hash。Evidence 描述参评人提交的事实，Recognition 描述终局认定，ScoringPlan 把已认定值绑定到 calculator 参数。
+| 位置                                          | 管什么                                                           |
+| --------------------------------------------- | ---------------------------------------------------------------- |
+| `packages/core/value-schema`                  | 参数的类型、校验、规范写法和哈希，浏览器与服务端同一份           |
+| `packages/core/program`                       | 程序的接口：怎样把值送进去、怎样取回结果，怎样从字节确认它是程序 |
+| `packages/plugins/infra/sandbox`              | 把程序、编译和语言服务交给沙箱                                   |
+| `packages/plugins/assessment/formula`         | 公式库、编辑页、发布、计分方式 `formula@1`，以及语言要遵守的约定 |
+| `packages/plugins/assessment/formula-moonbit` | 目前唯一的语言：编译器、标准库、语言服务、着色和问题说明         |
+
+公式插件不认识任何一种语言，代码里没有 `moonbit` 字样。
+
+## 公式和语言之间的约定
+
+一条公式由三部分组成：源码、参数、示例。参数在界面上设置，与源码分开保存，所以换一种语言，参数面板、试运行、绑定和计分都不用改。
+
+语言只需要回答一件事：给定源码和参数，得到一个程序，或者得到问题列表。其余由公式插件规定，对所有语言一样（`src/language/index.ts`）：
+
+- 参数按名称排序，逐个以文字送进程序：小数和整数是十进制数字，是/否是 `true` 或 `false`，选项是选项值，日期是 `YYYY-MM-DD`；
+- 程序回答两种结果之一：一个分值，或者拒绝计分和理由。其他都算公式出错；
+- 名称只用小写字母、数字和下划线，每种语言自己决定怎样变成合法的标识符。
+
+### 加一种语言
+
+新建一个插件，提供三样东西，公式插件不用改：
+
+1. 描述器里 `Formulas.language({ id, name, guide })`。`id` 会和每条公式一起保存，以后不能改；`guide` 是给 AI 助手看的写法说明；
+2. `./sandbox` 导出 `languageInSandbox({ compiler, languageServer })`。编译器给服务端用；语言服务是可选的，按标准 LSP 提供；
+3. 浏览器模块里 `registerFormulaLanguage(...)`，提供编译、起始代码、文件扩展名、语法着色，以及可选的问题翻译。
+
+`@qualy/plugin-assessment-formula/testkit/language-contract` 是一套现成的测试，任何语言接入都应当通过它：同一份公式在各种输入下的结果、拒绝、出错、问题位置都按约定。插件自己还要证明浏览器和沙箱编译出的字节相同。
+
+装了不止一种语言时，新建公式才出现语言选择。某种语言被移除后，用它写的草稿不能再编译，但已发布的版本照常计分，因为计分只需要程序。
+
+## 从写到发布
 
 ```text
-EntryRevision payload
-        ↓ review / determination
-EntryRecognition values
-        ↓ assignment + converter
-ScoringPlan parameters
-        ↓ calculator
-ScoreAmount / ledger lines
+编辑器 ──编译（浏览器 Worker）──▶ 程序 ──▶ 自动运行全部示例 ──▶ 发布前检查
+   │                                                              │
+   └── 补全、说明、改名 ──▶ 服务端 ──▶ 沙箱里的语言服务            ▼ 发布
+                                          服务端：沙箱重新编译 ──▶ 重跑示例 ──▶ 写入版本
 ```
 
-Recognition 与计分分离：审核决定不携带分值，公式只消费已经证明与参数兼容的终局认定。计划、认定和发布的 artifact 使用不可变 identity，历史执行不依赖 `latest`。
+- 停下输入 0.25 秒后，页面自己编译，编译通过就把所有示例跑一遍。这一步不经过服务器，断网也能写。
+- 补全、悬停说明、签名、跳转、改名和排版由沙箱里的语言服务回答，一问一答，没有长连接。得不到回答时编辑器什么也不说，只有主动点的操作（例如格式化）会提示。
+- 发布时服务端不看浏览器的结论。它在沙箱里重新编译，重跑全部示例，再在短事务里确认草稿没有变过，写入版本。编译在事务之外。
+- 浏览器和服务端用的是同一个编译器文件和同一份标准库，得到的程序逐字节相同，由测试守住。
 
-## 编写和发布
+版本里保存源码、参数、示例、程序、参数哈希、程序哈希、程序接口号、编译所用工具和示例结果。升级编译器不影响已发布的版本。
 
-FormulaFunction 持有草稿，FormulaVersion 是不可变发布物。Authoring Sandbox 对源码执行 AST policy、权威 TypeScript 检查和 deterministic bundle；服务端重新验证返回的 contract、schema 和 provenance，再以 CAS revision 发布。Production 没有在主进程编译的 fallback。
+## 计分
 
-发布前服务端证明：
+`formula@1` 的计划冻结版本号、程序哈希和参数哈希。每次计分先读出版本，核对字节与哈希一致、接口号受支持，再把认定值和固定值组成输入，按参数类型校验，交给沙箱运行；结果重新按分值类型校验，最多四位小数。任何一步对不上都停下来，不会给出一个猜的数。
 
-- 导出形状、输入和输出 schema 符合 calculator contract；
-- 示例与声明的约束通过；
-- 当前 assignment 的 recognition profile 可以赋给 calculator 参数；
-- artifact hash、工具链身份和数据库记录一致。
+同一个程序、同样的输入，结果永远相同，因此服务端记住最近 4,096 个结果，翻看成绩页不会反复运行。
 
-其他插件通过 `FormulaCandidates` 门面使用公式库，每次调用都以传入的操作者核对权限，编译和试算占用该操作者自己的运行名额：
+三种失败分开处理：公式拒绝（规则如此）、公式出错（除以零、超时、分值不合法）、沙箱不在（稍后再试）。写下认定的入口都先在事务外试算，通过后再开事务锁定、核对并写入。
 
-- `evaluate` 试算尚不属于任何人公式库的源码（候选），沿用编辑器试算的编译、契约校验和用例执行，不创建 FormulaFunction，不写草稿，结果不能发布；
-- `search`、`readDraft` 只看得到操作者本人的公式；`createDraft` 新建草稿，`saveDraft` 按修订号保存，其间有别的保存就拒绝，并在草稿历史里写明来自哪个候选；
-- `publication` 按发布的流程完整检查一遍，给出将要发布的内容和拦下它的原因，但不写入，写入由调用方在作者同意之后执行；
-- `bindable` 给出操作者可以用来计分的已发布版本，`bound` 读取一个项目已经在用的公式，不论作者是谁、公式后来怎样。
+## 编辑页
 
-调用方只在作者看过并同意所写内容之后才新建、保存或发布。
+`src/client` 按用途分目录：`language`（语言登记、编译、运行）、`code`（编辑器）、`draft`（草稿、保存、本机暂存）、`parameters`、`workbench`、`history`、`review`、`library`。
 
-编辑器通过 `assessment-formula/editor-panels` 集合与 `assessment-formula/editor-panel` 槽位接纳其他插件的面板，与试运行并列。面板读取编辑器当前内容（含未保存的修改），并可以提出一份候选交给工作台核对：候选源码、它生成时编辑器持有的源码与用例，以及它对每条用例的处理（修改、移除、新增，附理由，并标明作者此前是否已同意）。核对是工作台自己的状态，只有一份：差异视图、示例变更表、参数变化（由程序比较两份编译结果得出）、底部状态行和应用操作都读同一份核对状态；作者对每条用例的选择（接受、拒绝或自己改写）决定试算哪些用例、应用时带入什么，面板通过 `reviewing` 读回同一份结果，自己不保存候选的任何副本。候选只应用到它生成时的编辑器内容上，编辑器其间有改动则不能应用；应用是一次可整次撤销的编辑，由作者照常保存。这样的保存把源码与用例整组提交，并在草稿修订上记录候选的引用及作者是否又作调整（`candidate_ref`、`candidate_edited`）。面板不能直接写入编辑器，也不能保存草稿。formula 插件本身不感知 AI：候选的名称和图标由提出它的面板给出。
+- 草稿是页面唯一的事实来源，编辑器只是它的一种显示。未保存的内容停手约 0.8 秒后存进浏览器，另一处已保存新内容时提示取舍。
+- 其他插件可以通过 `assessment-formula/formula-review` 槽位提交一份改好的完整公式，由编辑页负责对比、逐条取舍、试算和保存，并告诉对方结果是采纳、放弃还是已经过期。提出的一方什么也不画，什么也不存，也不知道编辑页的内部。
+- 编辑器只在打开公式时加载，编译器和标准库也是。它们不影响其他页面的首屏。
 
-## 运行
+## AI 助手怎么用公式库
 
-Runtime Sandbox 通过 Unix Domain Socket 接收不可变 artifact 和 JSON input，在 worker 中用 QuickJS-WASM 执行。容器无网络、只读根、非 root，不接收应用 `.env`。服务端对输出重新做长度、schema、profile 和 ScoreAmount 校验；超时、sandbox 不可用、artifact 不匹配和 contract 违约保持不同失败语义，不能压成 0 分。
+桥接插件通过 `FormulaCandidates` 使用公式库，每次都以操作者本人的身份核对权限：试算一份还没保存的公式，查找和读取本人的公式，在本人同意后新建、保存或发布。试算和发布共用每人同时两个编译名额。
 
-沙箱不得在数据库事务内执行。需要落库的流程先在事务外 prove/probe，再在事务内锁定并重读相关身份，确认候选仍然相同后 settle，避免长时间持锁和过期结果写入。
+## 换编译器版本
 
-## 配置变化
-
-修改计分规则前，系统计算对已有 Recognition 的影响。仍生效的 Recognition 不能因新 assignment 变得不可计算；需要人工确认的变化用绑定候选 identity 生成 token，提交时重新证明 token 和候选仍然一致。
-
-当前实现与门禁位于 `packages/core/{value-schema,formula,sandbox-*}`、`packages/plugins/assessment/{core,formula}` 和 `apps/sandbox-*`。进程隔离与部署边界见[沙箱架构](sandbox.md)，领域规则见[公式认定设计](../assessment-formula-recognition.md)。完整施工过程与阶段验收保存在[历史方案](../archive/designs/formula-runtime-plan.md)。
+编译器、标准库和语言服务必须出自同一个官方构建，做法见插件的 [README](../../packages/plugins/assessment/formula-moonbit/README.md)。升级后先核对演示公式的全部示例和编译结果的哈希，已发布的版本不重新编译。

@@ -13,8 +13,8 @@
 ## 专题材料
 
 - [高校综测章程原文](../terms.md)：业务背景材料，不等同于所有现行产品裁决。
-- [公式认定设计](../assessment-formula-recognition.md)：严格类型认定与可编程计分边界。
-- [公式运行时](../architecture/formula-runtime.md)：当前 calculator、assignment、发布和隔离执行语义。
+- [认定与公式计分](../assessment-formula-recognition.md)：审核认定什么，公式怎样发布和使用，算不出来怎么办。
+- [公式运行时](../architecture/formula-runtime.md)：上述规则怎样实现，怎样增加一种公式语言。
 - [目录导入](../directory-import.md)：组织与用户导入的当前说明。
 - [ADR 0004–0009](../adr/)：公示、审核、申诉、缺审核人和公示后语义的决策记录。
 

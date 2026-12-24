@@ -32,7 +32,7 @@
 构建 gzip 数字与网络 Brotli 数字也不能直接比较。
 
 [theme.css](../../packages/web/ui/src/styles/theme.css) 显式导入 Mantine core/dates 全量样式、
-photo-view 样式和字体；[构建配置](../../apps/web/vite.config.ts) 则让 StyleX unplugin
+photo-view 样式和字体；[构建配置](../../apps/web/vite.rsc.config.ts) 则让 StyleX unplugin
 把本次构建收集的规则全部追加到壳 CSS。这是当前适配器的聚合策略，不是 StyleX 必须采用的
 页面加载方式。规则去重、编译期生成与运行时无注入是一组收益，首屏是否加载所有规则是另一项取舍。
 

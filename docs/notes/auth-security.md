@@ -112,7 +112,7 @@ Cookie + 不透明 session token(库存 sha256),不用 JWT/localStorage:
 | `Cross-Origin-Resource-Policy` | `same-origin`                     | no-cors 嵌入也读不到                                                                |
 | `Referrer-Policy`              | `strict-origin-when-cross-origin` |                                                                                     |
 
-排除:`upgrade: websocket` 的请求与 101 响应不碰(公式 LSP 的握手响应就是升级本身)。**只限这两个前缀**:壳与哈希资源由 sirv 经 `fromConnect` 直接写 Node 响应,Effect 侧拿到的是一个空 200,改它的头到不了浏览器;前缀限定让两边永不相遇。
+排除:`upgrade: websocket` 的请求与 101 响应不碰(批次实时通道的握手响应就是升级本身)。**只限这两个前缀**:壳与哈希资源由 sirv 经 `fromConnect` 直接写 Node 响应,Effect 侧拿到的是一个空 200,改它的头到不了浏览器;前缀限定让两边永不相遇。
 
 **2. HTML 壳与静态资源**——`packages/plugins/infra/web/src/server/index.ts` 的 sirv `setHeaders`,唯一能给这些字节设头的地方。所有响应 `X-Content-Type-Options: nosniff` + `Referrer-Policy: strict-origin-when-cross-origin`;发布目录(壳、图标及其压缩副本)的每个响应另加 `X-Frame-Options: DENY`(点击劫持)与 `Cross-Origin-Opener-Policy: same-origin`(仓库里没有 `window.open`,隔离零成本),`Cache-Control: no-cache` 保留——不按请求路径猜是不是页面:SPA 回退对 `/portal.`、`/foo.bar/` 这类带「扩展名」的路径也会返回壳,按路径判断曾让它们不带任何文档头;哈希资源保留 `immutable`,不加文档类头。开发态 Vite 不设这些头。
 
@@ -136,8 +136,10 @@ default-src 'self'; script-src 'self' 'sha256-pKAg+of2SxxrkLJX27pRnCgcyN5Ud1dmuO
 - `style-src 'self' 'unsafe-inline'`,**不加 hash**:Monaco 运行时向页面注入 `<style>`,两个内联 `<style>` 也靠它;CSP3 规定 style-src 里一旦出现 hash/nonce,`'unsafe-inline'` 被忽略,Monaco 会被拦。
 - `img-src` 的 `data:` / `blob:`:react-photo-view 与附件预览用到;Report-Only 阶段验证后可收紧。
 - `frame-src 'self' blob:`:规格写的是 `'self'`,实查 `DocumentLightbox` 是把附件字节经 API 取回、自己定类型做成 Blob 再 `<iframe src={blob:…}>`,blob: URL 不在 `'self'` 之内,少了它第一个预览就会报违例(强制时被拦)。
-- `worker-src 'self'`:Monaco 的 `?worker` 在生产构建里是独立文件。
-- `connect-src 'self'` 按 CSP3 同时覆盖同源 `ws(s):`;公式 LSP 的 WebSocket 是否被 Safari 正确归入 `'self'`,看 Report-Only 期间的报告。
+- `worker-src 'self'`:Monaco 的 `?worker` 在生产构建里是独立文件。专用 worker 只受自己脚本文件的响应头约束,不继承页面的策略
+  (2026-12-24 在 Chromium、Firefox、WebKit 实测);`/assets/*` 不带策略头,所以公式的编译器和程序可以在 worker 里用 WebAssembly,
+  页面的 `script-src` 不需要为此放宽。
+- `connect-src 'self'` 按 CSP3 同时覆盖同源 `ws(s):`,批次实时通道用到它。
 - `media-src 'self'` 是固定行里多出来的一条:`default-src` 本已覆盖,写出来是让贡献有地方追加。
 - `frame-ancestors` 在 Report-Only 下被浏览器忽略,第一步的 `X-Frame-Options: DENY` 顶着;切强制时它生效。
 - 不放 `report-sample`:报告可能带页面内容,日志不收。

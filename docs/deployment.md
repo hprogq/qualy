@@ -1,6 +1,6 @@
 # 生产构建、部署与发布验证
 
-> 状态:现行(2026-09-17)。本文是 Qualy 从「一次提交」到「一台机器上跑着的一个 release」的唯一说明;
+> 状态:现行(2026-12-24)。本文是 Qualy 从「一次提交」到「一台机器上跑着的一个 release」的唯一说明;
 > 命令序列在 `deploy/README.md`,本文讲的是形状、不变量与为什么。
 > 前提是 AGENTS.md 的产品定位:**单一代码库、单一产品、单一发布物**。Plugin 用来组织和组合 Qualy 本身,
 > 不存在客户在生产环境装卸插件、拼装自己的 Qualy 的场景。
@@ -11,50 +11,53 @@
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | 开发者  | 改实体 → `pnpm qualy generate` → 审查、编辑并提交 SQL(DDL、DML、backfill、expand/contract)                                                                                            | 让生产环境替自己生成迁移                  |
 | CI      | 验证:`qualy resolve --frozen-lockfile`、`qualy database verify`(committed lineage 重放 = 声明 schema,零 drift)、drop guard、迁移不可回改、测试、真启动 smoke、镜像门禁、release smoke | 生成、修复、提交任何东西                  |
-| Build   | 从 checkout 构建一个 immutable release(三个镜像,同一 tag)                                                                                                                             | 读部署状态、生成迁移、改 lock、按客户变化 |
+| Build   | 从 checkout 构建一个 immutable release(一个镜像)                                                                                                                                      | 读部署状态、生成迁移、改 lock、按客户变化 |
 | Deploy  | 执行已审查的动作:`migrate` job 应用镜像里提交的迁移;`up -d` 换容器                                                                                                                    | 装 package、生成迁移、修源码状态          |
 | Startup | 校验(manifest 对 lock、web release 对装配、ledger 对 lineage)然后运行                                                                                                                 | 安装、生成、迁移、修复                    |
 
 ## 2. 发布物
 
-一个 release = 同一 checkout 构建、同一 tag 的三个镜像:
+一个 release = 同一 checkout 构建的一个镜像 `qualy-server:<release>`,用不同的命令做三件事:
 
-- `qualy-server:<release>`:服务进程(默认命令)与迁移 job(`node apps/cli/src/main.ts deploy`)共用;
-- `qualy-sandbox-runtime:<release>`:QuickJS 计分沙箱,一条 unix socket;
-- `qualy-sandbox-authoring:<release>`:公式编译沙箱(source policy、TS、esbuild),一条 unix socket。
+- 服务进程(镜像的默认命令);
+- 迁移 job:`node apps/cli/src/main.ts deploy`;
+- 沙箱:`node apps/sandbox/src/main.ts`,在另一个没有网络、没有配置的容器里([沙箱架构](architecture/sandbox.md))。
 
-`pnpm release:build [<release>] [--check] [--allow-dirty] [--platform <os/arch>]`(`tools/release/build-images.ts`)顺序构建三者,
+2026-12-24 之前是三个镜像,编译和运行公式各占一个。编译器、标准库、语言服务和调用它们的代码必须一致,放在一个镜像里就不可能各自升级;
+构建和拉取也从约 1.8 GB 减到约 1.2 GB。
+
+`pnpm release:build [<release>] [--check] [--allow-dirty] [--platform <os/arch>]`(`tools/release/build-image.ts`)构建它,
 机器保证「一个 tag = 一个 commit、一个平台」:
 
-- **命名 release 从 commit 的快照构建,不从工作目录**:`git worktree add --detach` 出一棵只含该 commit 的临时树作为三次 `docker build`
+- **命名 release 从 commit 的快照构建,不从工作目录**:`git worktree add --detach` 出一棵只含该 commit 的临时树作为 `docker build`
   的 context,构建完删除。工作目录里 git 忽略而 docker 不忽略的文件、构建期间的改动,都到不了镜像里。给了名字(如 `v1.0.0`)而构建输入
   有改动一律拒绝,除非显式 `--allow-dirty`(此时和无名构建一样从工作目录构建)。「构建输入」按 `.dockerignore` 判断:docs/、STATUS.md
   之类不进构建上下文的改动不算。
-- 不给 tag 是开发构建:tag 用短 commit hash,构建输入有改动则加 `-dirty`;第一次构建前对工作目录取指纹(HEAD + 构建输入内的已跟踪改动
-  内容 + 未跟踪文件名与内容),之后每次构建前与最后一次构建后比对,指纹变了就删除本次打出的 tag 并失败,三个镜像不会来自两棵树。
+- 不给 tag 是开发构建:tag 用短 commit hash,构建输入有改动则加 `-dirty`;构建前对工作目录取指纹(HEAD + 构建输入内的已跟踪改动
+  内容 + 未跟踪文件名与内容),构建后比对,指纹变了就删除本次打出的 tag 并失败,一个镜像不会来自两棵树。
 - **一个目标平台**:`--platform` 缺省 `linux/amd64`(服务器的平台,不是构建机的;Apple Silicon 上本机验证用 `--platform linux/arm64`)。
-  三个镜像建完后逐个 `docker image inspect`:Os/Architecture 等于目标平台、`org.opencontainers.image.revision` 等于 commit(脏树加 `-dirty`)、
+  建完后 `docker image inspect`:Os/Architecture 等于目标平台、`org.opencontainers.image.revision` 等于 commit(脏树加 `-dirty`)、
   `org.opencontainers.image.version` 等于 release,任一不符删除全部 tag 并失败。
-- `--check` 在三者建完后对 server 镜像跑 `check-release-image.ts`,不通过同样删除本次打出的 tag:一个 release 要么完整可用,要么不存在。
+- `--check` 在建完后对镜像跑 `check-release-image.ts`,不通过同样删除本次打出的 tag:一个 release 要么完整可用,要么不存在。
 
-基础镜像全部**按 digest 固定**:三个 Dockerfile 的 `NODE_IMAGE` 与 `mise.toml`、CI `setup-node` 同一版本;
+基础镜像全部**按 digest 固定**:Dockerfile 的 `NODE_IMAGE` 与 `mise.toml`、CI `setup-node` 同一版本;
 `deploy/compose.yaml`、开发 compose 的两个集群、CI 的 postgres service 同一个 `pgvector/pgvector:pg18-bookworm@sha256:…`。
 同一 commit 隔月重建,起点仍是同一批字节;`tools/tests/release-inputs.test.ts` 守住这三处一致与 digest 存在,升级基础镜像就是改这几行并过门禁。
 
-### 2.1 server 镜像(根 `Dockerfile`)
+### 2.1 镜像(根 `Dockerfile`)
 
 三阶段,输入只有 checkout:
 
 1. `web`:`pnpm install --frozen-lockfile --ignore-scripts` → `qualy resolve --frozen-lockfile`(lock 必须描述这棵树,过期是构建失败而不是修复)
    → `vite build` → stage 进 web 插件的 release store → `check-staged-web`。
-2. `runtime`:`pnpm install --prod --filter-prod 'qualy...' --filter-prod '@qualy/app...' --filter-prod '@qualy/cli...'`
-   (应用 = 根包的插件依赖 + server 宿主 + deploy CLI,**沿生产边**取闭包)→ `tools/release/prune-server-image.mjs`
+2. `runtime`:`pnpm install --prod --filter-prod 'qualy...' --filter-prod '@qualy/app...' --filter-prod '@qualy/cli...' --filter-prod '@qualy/sandbox-app...'`
+   (应用 = 根包的插件依赖 + server 宿主 + deploy CLI + 沙箱,**沿生产边**取闭包)→ `tools/release/prune-server-image.mjs`
    (闭包由 pnpm 现算,不手写清单;删闭包外的包、tests、`./testkit` 导出目标、`src/client`、`*.tsx`、tsconfig、vitest 配置、tools、docs)
-   → 拷入 staged client-dist。
+   → `pnpm toolchains` 下载插件带给沙箱的原生程序(逐个核对哈希,由构建器缓存)→ 拷入 staged client-dist。
 3. final:根 Dockerfile 固定的 Bookworm slim 镜像(argon2 只有 glibc 预编译包)、`USER node`、`NODE_ENV=production`、HEALTHCHECK `/health/live`、
-   预建 `/var/lib/qualy/storage`、`/var/lib/qualy/web` 与两个 socket 目录(归 node,命名卷首次挂载继承所有权)。
+   预建 `/var/lib/qualy/storage`、`/var/lib/qualy/web` 与 socket 目录(归 node,命名卷首次挂载继承所有权);`QUALY_VERSION` 写进镜像,服务端与沙箱据此核对是否同一版本。
 
-服务端**以 TS 源码 + node strip-types 运行,这是正式的生产执行模型**(2026-09-17 裁决,不是过渡方案),与 sandbox 镜像同一做法:
+服务端**以 TS 源码 + node strip-types 运行,这是正式的生产执行模型**(2026-09-17 裁决,不是过渡方案):
 仓库没有 emit 步骤,workspace 包必须是 node_modules 之外的真实目录。选它的理由:开发、测试、镜像是同一套模块结构与包解析,
 P5 的依赖声明缺陷正是因为没有 bundler/dist 掩盖才暴露;改预编译 JS 要另立 src→dist export 改写、描述器与 CLI 路径、迁移与 baseline
 资产拷贝、源码/产物一致性等一整套不变量,而收益(135 MB 镜像、冷启动)目前没有数据支持。**重新考虑的触发条件**:冷启动、镜像拉取体积、
@@ -73,9 +76,7 @@ devDependencies 里的包,在每个开发机上都能解析,在镜像第一次�
 `src/`(排除 `client/`、`dev/`、testkit)守住;`pnpm --filter 'x...'` 会沿 devDependencies 跟进,镜像一律 `--filter-prod`。
 
 闭包只有一个答案:`tools/release/runtime-closure.ts` 以 `pnpm --filter-prod <roots>... ls --json` 问 pnpm,镜像修剪器与上面的门禁都经它取,
-门禁另断言 Dockerfile 的 install filter 与它的根列表一致——不再有一处手写依赖 BFS、一处跑 pnpm 的分叉。两个 sandbox 镜像同一做法:
-`prune-image-tree.mjs <app 包名>` 从它点名的那个 app 现算生产闭包(`workspaceClosure(root, [app])`),不再手写保留清单;
-`pnpm install --filter` 总会顺带装上 workspace 根的依赖,修剪器再按 store 可达性删掉闭包外的包(实测 sandbox 镜像 292 MB → 闭包内 18 个 store 条目)。
+门禁另断言 Dockerfile 的 install filter 与它的根列表一致——不再有一处手写依赖 BFS、一处跑 pnpm 的分叉。
 
 ### 2.3 构建之前的三条装配不变量
 
@@ -108,11 +109,11 @@ devDependencies 里的包,在每个开发机上都能解析,在镜像第一次�
 ### 2.5 发布:tag → 镜像仓库(2026-09-28)
 
 GitHub Actions 是唯一的发布构建者(`.github/workflows/release.yml`):推一个 `v*` tag(tag 规则集先要求该 commit 带着 main CI 的
-`release-eligible` 检查,见下)→ tag 必须在 main 上、同名 release 没有发布过 → `build-images.ts <tag> --check --platform linux/amd64`
-→ `release-smoke.ts <tag>` → 推到 `vars.QUALY_REGISTRY`(CNB,`docker.cnb.cool/<org>/<repo>`)→ `tools/release/push-images.ts` 记下三个镜像的
-digest 与 server 镜像携带的 web release id,写成 `release.json` 挂在该 tag 的 GitHub release 上。推送令牌只在 GitHub 的 `release` 环境里,
+`release-eligible` 检查,见下)→ tag 必须在 main 上、同名 release 没有发布过 → `build-image.ts <tag> --check --platform linux/amd64`
+→ `release-smoke.ts <tag>` → 推到 `vars.QUALY_REGISTRY`(CNB,`docker.cnb.cool/<org>/<repo>`)→ `tools/release/push-image.ts` 记下镜像的
+digest 与它携带的 web release id,写成 `release.json` 挂在该 tag 的 GitHub release 上。推送令牌只在 GitHub 的 `release` 环境里,
 服务器只持只读令牌。部署按 `release.json` 的 digest 拉取(tag 只是名字,有推送权的人都能挪),拉下后以本地的 `qualy-*:<release>` 命名,
-compose 与 `upgrade.sh` 不需要知道镜像仓库。`connectivity.yml` 是手动运行的测量:同一脚本以 `connectivity-<run>` 推一遍并逐个计时,
+compose 与 `upgrade.sh` 不需要知道镜像仓库。`connectivity.yml` 是手动运行的测量:同一脚本以 `connectivity-<run>` 推一遍并计时,
 另对服务器的 SSH 端口做一次 host key 扫描。
 
 **发布 tag 一律签名**(2026-10-28):`v*` tag 用 `git tag -s` 创建(签名方式随本机 git 配置,目前是 1Password 中的 SSH 签名密钥),或在本仓库开启 `git config --local tag.gpgSign true`
@@ -138,7 +139,7 @@ prerelease。这个标记可以事后修改,不触发任何工作流,也不改 t
 缺任何一个设置即失败,套件里有被跳过的用例也算失败。本机跑一遍不算门禁——机器执行不了。
 
 **SourceMap**(同一工作流的 `sourcemaps` job,2026-09-28):浏览器构建以 `hidden` 生成 map,它们带着 `sourcesContent`,永不进镜像
-与 release store。`build-images.ts --export-web <dir>` 在同一个构建上下文里再取一次 `web` 阶段(命中同一批缓存层)导出 `apps/web/dist`,
+与 release store。`build-image.ts --export-web <dir>` 在同一个构建上下文里再取一次 `web` 阶段(命中同一批缓存层)导出 `apps/web/dist`,
 并核对它的 web release id 就是 server 镜像里 `current.json` 的那个,否则整个 release 作废;`release` job 把它作为保留七天的 artifact
 交给 `sourcemaps` job；artifact 上传成功后才发布 `release.json`。后者在 `rum-sourcemaps` 环境(只允许 `v*` tag)里,先核对 map 属于已发布 `release.json` 的 `webRelease`,再以
 `qualy rum sourcemaps` 按与浏览器相同的版本映射交给腾讯 RUM;上传凭据(`QUALY_RUM_TENCENT_SOURCEMAP_*`,子账号 `qualy-rum-uploader`)
@@ -164,9 +165,9 @@ v0.1.0-rc.3 的 job 因此跑了十分钟,一个 map 也没登记上),所以上�
 
 `deploy/` 进 server 镜像(`prune-server-image.mjs` 保留它;`check-release-image.ts` 逐字节比对它、并确认其中没有任何部署自己的
 env 文件)。服务器上只有一个不随 release 更新的东西:root 安装的 launcher `ops/deploy-host/qualy-deploy`,读 root 所有的
-`/etc/qualy/deploy.conf`(镜像仓库路径)。写操作只有 `deploy <release> <三个 sha256 digest> [--maintenance]`、`rollback` 和 `fetch`:
-按 digest 从配置里的仓库拉三个镜像,核对都标着该 release、同一个非 dirty 的 revision,本机名 `qualy-*:<release>` 若已指向别的镜像即拒绝,
-三个都通过才命名;从该 server 镜像 `docker create` + `docker cp` 取出 `deploy/` 到 `/opt/qualy/releases/<release>/`(属 root、去掉组与其他人的写权限),
+`/etc/qualy/deploy.conf`(镜像仓库路径)。写操作只有 `deploy <release> <sha256 digest> [--maintenance]`、`rollback` 和 `fetch`:
+按 digest 从配置里的仓库拉镜像,核对它标着该 release、来自一个非 dirty 的 revision,本机名 `qualy-server:<release>` 若已指向别的镜像即拒绝,
+通过才命名;从该镜像 `docker create` + `docker cp` 取出 `deploy/` 到 `/opt/qualy/releases/<release>/`(属 root、去掉组与其他人的写权限),
 以 `/opt/qualy/.env` 为 env 文件、在 launcher 持有的同一把锁下执行其 `upgrade.sh`。回滚执行**正在服务的**(较新的)release 的
 `rollback.sh`——回到的那个更旧,它的脚本未必认得新脚本写进 `.env` 的东西;按名字部署一个更旧的 release 则用它自己的脚本,所以
 `.env` 的格式只增不改。每步之后 `/opt/qualy/current` 指向 `.env` 记为服务中的 release:备份的 cron、手工恢复、边缘的维护页都从这里找文件。
@@ -180,8 +181,8 @@ launcher 以非 root 身份被调起时把 `SSH_ORIGINAL_COMMAND` 按空白切�
 所以这把密钥能做的只有:在已发布的 release 之间选一个部署,或回滚一步;给不了脚本、换不了镜像仓库。脚本最终仍以 root 操作 docker 与 Caddy,
 这一层权限本身就高,要再降需要 rootless Docker 或另设窄接口,现在不做。安装步骤见 `ops/deploy-host/README.md`。
 
-`.github/workflows/deploy.yml` 只能从 main 手动运行,`production` 环境要审批后才拿得到密钥:读该 release 的 `release.json`,核对它的 revision 就是该 tag 指向的 commit(`v*` tag 由仓库 ruleset 禁止移动与删除,一个 release 名永远对应一个 commit)、平台与每个镜像都在
-`vars.QUALY_REGISTRY` 之下,只把 release 名与三个 digest 发给 launcher。三个动作:`deploy`、`rollback`,以及只拉取不启动的 `fetch`
+`.github/workflows/deploy.yml` 只能从 main 手动运行,`production` 环境要审批后才拿得到密钥:读该 release 的 `release.json`,核对它的 revision 就是该 tag 指向的 commit(`v*` tag 由仓库 ruleset 禁止移动与删除,一个 release 名永远对应一个 commit)、平台与镜像都在
+`vars.QUALY_REGISTRY` 之下,只把 release 名与 digest 发给 launcher。三个动作:`deploy`、`rollback`,以及只拉取不启动的 `fetch`
 (按 digest 拉取、核对、取出 `deploy/`,首次部署的第一步,也可以在部署前先把镜像拉到机器上)。连接只认 `production` 里那一行在控制台核对过的
 host key(不用 runner 自带的 known_hosts)。发布制品(tag)与批准部署是两件事,tag 工作流不进 `production`。
 `deploy` 与 `rollback` 之后(含失败的那次,用来说明此刻谁在服务)再连一次跑只读的 `qualy-deploy doctor`,任一项 FAIL 时运行标红。
@@ -200,45 +201,19 @@ host key(不用 runner 自带的 known_hosts)。发布制品(tag)与批准部署
 - `migrate`(profile `deploy`):server 镜像跑 `deploy`,`docker compose run --rm migrate` 按需运行。先按 ledger 应用迁移
   (migrator 持数据库级 advisory lock,第二个 writer 排队后发现无事可做;失败的迁移不进 ledger,job 非零退出,旧 server 继续跑),
   再把镜像带的 web release 装进 `web_releases` 卷(可写挂载,`QUALY_WEB_RELEASE_STORE=/var/lib/qualy/web`,见 §3.1)。
-- **两色**(2026-09-28 用户裁决,§3.1):`server-blue` / `sandbox-runtime-blue` / `sandbox-authoring-blue` 与同样三个 `-green`,
+- **两色**(2026-09-28 用户裁决,§3.1):`server-blue` / `sandbox-blue` 与同样两个 `-green`,
   每色一整套,profile 各自 `blue` / `green`;一色服务、另一色停在它上次跑的 release 上。两色共享的只有数据库、`storage` 与 `web_releases`。
   `.env` 记 `QUALY_ACTIVE_COLOR` 与每色的 `QUALY_RELEASE_BLUE` / `_GREEN`,由脚本写。
-- `server-<色>`:`env_file: .env`,容器内路径由 compose 覆盖(`PORT`、存储根、两条 socket 路径、`QUALY_VERSION=<该色的 release>`、
+- `server-<色>`:`env_file: .env`,容器内路径由 compose 覆盖(`PORT`、存储根、沙箱的 socket 路径、
   `NODE_OPTIONS=--max-old-space-size`);各发布到回环地址的一个端口(`QUALY_PORT_BLUE` 3001、`QUALY_PORT_GREEN` 3002,边缘代理见
   `ops/reverse-proxy/`);`read_only` 根 + tmpfs `/tmp`;`mem_limit`(`QUALY_SERVER_MEMORY`,默认 768m,堆上限 `QUALY_SERVER_HEAP_MB`
   默认 512,低于容器上限,进程先回收而不是被杀)、`stop_grace_period: 40s`(`QUALY_SHUTDOWN_TIMEOUT` 30s 加余量);卷:`storage`(附件)、
-  `web_releases`(**只读挂载**,从这里服务 shell 与资源)、本色的 `sandbox_runtime_<色>`、`sandbox_authoring_<色>`(**只读挂载**:server 只 connect;Linux 对只读挂载的 EROFS 写检查不覆盖 unix socket,实测 `:ro` 客户端照常连通、写文件报 EROFS;创建与删除 socket 归沙箱自己的读写挂载)。
+  `web_releases`(**只读挂载**,从这里服务 shell 与资源)、本色的 `sandbox_<色>`(**只读挂载**:server 只 connect;Linux 对只读挂载的 EROFS 写检查不覆盖 unix socket,实测 `:ro` 客户端照常连通、写文件报 EROFS;创建与删除 socket 归沙箱自己的读写挂载)。
   每色的沙箱卷分开,server 只连得到本色、也就是本 release 的沙箱。
-- `sandbox-runtime-<色>` / `sandbox-authoring-<色>`:按 `docs/architecture/sandbox.md`:`network_mode: none`、只读根、`cap_drop: ALL`、
-  非 root、pids / mem / cpu 限额、各自一个卷;**不给 `.env`**——沙箱环境只有自己的 socket 路径与限额,没有业务 secret。
-  两个卷分开,runtime 看不到 authoring 的 socket,反之亦然。没有 TCP fallback:socket 不可达时公式发布 / 计分失败,不退回主进程。
-  **计分沙箱的时间(2026-09-29 在生产机上量):** v0.1.0-rc.4 上学生「我的成绩」每次 500(`ASSESSMENT_SCORING_EVALUATION_FAILED`,
-  `execution`:hard deadline 100ms)。生产机是 2 vCPU Xeon Gold 6148 2.4GHz;用 rc.4 的 sandbox-runtime 镜像按线上限额起临时容器,
-  11 个演示公式产物各跑两遍、每轮一个新 worker:原样 1 核时新 worker 的第一次调用 131–183 ms(引擎的 WASM 在首次用到时才编译),
-  之后中位 10–13 ms、但尖峰到 117 ms,容器 43/43 个调度周期被节流(求值是一个线程,V8 的编译与 GC 在别的线程);超时的 worker
-  被换掉,新来的又从第一次调用开始,所以永不恢复。实测组合:只放宽到 2 核,第一次 88–100 ms、无节流;只预热(1 核),仍每周期节流、
-  尖峰 93–111 ms;worker 就绪前跑一段覆盖类、私有字段、BigInt、正则、Map/Set、数组与字符串方法的程序 **且** 2 核:第一次 24–45 ms、
-  全部 ≤58 ms、0/110 超过 100 ms、0 节流。于是 `sandbox-runtime` 为一个 worker 配 2 核,worker 在报告就绪前预热三次
-  (`packages/core/sandbox-engine/src/worker.ts`)。只覆盖 JSON / BigInt / 正则的窄版预热只把第一次降到约 55 ms。
-  **第二次(2026-09-29 白天,rc.9):** rc.9 上线后第一次计分又报 500(`execution`:hard deadline 100ms)。事实:那是上线后第一次计分,
-  池只有 1 个 worker,第一次调用在请求里懒拉起并预热(515 ms,预热不计入看门狗),第二次调用换了公式,在这个刚起的 worker 上越过
-  100 ms;沙箱容器 `nr_throttled` 为 0,主机负载 0.1、内存压力为 0。按原方式在生产机上复测(rc.9 镜像、线上限额、生产库里真实的
-  12 个公式产物、每轮一个新 worker、随机顺序):第一次调用中位 46–51 ms、p95 69–95 ms、最大 139 ms,第二次中位 40 ms、最大 101 ms,
-  480 次里 2 次超过 100 ms,3–5 次越过 50 ms 软期限(线上软超时只重试一次,重试落在第二次调用上,还可能再越过一次,那就是 `execution`)。
-  对照(每种 360 次):`--no-wasm-lazy-compilation` 就绪 454 ms、第一次中位 53 ms,无效,且 worker 线程里引擎加载会因事件循环
-  无引用而挂住;`--no-liftoff` 就绪 1843 ms、第一次中位 49 ms,无效;预热程序复制成公式产物的大小(12 份,约 30 KiB)跑 4 遍:
-  就绪 372 ms,第一次中位 15 ms、最大 21 ms,全部 ≤36 ms,0 次软超时,与先跑 4 次真实公式的对照(13 / 26 ms)相同。于是:
-  预热换成公式大小的程序;`sandbox-runtime` 启动时先拉起并预热全部 worker 再监听 socket,worker 被换掉立即在后台补一个(池大小仍 1、
-  2 核);计分的硬期限(看门狗)与沙箱默认值脱钩,默认 500 ms、`QUALY_SANDBOX_HARD_DEADLINE_MS` 可覆盖且不低于软期限的 3 倍
-  (软期限 50 ms 不动,它才是公式的预算);两种超时都重试一次,硬超时仍失败时归为 `unavailable`(「暂时无法计分」,503),
-  不再当作公式执行失败报 500;服务端记 `qualy.sandbox.invoke.duration`(按 `outcome`:completed / soft-timeout / hard-timeout /
-  refused / unavailable),进 TMP。worker 等待就绪有 15 s 上限(启动与调用共用):到点仍未就绪即丢弃,启动因此失败并由 compose 重启沙箱进程,
-  不会停在半启动状态;「池起来之前 socket 不存在」由 `apps/sandbox-runtime/tests/serve.test.ts` 守住。生产 `.env` 显式写
-  `QUALY_SANDBOX_HARD_DEADLINE_MS=500`,作为这台主机的校准值。软期限随后改为 worker 线程的 CPU 时间(从 BOOTSTRAP 之后起算,
-  产物加载后与入口返回后各核对一次,编译成本计入):同一容器内加一条空转线程、限 1 核时,墙钟版 360 次里 28 次误判超预算,
-  CPU 版 0 次;无竞争时两者中位都是 11.3 ms(docs/architecture/sandbox.md 同名修订)。上线后按同样方法各测 100 轮新 worker
-  (1200 次,白天有真实流量):rc.11(墙钟软期限)中位 11.7 / p99 43.5 / 最大 71.8 ms、1 次软超时;rc.12(CPU 软期限)
-  中位 11.6 / p99 36.3 / 最大 56.1 ms、3 次墙钟超过 50 ms 但 0 次软超时,两者硬超时与节流都是 0。
+- `sandbox-<色>`:同一个镜像,命令换成沙箱,隔离按[沙箱架构](architecture/sandbox.md#隔离):`network_mode: none`、只读根、`cap_drop: ALL`、
+  非 root、pids / 内存 / 处理器限额、自己的一个卷;**不给 `.env`**——沙箱的环境只有 socket 路径,没有业务 secret。没有 TCP fallback:
+  socket 不可达时发布公式与计分失败,不退回主进程。内存默认 1 GB(`QUALY_SANDBOX_MEMORY`),六人同时编辑再加编译的实测峰值约 720 MB;
+  处理器 2 个。健康检查是连一次 socket:沙箱全部就绪后才有 socket。用量与速度的实测见[公式引擎对比](notes/formula-engines.md)。
 - `tools`(profile `tools`):当前 release 的 server 镜像 + 部署的 `.env` + `storage` 与 `web_releases` 卷,只跑一次性命令
   (`docker compose run --rm tools <命令>`),`QUALY_MIGRATIONS=off`。备份、恢复、基线导入与运维 CLI(`auth set-password`、
   `storage export`)都经它,不点名颜色,也不按带 project 前缀的名字找卷。
@@ -309,7 +284,7 @@ URL 原样交给驱动,应用连接池、迁移器与通知监听用的是同一
 
 ### 3.1 升级(2026-09-28 起双色零空窗)
 
-装入新 release 的三个镜像 → `deploy/upgrade.sh <release>`。首次部署先 `docker compose run --rm migrate` 与 seed,再跑同一条命令。
+装入新 release 的镜像 → `deploy/upgrade.sh <release>`。首次部署先 `docker compose run --rm migrate` 与 seed,再跑同一条命令。
 
 `upgrade.sh` 的顺序,每一步失败时服务中的那一色照旧服务:
 
@@ -495,7 +470,7 @@ current,旧镜像的 server 要这一步才肯启动;旧 release 已被保留策
   内容等于 `last-success`、对 collector 可读。
 
 - **生产诊断**(2026-09-30,`deploy/doctor.sh`,主机上 `qualy-deploy doctor`):只读、不加锁,一项一行 PASS / WARN / FAIL,有 FAIL 即退出 1。
-  核对 `.env` 记录的 release 与色、`current` 链接、代理片段实际指向的色(事实而非记录)、该色三个容器在跑且镜像是该 release、`/health/live` 与
+  核对 `.env` 记录的 release 与色、`current` 链接、代理片段实际指向的色(事实而非记录)、该色的服务端与沙箱在跑且镜像是该 release、`/health/live` 与
   `/health/ready`、该色与公网地址 serve 的 web release 相同、证书剩余天数(<21 天 WARN、<7 天 FAIL)、PostgreSQL 健康、collector 在跑、
   有过重启的容器(WARN)、最近一次完整备份的时长(>26 小时 FAIL,与告警同一阈值)、cron 里有备份、状态目录与备份根的时间戳一致、
   备份根 / 部署根 / docker 的剩余磁盘(<5 GB WARN、<2 GB FAIL)与可用内存。2026-09-30 在生产上(rc.17)实测全部 PASS;把备份根指到不存在的目录则
@@ -545,7 +520,7 @@ current,旧镜像的 server 要这一步才肯启动;旧 release 已被保留策
 | 8   | 迁移失败不记为成功                                                             | 整文件一个事务,失败不入 ledger;`migrator.test.ts`                                                                                                                                                                                                                                                                                                                                                            |
 | 9   | 最终 server 镜像无仓库源码 / 开发工具链也能启动                                | `check-release-image.ts`(镜像内 resolve、无库启动停在数据库)+ `release-smoke.ts`(对真库启动到 ready)                                                                                                                                                                                                                                                                                                         |
 | 10  | Web production build 能加载                                                    | `smoke-production.ts`(CI)+ `release-smoke.ts`(镜像内 shell、manifest、一个哈希资源)                                                                                                                                                                                                                                                                                                                          |
-| 11  | Sandbox RPC / ABI 冒烟                                                         | `qualy sandbox status`:从 server 容器内对两条 socket 取 capabilities,核对 rpc / abi 版本;`release-smoke.ts` 在 compose 栈上执行它                                                                                                                                                                                                                                                                            |
+| 11  | 沙箱可用、与服务端同版本、确实隔离                                             | `qualy sandbox status` 从 server 容器内核对版本与语言服务;`release-smoke.ts` 在 compose 栈上执行它,再从沙箱内部核对权限、网络与环境,并经接口写一条公式、发布、用它算出一个人的分数                                                                                                                                                                                                                           |
 | 12  | 备份 → 恢复 → 启动                                                             | `release-smoke.ts`:`deploy/backup.sh`(数据库 + 附件 + 按版本导出的附件清单)→ 销库、清空附件 → `deploy/restore.sh`(临时库导入、换名、附件换入、`migrate`、启动)→ 备份前写入的一行数据与一个附件都读回(§3.3)                                                                                                                                                                                                   |
 | 15  | 双色升级与回滚不停服,两种拒绝在动手之前                                        | `release-smoke.ts`:`upgrade.sh` 起第一色 → 藏起一条不是 expand 的迁移的账本行,升级被拒、原色照常服务 → 升级到另一色、原色停下且保留旧 release → `.env` 改回记着原色,回滚先按实际服务的颜色记回(`RECONCILED`),再因账本里一条旧 release 不认识的迁移被拒 → 回滚到原色、另一色停下(§3.1、§3.2);有 Caddy 边缘时的切换与失败还原由 `tools/tests/deploy-scripts.test.ts` 以假 `docker`/`curl` 驱动真 `lib.sh` 覆盖 |
 | 13  | 文档:镜像回滚 ≠ schema 回滚                                                    | 本文 §3.2                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -556,10 +531,10 @@ current,旧镜像的 server 要这一步才肯启动;旧 release 已被保留策
 postgres 起 → **未迁移就启动 server 必须被拒**(项 9 的另一半)→ `migrate`(迁移 + 把 web release 装进 `web_releases`)→
 未 seed 就启动必须被拒(点名 `QUALY_DEFAULT_TENANT`)→ 经 `compose.seed.yaml` 从本检出执行 seed → `upgrade.sh` 起第一色 →
 `/health/ready` → `/__qualy/release` 就是 `migrate` 装的那个 → shell / manifest / 哈希资源 →
-**指向没装过本 release 的 store 启动必须被拒**(项 14)→ `qualy sandbox status` → 第二次 `migrate` 报 up to date 且 release 已装 →
-`auth set-password` 从环境变量给系统账户设密码 → 项 15 的升级与回滚(同一组镜像另打一个 `-next` 标签当第二个 release)→
+**指向没装过本 release 的 store 启动必须被拒**(项 14)→ `qualy sandbox status` → 从沙箱内部核对隔离 → 第二次 `migrate` 报 up to date 且 release 已装 →
+`auth set-password` 从环境变量给系统账户设密码 → 以它登录,写一条公式、发布并计分 → 项 15 的升级与回滚(同一镜像另打一个 `-next` 标签当第二个 release)→
 `backup.sh` 备份、销库并清空附件、`restore.sh` 恢复到 ready 且数据与附件读回 → `down -v`,删掉 `-next` 标签。
-CI 的 `image` job 构建三个镜像后跑它。
+CI 的 `release-smoke` job 构建镜像后跑它。
 
 ## 5. 明确不做
 

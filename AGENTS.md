@@ -20,14 +20,14 @@ Qualy 是单一代码库、单一产品、单一发布物的插件化综合素�
 - **改插件装配或宿主**：先读[系统概览](docs/architecture/overview.md)和相关 ADR；必要时查[历史设计](docs/archive/README.md)，但不要按已完成阶段重复施工。
 - **改浏览器、UI 或 i18n**：先读 [ADR 0010](docs/adr/0010-ui-widget-platform.md)、[ADR 0011](docs/adr/0011-i18n-paraglide.md)、[StyleX 指南](docs/development/stylex.md)和[浏览器公开面](docs/architecture/browser-surface.md)。
 - **改 AI 网关、助手或它们的工具**：先读 [ADR 0014](docs/adr/0014-assistant-platform-boundary.md)、[AI 网关与助手](docs/architecture/assistant.md)和 [assessment-design.md](docs/assessment-design.md) §32.108 至 §32.116；模型行为看[实测笔记](docs/notes/effect-ai.md)。
-- **改公式或沙箱**：先读[沙箱架构](docs/architecture/sandbox.md)、[公式认定设计](docs/assessment-formula-recognition.md)和[公式运行时](docs/architecture/formula-runtime.md)。
+- **改公式或沙箱**：先读[沙箱架构](docs/architecture/sandbox.md)、[公式运行时](docs/architecture/formula-runtime.md)、[认定与公式计分](docs/assessment-formula-recognition.md)和 [ADR 0015](docs/adr/0015-formula-languages-as-plugins.md)。公式插件、沙箱和协议不点名任何一种公式语言，语言的一切在它自己的插件里。
 - **改发布、部署或运维**：先读 [deployment.md](docs/deployment.md)、[Web Release 协议](docs/architecture/web-release.md)和目标目录 README。Build、Deploy、Start 互不补救。
 - **维护文档**：先读[文档维护](docs/development/documentation.md)。根 README、AGENTS、STATUS、现行架构、ADR、notes 和 archive 各有独立职责。
 
 ## 目录地图
 
-- `apps/server`：后端宿主与开发监督者；`apps/web`：浏览器组合根；`apps/cli`：`pnpm qualy`；`apps/sandbox-*`：公式隔离进程。
-- `packages/core`：plugin-kit、assembly、api-kit、text、formula、sandbox、telemetry 等平台能力。
+- `apps/server`：后端宿主与开发监督者；`apps/web`：浏览器组合根；`apps/cli`：`pnpm qualy`；`apps/sandbox`：编译和运行公式的隔离进程。
+- `packages/core`：plugin-kit、assembly、api-kit、text、value-schema、program、sandbox、telemetry 等平台能力。
 - `packages/contracts`：跨包 wire 和领域契约；`packages/web`：浏览器 runtime、UI、i18n、品牌和 observability。
 - `packages/build`：消息与 Web 构建期工具，不进入生产镜像。
 - `packages/plugins/{infra,base,assessment,demo}`：基础设施、基础业务、综测和演示插件。
@@ -40,7 +40,7 @@ Qualy 是单一代码库、单一产品、单一发布物的插件化综合素�
 - 服务端以 Node strip-types 直接运行 workspace TypeScript。禁止 enum、namespace、参数属性等需要转换的语法；相对导入带 `.ts` 扩展名。
 - 脚本跨平台，环境文件通过 `node --env-file-if-exists=.env` 读取，不写内联 shell 环境变量。
 - 共享框架依赖走 `pnpm-workspace.yaml` catalog；包内写 `catalog:`，避免重复模块实例。
-- 格式化使用 oxfmt，lint 使用 oxlint；`pnpm typecheck` 仍是独立门禁。公式 SDK 的字节变化会改变编译产物，需同笔更新 golden。
+- 格式化使用 oxfmt，lint 使用 oxlint；`pnpm typecheck` 仍是独立门禁。公式语言的编译器或标准库变化会改变编译出的程序，需同笔更新该插件测试里的哈希。
 - 标识符、源码注释、日志、CLI 输出、fallback message 和错误码使用英文；项目文档使用中文。
 
 ## Effect 与 API

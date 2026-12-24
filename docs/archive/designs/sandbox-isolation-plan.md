@@ -1,5 +1,7 @@
 # Sandbox 进程隔离、Formula 编译服务与 LSP 开发设计
 
+> 已归档（2026-12-24）。TypeScript 公式和 QuickJS 已由 [ADR 0015](../../adr/0015-formula-languages-as-plugins.md) 取代，现行说明见[沙箱架构](../../architecture/sandbox.md)。
+
 > 实施基线：Formula 4a.1 收口后的 `main`
 >
 > 本文是后续 Sandbox 容器化与 Formula 4b 的实施规范。不得借此重构 assessment 业务、UI 平台、audit、telemetry 或 dev supervisor。

@@ -23,8 +23,8 @@
 - [数据库与迁移](architecture/database.md)：MikroORM、Kysely、中央迁移历史和部署约束。
 - [浏览器公开面](architecture/browser-surface.md)：manifest、surface 身份和最小披露边界。
 - [Web Release 协议](architecture/web-release.md)：旧标签页兼容、release store 和服务端校验。
-- [沙箱架构](architecture/sandbox.md)：公式编译与运行隔离。
-- [公式运行时](architecture/formula-runtime.md)：认定、assignment、calculator 发布与执行边界。
+- [公式运行时](architecture/formula-runtime.md)：一条公式怎样从源码变成分数，怎样增加一种语言。规则见[认定与公式计分](assessment-formula-recognition.md)，理由见 [ADR 0015](adr/0015-formula-languages-as-plugins.md)。
+- [沙箱架构](architecture/sandbox.md)：公式在哪里编译和运行，怎样隔离。
 - [租户设置与术语](architecture/settings.md)：设置目录和文档上下文。
 - [AI 网关与助手](architecture/assistant.md)：一项能力怎么声明，发给模型什么，操作怎么批准。分工的理由见 [ADR 0014](adr/0014-assistant-platform-boundary.md)。
 - [生产部署](deployment.md)：镜像、迁移、双色切换、回滚和备份。
