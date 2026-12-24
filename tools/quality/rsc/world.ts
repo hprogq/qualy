@@ -1,0 +1,135 @@
+import { spawn } from 'node:child_process'
+import path from 'node:path'
+import { repoRoot } from '../../lib/manifest.ts'
+import { signIn } from './reader.ts'
+import { accounts, type Scratch, site } from './run.ts'
+
+// What the run's scratch database holds: the accounts, and the batches made
+// through the business api.
+
+export const seedInto = (url: string) =>
+  new Promise<void>((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(repoRoot, 'tools/fixtures/seed-cli.ts')], {
+      cwd: repoRoot,
+      env: {
+        PATH: process.env['PATH'],
+        DATABASE_URL: url,
+        QUALY_ADMIN_EMAIL: accounts.admin.email,
+        QUALY_ADMIN_PASSWORD: accounts.admin.password,
+        QUALY_SEED_DEMO: '1',
+        QUALY_DEMO_PASSWORD: accounts.student.password,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let output = ''
+    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()))
+    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()))
+    child.on('exit', (code) =>
+      code === 0 ? resolve() : reject(new Error(`seed exited ${code}:\n${output}`)),
+    )
+  })
+
+/**
+ * A batch the student takes part in, made as an administrator makes one:
+ * through the business api, importing the student's class and type.
+ */
+export const batchFor = async (scratch: Scratch, name = 'RSC acceptance'): Promise<string> => {
+  const admin = await signIn('admin')
+  const { org, type } = await scratch.row<{ org: string; type: string }>(
+    `select primary_org_node_id as org, user_type_id as type from users where email = $1`,
+    [accounts.student.email],
+  )
+  const response = await fetch(`${site}/api/assessment/batches`, {
+    method: 'POST',
+    headers: { cookie: admin, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      descriptionMd: 'Bring **the certificates** you are claiming for.',
+      materialRange: { start: '2026-09-01', end: '2027-07-31' },
+      timezone: 'Asia/Shanghai',
+      import: { orgNodeIds: [org], userTypeIds: [type] },
+    }),
+  })
+  if (response.status !== 200) {
+    throw new Error(`the batch was not made: ${response.status} ${await response.text()}`)
+  }
+  return ((await response.json()) as { batch: { id: string } }).batch.id
+}
+
+/**
+ * A batch whose stage is open, for the pages a participant reads: made as
+ * `batchFor` makes one, given a stage, and moved into it - a participant
+ * sees a round once a stage of it is current, not while it waits to begin.
+ */
+export const startedBatchFor = async (scratch: Scratch): Promise<string> => {
+  const batch = await batchFor(scratch, 'RSC acceptance running')
+  const admin = await signIn('admin')
+  const write = async (method: string, path: string, body: unknown) => {
+    const response = await fetch(`${site}/api/assessment/batches/${batch}${path}`, {
+      method,
+      headers: { cookie: admin, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (response.status !== 200) {
+      throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    }
+    return response.json() as Promise<{ phases: { id: string }[] }>
+  }
+  const { phases } = await write('PUT', '/phases', {
+    phases: [{ phaseKey: 'acceptance-filing', displayName: 'Acceptance filing' }],
+  })
+  await write('PUT', '/phase', { to: phases[0]!.id })
+  const seen = await fetch(`${site}/api/assessment/batches/${batch}`, {
+    headers: { cookie: await signIn('student') },
+  })
+  const standing = seen.ok
+    ? ((await seen.json()) as { batch: { capabilities: { personal: boolean } } }).batch.capabilities
+        .personal
+    : false
+  if (!standing) throw new Error(`the open batch is not the participant’s: ${seen.status}`)
+  return batch
+}
+
+/**
+ * The student made a reviewer in a batch, through the business api: a role
+ * that processes reviews, granted to them over their own unit there.
+ */
+export const reviewerIn = async (scratch: Scratch, batch: string) => {
+  const { id: userId, primary_org_node_id: orgNodeId } = await scratch.row<{
+    id: string
+    primary_org_node_id: string
+  }>('select id, primary_org_node_id from users where email = $1', [accounts.student.email])
+  const cookie = await signIn('admin')
+  const write = async <A>(method: string, path: string, input: object): Promise<A> => {
+    const response = await fetch(`${site}/api${path}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    if (!response.ok) {
+      throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    }
+    return (await response.json()) as A
+  }
+  const { id: roleId, version: draft } = await write<{ id: string; version: number }>(
+    'POST',
+    '/iam/roles',
+    { name: 'RSC review queue', kind: 'org' },
+  )
+  const role = `/iam/roles/${roleId}`
+  const { version: eligible } = await write<{ version: number }>('PUT', `${role}/eligibility`, {
+    version: draft,
+    holderPolicy: { mode: 'unrestricted' },
+    anchorPolicy: { mode: 'unrestricted' },
+  })
+  const { version: configured } = await write<{ version: number }>('PUT', `${role}/permissions`, {
+    version: eligible,
+    codes: ['assessment.review.process'],
+  })
+  await write('PUT', `${role}/status`, { version: configured, status: 'active' })
+  await write('POST', `/assessment/batches/${batch}/access`, {
+    roleId,
+    userIds: [userId],
+    orgNodeIds: [orgNodeId],
+  })
+}

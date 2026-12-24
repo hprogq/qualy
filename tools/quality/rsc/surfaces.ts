@@ -1,0 +1,515 @@
+import type { Browser } from 'playwright'
+import { LIVE_CLOSE, LIVE_SUBPROTOCOL } from '@qualy/api-kit/live-socket'
+import { RECENT_LOGIN_METHOD_COOKIE } from '@qualy/auth-contract/recent-method'
+import { SLOT_REFERENCE_PATH, slotReferenceHref } from '@qualy/ui-contract'
+import { collectWebPlugins } from '@qualy/web-build/collect'
+import { acceptAccessPaint } from './access-paint.ts'
+import { acceptEntries } from './entries.ts'
+import { hydrated, inPage, manifestOf, pageOf, signedInContext, signIn } from './reader.ts'
+import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
+import { accounts, check, type Scratch, site } from './run.ts'
+
+// What a page may do under the policy and the reader's grants.
+
+export const underPolicy = async (browser: Browser) => {
+  const context = await browser.newContext()
+  await context.addCookies([{ name: RECENT_LOGIN_METHOD_COOKIE, value: 'local', url: site }])
+  const page = await context.newPage()
+  const violations: string[] = []
+  page.on('console', (message) => {
+    if (
+      /Content Security Policy|Refused to|Hydration failed|script tag while rendering/i.test(
+        message.text(),
+      )
+    )
+      violations.push(message.text())
+  })
+  page.on('pageerror', (error) => violations.push(error.message))
+  await page.addInitScript(`
+    window.__violations = []
+    document.addEventListener('securitypolicyviolation', (event) => {
+      window.__violations.push(event.violatedDirective + ' ' + event.blockedURI)
+    })
+    window.__loginPaint = { first: null, replaced: false, opacity: 1, watching: true }
+    const sample = () => {
+      const state = window.__loginPaint
+      if (!state.watching) return
+      const shell = document.querySelector('[data-testid="auth-shell"]')
+      if (state.first === null && shell !== null) state.first = shell
+      if (state.first !== null && !state.first.isConnected) state.replaced = true
+      let node = document.querySelector('[data-testid="sign-in-tile"], [data-testid="sign-in-primary"]')
+      while (node !== null && node !== shell) {
+        state.opacity = Math.min(state.opacity, Number(getComputedStyle(node).opacity))
+        node = node.parentElement
+      }
+      requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  `)
+  const response = await page.goto(`${site}/login`)
+  const markup = await response!.text()
+  check('draws the recent login method in the initial HTML', markup.includes('data-last="true"'))
+  const bootstrap = markup.match(
+    /<script\b[^>]*>(\(function\(\)\{var root=document\.documentElement;[\s\S]*?)<\/script>/,
+  )?.[1]
+  check(
+    'emits the first-paint bootstrap compactly',
+    bootstrap !== undefined && !bootstrap.includes('\n'),
+  )
+  const noticeStyle = markup.match(/<style>([^<]*#qualy-browser-notice[^<]*)<\/style>/)?.[1]
+  check(
+    'emits browser notice styles without line breaks',
+    noticeStyle !== undefined && !noticeStyle.includes('\n'),
+  )
+  const policy = response?.headers()['content-security-policy'] ?? ''
+  check(
+    'sends an enforced policy that names a nonce',
+    /script-src 'self' 'nonce-[^']+'/.test(policy),
+    policy,
+  )
+  await hydrated(page)
+  const paint = await inPage<{ replaced: boolean; opacity: number }>(
+    page,
+    `(() => {
+    const state = window.__loginPaint
+    state.watching = false
+    return { replaced: state.replaced, opacity: state.opacity }
+  })()`,
+  )
+  check(
+    'hydrates the remembered login without remounting or replaying an entrance',
+    !paint.replaced && paint.opacity === 1,
+    paint,
+  )
+  const seen = await inPage<{
+    mode: string | null
+    flight: boolean
+    unsigned: number
+    violations: string[]
+  }>(
+    page,
+    `({
+      mode: document.documentElement.getAttribute('data-mode'),
+      flight: Array.isArray(self.__FLIGHT_DATA),
+      unsigned: [...document.scripts].filter((script) => !script.src && !script.nonce).length,
+      violations: window.__violations,
+    })`,
+  )
+  check(
+    'runs the theme before first paint under the policy',
+    seen.mode === 'light' || seen.mode === 'dark',
+    seen,
+  )
+  check('runs the payload the html streamed under the policy', seen.flight, seen)
+  check('signs every inline script it wrote', seen.unsigned === 0, seen)
+  check('meets no policy violation', seen.violations.length === 0 && violations.length === 0, {
+    page: seen.violations,
+    console: violations,
+  })
+  // a navigation of the hydrated page, not a new document
+  await inPage(page, 'window.__same = true')
+  await inPage(page, "void window.__reactRouterDataRouter.navigate('/login?view=more')")
+  await page.waitForURL(/view=more/, { timeout: 5_000 }).catch(() => {})
+  const same = await inPage<boolean>(page, 'window.__same === true')
+  check('navigates as the same document', same && page.url().includes('view=more'), page.url())
+  await context.close()
+}
+
+export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: string) => {
+  const { id: userId, primary_org_node_id: orgNodeId } = await scratch.row<{
+    id: string
+    primary_org_node_id: string
+  }>('select id, primary_org_node_id from users where email = $1', [accounts.student.email])
+  const cookie = await signIn('admin')
+  const write = async <A>(method: string, path: string, input: object): Promise<A> => {
+    const response = await fetch(`${site}/api${path}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    if (!response.ok)
+      throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    return (await response.json()) as A
+  }
+  const { id: roleId, version: draft } = await write<{ id: string; version: number }>(
+    'POST',
+    '/iam/roles',
+    { name: 'RSC review grant', kind: 'org' },
+  )
+  const role = `/iam/roles/${roleId}`
+  const { version: eligible } = await write<{ version: number }>('PUT', `${role}/eligibility`, {
+    version: draft,
+    holderPolicy: { mode: 'unrestricted' },
+    anchorPolicy: { mode: 'unrestricted' },
+  })
+  const { version: configured } = await write<{ version: number }>('PUT', `${role}/permissions`, {
+    version: eligible,
+    codes: ['assessment.review.process'],
+  })
+  await write('PUT', `${role}/status`, { version: configured, status: 'active' })
+  await write('POST', `/assessment/batches/${batch}/access`, {
+    roleId,
+    userIds: [userId],
+    orgNodeIds: [orgNodeId],
+  })
+
+  await acceptAccessPaint({
+    context: await signedInContext(browser, 'admin'),
+    address: `${site}/assessment/batches/${batch}/access`,
+    check,
+  })
+
+  const address = `/organization/users/${userId}/role-grants`
+  const plain = await fetch(site + address, { headers: { cookie } })
+  const html = await plain.text()
+  check(
+    'the batch grant presenter renders its own element in the first HTML',
+    html.includes(`data-testid="grant-origin-batch" data-batch-id="${batch}"`),
+  )
+  const release = await pageOf()
+  const headers = {
+    cookie,
+    [RELEASE_HEADER]: release.release,
+    [PROTOCOL_HEADER]: release.protocol,
+    [IDENTITY_HEADER]: (await manifestOf(cookie)).identity!,
+  }
+  const pickerHref = slotReferenceHref({
+    kind: 'slot',
+    slot: 'iam/org-node-picker',
+    id: 'auth/org-node-picker',
+  })
+  const picker = await fetch(site + pickerHref, { headers })
+  const pickerFlight = await picker.text()
+  check(
+    'an authorized slot endpoint returns a private component reference',
+    picker.ok &&
+      picker.headers.get('cache-control') === 'private, no-store' &&
+      picker.headers.get('content-type')?.startsWith('text/x-component') === true,
+  )
+  // Compare import rows observed on the dedicated endpoints. The row index
+  // belongs to each response, so only the reference metadata is compared.
+  const reference = (body: string) => /^[\da-f]+:(I.+)$/m.exec(body)?.[1]
+  const moduleMarker = reference(pickerFlight)
+  const flight = await fetch(`${site}${address}.rsc?_routes=qualy%3Adocument`, {
+    headers: { ...headers, accept: 'text/x-component' },
+  })
+  const flightText = await flight.text()
+  const batchHref = slotReferenceHref({
+    kind: 'slot',
+    slot: 'iam/resource-grant-renderer',
+    id: 'assessment/batch-grant',
+  })
+  const batchFlight = await (await fetch(site + batchHref, { headers })).text()
+  const batchMarker = reference(batchFlight)
+  check(
+    'the grants Flight carries the selected renderer and omits the unopened picker',
+    flight.ok &&
+      batchMarker !== undefined &&
+      flightText.includes(batchMarker) &&
+      moduleMarker !== undefined &&
+      !flightText.includes(moduleMarker),
+    {
+      status: flight.status,
+      selectedReference: batchMarker !== undefined,
+      pickerReference: moduleMarker !== undefined,
+      selectedOnPage: batchMarker !== undefined && flightText.includes(batchMarker),
+      pickerOnPage: moduleMarker !== undefined && flightText.includes(moduleMarker),
+    },
+  )
+
+  const student = await signIn('student')
+  const denied = await fetch(site + pickerHref, {
+    headers: {
+      ...headers,
+      cookie: student,
+      [IDENTITY_HEADER]: (await manifestOf(student)).identity!,
+    },
+  })
+  check(
+    'the slot endpoint checks the current viewer’s authorization',
+    denied.status === 404 && denied.headers.get('cache-control') === 'private, no-store',
+  )
+
+  const context = await signedInContext(browser, 'admin', { timezoneId: 'America/Los_Angeles' })
+  try {
+    const page = await context.newPage()
+    const loaded: string[] = []
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname === SLOT_REFERENCE_PATH) loaded.push(url.search)
+    })
+    await page.goto(site + address)
+    await hydrated(page)
+    // the grant over the acceptance batch, of however many the person holds
+    const presenter = page.locator(`[data-testid="grant-origin-batch"][data-batch-id="${batch}"]`)
+    const linked = await presenter
+      .getByRole('link', { name: 'RSC acceptance' })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      )
+    check(
+      'GrantOrigin hydrates the batch link from its seeded renderer',
+      linked && loaded.length === 0 && errors.length === 0,
+      { loaded, errors },
+    )
+    const open = page.getByRole('button', { name: /Grant a role|授予角色/ })
+    await open.click()
+    const anchor = page.getByTestId('grant-anchor')
+    const interactive = await anchor
+      .getByRole('button')
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      )
+    check(
+      'opening the role dialog fetches and mounts only the needed picker',
+      interactive && loaded.length === 1 && loaded[0] === new URL(pickerHref, site).search,
+      { loaded, errors },
+    )
+  } finally {
+    await context.close()
+  }
+}
+
+export const guardedNavigation = async (browser: Browser, batch: string) => {
+  const context = await signedInContext(browser, 'admin')
+  const address = `/assessment/batches/${batch}`
+  const settings = `${address}/settings`
+  try {
+    const page = await context.newPage()
+    const navigate = (target: string | number) =>
+      inPage(page, `void window.__reactRouterDataRouter.navigate(${JSON.stringify(target)})`)
+    const overviewLanded = async () => {
+      await page.waitForURL(site + address)
+      await page.getByTestId('batch-note').waitFor()
+    }
+    // React registers the guard after the edit commits. Wait for that same
+    // registration before asking the browser to traverse history.
+    const dirty = () =>
+      page.waitForFunction(
+        () =>
+          !(globalThis as unknown as { dispatchEvent(event: Event): boolean }).dispatchEvent(
+            new Event('beforeunload', { cancelable: true }),
+          ),
+        undefined,
+        { timeout: 5_000 },
+      )
+    await page.goto(site + address)
+    await hydrated(page)
+    await page.locator(`[data-testid="workspace-rail"] a[href="${settings}"]`).click()
+    await page.waitForURL(site + settings)
+    const name = page.getByRole('textbox', { name: /^(名称|Name)$/ })
+    await name.waitFor()
+    await navigate(address)
+    await overviewLanded()
+    await navigate(-1)
+    await page.waitForURL(site + settings)
+    const draft = 'RSC acceptance edit'
+    await name.fill(draft)
+    await dirty()
+    const question = page
+      .getByRole('alertdialog')
+      .or(page.getByRole('dialog'))
+      .filter({
+        hasText: /离开此页|Leave this page/,
+      })
+    const stay = question.getByRole('button', { name: /继续编辑|Keep editing/ })
+    for (const step of [-1, 1]) {
+      await navigate(step)
+      await question.waitFor({ timeout: 10_000 })
+      await stay.click()
+      await question.waitFor({ state: 'hidden' })
+      check(
+        `a dirty editor blocks history ${step < 0 ? 'back' : 'forward'}`,
+        page.url() === site + settings && (await name.inputValue()) === draft,
+      )
+    }
+    await navigate(settings + '?guard-probe=1')
+    await page.waitForURL(site + settings + '?guard-probe=1')
+    const preventsUnload = await inPage<boolean>(
+      page,
+      "(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented })()",
+    )
+    check(
+      'a query-only navigation keeps the draft and a reload still warns',
+      (await name.inputValue()) === draft && preventsUnload && !(await question.isVisible()),
+    )
+
+    const refuse = async (route: import('playwright').Route) => {
+      if (route.request().method() !== 'PATCH') return route.continue()
+      await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    }
+    const api = site + '/api' + address
+    await page.route(api, refuse)
+    await navigate(address)
+    const save = question.getByRole('button', { name: /保存(?:后|并)离开|Save and leave/ })
+    await save.click()
+    await question.waitFor({ state: 'hidden' })
+    check(
+      'a refused save leaves the editor and draft in place',
+      page.url().includes(settings) && (await name.inputValue()) === draft,
+    )
+    await page.unroute(api, refuse)
+    await navigate(address)
+    await save.click()
+    await overviewLanded()
+    await navigate(settings)
+    await page.waitForURL(site + settings)
+    check(
+      'saving continues the held navigation and persists the edit',
+      (await name.inputValue()) === draft,
+    )
+    await name.fill('RSC acceptance discarded edit')
+    await dirty()
+    await navigate(address)
+    await question.getByRole('button', { name: /放弃修改|Discard/ }).click()
+    await overviewLanded()
+    await navigate(settings)
+    await page.waitForURL(site + settings)
+    check(
+      'discard continues the held navigation without writing',
+      (await name.inputValue()) === draft,
+    )
+
+    await name.fill('RSC acceptance preserved draft')
+    await dirty()
+    const original = await name.elementHandle()
+    await page.route(
+      (url) => url.pathname === address + '.rsc',
+      (route) =>
+        route.continue({ headers: { ...route.request().headers(), [RELEASE_HEADER]: 'r-older' } }),
+    )
+    await navigate(address)
+    await question.getByRole('button', { name: /放弃修改|Discard/ }).click()
+    await page.locator('[data-release-recovery]').waitFor({ timeout: 10_000 })
+    const preserved = await original.evaluate((element) => {
+      const input = element as unknown as {
+        isConnected: boolean
+        closest(selector: string): object | null
+        value: string
+      }
+      return (
+        input.isConnected &&
+        input.closest('[inert]') !== null &&
+        input.value === 'RSC acceptance preserved draft'
+      )
+    })
+    check(
+      'an obsolete release keeps the same dirty editor under the recovery screen',
+      preserved && page.url() === site + settings,
+    )
+  } finally {
+    await context.close()
+  }
+}
+
+export const frozenLiveChannels = async (browser: Browser, batch: string) => {
+  const context = await signedInContext(browser, 'admin')
+  try {
+    const page = await context.newPage()
+    const channel = page.waitForEvent('websocket', {
+      predicate: (socket) => new URL(socket.url()).pathname.includes(batch),
+      timeout: 10_000,
+    })
+    await page.goto(`${site}/assessment/batches/${batch}`)
+    const socket = await channel
+    const closed = socket.waitForEvent('close', { timeout: 10_000 }).then(
+      () => true,
+      () => false,
+    )
+    await context.request.post(`${site}/api/auth/local/local/login`, { data: accounts.student })
+    const dial = await inPage<{ code: number; frames: number }>(
+      page,
+      `new Promise((resolve) => {
+      const socket = new WebSocket(${JSON.stringify(socket.url())}, ${JSON.stringify(LIVE_SUBPROTOCOL)})
+      let frames = 0
+      const timeout = setTimeout(() => { socket.close(); resolve({ code: 0, frames }) }, 5000)
+      socket.addEventListener('message', () => frames++)
+      socket.addEventListener('close', (event) => {
+        clearTimeout(timeout)
+        resolve({ code: event.code, frames })
+      })
+    })`,
+    )
+    check(
+      'an old RSC tab cannot rejoin a batch stream as the new viewer',
+      dial.code === LIVE_CLOSE.identityChanged && dial.frames === 0,
+      dial,
+    )
+    const peer = await context.newPage()
+    await peer.goto(`${site}/assessment/batches`)
+    await inPage(
+      peer,
+      `(() => {
+      const channel = new BroadcastChannel('qualy:session')
+      channel.postMessage({ type: 'changed' })
+      channel.close()
+    })()`,
+    )
+    const state = await page
+      .getByTestId('session-recovery')
+      .getAttribute('data-state', { timeout: 10_000 })
+    const disconnected = await closed
+    check(
+      'freezing an RSC tab disconnects its already-open live channel',
+      state === 'switched' && disconnected,
+      { state, disconnected },
+    )
+  } finally {
+    await context.close()
+  }
+}
+
+export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId: string) => {
+  const { userId, typeId } = await scratch.row<{ userId: string; typeId: string }>(
+    'select id as "userId", user_type_id as "typeId" from users where email = $1',
+    [accounts.student.email],
+  )
+  const { roleId } = await scratch.row<{ roleId: string }>(
+    'select id as "roleId" from roles where code = $1',
+    ['org-manager'],
+  )
+  const response = await fetch(`${site}/api/assessment/formula-functions`, {
+    method: 'POST',
+    headers: { cookie: await signIn('admin'), 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'RSC entry acceptance' }),
+  })
+  if (!response.ok) throw new Error(`could not create the entry's formula: ${response.status}`)
+  const { function: formula } = (await response.json()) as { function: { id: string } }
+  const plugins = await collectWebPlugins()
+  await acceptEntries({
+    site,
+    expectedPages: plugins.flatMap((plugin) =>
+      plugin.surfaces.flatMap(({ surface }) => (surface.kind === 'page' ? [surface.id] : [])),
+    ),
+    viewers: [
+      {
+        name: 'anonymous',
+        context: (width) => browser.newContext({ viewport: { width, height: 900 } }),
+      },
+      ...(['admin', 'student'] as const).map((who) => ({
+        name: who,
+        context: (width: number) => signedInContext(browser, who, { width }),
+      })),
+    ],
+    records: {
+      batchId: { id: batchId },
+      userId: { id: userId },
+      typeId: { id: typeId },
+      roleId: { id: roleId },
+      functionId: { id: formula.id },
+      // This fixture has neither a published formula nor a submitted review.
+      // These two entries cover their explicit missing-record states only.
+      versionId: { id: '00000000-0000-4000-8000-000000000001', missing: true },
+      instanceId: { id: '00000000-0000-4000-8000-000000000002', missing: true },
+    },
+    hydrated,
+    check,
+  })
+}

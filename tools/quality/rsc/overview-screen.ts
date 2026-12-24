@@ -1,0 +1,287 @@
+import type { Browser } from 'playwright'
+import {
+  holdActivity,
+  overviewFixtureHits,
+  overviewFixtureKey,
+  overviewFixtures,
+  slowActivityReads,
+} from './host.ts'
+import {
+  browserSessions,
+  hydrated,
+  inPage,
+  manifestOf,
+  pageOf,
+  painted,
+  signedInContext,
+  signIn,
+} from './reader.ts'
+import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
+import { check, site } from './run.ts'
+import { ownReads } from './sessions.ts'
+
+// The overview's first screen, fast, slow and restored.
+
+/** the batch overview's first screen, as the server draws it and the page takes it over */
+export const overviewFirstScreen = async (browser: Browser, batch: string) => {
+  const address = `/assessment/batches/${batch}`
+  const filtered = `${address}?activityLane=participant&activityPage=2`
+  const missing = '/assessment/batches/01a1b345-0000-7000-8000-000000000000'
+  const firstReads = [`/assessment/batches/${batch}`, '/timeline', '/me/overview', '/me/activity']
+
+  // Read the exact two activity views and the overview through the real API as
+  // this user first. Their captured answers remove database timing from the
+  // fast SSR assertion, without replacing the authorization check.
+  const still = await signedInContext(browser, 'admin', { javaScriptEnabled: false })
+  const cookie = browserSessions.get('admin')
+  if (cookie === undefined) throw new Error('the overview fixture has no session')
+  const identity = (await manifestOf(cookie)).identity
+  if (identity === undefined) throw new Error('the overview fixture has no authenticated identity')
+  const release = await pageOf()
+  const apiPaths = [
+    `/api/assessment/batches/${batch}/me/overview`,
+    `/api/assessment/batches/${batch}/me/activity?page=1`,
+    `/api/assessment/batches/${batch}/me/activity?page=2&perspective=participant`,
+  ]
+  overviewFixtures.clear()
+  overviewFixtureHits.clear()
+  for (const path of apiPaths) {
+    const response = await fetch(`${site}${path}`, {
+      headers: {
+        cookie,
+        [IDENTITY_HEADER]: identity,
+        [PROTOCOL_HEADER]: release.protocol,
+        [RELEASE_HEADER]: release.release,
+      },
+    })
+    if (!response.ok) throw new Error(`overview fixture read failed (${response.status})`)
+    const text = await response.text()
+    const value = JSON.parse(text) as { items?: unknown[] }
+    if (path.includes('/me/activity') && (!Array.isArray(value.items) || value.items.length !== 0))
+      throw new Error('overview fixture activity is not empty')
+    overviewFixtures.set(overviewFixtureKey(new URL(path, site)), text)
+  }
+
+  // the screen is in the html's own elements, scripts or none
+  await still.addCookies([{ name: 'acceptance_fixture', value: 'overview-fast', url: site }])
+  const html = await still.newPage()
+  for (const [at, which] of [
+    [address, 'default'],
+    [filtered, 'filtered and paged'],
+  ] as const) {
+    await html.goto(`${site}${at}`)
+    const shown = await Promise.all(
+      ['batch-note', 'overview-clear', 'overview-activity-empty'].map((id) =>
+        painted(html.getByTestId(id)),
+      ),
+    )
+    check(`draws the overview's first screen in the html (${which})`, shown.every(Boolean), shown)
+  }
+  check(
+    'uses each authenticated fast overview fixture during SSR',
+    apiPaths.every(
+      (path) => (overviewFixtureHits.get(overviewFixtureKey(new URL(path, site))) ?? 0) > 0,
+    ),
+    Object.fromEntries(overviewFixtureHits),
+  )
+  const rail = html.getByTestId('workspace-rail')
+  check(
+    'paints the account and authorized workspace rail without JavaScript',
+    (await painted(html.getByRole('button', { name: '系统管理员' }))) &&
+      (await painted(rail.locator(`a[href="${address}/items"]`))),
+  )
+  // the note is the server's own: drawn there from its markup, styled by
+  // rules compiled in the server component environment
+  const strong = html.getByTestId('batch-note').locator('strong').first()
+  const weight = (await painted(strong))
+    ? await strong.evaluate(
+        (node) =>
+          (
+            globalThis as unknown as {
+              getComputedStyle(element: unknown): { readonly fontWeight: string }
+            }
+          ).getComputedStyle(node).fontWeight,
+      )
+    : null
+  check("draws the batch's note on the server with its own styles", weight === '600', weight)
+  // what the workspace's rail may show is the workspace's to prepare, so a
+  // page of the batch with no server entry of its own is drawn with it too
+  await html.goto(`${site}${address}/phases`)
+  check(
+    'paints the authorized workspace rail on a batch page with no server entry',
+    await painted(html.getByTestId('workspace-rail').locator(`a[href="${address}/items"]`)),
+  )
+  await html.goto(`${site}${missing}`)
+  check(
+    'draws a batch that is not there as not there in the html',
+    await html.locator('[data-slot=resource-state][data-state=missing]').isVisible(),
+  )
+  await still.close()
+
+  // A genuinely slow activity read is still the real API, held by the
+  // test proxy until its skeleton has been observed. Without scripts its skeleton stays; with scripts the real
+  // answer eventually replaces it after the streamed handoff.
+  {
+    const staticContext = await signedInContext(browser, 'admin', { javaScriptEnabled: false })
+    await staticContext.addCookies([
+      { name: 'acceptance_fixture', value: 'overview-slow', url: site },
+      { name: 'acceptance_fault', value: 'activity-slow', url: site },
+    ])
+    const staticPage = await staticContext.newPage()
+    const before = slowActivityReads
+    const releaseStatic = holdActivity()
+    const response = await staticPage.goto(`${site}${address}`, { waitUntil: 'commit' })
+    await staticPage
+      .getByTestId('activity-bones')
+      .waitFor({ state: 'visible', timeout: 10000 })
+      .finally(releaseStatic)
+    await staticPage.waitForLoadState('load')
+    const shown = await Promise.all([
+      painted(staticPage.getByTestId('batch-note')),
+      painted(staticPage.getByTestId('overview-clear')),
+      painted(staticPage.getByTestId('activity-bones')),
+      painted(staticPage.getByTestId('overview-activity-empty')),
+      painted(staticPage.locator('.qualy-scripts-off')),
+    ])
+    check(
+      'keeps the overview shell and script notice when activity is slow without JavaScript',
+      response?.status() === 200 &&
+        slowActivityReads > before &&
+        shown[0] &&
+        shown[1] &&
+        shown[2] &&
+        !shown[3] &&
+        shown[4],
+      { status: response?.status(), slowReads: slowActivityReads - before, shown },
+    )
+    await staticContext.close()
+
+    const context = await signedInContext(browser, 'admin')
+    await context.addCookies([
+      { name: 'acceptance_fixture', value: 'overview-slow', url: site },
+      { name: 'acceptance_fault', value: 'activity-slow', url: site },
+    ])
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message.slice(0, 200)))
+    const beforeClient = slowActivityReads
+    const releaseClient = holdActivity()
+    const navigation = await page.goto(`${site}${address}`, { waitUntil: 'commit' })
+    const bones = await page
+      .getByTestId('activity-bones')
+      .waitFor({ state: 'visible', timeout: 10000 })
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(releaseClient)
+    const settled = await page
+      .getByTestId('overview-activity-empty')
+      .waitFor({ state: 'visible', timeout: 15000 })
+      .then(
+        () => true,
+        () => false,
+      )
+    check(
+      'renders the real slow activity after JavaScript takes over',
+      navigation?.status() === 200 &&
+        slowActivityReads > beforeClient &&
+        bones &&
+        settled &&
+        errors.length === 0,
+      {
+        status: navigation?.status(),
+        slowReads: slowActivityReads - beforeClient,
+        bones,
+        settled,
+        errors,
+      },
+    )
+    await context.close()
+  }
+  overviewFixtures.clear()
+
+  // the page does not ask again for what the html was drawn from; what the
+  // live channel sets off is the channel's, after it has spoken
+  for (const [at, which, width, timezoneId] of [
+    [address, '1400px', 1400, undefined],
+    [filtered, '390px, America/New_York, filtered', 390, 'America/New_York'],
+    [missing, 'a batch not there', 1400, undefined],
+  ] as const) {
+    const context = await signedInContext(browser, 'admin', {
+      width,
+      ...(timezoneId === undefined ? {} : { timezoneId }),
+    })
+    const page = await context.newPage()
+    const mismatches: string[] = []
+    page.on('console', (message) => {
+      if (/hydrat/i.test(message.text())) mismatches.push(message.text().slice(0, 300))
+    })
+    page.on('pageerror', (error) => mismatches.push(error.message.slice(0, 300)))
+    const asked = await ownReads(page, at)
+    const subject = at === missing ? [missing] : firstReads
+    const again = asked.filter((url) => subject.some((read) => url.split('?')[0]!.endsWith(read)))
+    check(
+      `takes the overview over without asking again (${which})`,
+      again.length === 0 && mismatches.length === 0,
+      { again, mismatches },
+    )
+    await context.close()
+  }
+
+  // the batch's live channel goes on as before: a plan written elsewhere
+  // reaches the open page without a reload
+  {
+    const context = await signedInContext(browser, 'admin')
+    const page = await context.newPage()
+    await ownReads(page, address)
+    await inPage(page, 'window.__same = true')
+    const admin = await signIn('admin')
+    const written = await fetch(`${site}/api/assessment/batches/${batch}/phases`, {
+      method: 'PUT',
+      headers: { cookie: admin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        phases: [{ phaseKey: 'acceptance-submission', displayName: 'Acceptance submission' }],
+      }),
+    })
+    const arrived = await page
+      .getByText('Acceptance submission')
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      )
+    const same = await inPage<boolean>(page, 'window.__same === true')
+    check(
+      'brings a plan written elsewhere into the open overview',
+      written.status === 200 && arrived && same,
+      { written: written.status, arrived, same },
+    )
+    await context.close()
+  }
+
+  // a session that goes after the document started: the render still draws
+  // the page, without the desk it could not read, and the page's own read of
+  // the desk meets the lapse and hands it to the session's recovery
+  {
+    const context = await signedInContext(browser, 'admin')
+    await context.addCookies([{ name: 'acceptance_fault', value: 'session', url: site }])
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message.slice(0, 200)))
+    const response = await page.goto(`${site}${address}`)
+    await hydrated(page)
+    const state = await page
+      .getByTestId('session-recovery')
+      .getAttribute('data-state', { timeout: 10_000 })
+      .catch(() => null)
+    const note = await page.getByTestId('batch-note').isVisible()
+    check(
+      'hands a session lost after the document started to the recovery',
+      response?.status() === 200 && state !== null && note && errors.length === 0,
+      { status: response?.status(), state, note, errors },
+    )
+    await context.close()
+  }
+}

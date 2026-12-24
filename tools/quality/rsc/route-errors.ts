@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright'
 import { primaryNavigation } from '@qualy/ui-contract'
-import { repoRoot } from '../lib/manifest.ts'
+import { repoRoot } from '../../lib/manifest.ts'
 
 interface NavigationEntry {
   readonly target: { readonly kind: string; readonly path?: string }

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Browser, BrowserContext } from 'playwright'
-import { repoRoot } from '../lib/manifest.ts'
+import { repoRoot } from '../../lib/manifest.ts'
 
 /** Slow account reads must stream the account's room, not the workspace rail. */
 export async function acceptParticipantLoading({

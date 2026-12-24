@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, Request as BrowserRequest } from 'playwright'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { repoRoot } from '../lib/manifest.ts'
+import { repoRoot } from '../../lib/manifest.ts'
 import { SIGN_IN_PAGE } from '@qualy/auth-contract/sign-in-failure'
 
 // Entry coverage comes from the authorized manifests, so adding a plugin
