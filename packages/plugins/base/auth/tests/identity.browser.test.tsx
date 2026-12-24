@@ -511,7 +511,7 @@ describe('roles screen', () => {
                   role({
                     id: ADMIN_ROLE_ID,
                     code: 'tenant-admin',
-                    name: '租户管理员',
+                    name: '机构管理员',
                     kind: 'tenant',
                     systemKey: 'tenant-admin',
                     holdsEveryPermission: true,
@@ -528,7 +528,7 @@ describe('roles screen', () => {
       children: <RolePage />,
     })
 
-    await expect.element(page.getByText('租户管理员').first()).toBeInTheDocument()
+    await expect.element(page.getByText('机构管理员').first()).toBeInTheDocument()
     // it is not renamed, not appointed through, and not saved
     expect(page.getByRole('button', { name: '重命名' }).elements()).toHaveLength(0)
     expect(page.getByRole('button', { name: '保存权限' }).elements()).toHaveLength(0)
@@ -604,7 +604,7 @@ describe('roles screen', () => {
     expect(page.getByRole('group', { name: '可以授予这些用户类型' }).elements()).toHaveLength(0)
 
     await page.getByRole('textbox', { name: '名称' }).fill('审核员')
-    await page.getByRole('radio', { name: /在整个租户范围/ }).click()
+    await page.getByRole('radio', { name: /在全机构范围/ }).click()
     await page.getByRole('button', { name: '创建' }).click()
 
     await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))

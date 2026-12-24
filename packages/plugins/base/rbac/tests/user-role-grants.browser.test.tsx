@@ -195,7 +195,7 @@ describe('the grants of one person', () => {
     await open({ createRoleGrant: create })
     // the form is a dialog over the section, opened from its heading
     await page.getByRole('button', { name: '授予角色' }).click()
-    await page.getByRole('radio', { name: '整个租户' }).click()
+    await page.getByRole('radio', { name: '全机构' }).click()
     await expect.element(page.getByRole('combobox', { name: '角色' })).toBeInTheDocument()
     // the one office on offer is the answer already
     await expect.element(page.getByRole('button', { name: '授予', exact: true })).toBeEnabled()
@@ -228,7 +228,7 @@ describe('the grants of one person', () => {
       createRoleGrant: create,
     })
     await page.getByRole('button', { name: '授予角色' }).click()
-    await page.getByRole('radio', { name: '整个租户' }).click()
+    await page.getByRole('radio', { name: '全机构' }).click()
     const role = page.getByRole('combobox', { name: '角色' })
     await expect.element(role).toBeEnabled()
     await expect.element(page.getByRole('button', { name: '授予', exact: true })).toBeDisabled()

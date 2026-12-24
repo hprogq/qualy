@@ -1,7 +1,7 @@
 {
   "settings_category_identity": "People and sign-in",
   "settings_term_businessNumber": "Person identifier",
-  "settings_term_businessNumberDescription": "The business identifier assigned to a person in this tenant.",
+  "settings_term_businessNumberDescription": "The business identifier assigned to a person in this institution.",
   "settings_term_businessNumberDefault": "Student/staff ID",
   "permission_userTypeRead": "View user types",
   "permission_userTypeManage": "Manage user types",
@@ -237,7 +237,7 @@
   "users_anchor": "Unit",
   "users_scope": "Include the whole subtree",
   "field_allowedOrgTypes": "May be placed on these kinds of organization node",
-  "field_placementTenantRoot": "Fixed at the tenant root",
+  "field_placementTenantRoot": "Fixed at the top of the organization",
   "field_placementHint": "Where this kind of person belongs. It says nothing about what they may do, which is what roles decide. Unticking a kind is refused, with the number of people, while anyone of this type belongs to a unit of that kind.",
   "field_noOptions": "Nothing to choose from yet.",
   "users_noAnchors": "You do not administer users anywhere yet",
@@ -541,7 +541,7 @@
   "userTypes_roleCount": "{count, plural, one {# role} other {# roles}}",
   "userTypes_signInOwnerHint": "Each way in decides whom it admits. Change it on the ways in page.",
   "userTypes_openRolesOwnerHint": "Each role decides which user types may hold it. Change it on the roles page.",
-  "userTypes_roleKindTenant": "Tenant-wide",
+  "userTypes_roleKindTenant": "Institution-wide",
   "userTypes_roleKindOrg": "At a unit",
   "loginMethods_position": "No. {position} on the sign-in page",
   "loginMethods_peopleTally": "{count} people",
@@ -571,9 +571,9 @@
   "error_userTypeDisabled": "That user type is disabled.",
   "error_userNotFound": "User not found.",
   "error_userConflict": "That identifier is already in use.",
-  "error_userPlacementNotFound": "That organization node does not exist in this tenant.",
+  "error_userPlacementNotFound": "That organization node does not exist in this institution.",
   "error_grantIncompatible": "{grantCount, plural, one {# role grant does} other {# role grants do}} not allow this change.",
-  "error_systemAccountProtected": "The system account is how this tenant recovers itself, so its type, status and placement are fixed.",
+  "error_systemAccountProtected": "The system account is how this institution recovers itself, so its type, status and placement are fixed.",
   "error_userVersionConflict": "This person changed while the page was open. Reload and try again.",
   "error_userEmailConflict": "Somebody else here already has this email address.",
   "error_providerConflict": "Another way in already answers at that address.",
@@ -654,5 +654,5 @@
   "preference_localeConfirmTitle": "Change the interface language?",
   "preference_localeConfirmHint": "Changing the language reloads this page. Unsaved form changes may be lost. Cancel to save your work first, or confirm to continue.",
   "preference_localeConfirmAction": "Change language and reload",
-  "error_lastAdministrator": "The tenant would be left without an administrator who can still sign in."
+  "error_lastAdministrator": "The institution would be left without an administrator who can still sign in."
 }

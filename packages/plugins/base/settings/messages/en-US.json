@@ -1,11 +1,11 @@
 {
-  "navGroup_tenant": "Tenant settings",
+  "navGroup_tenant": "Institution settings",
   "permission_terminologyManage": "Manage terminology",
   "permissionGroup_settings": "System settings",
   "navigation_terminology": "Terminology",
   "audit_termUpdate": "Change terminology",
   "terminology_title": "Terminology",
-  "terminology_hint": "The words this tenant uses on its screens. A language left blank keeps the default",
+  "terminology_hint": "The words this institution uses on its screens. A language left blank keeps the default",
   "terminology_empty": "No term is open for customisation in this deployment",
   "terminology_loadFailed": "Terminology could not be loaded",
   "terminology_loading": "Loading terminology",

@@ -40,7 +40,7 @@ async function permissionCatalog(): Promise<{ plugin: string; rows: readonly Per
   }))
 }
 
-const TENANT_ADMIN_ROLE = { code: 'tenant-admin', name: '租户管理员' }
+const TENANT_ADMIN_ROLE = { code: 'tenant-admin', name: '机构管理员' }
 
 // The tenant the application will look for, which is QUALY_DEFAULT_TENANT to
 // the running process (the auth plugin's configuration). Hardcoding 'default'
@@ -54,7 +54,7 @@ const TENANT = { slug: process.env.QUALY_DEFAULT_TENANT || 'default', name: 'Qua
 // tenant's own vocabulary, written in the product, not preset here. The name
 // is a default the tenant may change; the root is found by structure
 // (parent_id is null), never by name.
-const ROOT_ORG_TYPE = { name: '租户根' }
+const ROOT_ORG_TYPE = { name: '机构' }
 
 const ADMIN_USER_TYPE = { code: SYSTEM_ACCOUNT_USER_TYPE, name: '系统账户' }
 const LOCAL_PROVIDER = { code: 'local', name: '本地账号' }
