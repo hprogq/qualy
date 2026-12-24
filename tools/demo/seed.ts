@@ -29,6 +29,7 @@ import {
   openPersonaAccounts,
   personaPassword,
 } from './seed/personas.ts'
+import { publishStory } from './seed/publications.ts'
 import { runSelection } from './seed/selection.ts'
 import { episodeHostOf, seedOptionsOf, termsToSeed } from './options.ts'
 import { EPISODE_KINDS, episodesOf } from './seed/episodes.ts'
@@ -108,6 +109,8 @@ try {
 
 const random = makeRandom(SEED)
 const admin = principalOf(tenantId, adminId)
+/** whoever runs the college's rounds, once the world has them */
+let lead = ''
 const story = new Story(timeline, cst('2023-08-18T10:05:00'))
 
 /** formulas written for the selection, a few weeks before it opens */
@@ -154,6 +157,7 @@ const program = Effect.gen(function* () {
   // assessment it runs in it
   story.set(cst('2024-02-19T09:30:00'))
   const world = yield* buildWorld({ tenantId, admin, story, random, accounts })
+  lead = world.staff.manager.id
   console.log(`world: ${world.students.length} students, ${world.classes.size} classes`)
   yield* arrangeSignInPage(world, story)
   // the students a visitor signs in as stay in the cohort from start to end
@@ -276,6 +280,16 @@ const program = Effect.gen(function* () {
 
 await runOverDemo(url, program as Effect.Effect<void, unknown, never>)
 const moved = await rewrite(pool, timeline)
+// what was published of each round, as copies of moments the story now has
+const published = await runOverDemo(
+  url,
+  publishStory({ tenantId, lead, now: new Date(startedAt) }) as Effect.Effect<
+    number,
+    unknown,
+    never
+  >,
+)
+console.log(`${published} publications made`)
 const signIns = await writeSignIns(pool)
 console.log(`${signIns} sign-ins written`)
 console.log(

@@ -438,6 +438,7 @@ export const buildWorld = (input: {
       [
         'assessment.batch.manage',
         'assessment.batch.force-advance',
+        'assessment.publication.manage',
         'assessment.entry.record',
         'assessment.review.process',
       ],
