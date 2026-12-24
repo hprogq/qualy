@@ -26,13 +26,13 @@ describe('what each role gives in a round', () => {
   const cases = [
     {
       name: 'one role',
-      sources: [{ current: ['assessment.review.process', 'assessment.ranking.view'] }],
+      sources: [{ current: ['assessment.review.process', 'assessment.review.track'] }],
       denied: [],
     },
     {
       name: 'three roles, overlapping, one capability turned off for the person',
       sources: [
-        { current: ['assessment.review.process', 'assessment.ranking.view'] },
+        { current: ['assessment.review.process', 'assessment.review.track'] },
         { current: ['assessment.entry.read-all', 'assessment.review.process'] },
         { current: ['assessment.entry.record'] },
       ],
@@ -40,7 +40,7 @@ describe('what each role gives in a round', () => {
     },
     {
       name: 'a lapsed role, which carries nothing',
-      sources: [{ current: [] }, { current: ['assessment.ranking.view'] }],
+      sources: [{ current: [] }, { current: ['assessment.review.track'] }],
       denied: [],
     },
   ]
@@ -54,9 +54,9 @@ describe('what each role gives in a round', () => {
   it('says a turned-off capability under every role that carries it, and nowhere else', () => {
     const denied = ['assessment.review.process']
     expect(
-      grantsOf({ current: ['assessment.review.process', 'assessment.ranking.view'] }, denied),
+      grantsOf({ current: ['assessment.review.process', 'assessment.review.track'] }, denied),
     ).toEqual({
-      inForce: ['assessment.ranking.view'],
+      inForce: ['assessment.review.track'],
       turnedOff: ['assessment.review.process'],
     })
     expect(grantsOf({ current: ['assessment.entry.record'] }, denied)).toEqual({

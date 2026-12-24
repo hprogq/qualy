@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:acaf8009afa7f24d5974900f97b01a0cf062997b3fdbe3836b91158e9da82c88",
-  "resolutionHash": "sha256:618f9fd0f29453b7d9fe39f866507b58b08cc6c3df53b7f6d282551e24b11d34",
+  "resolutionHash": "sha256:eb66e5a2268bf77ddf1984f8721801f11b019f89ab1a78358f561385595eea81",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -64,8 +64,6 @@
             "assessment.entry.read-all",
             "assessment.entry.record",
             "assessment.entry.redetermine",
-            "assessment.ranking.view",
-            "assessment.result.view-peers",
             "assessment.review.process",
             "assessment.review.reopen",
             "assessment.review.track"
@@ -109,6 +107,34 @@
     "@qualy/plugin-assessment-formula-moonbit": {
       "version": "0.0.0",
       "state": "active"
+    },
+    "@qualy/plugin-assessment-publication": {
+      "version": "0.0.0",
+      "state": "detached",
+      "retainedBy": [
+        "database"
+      ],
+      "contributions": {
+        "database": {
+          "entities": [
+            "AssessmentPublication",
+            "AssessmentPublicationAccount",
+            "AssessmentPublicationEvent"
+          ],
+          "baselineDir": "db/baseline",
+          "dependsOn": [
+            "@qualy/plugin-assessment",
+            "@qualy/plugin-auth",
+            "@qualy/plugin-org"
+          ]
+        },
+        "permissions": {
+          "owner": "assessment-publication",
+          "codes": [
+            "assessment.publication.manage"
+          ]
+        }
+      }
     },
     "@qualy/plugin-assistant": {
       "version": "0.0.0",
@@ -429,6 +455,7 @@
           "@qualy/plugin-storage",
           "@qualy/plugin-assessment",
           "@qualy/plugin-assessment-formula",
+          "@qualy/plugin-assessment-publication",
           "@qualy/plugin-assistant",
           "@qualy/plugin-audit",
           "@qualy/plugin-captcha-altcha",

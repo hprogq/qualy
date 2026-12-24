@@ -957,12 +957,12 @@ describe.runIf(postgresAvailable).concurrent('the assessment service', () => {
           )
         const adminSource = yield* sourceOf(f.admin)
         const appointed = yield* sourceOf(f.t1)
-        // what a batch accepted before the two codes left the catalog: the
-        // canonical administrator carried publication.manage in, and the
+        // what a batch accepted before the code left the catalog: the
+        // canonical administrator carried it in beside the rest, and the
         // appointment carried nothing else
         yield* runSql(sql`
           insert into batch_access_source_permissions (tenant_id, source_id, permission_code)
-          values (${f.tenant}, ${adminSource.id}, 'assessment.publication.manage')`)
+          values (${f.tenant}, ${adminSource.id}, 'assessment.entry.proxy')`)
         yield* runSql(sql`
           delete from batch_access_source_permissions where source_id = ${appointed.id}`)
         yield* runSql(sql`
@@ -988,8 +988,7 @@ describe.runIf(postgresAvailable).concurrent('the assessment service', () => {
             select sp.permission_code from batch_access_source_permissions sp
               join batch_access_sources s on s.id = sp.source_id
              where s.batch_id = ${batch.id}
-               and sp.permission_code in ('assessment.publication.manage', 'assessment.entry.proxy')
-             order by sp.permission_code`),
+               and sp.permission_code = 'assessment.entry.proxy'`),
         ).map((row) => row.permission_code)
         const appointment = one<{ revoked: boolean }>(
           yield* runSql(sql`
@@ -1012,7 +1011,7 @@ describe.runIf(postgresAvailable).concurrent('the assessment service', () => {
     expect(cleared.cleared).toBe(1)
     expect(after.lapsedTotal).toBe(0)
     // the inert rows stay, and the appointment that holds only one stands
-    expect(kept).toEqual(['assessment.entry.proxy', 'assessment.publication.manage'])
+    expect(kept).toEqual(['assessment.entry.proxy', 'assessment.entry.proxy'])
     expect(appointment.revoked).toBe(false)
   })
 

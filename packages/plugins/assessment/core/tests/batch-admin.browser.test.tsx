@@ -2574,7 +2574,7 @@ describe('the stage plan', () => {
     // and nothing the product does not offer yet: filing on a participant's
     // behalf has no act behind it (ruling of 2026-09-25 #22)
     expect(offered).not.toContain('assessment.entry.proxy')
-    expect(offered).toHaveLength(14)
+    expect(offered).toHaveLength(12)
   })
 
   it('fills one stage from a stage preset, as a starting point only', async () => {
@@ -2586,7 +2586,7 @@ describe('the stage plan', () => {
     await panel.getByLabelText('应用阶段模板').selectOptions('填报阶段预设')
     await panel.getByRole('button', { name: '应用' }).click()
     await expect.element(panel.getByRole('checkbox', { name: '提交审核' })).toBeChecked()
-    await expect.element(panel.getByRole('checkbox', { name: '查看排名' })).not.toBeChecked()
+    await expect.element(panel.getByRole('checkbox', { name: '发起申诉' })).not.toBeChecked()
     await panel.getByRole('button', { name: '完成' }).click()
 
     await page.getByRole('button', { name: '保存', exact: false }).click()
@@ -3388,11 +3388,11 @@ describe('who may work on a batch', () => {
             subject({
               sources: [
                 source({
-                  accepted: ['assessment.review.process', 'assessment.ranking.view'],
-                  current: ['assessment.review.process', 'assessment.ranking.view'],
+                  accepted: ['assessment.review.process', 'assessment.review.track'],
+                  current: ['assessment.review.process', 'assessment.review.track'],
                 }),
               ],
-              effective: ['assessment.review.process', 'assessment.ranking.view'],
+              effective: ['assessment.review.process', 'assessment.review.track'],
             }),
           ]),
         ),
@@ -3498,7 +3498,7 @@ describe('who may work on a batch', () => {
               displayName: '新来的老师',
               businessNo: 'T0002',
               roleName: '学院审核员',
-              permissions: ['assessment.review.process', 'assessment.ranking.view'],
+              permissions: ['assessment.review.process', 'assessment.review.track'],
             },
             {
               id: SOURCE_ID,
@@ -3507,7 +3507,7 @@ describe('who may work on a batch', () => {
               displayName: '离任的老师',
               businessNo: null,
               roleName: '学院审核员',
-              permissions: ['assessment.ranking.view'],
+              permissions: ['assessment.review.track'],
             },
           ],
           nextCursor: null,
@@ -3554,11 +3554,11 @@ describe('who may work on a batch', () => {
             subject({
               sources: [
                 source({
-                  accepted: ['assessment.review.process', 'assessment.ranking.view'],
-                  current: ['assessment.review.process', 'assessment.ranking.view'],
+                  accepted: ['assessment.review.process', 'assessment.review.track'],
+                  current: ['assessment.review.process', 'assessment.review.track'],
                 }),
               ],
-              denied: ['assessment.ranking.view'],
+              denied: ['assessment.review.track'],
               effective: ['assessment.review.process'],
             }),
           ]),
@@ -3582,7 +3582,7 @@ describe('who may work on a batch', () => {
               displayName: '离任的老师',
               businessNo: null,
               roleName: '学院审核员',
-              permissions: ['assessment.ranking.view'],
+              permissions: ['assessment.review.track'],
             },
           ],
           nextCursor: null,
@@ -3609,7 +3609,7 @@ describe('who may work on a batch', () => {
     // a capability can still be withheld, but a withheld one stays withheld
     await page.getByRole('button', { name: '调整权限' }).click()
     await expect
-      .element(page.getByTestId('access-permission-assessment.ranking.view'))
+      .element(page.getByTestId('access-permission-assessment.review.track'))
       .toBeDisabled()
     await expect
       .element(page.getByTestId('access-permission-assessment.review.process'))
@@ -4062,11 +4062,11 @@ describe('who may work on a batch', () => {
               subject({
                 sources: [
                   source({
-                    accepted: ['assessment.review.process', 'assessment.ranking.view'],
-                    current: ['assessment.review.process', 'assessment.ranking.view'],
+                    accepted: ['assessment.review.process', 'assessment.review.track'],
+                    current: ['assessment.review.process', 'assessment.review.track'],
                   }),
                 ],
-                denied: ['assessment.ranking.view'],
+                denied: ['assessment.review.track'],
                 effective: ['assessment.review.process'],
               }),
             ]),
@@ -4081,7 +4081,7 @@ describe('who may work on a batch', () => {
           .find((element) => element.getAttribute('data-permission') === code)
           ?.getAttribute('data-state')
       expect(cell('assessment.review.process')).toBe('granted')
-      expect(cell('assessment.ranking.view')).toBe('withheld')
+      expect(cell('assessment.review.track')).toBe('withheld')
       expect(cell('assessment.entry.record')).toBe('none')
       const roleWidth = staff
         .getByTestId('access-source')
@@ -4292,7 +4292,7 @@ describe('adjusting one person', () => {
         <AccessAdjustDialog
           subject={subject({
             sources: [source()],
-            denied: ['assessment.ranking.view'],
+            denied: ['assessment.review.track'],
             effective: ['assessment.review.process'],
           })}
           archived={false}
@@ -4307,7 +4307,7 @@ describe('adjusting one person', () => {
     await expect
       .element(dialog.getByTestId('access-permission-assessment.review.process'))
       .toBeVisible()
-    expect(dialog.getByTestId('access-permission-assessment.ranking.view').elements()).toHaveLength(
+    expect(dialog.getByTestId('access-permission-assessment.review.track').elements()).toHaveLength(
       0,
     )
     await expect.element(dialog.getByTestId('access-stale')).toBeVisible()

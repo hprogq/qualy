@@ -72,7 +72,6 @@ describe('the phase gate matrix', () => {
       'assessment.entry.submit',
       'assessment.entry.record',
       'assessment.review.process',
-      'assessment.ranking.view',
     ]) {
       expect(decide(code, PUBLICATION_PREP)).toEqual({ allowed: false, reason: 'phase-closed' })
     }

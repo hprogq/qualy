@@ -73,14 +73,12 @@ export const BATCH_STAFF_CODES = [
   'assessment.review.track',
   'assessment.review.process',
   'assessment.review.reopen',
-  'assessment.result.view-peers',
-  'assessment.ranking.view',
 ] as const
 
 /**
  * Codes the product has named but does not offer yet (ruling of 2026-09-25
- * #22): filing on a participant's behalf and managing publication have no
- * act behind them, so a tick that grants them promises nothing.
+ * #22): filing on a participant's behalf has no act behind it, so a tick that
+ * grants it promises nothing.
  *
  * Kept out of the catalog, so the role editor never lists them and a batch
  * never accepts them, and out of what a stage editor offers. Not deleted:
@@ -90,10 +88,7 @@ export const BATCH_STAFF_CODES = [
  * still a valid profile. When an act arrives, the code returns to the
  * catalog under the same name.
  */
-export const UNOFFERED_CODES: readonly string[] = [
-  'assessment.entry.proxy',
-  'assessment.publication.manage',
-]
+export const UNOFFERED_CODES: readonly string[] = ['assessment.entry.proxy']
 
 /**
  * Staff codes a role does not carry into a batch merely by holding every
@@ -118,8 +113,6 @@ export const PHASE_GATED_CODES = [
   'assessment.review.reopen',
   'assessment.review.view-reviewers',
   'assessment.review.view-chain',
-  'assessment.result.view-peers',
-  'assessment.ranking.view',
 ] as const
 
 export type PhaseGatedCode = (typeof PHASE_GATED_CODES)[number]

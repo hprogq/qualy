@@ -101,11 +101,11 @@ const hostile = () => [
         orgNodeName: CLASS_B,
         origin: 'explicit',
         removable: true,
-        accepted: ['assessment.review.process', 'assessment.ranking.view'],
-        current: ['assessment.review.process', 'assessment.ranking.view'],
+        accepted: ['assessment.review.process', 'assessment.review.track'],
+        current: ['assessment.review.process', 'assessment.review.track'],
       }),
     ],
-    denied: ['assessment.ranking.view'],
+    denied: ['assessment.review.track'],
   }),
   subject({
     displayName: LONG_NAME,
@@ -288,7 +288,7 @@ describe('the grid of capabilities', () => {
         .elements()
         .find((cell) => cell.getAttribute('data-state') === 'withheld')!
       expect(withheld.textContent).toBe(
-        zh['access_permissionWithheld'].replace('{name}', zh['permission_rankingView']),
+        zh['access_permissionWithheld'].replace('{name}', zh['permission_reviewTrack']),
       )
     })
   })

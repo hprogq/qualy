@@ -87,20 +87,6 @@ export const permissions = [
     group: text(m.permissionGroup_assessment),
     target: 'org-node',
   },
-  {
-    code: 'assessment.result.view-peers',
-    name: text(m.permission_resultViewPeers),
-    groupKey: 'assessment',
-    group: text(m.permissionGroup_assessment),
-    target: 'tenant',
-  },
-  {
-    code: 'assessment.ranking.view',
-    name: text(m.permission_rankingView),
-    groupKey: 'assessment',
-    group: text(m.permissionGroup_assessment),
-    target: 'tenant',
-  },
 ] as const satisfies readonly PermissionDefinition[]
 
 /**

@@ -56,7 +56,7 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
         yield* runSql(sql`
           insert into role_permissions (tenant_id, role_id, permission_id)
           select ${f.t}, ${tutorRole}, p.id from permissions p
-          where p.code = 'assessment.ranking.view'`)
+          where p.code = 'assessment.review.track'`)
         const tutor = one<{ id: string }>(
           yield* runSql(sql`
             insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)

@@ -49,12 +49,11 @@ import * as m from '#messages'
 // on click made an experiment indistinguishable from a decision, and left no
 // way back except ticking it again.
 
-// the same three families the stage editor uses, in the same order: a reader
+// the same two families the stage editor uses, in the same order: a reader
 // who has seen one of these screens has already learned this shape
 const FAMILIES = [
   { key: 'entry', label: m.permissionGroup_entry },
   { key: 'review', label: m.permissionGroup_review },
-  { key: 'result', label: m.permissionGroup_result },
 ] as const
 
 const styles = stylex.create({

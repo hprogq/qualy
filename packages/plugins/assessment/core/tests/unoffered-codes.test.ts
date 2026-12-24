@@ -17,10 +17,7 @@ import { phase, T } from './support/plan.ts'
 
 describe('codes the product does not offer yet', () => {
   it('are in neither the catalog, a batch, nor the stage editor', () => {
-    expect([...UNOFFERED_CODES].sort()).toEqual([
-      'assessment.entry.proxy',
-      'assessment.publication.manage',
-    ])
+    expect(UNOFFERED_CODES).toEqual(['assessment.entry.proxy'])
     const catalog: readonly string[] = permissions.map((definition) => definition.code)
     for (const code of UNOFFERED_CODES) {
       expect(catalog).not.toContain(code)

@@ -52,18 +52,10 @@ export const PERMISSION_WORDS: Record<
     label: m.permission_reviewViewChain,
     hint: m.permissionHint_reviewViewChain,
   },
-  'assessment.result.view-peers': {
-    label: m.permission_resultViewPeers,
-    hint: m.permissionHint_resultViewPeers,
-  },
-  'assessment.ranking.view': {
-    label: m.permission_rankingView,
-    hint: m.permissionHint_rankingView,
-  },
 }
 
 export const OPERATION_GROUPS: readonly {
-  key: 'entry' | 'review' | 'result'
+  key: 'entry' | 'review'
   codes: readonly PhaseGatedCode[]
 }[] = [
   {
@@ -74,16 +66,9 @@ export const OPERATION_GROUPS: readonly {
     key: 'review',
     codes: OFFERED_PHASE_CODES.filter((code) => code.startsWith('assessment.review.')),
   },
-  {
-    key: 'result',
-    codes: OFFERED_PHASE_CODES.filter(
-      (code) => !code.startsWith('assessment.entry.') && !code.startsWith('assessment.review.'),
-    ),
-  },
 ]
 
 export const GROUP_LABELS = {
   entry: m.permissionGroup_entry,
   review: m.permissionGroup_review,
-  result: m.permissionGroup_result,
 } as const

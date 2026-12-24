@@ -18,8 +18,6 @@ const LABELS = {
   'assessment.review.process': m.permission_reviewProcess,
   'assessment.review.track': m.permission_reviewTrack,
   'assessment.review.reopen': m.permission_reviewReopen,
-  'assessment.result.view-peers': m.permission_resultViewPeers,
-  'assessment.ranking.view': m.permission_rankingView,
 } as const satisfies Record<StaffCode, Message>
 
 const HINTS = {
@@ -29,11 +27,9 @@ const HINTS = {
   'assessment.review.process': m.permissionHint_reviewProcess,
   'assessment.review.track': m.permissionHint_reviewTrack,
   'assessment.review.reopen': m.permissionHint_reviewReopen,
-  'assessment.result.view-peers': m.permissionHint_resultViewPeers,
-  'assessment.ranking.view': m.permissionHint_rankingView,
 } as const satisfies Record<StaffCode, Message>
 
-// the same seven, short enough to head a column of their own
+// the same ones, short enough to head a column of their own
 const SHORT = {
   'assessment.entry.record': m.permissionShort_entryRecord,
   'assessment.entry.read-all': m.permissionShort_entryReadAll,
@@ -41,8 +37,6 @@ const SHORT = {
   'assessment.review.process': m.permissionShort_reviewProcess,
   'assessment.review.track': m.permission_reviewTrack,
   'assessment.review.reopen': m.permissionShort_reviewReopen,
-  'assessment.result.view-peers': m.permissionShort_resultViewPeers,
-  'assessment.ranking.view': m.permissionShort_rankingView,
 } as const satisfies Record<StaffCode, Message>
 
 export const permissionLabel = (code: StaffCode) => LABELS[code]
@@ -56,15 +50,11 @@ export const permissionHint = (code: StaffCode) => HINTS[code]
 const known = (code: string): code is StaffCode => Object.hasOwn(LABELS, code)
 
 /**
- * The three families the gate itself distinguishes, which is how the stage
+ * The two families the gate itself distinguishes, which is how the stage
  * editor lists these codes and therefore how a reader has already seen them.
  */
-export const familyOf = (code: StaffCode): 'entry' | 'review' | 'result' =>
-  code.startsWith('assessment.entry.')
-    ? 'entry'
-    : code.startsWith('assessment.review.')
-      ? 'review'
-      : 'result'
+export const familyOf = (code: StaffCode): 'entry' | 'review' =>
+  code.startsWith('assessment.entry.') ? 'entry' : 'review'
 
 /**
  * The codes this screen can say something about, in the catalog's order.
