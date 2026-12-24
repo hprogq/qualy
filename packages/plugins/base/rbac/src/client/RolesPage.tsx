@@ -23,7 +23,7 @@ import {
   Tag,
 } from '@qualy/ui/screen'
 
-import { type RoleRow } from './RoleEditor.tsx'
+import type { RoleRow } from './role/model.ts'
 import { NewRoleForm } from './NewRoleForm.tsx'
 import { accessApi } from './api.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
