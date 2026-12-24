@@ -69,3 +69,13 @@ oxlint-tsgolint 7.0.2009;候选是 `effect-tsgo tsrs`(`7.1.1-rc+effect-tsgo.0.78
   suggestion 仍为 632 条。探针:类型错误与 `floatingEffect` 让 typecheck 退出非零;`no-floating-promises` 与
   `require-array-sort-compare` 让 lint:types 退出 1;改名一个被引用的导出,组件检查报出该引用。
 - 等 `@effect/tsgo` 支持 oxlint 1.98 的版本上 npm 后,把 oxlint 升回最新,并评估 tsrs 新 rc 与 TS 7.1.2。
+
+## 升级(2026-12-24)
+
+- TypeScript 7.1.2、`@effect/tsgo` 0.79.0、tsrs 7.1.0(正式版)、oxlint 1.98.0。`@effect/tsgo` 0.79.0 还不支持
+  oxlint 1.99,所以停在 1.98。全仓零新增诊断;类型错误、`floatingEffect`、`no-floating-promises`、
+  `no-misused-promises`、`await-thenable`、`restrict-template-expressions`、`require-array-sort-compare` 的探针仍然失败。
+- 冷缓存 typecheck 14.2 s → 8.8 s,无修改 4.7 s,峰值 1.0 GiB;lint:types 5.9 s → 2.5 s。typecheck 的一部分来自
+  组件检查改用 TypeScript 7.1 的接口(3.6 s → 0.4 s)。
+- `typescript6` 移除:它最后的用处是解析源码的一个门禁测试,`typescript/ast` 已经够用。
+- 试过让一个编译器进程依次检查「每个插件单独编译」的 35 个程序:12.4 s,比现在的多进程加增量缓存(9.5 s)慢,没有改。

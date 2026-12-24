@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isPluginDescriptor, Plugin, type PluginDescriptor } from '@qualy/plugin-kit'
@@ -9,21 +8,18 @@ import {
   resolvePluginExport,
   resolvePluginModuleUrl,
 } from '@qualy/assembly/host'
+import { createFileSystemLayer } from 'typescript/fs'
+import { API } from 'typescript/sync'
 import { manifestPath } from '../lib/manifest.ts'
-import { TYPE_CHECKER } from './type-engine.ts'
 
 // Ui.react("./client/X.tsx") is a string, and TypeScript resolves modules
 // only at real import sites - so on its own, a typo'd path or a module whose
 // default export is not a component would surface at boot, or worse, when a
 // user opens the page. This check runs inside `pnpm typecheck`: for every
-// component reference on every active descriptor it writes one assertion file
-// into the plugin's own client directory - the client tsconfig, with DOM and
-// jsx, already covers it - runs the compiler over that project, and reads back
-// only the diagnostics that landed on the assertion file.
-//
-// The compiler is the `tsc` binary rather than a compiler API: TypeScript 7 is
-// a native executable and no longer ships the JS `createProgram` surface the
-// in-memory version of this check used.
+// component reference on every active descriptor it adds an assertion to the
+// plugin's own client program - the client tsconfig, with DOM and jsx, covers
+// it - and asks the compiler about those alone. The file they stand in is
+// only ever in the compiler's memory.
 //
 // Pages assert `ComponentType<{}>`: the shell mounts them with no props, so
 // a page component with required props is a page nobody can render. Layouts,
@@ -31,13 +27,9 @@ import { TYPE_CHECKER } from './type-engine.ts'
 // that the export is a component at all. The export is the default one unless
 // the reference names another.
 
-/** transient, and named so a stray copy is obviously not source */
 const ASSERTION_FILE = '__qualy-component-check__.tsx'
-// this program is the plugin's client program plus one generated file, so it
-// keeps its own build info rather than sharing the one `pnpm typecheck` writes
-const CACHE = 'node_modules/.cache/qualy-components-tsrs'
 
-interface Reference {
+export interface Reference {
   pluginId: string
   kind: 'page' | 'component'
   module: string
@@ -74,8 +66,20 @@ const collectDriverReferences = async (
   )
 }
 
-/** the diagnostics for one plugin's references, empty when they all hold */
-function checkPlugin(packageDir: string, references: readonly Reference[]): string[] {
+/** what the compiler is asked about one plugin: its client program, and the file added to it */
+interface Assertions {
+  readonly project: string
+  readonly file: string
+  readonly source: string
+  /** the reference a line of the source checks */
+  readonly checks: ReadonlyMap<number, Reference>
+}
+
+/** the assertions over one plugin's references, and what is wrong before anything is compiled */
+function assertionsOf(
+  packageDir: string,
+  references: readonly Reference[],
+): { readonly failures: readonly string[]; readonly assertions?: Assertions } {
   const failures: string[] = []
   const checkable: (Reference & { file: string })[] = []
   for (const reference of references) {
@@ -95,116 +99,109 @@ function checkPlugin(packageDir: string, references: readonly Reference[]): stri
     }
     checkable.push({ ...reference, file })
   }
-  if (checkable.length === 0) return failures
+  if (checkable.length === 0) return { failures }
 
   const clientDir = path.join(packageDir, 'src/client')
-  if (!fs.existsSync(path.join(clientDir, 'tsconfig.json'))) {
+  const project = path.join(clientDir, 'tsconfig.json')
+  if (!fs.existsSync(project)) {
     failures.push(
       `${checkable[0]!.pluginId}: declares client components but has no src/client/tsconfig.json`,
     )
-    return failures
+    return { failures }
   }
 
   const lines = ["import type { ComponentType } from 'react'"]
-  checkable.forEach((reference, index) => {
+  const checks = new Map<number, Reference>()
+  for (const [index, reference] of checkable.entries()) {
     const specifier = `./${path.relative(clientDir, reference.file).split(path.sep).join('/')}`
-    lines.push(
+    const imported =
       reference.export === 'default'
-        ? `import component${index} from '${specifier}'`
-        : `import { ${reference.export} as component${index} } from '${specifier}'`,
-    )
-    lines.push(
-      reference.kind === 'page'
-        ? `const check${index}: ComponentType<{}> = component${index} // a page mounts with no props`
-        : `const check${index}: ComponentType<never> = component${index}`,
-    )
-    lines.push(`void check${index}`)
-  })
-  const source = lines.join('\n')
+        ? `component${index}`
+        : `{ ${reference.export} as component${index} }`
+    // a page mounts with no props
+    const props = reference.kind === 'page' ? '{}' : 'never'
+    for (const line of [
+      `import ${imported} from '${specifier}'`,
+      `const check${index}: ComponentType<${props}> = component${index}`,
+      `void check${index}`,
+    ]) {
+      checks.set(lines.length, reference)
+      lines.push(line)
+    }
+  }
+  return {
+    failures,
+    assertions: {
+      project,
+      file: path.join(clientDir, ASSERTION_FILE),
+      source: lines.join('\n'),
+      checks,
+    },
+  }
+}
 
-  const assertions = path.join(clientDir, ASSERTION_FILE)
-  fs.writeFileSync(assertions, `${source}\n`)
-  fs.mkdirSync(CACHE, { recursive: true })
-  const buildInfo = path.join(CACHE, `${path.basename(packageDir)}.tsbuildinfo`)
-  let output: string
-  // a compiler that never ran, died on a signal, or refused its project
-  // before checking any file has said nothing about the references, so it
-  // is a failure rather than an empty list of diagnostics
-  let compilerFailure: string | undefined
+/**
+ * What the compiler says of the assertions, each file read as part of its
+ * plugin's own client program. The projects' own errors are for their own
+ * typecheck to report, so only these files are asked about.
+ */
+function compile(asked: readonly Assertions[]): string[] {
+  const api = new API({ cwd: process.cwd() })
   try {
-    execFileSync(
-      TYPE_CHECKER[0],
-      [
-        ...TYPE_CHECKER.slice(1),
-        '-p',
-        clientDir,
-        '--noEmit',
-        '--pretty',
-        'false',
-        '--incremental',
-        '--tsBuildInfoFile',
-        buildInfo,
-      ],
-      { encoding: 'utf8', stdio: 'pipe' },
-    )
-    output = ''
-  } catch (error) {
-    const failure = error as {
-      stdout?: string
-      stderr?: string
-      status?: number | null
-      message?: string
-    }
-    output = `${failure.stdout ?? ''}${failure.stderr ?? ''}`
-    // diagnostics are the only reason a compiler that ran exits non-zero;
-    // without one positioned at a file it failed before checking anything
-    if (typeof failure.status !== 'number' || !/\(\d+,\d+\): error TS\d+:/.test(output)) {
-      const detail = output.trim().split('\n').slice(0, 5).join('\n') || failure.message
-      compilerFailure = `${checkable[0]!.pluginId}: the compiler did not check src/client - ${detail}`
-    }
+    const snapshot = api.createSnapshot({
+      fileSystem: createFileSystemLayer(asked.map(({ file, source }) => [file, source])),
+      openProjects: asked.map(({ project }) => project),
+    })
+    return asked.flatMap(({ project, file, checks }) => {
+      const program = snapshot.getConfiguredProject(project)?.program
+      // a program without the file has said nothing about the references
+      if (program?.getSourceFile(file) === undefined) {
+        return [`${project} does not cover its own directory, so its components went unchecked`]
+      }
+      return [
+        ...program.getSyntacticDiagnostics(file),
+        ...program.getSemanticDiagnostics(file),
+      ].map(({ startPosition, text }) => {
+        const reference = checks.get(startPosition?.line ?? -1)
+        return reference === undefined
+          ? `component check: ${text}`
+          : `${reference.pluginId}: ${reference.module} (${reference.kind}) - ${text}`
+      })
+    })
   } finally {
-    fs.rmSync(assertions, { force: true })
+    api.close()
   }
+}
 
-  if (compilerFailure !== undefined) return [...failures, compilerFailure]
-
-  // the project's own errors are reported by its own typecheck pass; only what
-  // landed on the assertion file says anything about a component reference
-  const relative = path.relative(process.cwd(), assertions)
-  for (const line of output.split('\n')) {
-    if (!line.startsWith(`${relative}(`) && !line.startsWith(`${assertions}(`)) continue
-    const at = /\((\d+),\d+\): [a-z]+ [A-Z]+\d+: (.*)$/.exec(line)
-    if (at === null) continue
-    // the failing assertion's line names the reference it checks
-    const named = /component(\d+)/.exec(source.split('\n')[Number(at[1]) - 1] ?? '')
-    const reference = named ? checkable[Number(named[1])] : undefined
-    failures.push(
-      reference
-        ? `${reference.pluginId}: ${reference.module} (${reference.kind}) - ${at[2]}`
-        : `component check: ${at[2]}`,
-    )
+/** what is wrong with these references, each asked of its own plugin's client program */
+export function checkReferences(references: readonly Reference[]): string[] {
+  const byPlugin = new Map<string, Reference[]>()
+  for (const reference of references) {
+    const others = byPlugin.get(reference.pluginId)
+    if (others === undefined) byPlugin.set(reference.pluginId, [reference])
+    else others.push(reference)
   }
-  return failures
+  const checked = [...byPlugin].map(([id, own]) =>
+    assertionsOf(resolvePackageDir(id, manifestPath()), own),
+  )
+  const assertions = checked.flatMap((one) => one.assertions ?? [])
+  return [
+    ...checked.flatMap((one) => one.failures),
+    ...(assertions.length === 0 ? [] : compile(assertions)),
+  ]
 }
 
 /** every broken component reference across the active assembly */
 export async function checkClientComponents(): Promise<string[]> {
   const resolution = await currentResolution(manifestPath())
-  const byPackage = new Map<string, Reference[]>()
+  const references: Reference[] = []
   for (const id of resolution.runtimePlugins) {
     const descriptor = resolution.descriptors.get(id)
     if (!isPluginDescriptor(descriptor)) continue
-    const references = [
+    references.push(
       ...collectReferences(id, descriptor),
       ...(await collectDriverReferences(id, descriptor)),
-    ]
-    if (references.length === 0) continue
-    const dir = resolvePackageDir(id, manifestPath())
-    byPackage.set(dir, [...(byPackage.get(dir) ?? []), ...references])
+    )
   }
-  const failures: string[] = []
-  for (const [dir, references] of byPackage) {
-    failures.push(...checkPlugin(dir, references))
-  }
-  return failures
+  return checkReferences(references)
 }

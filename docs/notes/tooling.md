@@ -72,6 +72,8 @@ fixture 并要求诊断出现。
   (tools/quality/check-client-components.ts),改成:把断言文件写进插件自己的
   `src/client/`(client tsconfig 的 include 本来就覆盖它)→ 跑一次 `tsc -p <client>`
   → 只读回落在该文件上的诊断 → finally 删除。文件名进 .gitignore,只有被 kill 的运行会留下。
+  **2026-12-24 起不再需要**:TypeScript 7.1 有了正式接口(`typescript/sync`、`typescript/ast`、
+  `typescript/fs`),断言文件只放在编译器的内存里,一个进程问完所有插件,3.6 秒降到 0.4 秒。
 - **Effect 语言服务换成 `@effect/tsgo`**(tsgo 超集,内嵌固定版本 tsgo + Effect LS)。
   `prepare` 由 `effect-language-service patch` 换成 `effect-tsgo patch --typescript --no-oxlint`,
   换的是 `@typescript/typescript-<平台>` 里的原生二进制,`tsc --version` 显示

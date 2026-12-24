@@ -21,7 +21,7 @@ catalog:
   lightningcss: 1.33.0
   '@types/node': 26.6.12
   chokidar: 6.0.1
-  typescript: 7.0.2
+  typescript: 7.1.2
   # instance validation for the value-schema scoring contracts (json schema
   # 2020-12 plus the x-qualy-* keywords); the assignability prover next to it
   # is hand-written, ajv only judges single values
@@ -70,7 +70,7 @@ catalog:
   # the OpenAI-compatible chat completions client the model gateway
   # (@qualy/plugin-llm) reaches every provider through
   '@effect/ai-openai-compat': 4.2.1
-  '@effect/tsgo': 0.78.0
+  '@effect/tsgo': 0.79.0
   # the SAME version @mikro-orm/postgresql depends on. It is the driver that
   # builds the pool this plugin measures, and at 8.22.0 the tree carried two
   # copies: the type came from ours and the Pool instance from the ORM's

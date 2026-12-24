@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript6'
-import { describe, expect, it } from 'vitest'
+import * as ts from 'typescript/ast'
+import { API } from 'typescript/sync'
+import { afterAll, describe, expect, it } from 'vitest'
 
 // No value is ever written into a statement's text.
 //
@@ -24,9 +25,11 @@ import { describe, expect, it } from 'vitest'
 // per file instead: a new one changes the count and asks to be looked at,
 // because a name taken from a request would put that request into the text.
 //
-// Parsed with TypeScript 6's in-memory parser (the formula source policy's),
-// so a call is a call however it is spelled, and a comment or a string that
-// mentions `sql.raw` is not one.
+// Parsed by the compiler, so a call is a call however it is spelled, and a
+// comment or a string that mentions `sql.raw` is not one.
+
+const compiler = new API()
+afterAll(() => compiler.close())
 
 const ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
 
@@ -117,7 +120,8 @@ const isBuiltText = (node: ts.Node | undefined): boolean =>
     (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken))
 
 export const findings = (file: string, source: string): Finding[] => {
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  using parsed = compiler.createSourceFile(file, source, { scriptKind: ts.ScriptKind.TSX })
+  const tree = parsed.sourceFile
   const found: Finding[] = []
   const report = (node: ts.Node, kind: Finding['kind'], rule: string) => {
     const { line } = tree.getLineAndCharacterOfPosition(node.getStart(tree))
@@ -195,7 +199,7 @@ export const findings = (file: string, source: string): Finding[] => {
       if (ts.isIdentifier(callee) && ormRaw.has(callee.text) && !isLiteral(first))
         report(node, 'value', 'orm raw')
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(tree)
   return found

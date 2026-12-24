@@ -78,12 +78,11 @@ lock 里的 `contentSha256` 是对**剥离后**的树按「路径 + 文件内容
 
 ## Effect LSP 也在 tsc 里跑
 
-TypeScript 7 是一个原生可执行文件,不再有可以打补丁的 JS `tsc`,也不再导出 `createProgram`
-那套编译器 API(包里只剩 `lib/version.cjs` 与 `typescript/unstable/*`)。因此 Effect 侧的集成
-换成了 **`@effect/tsgo`**:它是 tsgo 的超集(内嵌一份固定版本的 tsgo + Effect 语言服务),
+TypeScript 7 是一个原生可执行文件,不再有可以打补丁的 JS `tsc`。因此 Effect 侧的集成
+是 **`@effect/tsgo`**:它是 tsgo 的超集(内嵌一份固定版本的 tsgo + Effect 语言服务),
 `prepare` 跑 `effect-tsgo patch --typescript --force` 把 `@typescript/typescript-<平台>` 里的原生
 `tsc` 换成带 Effect 诊断的那份(原件留作 `tsc.original`),`tsc --version` 会显示
-`7.0.2+effect-tsgo.<版本>`。tsconfig 里的插件名**仍然是** `@effect/language-service`。
+`7.1.2+effect-tsgo.<版本>`。tsconfig 里的插件名**仍然是** `@effect/language-service`。
 
 于是 floating effect、layer requirement 泄漏、scope 违规这些诊断在 `pnpm typecheck` 里就会失败,
 不只是编辑器里的波浪线。实测能抓到 `Effect.succeed(1)` 这种既不 yield 也不赋值的悬空 Effect。

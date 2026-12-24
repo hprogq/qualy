@@ -139,12 +139,9 @@ const allowedDependency = (manifest: string, dependency: string) =>
 /**
  * Every module specifier a file names.
  *
- * A regex rather than a syntax tree because there is no longer a syntax tree
- * to be had: TypeScript 7 is a native executable and ships no `createProgram`,
- * which is why the component checker next door writes a file and runs `tsc`
- * over it instead. So this covers the four forms that exist - `from`, a
- * side-effect import, `export ... from`, and a dynamic `import()` - in either
- * quote, and a fifth form arriving is the thing to watch for.
+ * A regex rather than a syntax tree: it covers the four forms that exist -
+ * `from`, a side-effect import, `export ... from`, and a dynamic `import()` -
+ * in either quote, and a fifth form arriving is the thing to watch for.
  */
 const importsOf = (source: string): string[] =>
   [
