@@ -1,14 +1,19 @@
 import { act } from 'react'
 import { renderHook } from 'vitest-browser-react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TRIES_PER_FORMULA, TRIES_PER_SOURCE, useTryRecords } from '../src/client/try-records.ts'
+import {
+  TRIES_PER_FORMULA,
+  TRIES_PER_SOURCE,
+  useTryRecords,
+} from '../src/client/draft/try-records.ts'
 import {
   BY_FUNCTION,
   TRY_RECORDS,
   forgetFormulaLocally,
   inStores,
-} from '../src/client/local-store.ts'
-import { keepLocalDraft, readLocalDraft } from '../src/client/local-draft.ts'
+} from '../src/client/draft/local-store.ts'
+import { keepLocalDraft, readLocalDrafts } from '../src/client/draft/local-draft.ts'
+import { emptyContent } from '../src/content.ts'
 
 // The window between asking this browser what it remembers and being told.
 //
@@ -30,7 +35,7 @@ let FN = ''
 /** a second formula of the same person's, for what must be left alone */
 let OTHER = ''
 
-const outcome = { actual: '7.5' } as never
+const outcome = { outcome: 'amount', amount: '7.5' } as const
 
 beforeEach(() => {
   FN = crypto.randomUUID()
@@ -60,7 +65,7 @@ const earlierTries = (functionId: string, scope: string, count: number, from: nu
     id: `${functionId}/${scope}/${String(n)}`,
     at: from + n,
     input: { base: String(n) },
-    outcome: { actual: '1' },
+    outcome: { outcome: 'amount', amount: '1' },
     functionId,
     scopeKey: `${functionId}/${scope}`,
   }))
@@ -135,11 +140,10 @@ describe('what this browser remembers about its tries', () => {
     // person who worked on a formula for an afternoon actually leaves behind
     await keepLocalDraft({
       functionId: FN,
-      name: '试一下',
-      source: 'const a = 1\n',
-      tests: [],
-      baseRevision: 3,
+      keptBy: 'this-page',
       keptAt: Date.now(),
+      base: { revision: 3, mark: '' },
+      content: { ...emptyContent('plain'), source: 'give 1\n' },
     })
     const draft = await renderHook(() => useTryRecords(FN, 'draft'))
     act(() => draft.result.current.add({ input: { base: '1' }, outcome }))
@@ -153,7 +157,7 @@ describe('what this browser remembers about its tries', () => {
     await forgetFormulaLocally(FN)
 
     // the server row is gone for good; nothing of it is left on the device
-    expect(await readLocalDraft(FN)).toBeNull()
+    expect(await readLocalDrafts(FN)).toEqual([])
     const backDraft = await renderHook(() => useTryRecords(FN, 'draft'))
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(backDraft.result.current.records).toEqual([])

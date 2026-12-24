@@ -1,75 +1,64 @@
-import { Context } from 'effect'
-import type { Effect } from 'effect'
-import type { Principal } from '@qualy/rbac-contract'
+import { Context, type Effect } from 'effect'
 import type { BadRequest } from '@qualy/api-kit/schema'
+import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
+import type { FormulaContent } from './content.ts'
+import type { ExampleOutcome } from './examples.ts'
+import type { FormulaProblem } from './language/index.ts'
+import type { FormulaLanguageDeclaration } from './language/plugin.ts'
 import type { FormulaNotOffered } from './server/binding-catalog.ts'
 import type {
-  FormulaDraftConflict,
-  FormulaDetailsConflict,
-  FormulaFunctionArchived,
-  FormulaSourceTooLarge,
   FormulaAuthoringBusy,
+  FormulaDetailsConflict,
+  FormulaDraftConflict,
+  FormulaExamplesTooLarge,
+  FormulaFunctionArchived,
   FormulaFunctionNotFound,
-  FormulaTestsTooLarge,
+  FormulaLanguageMissing,
+  FormulaParametersInvalid,
+  FormulaSourceTooLarge,
 } from './server/errors.ts'
-import type { CompileRefusal, DraftRefusal } from './server/library/compiler.ts'
-import type { EvaluatedCase, EvaluationCaseInput } from './server/library/evaluator.ts'
-import type { Publication, PublishRefusal } from './server/library/publication.ts'
-import type { DraftPreview } from './server/library/tries.ts'
+import type { FormulaLibrary } from './server/library.ts'
+import type { GivenContent, GivenText } from './server/library/content.ts'
+import type { TriedExample } from './server/library/proving.ts'
 
-export { MAX_EVALUATION_CASES } from './evaluation-limits.ts'
-// the refusals `evaluate` declares, for a caller that tells them apart or
+export { EXAMPLES_LIMIT } from './limits.ts'
+export type { FormulaContent } from './content.ts'
+export { passes } from './examples.ts'
+export type { ExampleOutcome, ExampleReport, FormulaExample } from './examples.ts'
+export type { FormulaProblem } from './language/index.ts'
+export type { FormulaLanguageDeclaration } from './language/plugin.ts'
+export type { GivenContent, GivenText } from './server/library/content.ts'
+export type { TriedExample } from './server/library/proving.ts'
+// the refusals of the face below, for a caller that tells them apart or
 // stands one in for a test
 export {
   FormulaAuthoringBusy,
-  FormulaBundleFailed,
   FormulaCompileUnavailable,
-  FormulaContractInvalid,
+  FormulaExamplesTooLarge,
   FormulaFunctionNotFound,
-  FormulaExecutionLimitExceeded,
-  FormulaSourceRefused,
+  FormulaLanguageMissing,
+  FormulaParametersInvalid,
+  FormulaSourceFaulty,
   FormulaSourceTooLarge,
-  FormulaTestsTooLarge,
-  FormulaTypecheckFailed,
 } from './server/errors.ts'
 export { FormulaNotOffered, type NotOfferedReason } from './server/binding-catalog.ts'
-export type {
-  CompileRefusal,
-  DraftPreview,
-  DraftRefusal,
-  EvaluatedCase,
-  EvaluationCaseInput,
-  Publication,
-  PublishRefusal,
-}
 
 // What this plugin lets another one do with a formula that is in nobody's
 // library yet, with the draft of one that is, and with a published version
 // somebody wants to score a question by.
 
-/** one saved test of a draft: a named input and the amount it must come to */
-export interface DraftTest {
-  readonly name: string
-  readonly input: unknown
-  readonly expected: string
-}
-
 /** an author's own formula as its draft was last saved */
-export interface SavedDraft {
+export interface SavedDraft extends FormulaContent {
   readonly functionId: string
   readonly name: string
   readonly archived: boolean
   readonly draftRevision: number
-  readonly draftSourceTs: string
-  readonly draftTests: readonly DraftTest[]
-  /** the newest published version's contract, or null when none was published */
+  /** the newest published version's parameters, or null when none was published */
   readonly latestVersion: {
     readonly versionNo: number
-    readonly contractSha256: string
-    readonly inputSchema: DraftPreview['inputSchema']
-    readonly outputSchema: DraftPreview['outputSchema']
+    readonly parameters: NormalizedInputSchema
   } | null
 }
 
@@ -79,28 +68,50 @@ export interface ScoringFormula {
   readonly name: string
   readonly versionNo: number
   /** what it has to be told about a record */
-  readonly inputSchema: NormalizedInputSchema
+  readonly parameters: NormalizedInputSchema
   /** what the scoring of a question says to be scored by it, for its caller to pass on unread */
   readonly calculator: { readonly ref: string; readonly config: unknown }
 }
 
+/** a formula compiled and tried, and kept nowhere */
+export interface TriedFormula {
+  readonly parameters: NormalizedInputSchema
+  /** what its compiler has to say of a source it did take */
+  readonly problems: readonly FormulaProblem[]
+  /** what became of each example, in their order */
+  readonly outcomes: readonly ExampleOutcome[]
+}
+
+export interface WrittenDraft {
+  readonly functionId: string
+  readonly draftRevision: number
+  readonly name: string
+}
+
+export type ContentRefusal =
+  | FormulaSourceTooLarge
+  | FormulaParametersInvalid
+  | FormulaExamplesTooLarge
+  /** it carries characters nothing can be kept with */
+  | BadRequest
+
+/** a draft worked out as it would be published, and what makes it so */
+export type Publication = Effect.Success<ReturnType<FormulaLibrary['Service']['publication']>>
+/** every reason a draft is not published */
+export type PublishRefusal = Effect.Error<ReturnType<FormulaLibrary['Service']['publication']>>
+
 /**
  * Formulas proposed by somebody other than the editor, put through the same
- * compiler and the same evaluator the editor's own try-run goes through.
+ * compiler and the same examples the library publishes by.
  *
- * `evaluate` compiles a source, proves its
- * contract and runs the cases given, exactly as a draft tried from the
- * workbench is - and keeps nothing: no function is created, no draft is
- * written, and what it answers cannot be published.
+ * `evaluate` compiles a formula and runs the examples given, exactly as a
+ * draft about to be published is - and keeps nothing: no function is created,
+ * no draft is written, and what it answers cannot be published.
  *
- * Whoever proposes the source decides nothing about it. The authoring
+ * Whoever proposes the formula decides nothing about it. The authoring
  * capability is asked of the principal passed in, on every call, and the run
  * is counted against that person's own allowance: a plugin calling on
  * somebody's behalf gets no lane of its own into the compiler or the sandbox.
- *
- * A case without an expectation ran and proves nothing; only a case whose
- * `passed` is true was checked. More than `MAX_EVALUATION_CASES` cases is a
- * defect in the caller rather than a refusal: bound what is sent by it.
  *
  * `readDraft` is the editor's own read of an author's formula, asked of
  * the principal passed in: somebody else's formula reads as absent. A
@@ -110,40 +121,44 @@ export interface ScoringFormula {
 export class FormulaCandidates extends Context.Service<
   FormulaCandidates,
   {
+    /** what a formula can be written in, each with all there is to know to write one */
+    readonly languages: readonly FormulaLanguageDeclaration[]
     readonly search: (
       query: string,
       page: number,
       as: Principal,
     ) => Effect.Effect<
       {
-        items: readonly {
-          id: string
-          name: string
-          description: string | null
-          status: string
-          draftRevision: number
-          latestVersionNo: number | null
+        readonly items: readonly {
+          readonly id: string
+          readonly name: string
+          readonly description: string | null
+          readonly status: string
+          readonly draftRevision: number
+          readonly latestVersionNo: number | null
         }[]
-        page: number
-        pageSize: number
-        total: number
+        readonly page: number
+        readonly pageSize: number
+        readonly total: number
       },
-      AccessDenied | BadRequest
+      AccessDenied
     >
     readonly createDraft: (
-      input: { name: string; source: string; tests: readonly DraftTest[] },
+      given: GivenContent & { readonly name: string },
       as: Principal,
     ) => Effect.Effect<
-      { functionId: string; draftRevision: number; name: string },
-      AccessDenied | FormulaSourceTooLarge | FormulaTestsTooLarge | FormulaAuthoringBusy
+      WrittenDraft,
+      AccessDenied | ContentRefusal | FormulaLanguageMissing | FormulaAuthoringBusy
     >
     readonly evaluate: (
-      sourceTs: string,
-      cases: readonly EvaluationCaseInput[],
+      given: GivenText & {
+        readonly language: string
+        readonly examples: readonly TriedExample[]
+      },
       as: Principal,
     ) => Effect.Effect<
-      DraftPreview & { readonly results: readonly EvaluatedCase[] },
-      AccessDenied | DraftRefusal | FormulaTestsTooLarge | FormulaAuthoringBusy
+      TriedFormula,
+      BadRequest | Effect.Error<ReturnType<FormulaLibrary['Service']['evaluate']>>
     >
     /**
      * Saves over the revision a change was made from, and over no other: with
@@ -151,34 +166,32 @@ export class FormulaCandidates extends Context.Service<
      * word for it, and `ref` says in the draft's history where it came from.
      */
     readonly saveDraft: (
-      input: {
-        functionId: string
-        baseRevision: number
-        source: string
-        tests: readonly DraftTest[]
-        ref: string
+      given: Omit<GivenContent, 'language'> & {
+        readonly functionId: string
+        readonly baseRevision: number
+        readonly ref: string
       },
       as: Principal,
     ) => Effect.Effect<
-      { functionId: string; draftRevision: number; name: string },
+      WrittenDraft,
       | AccessDenied
+      | ContentRefusal
       | FormulaFunctionNotFound
       | FormulaFunctionArchived
       | FormulaDraftConflict
       | FormulaDetailsConflict
-      | FormulaSourceTooLarge
-      | FormulaTestsTooLarge
       | FormulaAuthoringBusy
     >
     /**
-     * Whether the author saved this very source as that revision, from what
-     * `ref` names; `edited` when they settled its examples otherwise.
+     * Whether the author saved this very formula as that revision, from what
+     * `ref` names; `edited` when they settled its examples otherwise. One said
+     * without its parameters is only looked at for its source.
      */
     readonly savedFrom: (
       functionId: string,
       revision: number,
       ref: string,
-      source: string,
+      formula: { readonly source: string; readonly parameters?: unknown },
       as: Principal,
     ) => Effect.Effect<{ readonly edited: boolean } | null>
     readonly readDraft: (
@@ -191,9 +204,14 @@ export class FormulaCandidates extends Context.Service<
      * it so, and an official version cannot be taken back.
      */
     readonly publication: (
-      input: { functionId: string; revision: number; name: string; notes: string | null },
+      input: {
+        readonly functionId: string
+        readonly revision: number
+        readonly name: string
+        readonly notes: string | null
+      },
       as: Principal,
-    ) => Effect.Effect<Publication, PublishRefusal | CompileRefusal | FormulaAuthoringBusy>
+    ) => Effect.Effect<Publication, PublishRefusal>
     /**
      * What an author may point a question at by one of their formulas: the
      * version of that number, or the newest. Asks for no authoring

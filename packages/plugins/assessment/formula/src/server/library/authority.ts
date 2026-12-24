@@ -1,11 +1,9 @@
 import { Effect } from 'effect'
 import type { ExpressionBuilder } from 'kysely'
-import type { Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
-import { db, type Schema } from '../db.ts'
+import { query, type Schema } from '../db.ts'
 import { FormulaFunctionNotFound } from '../errors.ts'
-import type { FunctionRow } from './rows.ts'
 
 /**
  * The capability to write scoring formulas at all - tenant-wide, because
@@ -41,28 +39,20 @@ export const latestOf = (eb: ExpressionBuilder<Schema, 'FormulaFunction'>) => {
 }
 
 /** one function with its newest publication, whoever wrote it */
-export const foundRow = (
-  tenantId: string,
-  functionId: string,
-): Effect.Effect<FunctionRow, FormulaFunctionNotFound, Orm> =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('FormulaFunction')
-        .selectAll()
-        .select(latestOf)
-        .where('tenantId', '=', tenantId)
-        .where('id', '=', functionId)
-        .executeTakeFirst(),
-    )
-    .pipe(
-      Effect.orDie,
-      Effect.flatMap((row) =>
-        row === undefined
-          ? Effect.fail(new FormulaFunctionNotFound())
-          : Effect.succeed(row as unknown as FunctionRow),
-      ),
-    )
+export const foundRow = (tenantId: string, functionId: string) =>
+  query((k) =>
+    k
+      .selectFrom('FormulaFunction')
+      .selectAll()
+      .select(latestOf)
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', functionId)
+      .executeTakeFirst(),
+  ).pipe(
+    Effect.flatMap((row) =>
+      row === undefined ? Effect.fail(new FormulaFunctionNotFound()) : Effect.succeed(row),
+    ),
+  )
 
 /** whose formula it is, and whether they may write one at all */
 export const makeAuthority = Effect.gen(function* () {
@@ -72,7 +62,7 @@ export const makeAuthority = Effect.gen(function* () {
    * Whether this person may author formulas at all.
    *
    * A tenant-wide capability, so `hasPermission` rather than `canAt`. It
-   * guards the WHOLE authoring plane - reading, editing, testing,
+   * guards the WHOLE authoring plane - reading, editing, trying,
    * publishing, archiving - not merely creating: a capability that can be
    * revoked while every URL still works is not a capability.
    */
@@ -83,31 +73,44 @@ export const makeAuthority = Effect.gen(function* () {
         : Effect.fail(new AccessDenied({ reason: 'cannot author scoring formulas' })),
     )
 
-  /** Serialize authoring writes with role and account changes, then recheck on this connection. */
+  /** serializes a write with role and account changes, then asks again on this connection */
   const holdAuthor = (as: Principal) =>
-    Effect.gen(function* () {
-      yield* db
-        .query((k) =>
-          k.selectFrom('Tenant').select('id').where('id', '=', as.tenantId).forUpdate().execute(),
-        )
-        .pipe(Effect.orDie)
-      yield* requireAuthor(as)
-    })
-
-  /** one function of this author's own; somebody else's reads as absent */
-  const ownedRow = (tenantId: string, functionId: string, as: Principal) =>
-    foundRow(tenantId, functionId).pipe(
-      Effect.tap((row) =>
-        row.createdBy === as.userId ? Effect.void : Effect.fail(new FormulaFunctionNotFound()),
-      ),
-    )
+    query((k) =>
+      k.selectFrom('Tenant').select('id').where('id', '=', as.tenantId).forUpdate().execute(),
+    ).pipe(Effect.andThen(requireAuthor(as)))
 
   /** the gate every authoring road goes through: the capability, then the
    *  ownership - unknown and not-mine read the same */
-  const authoringRow = (tenantId: string, functionId: string, as: Principal) =>
-    requireAuthor(as).pipe(Effect.andThen(ownedRow(tenantId, functionId, as)))
+  const authoringRow = Effect.fnUntraced(function* (functionId: string, as: Principal) {
+    yield* requireAuthor(as)
+    const row = yield* foundRow(as.tenantId, functionId)
+    if (row.createdBy !== as.userId) return yield* new FormulaFunctionNotFound()
+    return row
+  })
 
-  return { requireAuthor, holdAuthor, ownedRow, authoringRow }
+  /**
+   * The same row held for writing, in the transaction that writes. Whatever
+   * was read before is asked again of it: a save, an archiving or a deletion
+   * may have come in between, and the capability may be gone.
+   */
+  const heldRow = Effect.fnUntraced(function* (functionId: string, as: Principal) {
+    yield* holdAuthor(as)
+    const row = yield* query((k) =>
+      k
+        .selectFrom('FormulaFunction')
+        .selectAll()
+        .where('tenantId', '=', as.tenantId)
+        .where('id', '=', functionId)
+        .forUpdate()
+        .executeTakeFirst(),
+    )
+    if (row === undefined || row.createdBy !== as.userId) {
+      return yield* new FormulaFunctionNotFound()
+    }
+    return row
+  })
+
+  return { requireAuthor, holdAuthor, authoringRow, heldRow }
 })
 
 export type Authority = Effect.Success<typeof makeAuthority>

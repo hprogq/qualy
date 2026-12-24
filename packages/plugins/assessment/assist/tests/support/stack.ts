@@ -1,6 +1,7 @@
 // The assembly the assist suites run against: the real assessment service
-// with the evidence question kind and the built-in calculators, the narrow
-// faces assist consumes, and the formula plugin's own compiler and evaluator.
+// with the evidence question kind and every calculator there is, the narrow
+// faces assist consumes, and the formula library with a language made up for
+// tests.
 
 import { Effect, Layer } from 'effect'
 import { sql } from 'kysely'
@@ -15,16 +16,11 @@ import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import { compileActionCatalog } from '@qualy/audit-contract/plugin'
 import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { assembledLayer } from '@qualy/api-kit/assembled'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
 import { entities as auditEntities } from '@qualy/plugin-audit/db'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
-import { DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
-import { registryLayer } from '@qualy/plugin-storage/server/registry'
-import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
-import { backendLayer, memoryBackend } from '@qualy/plugin-storage/testkit'
 import { entities as assessmentEntities } from '@qualy/plugin-assessment/db'
 import { permissions as assessmentPermissions } from '@qualy/plugin-assessment/permissions'
 import { assessmentActions } from '@qualy/plugin-assessment/actions'
@@ -32,25 +28,12 @@ import { configurationAccessLayer } from '@qualy/plugin-assessment/server/config
 import { itemCandidatesLayer } from '@qualy/plugin-assessment/server/item-candidates'
 import {
   Assessment,
-  builtinAggregators,
-  builtinCalculators,
+  assessmentTestLayer,
   constantDriver,
-  scoringAuthoringPolicyProvider,
-  scoringRuntimeProvider,
-  serviceLayer as assessmentLayer,
   type PhaseSpecInput,
 } from '@qualy/plugin-assessment/testkit'
-import {
-  ItemTypeCatalog,
-  Scoring,
-  ScoringAuthoringPolicyCatalog,
-  ScoringRuntimeCatalog,
-  type ScoringDefinitionCatalog,
-  type ScoringDefinition,
-  fixedScoring,
-} from '@qualy/plugin-assessment/plugin'
+import { fixedScoring } from '@qualy/plugin-assessment/plugin'
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
-import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
   entities as assistantEntities,
   permissions as assistantPermissions,
@@ -59,11 +42,10 @@ import {
 import { entities as llmEntities } from '@qualy/plugin-llm/db'
 import { llmActions } from '@qualy/plugin-llm/actions'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
-import { sandboxLocalLayer } from '@qualy/plugin-sandbox/engine/testkit'
 import {
-  candidatesTestLayer,
   formula1,
   formulaAuthoringPolicy,
+  formulaTestLayer,
 } from '@qualy/plugin-assessment-formula/testkit'
 import { permissions as formulaPermissions } from '@qualy/plugin-assessment-formula/permissions'
 import { formulaActions } from '@qualy/plugin-assessment-formula/actions'
@@ -84,21 +66,8 @@ const closure = [
   ...formulaEntities,
 ] as const
 
-const contributed = <T>(values: readonly T[]): readonly Contributed<T>[] =>
-  values.map((value) => ({ pluginId: '@qualy/plugin-assessment-assist-tests', value }))
-
-const calculators = [...builtinCalculators, formula1]
-const definitions: readonly ScoringDefinition[] = [
-  ...calculators.map(({ kind, ref, configSchema }): ScoringDefinition => ({
-    kind,
-    ref,
-    configSchema,
-  })),
-  ...builtinAggregators,
-]
-
-export const stackFor = (url: string) => {
-  const services = booted(
+const servicesFor = (url: string) =>
+  booted(
     rbacLayer.pipe(
       Layer.provideMerge(
         auditLayer.pipe(
@@ -128,53 +97,20 @@ export const stackFor = (url: string) => {
       ]),
     },
   )
-  const catalogs = Layer.mergeAll(
-    Layer.succeed(
-      ItemTypeCatalog,
-      new Map([evidenceDriver, constantDriver].map((driver) => [driver.id, driver])),
-    ),
-    (Scoring.definitionProvider as unknown as ProvideExtension).compile(
-      contributed(definitions),
-    ) as Layer.Layer<ScoringDefinitionCatalog>,
-  )
-  const storage = storageOnlyLayer.pipe(
-    Layer.provideMerge(backendLayer(memoryBackend())),
-    Layer.provideMerge(registryLayer),
+
+/** the services of the product that the abilities are written on, with these questions and calculators */
+export const stackFor = (url: string) =>
+  Layer.merge(itemCandidatesLayer, configurationAccessLayer).pipe(
     Layer.provideMerge(
-      Layer.succeed(StorageConfig, { defaultBackend: 'memory', limits: DEFAULT_LIMITS }),
+      assessmentTestLayer({
+        itemTypes: [evidenceDriver, constantDriver],
+        calculators: [formula1],
+        policies: [formulaAuthoringPolicy],
+      }),
     ),
+    Layer.provideMerge(formulaTestLayer),
+    Layer.provideMerge(servicesFor(url)),
   )
-  const assessment = assessmentLayer.pipe(
-    Layer.provideMerge(services),
-    Layer.provide(catalogs),
-    Layer.provide(storage.pipe(Layer.provide(services))),
-    Layer.provide(assembledLayer),
-  )
-  const faces = Layer.mergeAll(
-    itemCandidatesLayer.pipe(Layer.provide(catalogs)),
-    configurationAccessLayer,
-  ).pipe(Layer.provideMerge(assessment))
-  // a formula's candidates, tried as the product tries them
-  const sandbox = sandboxLocalLayer({ size: 1, variant: 'release' })
-  const formula = candidatesTestLayer.pipe(Layer.provide(sandbox), Layer.provideMerge(services))
-  // and scored by it, from the same published version
-  const runtime = Layer.mergeAll(
-    (scoringRuntimeProvider as unknown as ProvideExtension).compile(contributed(calculators)),
-    (scoringAuthoringPolicyProvider as unknown as ProvideExtension).compile(
-      contributed([formulaAuthoringPolicy]),
-    ),
-  ).pipe(
-    Layer.provide(catalogs),
-    Layer.provide(assembledLayer),
-    Layer.provide(sandbox),
-    Layer.provide(formula),
-  ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>
-  return formula.pipe(
-    Layer.provideMerge(storage.pipe(Layer.provide(services))),
-    Layer.provideMerge(faces),
-    Layer.provideMerge(runtime),
-  )
-}
 
 const phase = (over: Partial<PhaseSpecInput> & { phaseKey: string }): PhaseSpecInput => ({
   displayName: over.phaseKey,

@@ -3,8 +3,9 @@ import { Effect, Schema as S } from 'effect'
 import { boundedText, trimmedName, uuidInput } from '@qualy/api-kit/schema'
 import {
   FormulaCandidates,
-  MAX_EVALUATION_CASES,
-  type DraftPreview,
+  passes,
+  type ExampleReport,
+  type FormulaExample,
   type SavedDraft,
 } from '@qualy/plugin-assessment-formula/plugin'
 import { formulaTerms } from '@qualy/plugin-assessment-formula/terms'
@@ -13,26 +14,30 @@ import { Assistant, MOVED, refused, type Outcome } from '@qualy/plugin-assistant
 import type { Principal } from '@qualy/rbac-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
-import { declaredTitle, inputOrder } from '@qualy/value-schema'
+import { displayTitle, inputOrder, type InputSchema } from '@qualy/value-schema'
 import type * as M from '#messages'
+import { Examples, exampleChanges, examplesFrom, type ExampleChange } from '../formula/examples.ts'
+import {
+  Parameters,
+  SaidParameter,
+  parameterChanges,
+  parameterProblems,
+  parametersFrom,
+  saidParameters,
+} from '../formula/parameters.ts'
 import { FormulaCard, FormulaChange, NAMED } from '../formula-card.ts'
 import { lineDiff } from '../line-diff.ts'
 
 // What the assistant can do with a person's formulas: find, read and try
 // them, and submit a new draft, a change to one or its publication.
 //
-// A formula is tried by the formula plugin's own compiler and evaluator, and
-// saved and published through its own. When somebody is asked, and what comes
-// of it, is the platform's (docs/adr/0014-assistant-platform-boundary.md).
+// A formula is tried, saved and published through the formula plugin's own
+// library. What it is written in is a language of that library's, which brings
+// the words to explain itself, so none is spoken of here. When somebody is
+// asked, and what comes of it, is the platform's
+// (docs/adr/0014-assistant-platform-boundary.md).
 
 const m = messageRefs<typeof M>(import.meta.url)
-
-/**
- * The one import a formula may have, as a formula writes it. It is text put
- * in front of a model, not an import of this package, so its quotes are
- * spelled as escapes that the dependency gates do not read as one.
- */
-export const FORMULA_IMPORT = 'import { Schema, defineFormula } from \u0027@qualy/formula\u0027'
 
 export const formulas = Assistant.capability({
   code: 'assessment.formula',
@@ -54,17 +59,9 @@ export const formulas = Assistant.capability({
   },
   guide: `Search the library before writing a new formula, and read a formula before reusing or changing it. When one was pointed out to you, use its id.
 A formula computes one recognized entry. Evidence, what a reviewer checks, how entries add up and the cap of a score group lie outside it: name them apart from the formula. Settle what the rule leaves open before you write, and never make up a rule.
-Take in only facts that change the score, in the words of the person's own table where there is one. No redundant switches, and no input for a unit that never varies. Every input is required.
-Supply one complete TypeScript module:
-${FORMULA_IMPORT}
-export default defineFormula({
- input: Schema.input({count: Schema.integer({minimum: 1, title: 'Count'})}),
- output: Schema.scoreAmount({maxScale: 2}),
- run: (input, q) => q.decimal.mulInteger(q.decimal.fromString('0.2'), input.count),
-})
-Inputs are made with Schema: choice({gold: 'Gold', silver: 'Silver'}, {title: 'Award'}) takes a map of strings, never a list, and gives the key, as in input.award === 'gold'; integer({minimum, maximum, title}) gives a number; decimal({minimum: '0', maximum: '10', maxScale: 2, title}); boolean({title}); text({minLength, maxLength, pattern, title}), where patterns are RE2 without lookaround or backreferences; date({title}). Write titles and labels in the person's language.
-Inside run a decimal input already is a Decimal: use input.hours as it is, never fromString(input.hours). Only the JSON of an example writes decimals as strings; integers are numbers there. q.decimal has fromString for exact constants, fromInteger, add, sub, mul, mulInteger, compare (-1, 0 or 1), min, max, abs, negate and quantize. Reject an input with q.fail('reason'). No other imports, no type escapes, no assertions except as const.
-A new draft and a change are compiled and run with all their examples before they are submitted, so do not try the same source on its own first. When one is refused, correct it from the diagnostics and never send the same source again. Give every example a name, the whole input and the expected decimal string. Cover the boundaries, and keep earlier examples that still hold. Never change an expectation only to make it pass: say which one changes and why. Leave source that has nothing to do with the change exactly as it is.
+Its parameters are what has to be known about an entry. Take in only facts that change the score, in the words of the person's own table where there is one. No redundant switches, and none for a unit that never varies. An entry always has a value for every one of them. Titles and labels are for people, in their language; names are for the source.
+Read how formulas are written before the first source you write or change, and keep to it. Whatever the language, a source is told the parameters and either comes to one amount or refuses the entry with a reason, which whoever filed it gets to read. An amount has at most four decimal places, so round one that could have more, the way the rule says.
+A new draft and a change are compiled and run with all their examples before they are submitted, so do not try the same source on its own first. When one is refused, correct it from what is said and never send the same source again. Every example has a name, a value for every parameter and the amount it has to come to. Cover the boundaries, and keep earlier examples that still hold. Never change an expectation only to make it pass: say which one changes and why. Leave source that has nothing to do with the change exactly as it is.
 A draft is private, and nothing is scored by it. Only a published version can be used for an item, and it stays as it is for good: a later change is published as another version, and what uses the earlier one goes on using it. Submit a publication when the person asked for one or needs the formula for an item, once its draft is saved. Name the version after what it settles, in the person's language.
 Once something is saved, answer briefly, without repeating the source or failed attempts.`,
   terms: { ...assessmentTerms, ...formulaTerms },
@@ -73,31 +70,47 @@ Once something is saved, answer briefly, without repeating the source or failed 
 })
 
 const revision = S.Int.check(S.isGreaterThan(0))
-const source = boundedText(262_144).check(S.isMinLength(1)).annotate({
-  description: 'The complete TypeScript module.',
+const language = boundedText(32).annotate({
+  description: 'The id of the language the source is written in, as it was read.',
 })
-const Test = S.Struct({
-  name: trimmedName(100),
-  input: S.Record(S.String, S.Union([S.String, S.Boolean, S.Finite])),
-  expected: boundedText(63).check(S.isMinLength(1)),
+const source = boundedText(262_144)
+  .check(S.isMinLength(1))
+  .annotate({ description: 'The complete source.' })
+const parameters = Parameters.annotate({
+  description: 'All it has to be told about an entry, in the order people fill it in.',
 })
-type Test = typeof Test.Type
-const tests = S.Array(Test)
-  .check(S.isMinLength(1), S.isMaxLength(MAX_EVALUATION_CASES))
-  .annotate({ description: 'All examples it is to have, not only new ones.' })
+const examples = Examples.annotate({
+  description: 'All examples it is to have, not only new ones.',
+})
 
 /** the examples that did not come out as expected, as a refusal carries them */
-const FAILED = 'tests-failed'
-const isFailedList = S.is(S.Array(S.Struct({ passed: S.optional(S.Boolean) })))
+const FAILED = 'examples-failed'
+const isFailedList = S.is(S.Array(S.Struct({ passed: S.Boolean })))
 const wentWrong = (outcome: Outcome<unknown> | undefined) => {
   if (outcome?.kind !== 'refused') return undefined
   const { code, details } = outcome
   if (code === MOVED) return text(m.step_moved)
   if (code === FAILED && isFailedList(details))
     return text(m.step_failing, { count: details.filter(({ passed }) => !passed).length })
-  return code === 'does-not-compile' ? text(m.step_notRun) : undefined
+  return NOT_RUN.has(code) ? text(m.step_notRun) : undefined
 }
+/** what keeps a formula from being tried at all */
+const NOT_RUN: ReadonlySet<string> = new Set([
+  'does-not-compile',
+  'parameters-invalid',
+  'no-such-language',
+])
 
+const languages = formulas.read({
+  name: 'read_formula_languages',
+  description:
+    'Read what formulas are written in here: the id of each language and all there is to know to write in it.',
+  parameters: {},
+  result: S.Struct({
+    languages: S.Array(S.Struct({ language: S.String, name: S.String, guide: S.String })),
+  }),
+  say: () => ({ doing: text(m.step_readingLanguages), label: text(m.step_readLanguages) }),
+})
 const search = formulas.read({
   name: 'search_formulas',
   description:
@@ -133,15 +146,17 @@ const search = formulas.read({
 const read = formulas.read({
   name: 'read_formula',
   description:
-    'Read one formula of the person: the source and the examples of its draft, with the revision a change has to name.',
+    'Read one formula of the person: its draft as it was last saved, with the revision a change has to name.',
   parameters: { functionId: uuidInput },
   result: S.Struct({
     functionId: S.String,
     name: S.String,
     archived: S.Boolean,
     revision: S.Int,
+    language: S.String,
     source: S.String,
-    tests: S.Array(S.Struct({ name: S.String, input: S.Json, expected: S.String })),
+    parameters: S.Array(SaidParameter),
+    examples: S.Array(S.Struct({ name: S.String, input: S.Json, expected: S.String })),
     latestVersion: S.NullOr(S.Int),
   }),
   object: 'formula',
@@ -157,13 +172,21 @@ const read = formulas.read({
 const trial = formulas.read({
   name: 'trial_formula',
   description:
-    'Compile a formula and run examples without saving anything. Give either a source or the functionId of an existing formula.',
-  parameters: { source: S.optional(source), functionId: S.optional(uuidInput), tests },
-  result: S.Struct({ passed: S.Int }),
+    'Compile a formula and run examples without saving anything. Give either a formula or the functionId of an existing one.',
+  parameters: {
+    formula: S.optional(S.Struct({ language, source, parameters })),
+    functionId: S.optional(uuidInput),
+    examples,
+  },
+  result: S.Struct({
+    passed: S.Int,
+    /** what the compiler takes, and would rather have otherwise */
+    warnings: S.optional(S.Array(S.String)),
+  }),
   object: 'formula',
-  say: ({ functionId, tests }, outcome) => ({
-    doing: text(m.step_trying, { count: tests.length }),
-    label: text(m.step_try, { count: tests.length }),
+  say: ({ functionId, examples }, outcome) => ({
+    doing: text(m.step_trying, { count: examples.length }),
+    label: text(m.step_try, { count: examples.length }),
     outcome: outcome?.kind === 'done' ? text(m.step_passed) : wentWrong(outcome),
     object: { id: functionId },
   }),
@@ -172,8 +195,8 @@ const component = 'assessment-assist/formula-card'
 const create = formulas.operation('create', {
   name: 'create_formula_draft',
   description:
-    'Submit one new private draft, with its complete source and all its examples. Only when the person asked for a new formula.',
-  parameters: { name: trimmedName(255), source, tests },
+    'Submit one new private draft, with its complete source, all its parameters and all its examples. Only when the person asked for a new formula.',
+  parameters: { name: trimmedName(255), language, source, parameters, examples },
   result: S.Struct({ functionId: S.String, revision: S.Int }),
   object: 'formula',
   card: FormulaCard,
@@ -188,8 +211,19 @@ const create = formulas.operation('create', {
 const change = formulas.operation('change', {
   name: 'change_formula_draft',
   description:
-    'Submit a change to the draft of an existing formula, against the revision that was read: the complete new source and all its examples.',
-  parameters: { functionId: uuidInput, baseRevision: revision, source, tests },
+    'Submit a change to the draft of an existing formula, against the revision that was read: the complete new source, in the language it is written in, and all its examples.',
+  parameters: {
+    functionId: uuidInput,
+    baseRevision: revision,
+    source,
+    parameters: S.optional(
+      Parameters.annotate({
+        description:
+          'All of its parameters as they are to be, not only new ones. Left out: they stay as they are.',
+      }),
+    ),
+    examples,
+  },
   result: S.Struct({
     functionId: S.String,
     revision: S.Int,
@@ -235,105 +269,101 @@ const publish = formulas.operation('publish', {
 type Asked = 'evaluate' | 'readDraft' | 'createDraft' | 'saveDraft' | 'publication'
 type Failed<K extends Asked = Asked> = Effect.Error<ReturnType<FormulaCandidates['Service'][K]>>
 
+/** how much a compiler gets to say at a time */
+const PROBLEMS_MOST = 12
+const WORDS_MOST = 600
+
+/** examples as a refusal tells of them */
+const reported = (report: readonly ExampleReport[]) =>
+  report.map((one) => ({ ...one, passed: passes(one.expected, one) }))
+
 /**
- * What is wrong with the source itself. Anything a refusal carries beyond
- * this, such as the words a formula threw while it was read, stays where it
- * was raised.
+ * Why the formula plugin would not do it, for a model to correct itself by:
+ * what it is that was tried says which line and which parameter are meant.
  */
-const findingsOf = (failure: Failed) => {
-  switch (failure._tag) {
-    case 'ASSESSMENT_FORMULA_TYPECHECK_FAILED':
-      return {
-        diagnostics: failure.diagnostics.map(({ line, column, code, message }) => ({
-          line,
-          column,
-          code,
-          message,
-        })),
+const refusalOf =
+  (tried: { readonly source?: string; readonly parameters?: readonly string[] } = {}) =>
+  (failure: Failed) => {
+    switch (failure._tag) {
+      case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
+      case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
+        return refused('busy', { transient: true })
+      case 'ACCESS_DENIED':
+        return refused('forbidden')
+      case 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND':
+        return refused('not-found')
+      case 'ASSESSMENT_FORMULA_FUNCTION_ARCHIVED':
+      case 'ASSESSMENT_FORMULA_DRAFT_CONFLICT':
+      case 'ASSESSMENT_FORMULA_DETAILS_CONFLICT':
+        return refused(MOVED)
+      case 'ASSESSMENT_FORMULA_LANGUAGE_MISSING':
+        return refused('no-such-language', { details: { language: failure.language } })
+      case 'ASSESSMENT_FORMULA_EXAMPLES_TOO_LARGE':
+        return refused('examples-too-large', { details: { bytes: failure.limit } })
+      case 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE':
+        return refused('source-too-large', { details: { bytes: failure.limit } })
+      case 'BAD_REQUEST':
+        return refused('unusable-characters')
+      case 'ASSESSMENT_FORMULA_PARAMETERS_INVALID':
+        return refused('parameters-invalid', {
+          details: { parameters: parameterProblems(tried.parameters ?? [], failure.issues) },
+        })
+      case 'ASSESSMENT_FORMULA_SOURCE_FAULTY': {
+        const lines = tried.source?.split('\n')
+        return refused('does-not-compile', {
+          details: {
+            problems: failure.problems
+              .filter(({ severity }) => severity === 'error')
+              .slice(0, PROBLEMS_MOST)
+              .map(({ at, message }) => ({
+                ...(at === null ? {} : { line: at.line, text: lines?.[at.line - 1]?.trim() }),
+                message: message.slice(0, WORDS_MOST),
+              })),
+          },
+        })
       }
-    case 'ASSESSMENT_FORMULA_SOURCE_REFUSED':
-      return { reason: failure.reason, specifier: failure.specifier }
-    case 'ASSESSMENT_FORMULA_CONTRACT_INVALID':
-      return { issues: failure.issues.map(({ path, reason }) => ({ path, reason })) }
-    case 'ASSESSMENT_FORMULA_EXECUTION_LIMIT_EXCEEDED':
-      return { phase: failure.phase }
-    default:
-      return {}
-  }
-}
-
-/** why the formula plugin would not do it, for a model to correct itself by */
-const refusalOf = (failure: Failed) => {
-  switch (failure._tag) {
-    case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
-    case 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE':
-      return refused('busy', { transient: true })
-    case 'ACCESS_DENIED':
-      return refused('forbidden')
-    case 'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND':
-      return refused('not-found')
-    case 'ASSESSMENT_FORMULA_FUNCTION_ARCHIVED':
-    case 'ASSESSMENT_FORMULA_DRAFT_CONFLICT':
-    case 'ASSESSMENT_FORMULA_DETAILS_CONFLICT':
-      return refused(MOVED)
-    case 'ASSESSMENT_FORMULA_TESTS_TOO_LARGE':
-      return refused('examples-too-large', { details: { bytes: failure.limit } })
-    case 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE':
-      return refused('source-too-large', { details: { bytes: failure.limit } })
-    case 'ASSESSMENT_FORMULA_TEST_FAILED':
-      return refused(FAILED, { details: failure.report.map((row) => ({ ...row })) })
-    case 'ASSESSMENT_FORMULA_RELEASE_NAME_TAKEN':
-      return refused('version-name-taken')
-    case 'ASSESSMENT_FORMULA_VERSION_UNCHANGED':
-      return refused('published-already', {
-        details: { version: failure.versionNo, name: failure.releaseName },
-      })
-    default:
-      return refused('does-not-compile', {
-        details: { tag: failure._tag, ...findingsOf(failure) },
-      })
-  }
-}
-
-const JsonTests = S.Array(
-  S.Struct({ name: S.String, input: S.Record(S.String, S.Json), expected: S.String }),
-)
-const areExamples = S.is(JsonTests)
-
-/** what becomes of each example; it is the same one as before if it goes by the same name */
-const exampleChanges = (
-  base: typeof JsonTests.Type,
-  next: readonly Test[],
-): FormulaChange['examples'] => {
-  const left = base.map((example, index) => ({ example, index }))
-  const changes: FormulaChange['examples'][number][] = []
-  for (const one of next) {
-    const at = left.findIndex(({ example }) => example.name === one.name)
-    const [was] = at < 0 ? [] : left.splice(at, 1)
-    if (!was) {
-      changes.push({ kind: 'add', ...one, reason: null })
-      continue
+      case 'ASSESSMENT_FORMULA_EXAMPLES_FAILED':
+        return refused(FAILED, { details: reported(failure.report) })
+      case 'ASSESSMENT_FORMULA_RELEASE_NAME_TAKEN':
+        return refused('version-name-taken')
+      case 'ASSESSMENT_FORMULA_VERSION_UNCHANGED':
+        return refused('published-already', {
+          details: { version: failure.versionNo, name: failure.releaseName },
+        })
     }
-    const { example, index } = was
-    const input = isDeepStrictEqual(example.input, one.input) ? {} : { input: one.input }
-    const expected = example.expected.trim() === one.expected ? {} : { expected: one.expected }
-    const both = { ...input, ...expected }
-    if (Object.keys(both).length) changes.push({ kind: 'change', index, ...both, reason: null })
   }
-  for (const { index } of left) changes.push({ kind: 'remove', index, reason: null })
-  return changes
-}
 
-/** what somebody fills in, by the names the formula gives it, the first of them */
-const inputsOf = ({ properties, ...schema }: DraftPreview['inputSchema']) => {
-  const inputs = inputOrder({ properties, ...schema }).map(
-    (key) => declaredTitle(properties[key]!, '') ?? key,
+/** what somebody fills in, by the names people know them by, the first of them */
+const inputsOf = (parameters: InputSchema) => {
+  const inputs = inputOrder(parameters).map((name) =>
+    displayTitle(parameters.properties[name]!, name, ''),
   )
   return {
     inputs: inputs.slice(0, 2 * NAMED),
     moreInputs: Math.max(0, inputs.length - 2 * NAMED),
   }
 }
+const firstOf = (examples: readonly FormulaExample[]) =>
+  examples.slice(0, NAMED).map(({ name, expected }) => ({ name, expected }))
+/** a schema the library has read, as the json it is */
+/** a formula as it travels to the page it is read over on; the library has read all of it */
+const whole = ({
+  source,
+  parameters,
+  examples,
+}: {
+  readonly source: string
+  readonly parameters: InputSchema
+  readonly examples: readonly FormulaExample[]
+}): FormulaChange['base'] => ({
+  source,
+  parameters: parameters as unknown as Record<string, S.Json>,
+  examples: examples.map(({ name, input, expected }) => ({
+    name,
+    input: input as Record<string, S.Json>,
+    expected,
+  })),
+})
 
 const versionOf = (revision: number) => String(revision)
 /** where a saved draft says it came from */
@@ -341,22 +371,41 @@ const refOf = (conversationId: string) => 'assistant:' + conversationId.toLowerC
 
 export const formulaTools = Assistant.tools(
   formulas,
-  { search, read, trial, create, change, publish },
+  { languages, search, read, trial, create, change, publish },
   Effect.gen(function* () {
     const library = yield* FormulaCandidates
     const draftOf = (functionId: string, as: Principal) =>
-      library.readDraft(functionId.toLowerCase(), as).pipe(Effect.mapError(refusalOf))
+      library.readDraft(functionId.toLowerCase(), as).pipe(Effect.mapError(refusalOf()))
+    /** what was given, as the library takes it; what of it cannot be is said at once */
+    const given = (
+      parameters: typeof Parameters.Type,
+      before?: InputSchema,
+    ): Effect.Effect<InputSchema, ReturnType<typeof refused>> => {
+      const { parameters: made, problems } = parametersFrom(parameters, before)
+      return problems.length > 0
+        ? Effect.fail(refused('parameters-invalid', { details: { parameters: problems } }))
+        : Effect.succeed(made)
+    }
     /** compiled and run, and every example came out as it says */
     const proven = Effect.fn('Formulas.proven')(function* (
-      source: string,
-      tests: readonly Test[],
+      formula: {
+        readonly language: string
+        readonly source: string
+        readonly parameters: InputSchema
+        readonly examples: readonly FormulaExample[]
+      },
       as: Principal,
     ) {
-      const tried = yield* library.evaluate(source, tests, as).pipe(Effect.mapError(refusalOf))
-      if (tried.results.every(({ passed }) => passed === true)) return tried
-      return yield* refused(FAILED, {
-        details: tried.results.map((result, index) => ({ name: tests[index]?.name, ...result })),
-      })
+      const { source, examples } = formula
+      const parameters = Object.keys(formula.parameters.properties)
+      const tried = yield* library
+        .evaluate(formula, as)
+        .pipe(Effect.mapError(refusalOf({ source, parameters })))
+      const report = reported(
+        examples.map(({ name, expected }, at) => ({ name, expected, ...tried.outcomes[at]! })),
+      )
+      if (report.every(({ passed }) => passed)) return tried
+      return yield* refused(FAILED, { details: report })
     })
     const target = ({ functionId, name }: SavedDraft, revision: number) => ({
       id: functionId,
@@ -367,11 +416,17 @@ export const formulaTools = Assistant.tools(
       archived || draftRevision !== base
 
     return {
+      languages: () =>
+        Effect.succeed({
+          languages: library.languages.map(({ id, name, guide }) => ({
+            language: id,
+            name,
+            guide,
+          })),
+        }),
       search: ({ query, page = 1 }, { principal }) =>
         library.search(query, page, principal).pipe(
-          Effect.mapError(({ _tag }) =>
-            refused(_tag === 'ACCESS_DENIED' ? 'forbidden' : 'invalid-page'),
-          ),
+          Effect.mapError(refusalOf()),
           Effect.map(({ items, ...window }) => ({
             ...window,
             formulas: items.map(({ id, draftRevision, latestVersionNo, ...item }) => ({
@@ -389,8 +444,10 @@ export const formulaTools = Assistant.tools(
             name: draft.name,
             archived: draft.archived,
             revision: draft.draftRevision,
-            source: draft.draftSourceTs,
-            tests: draft.draftTests.map(({ name, input, expected }) => ({
+            language: draft.language,
+            source: draft.source,
+            parameters: saidParameters(draft.parameters),
+            examples: draft.examples.map(({ name, input, expected }) => ({
               name,
               input: input as S.Json,
               expected,
@@ -398,26 +455,43 @@ export const formulaTools = Assistant.tools(
             latestVersion: draft.latestVersion?.versionNo ?? null,
           })),
         ),
-      trial: Effect.fn('Formulas.trial')(function* ({ source, functionId, tests }, { principal }) {
-        if ((source === undefined) === (functionId === undefined))
-          return yield* refused('one-source-required')
-        const code = source ?? (yield* draftOf(functionId!, principal)).draftSourceTs
-        yield* proven(code, tests, principal)
-        return { passed: tests.length }
+      trial: Effect.fn('Formulas.trial')(function* (
+        { formula, functionId, examples },
+        { principal },
+      ) {
+        if ((formula === undefined) === (functionId === undefined))
+          return yield* refused('one-formula-required')
+        const { language, source, parameters } = formula
+          ? { ...formula, parameters: yield* given(formula.parameters) }
+          : yield* draftOf(functionId!, principal)
+        const { problems } = yield* proven(
+          { language, source, parameters, examples: examplesFrom(parameters, examples) },
+          principal,
+        )
+        const warnings = problems
+          .slice(0, PROBLEMS_MOST)
+          .map(({ message }) => message.slice(0, WORDS_MOST))
+        return { passed: examples.length, ...(warnings.length ? { warnings } : {}) }
       }),
       create: {
-        prepare: Effect.fn('Formulas.create')(function* ({ name, source, tests }, { principal }) {
-          const { inputSchema } = yield* proven(source, tests, principal)
+        prepare: Effect.fn('Formulas.create')(function* (
+          { name, language, source, ...said },
+          { principal },
+        ) {
+          const parameters = yield* given(said.parameters)
+          const examples = examplesFrom(parameters, said.examples)
+          const formula = { language, source, parameters, examples }
+          const tried = yield* proven(formula, principal)
           return {
             object: { name },
             card: {
               kind: 'create',
-              ...inputsOf(inputSchema),
-              passed: tests.length,
-              examples: tests.slice(0, NAMED).map(({ name, expected }) => ({ name, expected })),
+              ...inputsOf(tried.parameters),
+              passed: examples.length,
+              examples: firstOf(examples),
             },
-            commit: library.createDraft({ name, source, tests }, principal).pipe(
-              Effect.mapError(refusalOf),
+            commit: library.createDraft({ name, ...formula }, principal).pipe(
+              Effect.mapError(refusalOf()),
               Effect.map(({ functionId, draftRevision, name }) => ({
                 object: { id: functionId, name, version: versionOf(draftRevision) },
                 result: { functionId, revision: draftRevision },
@@ -428,7 +502,7 @@ export const formulaTools = Assistant.tools(
       },
       change: {
         prepare: Effect.fn('Formulas.change')(function* (
-          { functionId, baseRevision, source, tests },
+          { functionId, baseRevision, source, ...said },
           { principal, conversationId },
         ) {
           const draft = yield* draftOf(functionId, principal)
@@ -436,16 +510,22 @@ export const formulaTools = Assistant.tools(
             return yield* refused(MOVED, {
               details: { revision: draft.draftRevision, archived: draft.archived },
             })
-          const before = { source: draft.draftSourceTs, tests: draft.draftTests }
-          // written before examples had to be readable: its author puts it right first
-          if (!areExamples(before.tests)) return yield* refused('unreadable-examples')
-          const base = { source: before.source, tests: before.tests }
-          const examples = exampleChanges(base.tests, tests)
-          if (!examples.length && source === base.source) return 'unchanged' as const
-          yield* proven(source, tests, principal)
-          const lines = lineDiff(base.source, source)
-          const count = (kind: FormulaChange['examples'][number]['kind']) =>
-            examples.filter((example) => example.kind === kind).length
+          const parameters = said.parameters
+            ? yield* given(said.parameters, draft.parameters)
+            : draft.parameters
+          const examples = examplesFrom(parameters, said.examples)
+          const changes = exampleChanges(draft.examples, examples)
+          const { language } = draft
+          const tried = yield* proven({ language, source, parameters, examples }, principal)
+          const same =
+            source === draft.source &&
+            changes.length === 0 &&
+            isDeepStrictEqual(tried.parameters, draft.parameters)
+          if (same) return 'unchanged' as const
+          const lines = lineDiff(draft.source, source)
+          const count = (kind: ExampleChange['kind']) =>
+            changes.filter((change) => change.kind === kind).length
+          const told = parameterChanges(draft.parameters, tried.parameters)
           return {
             object: target(draft, baseRevision),
             card: {
@@ -454,37 +534,38 @@ export const formulaTools = Assistant.tools(
                 added: lines.filter(({ kind }) => kind === 'added').length,
                 removed: lines.filter(({ kind }) => kind === 'removed').length,
               },
-              passed: tests.length,
-              examples: {
-                changed: count('change'),
-                added: count('add'),
-                removed: count('remove'),
+              parameters: {
+                changed: told.changed.length,
+                added: told.added.length,
+                removed: told.removed.length,
               },
-              shown: examples.slice(0, NAMED).map((example) => {
-                if (example.kind === 'add')
-                  return { name: example.name, was: null, now: example.expected }
-                const { name, expected } = base.tests[example.index]!
-                return {
-                  name,
-                  was: expected,
-                  now: example.kind === 'remove' ? null : (example.expected ?? expected),
-                }
-              }),
+              passed: examples.length,
+              examples: {
+                changed: count('changed'),
+                added: count('added'),
+                removed: count('removed'),
+              },
+              shown: changes.slice(0, NAMED).map(({ name, was, now }) => ({ name, was, now })),
             },
-            detail: { baseRevision, base, source, examples },
+            detail: {
+              baseRevision,
+              base: whole(draft),
+              formula: whole({ source, parameters: tried.parameters, examples }),
+            },
             commit: library
               .saveDraft(
                 {
                   functionId: draft.functionId,
                   baseRevision,
                   source,
-                  tests,
+                  parameters,
+                  examples,
                   ref: refOf(conversationId),
                 },
                 principal,
               )
               .pipe(
-                Effect.mapError(refusalOf),
+                Effect.mapError(refusalOf()),
                 Effect.map(({ draftRevision }) => ({
                   object: target(draft, draftRevision),
                   result: {
@@ -498,7 +579,7 @@ export const formulaTools = Assistant.tools(
         }),
         // the author may review it in the editor instead, and save it there
         standing: Effect.fn('Formulas.standing')(function* (
-          { functionId, baseRevision, source },
+          { functionId, baseRevision, source, parameters },
           { principal, conversationId },
         ) {
           const draft = yield* draftOf(functionId, principal)
@@ -507,7 +588,7 @@ export const formulaTools = Assistant.tools(
             draft.functionId,
             revision,
             refOf(conversationId),
-            source,
+            { source, parameters: parameters && parametersFrom(parameters).parameters },
             principal,
           )
           if (saved)
@@ -533,7 +614,13 @@ export const formulaTools = Assistant.tools(
               details: { revision: draft.draftRevision, archived: draft.archived },
             })
           const asked = { functionId: draft.functionId, revision, name, notes: notes || null }
-          const made = yield* library.publication(asked, principal).pipe(Effect.mapError(refusalOf))
+          const tried = {
+            source: draft.source,
+            parameters: Object.keys(draft.parameters.properties),
+          }
+          const made = yield* library
+            .publication(asked, principal)
+            .pipe(Effect.mapError(refusalOf(tried)))
           if (made.made) return 'unchanged' as const
           return {
             object: target(draft, revision),
@@ -542,14 +629,12 @@ export const formulaTools = Assistant.tools(
               version: made.versionNo,
               name: made.releaseName,
               notes: made.releaseNotes,
-              ...inputsOf(made.inputSchema),
+              ...inputsOf(made.parameters),
               passed: made.examples,
-              examples: draft.draftTests
-                .slice(0, NAMED)
-                .map(({ name, expected }) => ({ name, expected })),
+              examples: firstOf(draft.examples),
             },
             commit: made.write.pipe(
-              Effect.mapError(refusalOf),
+              Effect.mapError(refusalOf()),
               Effect.map(({ versionNo }) => ({
                 object: target(draft, revision),
                 result: { functionId: draft.functionId, version: versionNo },

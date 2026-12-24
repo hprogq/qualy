@@ -51,11 +51,11 @@ create index "idx_assessment_batches_tenant_status" on "assessment_batches" ("te
 
 create unique index "uq_assessment_batches_tenant_id_id" on "assessment_batches" ("tenant_id", "id");
 
-create table "assessment_formula_draft_revisions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "function_id" uuid not null, "revision_no" int4 not null, "source_ts" text not null, "tests" jsonb not null, "source_sha256" varchar(64) not null, "saved_by" uuid not null, "saved_at" timestamptz(6) not null default now(), "origin" varchar(32) not null, "source_version_id" uuid null, "source_draft_revision_no" int4 null, "candidate_ref" varchar(128) null, "candidate_edited" bool null, primary key ("id"));
+create table "assessment_formula_draft_revisions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "function_id" uuid not null, "revision_no" int4 not null, "language" varchar(32) not null, "source" text not null, "parameters" jsonb not null, "examples" jsonb not null, "saved_by" uuid not null, "saved_at" timestamptz(6) not null default now(), "origin" varchar(32) not null, "source_version_id" uuid null, "source_draft_revision_no" int4 null, "candidate_ref" varchar(128) null, "candidate_edited" bool null, primary key ("id"));
 
 create unique index "uq_assessment_formula_draft_revisions_no" on "assessment_formula_draft_revisions" ("tenant_id", "function_id", "revision_no");
 
-create table "assessment_formula_functions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "name" varchar(255) not null, "description" text null, "draft_source_ts" text not null, "draft_tests" jsonb not null, "draft_revision" int4 not null default 1, "details_revision" int4 not null default 1, "created_by" uuid not null, "created_at" timestamptz(6) not null default now(), "updated_by" uuid not null, "updated_at" timestamptz(6) not null default now(), "archived_at" timestamptz(6) null, "copied_from_version_id" uuid null, primary key ("id"));
+create table "assessment_formula_functions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "name" varchar(255) not null, "description" text null, "draft_language" varchar(32) not null, "draft_source" text not null, "draft_parameters" jsonb not null, "draft_examples" jsonb not null, "draft_revision" int4 not null default 1, "details_revision" int4 not null default 1, "created_by" uuid not null, "created_at" timestamptz(6) not null default now(), "updated_by" uuid not null, "updated_at" timestamptz(6) not null default now(), "archived_at" timestamptz(6) null, "copied_from_version_id" uuid null, primary key ("id"));
 
 create index "idx_assessment_formula_functions_tenant_author_updated" on "assessment_formula_functions" ("tenant_id", "created_by", "updated_at", "id");
 
@@ -67,13 +67,13 @@ create index "idx_assessment_formula_share_scopes_node" on "assessment_formula_s
 
 create unique index "uq_assessment_formula_share_scopes" on "assessment_formula_share_scopes" ("tenant_id", "version_id", "org_node_id");
 
-create table "assessment_formula_versions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "function_id" uuid not null, "version_no" int4 not null, "source_ts" text not null, "runtime_js" text not null, "input_schema" jsonb not null, "output_schema" jsonb not null, "source_sha256" varchar(64) not null, "runtime_sha256" varchar(64) not null, "contract_sha256" varchar(64) not null, "typescript_version" varchar(63) not null, "esbuild_version" varchar(63) not null, "formula_abi_version" int4 not null, "formula_runtime_sha256" varchar(64) not null, "quickjs_engine_version" varchar(63) not null, "value_schema_profile_version" int4 not null default 1, "regex_profile_version" int4 not null default 1, "sandbox_abi_version" int4 not null default 1, "source_policy_version" int4 not null default 1, "source_policy_parser_version" varchar(63) not null default 'unrecorded', "authoring_build_id" varchar(64) not null default 'unrecorded', "sandbox_runtime_build_id" varchar(64) not null default 'unrecorded', "publish_fingerprint" varchar(64) null, "tests" jsonb not null, "test_report" jsonb not null, "published_by" uuid not null, "published_at" timestamptz(6) not null default now(), "release_name" varchar(100) null, "release_notes" text null, "metadata_revision" int4 not null default 1, "metadata_updated_at" timestamptz(6) null, "metadata_updated_by" uuid null, primary key ("id"));
+create table "assessment_formula_versions" ("id" uuid not null default uuidv7(), "tenant_id" uuid not null, "function_id" uuid not null, "version_no" int4 not null, "draft_revision" int4 not null, "language" varchar(32) not null, "source" text not null, "parameters" jsonb not null, "examples" jsonb not null, "content_sha256" varchar(64) not null, "program" bytea not null, "program_sha256" varchar(64) not null, "program_interface" int4 not null, "parameters_sha256" varchar(64) not null, "toolchain" jsonb not null, "example_report" jsonb not null, "published_by" uuid not null, "published_at" timestamptz(6) not null default now(), "release_name" varchar(100) not null, "release_notes" text null, "metadata_revision" int4 not null default 1, "metadata_updated_at" timestamptz(6) null, "metadata_updated_by" uuid null, primary key ("id"));
 
 create index "idx_assessment_formula_versions_tenant_published" on "assessment_formula_versions" ("tenant_id", "published_at", "id");
 
-create unique index "uq_assessment_formula_versions_fingerprint" on "assessment_formula_versions" ("tenant_id", "function_id", "publish_fingerprint");
+create unique index "uq_assessment_formula_versions_content" on "assessment_formula_versions" ("tenant_id", "function_id", "content_sha256", "program_sha256");
 
-create unique index "uq_assessment_formula_versions_release_name" on "assessment_formula_versions" ("tenant_id", "function_id", "release_name") where release_name IS NOT NULL;
+create unique index "uq_assessment_formula_versions_release_name" on "assessment_formula_versions" ("tenant_id", "function_id", "release_name");
 
 create unique index "uq_assessment_formula_versions_tenant_function_no" on "assessment_formula_versions" ("tenant_id", "function_id", "version_no");
 
@@ -619,7 +619,7 @@ alter table "assessment_formula_draft_revisions" add constraint "fk_assessment_f
 
 alter table "assessment_formula_draft_revisions" add constraint "chk_assessment_formula_draft_revisions_candidate" check ((candidate_ref IS NULL) = (candidate_edited IS NULL));
 
-alter table "assessment_formula_draft_revisions" add constraint "chk_assessment_formula_draft_revisions_origin" check ("origin" in ('created', 'saved', 'restored-from-version', 'restored-from-draft', 'copied-from-template', 'migration'));
+alter table "assessment_formula_draft_revisions" add constraint "chk_assessment_formula_draft_revisions_origin" check ("origin" in ('created', 'saved', 'restored-from-version', 'restored-from-draft', 'copied-from-template'));
 
 alter table "assessment_formula_functions" add constraint "assessment_formula_functions_tenant_id_tenants_id_fkey" foreign key ("tenant_id") references "tenants" ("id") on update no action on delete cascade;
 
@@ -633,9 +633,11 @@ alter table "assessment_formula_share_scopes" add constraint "fk_assessment_form
 
 alter table "assessment_formula_versions" add constraint "assessment_formula_versions_tenant_id_tenants_id_fkey" foreign key ("tenant_id") references "tenants" ("id") on update no action on delete cascade;
 
+alter table "assessment_formula_versions" add constraint "fk_assessment_formula_versions_draft_revision" foreign key ("tenant_id", "function_id", "draft_revision") references "assessment_formula_draft_revisions" ("tenant_id", "function_id", "revision_no") on update no action on delete restrict;
+
 alter table "assessment_formula_versions" add constraint "fk_assessment_formula_versions_function" foreign key ("tenant_id", "function_id") references "assessment_formula_functions" ("tenant_id", "id") on update no action on delete restrict;
 
-alter table "assessment_formula_versions" add constraint "chk_assessment_formula_versions_release_name_not_blank" check ((release_name IS NULL) OR (btrim(release_name) <> ''::text));
+alter table "assessment_formula_versions" add constraint "chk_assessment_formula_versions_release_name_not_blank" check (btrim(release_name) <> ''::text);
 
 alter table "assessment_item_revisions" add constraint "assessment_item_revisions_tenant_id_tenants_id_fkey" foreign key ("tenant_id") references "tenants" ("id") on update no action on delete cascade;
 

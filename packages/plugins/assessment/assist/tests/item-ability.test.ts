@@ -4,15 +4,16 @@ import { Effect, ManagedRuntime, type Layer } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import { Assessment } from '@qualy/plugin-assessment/testkit'
-import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
+import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
 import type { ToolContext } from '@qualy/plugin-assistant/plugin'
 import { bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
+import { parametersFrom } from '../src/formula/parameters.ts'
 import type { ItemCard, QuestionChange } from '../src/item-card.ts'
 import type { SaidQuestion } from '../src/question/language.ts'
-import { FORMULA_IMPORT } from '../src/server/formula-ability.ts'
 import { itemTools } from '../src/server/item-ability.ts'
+import { language } from './support/formulas.ts'
 import { seed, stackFor } from './support/stack.ts'
 
 // What the ability does with the questions of a round, with no conversation
@@ -243,23 +244,20 @@ describe.runIf(postgresAvailable)('the item ability', () => {
   it('makes the ones staff record, the ones everybody is given, and the ones a formula scores', () =>
     run(
       Effect.gen(function* () {
-        const { tools, me, honour, batchId, sportsGroupId, make, read, t, admin } =
+        const { tools, me, honour, batchId, sportsGroupId, make, read, admin } =
           yield* seeded('ability-kinds')
-        const library = yield* FormulaLibrary
-        const { id: functionId } = yield* library.createFunction(
-          t,
+        const formulas = yield* FormulaCandidates
+        const decimal = { type: 'decimal', least: 0 } as const
+        const { functionId } = yield* formulas.createDraft(
           {
             name: '志愿服务时长',
-            draftSourceTs: `${FORMULA_IMPORT}
-export default defineFormula({
-  input: Schema.input({
-    hours: Schema.decimal({ minimum: '0', maximum: '200', maxScale: 1, title: '服务时长' }),
-    rate: Schema.decimal({ minimum: '0', maximum: '9', maxScale: 2, title: '每小时分值' }),
-  }),
-  output: Schema.scoreAmount({ maxScale: 2 }),
-  run: (input, q) => q.decimal.quantize(q.decimal.mul(input.hours, input.rate), 2),
-})
-`,
+            language,
+            source: 'when hours is 4: give 2\ngive rate',
+            parameters: parametersFrom([
+              { ...decimal, name: 'hours', title: '服务时长', most: 200, places: 1 },
+              { ...decimal, name: 'rate', title: '每小时分值', most: 9 },
+            ]).parameters,
+            examples: [{ name: '四小时', input: { hours: '4', rate: '0.5' }, expected: '2' }],
           },
           admin,
         )
@@ -289,14 +287,11 @@ export default defineFormula({
             },
           ],
         })
-        const draftTests = [{ name: '四小时', input: { hours: '4', rate: '0.5' }, expected: '2' }]
-        yield* library.updateDraft(t, functionId, { expectedDraftRevision: 1, draftTests }, admin)
-        yield* library.publish(
-          t,
-          functionId,
-          { expectedDraftRevision: 2, releaseName: '首个版本', releaseNotes: null },
+        const { write } = yield* formulas.publication(
+          { functionId, revision: 1, name: '首个版本', notes: null },
           admin,
         )
+        yield* write
         const ids = yield* make(
           byHours,
           {

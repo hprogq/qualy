@@ -1,25 +1,17 @@
-import { useLocale } from '@qualy/web-i18n'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { Spinner } from '@qualy/ui/spinner'
+import { useLocale } from '@qualy/web-i18n'
+import { inputOrder } from '@qualy/value-schema'
 import { ArrowRightIcon } from 'lucide-react'
-
-import { ContractTable } from '../ContractTable.tsx'
-import { workbenchStyles as w } from '../workbench-styles.ts'
-import { contractChanges } from './contract-diff.ts'
-import type { CandidateReview } from './use-candidate-review.ts'
+import type { FormulaProposal } from '../../surfaces.ts'
+import { ParametersTable } from '../parameters/ParametersTable.tsx'
+import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
+import { parameterChanges } from './parameter-diff.ts'
 import * as m from '#messages'
 
-// What a proposal under review changes in what the formula takes and
-// gives: one parameter a line, read off the two contracts the compiler
-// extracted - never off what the proposal says about itself. A line leads
-// to the place in the proposed source that declares the parameter.
+// What a proposal changes in what the formula is told, one parameter a line.
 
 const styles = stylex.create({
-  row: {
-    cursor: 'pointer',
-    backgroundColor: { default: null, ':hover': tokens.surfaceInset },
-  },
   name: { display: 'flex', flexDirection: 'column', gap: 2 },
   key: {
     fontFamily: 'ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace',
@@ -62,43 +54,18 @@ const KIND = {
   changed: m.review_parameterChanged,
 } as const
 
-export function ReviewParameters({
-  review,
-  onReveal,
-}: {
-  readonly review: CandidateReview
-  /** brings a parameter's declaration in the proposed source into view */
-  readonly onReveal: (key: string) => void
-}) {
+export function ReviewParameters({ base, formula }: Pick<FormulaProposal, 'base' | 'formula'>) {
   const locale = useLocale()
-  const trial = review.trial
-  const contract = 'contract' in trial ? trial.contract : undefined
-  if ((trial.state === 'running' && !contract) || (contract && review.base === undefined)) {
-    return (
-      <div role="status" {...stylex.props(w.verdictBlock)}>
-        <Spinner aria-hidden xstyle={w.verdictSpinner} />
-        <span {...stylex.props(w.verdictQuiet)}>{m.review_trying()}</span>
-      </div>
-    )
-  }
-  if (contract === undefined) {
-    return (
-      <div {...stylex.props(w.verdictBlock)}>
-        <span {...stylex.props(w.verdictQuiet)}>{m.review_parametersUnknown()}</span>
-      </div>
-    )
-  }
-  // nothing to compare with: the parameters the proposal declares, whole
-  if (review.base === null || review.base === undefined) {
+  // nothing to compare with: what the proposal has, whole
+  if (inputOrder(base.parameters).length === 0) {
     return (
       <div {...stylex.props(w.panelScroll, w.reviewScroll)}>
-        <p {...stylex.props(w.note)}>{m.review_parametersWhole()}</p>
-        <ContractTable inputSchema={contract.inputSchema} outputSchema={contract.outputSchema} />
+        <ParametersTable parameters={formula.parameters} />
       </div>
     )
   }
-  const changes = contractChanges(review.base, contract, locale)
-  if (changes.parameters.length === 0 && !changes.reordered) {
+  const { parameters, reordered } = parameterChanges(base.parameters, formula.parameters, locale)
+  if (parameters.length === 0 && !reordered) {
     return (
       <div {...stylex.props(w.verdictBlock)} data-testid="formula-review-parameters-same">
         <span {...stylex.props(w.verdictWords)}>{m.review_parametersSame()}</span>
@@ -116,23 +83,12 @@ export function ReviewParameters({
           </tr>
         </thead>
         <tbody>
-          {changes.parameters.map((one) => (
-            <tr
-              key={one.key ?? ''}
-              data-parameter={one.key ?? ''}
-              data-change={one.kind}
-              title={
-                one.key === null || one.kind === 'removed' ? undefined : m.editor_findInSource()
-              }
-              onClick={() => {
-                if (one.key !== null && one.kind !== 'removed') onReveal(one.key)
-              }}
-              {...stylex.props(one.key !== null && one.kind !== 'removed' && styles.row)}
-            >
+          {parameters.map((one) => (
+            <tr key={one.key} data-parameter={one.key} data-change={one.kind}>
               <td {...stylex.props(w.reportCell)}>
                 <span {...stylex.props(styles.name)}>
                   <span>{one.title}</span>
-                  {one.key === null || one.key === one.title ? null : (
+                  {one.key === one.title ? null : (
                     <span {...stylex.props(styles.key)}>{one.key}</span>
                   )}
                 </span>
@@ -170,7 +126,7 @@ export function ReviewParameters({
           ))}
         </tbody>
       </table>
-      {changes.reordered ? <p {...stylex.props(w.note)}>{m.review_parametersReordered()}</p> : null}
+      {reordered ? <p {...stylex.props(w.note)}>{m.review_parametersReordered()}</p> : null}
     </div>
   )
 }

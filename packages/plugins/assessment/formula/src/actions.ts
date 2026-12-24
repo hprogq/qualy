@@ -10,9 +10,9 @@ const m = messageRefs<typeof M>(import.meta.url)
 // Only what leaves no other trace. Publication is deliberately absent: a
 // published version IS the domain history - immutable row, publisher and
 // instant on it - and history is not copied into the trail. So is saving the
-// draft: every save that changes the source or the examples leaves a draft
-// revision holding both, with who saved it and when. What still leaves
-// nothing behind is renaming a formula and archiving it, and those are here.
+// draft: every save that changes what is written leaves a draft revision
+// holding all of it, with who saved it and when. What still leaves nothing
+// behind is renaming a formula and archiving it, and those are here.
 
 export const FormulaFunctionCreated = AuditAction.define({
   code: 'assessment.formula.create',
@@ -71,11 +71,11 @@ export const FormulaVersionSharingChanged = AuditAction.define({
 /**
  * What a published version is called, or why it was made, changed.
  *
- * The publication itself is untouched - the same source, examples, contract
- * and artifact, under the same number, instant and publisher - so nothing
- * about the rule moved and no new version says otherwise. The version row
- * keeps only the latest words, which makes this the one record that it was
- * ever called something else.
+ * The publication itself is untouched - the same content and the same
+ * program, under the same number, instant and publisher - so nothing about
+ * the rule moved and no new version says otherwise. The version row keeps
+ * only the latest words, which makes this the one record that it was ever
+ * called something else.
  */
 export const FormulaVersionInfoChanged = AuditAction.define({
   code: 'assessment.formula.version.info.change',
@@ -86,9 +86,8 @@ export const FormulaVersionInfoChanged = AuditAction.define({
     versionId: Schema.String,
     versionNo: Schema.Number,
     // both sides in full, and only for what actually moved: the version row
-    // keeps the latest words alone, so anything this leaves out is gone. A
-    // publication named after the fact has no `from`.
-    name: Schema.optional(Schema.Struct({ from: Schema.NullOr(Schema.String), to: Schema.String })),
+    // keeps the latest words alone, so anything this leaves out is gone
+    name: Schema.optional(Schema.Struct({ from: Schema.String, to: Schema.String })),
     notes: Schema.optional(
       Schema.Struct({ from: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) }),
     ),

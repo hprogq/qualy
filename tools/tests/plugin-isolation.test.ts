@@ -364,6 +364,10 @@ const CAPABILITY_FACADE_ANY = /^@qualy\/plugin-[a-z-]+\/plugin$/
 /** the workspace package a specifier names: `@qualy/plugin-x/api` -> `@qualy/plugin-x` */
 const packageOf = (specifier: string) => specifier.split('/').slice(0, 2).join('/')
 
+/** what a plugin gives the suites of its neighbours, and where it may be asked for */
+const NEIGHBOUR_TESTKIT = /^@qualy\/plugin-[a-z-]+\/testkit$/
+const TEST_SUPPORT = /\/src\/testkit(?:\.ts$|\/)/
+
 const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   // infrastructure capabilities, consumed through the service surface their
   // owner publishes for exactly that
@@ -385,7 +389,6 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-captcha/contract': 'the proof a request carries and the refusal that asks for one',
   '@qualy/plugin-settings/client/terms': 'the hook every screen reads a tenant word through',
   '@qualy/plugin-sandbox/service': 'the sandbox capability',
-  '@qualy/plugin-sandbox/engine': 'the engine formulas still run on, until they are programs',
   '@qualy/plugin-llm/server':
     'the model gateway: the one service a business plugin calls a model through',
   '@qualy/plugin-ui-registry/server/authorizer':
@@ -433,6 +436,9 @@ describe('one plugin reaching into another', () => {
           if (PLUGIN_KIT.test(specifier) || CAPABILITY_FACADE_ANY.test(specifier)) continue
           if (packageOf(specifier) === manifest.name) continue
           if (specifier in CROSS_PLUGIN_SURFACES) continue
+          // support for suites stands on its neighbours' support, and is
+          // itself kept out of production code by `test-layers.test.ts`
+          if (NEIGHBOUR_TESTKIT.test(specifier) && TEST_SUPPORT.test(relative(file))) continue
           offenders.push(`${relative(file)} imports ${specifier}`)
         }
       }

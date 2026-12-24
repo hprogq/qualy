@@ -4,51 +4,59 @@ import { Effect, ManagedRuntime, type Layer } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
-import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
+import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
+import { FormulaLibrary, PLAIN } from '@qualy/plugin-assessment-formula/testkit'
 import { bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
-import { FORMULA_IMPORT, formulaTools } from '../src/server/formula-ability.ts'
+import { parametersFrom, type Parameter } from '../src/formula/parameters.ts'
+import { formulaTools } from '../src/server/formula-ability.ts'
+import { example, language, PARAMETERS, sourceOf } from './support/formulas.ts'
 import { seed, stackFor } from './support/stack.ts'
 
 // What the ability does with a person's formulas, with no conversation around
 // it: what it finds, what it refuses and why, what its cards say, and what it
 // writes once somebody has decided.
 
-const sourceOf = (rate: string, more = '') => `${FORMULA_IMPORT}
-${more}export default defineFormula({
-  input: Schema.input({
-    count: Schema.integer({ minimum: 1, maximum: 9, title: '次数' }),
-    grade: Schema.choice({ gold: '金奖', silver: '银奖' }, { title: '奖项' }),
-  }),
-  output: Schema.scoreAmount({ maxScale: 2 }),
-  run: (input, q) => q.decimal.mulInteger(q.decimal.fromString('${rate}'), input.count),
-})
-`
-const example = (name: string, count: number, expected: string, grade = 'gold') => ({
-  name,
-  input: { count, grade },
-  expected,
-})
 const once = example('一次', 1, '2')
 const twice = example('两次', 2, '4')
+const silver = example('银奖', 1, '2', 'silver')
+const [count, grade] = PARAMETERS
+/** what is kept of them */
+const { parameters: kept } = parametersFrom(PARAMETERS)
 
 const seeded = Effect.fn('test.seeded')(function* (slug: string) {
   const { t, admin, bystander } = yield* seed(slug, { empty: true })
   const tools = yield* bench(formulaTools)
   const library = yield* FormulaLibrary
+  const candidates = yield* FormulaCandidates
   const conversationId = randomUUID()
   const by = (principal: Principal) => ({ principal, conversationId, quoted: quotedFrom() })
-  const draft = Effect.fn('test.draft')(function* (
-    name = '志愿服务',
-    source = sourceOf('2'),
-    draftTests: readonly (typeof once)[] = [once, twice],
-  ) {
-    const { id } = yield* library.createFunction(t, { name, draftSourceTs: source }, admin)
-    yield* library.updateDraft(t, id, { expectedDraftRevision: 1, draftTests }, admin)
-    return id
-  })
-  return { t, admin, bystander, tools, library, conversationId, draft, by, me: by(admin) }
+  /** a formula the person has, at its first revision */
+  const draft = (name = '志愿服务', examples = [once, twice]) =>
+    candidates
+      .createDraft({ name, language, source: sourceOf(2), parameters: kept, examples }, admin)
+      .pipe(Effect.map(({ functionId }) => functionId))
+  /** what its author saves in the editor */
+  const save = (
+    functionId: string,
+    expectedDraftRevision: number,
+    source: string,
+    more: { examples?: readonly (typeof once)[]; ref?: string; edited?: boolean } = {},
+  ) => {
+    const { examples = [once, twice], ref, edited = false } = more
+    return library.updateDraft(
+      functionId,
+      {
+        expectedDraftRevision,
+        draft: { source, parameters: kept, examples },
+        ...(ref === undefined ? {} : { candidate: { ref, edited } }),
+      },
+      admin,
+    )
+  }
+  const me = by(admin)
+  return { t, admin, bystander, tools, library, conversationId, draft, save, by, me }
 })
 
 describe.runIf(postgresAvailable)('the formula ability', () => {
@@ -62,7 +70,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
     await installProductMessages(path.resolve(import.meta.dirname, '../../../../..'))
     database = await createTestContext('formula-ability')
     runtime = ManagedRuntime.make(layer())
-  }, 60_000)
+  })
   afterAll(async () => {
     await runtime.dispose()
     await database.dispose()
@@ -74,6 +82,9 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
         const { tools, draft, me, by, bystander, t } = yield* seeded('ability-read')
         const id = yield* draft()
         yield* draft('竞赛获奖')
+        expect(yield* tools.read('read_formula_languages', {}, me)).toEqual({
+          languages: [{ language, name: PLAIN.name, guide: PLAIN.guide }],
+        })
         expect(yield* tools.read('search_formulas', { query: '志愿' }, me)).toEqual({
           page: 1,
           pageSize: 20,
@@ -84,7 +95,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
               name: '志愿服务',
               description: null,
               status: 'active',
-              revision: 2,
+              revision: 1,
               latestVersion: null,
             },
           ],
@@ -93,9 +104,11 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
           functionId: id,
           name: '志愿服务',
           archived: false,
-          revision: 2,
-          source: sourceOf('2'),
-          tests: [once, twice],
+          revision: 1,
+          language,
+          source: sourceOf(2),
+          parameters: PARAMETERS,
+          examples: [once, twice],
           latestVersion: null,
         })
         const asked = (who: Principal) =>
@@ -124,48 +137,129 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
     run(
       Effect.gen(function* () {
         const { tools, draft, me } = yield* seeded('ability-trial')
-        const source = sourceOf('2')
+        const formula = { language, source: sourceOf(2), parameters: PARAMETERS }
         const trial = (given: Record<string, unknown>) => tools.read('trial_formula', given, me)
-        expect(yield* trial({ source, tests: [once, twice] })).toEqual({ passed: 2 })
-        const failed = yield* Effect.flip(trial({ source, tests: [once, example('三次', 3, '5')] }))
+        // a value may be said the way people say it, and an amount as it is written
+        const loosely = {
+          name: '银奖',
+          input: { count: '3', grade: '银奖' },
+          expected: '2.0',
+        }
+        expect(yield* trial({ formula, examples: [once, twice, loosely] })).toEqual({ passed: 3 })
+        const failed = yield* Effect.flip(
+          trial({ formula, examples: [once, example('三次', 3, '5'), example('十次', 10, '20')] }),
+        )
         expect(failed).toMatchObject({
-          code: 'tests-failed',
+          code: 'examples-failed',
           details: [
-            { name: '一次', passed: true, actual: '2' },
-            { name: '三次', passed: false, expected: '5', actual: '6' },
+            { name: '一次', passed: true, amount: '2' },
+            { name: '三次', passed: false, expected: '5', amount: '6' },
+            { name: '十次', passed: false, problems: [{ parameter: 'count', reason: 'maximum' }] },
           ],
         })
         const refused = { kind: 'refused', code: failed.code, details: failed.details } as const
-        expect(tools.say('trial_formula', { tests: [once, twice] }, refused)).toMatchObject({
+        expect(tools.say('trial_formula', { examples: [once, twice] }, refused)).toMatchObject({
           label: '试算 2 条示例',
-          outcome: '1 条未通过',
+          outcome: '2 条未通过',
         })
-        const broken = source.replace('input.count)', 'input.cont)')
-        expect(yield* Effect.flip(trial({ source: broken, tests: [once] }))).toMatchObject({
-          code: 'does-not-compile',
-          details: { diagnostics: [{ line: 8 }] },
-        })
-        expect(yield* Effect.flip(trial({ tests: [once] }))).toMatchObject({
-          code: 'one-source-required',
-        })
+        // what a compiler would rather have otherwise does not stand in the way
+        const spare: Parameter = { name: 'place', title: '地点', type: 'text' }
+        expect(
+          yield* trial({
+            formula: { ...formula, parameters: [...PARAMETERS, spare] },
+            examples: [{ ...once, input: { ...once.input, place: '操场' } }],
+          }),
+        ).toEqual({ passed: 1, warnings: ['Nothing is done with place.'] })
         expect(yield* tools.read('search_formulas', { query: '' }, me)).toMatchObject({ total: 0 })
-        // one that is there already, by its id
+        // one that is there already, by its id; never both, and never neither
         const functionId = yield* draft()
-        expect(yield* trial({ functionId, tests: [once] })).toEqual({ passed: 1 })
-        expect(yield* Effect.flip(trial({ functionId, source, tests: [once] }))).toMatchObject({
-          code: 'one-source-required',
+        expect(yield* trial({ functionId, examples: [once] })).toEqual({ passed: 1 })
+        for (const which of [{ functionId, formula }, {}])
+          expect(yield* Effect.flip(trial({ ...which, examples: [once] }))).toMatchObject({
+            code: 'one-formula-required',
+          })
+      }),
+    ))
+
+  it('says why a formula could not even be tried, by its lines and by its parameters', () =>
+    run(
+      Effect.gen(function* () {
+        const { tools, me } = yield* seeded('ability-wrong')
+        const trial = (over: Record<string, unknown>) =>
+          Effect.flip(
+            tools.read(
+              'trial_formula',
+              {
+                formula: { language, source: sourceOf(2), parameters: PARAMETERS, ...over },
+                examples: [once],
+              },
+              me,
+            ),
+          )
+        expect(
+          yield* trial({ source: sourceOf(2).replace('when count is 1', 'when cont is 1') }),
+        ).toEqual(
+          expect.objectContaining({
+            code: 'does-not-compile',
+            details: {
+              problems: [
+                {
+                  line: 2,
+                  text: 'when cont is 1: give 2',
+                  message: 'There is no parameter called cont.',
+                },
+              ],
+            },
+          }),
+        )
+        expect(yield* trial({ language: 'latin' })).toMatchObject({
+          code: 'no-such-language',
+          details: { language: 'latin' },
         })
+        const wrong = (...parameters: readonly unknown[]) =>
+          trial({ parameters }).pipe(Effect.map(({ code, details }) => [code, details]))
+        const said = (parameter: string, problem: unknown) => ({ parameter, problem })
+        const named = expect.stringContaining('lower-case English words')
+        // what cannot be made of the words at all is said before anything is asked
+        expect(yield* wrong(count, count, { ...grade, places: 2 })).toEqual([
+          'parameters-invalid',
+          {
+            parameters: [
+              said('count', 'named-twice'),
+              said('grade', 'places-of-no-use-for-choice'),
+            ],
+          },
+        ])
+        // and what the library will not have, by the parameter it is about
+        expect(
+          yield* wrong(
+            { ...count, name: 'Count' },
+            { ...grade, options: [{ value: '1st', label: '一等奖' }] },
+            { name: 'hours', title: '时长', type: 'decimal', least: 5, most: 1 },
+          ),
+        ).toEqual([
+          'parameters-invalid',
+          {
+            parameters: expect.arrayContaining([
+              said('Count', named),
+              said('grade', named),
+              said('hours', expect.stringContaining('bounds-inverted')),
+            ]),
+          },
+        ])
       }),
     ))
 
   it('submits a new draft with what it takes in and what its examples come to', () =>
     run(
       Effect.gen(function* () {
-        const { tools, library, t, admin, me } = yield* seeded('ability-create')
+        const { tools, library, admin, me } = yield* seeded('ability-create')
         const given = {
           name: '志愿服务',
-          source: sourceOf('2'),
-          tests: [once, twice, example('三次', 3, '6'), example('四次', 4, '8')],
+          language,
+          source: sourceOf(2),
+          parameters: PARAMETERS,
+          examples: [once, twice, example('三次', 3, '6'), example('四次', 4, '8')],
         }
         const prepare = tools.prepare('create_formula_draft', given, me)
         const ready = yield* prepare
@@ -188,7 +282,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
         })
         // the card is worked out once more when it is decided on
         expect(yield* prepare).toMatchObject({ ...seen })
-        const listed = library.listFunctions(t, {}, admin)
+        const listed = library.listFunctions({}, admin)
         expect((yield* listed).total).toBe(0)
         const { object, result } = yield* commit
         expect(object).toEqual({
@@ -197,100 +291,97 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
           version: '1',
         })
         expect(result).toEqual({ functionId: object.id, revision: 1 })
+        const { name: _, ...formula } = given
         expect(yield* tools.read('read_formula', { functionId: object.id }, me)).toMatchObject({
-          source: given.source,
-          tests: given.tests,
+          ...formula,
           latestVersion: null,
         })
         expect(
           yield* Effect.flip(
             tools.prepare(
               'create_formula_draft',
-              { ...given, tests: [{ ...once, expected: '9' }] },
+              { ...given, examples: [{ ...once, expected: '9' }] },
               me,
             ),
           ),
-        ).toMatchObject({ code: 'tests-failed' })
+        ).toMatchObject({ code: 'examples-failed' })
       }),
     ))
 
   it('submits a change against the revision that was read, and saves it over no other', () =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, library, t, admin, me, conversationId } =
-          yield* seeded('ability-change')
-        const functionId = yield* draft('志愿服务', sourceOf('2'), [
-          once,
-          twice,
-          example('银奖', 1, '2', 'silver'),
-        ])
+        const { tools, draft, library, admin, me, conversationId } = yield* seeded('ability-change')
+        const functionId = yield* draft('志愿服务', [once, twice, silver])
         const given = {
           functionId,
-          baseRevision: 2,
-          source: sourceOf('3', '// 每次三分\n'),
-          tests: [
+          baseRevision: 1,
+          source: sourceOf(3, '每次三分'),
+          examples: [
             { ...once, expected: '3' },
-            example('银奖', 2, '6', 'silver'),
+            example('银奖', 2, '3', 'silver'),
             example('五次', 5, '15'),
           ],
         }
-        const prepare = (more: Partial<typeof given> = {}) =>
+        const prepare = (more: Readonly<Record<string, unknown>> = {}) =>
           tools.prepare('change_formula_draft', { ...given, ...more }, me)
         const ready = yield* prepare()
         if (ready === 'unchanged') throw new Error('it is not the same')
-        expect(ready.object).toEqual({ id: functionId, name: '志愿服务', version: '2' })
+        expect(ready.object).toEqual({ id: functionId, name: '志愿服务', version: '1' })
         expect(ready.card).toEqual({
           kind: 'change',
-          lines: { added: 2, removed: 1 },
+          lines: { added: 11, removed: 10 },
+          // left out, so they stay as they are
+          parameters: { changed: 0, added: 0, removed: 0 },
           passed: 3,
           examples: { changed: 2, added: 1, removed: 1 },
           shown: [
             { name: '一次', was: '2', now: '3' },
-            { name: '银奖', was: '2', now: '6' },
+            { name: '银奖', was: '2', now: '3' },
             { name: '五次', was: null, now: '15' },
           ],
         })
+        const parameters = expect.objectContaining({ required: ['count', 'grade'] })
         expect(ready.detail).toEqual({
-          baseRevision: 2,
-          base: { source: sourceOf('2'), tests: [once, twice, example('银奖', 1, '2', 'silver')] },
-          source: given.source,
-          examples: [
-            { kind: 'change', index: 0, expected: '3', reason: null },
-            {
-              kind: 'change',
-              index: 2,
-              input: { count: 2, grade: 'silver' },
-              expected: '6',
-              reason: null,
-            },
-            { kind: 'add', ...given.tests[2], reason: null },
-            { kind: 'remove', index: 1, reason: null },
-          ],
+          baseRevision: 1,
+          base: { source: sourceOf(2), parameters, examples: [once, twice, silver] },
+          formula: { source: given.source, parameters, examples: given.examples },
         })
-        // what is there already is no change, whatever order it is written in
-        expect(
-          yield* prepare({
-            source: sourceOf('2'),
-            tests: [example('银奖', 1, '2', 'silver'), twice, once],
-          }),
-        ).toBe('unchanged')
-        expect(yield* Effect.flip(prepare({ baseRevision: 1 }))).toMatchObject({
+        // what is there already is no change, whatever order it is written in,
+        // and its parameters may be said again
+        const asIs = { source: sourceOf(2), examples: [silver, twice, once] }
+        expect(yield* prepare(asIs)).toBe('unchanged')
+        expect(yield* prepare({ ...asIs, parameters: PARAMETERS })).toBe('unchanged')
+        const place: Parameter = { name: 'place', title: '地点', type: 'text' }
+        const toldMore = yield* prepare({
+          parameters: [{ ...count, most: 20 }, place],
+          source: 'when place is home: refuse not at home\ngive count',
+          examples: [{ name: '一次', input: { count: 12, place: 'park' }, expected: '12' }],
+        })
+        expect(toldMore).toMatchObject({
+          card: { parameters: { changed: 1, added: 1, removed: 1 } },
+          detail: {
+            base: { parameters: { required: ['count', 'grade'] } },
+            formula: { parameters: { required: ['count', 'place'] } },
+          },
+        })
+        expect(yield* Effect.flip(prepare({ baseRevision: 2 }))).toMatchObject({
           code: 'moved',
-          details: { revision: 2, archived: false },
+          details: { revision: 1, archived: false },
         })
         const saved = yield* ready.commit
         expect(saved).toEqual({
-          object: { id: functionId, name: '志愿服务', version: '3' },
-          result: { functionId, revision: 3, examples: 'as-submitted' },
+          object: { id: functionId, name: '志愿服务', version: '2' },
+          result: { functionId, revision: 2, examples: 'as-submitted' },
         })
-        expect(yield* library.getDraftRevision(t, functionId, 3, admin)).toMatchObject({
+        expect(yield* library.getDraftRevision(functionId, 2, admin)).toMatchObject({
           candidate: { ref: 'assistant:' + conversationId, edited: false },
-          sourceTs: given.source,
+          source: given.source,
         })
         // worked out before, and too late by now
         expect(yield* Effect.flip(ready.commit)).toMatchObject({ code: 'moved' })
-        yield* library.setStatus(t, functionId, 'archived', admin)
-        expect(yield* Effect.flip(prepare({ baseRevision: 3 }))).toMatchObject({
+        yield* library.setStatus(functionId, 'archived', admin)
+        expect(yield* Effect.flip(prepare({ baseRevision: 2 }))).toMatchObject({
           code: 'moved',
           details: { archived: true },
         })
@@ -300,14 +391,14 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
   it('submits the draft that was read to be published, once and under a name of its own', () =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, library, t, admin, me } = yield* seeded('ability-publish')
+        const { tools, draft, save, me } = yield* seeded('ability-publish')
         const functionId = yield* draft()
-        const given = { functionId, revision: 2, name: '首个版本', notes: '' }
+        const given = { functionId, revision: 1, name: '首个版本', notes: '' }
         const prepare = (more: Partial<typeof given> = {}) =>
           tools.prepare('publish_formula', { ...given, ...more }, me)
         const ready = yield* prepare()
         if (ready === 'unchanged') throw new Error('nothing has been published yet')
-        expect(ready.object).toEqual({ id: functionId, name: '志愿服务', version: '2' })
+        expect(ready.object).toEqual({ id: functionId, name: '志愿服务', version: '1' })
         expect(ready.card).toEqual({
           kind: 'publish',
           version: 1,
@@ -323,35 +414,28 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
         })
         const read = tools.read('read_formula', { functionId }, me)
         expect(yield* read).toMatchObject({ latestVersion: null })
-        expect(yield* Effect.flip(prepare({ revision: 1 }))).toMatchObject({
+        expect(yield* Effect.flip(prepare({ revision: 2 }))).toMatchObject({
           code: 'moved',
-          details: { revision: 2, archived: false },
+          details: { revision: 1, archived: false },
         })
         expect(yield* ready.commit).toEqual({
-          object: { id: functionId, name: '志愿服务', version: '2' },
+          object: { id: functionId, name: '志愿服务', version: '1' },
           result: { functionId, version: 1 },
         })
-        expect(yield* read).toMatchObject({ latestVersion: 1, revision: 2 })
+        expect(yield* read).toMatchObject({ latestVersion: 1, revision: 1 })
         // asked for twice it is there already, and another name makes no other version
         expect(yield* prepare()).toBe('unchanged')
         expect(yield* Effect.flip(prepare({ name: '又一版' }))).toMatchObject({
           code: 'published-already',
           details: { version: 1, name: '首个版本' },
         })
-        const save = (expectedDraftRevision: number, rate: string) =>
-          library.updateDraft(
-            t,
-            functionId,
-            { expectedDraftRevision, draftSourceTs: sourceOf(rate), draftTests: [once] },
-            admin,
-          )
-        yield* save(2, '3')
-        expect(yield* Effect.flip(prepare({ revision: 3, name: '每次三分' }))).toMatchObject({
-          code: 'tests-failed',
-          details: [{ name: '一次', passed: false, expected: '2', actual: '3' }],
+        yield* save(functionId, 1, sourceOf(3), { examples: [once] })
+        expect(yield* Effect.flip(prepare({ revision: 2, name: '每次三分' }))).toMatchObject({
+          code: 'examples-failed',
+          details: [{ name: '一次', passed: false, expected: '2', amount: '3' }],
         })
-        yield* save(3, '2.0')
-        expect(yield* Effect.flip(prepare({ revision: 4 }))).toMatchObject({
+        yield* save(functionId, 2, sourceOf(2, '同样的分值'), { examples: [once] })
+        expect(yield* Effect.flip(prepare({ revision: 3 }))).toMatchObject({
           code: 'version-name-taken',
         })
       }),
@@ -363,66 +447,45 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
   ] as const)('knows a change that was saved in the editor, %s', (_, edited, examples) =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, library, t, admin, me, conversationId } = yield* seeded(
+        const { tools, draft, save, me, conversationId } = yield* seeded(
           'ability-editor-' + examples,
         )
         const functionId = yield* draft()
         const given = {
           functionId,
-          baseRevision: 2,
-          source: sourceOf('3'),
-          tests: [{ ...once, expected: '3' }],
+          baseRevision: 1,
+          source: sourceOf(3),
+          parameters: PARAMETERS,
+          examples: [{ ...once, expected: '3' }],
         }
         const standing = tools.standing('change_formula_draft', given, me)
         expect(yield* standing).toBe('applies')
-        const save = (expectedDraftRevision: number, draftSourceTs: string, ref?: string) =>
-          library.updateDraft(
-            t,
-            functionId,
-            {
-              expectedDraftRevision,
-              draftSourceTs,
-              ...(ref ? { candidate: { ref, edited } } : {}),
-            },
-            admin,
-          )
-        yield* save(2, given.source, 'assistant:' + conversationId)
+        yield* save(functionId, 1, given.source, { ref: 'assistant:' + conversationId, edited })
         const done = {
-          object: { id: functionId, name: '志愿服务', version: '3' },
-          result: { functionId, revision: 3, examples },
+          object: { id: functionId, name: '志愿服务', version: '2' },
+          result: { functionId, revision: 2, examples },
         }
         expect(yield* standing).toEqual(done)
         // it stays done, whatever its author saves on top of it
-        yield* save(3, sourceOf('4'))
+        yield* save(functionId, 2, sourceOf(4))
         expect(yield* standing).toEqual(done)
       }),
     ),
   )
 
   it.each([
-    ['the same source, but not out of this conversation', sourceOf('3'), 'assistant:another'],
-    ['something of its author’s own', sourceOf('5'), undefined],
+    ['the same source, but not out of this conversation', sourceOf(3), 'assistant:another'],
+    ['something of its author’s own', sourceOf(5), undefined],
   ])('takes nothing else for it: %s', (_, source, ref) =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, library, t, admin, me } = yield* seeded(
-          'ability-other-' + (ref ? 'ref' : 'own'),
-        )
+        const { tools, draft, save, me } = yield* seeded('ability-other-' + (ref ? 'ref' : 'own'))
         const functionId = yield* draft()
-        yield* library.updateDraft(
-          t,
-          functionId,
-          {
-            expectedDraftRevision: 2,
-            draftSourceTs: source,
-            ...(ref ? { candidate: { ref, edited: false } } : {}),
-          },
-          admin,
-        )
+        yield* save(functionId, 1, source, ref === undefined ? {} : { ref })
         expect(
           yield* tools.standing(
             'change_formula_draft',
-            { functionId, baseRevision: 2, source: sourceOf('3'), tests: [once] },
+            { functionId, baseRevision: 1, source: sourceOf(3), examples: [once] },
             me,
           ),
         ).toBe('moved')

@@ -5,7 +5,9 @@ import { createTestContext, postgresAvailable } from '@qualy/plugin-database/tes
 import { FormulaLibrary } from '@qualy/plugin-assessment-formula/testkit'
 import { scriptedProvider } from '@qualy/plugin-llm/testkit'
 import { installProductMessages } from '@qualy/text/node'
-import { FORMULA_IMPORT, formulaTools } from '../src/server/formula-ability.ts'
+import { parametersFrom } from '../src/formula/parameters.ts'
+import { formulaTools } from '../src/server/formula-ability.ts'
+import { example, language, PARAMETERS, sourceOf } from './support/formulas.ts'
 import { seed } from './support/stack.ts'
 import { LOCALE, call, decisions, says, talk, talkLayer } from './support/talk.ts'
 
@@ -14,16 +16,9 @@ import { LOCALE, call, decisions, says, talk, talkLayer } from './support/talk.t
 // up. That a card is decided on once, that a grant ends and so on is proved
 // for every ability by the platform's own suites.
 
-const sourceOf = (rate: string) => `${FORMULA_IMPORT}
-export default defineFormula({
-  input: Schema.input({ count: Schema.integer({ minimum: 1, maximum: 9, title: '次数' }) }),
-  output: Schema.scoreAmount({ maxScale: 2 }),
-  run: (input, q) => q.decimal.mulInteger(q.decimal.fromString('${rate}'), input.count),
-})
-`
-const testsAt = (rate: number) => [
-  { name: '一次', input: { count: 1 }, expected: String(rate) },
-  { name: '三次', input: { count: 3 }, expected: String(rate * 3) },
+const examplesAt = (rate: number) => [
+  example('一次', 1, String(rate)),
+  example('三次', 3, String(rate * 3)),
 ]
 
 describe.runIf(postgresAvailable)('the assistant and the formula library', () => {
@@ -39,8 +34,8 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
           return known.functionId
         },
         baseRevision,
-        source: sourceOf(String(rate)),
-        tests: testsAt(rate),
+        source: sourceOf(rate),
+        examples: examplesAt(rate),
         note: `改为每次 ${rate} 分`,
         ...more,
       })
@@ -49,8 +44,10 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
       call('search_formulas', { query: '志愿' }),
       call('create_formula_draft', {
         name: '志愿服务',
-        source: sourceOf('2'),
-        tests: testsAt(2),
+        language,
+        source: sourceOf(2),
+        parameters: PARAMETERS,
+        examples: examplesAt(2),
         note: '每次 2 分，最多 9 次',
       }),
       says('每次 2 分，最多 9 次。'),
@@ -76,7 +73,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
             '计分公式',
             ['assessment.formula'],
           )
-          const drafts = library.listFunctions(t, {}, admin)
+          const drafts = library.listFunctions({}, admin)
 
           const asked = yield* say('志愿服务每次 2 分，帮我写一个公式')
           // asked for the ability first, then everything goes on by itself
@@ -106,7 +103,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
             affects: null,
             choices: ['operation'],
             component: 'assessment-assist/formula-card',
-            card: { kind: 'create', inputs: ['次数'], passed: 2 },
+            card: { kind: 'create', inputs: ['次数', '奖项'], passed: 2 },
             detail: false,
           })
           expect((yield* drafts).total).toBe(0)
@@ -126,7 +123,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
             operation: '修改公式草稿',
             object: { id: known.functionId, name: '志愿服务', version: '修订 1' },
             choices: ['object', 'operation'],
-            card: { kind: 'change', lines: { added: 1, removed: 1 }, examples: { changed: 2 } },
+            card: { kind: 'change', lines: { added: 10, removed: 10 }, examples: { changed: 2 } },
             detail: true,
           })
           expect(cards(yield* press(second.change, 'object'))[1]).toMatchObject({
@@ -148,20 +145,18 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
           const { detail } = yield* service.detail(admin, id, fourth.change)
           expect(detail).toMatchObject({
             baseRevision: 3,
-            base: { source: sourceOf('4') },
-            source: sourceOf('5'),
-            examples: [
-              { kind: 'change', index: 0 },
-              { kind: 'change', index: 1 },
-            ],
+            base: { source: sourceOf(4) },
+            formula: { source: sourceOf(5) },
           })
           yield* library.updateDraft(
-            t,
             known.functionId,
             {
               expectedDraftRevision: 3,
-              draftSourceTs: sourceOf('5'),
-              draftTests: testsAt(5).slice(0, 1),
+              draft: {
+                source: sourceOf(5),
+                parameters: parametersFrom(PARAMETERS).parameters,
+                examples: examplesAt(5).slice(0, 1),
+              },
               candidate: { ref: 'assistant:' + id, edited: true },
             },
             admin,

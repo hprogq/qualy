@@ -105,16 +105,40 @@ export const failedCompilation = (how: keyof typeof COMPILER_FAILED): FormulaCom
  */
 export const FORMULA_NAME = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/
 
-/** what keeps an input schema from being a formula's parameters */
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** the names alone, of whatever is there to have one */
+const nameIssues = (parameters: unknown): readonly ProfileIssue[] => {
+  const properties = isRecord(parameters) ? parameters['properties'] : null
+  if (!isRecord(properties)) return []
+  return Object.entries(properties).flatMap(([name, schema]) => {
+    const options = isRecord(schema) && Array.isArray(schema['enum']) ? schema['enum'] : []
+    return [
+      { path: `properties.${name}`, name },
+      ...options
+        .filter((option) => typeof option === 'string')
+        .map((option) => ({ path: `properties.${name}.enum.${option}`, name: option })),
+    ]
+      .filter((one) => !FORMULA_NAME.test(one.name))
+      .map(({ path }) => ({ path, reason: 'formula-name-invalid' }))
+  })
+}
+
+/**
+ * What keeps an input schema from being a formula's parameters, all of it at
+ * once: whoever corrects one thing should not be told of the next only then.
+ */
 export const parameterIssues = (parameters: unknown): readonly ProfileIssue[] => {
-  const issues = validateInputProfile(parameters)
-  if (issues.length > 0) return issues
-  return Object.entries((parameters as InputSchema).properties).flatMap(([name, schema]) => [
-    ...(FORMULA_NAME.test(name) ? [] : [{ path: name, reason: 'formula-name-invalid' }]),
-    ...('enum' in schema ? schema.enum : [])
-      .filter((option) => !FORMULA_NAME.test(option))
-      .map((option) => ({ path: `${name}.enum.${option}`, reason: 'formula-name-invalid' })),
-  ])
+  const names = nameIssues(parameters)
+  // a name has the rule of its own here, and is not found wrong twice
+  const named = new Set(names.map(({ path }) => path))
+  return [
+    ...validateInputProfile(parameters).filter(
+      ({ path, reason }) => reason !== 'parameter-name-invalid' || !named.has(path),
+    ),
+    ...names,
+  ]
 }
 
 /**

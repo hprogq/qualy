@@ -1,9 +1,9 @@
 import TemplatesPage from '../src/client/FormulaTemplatesPage.tsx'
 import TemplatePage from '../src/client/FormulaTemplatePage.tsx'
 import { Effect } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { vi } from 'vitest'
+import { parametersOf, speakPlain } from './support/language.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // The library of formulas other people offered you.
@@ -15,23 +15,14 @@ import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from '.
 
 const VERSION_ID = '01920000-0000-7000-8000-0000000000a1'
 // every shape the reader has to render without losing a character: quotes of
-// both kinds, a template with an interpolation in it, both comment forms,
-// numbers and language constants, a type, words in Chinese, and the three
-// characters a page that built HTML out of this would swallow
-const RICH_SOURCE = `import { Schema, defineFormula } from '@qualy/formula'
+// both kinds, comments, numbers, words in Chinese, and the three characters a
+// page that built HTML out of this would swallow
+const RICH_SOURCE = `# what a batch pays for a place
+# a & b < c > d, which is text and not markup
 
-/* what a batch pays for a place
-   on the list, across two lines */
-type Rank = 1 | 2 | 3
-const LABELS: Record<string, string> = { first: "一等奖", second: '二等奖' }
-
-export default defineFormula({
-  // a & b < c > d, which is text and not markup
-  name: \`\${LABELS.first} 与 \${LABELS.second}\`,
-  input: Schema.input({ rank: Schema.integer({ minimum: 1, maximum: 3 }) }),
-  output: Schema.scoreAmount(),
-  run: ({ rank }) => (rank === 1 ? 5 : rank === 2 ? 3 : null ?? 0),
-})
+when level is national: give 8
+when level is school: refuse "一等奖" 与 '二等奖' ${'$'}{level}
+give 2
 `
 const NEW_FUNCTION_ID = '01920000-0000-7000-8000-0000000000b1'
 
@@ -44,10 +35,19 @@ const template = (over: Record<string, unknown> = {}) => ({
   publishedAt: '2026-02-01T00:00:00.000Z',
   authorUserId: '01920000-0000-7000-8000-0000000000d1',
   authorName: '张老师',
-  parameters: ['level'],
+  releaseName: '规则 3',
+  parameters: parametersOf({
+    level: { type: 'string', enum: ['national', 'school'], title: '等级' },
+  }),
   sourceStatus: 'active',
   ...over,
 })
+
+let leave = () => {}
+beforeAll(() => {
+  leave = speakPlain()
+})
+afterAll(() => leave())
 
 const PAGES = [
   { id: 'assessment-formula/templates', path: '/assessment/formula-templates' },
@@ -82,10 +82,9 @@ const open = (
           Effect.succeed({
             template: {
               ...template(),
-              sourceTs: 'export default defineFormula({})',
-              tests: [{ name: 'ok', input: {}, expected: '3' }],
-              inputSchema: {},
-              outputSchema: {},
+              language: 'plain',
+              source: 'give 3\n',
+              examples: [{ name: 'ok', input: { level: 'school' }, expected: '3' }],
               ...had.detail,
             },
           }),
@@ -171,17 +170,10 @@ describe('the formula template library', () => {
     await open({
       route: `/assessment/formula-templates/${VERSION_ID}`,
       detail: {
-        tests: [
+        examples: [
           { name: '国家级一等奖', input: { level: 'national' }, expected: '8' },
           { name: '校级', input: { level: 'school' }, expected: '2' },
         ],
-        inputSchema: {
-          type: 'object',
-          properties: { level: { type: 'string' } },
-          required: ['level'],
-          additionalProperties: false,
-          'x-qualy-order': ['level'],
-        },
       },
     })
     await page.getByTestId('template-examples-open').click()
@@ -193,7 +185,7 @@ describe('the formula template library', () => {
   it('reads the source out exactly, whatever the highlighter makes of it', async () => {
     await open({
       route: `/assessment/formula-templates/${VERSION_ID}`,
-      detail: { sourceTs: RICH_SOURCE },
+      detail: { source: RICH_SOURCE },
     })
     const view = page.getByTestId('template-source')
     await expect.element(view).toBeVisible()
@@ -222,7 +214,7 @@ describe('the formula template library', () => {
     expect(document.querySelectorAll('[data-testid="template-source"] code div')).toHaveLength(0)
     expect(code()).toContain('a & b < c > d')
     expect(code()).toContain('一等奖')
-    expect(code()).toContain('${LABELS.first}')
+    expect(code()).toContain('${level}')
   }, 30_000)
 
   it('offers no way to follow the source it came from', async () => {

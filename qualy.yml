@@ -59,12 +59,7 @@ plugins:
   '@qualy/plugin-assessment-evidence': {}
   '@qualy/plugin-audit': {}
   '@qualy/plugin-sandbox': {}
-  '@qualy/plugin-assessment-formula':
-    config:
-      # Deployment B (2026-09-12): new formula bindings are open; the writer
-      # was enabled after the existing-state audit came back clean. Set to
-      # false to close it again - questions already bound keep running.
-      authoring: true
+  '@qualy/plugin-assessment-formula': {}
   '@qualy/plugin-assessment-formula-moonbit': {}
   '@qualy/plugin-settings': {}
   '@qualy/plugin-directory-import': {}

@@ -24,15 +24,13 @@ import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
 import { bindScoringRuntimes } from './scoring/runtime-provider.ts'
 import { serviceLayer } from './server/index.ts'
 
-export { Assessment, serviceLayer, type PhaseSpecInput } from './server/index.ts'
+export { Assessment, type PhaseSpecInput } from './server/index.ts'
 export { frozenCalculatorOf } from './scoring/plan.ts'
 export { fixedScoring } from './scoring/configuration.ts'
 export { readScoringPlan } from './scoring/read-plan.ts'
 export { auditStoredPlans } from './scoring/stored-plans.ts'
-export { builtinAggregators, builtinCalculators, scaledAmount } from './scoring/builtins.ts'
+export { scaledAmount } from './scoring/builtins.ts'
 export { constantDriver } from './item/constant.ts'
-export { scoringRuntimeProvider } from './scoring/runtime-provider.ts'
-export { scoringAuthoringPolicyProvider } from './scoring/authoring-policy-provider.ts'
 
 const byKey = <K extends string, T extends { readonly [key in K]: string }>(
   key: K,

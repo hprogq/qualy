@@ -1,21 +1,32 @@
-// The scoring formulas the demonstration's rules use, as a school's staff
-// would write them in the formula workbench.
+// The scoring formulas the demonstration's rules use, as an institution's
+// staff would write them in the formula workbench.
 //
-// A formula sees three kinds of input, and the rules module decides which
-// is which for every question that uses it:
+// A formula sees two kinds of parameter, and the rules module decides which
+// is which for every item that uses it:
 //
-// - a constant the administrator fixed for the batch (0.2 for taking part,
-//   0.5 for a team, the score of a first place) - formulas cannot write a
-//   fractional literal, so every such number is a constant by construction,
-//   and a later batch changing one is a rule change nobody had to recode
+// - a constant the administrator fixed for the round (0.2 off for every place
+//   further back, half for a team, the score of a first place), so that a
+//   later round changing one is a rule change nobody had to recode
 // - a value the reviewer determines on approval (the level, the place, the
-//   points an organiser set), which the student's own filing pre-fills
-// - nothing else: no formula reads the form directly
+//   points an organiser set), which the participant's own filing pre-fills
 //
-// Tables that are pure structure (research kind by role) are written in
-// tenths and multiplied by a score-unit constant.
+// Tables that are pure structure (research kind by role) are written into the
+// formula itself.
 
-export interface FormulaTest {
+import {
+  ENUM_LABELS,
+  DECIMAL_MAXIMUM,
+  MAX_SCALE,
+  DECIMAL_MINIMUM,
+  normalizeInputSchema,
+  type InputSchema,
+  type NormalizedInputSchema,
+} from '@qualy/value-schema'
+
+/** the language all of them are written in */
+export const LANGUAGE = 'moonbit'
+
+export interface FormulaExample {
   readonly name: string
   readonly input: Readonly<Record<string, unknown>>
   readonly expected: string
@@ -24,8 +35,9 @@ export interface FormulaTest {
 export interface FormulaVersion {
   readonly releaseName: string
   readonly releaseNotes?: string
+  readonly parameters: NormalizedInputSchema
   readonly source: string
-  readonly tests: readonly FormulaTest[]
+  readonly examples: readonly FormulaExample[]
 }
 
 export interface FormulaSpec {
@@ -35,13 +47,54 @@ export interface FormulaSpec {
   readonly versions: readonly FormulaVersion[]
 }
 
-const zh = (title: string, description?: string) =>
-  `{ title: '${title}'${description === undefined ? '' : `, description: '${description}'`}, i18n: { 'zh-CN': { title: '${title}'${description === undefined ? '' : `, description: '${description}'`} } } }`
+type Parameters = InputSchema['properties']
+type Parameter = Parameters[string]
 
-const decimalInput = (title: string, minimum: string, maximum: string, description?: string) =>
-  `Schema.decimal({ minimum: '${minimum}', maximum: '${maximum}', maxScale: 2, ...${zh(title, description)} })`
+const given = (properties: Parameters): NormalizedInputSchema =>
+  normalizeInputSchema({
+    type: 'object',
+    additionalProperties: false,
+    properties,
+    required: Object.keys(properties),
+    'x-qualy-order': Object.keys(properties),
+  })
 
-const LEVELS = `{ national: '国家级', provincial: '省部级', municipal: '市级' }`
+const words = (title: string, description?: string) => ({
+  title,
+  ...(description === undefined ? {} : { description }),
+})
+
+const decimal = (
+  title: string,
+  minimum: string,
+  maximum: string,
+  description?: string,
+): Parameter => ({
+  type: 'string',
+  format: 'qualy-decimal',
+  [DECIMAL_MINIMUM]: minimum,
+  [DECIMAL_MAXIMUM]: maximum,
+  [MAX_SCALE]: 2,
+  ...words(title, description),
+})
+
+const integer = (
+  title: string,
+  minimum: number,
+  maximum: number,
+  description?: string,
+): Parameter => ({ type: 'integer', minimum, maximum, ...words(title, description) })
+
+const yes = (title: string): Parameter => ({ type: 'boolean', title })
+
+const choice = (title: string, options: Readonly<Record<string, string>>): Parameter => ({
+  type: 'string',
+  enum: Object.keys(options),
+  [ENUM_LABELS]: options,
+  title,
+})
+
+const LEVELS = { national: '国家级', provincial: '省部级', municipal: '市级' }
 
 const identity: FormulaSpec = {
   key: 'identity',
@@ -51,17 +104,12 @@ const identity: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    value: ${decimalInput('认定分值', '-20', '75')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input) => input.value,
-})
+      parameters: given({ value: decimal('认定分值', '-20', '75') }),
+      source: `fn score(given : Input) -> Decimal {
+  given.value
+}
 `,
-      tests: [
+      examples: [
         { name: '正分', input: { value: '61.16' }, expected: '61.16' },
         { name: '扣分', input: { value: '-0.5' }, expected: '-0.5' },
       ],
@@ -69,32 +117,7 @@ export default defineFormula({
   ],
 }
 
-const campusSource = `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    participation: ${decimalInput('参与分', '0', '1', '活动主办方公布的参与分值')},
-    awardLevel: Schema.choice(
-      { none: '未获奖', college: '院级', university: '校级' },
-      { title: '获奖级别', i18n: { 'zh-CN': { title: '获奖级别', enumLabels: { none: '未获奖', college: '院级', university: '校级' } } } },
-    ),
-    awardRank: Schema.integer({ minimum: 1, maximum: 4, ...${zh('获奖名次', '1 至 3 为第一至第三名，4 为第三名以下')} }),
-    collegeFirst: ${decimalInput('院级第一名加分', '0', '1')},
-    universityFirst: ${decimalInput('校级第一名加分', '0', '1')},
-    rankStep: ${decimalInput('名次递减', '0', '1')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => {
-    const d = q.decimal
-    if (input.awardLevel === 'none') return input.participation
-    const first = input.awardLevel === 'college' ? input.collegeFirst : input.universityFirst
-    const award = d.max(d.sub(first, d.mulInteger(input.rankStep, input.awardRank - 1)), d.fromInteger(0))
-    return d.add(input.participation, award)
-  },
-})
-`
-
-const campusConstants = { collegeFirst: '0.4', universityFirst: '0.5', rankStep: '0.1' }
+const campusConstants = { college_first: '0.4', university_first: '0.5', rank_step: '0.1' }
 
 const campus: FormulaSpec = {
   key: 'campus',
@@ -103,11 +126,28 @@ const campus: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: campusSource,
-      tests: [
+      parameters: given({
+        participation: decimal('参与分', '0', '1', '活动主办方公布的参与分值'),
+        award_level: choice('获奖级别', { none: '未获奖', college: '院级', university: '校级' }),
+        award_rank: integer('获奖名次', 1, 4, '1 至 3 为第一至第三名，4 为第三名以下'),
+        college_first: decimal('院级第一名加分', '0', '1'),
+        university_first: decimal('校级第一名加分', '0', '1'),
+        rank_step: decimal('名次递减', '0', '1'),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+  let first = match given.award_level {
+    None => return given.participation
+    College => given.college_first
+    University => given.university_first
+  }
+  let award = first - given.rank_step * whole(given.award_rank - 1)
+  given.participation + max(award, dec("0"))
+}
+`,
+      examples: [
         {
           name: '只参与',
-          input: { ...campusConstants, participation: '0.2', awardLevel: 'none', awardRank: 1 },
+          input: { ...campusConstants, participation: '0.2', award_level: 'none', award_rank: 1 },
           expected: '0.2',
         },
         {
@@ -115,14 +155,19 @@ const campus: FormulaSpec = {
           input: {
             ...campusConstants,
             participation: '0.2',
-            awardLevel: 'university',
-            awardRank: 1,
+            award_level: 'university',
+            award_rank: 1,
           },
           expected: '0.7',
         },
         {
           name: '院级第三名以下',
-          input: { ...campusConstants, participation: '0.2', awardLevel: 'college', awardRank: 4 },
+          input: {
+            ...campusConstants,
+            participation: '0.2',
+            award_level: 'college',
+            award_rank: 4,
+          },
           expected: '0.3',
         },
       ],
@@ -131,48 +176,29 @@ const campus: FormulaSpec = {
 }
 
 const competitionConstants = {
-  nationalFirst: '3',
-  provincialFirst: '2',
-  municipalFirst: '1',
-  rankStep: '0.2',
-  teamFactor: '0.5',
+  national_first: '3',
+  provincial_first: '2',
+  municipal_first: '1',
+  rank_step: '0.2',
+  team_factor: '0.5',
 }
 
-const competitionSource = (
-  teamStep: boolean,
-) => `import { Schema, defineFormula } from '@qualy/formula'
+const competitionParameters: Parameters = {
+  level: choice('竞赛级别', LEVELS),
+  rank: integer('折算名次', 1, 20, '一等奖为第 1 名，依次类推'),
+  team: yes('集体项目'),
+  national_first: decimal('国家级第一名', '0', '10'),
+  provincial_first: decimal('省部级第一名', '0', '10'),
+  municipal_first: decimal('市级第一名', '0', '10'),
+  rank_step: decimal('名次递减', '0', '1'),
+  team_factor: decimal('集体项目系数', '0', '1'),
+}
 
-export default defineFormula({
-  input: Schema.input({
-    level: Schema.choice(${LEVELS}, { title: '竞赛级别', i18n: { 'zh-CN': { title: '竞赛级别', enumLabels: ${LEVELS} } } }),
-    rank: Schema.integer({ minimum: 1, maximum: 20, ...${zh('折算名次', '一等奖为第 1 名，依次类推')} }),
-    team: Schema.boolean(${zh('集体项目')}),
-    nationalFirst: ${decimalInput('国家级第一名', '0', '10')},
-    provincialFirst: ${decimalInput('省部级第一名', '0', '10')},
-    municipalFirst: ${decimalInput('市级第一名', '0', '10')},
-    rankStep: ${decimalInput('名次递减', '0', '1')},
-    teamFactor: ${decimalInput('集体项目系数', '0', '1')},${
-      teamStep
-        ? `
-    teamRankStep: ${decimalInput('集体项目名次递减', '0', '1')},`
-        : ''
-    }
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => {
-    const d = q.decimal
-    const first =
-      input.level === 'national'
-        ? input.nationalFirst
-        : input.level === 'provincial'
-          ? input.provincialFirst
-          : input.municipalFirst
-    const base = input.team ? d.mul(first, input.teamFactor) : first
-    const step = ${teamStep ? 'input.team ? input.teamRankStep : input.rankStep' : 'input.rankStep'}
-    return d.max(d.sub(base, d.mulInteger(step, input.rank - 1)), d.fromInteger(0))
-  },
-})
-`
+const competitionFirst = `  let first = match given.level {
+    National => given.national_first
+    Provincial => given.provincial_first
+    Municipal => given.municipal_first
+  }`
 
 const competition: FormulaSpec = {
   key: 'competition',
@@ -181,8 +207,14 @@ const competition: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: competitionSource(false),
-      tests: [
+      parameters: given(competitionParameters),
+      source: `fn score(given : Input) -> Decimal {
+${competitionFirst}
+  let base = if given.team { first * given.team_factor } else { first }
+  max(base - given.rank_step * whole(given.rank - 1), dec("0"))
+}
+`,
+      examples: [
         {
           name: '省级第三名（个人）',
           input: { ...competitionConstants, level: 'provincial', rank: 3, team: false },
@@ -198,13 +230,26 @@ const competition: FormulaSpec = {
     {
       releaseName: '集体项目递减 0.1',
       releaseNotes: '按新版细则，集体项目的名次递减由 0.2 调整为 0.1。',
-      source: competitionSource(true),
-      tests: [
+      parameters: given({
+        ...competitionParameters,
+        team_rank_step: decimal('集体项目名次递减', '0', '1'),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+${competitionFirst}
+  let (base, step) = if given.team {
+    (first * given.team_factor, given.team_rank_step)
+  } else {
+    (first, given.rank_step)
+  }
+  max(base - step * whole(given.rank - 1), dec("0"))
+}
+`,
+      examples: [
         {
           name: '省级第三名（集体）',
           input: {
             ...competitionConstants,
-            teamRankStep: '0.1',
+            team_rank_step: '0.1',
             level: 'provincial',
             rank: 3,
             team: true,
@@ -215,7 +260,7 @@ const competition: FormulaSpec = {
           name: '国家级第四名（集体）',
           input: {
             ...competitionConstants,
-            teamRankStep: '0.1',
+            team_rank_step: '0.1',
             level: 'national',
             rank: 4,
             team: true,
@@ -226,7 +271,7 @@ const competition: FormulaSpec = {
           name: '省级第三名（个人）',
           input: {
             ...competitionConstants,
-            teamRankStep: '0.1',
+            team_rank_step: '0.1',
             level: 'provincial',
             rank: 3,
             team: false,
@@ -238,18 +283,16 @@ const competition: FormulaSpec = {
   ],
 }
 
-const SPORT_AWARDS = `{ none: '未获奖', national: '国家级', provincial: '省部级', municipal: '市级' }`
-
 const sportConstants = {
-  nationalParticipation: '1.5',
-  provincialParticipation: '1.2',
-  municipalParticipation: '1',
-  nationalFirst: '1',
-  provincialFirst: '0.8',
-  municipalFirst: '0.6',
-  rankStep: '0.2',
-  teamRankStep: '0.1',
-  teamFactor: '0.5',
+  national_participation: '1.5',
+  provincial_participation: '1.2',
+  municipal_participation: '1',
+  national_first: '1',
+  provincial_first: '0.8',
+  municipal_first: '0.6',
+  rank_step: '0.2',
+  team_rank_step: '0.1',
+  team_factor: '0.5',
 }
 
 const sport: FormulaSpec = {
@@ -259,54 +302,48 @@ const sport: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    participationLevel: Schema.choice(${LEVELS}, { title: '参与级别', i18n: { 'zh-CN': { title: '参与级别', enumLabels: ${LEVELS} } } }),
-    awardLevel: Schema.choice(${SPORT_AWARDS}, { title: '获奖级别', i18n: { 'zh-CN': { title: '获奖级别', enumLabels: ${SPORT_AWARDS} } } }),
-    rank: Schema.integer({ minimum: 1, maximum: 20, ...${zh('折算名次')} }),
-    team: Schema.boolean(${zh('集体项目')}),
-    nationalParticipation: ${decimalInput('国家级参与分', '0', '5')},
-    provincialParticipation: ${decimalInput('省部级参与分', '0', '5')},
-    municipalParticipation: ${decimalInput('市级参与分', '0', '5')},
-    nationalFirst: ${decimalInput('国家级第一名奖分', '0', '5')},
-    provincialFirst: ${decimalInput('省部级第一名奖分', '0', '5')},
-    municipalFirst: ${decimalInput('市级第一名奖分', '0', '5')},
-    rankStep: ${decimalInput('名次递减', '0', '1')},
-    teamRankStep: ${decimalInput('集体项目名次递减', '0', '1')},
-    teamFactor: ${decimalInput('集体项目系数', '0', '1')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => {
-    const d = q.decimal
-    const participation =
-      input.participationLevel === 'national'
-        ? input.nationalParticipation
-        : input.participationLevel === 'provincial'
-          ? input.provincialParticipation
-          : input.municipalParticipation
-    if (input.awardLevel === 'none') return participation
-    const first =
-      input.awardLevel === 'national'
-        ? input.nationalFirst
-        : input.awardLevel === 'provincial'
-          ? input.provincialFirst
-          : input.municipalFirst
-    const base = input.team ? d.mul(first, input.teamFactor) : first
-    const step = input.team ? input.teamRankStep : input.rankStep
-    const award = d.max(d.sub(base, d.mulInteger(step, input.rank - 1)), d.fromInteger(0))
-    return d.add(participation, award)
-  },
-})
+      parameters: given({
+        participation_level: choice('参与级别', LEVELS),
+        award_level: choice('获奖级别', { none: '未获奖', ...LEVELS }),
+        rank: integer('折算名次', 1, 20),
+        team: yes('集体项目'),
+        national_participation: decimal('国家级参与分', '0', '5'),
+        provincial_participation: decimal('省部级参与分', '0', '5'),
+        municipal_participation: decimal('市级参与分', '0', '5'),
+        national_first: decimal('国家级第一名奖分', '0', '5'),
+        provincial_first: decimal('省部级第一名奖分', '0', '5'),
+        municipal_first: decimal('市级第一名奖分', '0', '5'),
+        rank_step: decimal('名次递减', '0', '1'),
+        team_rank_step: decimal('集体项目名次递减', '0', '1'),
+        team_factor: decimal('集体项目系数', '0', '1'),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+  let participation = match given.participation_level {
+    National => given.national_participation
+    Provincial => given.provincial_participation
+    Municipal => given.municipal_participation
+  }
+  let first = match given.award_level {
+    None => return participation
+    National => given.national_first
+    Provincial => given.provincial_first
+    Municipal => given.municipal_first
+  }
+  let (base, step) = if given.team {
+    (first * given.team_factor, given.team_rank_step)
+  } else {
+    (first, given.rank_step)
+  }
+  participation + max(base - step * whole(given.rank - 1), dec("0"))
+}
 `,
-      tests: [
+      examples: [
         {
           name: '省级参与、省级第一名（集体）',
           input: {
             ...sportConstants,
-            participationLevel: 'provincial',
-            awardLevel: 'provincial',
+            participation_level: 'provincial',
+            award_level: 'provincial',
             rank: 1,
             team: true,
           },
@@ -316,8 +353,8 @@ export default defineFormula({
           name: '市级参与、未获奖',
           input: {
             ...sportConstants,
-            participationLevel: 'municipal',
-            awardLevel: 'none',
+            participation_level: 'municipal',
+            award_level: 'none',
             rank: 1,
             team: false,
           },
@@ -328,44 +365,50 @@ export default defineFormula({
   ],
 }
 
-/** a table in tenths, by a choice, times the score unit */
-const tableSource = (
-  choices: readonly { key: string; label: string; tenths: number }[],
-  input: { name: string; title: string },
-) => {
-  const labels = `{ ${choices.map((c) => `'${c.key}': '${c.label}'`).join(', ')} }`
-  const table = `{ ${choices.map((c) => `'${c.key}': ${c.tenths}`).join(', ')} }`
-  return `import { Schema, defineFormula } from '@qualy/formula'
+/** `paper_core` as a formula writes it: `PaperCore` */
+const member = (option: string): string =>
+  option.replace(/(?:^|_)([a-z])/g, (_, letter: string) => letter.toUpperCase())
 
-const TENTHS = ${table}
-
-export default defineFormula({
-  input: Schema.input({
-    ${input.name}: Schema.choice(${labels}, { title: '${input.title}', i18n: { 'zh-CN': { title: '${input.title}', enumLabels: ${labels} } } }),
-    scoreUnit: ${decimalInput('分值单位', '0', '1', '表中分值以此为单位，通常为 0.1')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => q.decimal.mulInteger(input.scoreUnit, TENTHS[input.${input.name}]),
-})
-`
+/** what each option of one choice is worth */
+const tableFormula = (
+  key: string,
+  name: string,
+  description: string,
+  input: { readonly name: string; readonly title: string },
+  options: readonly { readonly key: string; readonly label: string; readonly points: string }[],
+  examples: readonly FormulaExample[],
+): FormulaSpec => ({
+  key,
+  name,
+  description,
+  versions: [
+    {
+      releaseName: '初版',
+      parameters: given({
+        [input.name]: choice(
+          input.title,
+          Object.fromEntries(options.map((option) => [option.key, option.label])),
+        ),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+  match given.${input.name} {
+${options.map((option) => `    ${member(option.key)} => dec("${option.points}")\n`).join('')}  }
 }
+`,
+      examples,
+    },
+  ],
+})
 
 const RESEARCH_KINDS = [
-  ['paper-core', '专业相关论文 - 核心刊物', [50, 30, 20, 10, 5]],
-  ['paper-general', '专业相关论文 - 一般刊物', [30, 20, 10, 8, 4]],
-  ['paper-proceedings', '专业相关论文 - 正式出版的论文集', [20, 10, 8, 6, 3]],
-  ['project-national', '专业相关科研课题立项 - 国家级', [50, 40, 35, 30, 15]],
-  ['project-provincial', '专业相关科研课题立项 - 省部级', [40, 30, 25, 20, 10]],
-  ['project-university', '专业相关科研课题立项 - 校级', [20, 10, 8, 6, 3]],
-  ['utility-patent', '专业相关知识产权成果 - 实用新型专利', [30, 20, 10, 5, 3]],
-  ['software', '专业相关知识产权成果 - 软件著作权', [10, 8, 6, 4, 2]],
-] as const
-const RESEARCH_ROLES = [
-  ['lead', '主持人'],
-  ['first', '第一参与人'],
-  ['second', '第二参与人'],
-  ['third', '第三参与人'],
-  ['fourth', '第四参与人'],
+  ['paper_core', '专业相关论文 - 核心刊物', ['5', '3', '2', '1', '0.5']],
+  ['paper_general', '专业相关论文 - 一般刊物', ['3', '2', '1', '0.8', '0.4']],
+  ['paper_proceedings', '专业相关论文 - 正式出版的论文集', ['2', '1', '0.8', '0.6', '0.3']],
+  ['project_national', '专业相关科研课题立项 - 国家级', ['5', '4', '3.5', '3', '1.5']],
+  ['project_provincial', '专业相关科研课题立项 - 省部级', ['4', '3', '2.5', '2', '1']],
+  ['project_university', '专业相关科研课题立项 - 校级', ['2', '1', '0.8', '0.6', '0.3']],
+  ['utility_patent', '专业相关知识产权成果 - 实用新型专利', ['3', '2', '1', '0.5', '0.3']],
+  ['software', '专业相关知识产权成果 - 软件著作权', ['1', '0.8', '0.6', '0.4', '0.2']],
 ] as const
 
 const research: FormulaSpec = {
@@ -375,38 +418,47 @@ const research: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-const TENTHS: Record<string, readonly number[]> = {
-${RESEARCH_KINDS.map(([key, , row]) => `  '${key}': [${row.join(', ')}],`).join('\n')}
+      parameters: given({
+        kind: choice(
+          '成果类别',
+          Object.fromEntries(RESEARCH_KINDS.map(([key, label]) => [key, label])),
+        ),
+        role: choice('参与身份', {
+          lead: '主持人',
+          first: '第一参与人',
+          second: '第二参与人',
+          third: '第三参与人',
+          fourth: '第四参与人',
+        }),
+      }),
+      source: `/// 每类成果从主持人到第四参与人的分值
+fn points(kind : Kind) -> Array[String] {
+  match kind {
+${RESEARCH_KINDS.map(
+  ([key, , row]) => `    ${member(key)} => [${row.map((one) => `"${one}"`).join(', ')}]\n`,
+).join('')}  }
 }
-const ROLES = [${RESEARCH_ROLES.map(([key]) => `'${key}'`).join(', ')}] as const
-const KINDS = { ${RESEARCH_KINDS.map(([key, label]) => `'${key}': '${label}'`).join(', ')} }
-const ROLE_LABELS = { ${RESEARCH_ROLES.map(([key, label]) => `'${key}': '${label}'`).join(', ')} }
 
-export default defineFormula({
-  input: Schema.input({
-    kind: Schema.choice(KINDS, { title: '成果类别', i18n: { 'zh-CN': { title: '成果类别', enumLabels: KINDS } } }),
-    role: Schema.choice(ROLE_LABELS, { title: '参与身份', i18n: { 'zh-CN': { title: '参与身份', enumLabels: ROLE_LABELS } } }),
-    scoreUnit: ${decimalInput('分值单位', '0', '1', '表中分值以此为单位，通常为 0.1')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => {
-    const row = TENTHS[input.kind]
-    if (row === undefined) return q.fail('unknown research kind')
-    return q.decimal.mulInteger(input.scoreUnit, row[ROLES.indexOf(input.role)] ?? 0)
-  },
-})
+fn score(given : Input) -> Decimal {
+  let place = match given.role {
+    Lead => 0
+    First => 1
+    Second => 2
+    Third => 3
+    Fourth => 4
+  }
+  dec(points(given.kind)[place])
+}
 `,
-      tests: [
+      examples: [
         {
           name: '一般刊物主持人',
-          input: { kind: 'paper-general', role: 'lead', scoreUnit: '0.1' },
+          input: { kind: 'paper_general', role: 'lead' },
           expected: '3',
         },
         {
           name: '软件著作权第三参与人',
-          input: { kind: 'software', role: 'third', scoreUnit: '0.1' },
+          input: { kind: 'software', role: 'third' },
           expected: '0.4',
         },
       ],
@@ -414,39 +466,19 @@ export default defineFormula({
   ],
 }
 
-const tableFormula = (
-  key: string,
-  name: string,
-  description: string,
-  input: { name: string; title: string },
-  choices: readonly { key: string; label: string; tenths: number }[],
-  tests: readonly FormulaTest[],
-): FormulaSpec => ({
-  key,
-  name,
-  description,
-  versions: [{ releaseName: '初版', source: tableSource(choices, input), tests }],
-})
-
 const article = tableFormula(
   'article',
   '学术论文、期刊投稿',
   '按发表渠道查表。',
   { name: 'outlet', title: '发表渠道' },
   [
-    { key: 'news-national', label: '全国性官方新闻网站', tenths: 10 },
-    { key: 'news-provincial', label: '省市级官方新闻网站', tenths: 5 },
-    { key: 'journal-national', label: '校外全国性刊物', tenths: 15 },
-    { key: 'journal-provincial', label: '校外省市级刊物', tenths: 10 },
-    { key: 'campus', label: '校内刊物、网站或公众号', tenths: 3 },
+    { key: 'news_national', label: '全国性官方新闻网站', points: '1' },
+    { key: 'news_provincial', label: '省市级官方新闻网站', points: '0.5' },
+    { key: 'journal_national', label: '校外全国性刊物', points: '1.5' },
+    { key: 'journal_provincial', label: '校外省市级刊物', points: '1' },
+    { key: 'campus', label: '校内刊物、网站或公众号', points: '0.3' },
   ],
-  [
-    {
-      name: '全国性刊物',
-      input: { outlet: 'journal-national', scoreUnit: '0.1' },
-      expected: '1.5',
-    },
-  ],
+  [{ name: '全国性刊物', input: { outlet: 'journal_national' }, expected: '1.5' }],
 )
 
 const cadre = tableFormula(
@@ -455,12 +487,12 @@ const cadre = tableFormula(
   '按职务等级给分，身兼多职者取最高。',
   { name: 'tier', title: '职务等级' },
   [
-    { key: 'president', label: '学生组织主席团成员、分团委副书记', tenths: 30 },
-    { key: 'officer', label: '学生组织部长、年级长、团支书、班长', tenths: 20 },
-    { key: 'deputy', label: '学生组织副部长、学习委员', tenths: 15 },
-    { key: 'member', label: '学生组织部员、其他班委', tenths: 10 },
+    { key: 'president', label: '学生组织主席团成员、分团委副书记', points: '3' },
+    { key: 'officer', label: '学生组织部长、年级长、团支书、班长', points: '2' },
+    { key: 'deputy', label: '学生组织副部长、学习委员', points: '1.5' },
+    { key: 'member', label: '学生组织部员、其他班委', points: '1' },
   ],
-  [{ name: '班长', input: { tier: 'officer', scoreUnit: '0.1' }, expected: '2' }],
+  [{ name: '班长', input: { tier: 'officer' }, expected: '2' }],
 )
 
 const dorm = tableFormula(
@@ -469,10 +501,10 @@ const dorm = tableFormula(
   '寝室卫生检查学期平均 90 分及以上，寝室长与成员分别给分。',
   { name: 'role', title: '寝室身份' },
   [
-    { key: 'leader', label: '寝室长', tenths: 10 },
-    { key: 'member', label: '寝室成员', tenths: 8 },
+    { key: 'leader', label: '寝室长', points: '1' },
+    { key: 'member', label: '寝室成员', points: '0.8' },
   ],
-  [{ name: '成员', input: { role: 'member', scoreUnit: '0.1' }, expected: '0.8' }],
+  [{ name: '成员', input: { role: 'member' }, expected: '0.8' }],
 )
 
 const perCount: FormulaSpec = {
@@ -482,48 +514,33 @@ const perCount: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    count: Schema.integer({ minimum: 0, maximum: 50, ...${zh('次数')} }),
-    perTime: ${decimalInput('每次分值', '-5', '5')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => q.decimal.mulInteger(input.perTime, input.count),
-})
+      parameters: given({
+        count: integer('次数', 0, 50),
+        per_time: decimal('每次分值', '-5', '5'),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+  given.per_time * whole(given.count)
+}
 `,
-      tests: [
-        { name: '缺勤 5 次', input: { count: 5, perTime: '-0.5' }, expected: '-2.5' },
-        { name: '不及格 2 门', input: { count: 2, perTime: '-1' }, expected: '-2' },
+      examples: [
+        { name: '缺勤 5 次', input: { count: 5, per_time: '-0.5' }, expected: '-2.5' },
+        { name: '不及格 2 门', input: { count: 2, per_time: '-1' }, expected: '-2' },
       ],
     },
   ],
 }
 
-const allRound: FormulaSpec = {
-  key: 'all-round',
-  name: '全科优秀加分',
-  description: '所修课程全部 85 分及以上加 2 分，全部 80 分及以上加 1 分。',
-  versions: [
-    {
-      releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-const TIERS = { excellent: '全部 85 分及以上', good: '全部 80 分及以上' }
-
-export default defineFormula({
-  input: Schema.input({
-    tier: Schema.choice(TIERS, { title: '成绩档次', i18n: { 'zh-CN': { title: '成绩档次', enumLabels: TIERS } } }),
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => q.decimal.fromInteger(input.tier === 'excellent' ? 2 : 1),
-})
-`,
-      tests: [{ name: '全部 85 分及以上', input: { tier: 'excellent' }, expected: '2' }],
-    },
+const allRound = tableFormula(
+  'all-round',
+  '全科优秀加分',
+  '所修课程全部 85 分及以上加 2 分，全部 80 分及以上加 1 分。',
+  { name: 'tier', title: '成绩档次' },
+  [
+    { key: 'excellent', label: '全部 85 分及以上', points: '2' },
+    { key: 'good', label: '全部 80 分及以上', points: '1' },
   ],
-}
+  [{ name: '全部 85 分及以上', input: { tier: 'excellent' }, expected: '2' }],
+)
 
 const scaled: FormulaSpec = {
   key: 'scaled',
@@ -533,18 +550,15 @@ const scaled: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    value: ${decimalInput('认定值', '0', '100')},
-    factor: ${decimalInput('折算系数', '0', '1')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => q.decimal.quantize(q.decimal.mul(input.value, input.factor), 2),
-})
+      parameters: given({
+        value: decimal('认定值', '0', '100'),
+        factor: decimal('折算系数', '0', '1'),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+  (given.value * given.factor).round(2)
+}
 `,
-      tests: [
+      examples: [
         { name: '平均学分绩 94.48', input: { value: '94.48', factor: '0.8' }, expected: '75.58' },
         { name: '品德文体 21.4', input: { value: '21.4', factor: '0.4' }, expected: '8.56' },
       ],
@@ -579,20 +593,17 @@ const serviceHours: FormulaSpec = {
   versions: [
     {
       releaseName: '初版',
-      source: `import { Schema, defineFormula } from '@qualy/formula'
-
-export default defineFormula({
-  input: Schema.input({
-    hours: ${decimalInput('认定时长', '0', '200')},
-    perHour: ${decimalInput('每小时分值', '0', '1')},
-  }),
-  output: Schema.scoreAmount(),
-  run: (input, q) => q.decimal.quantize(q.decimal.mul(input.hours, input.perHour), 2),
-})
+      parameters: given({
+        hours: decimal('认定时长', '0', '200'),
+        per_hour: decimal('每小时分值', '0', '1'),
+      }),
+      source: `fn score(given : Input) -> Decimal {
+  (given.hours * given.per_hour).round(2)
+}
 `,
-      tests: [
-        { name: '半天服务', input: { hours: '4', perHour: '0.1' }, expected: '0.4' },
-        { name: '含半小时时长', input: { hours: '7.5', perHour: '0.1' }, expected: '0.75' },
+      examples: [
+        { name: '半天服务', input: { hours: '4', per_hour: '0.1' }, expected: '0.4' },
+        { name: '含半小时时长', input: { hours: '7.5', per_hour: '0.1' }, expected: '0.75' },
       ],
     },
   ],
@@ -604,11 +615,11 @@ const languageBand = tableFormula(
   '按单份语言能力证书的认定等级给分，草稿供规则维护时试算。',
   { name: 'level', title: '认定等级' },
   [
-    { key: 'qualified', label: '合格', tenths: 10 },
-    { key: 'good', label: '良好', tenths: 15 },
-    { key: 'excellent', label: '优秀', tenths: 20 },
+    { key: 'qualified', label: '合格', points: '1' },
+    { key: 'good', label: '良好', points: '1.5' },
+    { key: 'excellent', label: '优秀', points: '2' },
   ],
-  [{ name: '优秀等级', input: { level: 'excellent', scoreUnit: '0.1' }, expected: '2' }],
+  [{ name: '优秀等级', input: { level: 'excellent' }, expected: '2' }],
 )
 
 /** The administrator's own: the first is published, the second is a draft. */

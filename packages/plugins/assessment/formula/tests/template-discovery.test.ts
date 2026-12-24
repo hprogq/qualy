@@ -1,18 +1,22 @@
-import { inspect } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import { Effect, Exit, Layer } from 'effect'
+import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
-import type { Orm } from '@qualy/plugin-database/server'
-import type { Rbac } from '@qualy/rbac-contract/effect'
+import { FormulaLibrary } from '../src/server/library.ts'
+import { FormulaTemplateLibrary } from '../src/server/template-library.ts'
 import {
-  FormulaTemplateLibrary,
-  templateLibraryLayer,
-  type TemplatePage,
-} from '../src/server/template-library.ts'
-import { one, seedFormulaFixture, servicesFor } from './support/stack.ts'
-import { addVersion, publishedVersion } from './support/versions.ts'
+  DOUBLED,
+  IDENTITY,
+  offer,
+  ok,
+  publish,
+  publishedFormula,
+  run,
+  save,
+  withdraw,
+} from './support/library.ts'
+import { one, seedFormulaFixture } from './support/stack.ts'
 
 // What one author may discover of what another offered.
 //
@@ -26,34 +30,12 @@ import { addVersion, publishedVersion } from './support/versions.ts'
 // telling them apart from one that does not exist would let anybody holding
 // a uuid learn whether it does.
 
-const stack = (url: string) => templateLibraryLayer.pipe(Layer.provideMerge(servicesFor(url)))
-
-const run = <A, E>(url: string, effect: Effect.Effect<A, E, FormulaTemplateLibrary | Rbac | Orm>) =>
-  Effect.runPromiseExit(Effect.provide(effect, stack(url) as never) as Effect.Effect<A, E>)
-
-const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
-  if (Exit.isSuccess(exit)) return exit.value
-  throw new Error(`expected success, got ${inspect(exit.cause, { depth: 10 })}`)
-}
-
-const tagOf = (exit: Exit.Exit<unknown, unknown>): string => {
-  const rendered = inspect(exit, { depth: 10 })
-  const match = /_tag: '([A-Z_]+)'/.exec(rendered)
-  return match?.[1] ?? rendered
-}
-
-/** offers one published version to one unit, the way the service would */
-const offer = (tenantId: string, versionId: string, orgNodeId: string, by: string) =>
-  runSql(sql`
-    insert into assessment_formula_share_scopes (tenant_id, version_id, org_node_id, shared_by)
-    values (${tenantId}, ${versionId}, ${orgNodeId}, ${by})`)
-
 describe.runIf(postgresAvailable)('discovering a shared formula', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
 
   beforeAll(async () => {
     db = await createTestContext('formula-template-discovery')
-  }, 120_000)
+  })
 
   afterAll(async () => {
     await db?.dispose()
@@ -66,7 +48,8 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
         Effect.gen(function* () {
           const f = yield* seedFormulaFixture('tpl-audience')
           const templates = yield* FormulaTemplateLibrary
-          // a sibling college, and somebody standing in it
+          const author = f.principal(f.authorA)
+          // a sibling college
           const collegeB = one<{ id: string }>(
             yield* runSql(sql`
               insert into org_nodes (tenant_id, org_type_id, parent_id, name, path, depth)
@@ -74,66 +57,61 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
               from org_nodes where tenant_id = ${f.t} and parent_id is null
               returning id`),
           ).id
-          yield* runSql(sql`
-            update users set primary_org_node_id = ${collegeB} where id = ${f.authorB}`)
-
-          const published = yield* publishedVersion(f.t, f.authorA, '共享公式')
-          const second = yield* addVersion(f.t, published.functionId, f.authorA, 2)
-          yield* offer(f.t, published.versionId, f.collegeA, f.authorA)
-
-          // somebody standing in college A - the fixture's own bystander
-          const insider = { userId: f.bystander, nodeId: f.collegeA }
-          const outsider = { userId: f.authorB, nodeId: collegeB }
-          const author = { userId: f.authorA, nodeId: f.collegeA }
-          const nowhere = { userId: f.bystander, nodeId: null }
-
+          const { functionId, versionId } = yield* publishedFormula(author, '共享公式')
+          yield* save(author, functionId, 2, DOUBLED)
+          yield* publish(author, functionId, 3, 'second')
+          yield* offer(author, versionId, f.collegeA)
+          const seen = (userId: string, nodeId: string | null) =>
+            templates
+              .listTemplates(f.t, { userId, nodeId })
+              .pipe(Effect.map(({ items }) => items.map((row) => row.versionId)))
           return {
-            insider: (yield* templates.listTemplates(f.t, insider)).items.map(
-              (row) => row.versionId,
-            ),
-            outsider: (yield* templates.listTemplates(f.t, outsider)).items.length,
-            author: (yield* templates.listTemplates(f.t, author)).items.length,
-            nowhere: (yield* templates.listTemplates(f.t, nowhere)).items.length,
-            offered: published.versionId,
-            unoffered: second,
+            versionId,
+            insider: yield* seen(f.bystander, f.collegeA),
+            sibling: yield* seen(f.authorB, collegeB),
+            author: yield* seen(f.authorA, f.collegeA),
+            nowhere: yield* seen(f.bystander, null),
           }
         }),
       ),
     )
-
-    // exactly the version that was offered - the one published beside it is
-    // a different fact and was never offered
-    expect(outcome.insider).toEqual([outcome.offered])
-    expect(outcome.insider).not.toContain(outcome.unoffered)
-    // a sibling unit is not under the one named
-    expect(outcome.outsider).toBe(0)
-    // their own work is not a template to them
-    expect(outcome.author).toBe(0)
-    // standing nowhere reaches nothing, not everything
-    expect(outcome.nowhere).toBe(0)
-  }, 120_000)
+    expect(outcome).toEqual({
+      versionId: outcome.versionId,
+      // exactly the version that was offered - the one published beside it is
+      // a different fact and was never offered
+      insider: [outcome.versionId],
+      // a sibling unit is not under the one named
+      sibling: [],
+      // their own work is not a template to them
+      author: [],
+      // standing nowhere reaches nothing, not everything
+      nowhere: [],
+    })
+  })
 
   it('reaches the whole tenant when the offer names its root', async () => {
-    const outcome = ok(
+    const { deep, versionId } = ok(
       await run(
         db.url,
         Effect.gen(function* () {
           const f = yield* seedFormulaFixture('tpl-root')
           const templates = yield* FormulaTemplateLibrary
-          const published = yield* publishedVersion(f.t, f.authorA, '全租户公式')
-          yield* offer(f.t, published.versionId, f.root, f.authorA)
-          return {
-            deep: (yield* templates.listTemplates(f.t, {
-              userId: f.authorB,
-              nodeId: f.collegeA,
-            })).items.map((row) => row.versionId),
-            offered: published.versionId,
-          }
+          const author = f.principal(f.authorA)
+          const { versionId } = yield* publishedFormula(author, '全机构公式')
+          yield* offer(author, versionId, f.root)
+          const viewer = { userId: f.authorB, nodeId: f.collegeA }
+          return { deep: (yield* templates.listTemplates(f.t, viewer)).items, versionId }
         }),
       ),
     )
-    expect(outcome.deep).toEqual([outcome.offered])
-  }, 120_000)
+    expect(deep.map((row) => row.versionId)).toEqual([versionId])
+    // what it has to be told is there before anybody opens it
+    expect(deep[0]).toMatchObject({
+      functionName: '全机构公式',
+      releaseName: 'first',
+      parameters: IDENTITY.parameters,
+    })
+  })
 
   it('keeps offering what an archived function published, and says so', async () => {
     // archival stops a function being offered for NEW configuration of its
@@ -144,76 +122,65 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
         db.url,
         Effect.gen(function* () {
           const f = yield* seedFormulaFixture('tpl-archived')
+          const library = yield* FormulaLibrary
           const templates = yield* FormulaTemplateLibrary
-          const published = yield* publishedVersion(f.t, f.authorA, '归档来源')
-          yield* offer(f.t, published.versionId, f.root, f.authorA)
+          const author = f.principal(f.authorA)
+          const { functionId, versionId } = yield* publishedFormula(author, '归档来源')
+          yield* offer(author, versionId, f.root)
           const viewer = { userId: f.authorB, nodeId: f.collegeA }
-          const live = yield* templates.listTemplates(f.t, viewer)
-
-          yield* runSql(sql`
-            update assessment_formula_functions set archived_at = now()
-            where id = ${published.functionId}`)
-          const archived = yield* templates.listTemplates(f.t, viewer)
-          const detail = yield* templates.getTemplate(f.t, published.versionId, viewer)
-
+          const listed = templates
+            .listTemplates(f.t, viewer)
+            .pipe(Effect.map(({ items }) => items.map((row) => row.sourceStatus)))
+          const live = yield* listed
+          yield* library.setStatus(functionId, 'archived', author)
+          const archived = yield* listed
+          const detail = yield* templates.getTemplate(f.t, versionId, viewer)
           // and taking the offer back removes it from both reads
-          yield* runSql(sql`
-            delete from assessment_formula_share_scopes where version_id = ${published.versionId}`)
-          const withdrawn = yield* templates.listTemplates(f.t, viewer)
-          const gone = yield* Effect.exit(templates.getTemplate(f.t, published.versionId, viewer))
+          yield* withdraw(versionId)
           return {
-            live: live.items.map((row) => row.sourceStatus),
-            archived: archived.items.map((row) => row.sourceStatus),
-            detailStatus: detail.sourceStatus,
-            detailSource: detail.sourceTs,
-            withdrawn: withdrawn.items.length,
-            gone: tagOf(gone),
+            live,
+            archived,
+            detail,
+            withdrawn: yield* listed,
+            gone: yield* Effect.flip(templates.getTemplate(f.t, versionId, viewer)),
           }
         }),
       ),
     )
-
     expect(outcome.live).toEqual(['active'])
     expect(outcome.archived).toEqual(['archived'])
-    expect(outcome.detailStatus).toBe('archived')
     // the detail carries what a reader has to see to decide whether to copy
-    expect(outcome.detailSource).toBe('export {}')
-    expect(outcome.withdrawn).toBe(0)
-    expect(outcome.gone).toBe('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')
-  }, 120_000)
+    expect(outcome.detail).toMatchObject({
+      sourceStatus: 'archived',
+      language: 'plain',
+      ...IDENTITY,
+    })
+    expect(outcome.withdrawn).toEqual([])
+    expect(outcome.gone._tag).toBe('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')
+  })
 
   it('answers a version nobody offered exactly as it answers one nobody has', async () => {
-    const outcome = ok(
+    const refusals = ok(
       await run(
         db.url,
         Effect.gen(function* () {
           const f = yield* seedFormulaFixture('tpl-absent')
           const templates = yield* FormulaTemplateLibrary
-          const unoffered = yield* publishedVersion(f.t, f.authorA, '没共享的')
-          const viewer = { userId: f.authorB, nodeId: f.collegeA }
-          return {
-            unoffered: tagOf(
-              yield* Effect.exit(templates.getTemplate(f.t, unoffered.versionId, viewer)),
-            ),
-            invented: tagOf(yield* Effect.exit(templates.getTemplate(f.t, randomUUID(), viewer))),
-            nowhere: tagOf(
-              yield* Effect.exit(
-                templates.getTemplate(f.t, unoffered.versionId, {
-                  userId: f.authorB,
-                  nodeId: null,
-                }),
-              ),
-            ),
-          }
+          const { versionId } = yield* publishedFormula(f.principal(f.authorA), '没共享的')
+          const opened = (id: string, nodeId: string | null) =>
+            Effect.flip(templates.getTemplate(f.t, id, { userId: f.authorB, nodeId }))
+          return [
+            yield* opened(versionId, f.collegeA),
+            yield* opened(randomUUID(), f.collegeA),
+            yield* opened(versionId, null),
+          ].map(({ _tag }) => _tag)
         }),
       ),
     )
     // one answer for every way of not being a template here: telling them
     // apart would let anybody holding a uuid learn whether it exists
-    expect(outcome.unoffered).toBe('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')
-    expect(outcome.invented).toBe('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')
-    expect(outcome.nowhere).toBe('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')
-  }, 120_000)
+    expect(new Set(refusals)).toEqual(new Set(['ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND']))
+  })
 
   it('lists a template whose author is gone, and walks every page once', async () => {
     const outcome = ok(
@@ -222,56 +189,47 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
         Effect.gen(function* () {
           const f = yield* seedFormulaFixture('tpl-paging')
           const templates = yield* FormulaTemplateLibrary
-          const planted: string[] = []
-          for (let no = 1; no <= 5; no += 1) {
-            const published = yield* publishedVersion(f.t, f.authorA, `公式 ${no}`)
-            yield* offer(f.t, published.versionId, f.root, f.authorA)
-            planted.push(published.versionId)
-          }
+          const author = f.principal(f.authorA)
+          const planted = yield* Effect.forEach([1, 2, 3, 4, 5], (no) =>
+            Effect.gen(function* () {
+              const { versionId } = yield* publishedFormula(author, `公式 ${String(no)}`)
+              yield* offer(author, versionId, f.root)
+              return versionId
+            }),
+          )
           // the author's row goes; authorship carries no foreign key, and a
           // template must not vanish because the row naming it did
           yield* runSql(sql`delete from role_grants where user_id = ${f.authorA}`)
           yield* runSql(sql`delete from users where id = ${f.authorA}`)
 
-          const viewer = { userId: f.authorB, nodeId: f.collegeA }
-          const walked: string[] = []
-          for (let page = 1; page <= 20; page += 1) {
-            const got: TemplatePage = yield* templates.listTemplates(f.t, viewer, {
-              limit: 2,
-              page,
-            })
-            walked.push(...got.items.map((row) => row.versionId))
-            if (got.page * got.pageSize >= got.total) break
-          }
-          const whole = yield* templates.listTemplates(f.t, viewer, { limit: 100 })
-          const last = yield* templates.listTemplates(f.t, viewer, { limit: 2, page: 999 })
-          const searched = yield* templates.listTemplates(f.t, viewer, {
-            search: '公式 4',
-            page: 999,
-          })
-          const literal = yield* templates.listTemplates(f.t, viewer, { search: '%' })
+          const listed = (page: Parameters<typeof templates.listTemplates>[2]) =>
+            templates.listTemplates(f.t, { userId: f.authorB, nodeId: f.collegeA }, page)
           return {
-            walked,
-            last,
-            searched,
-            literal,
             planted,
-            names: whole.items.map((row) => row.authorName),
-            authors: whole.items.map((row) => row.authorUserId),
-            authorA: f.authorA,
+            author,
+            pages: yield* Effect.forEach([1, 2, 3], (page) => listed({ limit: 2, page })),
+            whole: yield* listed({ limit: 100 }),
+            last: yield* listed({ limit: 2, page: 999 }),
+            searched: yield* listed({ search: '公式 4', page: 999 }),
+            literal: yield* listed({ search: '%' }),
           }
         }),
       ),
     )
-
-    expect([...outcome.walked].sort()).toEqual([...outcome.planted].sort())
+    expect(outcome.pages.flatMap(({ items }) => items.map((row) => row.versionId))).toEqual(
+      outcome.planted.toReversed(),
+    )
     expect(outcome.last).toMatchObject({ total: 5, page: 3, pageSize: 2 })
     expect(outcome.last.items).toHaveLength(1)
-    expect(outcome.searched).toMatchObject({ total: 1, page: 1 })
-    expect(outcome.searched.items[0]?.functionName).toBe('公式 4')
+    expect(outcome.searched).toMatchObject({
+      total: 1,
+      page: 1,
+      items: [{ functionName: '公式 4' }],
+    })
     expect(outcome.literal).toMatchObject({ total: 0, page: 1, items: [] })
     // the template stands; the name it cannot resolve is simply absent
-    expect(outcome.names).toEqual([null, null, null, null, null])
-    expect(new Set(outcome.authors)).toEqual(new Set([outcome.authorA]))
-  }, 120_000)
+    expect(outcome.whole.items.map((row) => [row.authorUserId, row.authorName])).toEqual(
+      outcome.planted.map(() => [outcome.author.userId, null]),
+    )
+  })
 })

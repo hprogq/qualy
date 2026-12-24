@@ -1,6 +1,6 @@
 'use client'
-import { LibrarySearch } from './LibrarySearch.tsx'
-import { FormulaPager } from './FormulaPager.tsx'
+import { LibrarySearch } from './library/LibrarySearch.tsx'
+import { FormulaPager } from './library/FormulaPager.tsx'
 import { useLocale } from '@qualy/web-i18n'
 import * as stylex from '@stylexjs/stylex'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -19,11 +19,12 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@qualy/ui/empty'
 import { AsyncSection } from '@qualy/ui/admin'
 import { ChevronRightIcon, LibraryIcon } from 'lucide-react'
+import { inputOrder } from '@qualy/value-schema'
 import { formulaApi } from './api.ts'
-import { libraryQueryOf } from './list-place.ts'
+import { libraryQueryOf } from './library/list-place.ts'
 
-import { LibraryScreen, LibrarySkeleton, ParameterChips } from './library.tsx'
-import { libraryStyles as l, useShortWhen } from './library-styles.ts'
+import { LibraryScreen, LibrarySkeleton, ParameterChips } from './library/library.tsx'
+import { libraryStyles as l, useShortWhen } from './library/library-styles.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 
@@ -179,14 +180,14 @@ export default function FormulaTemplatesPage() {
                             )}
                           </span>
                           <span {...stylex.props(styles.takes)}>
-                            {row.parameters.length === 0 ? (
+                            {inputOrder(row.parameters).length === 0 ? (
                               <span {...stylex.props(l.chipLabel, l.lineNone)}>
                                 {m.parameters_none()}
                               </span>
                             ) : (
                               <>
                                 <span {...stylex.props(l.chipLabel)}>{m.parameters_label()}</span>
-                                <ParameterChips names={row.parameters} />
+                                <ParameterChips parameters={row.parameters} />
                               </>
                             )}
                           </span>

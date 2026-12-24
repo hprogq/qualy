@@ -24,12 +24,12 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { ArrowLeftIcon, ChevronRightIcon, CopyIcon } from 'lucide-react'
 import { formulaApi } from './api.ts'
 
-import { CopyTemplateDialog } from './CopyTemplateDialog.tsx'
-import { TemplateExamplesSheet } from './TemplateExamplesSheet.tsx'
-import { ParameterChips } from './library.tsx'
-import { fullWhen, libraryStyles as l } from './library-styles.ts'
-import { SourceView } from './SourceView.tsx'
-import { type NormalizedInputSchema } from '@qualy/value-schema'
+import { CopyTemplateDialog } from './library/CopyTemplateDialog.tsx'
+import { TemplateExamplesSheet } from './library/TemplateExamplesSheet.tsx'
+import { fullWhen, libraryStyles as l } from './library/library-styles.ts'
+import { SourceView } from './code/SourceView.tsx'
+import { ParametersTable } from './parameters/ParametersTable.tsx'
+import { inputOrder } from '@qualy/value-schema'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 
@@ -169,15 +169,6 @@ export default function FormulaTemplatePage() {
         copy: { missing: gone },
       })
     : loadFailure.missing({ copy: { missing: gone } })
-  // the wire carries the structure as an opaque value; a version published
-  // before a field existed, or one that carries nothing, reads as no structure
-  // rather than as a broken one
-  const inputSchema =
-    typeof template?.inputSchema === 'object' &&
-    template.inputSchema !== null &&
-    typeof (template.inputSchema as { properties?: unknown }).properties === 'object'
-      ? (template.inputSchema as NormalizedInputSchema)
-      : null
   const titleRef = usePageTitle(template?.functionName ?? m.templates_title())
 
   // the whole page: a way back above a template that is not there would
@@ -246,10 +237,7 @@ export default function FormulaTemplatePage() {
               <dl data-testid="template-detail" {...stylex.props(l.sheet, styles.facts)}>
                 <div {...stylex.props(styles.fact)}>
                   <dt {...stylex.props(styles.factLabel)}>{m.version_label()}</dt>
-                  <dd {...stylex.props(styles.factValue)}>
-                    {template.releaseName ??
-                      m.history_releaseOrdinal({ number: template.versionNo })}
-                  </dd>
+                  <dd {...stylex.props(styles.factValue)}>{template.releaseName}</dd>
                 </div>
                 <div {...stylex.props(styles.fact)}>
                   <dt {...stylex.props(styles.factLabel)}>{m.templates_authorColumn()}</dt>
@@ -266,7 +254,7 @@ export default function FormulaTemplatePage() {
                 <div {...stylex.props(styles.fact)}>
                   <dt {...stylex.props(styles.factLabel)}>{m.editor_tests()}</dt>
                   <dd {...stylex.props(styles.factValue)}>
-                    {template.tests.length === 0 ? (
+                    {template.examples.length === 0 ? (
                       m.templates_examples({ count: 0 })
                     ) : (
                       <button
@@ -275,7 +263,7 @@ export default function FormulaTemplatePage() {
                         onClick={() => setReadingExamples(true)}
                         {...stylex.props(styles.examplesOpen)}
                       >
-                        {m.templates_examples({ count: template.tests.length })}
+                        {m.templates_examples({ count: template.examples.length })}
                         <ChevronRightIcon size={13} aria-hidden />
                       </button>
                     )}
@@ -286,19 +274,21 @@ export default function FormulaTemplatePage() {
               <section {...stylex.props(l.sheet)}>
                 <div {...stylex.props(styles.paneHead)}>
                   <span {...stylex.props(styles.paneTitle)}>{m.parameters_label()}</span>
-                  {template.parameters.length === 0 ? (
+                  {inputOrder(template.parameters).length === 0 ? (
                     <span {...stylex.props(styles.none)}>{m.parameters_none()}</span>
-                  ) : (
-                    <ParameterChips names={template.parameters} />
-                  )}
+                  ) : null}
                 </div>
+                {inputOrder(template.parameters).length === 0 ? null : (
+                  <ParametersTable parameters={template.parameters} />
+                )}
                 <div {...stylex.props(styles.paneHead)}>
                   <span {...stylex.props(styles.paneTitle)}>{m.templates_source()}</span>
                   <span {...stylex.props(l.spring)} />
                   <span {...stylex.props(styles.paneNote)}>{m.templates_readOnly()}</span>
                 </div>
                 <SourceView
-                  source={template.sourceTs}
+                  source={template.source}
+                  language={template.language}
                   data-testid="template-source"
                   aria-label={m.templates_source()}
                   xstyle={styles.source}
@@ -311,8 +301,8 @@ export default function FormulaTemplatePage() {
         <TemplateExamplesSheet
           open={readingExamples}
           onOpenChange={setReadingExamples}
-          examples={template?.tests ?? []}
-          schema={inputSchema}
+          examples={template?.examples ?? []}
+          parameters={template?.parameters ?? null}
         />
 
         <CopyTemplateDialog

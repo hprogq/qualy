@@ -5,137 +5,107 @@ import { pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
 import { Audit } from '@qualy/audit-contract/effect'
 import { transaction, withDatabase } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
-import type { NormalizedAtomicSchema, NormalizedInputSchema } from '@qualy/value-schema'
 import { FormulaVersionInfoChanged } from '../../actions.ts'
-import { db } from '../db.ts'
+import { query } from '../db.ts'
 import {
-  FormulaFunctionNotFound,
   FormulaReleaseNameTaken,
   FormulaVersionInfoConflict,
   FormulaVersionNotFound,
-  FormulaVersionUnrunnable,
 } from '../errors.ts'
-import { FormulaRuntimeStore } from '../runtime-store.ts'
 import { actorOf, type Authority } from './authority.ts'
-import type { EvaluatedCase, EvaluationCaseInput, Evaluator } from './evaluator.ts'
-import { versionDetailDto, versionViewDto, type VersionRow } from './rows.ts'
+import { versionDetailDto, versionViewDto, type PageRequest } from './rows.ts'
 
-/** a published version tried: its frozen contract, and what it answered */
-export interface VersionEvaluation {
-  readonly contractSha256: string
-  readonly inputSchema: NormalizedInputSchema
-  readonly outputSchema: NormalizedAtomicSchema
-  readonly results: readonly EvaluatedCase[]
-}
-
-/** one published version with the publisher's name a screen shows */
-export const versionRow = (
+/** one published version with the names a screen shows beside it */
+export const publishedVersion = (
   tenantId: string,
-  where:
+  which:
     | { readonly functionId: string; readonly versionNo: number }
     | { readonly versionId: string },
 ) =>
-  db
-    .query((k) => {
-      const query = k
-        .selectFrom('FormulaVersion as v')
-        // LEFT: publishing carries no foreign key to the publisher
-        .leftJoin('User as u', (join) =>
-          join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.publishedBy'),
-        )
-        // LEFT twice: whoever last rewrote the label need not be the
-        // publisher, and either row may be gone
-        .leftJoin('User as m', (join) =>
-          join.onRef('m.tenantId', '=', 'v.tenantId').onRef('m.id', '=', 'v.metadataUpdatedBy'),
-        )
-        .selectAll('v')
-        .select(['u.displayName as publishedByName', 'm.displayName as metadataUpdatedByName'])
-        .where('v.tenantId', '=', tenantId)
-      return (
-        'versionId' in where
-          ? query.where('v.id', '=', where.versionId)
-          : query
-              .where('v.functionId', '=', where.functionId)
-              .where('v.versionNo', '=', where.versionNo)
-      ).executeTakeFirst()
-    })
-    .pipe(
-      Effect.orDie,
-      Effect.map((row) => (row === undefined ? undefined : (row as unknown as VersionRow))),
-    )
+  query((k) => {
+    const versions = k
+      .selectFrom('FormulaVersion as v')
+      // LEFT: publishing carries no foreign key to the publisher
+      .leftJoin('User as u', (join) =>
+        join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.publishedBy'),
+      )
+      // LEFT twice: whoever last rewrote the label need not be the
+      // publisher, and either row may be gone
+      .leftJoin('User as m', (join) =>
+        join.onRef('m.tenantId', '=', 'v.tenantId').onRef('m.id', '=', 'v.metadataUpdatedBy'),
+      )
+      .selectAll('v')
+      .select(['u.displayName as publishedByName', 'm.displayName as metadataUpdatedByName'])
+      .where('v.tenantId', '=', tenantId)
+    return (
+      'versionId' in which
+        ? versions.where('v.id', '=', which.versionId)
+        : versions
+            .where('v.functionId', '=', which.functionId)
+            .where('v.versionNo', '=', which.versionNo)
+    ).executeTakeFirst()
+  })
 
-/** what was published: read, tried again as it was frozen, and called something else */
-export const makeVersions = Effect.fnUntraced(function* (
-  { requireAuthor, holdAuthor, authoringRow }: Authority,
-  { evaluateCases }: Evaluator,
-) {
+/** what was published: read, and called something else */
+export const makeVersions = Effect.fnUntraced(function* ({ authoringRow, heldRow }: Authority) {
   const withDb = yield* withDatabase
   const audit = yield* Audit
-  const runtimeStore = yield* FormulaRuntimeStore
 
   const listVersions = Effect.fn('FormulaLibrary.listVersions')(
-    function* (
-      tenantId: string,
-      functionId: string,
-      page: { page?: string; limit?: string },
-      as: Principal,
-    ) {
-      yield* authoringRow(tenantId, functionId, as)
+    function* (functionId: string, page: PageRequest, as: Principal) {
+      yield* authoringRow(functionId, as)
       const size = pageSize(page.limit, DEFAULT_PAGE_SIZE)
-      const counted = yield* db
-        .query((k) =>
-          k
-            .selectFrom('FormulaVersion')
-            .where('tenantId', '=', tenantId)
-            .where('functionId', '=', functionId)
-            .select((eb) => eb.fn.countAll<string>().as('count'))
-            .executeTakeFirstOrThrow(),
-        )
-        .pipe(Effect.orDie)
+      const counted = yield* query((k) =>
+        k
+          .selectFrom('FormulaVersion')
+          .where('tenantId', '=', as.tenantId)
+          .where('functionId', '=', functionId)
+          .select((eb) => eb.fn.countAll<string>().as('count'))
+          .executeTakeFirstOrThrow(),
+      )
       const total = Number(counted.count)
       const window = pageWindow(pageNumber(page.page), size, total)
-      const versions = yield* db
-        .query((k) =>
-          k
-            .selectFrom('FormulaVersion as v')
-            .leftJoin('User as u', (join) =>
-              join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.publishedBy'),
-            )
-            .select([
-              'v.id as id',
-              'v.versionNo as versionNo',
-              'v.releaseName as releaseName',
-              'v.releaseNotes as releaseNotes',
-              'v.contractSha256 as contractSha256',
-              'v.runtimeSha256 as runtimeSha256',
-              'v.publishedBy as publishedBy',
-              'u.displayName as publishedByName',
-              'v.publishedAt as publishedAt',
-              // the label's own revision: a list this is relabelled from must
-              // hand the rewrite the revision it read, or the second rewrite
-              // in a row reads as somebody else's
-              'v.metadataRevision as metadataRevision',
-            ])
-            // how wide each publication's audience is, so the list of versions
-            // can say it without a request per row
-            .select((eb) =>
-              eb
-                .selectFrom('FormulaShareScope as s')
-                .whereRef('s.tenantId', '=', 'v.tenantId')
-                .whereRef('s.versionId', '=', 'v.id')
-                .select(eb.fn.countAll<number>().as('count'))
-                .as('sharedCount'),
-            )
-            .where('v.tenantId', '=', tenantId)
-            .where('v.functionId', '=', functionId)
-            .orderBy('v.versionNo', 'desc')
-            .limit(size)
-            .offset(window.offset)
-            .execute(),
-        )
-        .pipe(Effect.orDie)
+      const rows = yield* query((k) =>
+        k
+          .selectFrom('FormulaVersion as v')
+          .leftJoin('User as u', (join) =>
+            join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.publishedBy'),
+          )
+          .select([
+            'v.id as id',
+            'v.versionNo as versionNo',
+            'v.releaseName as releaseName',
+            'v.releaseNotes as releaseNotes',
+            'v.publishedBy as publishedBy',
+            'u.displayName as publishedByName',
+            'v.publishedAt as publishedAt',
+            // the label's own revision: a list this is relabelled from must
+            // hand the rewrite the revision it read, or the second rewrite
+            // in a row reads as somebody else's
+            'v.metadataRevision as metadataRevision',
+          ])
+          // how wide each publication's audience is, so the list of versions
+          // can say it without a request per row
+          .select((eb) =>
+            eb
+              .selectFrom('FormulaShareScope as s')
+              .whereRef('s.tenantId', '=', 'v.tenantId')
+              .whereRef('s.versionId', '=', 'v.id')
+              .select(eb.fn.countAll<string>().as('count'))
+              .as('sharedCount'),
+          )
+          .where('v.tenantId', '=', as.tenantId)
+          .where('v.functionId', '=', functionId)
+          .orderBy('v.versionNo', 'desc')
+          .limit(size)
+          .offset(window.offset)
+          .execute(),
+      )
       return {
-        items: (versions as unknown as VersionRow[]).map(versionViewDto),
+        items: rows.map((row) => ({
+          ...versionViewDto(row),
+          sharedCount: Number(row.sharedCount),
+        })),
         total,
         page: window.page,
         pageSize: size,
@@ -143,6 +113,17 @@ export const makeVersions = Effect.fnUntraced(function* (
     },
     (effect) => transaction(effect, { isolation: 'repeatable read', readOnly: true }),
   )
+
+  const getVersion = Effect.fn('FormulaLibrary.getVersion')(function* (
+    functionId: string,
+    versionNo: number,
+    as: Principal,
+  ) {
+    yield* authoringRow(functionId, as)
+    const version = yield* publishedVersion(as.tenantId, { functionId, versionNo })
+    if (version === undefined) return yield* new FormulaVersionNotFound()
+    return versionDetailDto(version)
+  })
 
   /**
    * Rewriting what a publication is called, and why it was made.
@@ -155,7 +136,6 @@ export const makeVersions = Effect.fnUntraced(function* (
    * silently overwrite one another.
    */
   const updateVersionInfo = Effect.fn('FormulaLibrary.updateVersionInfo')(function* (
-    tenantId: string,
     functionId: string,
     versionNo: number,
     request: {
@@ -165,81 +145,59 @@ export const makeVersions = Effect.fnUntraced(function* (
     },
     as: Principal,
   ) {
-    yield* authoringRow(tenantId, functionId, as)
+    const { tenantId, userId } = as
+    yield* authoringRow(functionId, as)
     const releaseName = request.releaseName.trim()
-    const releaseNotes =
-      request.releaseNotes === null || request.releaseNotes.trim() === ''
-        ? null
-        : request.releaseNotes.trim()
-    yield* withDb(
+    const releaseNotes = request.releaseNotes?.trim() || null
+    const updated = yield* withDb(
       transaction(
         Effect.gen(function* () {
-          yield* holdAuthor(as)
           // the function row is the lock every write to this formula takes,
           // so a second window renaming another version cannot take the name
           // between this check and this update
-          const locked = yield* db
-            .query((k) =>
-              k
-                .selectFrom('FormulaFunction')
-                .select(['createdBy'])
-                .where('tenantId', '=', tenantId)
-                .where('id', '=', functionId)
-                .forUpdate()
-                .executeTakeFirst(),
-            )
-            .pipe(Effect.orDie)
-          if (locked === undefined) return yield* new FormulaFunctionNotFound()
-          yield* requireAuthor(as)
-          if (locked.createdBy !== as.userId) return yield* new FormulaFunctionNotFound()
-          const version = yield* db
-            .query((k) =>
-              k
-                .selectFrom('FormulaVersion')
-                .select(['id', 'metadataRevision', 'releaseName', 'releaseNotes'])
-                .where('tenantId', '=', tenantId)
-                .where('functionId', '=', functionId)
-                .where('versionNo', '=', versionNo)
-                .executeTakeFirst(),
-            )
-            .pipe(Effect.orDie)
+          yield* heldRow(functionId, as)
+          const version = yield* publishedVersion(tenantId, { functionId, versionNo })
           if (version === undefined) return yield* new FormulaVersionNotFound()
-          const held = Number(version.metadataRevision ?? 1)
-          if (held !== request.expectedMetadataRevision)
-            return yield* new FormulaVersionInfoConflict({ metadataRevision: held })
-          const was = version.releaseName ?? null
-          const wasNotes = version.releaseNotes ?? null
+          if (version.metadataRevision !== request.expectedMetadataRevision) {
+            return yield* new FormulaVersionInfoConflict({
+              metadataRevision: version.metadataRevision,
+            })
+          }
+          const name =
+            version.releaseName === releaseName
+              ? undefined
+              : { from: version.releaseName, to: releaseName }
+          const notes =
+            version.releaseNotes === releaseNotes
+              ? undefined
+              : { from: version.releaseNotes, to: releaseNotes }
           // words that did not move are not an act: no revision, no trail row
-          if (was === releaseName && wasNotes === releaseNotes) return
-          const taken = yield* db
-            .query((k) =>
-              k
-                .selectFrom('FormulaVersion')
-                .select('id')
-                .where('tenantId', '=', tenantId)
-                .where('functionId', '=', functionId)
-                .where('releaseName', '=', releaseName)
-                .where('id', '!=', version.id)
-                .executeTakeFirst(),
-            )
-            .pipe(Effect.orDie)
+          if (name === undefined && notes === undefined) return version
+          const taken = yield* query((k) =>
+            k
+              .selectFrom('FormulaVersion')
+              .select('id')
+              .where('tenantId', '=', tenantId)
+              .where('functionId', '=', functionId)
+              .where('releaseName', '=', releaseName)
+              .where('id', '!=', version.id)
+              .executeTakeFirst(),
+          )
           if (taken !== undefined) return yield* new FormulaReleaseNameTaken()
-          yield* db
-            .query((k) =>
-              k
-                .updateTable('FormulaVersion')
-                .set({
-                  releaseName,
-                  releaseNotes,
-                  metadataRevision: held + 1,
-                  metadataUpdatedAt: sql`now()`,
-                  metadataUpdatedBy: as.userId,
-                })
-                .where('tenantId', '=', tenantId)
-                .where('id', '=', version.id)
-                .execute(),
-            )
-            .pipe(Effect.orDie)
+          yield* query((k) =>
+            k
+              .updateTable('FormulaVersion')
+              .set({
+                releaseName,
+                releaseNotes,
+                metadataRevision: version.metadataRevision + 1,
+                metadataUpdatedAt: sql`now()`,
+                metadataUpdatedBy: userId,
+              })
+              .where('tenantId', '=', tenantId)
+              .where('id', '=', version.id)
+              .execute(),
+          )
           // the version row keeps only the latest words, so the trail is the
           // one account that a publication was ever called something else
           yield* audit.record(FormulaVersionInfoChanged, {
@@ -249,84 +207,17 @@ export const makeVersions = Effect.fnUntraced(function* (
             details: {
               versionId: version.id,
               versionNo,
-              ...(was === releaseName ? {} : { name: { from: was, to: releaseName } }),
-              ...(wasNotes === releaseNotes ? {} : { notes: { from: wasNotes, to: releaseNotes } }),
+              ...(name === undefined ? {} : { name }),
+              ...(notes === undefined ? {} : { notes }),
             },
           })
+          return yield* publishedVersion(tenantId, { versionId: version.id })
         }),
       ),
     )
-    const updated = yield* versionRow(tenantId, { functionId, versionNo })
-    if (updated === undefined) return yield* new FormulaVersionNotFound()
+    if (updated === undefined) return yield* Effect.die(new Error('a held version vanished'))
     return versionDetailDto(updated)
   })
 
-  const getVersion = Effect.fn('FormulaLibrary.getVersion')(function* (
-    tenantId: string,
-    functionId: string,
-    versionNo: number,
-    as: Principal,
-  ) {
-    yield* authoringRow(tenantId, functionId, as)
-    const version = yield* versionRow(tenantId, { functionId, versionNo })
-    if (version === undefined) return yield* new FormulaVersionNotFound()
-    return versionDetailDto(version)
-  })
-
-  // A published version tried as it was frozen: the stored artifact and
-  // contract, re-proven by the runtime store on the way out, never the
-  // source compiled again. Behind the same gate as reading the version, and
-  // an archived function's versions may still be tried - this writes nothing.
-  const evaluateVersion = Effect.fn('FormulaLibrary.evaluateVersion')(function* (
-    tenantId: string,
-    functionId: string,
-    versionNo: number,
-    cases: readonly EvaluationCaseInput[],
-    as: Principal,
-  ) {
-    yield* authoringRow(tenantId, functionId, as)
-    const found = yield* db
-      .query((k) =>
-        k
-          .selectFrom('FormulaVersion')
-          .select('id')
-          .where('tenantId', '=', tenantId)
-          .where('functionId', '=', functionId)
-          .where('versionNo', '=', versionNo)
-          .executeTakeFirst(),
-      )
-      .pipe(Effect.orDie)
-    if (found === undefined) return yield* new FormulaVersionNotFound()
-    const versionId = found.id
-    const frozen = yield* runtimeStore.resolve({ tenantId, versionId }).pipe(
-      Effect.catchTags({
-        ASSESSMENT_FORMULA_RUNTIME_MISSING: () => Effect.fail(new FormulaVersionNotFound()),
-        ASSESSMENT_FORMULA_RUNTIME_TAMPERED: (failure) =>
-          Effect.logWarning(
-            `formula version ${versionId} cannot be tried: its ${failure.field} no longer matches its hash`,
-          ).pipe(Effect.andThen(Effect.fail(new FormulaVersionUnrunnable()))),
-        ASSESSMENT_FORMULA_RUNTIME_UNSUPPORTED: (failure) =>
-          Effect.logWarning(
-            `formula version ${versionId} cannot be tried by this build: ${failure.issues.map((issue) => issue.facet).join(', ')}`,
-          ).pipe(Effect.andThen(Effect.fail(new FormulaVersionUnrunnable()))),
-      }),
-    )
-    const evaluated = yield* evaluateCases(
-      {
-        artifact: frozen.runtimeJs,
-        runtimeSha256: frozen.runtimeSha256,
-        inputSchema: frozen.inputSchema,
-        outputSchema: frozen.outputSchema,
-      },
-      cases,
-    )
-    return {
-      contractSha256: frozen.contractSha256,
-      inputSchema: frozen.inputSchema,
-      outputSchema: frozen.outputSchema,
-      results: evaluated.results,
-    } satisfies VersionEvaluation
-  })
-
-  return { listVersions, updateVersionInfo, getVersion, evaluateVersion }
+  return { listVersions, getVersion, updateVersionInfo }
 })

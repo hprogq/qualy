@@ -161,6 +161,7 @@ export const FROZEN_ROUTES = [
   'POST /iam/user-imports/{importId}/reversals',
   'POST /iam/user-imports/{importId}/node-cleanups',
 
+  'POST /assessment/formula-languages/{language}/questions',
   'GET /assessment/batches/{batchId}/formula-binding-options',
   'GET /assessment/formula-functions',
   'GET /assessment/formula-share-options',
@@ -169,9 +170,6 @@ export const FROZEN_ROUTES = [
   'POST /assessment/formula-templates/{versionId}/copies',
   'POST /assessment/formula-functions',
   'GET /assessment/formula-functions/{functionId}',
-  'GET /assessment/formula-functions/{functionId}/lsp',
-  'POST /assessment/formula-functions/{functionId}/draft/preview',
-  'POST /assessment/formula-functions/{functionId}/draft/evaluation',
   'PATCH /assessment/formula-functions/{functionId}',
   'DELETE /assessment/formula-functions/{functionId}',
   'GET /assessment/formula-functions/{functionId}/draft/revisions',
@@ -182,7 +180,6 @@ export const FROZEN_ROUTES = [
   'GET /assessment/formula-functions/{functionId}/versions',
   'GET /assessment/formula-functions/{functionId}/versions/{versionNo}',
   'PATCH /assessment/formula-functions/{functionId}/versions/{versionNo}',
-  'POST /assessment/formula-functions/{functionId}/versions/{versionNo}/evaluations',
   'GET /assessment/formula-functions/{functionId}/versions/{versionNo}/sharing',
   'PUT /assessment/formula-functions/{functionId}/versions/{versionNo}/sharing',
 

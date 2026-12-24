@@ -584,6 +584,9 @@ importers:
       '@qualy/ui-contract':
         specifier: workspace:*
         version: link:packages/contracts/ui
+      '@qualy/value-schema':
+        specifier: workspace:*
+        version: link:packages/core/value-schema
       '@qualy/web-build':
         specifier: workspace:*
         version: link:packages/build/web
@@ -1525,9 +1528,6 @@ importers:
 
   packages/plugins/assessment/formula:
     dependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@mikro-orm/core':
         specifier: 'catalog:'
         version: 7.2.15
@@ -1540,9 +1540,6 @@ importers:
       '@qualy/auth-contract':
         specifier: workspace:*
         version: link:../../../contracts/auth
-      '@qualy/formula':
-        specifier: workspace:*
-        version: link:../../../core/formula
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../../contracts/i18n
@@ -1582,12 +1579,6 @@ importers:
       '@qualy/sandbox':
         specifier: workspace:*
         version: link:../../../core/sandbox
-      '@qualy/sandbox-rpc':
-        specifier: workspace:*
-        version: link:../../../core/sandbox-rpc
-      '@qualy/telemetry':
-        specifier: workspace:*
-        version: link:../../../core/telemetry
       '@qualy/text':
         specifier: workspace:*
         version: link:../../../core/text
@@ -1640,18 +1631,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.1
     devDependencies:
-      '@qualy/formula-compiler':
-        specifier: workspace:*
-        version: link:../../../core/formula-compiler
       '@qualy/plugin-audit':
         specifier: workspace:*
         version: link:../../base/audit
-      '@qualy/sandbox-authoring':
-        specifier: workspace:*
-        version: link:../../../../apps/sandbox-authoring
-      '@qualy/sandbox-runtime':
-        specifier: workspace:*
-        version: link:../../../../apps/sandbox-runtime
       '@qualy/testkit':
         specifier: workspace:*
         version: link:../../../testkit/browser
@@ -1664,15 +1646,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.4)
-      '@types/ws':
-        specifier: ^8.18.2
-        version: 8.18.2
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
-      ws:
-        specifier: 8.23.3
-        version: 8.23.3
 
   packages/plugins/assessment/formula-moonbit:
     dependencies:

@@ -50,7 +50,7 @@ describe('duplicate claim coverage', () => {
     expect(duplicateClaimSummary([competition, { ...competition }]).unexpected).toBe(1)
     const article = { ...claim, activity: null, title: 'An article' }
     expect(duplicateClaimSummary([article, { ...article }]).unexpected).toBe(1)
-    const project = { ...article, title: 'A project', kind: 'project-university' }
+    const project = { ...article, title: 'A project', kind: 'project_university' }
     expect(duplicateClaimSummary([project, { ...project, kind: 'software' }]).unexpected).toBe(0)
     expect(duplicateClaimSummary([project, { ...project }]).unexpected).toBe(1)
     expect(

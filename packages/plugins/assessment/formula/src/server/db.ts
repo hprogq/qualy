@@ -1,5 +1,6 @@
 import { Db, type ScopedKysely } from '@qualy/plugin-database/plugin'
-import type { Kysely } from 'kysely'
+import { Effect } from 'effect'
+import { sql, type Kysely } from 'kysely'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { entities } from '../db/entities.ts'
@@ -11,13 +12,23 @@ import { entities } from '../db/entities.ts'
 // the person who wrote it, and a display name is theirs to own - read with
 // a LEFT JOIN, since authorship carries no foreign key and a template must
 // not vanish because its author's row did.
-//
-// Instants cross as epoch milliseconds where ordering matters; DTOs render
-// ISO strings at the edge.
 
 const closure = [...orgEntities, ...authEntities, ...entities] as const
 
-export const db = Db.scope(closure)
+const scope = Db.scope(closure)
+
+/** what a query of this plugin's is written against */
+export type Scoped = ScopedKysely<typeof closure>
+
+/**
+ * One query of this plugin's. None is written to fail: whatever might stand
+ * in its way is found out first, under the locks that keep it so. One that
+ * fails all the same is a defect.
+ */
+export const query = <A>(run: (k: Scoped) => Promise<A>) => Effect.orDie(scope.query(run))
+
+/** a value on its way into a jsonb column; the driver would make a list an array of postgres' own */
+export const json = <T>(value: T) => sql<T>`${JSON.stringify(value)}::jsonb`
 
 /** the tables the closure names, for a predicate that builds its own subquery */
-export type Schema = ScopedKysely<typeof closure> extends Kysely<infer Tables> ? Tables : never
+export type Schema = Scoped extends Kysely<infer Tables> ? Tables : never

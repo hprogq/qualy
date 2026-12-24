@@ -18,9 +18,6 @@ import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { validateValue } from '@qualy/value-schema/validate'
 import type { FormulaAnswer, FormulaFailure } from './language/index.ts'
 
-/** as many as one formula has, and as many as are ever run in one go */
-export const EXAMPLES_LIMIT = 50
-
 export interface FormulaExample {
   readonly name: string
   readonly input: unknown

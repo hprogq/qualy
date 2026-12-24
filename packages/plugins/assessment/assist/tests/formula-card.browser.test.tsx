@@ -1,13 +1,15 @@
 import FormulaEditorPage from '@qualy/plugin-assessment-formula/client/FormulaEditorPage'
 import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
-import type { FormulaEditorTest } from '@qualy/plugin-assessment-formula/surfaces'
+import {
+  compilerIn,
+  registerFormulaLanguage,
+} from '@qualy/plugin-assessment-formula/language/client'
 import Panel from '@qualy/plugin-assistant/client/Panel'
 import { updateAssistant } from '@qualy/web-runtime'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import { validateValue } from '@qualy/value-schema/validate'
+import { normalizeInputSchema } from '@qualy/value-schema'
 import { Effect } from 'effect'
 import { lazy } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import FormulaCard from '../src/client/FormulaCard.tsx'
 import FormulaReview from '../src/client/FormulaReview.tsx'
@@ -28,61 +30,29 @@ const uuid = (kind: number, index: number) =>
 let formulas = 0
 let FN_ID = uuid(3, 0)
 
-// the formula, before and after a category goes
-const BEFORE = "const categories = ['competition', 'research', 'innovation']\n"
-
-const schemaOf = (source: string) => {
-  const keys = source.includes('competition')
-    ? ['competition', 'research', 'innovation']
-    : ['research', 'innovation']
-  const words: Record<string, string> = {
-    competition: '学科竞赛',
-    research: '科研成果',
-    innovation: '创新创业',
-  }
-  return normalizeInputSchema({
-    type: 'object',
-    properties: {
-      category: {
-        type: 'string',
-        enum: keys,
-        title: '成果类别',
-        'x-qualy-enumLabels': Object.fromEntries(keys.map((key) => [key, words[key]!])),
-      },
-      base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
+const PARAMETERS = normalizeInputSchema({
+  type: 'object',
+  properties: {
+    category: {
+      type: 'string',
+      enum: ['competition', 'research'],
+      title: '成果类别',
+      'x-qualy-enumLabels': { competition: '学科竞赛', research: '科研成果' },
     },
-    required: ['category', 'base'],
-    additionalProperties: false,
-    'x-qualy-order': ['category', 'base'],
-  })
-}
-const contractOf = (source: string) => ({
-  sourceSha256: (source.includes('competition') ? 'a' : 'c').repeat(64),
-  contractSha256: (source.includes('competition') ? 'b' : 'd').repeat(64),
-  inputSchema: schemaOf(source),
-  outputSchema: normalizeAtomicSchema({
-    type: 'string',
-    format: 'qualy-decimal',
-    'x-qualy-maxScale': 2,
-  }),
+    base: { type: 'string', format: 'qualy-decimal', 'x-qualy-maxScale': 2, title: '基础分' },
+  },
+  required: ['category', 'base'],
+  additionalProperties: false,
+  'x-qualy-order': ['category', 'base'],
 })
-
-/**
- * The formula the stand-in compiler and evaluator answer for: what a source
- * compiles to, and what an example it takes comes to. A case about another
- * formula says so, and the one before is back for the next.
- */
-const usual = {
-  contractOf,
-  actualOf: (input: Readonly<Record<string, unknown>>) => String(input['base']),
-}
-let formula: typeof usual = usual
-
 const SAMPLE = {
   name: '测试样例1',
   input: { category: 'competition', base: '3.25' },
   expected: '3.25',
 }
+/** the formula, before and after research counts for four */
+const BEFORE = 'give base\n'
+const AFTER = 'when category is research: give 4\ngive base\n'
 
 const NAME = '竞赛与科研'
 const draft = {
@@ -92,28 +62,21 @@ const draft = {
   authorUserId: AUTHOR,
   status: 'active',
   draftRevision: 3,
+  detailsRevision: 1,
   latestVersionNo: null as number | null,
   latestReleaseName: null,
   updatedAt: new Date().toISOString(),
-  draftSourceTs: BEFORE,
-  draftTests: [SAMPLE] as readonly FormulaEditorTest[],
+  draft: { language: 'plain', source: BEFORE, parameters: PARAMETERS, examples: [SAMPLE] },
 }
 
 const OPERATIONS = { create: '新建公式草稿', change: '修改公式草稿', publish: '发布公式' }
 
-interface Wrote {
-  saves: unknown[]
-  tried: { source: string; inputs: unknown[] }[]
-}
-
 /** the workbench with the panel beside it, over one conversation whose one card a case may settle */
 const open = (
   given: { readonly status?: string; readonly card: Contents; readonly detail?: FormulaChange },
-  {
-    wrote = { saves: [], tried: [] },
-    served = draft,
-  }: { wrote?: Wrote; served?: typeof draft } = {},
+  { served = draft }: { served?: typeof draft } = {},
 ) => {
+  const wrote = { saves: [] as unknown[] }
   let now = { ...served, id: FN_ID }
   const card = {
     kind: 'change',
@@ -207,7 +170,9 @@ const open = (
           ],
           slots: {
             'assistant/card': [{ id: 'assessment-assist/formula-card', order: 10 }],
-            'assessment-formula/editor-panel': [{ id: 'assessment-assist/review', order: 20 }],
+            'assessment-formula/formula-review': [
+              { id: 'assessment-assist/formula-review', order: 20 },
+            ],
           },
         },
       },
@@ -215,60 +180,18 @@ const open = (
         getFormulaFunction: () =>
           Effect.sync(() => ({ function: now, versionCount: 0, copiedFrom: null })),
         setFormulaFunctionStatus: calls.setFormulaFunctionStatus,
-        updateFormulaDraft: (request: {
-          payload: { draftSourceTs?: string; draftTests?: typeof draft.draftTests }
-        }) => {
-          wrote.saves.push(request.payload)
+        updateFormulaDraft: ({ payload }: { payload: { draft: typeof draft.draft } }) => {
+          wrote.saves.push(payload)
           now = {
             ...now,
             draftRevision: now.draftRevision + 1,
-            draftSourceTs: request.payload.draftSourceTs ?? now.draftSourceTs,
-            draftTests: request.payload.draftTests ?? now.draftTests,
+            draft: { ...now.draft, ...payload.draft },
           }
           return Effect.succeed({ function: now })
         },
-        previewFormulaDraft: (request: { payload: { sourceTs: string } }) =>
-          Effect.succeed(formula.contractOf(request.payload.sourceTs)),
-        // an example is tried where the contract its source compiles to takes it
-        evaluateFormulaDraft: (request: {
-          payload: {
-            sourceTs: string
-            cases: {
-              clientId: string
-              input: Readonly<Record<string, unknown>>
-              expected?: string
-            }[]
-          }
-        }) => {
-          const { sourceTs, cases } = request.payload
-          wrote.tried.push({ source: sourceTs, inputs: cases.map((one) => one.input) })
-          const taken = formula.contractOf(sourceTs)
-          return Effect.succeed({
-            ...taken,
-            cases: cases.map((one) => {
-              const issues = validateValue(taken.inputSchema, one.input)
-              const actual = formula.actualOf(one.input)
-              return issues.length > 0
-                ? {
-                    clientId: one.clientId,
-                    problems: issues.map((issue) => ({
-                      at: 'input',
-                      parameter: issue.path.slice(1),
-                      reason: issue.reason,
-                    })),
-                  }
-                : {
-                    clientId: one.clientId,
-                    actual,
-                    ...(one.expected === undefined
-                      ? {}
-                      : { expected: one.expected, passed: actual === one.expected }),
-                  }
-            }),
-          })
-        },
+        askFormulaLanguage: () => Effect.succeed({ ask: 'format', found: null }),
         getFormulaVersion: () =>
-          Effect.succeed({ version: { versionNo: 1, releaseName: null, sourceTs: '', tests: [] } }),
+          Effect.succeed({ version: { ...now.draft, versionNo: 1, releaseName: '规则 1' } }),
         listFormulaShareOptions: { nodes: [], truncated: false },
         listFormulaVersions: { items: [], total: 0, page: 1, pageSize: 50 },
         listFormulaDraftRevisions: { items: [], total: 0, page: 1, pageSize: 50 },
@@ -281,8 +204,8 @@ const open = (
             Promise.resolve({ default: FormulaCard }),
           ) as never,
         },
-        'assessment-formula/editor-panel': {
-          'assessment-assist/review': lazy(() =>
+        'assessment-formula/formula-review': {
+          'assessment-assist/formula-review': lazy(() =>
             Promise.resolve({ default: FormulaReview }),
           ) as never,
         },
@@ -334,7 +257,7 @@ const draftModel = async (): Promise<monaco.editor.ITextModel> => {
         monaco.editor
           .getEditors()
           .map((editor) => editor.getModel())
-          .find((model) => model?.uri.toString().endsWith('/draft/formula.ts') === true) ?? null
+          .find((model) => model?.uri.path.endsWith('/draft') === true) ?? null
       if (found === null) throw new Error('no draft editor yet')
     },
     { timeout: 10_000 },
@@ -342,9 +265,31 @@ const draftModel = async (): Promise<monaco.editor.ITextModel> => {
   return found!
 }
 
+let leave = () => {}
+beforeAll(() => {
+  leave = registerFormulaLanguage({
+    id: 'plain',
+    name: 'Plain',
+    load: async () => ({
+      compile: compilerIn(
+        () =>
+          new Worker(new URL('./support/plain.worker.tsx', import.meta.url), { type: 'module' }),
+      ),
+      starter: () => 'give 0\n',
+      extension: 'plain',
+      grammar: async () => ({
+        name: 'plain-formula',
+        scopeName: 'source.plain',
+        patterns: [],
+        repository: {},
+      }),
+      editing: {},
+    }),
+  })
+})
+afterAll(() => leave())
 beforeEach(() => {
   FN_ID = uuid(3, ++formulas)
-  formula = usual
 })
 
 afterEach(async () => {
@@ -352,34 +297,25 @@ afterEach(async () => {
   await page.viewport(1280, 800)
 })
 
-const AFTER =
-  BEFORE +
-  "// 科研成果按双倍基础分计分\nconst score = (category: string, base: number) =>\n  category === 'research' ? base * 2 : base\n"
-const doubled = {
-  ...usual,
-  actualOf: (input: Readonly<Record<string, unknown>>) =>
-    String(Number(input['base']) * (input['category'] === 'research' ? 2 : 1)),
+const RESEARCH = {
+  name: '科研成果按四分计',
+  input: { category: 'research', base: '2' },
+  expected: '4',
 }
+const parameters = PARAMETERS as unknown as FormulaChange['base']['parameters']
 const detail: FormulaChange = {
   baseRevision: 3,
-  base: { source: BEFORE, tests: [SAMPLE] },
-  source: AFTER,
-  examples: [
-    {
-      kind: 'add',
-      name: '科研成果基础分翻倍',
-      input: { category: 'research', base: '2' },
-      expected: '4',
-      reason: null,
-    },
-  ],
+  base: { source: BEFORE, parameters, examples: [SAMPLE] },
+  formula: { source: AFTER, parameters, examples: [SAMPLE, RESEARCH] },
 }
+const none = { changed: 0, added: 0, removed: 0 }
 const changed: Contents = {
   kind: 'change',
-  lines: { added: 3, removed: 0 },
+  lines: { added: 1, removed: 0 },
+  parameters: none,
   passed: 2,
-  examples: { changed: 0, added: 1, removed: 0 },
-  shown: [{ name: '科研成果基础分翻倍', was: null, now: '4' }],
+  examples: { ...none, added: 1 },
+  shown: [{ name: RESEARCH.name, was: null, now: '4' }],
 }
 const created: Contents = {
   kind: 'create',
@@ -447,11 +383,12 @@ describe('a formula on the assistant’s cards', () => {
       await expect.element(card).toMatchTextContent(words)
   })
 
-  it('says which lines and examples a change touches', async () => {
+  it('says which lines, parameters and examples a change touches', async () => {
     await open({
       card: {
         kind: 'change',
         lines: { added: 3, removed: 1 },
+        parameters: { ...none, added: 2 },
         passed: 12,
         examples: { changed: 2, added: 1, removed: 1 },
         shown: [
@@ -464,6 +401,7 @@ describe('a formula on the assistant’s cards', () => {
     })
     for (const words of [
       '代码新增 3 行，删除 1 行',
+      '参数新增 2 项',
       '示例修改 2 条、新增 1 条、删除 1 条',
       '迟到三次1 → 0.5',
       '新的情况2',
@@ -478,7 +416,7 @@ describe('a formula on the assistant’s cards', () => {
     await open({ card: changed, detail })
     await expect.element(button('允许')).toBeEnabled()
     const model = await draftModel()
-    model.setValue(BEFORE + '// typed\n')
+    model.setValue(BEFORE + '# typed\n')
     await expect.element(button('允许')).toBeDisabled()
     await expect
       .element(card.getByRole('status'))
@@ -496,7 +434,6 @@ describe('a change looked at in the editor', () => {
   const apply = page.getByTestId('formula-review-apply')
 
   it('is saved from there, and only then is the assistant to look', async () => {
-    formula = doubled
     const { wrote, checkChange, decideChange } = await open({ card: changed, detail })
     await review()
     await expect.element(apply).toBeEnabled()
@@ -530,8 +467,7 @@ describe('a change looked at in the editor', () => {
     expect(wrote.saves).toMatchObject([
       {
         expectedDraftRevision: 3,
-        draftSourceTs: AFTER,
-        draftTests: [SAMPLE, { name: '科研成果基础分翻倍', expected: '4' }],
+        draft: { source: AFTER, examples: [SAMPLE, RESEARCH] },
         candidate: { ref: 'assistant:' + CONVERSATION, edited: false },
       },
     ])
@@ -540,11 +476,9 @@ describe('a change looked at in the editor', () => {
     })
     expect(decideChange).not.toHaveBeenCalled()
     await expect.element(apply).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('formula-applied-undo')).not.toBeInTheDocument()
   })
 
   it('says so when some of it was left out before it was saved', async () => {
-    formula = doubled
     const { wrote } = await open({ card: changed, detail })
     await review()
     // every change comes taken; the author leaves this one out
@@ -555,12 +489,14 @@ describe('a change looked at in the editor', () => {
     await apply.click()
     await expect.element(card).toMatchTextContent('已完成')
     expect(wrote.saves).toMatchObject([
-      { draftTests: [SAMPLE], candidate: { ref: 'assistant:' + CONVERSATION, edited: true } },
+      {
+        draft: { examples: [SAMPLE] },
+        candidate: { ref: 'assistant:' + CONVERSATION, edited: true },
+      },
     ])
   })
 
   it('is said no to from there', async () => {
-    formula = doubled
     const { wrote, checkChange, decideChange } = await open({ card: changed, detail })
     await review()
     await expect.element(apply).toBeEnabled()

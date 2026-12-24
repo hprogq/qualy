@@ -9,8 +9,10 @@
 
 import { inspectProgram } from '@qualy/program'
 import { Sandbox, type SandboxError } from '@qualy/plugin-sandbox/service'
+import type { Principal } from '@qualy/rbac-contract'
 import type { LanguageAnswer, LanguageQuestion } from '@qualy/sandbox/language'
 import type { Json } from '@qualy/sandbox/module'
+import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { Context, Effect, Layer, Schema } from 'effect'
 import { failedCompilation, type FormulaCompilation, type FormulaText } from '../language/index.ts'
 import { FormulaLanguages } from '../language/plugin.ts'
@@ -34,8 +36,8 @@ export class LanguageTools extends Context.Service<
       language: string,
       asked: {
         readonly formula: FormulaText
-        /** one editor's, and named so that nobody else can name it */
-        readonly conversation: string
+        /** who is writing it */
+        readonly as: Principal
         readonly question: LanguageQuestion
       },
     ) => Effect.Effect<LanguageAnswer, FormulaLanguageMissing | FormulaHelpUnavailable>
@@ -49,6 +51,14 @@ const compiledFormula = Schema.Struct({
 }) satisfies Schema.Schema<CompiledFormula>
 
 const readCompiled = Schema.decodeUnknownEffect(compiledFormula)
+
+/**
+ * One conversation to a person, however many windows they write in: there are
+ * only a few language servers, and nobody holds more than one. The sandbox is
+ * given a hash, as who they are is none of its business.
+ */
+const conversationOf = ({ tenantId, userId }: Principal): string =>
+  hashCanonicalJson([tenantId, userId])
 
 export const languageToolsLayer: Layer.Layer<LanguageTools, never, Sandbox | FormulaLanguages> =
   Layer.effect(
@@ -109,18 +119,24 @@ export const languageToolsLayer: Layer.Layer<LanguageTools, never, Sandbox | For
         language: string,
         {
           formula: { source, parameters },
-          conversation,
+          as,
           question,
         }: {
           readonly formula: FormulaText
-          readonly conversation: string
+          readonly as: Principal
           readonly question: LanguageQuestion
         },
       ) {
         const plugin = yield* pluginOf(language)
         const about: FormulaAbout = { parameters }
         const found = yield* sandbox
-          .ask({ plugin, conversation, about: about as unknown as Json, text: source, question })
+          .ask({
+            plugin,
+            conversation: conversationOf(as),
+            about: about as unknown as Json,
+            text: source,
+            question,
+          })
           .pipe(Effect.mapError(() => new FormulaHelpUnavailable()))
         return { ask: question.ask, found } as LanguageAnswer
       })

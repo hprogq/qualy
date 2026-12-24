@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import FormulaListPage from '../src/client/FormulaListPage.tsx'
 import FormulaTemplatesPage from '../src/client/FormulaTemplatesPage.tsx'
-import { VersionsDrawer, type HistoryList } from '../src/client/VersionsDrawer.tsx'
+import { VersionsDrawer, type HistoryList } from '../src/client/history/VersionsDrawer.tsx'
+import { parametersOf } from './support/language.tsx'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const row = (at: number) => ({
@@ -28,7 +29,7 @@ const row = (at: number) => ({
   publishedByName: 'Author',
   publishedAt: '2026-10-01T00:00:00.000Z',
   authorName: 'Author',
-  parameters: [],
+  parameters: parametersOf({}),
   sourceStatus: 'active',
   revisionNo: at,
   origin: 'saved',

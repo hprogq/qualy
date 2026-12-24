@@ -20,7 +20,7 @@ describe('choosing a published formula', () => {
   const OTHER_FUNCTION_ID = '01920000-0000-7000-8000-0000000000e2'
   const NEWER_VERSION_ID = '01920000-0000-7000-8000-0000000000f3'
   const OTHER_VERSION_ID = '01920000-0000-7000-8000-0000000000f4'
-  const contractOf = (properties: Record<string, unknown>) => ({
+  const parametersOf = (properties: Record<string, unknown>) => ({
     type: 'object',
     properties,
     required: Object.keys(properties),
@@ -32,11 +32,10 @@ describe('choosing a published formula', () => {
     functionName: '竞赛加分',
     functionDescription: '按获奖等级折算',
     versionNo: 3,
-    releaseName: null,
+    releaseName: '2025 秋季规则',
     releaseNotes: null,
     publishedAt: '2026-01-01T00:00:00.000Z',
-    parameters: ['level'],
-    inputSchema: contractOf({ level: { ...GRADE, title: '等级分' } }),
+    parameters: parametersOf({ level: { ...GRADE, title: '等级分' } }),
     ...over,
   })
   const formulas = () => ({
@@ -47,8 +46,7 @@ describe('choosing a published formula', () => {
         versionNo: 4,
         releaseName: '2026 春季规则',
         releaseNotes: '新增团队折算',
-        parameters: ['level', 'team'],
-        inputSchema: contractOf({
+        parameters: parametersOf({
           level: { ...GRADE, title: '等级分' },
           team: { type: 'boolean', title: '是否团队' },
         }),
@@ -59,8 +57,7 @@ describe('choosing a published formula', () => {
         functionName: '志愿服务时长折算',
         functionDescription: '按小时数分段折算',
         versionNo: 1,
-        parameters: ['hours'],
-        inputSchema: contractOf({ hours: { type: 'integer', minimum: 0, title: '服务时长' } }),
+        parameters: parametersOf({ hours: { type: 'integer', minimum: 0, title: '服务时长' } }),
       }),
     ],
     nextCursor: null,

@@ -2,7 +2,7 @@ import { Plugin } from '@qualy/plugin-kit'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { assistantCards, permissionOf } from '@qualy/ui-contract'
 import { questionMakingSlot, questionReviewSlot } from '@qualy/plugin-assessment/surfaces'
-import { formulaEditorPanelSlot } from '@qualy/plugin-assessment-formula/surfaces'
+import { formulaReviewSlot } from '@qualy/plugin-assessment-formula/surfaces'
 import { formulas, formulaTools } from './server/formula-ability.ts'
 import { items, itemTools } from './server/item-ability.ts'
 
@@ -43,8 +43,8 @@ const plugin = Plugin.define(
         order: 20,
       },
       {
-        key: formulaEditorPanelSlot.key,
-        id: 'assessment-assist/review',
+        key: formulaReviewSlot.key,
+        id: 'assessment-assist/formula-review',
         component: Ui.react('./client/FormulaReview'),
         visibility: permissionOf('assessment.formula.author'),
         order: 30,

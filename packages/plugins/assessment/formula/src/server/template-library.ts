@@ -15,33 +15,34 @@
  * is archived would leave an author unable to stop distributing something.
  */
 
-import { Effect, Layer, Context } from 'effect'
 import { createHash } from 'node:crypto'
-import { expressionBuilder, sql, type Expression } from 'kysely'
-import { transaction, withDatabase } from '@qualy/plugin-database/server'
-import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
-import { scopeCoverage } from '@qualy/rbac-contract'
+import { Context, Effect, Layer } from 'effect'
+import { sql } from 'kysely'
 import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
 import { BadRequest, likeContains, pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
-import type { Principal } from '@qualy/rbac-contract'
 import { Audit } from '@qualy/audit-contract/effect'
-import { db, type Schema } from './db.ts'
+import { transaction, withDatabase } from '@qualy/plugin-database/server'
+import { scopeCoverage } from '@qualy/rbac-contract'
+import type { Principal } from '@qualy/rbac-contract'
+import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
+import type { NormalizedInputSchema } from '@qualy/value-schema'
 import { FormulaTemplateCopied, FormulaVersionSharingChanged } from '../actions.ts'
-import { SOURCE_LIMIT } from '@qualy/sandbox-rpc'
-import { actorOf, makeAuthority } from './library/authority.ts'
-import { appendRevision } from './library/history.ts'
+import type { FormulaContent } from '../content.ts'
+import { query, type Scoped } from './db.ts'
 import {
   FormulaFunctionNotFound,
   FormulaSharingConflict,
-  FormulaSourceTooLarge,
   FormulaTemplateNotFound,
   FormulaVersionNotFound,
 } from './errors.ts'
+import { actorOf, makeAuthority } from './library/authority.ts'
+import { appendRevision } from './library/history.ts'
+import { contentOf, draftColumns } from './library/rows.ts'
 
-/** the one spelling of the audience-widening permission */
 /** how many units one picker request may name */
 export const MOST_SHAREABLE_NODES = 200
 
+/** the one spelling of the audience-widening permission */
 export const SHARE = 'assessment.formula.share'
 
 export interface SharedScope {
@@ -73,21 +74,17 @@ export interface TemplateSummary {
   readonly functionName: string
   readonly description: string | null
   readonly versionNo: number
-  readonly releaseName: string | null
-  readonly publishedAt: Date | string
-  /** null when the author's row is gone; a template does not depend on it */
+  readonly releaseName: string
+  readonly publishedAt: Date
   readonly authorUserId: string
+  /** null when the author's row is gone; a template does not depend on it */
   readonly authorName: string | null
-  readonly parameters: readonly string[]
+  /** what it has to be told: the first thing that says whether it fits */
+  readonly parameters: NormalizedInputSchema
   readonly sourceStatus: 'active' | 'archived'
 }
 
-export interface TemplateDetail extends TemplateSummary {
-  readonly sourceTs: string
-  readonly tests: readonly Record<string, unknown>[]
-  readonly inputSchema: unknown
-  readonly outputSchema: unknown
-}
+export interface TemplateDetail extends TemplateSummary, FormulaContent {}
 
 export interface TemplatePage {
   readonly items: readonly TemplateSummary[]
@@ -111,7 +108,7 @@ export class FormulaTemplateLibrary extends Context.Service<
       page?: {
         readonly limit?: number
         readonly page?: number
-        readonly search?: string
+        readonly search?: string | undefined
       },
     ) => Effect.Effect<TemplatePage>
     readonly getTemplate: (
@@ -129,11 +126,8 @@ export class FormulaTemplateLibrary extends Context.Service<
       tenantId: string,
       versionId: string,
       as: Principal,
-      input: { readonly name: string; readonly description?: string | null },
-    ) => Effect.Effect<
-      { readonly functionId: string },
-      FormulaTemplateNotFound | FormulaSourceTooLarge | AccessDenied
-    >
+      input: { readonly name: string; readonly description?: string | undefined },
+    ) => Effect.Effect<{ readonly functionId: string }, FormulaTemplateNotFound | AccessDenied>
     /**
      * The units this person may offer a formula to.
      *
@@ -146,7 +140,7 @@ export class FormulaTemplateLibrary extends Context.Service<
     readonly shareableNodes: (
       tenantId: string,
       as: Principal,
-      options?: { readonly search?: string; readonly limit?: number },
+      options?: { readonly search?: string | undefined; readonly limit?: number },
     ) => Effect.Effect<{
       readonly nodes: readonly {
         readonly id: string
@@ -179,7 +173,7 @@ export class FormulaTemplateLibrary extends Context.Service<
   }
 >()('@qualy/plugin-assessment-formula/FormulaTemplateLibrary') {}
 
-/** the columns every template read projects, summary and detail alike */
+/** every published version as a template read projects it, summary and detail alike */
 const TEMPLATE_COLUMNS = [
   'v.id as versionId',
   'v.functionId as functionId',
@@ -188,25 +182,18 @@ const TEMPLATE_COLUMNS = [
   'v.versionNo as versionNo',
   'v.releaseName as releaseName',
   'v.publishedAt as publishedAt',
-  'v.inputSchema as inputSchema',
+  'v.parameters as parameters',
   'f.createdBy as authorUserId',
   'u.displayName as authorName',
   'f.archivedAt as archivedAt',
 ] as const
 
-interface TemplateRow {
-  readonly versionId: string
-  readonly functionId: string
-  readonly functionName: string
-  readonly description: string | null
-  readonly versionNo: number
-  readonly releaseName: string | null
-  readonly publishedAt: Date | string
-  readonly inputSchema: unknown
-  readonly authorUserId: string
-  readonly authorName: string | null
-  readonly archivedAt: unknown
-}
+type TemplateRow = Omit<TemplateSummary, 'sourceStatus'> & { readonly archivedAt: Date | null }
+
+const summaryOf = ({ archivedAt, ...row }: TemplateRow): TemplateSummary => ({
+  ...row,
+  sourceStatus: archivedAt === null ? 'active' : 'archived',
+})
 
 /** an org node as this service needs it: its identity and its place */
 interface NodeRow {
@@ -243,53 +230,44 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
       // everywhere else in this plugin: whether it exists is not the
       // caller's business. Archival is deliberately NOT consulted - taking
       // back an audience is the one act an archived function still needs.
-      const owner = yield* db
-        .query((k) =>
-          k
-            .selectFrom('FormulaFunction')
-            .select(['id', 'createdBy'])
-            .where('tenantId', '=', tenantId)
-            .where('id', '=', functionId)
-            .executeTakeFirst(),
-        )
-        .pipe(Effect.orDie)
-      if (owner === undefined || (owner as { createdBy: string }).createdBy !== as.userId) {
+      const owner = yield* query((k) =>
+        k
+          .selectFrom('FormulaFunction')
+          .select('createdBy')
+          .where('tenantId', '=', tenantId)
+          .where('id', '=', functionId)
+          .executeTakeFirst(),
+      )
+      if (owner === undefined || owner.createdBy !== as.userId) {
         return yield* new FormulaFunctionNotFound()
       }
-      const version = yield* db
-        .query((k) => {
-          const found = k
-            .selectFrom('FormulaVersion')
-            .select(['id'])
-            .where('tenantId', '=', tenantId)
-            .where('functionId', '=', functionId)
-            .where('versionNo', '=', versionNo)
-          return (lock === 'update' ? found.forUpdate() : found).executeTakeFirst()
-        })
-        .pipe(Effect.orDie)
+      const version = yield* query((k) => {
+        const found = k
+          .selectFrom('FormulaVersion')
+          .select('id')
+          .where('tenantId', '=', tenantId)
+          .where('functionId', '=', functionId)
+          .where('versionNo', '=', versionNo)
+        return (lock === 'update' ? found.forUpdate() : found).executeTakeFirst()
+      })
       if (version === undefined) return yield* new FormulaVersionNotFound()
       return version.id
     })
 
   /** the audience a version carries, with the names a screen shows */
   const scopesOf = (tenantId: string, versionId: string) =>
-    db
-      .query((k) =>
-        k
-          .selectFrom('FormulaShareScope as s')
-          .innerJoin('OrgNode as n', (join) =>
-            join.onRef('n.tenantId', '=', 's.tenantId').onRef('n.id', '=', 's.orgNodeId'),
-          )
-          .select(['s.orgNodeId as orgNodeId', 'n.name as name'])
-          .where('s.tenantId', '=', tenantId)
-          .where('s.versionId', '=', versionId)
-          .orderBy('n.name')
-          .execute(),
-      )
-      .pipe(
-        Effect.orDie,
-        Effect.map((rows) => rows as unknown as SharedScope[]),
-      )
+    query((k) =>
+      k
+        .selectFrom('FormulaShareScope as s')
+        .innerJoin('OrgNode as n', (join) =>
+          join.onRef('n.tenantId', '=', 's.tenantId').onRef('n.id', '=', 's.orgNodeId'),
+        )
+        .select(['s.orgNodeId as orgNodeId', 'n.name as name'])
+        .where('s.tenantId', '=', tenantId)
+        .where('s.versionId', '=', versionId)
+        .orderBy('n.name')
+        .execute(),
+    )
 
   const sharingOf = (tenantId: string, versionId: string) =>
     Effect.map(scopesOf(tenantId, versionId), (scopes) => ({
@@ -298,7 +276,8 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
     }))
 
   /**
-   * Whether one published version is a template FOR THIS READER.
+   * The published versions that are templates FOR THIS READER, each with the
+   * function it is one of.
    *
    * One predicate, and the same one behind every way of reaching a template
    * - listing them, opening one, copying one. Discovery and copying must
@@ -307,52 +286,38 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
    * decision it contradicts.
    *
    * Their own work is not a template to them; it is already in their
-   * library. Standing nowhere reaches nothing, which is why a null node
-   * short-circuits rather than widening the query.
+   * library. Standing nowhere reaches nothing, which is why a null node is
+   * answered before anybody comes here rather than widening the query.
    */
-  const visibleTemplate = (
+  const templatesFor = (
+    k: Scoped,
     tenantId: string,
-    viewerUserId: string,
-    viewerNodeId: string,
-    /** the template's function author and version, wherever the query aliased them */
-    template: { readonly createdBy: Expression<string>; readonly versionId: Expression<string> },
-  ) => {
-    const eb = expressionBuilder<Schema>()
-    return eb.and([
-      eb(template.createdBy, '<>', viewerUserId),
-      eb.exists(
-        eb
-          .selectFrom('FormulaShareScope as s')
-          .innerJoin('OrgNode as scope', (join) =>
-            join.onRef('scope.tenantId', '=', 's.tenantId').onRef('scope.id', '=', 's.orgNodeId'),
-          )
-          .innerJoin('OrgNode as viewer', (join) =>
-            join.onRef('viewer.tenantId', '=', 's.tenantId').on('viewer.id', '=', viewerNodeId),
-          )
-          .select('s.versionId')
-          .where('s.tenantId', '=', tenantId)
-          .where('s.versionId', '=', template.versionId)
-          // ltree containment, PostgreSQL's own operator
-          .where((q) => sql<boolean>`${q.ref('viewer.path')} <@ ${q.ref('scope.path')}`),
-      ),
-    ])
-  }
-
-  const summaryOf = (row: TemplateRow): TemplateSummary => ({
-    versionId: row.versionId,
-    functionId: row.functionId,
-    functionName: row.functionName,
-    description: row.description,
-    versionNo: Number(row.versionNo),
-    releaseName: row.releaseName,
-    publishedAt: row.publishedAt,
-    authorUserId: row.authorUserId,
-    authorName: row.authorName,
-    parameters: Object.keys(
-      (row.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
-    ).sort(),
-    sourceStatus: row.archivedAt === null ? 'active' : 'archived',
-  })
+    { userId, nodeId }: { readonly userId: string; readonly nodeId: string },
+  ) =>
+    k
+      .selectFrom('FormulaVersion as v')
+      .innerJoin('FormulaFunction as f', (join) =>
+        join.onRef('f.tenantId', '=', 'v.tenantId').onRef('f.id', '=', 'v.functionId'),
+      )
+      .where('v.tenantId', '=', tenantId)
+      .where('f.createdBy', '<>', userId)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('FormulaShareScope as s')
+            .innerJoin('OrgNode as scope', (join) =>
+              join.onRef('scope.tenantId', '=', 's.tenantId').onRef('scope.id', '=', 's.orgNodeId'),
+            )
+            .innerJoin('OrgNode as viewer', (join) =>
+              join.onRef('viewer.tenantId', '=', 's.tenantId').on('viewer.id', '=', nodeId),
+            )
+            .select('s.versionId')
+            .whereRef('s.tenantId', '=', 'v.tenantId')
+            .whereRef('s.versionId', '=', 'v.id')
+            // ltree containment, PostgreSQL's own operator
+            .where((q) => sql<boolean>`${q.ref('viewer.path')} <@ ${q.ref('scope.path')}`),
+        ),
+      )
 
   return FormulaTemplateLibrary.of({
     listTemplates: (tenantId, viewer, page) =>
@@ -363,26 +328,16 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
               page?.limit === undefined ? undefined : String(page.limit),
               DEFAULT_PAGE_SIZE,
             )
-            if (viewer.nodeId === null) return { items: [], total: 0, page: 1, pageSize: size }
-            const nodeId = viewer.nodeId
-            const matching = (k: Parameters<Parameters<typeof db.query>[0]>[0]) => {
-              let query = k
-                .selectFrom('FormulaVersion as v')
-                .innerJoin('FormulaFunction as f', (join) =>
-                  join.onRef('f.tenantId', '=', 'v.tenantId').onRef('f.id', '=', 'v.functionId'),
-                )
-                .where('v.tenantId', '=', tenantId)
-                .where((eb) =>
-                  visibleTemplate(tenantId, viewer.userId, nodeId, {
-                    createdBy: eb.ref('f.createdBy'),
-                    versionId: eb.ref('v.id'),
-                  }),
-                )
-              if (page?.search?.trim())
-                query = query.where('f.name', 'ilike', likeContains(page.search.trim()))
-              return query
+            const { userId, nodeId } = viewer
+            if (nodeId === null) return { items: [], total: 0, page: 1, pageSize: size }
+            const search = page?.search?.trim() ?? ''
+            const matching = (k: Scoped) => {
+              const offered = templatesFor(k, tenantId, { userId, nodeId })
+              return search === ''
+                ? offered
+                : offered.where('f.name', 'ilike', likeContains(search))
             }
-            const counted = yield* db.query((k) =>
+            const counted = yield* query((k) =>
               matching(k)
                 .select((eb) => eb.fn.countAll<string>().as('count'))
                 .executeTakeFirstOrThrow(),
@@ -393,7 +348,7 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
               size,
               total,
             )
-            const rows = yield* db.query((k) =>
+            const rows = yield* query((k) =>
               matching(k)
                 .leftJoin('User as u', (join) =>
                   join.onRef('u.tenantId', '=', 'f.tenantId').onRef('u.id', '=', 'f.createdBy'),
@@ -405,60 +360,38 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
                 .offset(window.offset)
                 .execute(),
             )
-            return {
-              items: (rows as unknown as TemplateRow[]).map(summaryOf),
-              total,
-              page: window.page,
-              pageSize: size,
-            }
+            return { items: rows.map(summaryOf), total, page: window.page, pageSize: size }
           }),
           { isolation: 'repeatable read', readOnly: true },
         ),
-      ).pipe(Effect.orDie),
+      ),
 
     getTemplate: (tenantId, versionId, viewer) =>
       Effect.gen(function* () {
         // the same predicate the listing uses, asked of one row: a version
         // somebody can name but not discover is not a template to them, and
         // saying so any other way would tell them it exists
-        if (viewer.nodeId === null) return yield* new FormulaTemplateNotFound()
-        const nodeId = viewer.nodeId
+        const { userId, nodeId } = viewer
+        if (nodeId === null) return yield* new FormulaTemplateNotFound()
         const row = yield* database(
-          db.query((k) =>
-            k
-              .selectFrom('FormulaVersion as v')
-              .innerJoin('FormulaFunction as f', (join) =>
-                join.onRef('f.tenantId', '=', 'v.tenantId').onRef('f.id', '=', 'v.functionId'),
-              )
+          query((k) =>
+            templatesFor(k, tenantId, { userId, nodeId })
               .leftJoin('User as u', (join) =>
                 join.onRef('u.tenantId', '=', 'f.tenantId').onRef('u.id', '=', 'f.createdBy'),
               )
-              .select([...TEMPLATE_COLUMNS, 'v.sourceTs as sourceTs', 'v.tests as tests'])
-              .select('v.outputSchema as outputSchema')
-              .where('v.tenantId', '=', tenantId)
+              .select([
+                ...TEMPLATE_COLUMNS,
+                'v.language as language',
+                'v.source as source',
+                'v.examples as examples',
+              ])
               .where('v.id', '=', versionId)
-              .where((eb) =>
-                visibleTemplate(tenantId, viewer.userId, nodeId, {
-                  createdBy: eb.ref('f.createdBy'),
-                  versionId: eb.ref('v.id'),
-                }),
-              )
               .executeTakeFirst(),
           ),
-        ).pipe(Effect.orDie)
+        )
         if (row === undefined) return yield* new FormulaTemplateNotFound()
-        const found = row as unknown as TemplateRow & {
-          sourceTs: string
-          tests: readonly Record<string, unknown>[]
-          outputSchema: unknown
-        }
-        return {
-          ...summaryOf(found),
-          sourceTs: found.sourceTs,
-          tests: found.tests,
-          inputSchema: found.inputSchema,
-          outputSchema: found.outputSchema,
-        }
+        const { language, source, examples, ...summary } = row
+        return { ...summaryOf(summary), language, source, examples }
       }),
 
     copyTemplate: (tenantId, versionId, as, input) =>
@@ -468,16 +401,14 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
             yield* holdAuthor(as)
             // Placement changes use the same tenant lock. A node captured by
             // the handler before this transaction cannot authorize a copy.
-            const viewer = yield* db
-              .query((k) =>
-                k
-                  .selectFrom('User')
-                  .select('primaryOrgNodeId')
-                  .where('tenantId', '=', tenantId)
-                  .where('id', '=', as.userId)
-                  .executeTakeFirst(),
-              )
-              .pipe(Effect.orDie)
+            const viewer = yield* query((k) =>
+              k
+                .selectFrom('User')
+                .select('primaryOrgNodeId')
+                .where('tenantId', '=', tenantId)
+                .where('id', '=', as.userId)
+                .executeTakeFirst(),
+            )
             const nodeId = viewer?.primaryOrgNodeId
             if (nodeId === null || nodeId === undefined) {
               return yield* new FormulaTemplateNotFound()
@@ -497,81 +428,49 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
             // the locked row and leaves the subquery on the old snapshot.
             // Under read committed the only thing that sees the withdrawal
             // is a new statement, which is why this is two.
-            const locked = yield* db
-              .query((k) =>
-                k
-                  .selectFrom('FormulaVersion as v')
-                  .select(['v.id as versionId', 'v.sourceTs as sourceTs', 'v.tests as tests'])
-                  .where('v.tenantId', '=', tenantId)
-                  .where('v.id', '=', versionId)
-                  .forShare()
-                  .executeTakeFirst(),
-              )
-              .pipe(Effect.orDie)
+            const locked = yield* query((k) =>
+              k
+                .selectFrom('FormulaVersion')
+                .select(['language', 'source', 'parameters', 'examples'])
+                .where('tenantId', '=', tenantId)
+                .where('id', '=', versionId)
+                .forShare()
+                .executeTakeFirst(),
+            )
             if (locked === undefined) return yield* new FormulaTemplateNotFound()
             // a version nobody may see and a version that is not there are
             // the same answer, so that a refusal never says which
-            const source = yield* db
-              .query((k) =>
-                k
-                  .selectFrom('FormulaVersion as v')
-                  .innerJoin('FormulaFunction as f', (join) =>
-                    join.onRef('f.tenantId', '=', 'v.tenantId').onRef('f.id', '=', 'v.functionId'),
-                  )
-                  .select('v.id as versionId')
-                  .where('v.tenantId', '=', tenantId)
-                  .where('v.id', '=', versionId)
-                  .where((eb) =>
-                    visibleTemplate(tenantId, as.userId, nodeId, {
-                      createdBy: eb.ref('f.createdBy'),
-                      versionId: eb.ref('v.id'),
-                    }),
-                  )
-                  .executeTakeFirst(),
-              )
-              .pipe(Effect.orDie)
-            if (source === undefined) return yield* new FormulaTemplateNotFound()
-            const found = locked as unknown as {
-              sourceTs: string
-              tests: readonly Record<string, unknown>[]
-            }
-            // the same service invariant every other way of creating a
-            // draft holds. A version published under a wider ceiling stays
-            // replayable forever, but it must not become a draft that
-            // breaks the ceiling drafts are held to today.
-            if (Buffer.byteLength(found.sourceTs, 'utf8') > SOURCE_LIMIT) {
-              return yield* new FormulaSourceTooLarge({ limit: SOURCE_LIMIT })
-            }
-            const created = yield* db
-              .query((k) =>
-                k
-                  .insertInto('FormulaFunction')
-                  .values({
-                    tenantId,
-                    name: input.name,
-                    description: input.description ?? null,
-                    // byte for byte what was published, and no version of
-                    // its own: the source was compiled by a toolchain that
-                    // has moved on, so its new author publishes it again in
-                    // today's world or it never runs
-                    draftSourceTs: found.sourceTs,
-                    draftTests: sql`${JSON.stringify(found.tests)}::jsonb`,
-                    createdBy: as.userId,
-                    updatedBy: as.userId,
-                    copiedFromVersionId: versionId,
-                  } as never)
-                  .returning('id')
-                  .executeTakeFirstOrThrow(),
-              )
-              .pipe(Effect.orDie)
-            const functionId = created.id
+            const offered = yield* query((k) =>
+              templatesFor(k, tenantId, { userId: as.userId, nodeId })
+                .select('v.id as versionId')
+                .where('v.id', '=', versionId)
+                .executeTakeFirst(),
+            )
+            if (offered === undefined) return yield* new FormulaTemplateNotFound()
+            const content = contentOf(locked)
+            const { id: functionId } = yield* query((k) =>
+              k
+                .insertInto('FormulaFunction')
+                .values({
+                  tenantId,
+                  name: input.name,
+                  description: input.description ?? null,
+                  // what was published, whole, and no version of its own: its
+                  // new author publishes it as theirs or it never runs
+                  ...draftColumns(content),
+                  createdBy: as.userId,
+                  updatedBy: as.userId,
+                  copiedFromVersionId: versionId,
+                })
+                .returning('id')
+                .executeTakeFirstOrThrow(),
+            )
             // the new draft's history starts with what it was copied from
             yield* appendRevision({
               tenantId,
               functionId,
               revisionNo: 1,
-              sourceTs: found.sourceTs,
-              tests: found.tests,
+              content,
               savedBy: as.userId,
               origin: 'copied-from-template',
               sourceVersionId: versionId,
@@ -606,8 +505,8 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
         const limit = Math.min(Math.max(1, options?.limit ?? 50), MOST_SHAREABLE_NODES)
         const search = options?.search?.trim() ?? ''
         const rows = yield* database(
-          db.query((k) => {
-            let found = k
+          query((k) => {
+            const reached = k
               .selectFrom('OrgNode as n')
               // the parent shape a picker needs, never the path: handing
               // over the materialized path publishes the shape of an
@@ -622,20 +521,15 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
                   path: eb.ref('n.path'),
                 }),
               )
-            if (search !== '') found = found.where('n.name', 'ilike', likeContains(search))
+            const found =
+              search === '' ? reached : reached.where('n.name', 'ilike', likeContains(search))
             return found
               .orderBy(sql`path`)
               .limit(limit + 1)
               .execute()
           }),
-        ).pipe(Effect.orDie)
-        const all = rows as unknown as {
-          id: string
-          name: string
-          depth: number
-          parentId: string | null
-        }[]
-        return { nodes: all.slice(0, limit), truncated: all.length > limit }
+        )
+        return { nodes: rows.slice(0, limit), truncated: rows.length > limit }
       }),
 
     getSharing: (tenantId, functionId, versionNo, as) =>
@@ -652,9 +546,9 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
           Effect.gen(function* () {
             yield* holdAuthor(as)
             // After the tenant lock, hold the version, then its share rows.
-            // A copy reads the version FOR
-            // SHARE, so the two linearize instead of racing - the database
-            // runs read committed, where each statement sees its own moment
+            // A copy reads the version FOR SHARE, so the two linearize
+            // instead of racing - the database runs read committed, where
+            // each statement sees its own moment
             const versionId = yield* ownedVersion(tenantId, functionId, versionNo, as, 'update')
             const current = yield* scopesOf(tenantId, versionId)
             const held = current.map((scope) => scope.orgNodeId)
@@ -666,21 +560,19 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
             const desired = [...new Set(input.orgNodeIds)]
             // taking everything back names no units at all, and asking the
             // database about an empty list is a question, not an answer
-            const found =
+            const found: readonly NodeRow[] =
               desired.length === 0
                 ? []
-                : ((yield* db
-                    .query((k) =>
-                      k
-                        .selectFrom('OrgNode')
-                        .select(['id', sql<string>`path::text`.as('path')])
-                        .where('tenantId', '=', tenantId)
-                        .where('id', 'in', desired)
-                        // a template is newly shared only with units still standing
-                        .where('deletedAt', 'is', null)
-                        .execute(),
-                    )
-                    .pipe(Effect.orDie)) as unknown as NodeRow[])
+                : yield* query((k) =>
+                    k
+                      .selectFrom('OrgNode')
+                      .select(['id', sql<string>`path::text`.as('path')])
+                      .where('tenantId', '=', tenantId)
+                      .where('id', 'in', desired)
+                      // a template is newly shared only with units still standing
+                      .where('deletedAt', 'is', null)
+                      .execute(),
+                  )
             // Existence first, and on purpose: `canAt` answers false for a
             // node that does not exist, so asking it first would report
             // every typo and every other tenant's id as a permission
@@ -730,33 +622,29 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
             // move its `sharedAt` and `sharedBy` while the audit says
             // nothing about it changed.
             if (removed.length > 0) {
-              yield* db
-                .query((k) =>
-                  k
-                    .deleteFrom('FormulaShareScope')
-                    .where('tenantId', '=', tenantId)
-                    .where('versionId', '=', versionId)
-                    .where('orgNodeId', 'in', removed)
-                    .execute(),
-                )
-                .pipe(Effect.orDie)
+              yield* query((k) =>
+                k
+                  .deleteFrom('FormulaShareScope')
+                  .where('tenantId', '=', tenantId)
+                  .where('versionId', '=', versionId)
+                  .where('orgNodeId', 'in', removed)
+                  .execute(),
+              )
             }
             if (added.length > 0) {
-              yield* db
-                .query((k) =>
-                  k
-                    .insertInto('FormulaShareScope')
-                    .values(
-                      added.map((orgNodeId) => ({
-                        tenantId,
-                        versionId,
-                        orgNodeId,
-                        sharedBy: as.userId,
-                      })) as never,
-                    )
-                    .execute(),
-                )
-                .pipe(Effect.orDie)
+              yield* query((k) =>
+                k
+                  .insertInto('FormulaShareScope')
+                  .values(
+                    added.map((orgNodeId) => ({
+                      tenantId,
+                      versionId,
+                      orgNodeId,
+                      sharedBy: as.userId,
+                    })),
+                  )
+                  .execute(),
+              )
             }
             yield* audit.record(FormulaVersionSharingChanged, {
               tenantId,

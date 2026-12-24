@@ -17,6 +17,7 @@
   "problem_unreachable": "这段代码不会执行。",
   "problem_neverChanged": "{name} 从未改变，请去掉 mut。",
   "problem_textOpen": "文本缺少结尾的引号。",
+  "problem_nameMissing": "“.” 后缺少名称。",
   "problem_fullWidth": "“{character}”是全角符号，请改用半角符号。",
   "problem_character": "这里不能出现字符“{character}”。",
   "problem_otherwise": "这里不写“{written}”，请改写成“{instead}”。",

@@ -1,7 +1,7 @@
 'use client'
-import { LibrarySearch } from './LibrarySearch.tsx'
-import { FormulaPager } from './FormulaPager.tsx'
-import { assertNever, useLocale } from '@qualy/web-i18n'
+import { LibrarySearch } from './library/LibrarySearch.tsx'
+import { FormulaPager } from './library/FormulaPager.tsx'
+import { useLocale } from '@qualy/web-i18n'
 
 import {
   useApiMutation,
@@ -35,12 +35,15 @@ import {
 } from '@qualy/ui/empty'
 import { AsyncSection, Feedback, Field, FormDialog } from '@qualy/ui/admin'
 import { ChevronRightIcon, PlusIcon, SigmaIcon } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { formulaApi } from './api.ts'
-import { libraryQueryOf } from './list-place.ts'
+import { formulaLanguages } from './language/index.ts'
+import { libraryQueryOf } from './library/list-place.ts'
 
-import { LibraryScreen, LibrarySkeleton } from './library.tsx'
-import { libraryStyles as l, useShortWhen } from './library-styles.ts'
+import { LibraryScreen, LibrarySkeleton } from './library/library.tsx'
+import { libraryStyles as l, useShortWhen } from './library/library-styles.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { refusalWords } from './words/refusal-words.ts'
 import * as m from '#messages'
 
 // Every formula this author has, and the way into one.
@@ -104,6 +107,10 @@ function NewFormulaDialog({
   const api = useApi(formulaApi)
   const queryClient = useQueryClient()
 
+  // only where there is something to choose is the choice shown
+  const languages = formulaLanguages()
+  const [chosen, setChosen] = useState<string | null>(null)
+  const language = chosen ?? languages[0]?.id
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
@@ -119,6 +126,7 @@ function NewFormulaDialog({
       api.assessmentFormula.createFormulaFunction({
         payload: {
           name: name.trim(),
+          language: language ?? '',
           ...(description.trim() === '' ? {} : { description: description.trim() }),
         },
       }),
@@ -128,21 +136,10 @@ function NewFormulaDialog({
       await queryClient.invalidateQueries({ queryKey: query.assessmentFormula.key() })
       onCreated(result.function.id)
     },
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSESSMENT_FORMULA_AUTHORING_BUSY':
-          setFailure(m.error_authoringBusy())
-          return
-        case 'ASSESSMENT_FORMULA_SOURCE_TOO_LARGE':
-          setFailure(m.error_sourceTooLarge())
-          return
-        default:
-          assertNever(error)
-      }
-    },
+    onError: (error) => setFailure(refusalWords(error)),
   })
 
-  const ready = name.trim() !== ''
+  const ready = name.trim() !== '' && language !== undefined
 
   const close = () => {
     reset()
@@ -177,8 +174,26 @@ function NewFormulaDialog({
           />
         )}
       </Field>
+      {languages.length < 2 ? null : (
+        <Field label={m.field_language()} hint={m.field_languageHint()}>
+          {(id) => (
+            <Select value={language} onValueChange={setChosen}>
+              <SelectTrigger id={id} data-testid="formula-language">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {languages.map((one) => (
+                  <SelectItem key={one.id} value={one.id}>
+                    {one.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      )}
       {/* the same refusal every form in the product says under its fields */}
-      <Feedback message={failure} />
+      <Feedback message={language === undefined ? m.compile_missing() : failure} />
     </FormDialog>
   )
 }
@@ -304,10 +319,7 @@ export default function FormulaListPage() {
                       ) : (
                         <span {...stylex.props(styles.standing)}>
                           <span aria-hidden {...stylex.props(styles.dot)} />
-                          <span {...stylex.props(styles.releaseName)}>
-                            {row.latestReleaseName ??
-                              m.history_releaseOrdinal({ number: row.latestVersionNo })}
-                          </span>
+                          <span {...stylex.props(styles.releaseName)}>{row.latestReleaseName}</span>
                         </span>
                       )
                     const updated = shortWhen(row.updatedAt, locale)

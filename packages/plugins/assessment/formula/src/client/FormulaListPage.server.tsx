@@ -3,7 +3,7 @@ import { QueryHydration } from '@qualy/web-runtime/query-hydration'
 import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
 import { answersOf } from '@qualy/web-rsc/queries'
 import { formulaApi } from './api.ts'
-import { libraryQueryOf } from './list-place.ts'
+import { libraryQueryOf } from './library/list-place.ts'
 import FormulaListPage from './FormulaListPage.tsx'
 
 // The formula functions of the library as a server draws them (docs/adr/0012-rsc-data-mode.md): the page

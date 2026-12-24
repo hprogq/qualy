@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": [
-    "./src/client/monaco-setup.ts"
+    "./src/client/code/monaco-setup.ts"
   ],
   "exports": {
     ".": "./src/index.ts",
@@ -16,7 +16,6 @@
       "react-server": "./src/client/CalculatorSummary.server.tsx",
       "default": "./src/client/CalculatorSummary.tsx"
     },
-    "./client/FormulaCodeEditor": "./src/client/FormulaCodeEditor.tsx",
     "./client/FormulaEditorPage": "./src/client/FormulaEditorPage.tsx",
     "./client/FormulaListPage": {
       "react-server": "./src/client/FormulaListPage.server.tsx",
@@ -28,28 +27,22 @@
       "default": "./src/client/FormulaTemplatesPage.tsx"
     },
     "./client/api": "./src/client/api.ts",
-    "./client/formula-lsp/connection": "./src/client/formula-lsp/connection.ts",
-    "./client/formula-lsp/conversions": "./src/client/formula-lsp/conversions.ts",
-    "./client/formula-lsp/document": "./src/client/formula-lsp/document.ts",
-    "./client/formula-lsp/monaco": "./src/client/formula-lsp/monaco.ts",
-    "./client/formula-lsp/protocol": "./src/client/formula-lsp/protocol.ts",
-    "./client/monaco-setup": "./src/client/monaco-setup.ts",
-    "./client/use-draft-preview": "./src/client/use-draft-preview.ts",
-    "./config": "./src/server/config.ts",
+    "./client/monaco-setup": "./src/client/code/monaco-setup.ts",
     "./db": "./src/db/entities.ts",
     "./language": "./src/language/index.ts",
-    "./language/client": "./src/client/language.ts",
+    "./language/client": "./src/client/language/index.ts",
     "./language/plugin": "./src/language/plugin.ts",
     "./language/sandbox": "./src/language/sandbox.ts",
-    "./language/worker": "./src/client/language-worker.ts",
+    "./language/worker": "./src/client/language/worker.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",
     "./terms": "./src/terms.ts",
     "./plugin": "./src/plugin.ts",
     "./server/candidates": "./src/server/candidates.ts",
     "./surfaces": "./src/surfaces.ts",
-    "./testkit": "./src/testkit.ts",
-    "./testkit/language-contract": "./src/testkit/language-contract.ts"
+    "./testkit": "./src/testkit/index.ts",
+    "./testkit/language-contract": "./src/testkit/language-contract.ts",
+    "./testkit/plain": "./src/testkit/plain.ts"
   },
   "imports": {
     "#messages": {
@@ -58,12 +51,10 @@
     }
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@mikro-orm/core": "catalog:",
     "@qualy/api-kit": "workspace:*",
     "@qualy/audit-contract": "workspace:*",
     "@qualy/auth-contract": "workspace:*",
-    "@qualy/formula": "workspace:*",
     "@qualy/i18n-contract": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",
@@ -77,8 +68,6 @@
     "@qualy/program": "workspace:*",
     "@qualy/rbac-contract": "workspace:*",
     "@qualy/sandbox": "workspace:*",
-    "@qualy/sandbox-rpc": "workspace:*",
-    "@qualy/telemetry": "workspace:*",
     "@qualy/text": "workspace:*",
     "@qualy/ui": "workspace:*",
     "@qualy/ui-contract": "workspace:*",
@@ -97,17 +86,12 @@
     "shiki": "catalog:"
   },
   "devDependencies": {
-    "@qualy/formula-compiler": "workspace:*",
     "@qualy/plugin-audit": "workspace:*",
-    "@qualy/sandbox-authoring": "workspace:*",
-    "@qualy/sandbox-runtime": "workspace:*",
     "@qualy/testkit": "workspace:*",
     "@qualy/tsconfig": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@types/ws": "^8.18.2",
-    "react-dom": "catalog:",
-    "ws": "8.23.3"
+    "react-dom": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:"

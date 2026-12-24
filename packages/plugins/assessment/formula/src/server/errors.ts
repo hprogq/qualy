@@ -1,43 +1,10 @@
 import { Schema } from 'effect'
+import { exampleReport, formulaProblems } from '../wire.ts'
 
-// The library's wire errors. Diagnostics and reports ride in structured,
-// safe `data`: compiler rows are content for the author's screen, never a
-// translated message, and nothing here carries SQL, constraint names or
-// another tenant's facts.
-
-const diagnostic = Schema.Struct({
-  line: Schema.Number,
-  column: Schema.Number,
-  code: Schema.String,
-  message: Schema.String,
-})
-
-// One example's outcome, structured for a screen: the expectation and the
-// answer side by side, and when a value never reached the formula, WHICH
-// parameter refused and what the rule's own value was - the reason stays a
-// machine key the client translates, the constraint is content.
-const testProblem = Schema.Struct({
-  at: Schema.Literals(['input', 'expected', 'output']),
-  parameter: Schema.optional(Schema.String),
-  reason: Schema.String,
-  constraint: Schema.optional(Schema.String),
-})
-
-const testRow = Schema.Struct({
-  name: Schema.String,
-  passed: Schema.Boolean,
-  expected: Schema.String,
-  /** the amount the formula answered with, when it ran to an answer */
-  actual: Schema.optional(Schema.String),
-  problems: Schema.optional(Schema.Array(testProblem)),
-  /** the formula's own q.fail wording, verbatim - the author wrote it */
-  refusal: Schema.optional(Schema.String),
-  /**
-   * an unexpected crash while running, as the engine reported it; or one of
-   * the host's own verdicts, as a token from ../report-codes.ts
-   */
-  defect: Schema.optional(Schema.String),
-})
+// The library's wire errors. What a compiler found and what the examples came
+// to ride in structured, safe data: content for the author's screen, never a
+// translated message. Nothing here carries SQL, constraint names or another
+// tenant's facts.
 
 export class FormulaFunctionNotFound extends Schema.TaggedError<FormulaFunctionNotFound>()(
   'ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND',
@@ -49,20 +16,6 @@ export class FormulaVersionNotFound extends Schema.TaggedError<FormulaVersionNot
   'ASSESSMENT_FORMULA_VERSION_NOT_FOUND',
   {},
   { httpApiStatus: 404, identifier: 'AssessmentFormulaVersionNotFound' },
-) {}
-
-/**
- * A published version whose stored record cannot be run as it stands.
- *
- * Its artifact or its contract no longer matches the hashes it was frozen
- * with, or this build holds no evidence it executes that record faithfully.
- * The version can still be read; it cannot be tried. Which of those it was
- * goes to the log, not to the wire.
- */
-export class FormulaVersionUnrunnable extends Schema.TaggedError<FormulaVersionUnrunnable>()(
-  'ASSESSMENT_FORMULA_VERSION_UNRUNNABLE',
-  {},
-  { httpApiStatus: 409, identifier: 'AssessmentFormulaVersionUnrunnable' },
 ) {}
 
 /**
@@ -118,16 +71,16 @@ export class FormulaReleaseNameTaken extends Schema.TaggedError<FormulaReleaseNa
 /**
  * This draft is already published, exactly as it stands.
  *
- * Publication is idempotent over what a version executes, so the same source,
- * the same examples and the same toolchain answer with the version that
- * exists rather than minting a second one that scores identically. A retried
- * request is that answer; a deliberate press with a different name is this
- * refusal, because renaming a publication is its own act and a new version
- * claiming a rule changed when it did not is worse than being told no.
+ * Publication is idempotent over what a version is, so the same content
+ * compiled to the same program answers with the version that exists rather
+ * than minting a second one that scores identically. A retried request is
+ * that answer; a deliberate press with a different name is this refusal,
+ * because renaming a publication is its own act and a new version claiming a
+ * rule changed when it did not is worse than being told no.
  */
 export class FormulaVersionUnchanged extends Schema.TaggedError<FormulaVersionUnchanged>()(
   'ASSESSMENT_FORMULA_VERSION_UNCHANGED',
-  { versionNo: Schema.Number, releaseName: Schema.NullOr(Schema.String) },
+  { versionNo: Schema.Number, releaseName: Schema.String },
   { httpApiStatus: 409, identifier: 'AssessmentFormulaVersionUnchanged' },
 ) {}
 
@@ -148,9 +101,9 @@ export class FormulaVersionInfoConflict extends Schema.TaggedError<FormulaVersio
  * A formula's name or description moved while somebody was editing them.
  *
  * Its own refusal rather than a draft conflict, because they are its own
- * fact: renaming a formula publishes nothing and leaves the source and the
- * examples exactly where they were, so a draft revision has nothing to say
- * about whether a rename is stale.
+ * fact: renaming a formula publishes nothing and leaves its content exactly
+ * where it was, so a draft revision has nothing to say about whether a rename
+ * is stale.
  */
 export class FormulaDetailsConflict extends Schema.TaggedError<FormulaDetailsConflict>()(
   'ASSESSMENT_FORMULA_DETAILS_CONFLICT',
@@ -191,16 +144,28 @@ export class FormulaSourceTooLarge extends Schema.TaggedError<FormulaSourceTooLa
 ) {}
 
 /**
+ * What a formula is given to be told is not something it can be told.
+ *
+ * Each issue names the parameter by its path and the rule it breaks. The
+ * parameters are the only part of a draft that is held to its rules on every
+ * save: whoever fills one in, tries it or proposes it reads them.
+ */
+export class FormulaParametersInvalid extends Schema.TaggedError<FormulaParametersInvalid>()(
+  'ASSESSMENT_FORMULA_PARAMETERS_INVALID',
+  { issues: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })) },
+  { httpApiStatus: 422, identifier: 'AssessmentFormulaParametersInvalid' },
+) {}
+
+/**
  * The examples are more than a draft may carry.
  *
  * Every saved state of a draft is kept whole, so what one save may hold is
- * what every revision after it may hold too. The source has had its ceiling
- * from the start; the examples are held to one of their own.
+ * what every revision after it may hold too.
  */
-export class FormulaTestsTooLarge extends Schema.TaggedError<FormulaTestsTooLarge>()(
-  'ASSESSMENT_FORMULA_TESTS_TOO_LARGE',
+export class FormulaExamplesTooLarge extends Schema.TaggedError<FormulaExamplesTooLarge>()(
+  'ASSESSMENT_FORMULA_EXAMPLES_TOO_LARGE',
   { limit: Schema.Number },
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaTestsTooLarge' },
+  { httpApiStatus: 422, identifier: 'AssessmentFormulaExamplesTooLarge' },
 ) {}
 
 /**
@@ -215,50 +180,18 @@ export class FormulaAuthoringBusy extends Schema.TaggedError<FormulaAuthoringBus
   { httpApiStatus: 429, identifier: 'AssessmentFormulaAuthoringBusy' },
 ) {}
 
-export class FormulaSourceRefused extends Schema.TaggedError<FormulaSourceRefused>()(
-  'ASSESSMENT_FORMULA_SOURCE_REFUSED',
-  {
-    reason: Schema.Literals(['triple-slash', 'import', 'suppression', 'any']),
-    specifier: Schema.optional(Schema.String),
-  },
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaSourceRefused' },
+/** the source does not make a program; the first of the problems says why */
+export class FormulaSourceFaulty extends Schema.TaggedError<FormulaSourceFaulty>()(
+  'ASSESSMENT_FORMULA_SOURCE_FAULTY',
+  { problems: formulaProblems },
+  { httpApiStatus: 422, identifier: 'AssessmentFormulaSourceFaulty' },
 ) {}
 
-export class FormulaTypecheckFailed extends Schema.TaggedError<FormulaTypecheckFailed>()(
-  'ASSESSMENT_FORMULA_TYPECHECK_FAILED',
-  { diagnostics: Schema.Array(diagnostic), truncated: Schema.Boolean },
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaTypecheckFailed' },
-) {}
-
-export class FormulaBundleFailed extends Schema.TaggedError<FormulaBundleFailed>()(
-  'ASSESSMENT_FORMULA_BUNDLE_FAILED',
-  {},
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaBundleFailed' },
-) {}
-
-export class FormulaExecutionLimitExceeded extends Schema.TaggedError<FormulaExecutionLimitExceeded>()(
-  'ASSESSMENT_FORMULA_EXECUTION_LIMIT_EXCEEDED',
-  {
-    phase: Schema.Literals(['typecheck', 'contract']),
-    verdict: Schema.String,
-  },
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaExecutionLimitExceeded' },
-) {}
-
-export class FormulaContractInvalid extends Schema.TaggedError<FormulaContractInvalid>()(
-  'ASSESSMENT_FORMULA_CONTRACT_INVALID',
-  {
-    issues: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
-    /** the guest's own words when extraction itself threw - content, not copy */
-    detail: Schema.optional(Schema.String),
-  },
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaContractInvalid' },
-) {}
-
-export class FormulaTestFailed extends Schema.TaggedError<FormulaTestFailed>()(
-  'ASSESSMENT_FORMULA_TEST_FAILED',
-  { report: Schema.Array(testRow) },
-  { httpApiStatus: 422, identifier: 'AssessmentFormulaTestFailed' },
+/** an example that does not come out as it says, or none at all to say anything */
+export class FormulaExamplesFailed extends Schema.TaggedError<FormulaExamplesFailed>()(
+  'ASSESSMENT_FORMULA_EXAMPLES_FAILED',
+  { report: Schema.Array(exampleReport) },
+  { httpApiStatus: 422, identifier: 'AssessmentFormulaExamplesFailed' },
 ) {}
 
 export class FormulaCompileUnavailable extends Schema.TaggedError<FormulaCompileUnavailable>()(

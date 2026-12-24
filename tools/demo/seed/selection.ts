@@ -224,12 +224,12 @@ const SELECTION_ITEMS: readonly ItemSpec[] = [
       formula: 'competition',
       version: 2,
       constants: {
-        nationalFirst: '3',
-        provincialFirst: '2',
-        municipalFirst: '1',
-        rankStep: '0.2',
-        teamFactor: '0.5',
-        teamRankStep: '0.1',
+        national_first: '3',
+        provincial_first: '2',
+        municipal_first: '1',
+        rank_step: '0.2',
+        team_factor: '0.5',
+        team_rank_step: '0.1',
       },
       recognitions: {
         level: { label: '认定等级', fromField: 'level' },
@@ -269,7 +269,7 @@ const SELECTION_ITEMS: readonly ItemSpec[] = [
       kind: 'formula',
       formula: 'research',
       version: 1,
-      constants: { scoreUnit: '0.1' },
+      constants: {},
       recognitions: {
         kind: { label: '认定类别', fromField: 'kind' },
         role: { label: '认定身份', fromField: 'role' },
@@ -1032,8 +1032,8 @@ export const runSelection = (input: {
         const kind = random.weighted(
           RESEARCH_KINDS.filter(
             (kind) =>
-              kind.value === 'project-university' ||
-              kind.value === 'project-provincial' ||
+              kind.value === 'project_university' ||
+              kind.value === 'project_provincial' ||
               (kind.value === 'software' && !softwareFiled),
           ),
         )
@@ -1055,7 +1055,7 @@ export const runSelection = (input: {
             },
             software
               ? PROOF_ASSETS.software[0]
-              : kind.value === 'project-provincial'
+              : kind.value === 'project_provincial'
                 ? 'research-3'
                 : PROOF_ASSETS.project[0],
             '成果证明.jpg',
@@ -1520,7 +1520,7 @@ export const runSelection = (input: {
           {
             title: '面向课堂考勤的轻量级推荐算法研究',
             term: '25-26-1',
-            kind: 'project-provincial',
+            kind: 'project_provincial',
             role: 'lead',
             source: '大学生创新创业训练计划',
           },
@@ -1746,7 +1746,7 @@ export const runSelection = (input: {
           {
             title: '基于知识图谱的古籍文字识别分析方法',
             term: '25-26-1',
-            kind: 'project-university',
+            kind: 'project_university',
             role: 'lead',
             source: '大学生创新创业训练计划',
           },

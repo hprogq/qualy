@@ -20,9 +20,9 @@ const RUNTIME_SOCKET = '.qualy/run/sandbox/runtime/runtime.sock'
 const AUTHORING_SOCKET = '.qualy/run/sandbox/authoring/authoring.sock'
 
 /**
- * The assembly the benchmark runs: the repository's, with the formula
- * writer open. Configuration is outside the resolution hash, so the staged
- * browser assets built for the repository's manifest serve this one too.
+ * The assembly the benchmark runs: the repository's. Configuration is outside
+ * the resolution hash, so the staged browser assets built for the repository's
+ * manifest serve this one too.
  *
  * Written beside the product's own manifest rather than under the benchmark
  * directory: a manifest resolves its plugins from the package it sits in,
@@ -31,13 +31,6 @@ const AUTHORING_SOCKET = '.qualy/run/sandbox/authoring/authoring.sock'
 export const writeBenchManifest = (): { manifest: string; resolutionHash: string } => {
   const source = readManifest(path.join(repoRoot, 'qualy.yml'))
   const plugins = new Map(source.plugins)
-  const configure = (id: string, config: Record<string, unknown>) => {
-    const entry = plugins.get(id)
-    if (entry === undefined) throw new Error(`${id} is not in qualy.yml; the benchmark needs it`)
-    const current = (entry.config ?? {}) as Record<string, unknown>
-    plugins.set(id, { ...entry, config: { ...current, ...config } })
-  }
-  configure('@qualy/plugin-assessment-formula', { authoring: true })
   fs.mkdirSync(benchDir, { recursive: true })
   const manifest = path.join(repoRoot, 'qualy.benchmark.yml')
   writeAtomic(manifest, renderManifest({ ...source, plugins }))

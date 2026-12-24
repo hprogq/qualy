@@ -79,9 +79,7 @@ export default function CalculatorSummary({ context }: { context: CalculatorSumm
           ? versionId === null
             ? m.binding_summaryUnchosen()
             : m.binding_summaryUnknown()
-          : (found.functionDescription ??
-            found.releaseName ??
-            m.binding_parameterCount({ count: found.parameters.length }))}
+          : (found.functionDescription ?? found.releaseName)}
       </span>
     </div>
   )

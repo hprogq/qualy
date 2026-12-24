@@ -1,146 +1,120 @@
 import { Effect, Layer } from 'effect'
-import { FormulaCandidates, type DraftPreview, type ScoringFormula } from '../plugin.ts'
+import { BadRequest, carriesUnstorableText } from '@qualy/api-kit/schema'
+import { FormulaLanguages, type FormulaLanguage } from '../language/plugin.ts'
+import { FormulaCandidates, type ScoringFormula, type WrittenDraft } from '../plugin.ts'
 import { decodeFormulaConfig, FORMULA_REF } from '../scoring/formula-calculator.ts'
-import {
-  BindableFormulaCatalog,
-  FormulaNotOffered,
-  type BindableFormulaVersion,
-} from './binding-catalog.ts'
-import { FormulaSettings } from './config.ts'
+import { BindableFormulaCatalog, type BindableFormulaVersion } from './binding-catalog.ts'
 import { FormulaLibrary } from './library.ts'
+import { contentSha256, readContent, readText } from './library/content.ts'
 
-// The narrow face for a formula somebody else proposes. Evaluation and
-// publication are the library's own, so a candidate is compiled and tried by
-// exactly the code that compiles and tries an author's draft: there is no
-// second road into the compiler and no second evaluator for a source that
-// did not start in the editor.
+// The narrow face for a formula somebody else proposes. Trying and publishing
+// are the library's own, so a candidate is compiled and tried by exactly the
+// code that publishes an author's draft: there is no second road into the
+// compiler for a source that did not start in the editor.
 
 const scoringBy = (version: BindableFormulaVersion): ScoringFormula => ({
   functionId: version.functionId,
   name: version.functionName,
   versionNo: version.versionNo,
-  inputSchema: version.inputSchema,
+  parameters: version.parameters,
   calculator: { ref: FORMULA_REF, config: { versionId: version.versionId } },
 })
 
-export const make = Effect.fn('FormulaCandidates.make')(function* () {
+const written = ({
+  id,
+  draftRevision,
+  name,
+}: {
+  readonly id: string
+  readonly draftRevision: number
+  readonly name: string
+}): WrittenDraft => ({ functionId: id, draftRevision, name })
+
+const declared = ({ id, name, guide }: FormulaLanguage) => ({ id, name, guide })
+
+/** every request is asked this at the door of the api, and a neighbour comes by another one */
+const storable = <Given>(given: Given): Effect.Effect<Given, BadRequest> =>
+  carriesUnstorableText(given)
+    ? Effect.fail(new BadRequest({ message: 'the formula carries text that cannot be stored' }))
+    : Effect.succeed(given)
+
+const make = Effect.gen(function* () {
   const library = yield* FormulaLibrary
   const catalog = yield* BindableFormulaCatalog
-  const { authoring } = yield* FormulaSettings
+  const languages = yield* FormulaLanguages
   return FormulaCandidates.of({
+    languages: [...languages.values()].map(declared),
     search: (search, page, as) =>
-      library.listFunctions(as.tenantId, { search, page: String(page), limit: '20' }, as).pipe(
-        Effect.map((result) => ({
-          ...result,
-          items: result.items.map(
-            ({ id, name, description, status, draftRevision, latestVersionNo }) => ({
-              id,
-              name,
-              description,
-              status,
-              draftRevision,
-              latestVersionNo,
-            }),
+      library.listFunctions({ search, page: String(page), limit: '20' }, as),
+    createDraft: ({ name, ...given }, as) =>
+      storable({ name, ...given }).pipe(
+        Effect.andThen(readContent(given)),
+        Effect.flatMap((content) => library.createFunction({ name, content }, as)),
+        Effect.map(written),
+      ),
+    saveDraft: ({ functionId, baseRevision, source, parameters, examples, ref }, as) =>
+      storable({ source, parameters, examples }).pipe(
+        Effect.flatMap((draft) =>
+          library.updateDraft(
+            functionId,
+            { expectedDraftRevision: baseRevision, draft, candidate: { ref, edited: false } },
+            as,
           ),
-        })),
-      ),
-    createDraft: ({ name, source, tests }, as) =>
-      library.createCandidateDraft({ name, draftSourceTs: source, tests }, as).pipe(
-        Effect.map((row) => ({
-          functionId: row.id,
-          draftRevision: row.draftRevision,
-          name: row.name,
-        })),
-      ),
-    saveDraft: ({ functionId, baseRevision, source, tests, ref }, as) =>
-      library
-        .updateDraft(
-          as.tenantId,
-          functionId,
-          {
-            expectedDraftRevision: baseRevision,
-            draftSourceTs: source,
-            draftTests: tests,
-            candidate: { ref, edited: false },
-          },
-          as,
-        )
-        .pipe(
-          Effect.map((row) => ({
-            functionId: row.id,
-            draftRevision: row.draftRevision,
-            name: row.name,
-          })),
         ),
-    evaluate: (sourceTs, cases, as) => library.evaluateCandidate(sourceTs, cases, as),
-    savedFrom: (id, revision, ref, source, as) =>
-      library.getDraftRevision(as.tenantId, id, revision, as).pipe(
-        Effect.match({
-          onFailure: () => null,
-          onSuccess: ({ savedBy, candidate, sourceTs }) =>
-            savedBy === as.userId && candidate?.ref === ref && sourceTs === source
-              ? { edited: candidate.edited }
-              : null,
-        }),
+        Effect.map(written),
       ),
-    readDraft: (functionId, as) =>
-      Effect.gen(function* () {
-        const { function: draft } = yield* library.getFunction(as.tenantId, functionId, as)
-        const latest =
-          draft.latestVersionNo === null
-            ? null
-            : yield* library.getVersion(as.tenantId, functionId, draft.latestVersionNo, as).pipe(
-                // the function was just read as this author's, so its newest
-                // version is there: anything else is a defect
-                Effect.catchTag('ASSESSMENT_FORMULA_VERSION_NOT_FOUND', (missing) =>
-                  Effect.die(missing),
-                ),
-              )
-        return {
-          functionId,
-          name: draft.name,
-          archived: draft.status === 'archived',
-          draftRevision: draft.draftRevision,
-          draftSourceTs: draft.draftSourceTs,
-          draftTests: draft.draftTests,
-          latestVersion:
-            latest === null
-              ? null
-              : {
-                  versionNo: latest.versionNo,
-                  contractSha256: latest.contractSha256,
-                  // the version row keeps the contract publication proved
-                  inputSchema: latest.inputSchema as DraftPreview['inputSchema'],
-                  outputSchema: latest.outputSchema as DraftPreview['outputSchema'],
-                },
-        }
-      }),
+    evaluate: (given, as) =>
+      storable(given).pipe(Effect.flatMap((formula) => library.evaluate(formula, as))),
+    savedFrom: Effect.fnUntraced(function* (functionId, revision, ref, given, as) {
+      const saved = yield* library
+        .getDraftRevision(functionId, revision, as)
+        .pipe(Effect.orElseSucceed(() => null))
+      if (saved?.savedBy !== as.userId || saved.candidate?.ref !== ref) return null
+      // read the way they are kept, so that the same said otherwise is the same
+      const { source, parameters = saved.parameters } = given
+      const text = yield* readText({ source, parameters }).pipe(Effect.orElseSucceed(() => null))
+      return text !== null && contentSha256({ ...saved, ...text }) === contentSha256(saved)
+        ? { edited: saved.candidate.edited }
+        : null
+    }),
+    readDraft: Effect.fnUntraced(function* (functionId, as) {
+      const { function: saved } = yield* library.getFunction(functionId, as)
+      const latest =
+        saved.latestVersionNo === null
+          ? null
+          : yield* library.getVersion(functionId, saved.latestVersionNo, as).pipe(
+              // the function was just read as this author's, so its newest
+              // version is there: anything else is a defect
+              Effect.catchTag('ASSESSMENT_FORMULA_VERSION_NOT_FOUND', (missing) =>
+                Effect.die(missing),
+              ),
+            )
+      return {
+        functionId,
+        name: saved.name,
+        archived: saved.status === 'archived',
+        draftRevision: saved.draftRevision,
+        ...saved.draft,
+        latestVersion: latest && { versionNo: latest.versionNo, parameters: latest.parameters },
+      }
+    }),
     publication: ({ functionId, revision, name, notes }, as) =>
       library.publication(
-        as.tenantId,
         functionId,
         { expectedDraftRevision: revision, releaseName: name, releaseNotes: notes },
         as,
       ),
     bindable: (functionId, versionNo, as) =>
-      authoring
-        ? catalog
-            .offeredOf(as.tenantId, as.userId, functionId, versionNo)
-            .pipe(Effect.map(scoringBy))
-        : Effect.fail(new FormulaNotOffered({ reason: 'binding-closed' })),
+      catalog.offeredOf(as.tenantId, as.userId, functionId, versionNo).pipe(Effect.map(scoringBy)),
     bound: ({ ref, config }, as) => {
       const names = ref === FORMULA_REF ? decodeFormulaConfig(config) : undefined
       if (names === undefined) return Effect.succeed(null)
       return Effect.map(
         catalog.currentBinding(as.tenantId, names.versionId, as.userId),
-        (current) =>
-          current && {
-            ...scoringBy(current.version),
-            own: authoring && current.bindableForNew,
-          },
+        (current) => current && { ...scoringBy(current.version), own: current.bindableForNew },
       )
     },
   })
 })
 
-export const candidatesLayer = Layer.effect(FormulaCandidates, make())
+export const candidatesLayer = Layer.effect(FormulaCandidates, make)

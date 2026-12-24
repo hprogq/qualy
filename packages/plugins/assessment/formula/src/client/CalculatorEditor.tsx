@@ -20,7 +20,7 @@ import {
   cursorPages,
 } from '@qualy/web-runtime'
 
-import { displayTitle, inputOrder, type InputSchema } from '@qualy/value-schema'
+import { displayTitle, inputOrder, type NormalizedInputSchema } from '@qualy/value-schema'
 import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 import { type CalculatorEditorContext } from '@qualy/plugin-assessment/surfaces'
@@ -243,11 +243,10 @@ interface Option {
   readonly functionName: string
   readonly functionDescription: string | null
   readonly versionNo: number
-  readonly releaseName: string | null
+  readonly releaseName: string
   readonly releaseNotes: string | null
   readonly publishedAt: string
-  readonly parameters: readonly string[]
-  readonly inputSchema: unknown
+  readonly parameters: NormalizedInputSchema
   readonly bindableForNew: boolean
   /** the binding this question already has, offered today or not */
   readonly current: boolean
@@ -262,15 +261,8 @@ interface Formula {
 }
 
 /** the parameters in the order their author wrote them, under the words the reader's locale has for them */
-const parameterWords = (option: Option, locale: string): readonly string[] => {
-  const schema = option.inputSchema as InputSchema | null
-  if (schema === null || typeof schema !== 'object' || schema.properties === undefined)
-    return option.parameters
-  return inputOrder(schema).map((key) => {
-    const own = schema.properties[key]
-    return own === undefined ? key : displayTitle(own, key, locale)
-  })
-}
+const parameterWords = ({ parameters }: Option, locale: string): readonly string[] =>
+  inputOrder(parameters).map((name) => displayTitle(parameters.properties[name]!, name, locale))
 
 const TAGS_SHOWN = 3
 
@@ -393,8 +385,6 @@ export default function CalculatorEditor({ context }: { context: CalculatorEdito
             (one.description ?? '').toLowerCase().includes(needle),
         )
   const formula = opened === null ? undefined : formulas.find((one) => one.functionId === opened)
-  const releaseWords = (option: Option) =>
-    option.releaseName ?? m.binding_releaseNo({ no: option.versionNo })
   const dateWords = (iso: string) => {
     const at = new Date(iso)
     return formatDateTime(
@@ -410,9 +400,11 @@ export default function CalculatorEditor({ context }: { context: CalculatorEdito
     const impact = ((): string => {
       if (candidate === null) return ''
       if (candidate.versionId === chosen) return m.binding_impactChosen()
-      if (inUse === null) return m.binding_impactFresh({ count: candidate.parameters.length })
-      const added = candidate.parameters.filter((one) => !inUse.parameters.includes(one)).length
-      const removed = inUse.parameters.filter((one) => !candidate.parameters.includes(one)).length
+      const names = inputOrder(candidate.parameters)
+      if (inUse === null) return m.binding_impactFresh({ count: names.length })
+      const now = inputOrder(inUse.parameters)
+      const added = names.filter((one) => !now.includes(one)).length
+      const removed = now.filter((one) => !names.includes(one)).length
       if (added > 0) return m.binding_impactAdded({ count: added })
       if (removed > 0) return m.binding_impactRemoved({ count: removed })
       return m.binding_impactSame()
@@ -478,7 +470,7 @@ export default function CalculatorEditor({ context }: { context: CalculatorEdito
                 <span aria-hidden {...stylex.props(styles.radio, on && styles.radioOn)} />
                 <span {...stylex.props(styles.words)}>
                   <span {...stylex.props(styles.nameLine)}>
-                    <span {...stylex.props(styles.name)}>{releaseWords(option)}</span>
+                    <span {...stylex.props(styles.name)}>{option.releaseName}</span>
                     {option.versionId === chosen && (
                       <span {...stylex.props(styles.tag)}>{m.binding_inUse()}</span>
                     )}
@@ -614,7 +606,7 @@ export default function CalculatorEditor({ context }: { context: CalculatorEdito
                 <ParameterTags words={parameterWords(latest, locale)} />
                 <span {...stylex.props(styles.latest)}>
                   <span aria-hidden {...stylex.props(styles.dot)} />
-                  <span {...stylex.props(styles.latestWords)}>{releaseWords(latest)}</span>
+                  <span {...stylex.props(styles.latestWords)}>{latest.releaseName}</span>
                 </span>
                 <ChevronRightIcon aria-hidden {...stylex.props(styles.chevron)} />
               </button>

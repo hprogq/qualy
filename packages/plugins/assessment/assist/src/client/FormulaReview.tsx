@@ -1,47 +1,37 @@
 'use client'
-import { useEffect, useRef } from 'react'
-import type { FormulaEditorPanelContext } from '@qualy/plugin-assessment-formula/surfaces'
-import { reportReview, useAssistant, type AssistantReview } from '@qualy/web-runtime'
+import { useEffect } from 'react'
+import type {
+  FormulaReviewContext,
+  ProposedFormula,
+} from '@qualy/plugin-assessment-formula/surfaces'
+import { reportReview, useAssistant } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { FormulaChange } from '../formula-card.ts'
 
-// A change of the assistant's in the formula's own editor: put up there when
-// its card is opened to be looked at, and taken down when the assistant takes
-// it away, because it was decided somewhere else or no longer waits. What the
-// author does with it goes back to the assistant, which asks the formula
-// itself what came of it.
-export default function FormulaReview({ context }: { context: FormulaEditorPanelContext }) {
+// A change of the assistant's to a formula, read over on the formula's own
+// page: put up when its card is opened to be looked at, and taken down when
+// the assistant takes it away. What the author does with it goes back to the
+// assistant, which asks the formula itself what came of it.
+export default function FormulaReview({
+  context: { functionId, propose },
+}: {
+  context: FormulaReviewContext
+}) {
   const { review } = useAssistant()
   const mine =
-    context.panel === 'review' &&
-    review?.object.type === 'formula' &&
-    review.object.id === context.functionId
-      ? review
-      : undefined
-  const up = useRef<{ readonly of: AssistantReview; readonly ref: string }>(undefined)
+    review?.object.type === 'formula' && review.object.id === functionId ? review : undefined
   useEffect(() => {
-    const was = up.current
-    if (was?.of === mine) return
-    if (!mine) {
-      up.current = undefined
-      if (was && context.reviewing?.ref === was.ref) context.review(null)
-      return
-    }
-    const { baseRevision, base, source, examples } = mine.detail as FormulaChange
-    const from = 'assistant:' + mine.conversationId.toLowerCase()
-    const ref = from + ':' + String(mine.change)
-    up.current = { of: mine, ref }
-    context.review({
-      ref,
+    if (!mine) return
+    const { baseRevision, base, formula } = mine.detail as FormulaChange
+    return propose({
+      ref: 'assistant:' + mine.conversationId.toLowerCase(),
       title: m.cardTitle(),
-      mark: 'sparkles',
-      base,
-      source,
-      examples,
-      comparePublished: true,
-      saveFrom: { ref: from, revision: baseRevision },
-      onDecision: (status) => reportReview(mine, status),
+      baseRevision,
+      // the library made them, so they are what it keeps
+      base: base as unknown as ProposedFormula,
+      formula: formula as unknown as ProposedFormula,
+      onEnd: (how) => reportReview(mine, how),
     })
-  }, [context, mine])
+  }, [mine, propose])
   return null
 }

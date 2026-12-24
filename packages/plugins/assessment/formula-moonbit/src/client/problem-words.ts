@@ -98,6 +98,7 @@ const syntax: Words = (message, { written }) => {
 
 const character: Words = (message) => {
   if (message.includes('unterminated string')) return m.problem_textOpen()
+  if (message.includes('missing identifier after `.`')) return m.problem_nameMissing()
   const [, found] = /unrecognized character "(.+)" \(/u.exec(message) ?? []
   if (found === undefined) return undefined
   if (found === '#') return m.problem_otherwise({ written: found, instead: '//' })

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { UiProvider } from '@qualy/ui/provider'
-import { FormulaDiffViewer } from '@qualy/plugin-assessment-formula/client/FormulaCodeEditor'
-import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
+import { DiffViewer } from '../src/client/code/DiffViewer.tsx'
+import { monaco } from '../src/client/code/monaco-setup.ts'
+import { plainClient } from './support/language.tsx'
 
 const same = Array.from({ length: 40 }, (_, line) => `// unchanged${line}`).join('\n')
 const original = `const before = 1\n${same}`
@@ -13,7 +14,13 @@ const view = (key: string, width: number, modified = proposed) => (
   <StrictMode>
     <UiProvider scheme="dark">
       <div style={{ width, height: 360 }}>
-        <FormulaDiffViewer key={key} label="Changes" original={original} modified={modified} />
+        <DiffViewer
+          key={key}
+          language={{ id: 'plain', client: plainClient }}
+          label="Changes"
+          original={original}
+          modified={modified}
+        />
       </div>
     </UiProvider>
   </StrictMode>

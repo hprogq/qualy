@@ -204,7 +204,7 @@ describe('an active term', () => {
   it('treats article republication as the same work but retains distinct research achievements', () => {
     const article = {
       item: 'article',
-      payload: { title: 'Demo article', outlet: 'news-national', link: 'https://example.org/one' },
+      payload: { title: 'Demo article', outlet: 'news_national', link: 'https://example.org/one' },
       proof: 'article-1',
       filename: 'Article.jpg',
     }
@@ -215,7 +215,7 @@ describe('an active term', () => {
     const project = {
       ...article,
       item: 'research',
-      payload: { title: 'Demo project', kind: 'project-university', role: 'lead', source: 'Plan' },
+      payload: { title: 'Demo project', kind: 'project_university', role: 'lead', source: 'Plan' },
     }
     const correctedRole = { ...project, payload: { ...project.payload, role: 'first' } }
     const copyright = {

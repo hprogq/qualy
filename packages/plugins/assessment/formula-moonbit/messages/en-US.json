@@ -17,6 +17,7 @@
   "problem_unreachable": "This code never runs.",
   "problem_neverChanged": "{name} never changes. Remove mut.",
   "problem_textOpen": "This text has no closing quote.",
+  "problem_nameMissing": "A name is missing after “.”.",
   "problem_fullWidth": "“{character}” is a full-width character. Use the ordinary one.",
   "problem_character": "The character “{character}” cannot be used here.",
   "problem_otherwise": "Write “{instead}” here instead of “{written}”.",

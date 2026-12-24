@@ -182,14 +182,14 @@ export const OFF_CAMPUS_EVENTS = [
 
 /** research outputs: the kinds the rules tabulate, weighted as they were claimed */
 export const RESEARCH_KINDS = [
-  { value: 'project-university', label: '专业相关科研课题立项 - 校级', weight: 120 },
-  { value: 'project-provincial', label: '专业相关科研课题立项 - 省部级', weight: 55 },
-  { value: 'project-national', label: '专业相关科研课题立项 - 国家级', weight: 4 },
-  { value: 'paper-general', label: '专业相关论文 - 一般刊物', weight: 25 },
-  { value: 'paper-proceedings', label: '专业相关论文 - 正式出版的论文集', weight: 10 },
-  { value: 'paper-core', label: '专业相关论文 - 核心刊物', weight: 2 },
+  { value: 'project_university', label: '专业相关科研课题立项 - 校级', weight: 120 },
+  { value: 'project_provincial', label: '专业相关科研课题立项 - 省部级', weight: 55 },
+  { value: 'project_national', label: '专业相关科研课题立项 - 国家级', weight: 4 },
+  { value: 'paper_general', label: '专业相关论文 - 一般刊物', weight: 25 },
+  { value: 'paper_proceedings', label: '专业相关论文 - 正式出版的论文集', weight: 10 },
+  { value: 'paper_core', label: '专业相关论文 - 核心刊物', weight: 2 },
   { value: 'software', label: '专业相关知识产权成果 - 软件著作权', weight: 30 },
-  { value: 'utility-patent', label: '专业相关知识产权成果 - 实用新型专利', weight: 4 },
+  { value: 'utility_patent', label: '专业相关知识产权成果 - 实用新型专利', weight: 4 },
 ] as const
 
 export const RESEARCH_ROLES = [
@@ -229,10 +229,10 @@ export const RESEARCH_TREATMENTS = [
 
 /** articles outside the profession, by the outlet the rules tier */
 export const ARTICLE_KINDS = [
-  { value: 'news-national', label: '全国性官方新闻网站发表作品且署名', weight: 12 },
-  { value: 'news-provincial', label: '省市级官方新闻网站发表作品且署名', weight: 4 },
-  { value: 'journal-national', label: '校外全国性刊物发表非专业学术论文且署名', weight: 8 },
-  { value: 'journal-provincial', label: '校外省市级刊物发表非专业学术论文且署名', weight: 4 },
+  { value: 'news_national', label: '全国性官方新闻网站发表作品且署名', weight: 12 },
+  { value: 'news_provincial', label: '省市级官方新闻网站发表作品且署名', weight: 4 },
+  { value: 'journal_national', label: '校外全国性刊物发表非专业学术论文且署名', weight: 8 },
+  { value: 'journal_provincial', label: '校外省市级刊物发表非专业学术论文且署名', weight: 4 },
   { value: 'campus', label: '校内刊物、网站或公众号发表', weight: 3 },
 ] as const
 

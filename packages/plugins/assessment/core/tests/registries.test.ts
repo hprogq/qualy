@@ -206,9 +206,7 @@ describe('the runtime channel and the definitions, one story', () => {
             definitions.map((value) => ({ pluginId: '@qualy/plugin-under-test', value })),
           ),
         ),
-        // the registrations' erased R, closed by the test the way the
-        // composition root closes the provider's layer
-      ) as unknown as Effect.Effect<unknown, unknown>,
+      ),
     )
 
   it('refuses a declared calculator with no runtime registration', () => {

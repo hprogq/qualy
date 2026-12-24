@@ -6,9 +6,9 @@ import {
   formulaLanguages,
   registerFormulaLanguage,
   type FormulaLanguageEntry,
-} from '../src/client/language.ts'
-import { tryFormula } from '../src/client/try-formula.ts'
-import { workerCalls } from '../src/client/workers/calls.ts'
+} from '../src/client/language/index.ts'
+import { tryFormula } from '../src/client/language/try-formula.ts'
+import { workerCalls } from '../src/client/language/worker-calls.ts'
 import type { FormulaText } from '../src/language/index.ts'
 
 // What a page does with a formula by itself: it has it compiled and runs it,

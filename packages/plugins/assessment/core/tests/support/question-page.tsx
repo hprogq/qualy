@@ -287,9 +287,17 @@ export const bindingOptions = () => ({
     versionId: FORMULA_VERSION_ID,
     functionId: '01920000-0000-7000-8000-0000000000e1',
     functionName: '竞赛加分',
+    functionDescription: null,
     versionNo: 3,
+    releaseName: '2025 秋季规则',
+    releaseNotes: null,
     publishedAt: '2026-01-01T00:00:00.000Z',
-    parameters: ['level'],
+    parameters: {
+      type: 'object',
+      properties: { level: { ...GRADE, title: '等级分' } },
+      required: ['level'],
+      additionalProperties: false,
+    },
     bindableForNew: false,
   },
 })

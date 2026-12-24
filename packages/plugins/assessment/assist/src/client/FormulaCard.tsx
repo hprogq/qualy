@@ -124,12 +124,18 @@ function InFull({ card }: { card: Exclude<Contents, { kind: 'change' }> }) {
 
 function Changed({ card }: { card: Extract<Contents, { kind: 'change' }> }) {
   const list = useList()
-  const { lines, passed, examples, shown } = card
-  const touched = [
-    examples.changed && m.cardExamplesChanged({ count: examples.changed }),
-    examples.added && m.cardExamplesAdded({ count: examples.added }),
-    examples.removed && m.cardExamplesRemoved({ count: examples.removed }),
-  ].filter((words) => typeof words === 'string')
+  const { lines, parameters, passed, examples, shown } = card
+  const told = (
+    { changed, added, removed }: typeof examples,
+    words: Record<keyof typeof examples, typeof m.cardExamplesChanged>,
+  ) => {
+    const touched = [
+      changed && words.changed({ count: changed }),
+      added && words.added({ count: added }),
+      removed && words.removed({ count: removed }),
+    ].filter((said) => typeof said === 'string')
+    return touched.length ? list(touched) : m.cardSame()
+  }
   return (
     <Facts
       columns={1}
@@ -143,7 +149,22 @@ function Changed({ card }: { card: Extract<Contents, { kind: 'change' }> }) {
               ? m.cardLines(lines)
               : m.cardSame(),
         },
-        { label: m.cardExamples(), value: touched.length ? list(touched) : m.cardSame() },
+        {
+          label: m.cardParameters(),
+          value: told(parameters, {
+            changed: m.cardParametersChanged,
+            added: m.cardParametersAdded,
+            removed: m.cardParametersRemoved,
+          }),
+        },
+        {
+          label: m.cardExamples(),
+          value: told(examples, {
+            changed: m.cardExamplesChanged,
+            added: m.cardExamplesAdded,
+            removed: m.cardExamplesRemoved,
+          }),
+        },
         ...(shown.length
           ? [
               {

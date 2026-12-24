@@ -23,7 +23,7 @@
 import { Effect } from 'effect'
 import type { ScoringAuthoringInput } from '@qualy/plugin-assessment/plugin'
 import { withDatabase } from '@qualy/plugin-database/server'
-import { db } from '../server/db.ts'
+import { query } from '../server/db.ts'
 import { decodeFormulaConfig, RUNTIME_REF_KIND } from './formula-calculator.ts'
 
 /** the reference a formula binding takes, as the compiler spells its paths */
@@ -43,7 +43,7 @@ export const formulaAuthoringPolicy = {
           const previous = input.previousRuntimeRef
           if (previous?.kind === RUNTIME_REF_KIND && previous.id === decoded.versionId) return
           const row = yield* database(
-            db.query((k) =>
+            query((k) =>
               k
                 .selectFrom('FormulaVersion as v')
                 .innerJoin('FormulaFunction as f', (join) =>
@@ -54,7 +54,7 @@ export const formulaAuthoringPolicy = {
                 .where('v.id', '=', decoded.versionId)
                 .executeTakeFirst(),
             ),
-          ).pipe(Effect.orDie)
+          )
           // a version nobody can find is the compile's answer to give, in
           // the vocabulary it has already established for it
           if (row === undefined) return

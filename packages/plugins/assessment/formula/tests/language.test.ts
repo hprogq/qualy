@@ -38,16 +38,42 @@ describe('the parameters of a formula', () => {
       expect(named('kind', name), name).toEqual([])
     }
     for (const name of ['awardLevel', 'Level', 'a__b', 'a_']) {
-      expect(named(name), name).toEqual([`${name}: formula-name-invalid`])
+      expect(named(name), name).toEqual([`properties.${name}: formula-name-invalid`])
     }
     for (const name of ['awardLevel', '1st', 'a__b', 'a_', 'paper-core', '等级', 'a b']) {
-      expect(named('kind', name), name).toEqual([`kind.enum.${name}: formula-name-invalid`])
+      expect(named('kind', name), name).toEqual([
+        `properties.kind.enum.${name}: formula-name-invalid`,
+      ])
     }
   })
 
+  it('are told everything that is wrong with them at once', () => {
+    const issues = parameterIssues({
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        Count: { type: 'integer', minimum: 9, maximum: 1 },
+        grade: { type: 'string', enum: ['1st', 'gold', 'gold'] },
+      },
+      required: ['Count', 'grade'],
+    }).map(({ path, reason }) => `${path}: ${reason}`)
+    expect(issues.toSorted()).toEqual([
+      'properties.Count: bounds-inverted',
+      'properties.Count: formula-name-invalid',
+      'properties.grade.enum.1st: formula-name-invalid',
+      'properties.grade.enum: choice-duplicate',
+    ])
+  })
+
   it('are no parameters at all when the schema is none', () => {
-    expect(parameterIssues({ type: 'object' })).not.toEqual([])
-    expect(parameterIssues(null)).not.toEqual([])
+    const none = [
+      null,
+      'words',
+      { type: 'object' },
+      { properties: [] },
+      { properties: { count: null, grade: { enum: 'gold' }, level: { enum: [1, null] } } },
+    ]
+    for (const one of none) expect(parameterIssues(one), JSON.stringify(one)).not.toEqual([])
   })
 
   it('reach the program by name, whatever order they are shown in', () => {

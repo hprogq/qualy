@@ -30,6 +30,7 @@ import {
   type ScoreTable,
 } from '@qualy/plugin-assessment/score-table'
 import type { FiledBy } from '../item-card.ts'
+import { takenAs } from '../values.ts'
 import type { Field, Input, Patch, Proposal, Score } from './language.ts'
 import { keptWithin, limitsOf } from './limits.ts'
 import { named } from './named.ts'
@@ -460,17 +461,6 @@ const isTable = ({ conditions, amounts }: NonNullable<Score['table']>, say: Say)
   return sound && !odd.length
 }
 
-/** a fixed input as the arithmetic takes it: a decimal in words, a choice by its value */
-const settingOf = (schema: AtomicSchema, value: string | number | boolean): unknown => {
-  const kind = kindOf(schema)
-  if (kind === 'decimal') return typeof value === 'number' ? String(value) : value
-  if (kind !== 'choice' || typeof value !== 'string') return value
-  const { enum: values } = schema as ChoiceSchema
-  return values.includes(value)
-    ? value
-    : (values.find((one) => choiceLabel(schema as ChoiceSchema, one, '') === value) ?? value)
-}
-
 const scored = (question: Question, score: Score, { formula }: Grounds, say: Say): Question => {
   const { calculator } = question.scoring
   const { fixed, table } = score
@@ -510,7 +500,7 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
   }
   // why there is none was said where it was looked for
   if (!formula) return question
-  const { properties } = formula.inputSchema
+  const { properties } = formula.parameters
   const { settings: given = {}, inputs = {} } = score.formula ?? {}
   const unknown = Object.keys({ ...given, ...inputs }).filter(
     (key) => !Object.hasOwn(properties, key),
@@ -524,7 +514,7 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
   return seated(
     question,
     formula.calculator,
-    inputOrder(formula.inputSchema).map((key) => ({
+    inputOrder(formula.parameters).map((key) => ({
       key,
       title: displayTitle(properties[key]!, key, ''),
       schema: properties[key]!,
@@ -532,7 +522,7 @@ const scored = (question: Question, score: Score, { formula }: Grounds, say: Say
     })),
     say,
     Object.fromEntries(
-      Object.entries(given).map(([key, value]) => [key, settingOf(properties[key]!, value)]),
+      Object.entries(given).map(([key, value]) => [key, takenAs(properties[key]!, value)]),
     ),
   )
 }

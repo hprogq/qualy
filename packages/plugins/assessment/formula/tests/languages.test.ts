@@ -12,6 +12,7 @@ import {
 import { sandboxInProcess, sandboxTestLayer } from '@qualy/plugin-sandbox/testkit'
 import type { Json } from '@qualy/sandbox/module'
 import { normalizeInputSchema } from '@qualy/value-schema'
+import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { PROBLEMS_LIMIT } from '../src/language/index.ts'
 import { FormulaLanguages, compileLanguages } from '../src/language/plugin.ts'
 import { LanguageTools, languageToolsLayer } from '../src/server/languages.ts'
@@ -155,11 +156,12 @@ describe('a compiler that does not answer', () => {
 
 describe('a question about the text', () => {
   const question = { ask: 'explain', at: { line: 1, column: 1 } } as const
+  const as = { tenantId: 'some-tenant', userId: 'somebody', sessionId: 'a-window' }
   const ask = (language: string = PLAIN.id) =>
     Effect.flatMap(LanguageTools, (tools) =>
       tools.ask(language, {
         formula: { source: 'give 1', parameters },
-        conversation: 'one',
+        as,
         question,
       }),
     )
@@ -180,7 +182,14 @@ describe('a question about the text', () => {
     )
     expect(answer).toEqual({ ask: 'explain', found: { words: 'an amount', range } })
     expect(asked).toEqual([
-      { plugin: PLUGIN, conversation: 'one', about: { parameters }, text: 'give 1', question },
+      {
+        plugin: PLUGIN,
+        // one to a person, whatever window they ask from, and no name of theirs
+        conversation: hashCanonicalJson([as.tenantId, as.userId]),
+        about: { parameters },
+        text: 'give 1',
+        question,
+      },
     ])
   })
 

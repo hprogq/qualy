@@ -87,12 +87,12 @@ const scoreOf = (
       amounts: table.amounts.map((row) => row.map((amount) => canonicalDecimal(amount) ?? amount)),
     }
   if (!formula) return { by: 'other' }
-  const { properties } = formula.inputSchema
+  const { properties } = formula.parameters
   return {
     by: 'formula',
     name: formula.name,
     version: formula.versionNo,
-    settings: inputOrder(formula.inputSchema).flatMap((key) => {
+    settings: inputOrder(formula.parameters).flatMap((key) => {
       const source = Object.hasOwn(sources, key) ? sources[key] : undefined
       const schema = properties[key]!
       return source?.kind === 'constant'
@@ -108,7 +108,7 @@ const inputsOf = (
   formula: ScoringFormula | null,
 ): readonly { readonly key: string; readonly schema: AtomicSchema }[] => {
   const table = calculator.ref === LOOKUP_REF ? tableOf(calculator.config) : null
-  const input = table ? tableInputSchema(table) : formula?.inputSchema
+  const input = table ? tableInputSchema(table) : formula?.parameters
   return input ? inputOrder(input).map((key) => ({ key, schema: input.properties[key]! })) : []
 }
 
@@ -208,7 +208,7 @@ export const saidReview = (review: QuestionFacts['review']): SaidQuestion['revie
 /** what is not as the formula has it, for an input determined entry by entry */
 const saidInput = (
   { id, name, least, most, asked }: DeterminedFacts,
-  { inputSchema: { properties } }: ScoringFormula,
+  { parameters: { properties } }: ScoringFormula,
 ): Input => ({
   ...(name === displayTitle(properties[id]!, id, '') ? {} : { name }),
   ...(least === null ? {} : { least: Number(least) }),

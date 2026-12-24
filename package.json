@@ -63,6 +63,7 @@
     "@qualy/text": "workspace:*",
     "@qualy/tsconfig": "workspace:*",
     "@qualy/ui-contract": "workspace:*",
+    "@qualy/value-schema": "workspace:*",
     "@qualy/web-build": "workspace:*",
     "@stylexjs/unplugin": "catalog:",
     "@types/node": "catalog:",

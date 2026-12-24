@@ -8,7 +8,7 @@ export const NAMED = 3
 
 /** what a formula is, for somebody who does not read its source */
 const inFull = {
-  /** what somebody fills in for one entry, in the formula's own words */
+  /** what somebody fills in for one entry, in the words people know it by */
   inputs: S.Array(S.String),
   moreInputs: S.Int,
   /** all of them came out as expected, or there would be no card */
@@ -24,39 +24,33 @@ const Published = S.Struct({
   notes: S.NullOr(S.String),
   ...inFull,
 })
+const counts = S.Struct({ changed: S.Int, added: S.Int, removed: S.Int })
 const Changed = S.Struct({
   kind: S.Literal('change'),
   /** lines of the source; null where there are too many to compare */
   lines: S.NullOr(S.Struct({ added: S.Int, removed: S.Int })),
+  parameters: counts,
   passed: S.Int,
-  examples: S.Struct({ changed: S.Int, added: S.Int, removed: S.Int }),
+  examples: counts,
   /** the first of them; `was` and `now` are what each comes to */
   shown: S.Array(S.Struct({ name: S.String, was: S.NullOr(S.String), now: S.NullOr(S.String) })),
 })
 export const FormulaCard = S.Union([Created, Changed, Published])
 export type FormulaCard = typeof FormulaCard.Type
 
-const input = S.Record(S.String, S.Json)
-const Example = S.Struct({ name: S.String, input, expected: S.String })
+/** a formula as the library keeps it, whoever reads it there again */
+const Whole = S.Struct({
+  source: S.String,
+  parameters: S.Record(S.String, S.Json),
+  examples: S.Array(
+    S.Struct({ name: S.String, input: S.Record(S.String, S.Json), expected: S.String }),
+  ),
+})
 
-/** a change in full, for the editor to be reviewed in */
+/** a change in full, for the formula's own page to be read over in */
 export const FormulaChange = S.Struct({
   baseRevision: S.Int,
-  base: S.Struct({ source: S.String, tests: S.Array(Example) }),
-  source: S.String,
-  examples: S.Array(
-    S.Union([
-      S.Struct({
-        kind: S.Literal('change'),
-        /** which of the base's */
-        index: S.Int,
-        input: S.optional(input),
-        expected: S.optional(S.String),
-        reason: S.Null,
-      }),
-      S.Struct({ kind: S.Literal('add'), ...Example.fields, reason: S.Null }),
-      S.Struct({ kind: S.Literal('remove'), index: S.Int, reason: S.Null }),
-    ]),
-  ),
+  base: Whole,
+  formula: Whole,
 })
 export type FormulaChange = typeof FormulaChange.Type

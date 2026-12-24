@@ -5,12 +5,12 @@ import TemplatesPage from '../src/client/FormulaTemplatesPage.tsx'
 import CalculatorEditor from '../src/client/CalculatorEditor.tsx'
 import type { ReactNode } from 'react'
 import { Effect } from 'effect'
-import { monaco } from '@qualy/plugin-assessment-formula/client/monaco-setup'
-import { forgetLocalDraft } from '../src/client/local-draft.ts'
-import { normalizeAtomicSchema, normalizeInputSchema } from '@qualy/value-schema'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import { speakPlain } from './support/language.tsx'
+import { formulaServer } from './support/server.tsx'
+import { draftModel, openFormula, reread, typeInto } from './support/workbench.tsx'
 
 // A formula or a template the address names and the reader cannot have: the
 // page says so in place of itself, with the way back to where such things
@@ -222,124 +222,29 @@ describe('a formula library that could not be read', () => {
 })
 
 describe('a formula that goes away while it is open', () => {
-  /** this block's own formula, apart from the one above: kept edits are stored by id */
-  const OPEN_ID = '01a04f4b-83a1-763f-9fbc-bfa53bc98e0b'
-  const SAVED = 'const saved_by_hand = 1\n'
-  const contract = {
-    sourceSha256: 'a'.repeat(64),
-    contractSha256: 'b'.repeat(64),
-    inputSchema: normalizeInputSchema({
-      type: 'object',
-      properties: { bonus: { type: 'integer', minimum: 0, maximum: 5 } },
-      required: ['bonus'],
-      additionalProperties: false,
-      'x-qualy-order': ['bonus'],
-    }),
-    outputSchema: normalizeAtomicSchema({
-      type: 'string',
-      format: 'qualy-decimal',
-      'x-qualy-maxScale': 2,
-    }),
-  }
-  const draft = (published: boolean) => ({
-    id: OPEN_ID,
-    name: '认定分值',
-    description: null,
-    authorUserId: '01920000-0000-7000-8000-0000000000a1',
-    status: 'active',
-    draftRevision: 3,
-    latestVersionNo: published ? 1 : null,
-    latestReleaseName: published ? '秋季规则' : null,
-    updatedAt: new Date().toISOString(),
-    draftSourceTs: SAVED,
-    draftTests: [],
+  let leave = () => {}
+  beforeAll(() => {
+    leave = speakPlain()
   })
+  afterAll(() => leave())
 
-  /** the editor over a formula that is there until `gone` says otherwise */
-  const openFormula = (state: { gone: boolean; published: boolean }, onReadWhenGone?: () => void) =>
-    renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-        assessmentFormula: {
-          getFormulaFunction: () => {
-            if (state.gone) {
-              onReadWhenGone?.()
-              return Effect.fail(apiError('ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND'))
-            }
-            return Effect.succeed({
-              function: draft(state.published),
-              versionCount: 0,
-              copiedFrom: null,
-            })
-          },
-          getFormulaVersion: () =>
-            Effect.succeed({
-              version: { versionNo: 1, releaseName: '秋季规则', sourceTs: SAVED, tests: [] },
-            }),
-          previewFormulaDraft: () => Effect.succeed(contract),
-          listFormulaShareOptions: { nodes: [], truncated: false },
-          listFormulaVersions: { items: [], total: 0, page: 1, pageSize: 50 },
-          listFormulaDraftRevisions: { items: [], total: 0, page: 1, pageSize: 50 },
-          setFormulaFunctionStatus: () =>
-            Effect.succeed({ function: { ...draft(state.published), status: 'archived' } }),
-          deleteFormulaFunction: () => {
-            state.gone = true
-            return Effect.succeed({ deleted: true })
-          },
-        },
-      }),
-      route: `/assessment/formulas/${OPEN_ID}`,
-      routes: [
-        { path: '/assessment/formulas/:functionId', element: <FormulaEditorPage /> },
-        { path: '/assessment/formulas', element: <div data-testid="formula-list-page" /> },
-      ],
-    })
-
-  const draftModel = async (): Promise<monaco.editor.ITextModel> => {
-    let found: monaco.editor.ITextModel | null = null
-    await vi.waitFor(
-      () => {
-        found =
-          monaco.editor
-            .getEditors()
-            .map((editor) => editor.getModel())
-            .find((model) => model?.uri.toString().endsWith('/draft/formula.ts') === true) ?? null
-        if (found === null) throw new Error('no draft editor yet')
-      },
-      { timeout: 10_000 },
-    )
-    return found!
-  }
-
-  // Deleted from another tab while this one held edits nobody saved: taking
-  // the workbench away took the edits with it, with no chance to copy them.
-  it('keeps unsaved edits on screen, and says the formula is gone', async () => {
-    await page.viewport(1280, 800)
-    const state = { gone: false, published: true }
-    const view = await openFormula(state)
+  // on a phone the ways out go under the words, and keep theirs whole
+  it('keeps unsaved edits on screen, with two ways out that fit a phone', async () => {
+    await page.viewport(390, 844)
+    const server = formulaServer()
     try {
+      await openFormula(server)
       const model = await draftModel()
-      model.setValue('const typed_and_unsaved = 2\n')
+      typeInto(model, '# mine\n')
       await expect
         .element(page.getByTestId('formula-save-state'))
         .toHaveAttribute('data-state', 'dirty')
-      // the next look finds it gone: archiving reads the formula again
-      state.gone = true
-      await page.getByTestId('formula-more').click()
-      await page.getByRole('menuitem', { name: '归档公式' }).click()
-      await page.getByRole('button', { name: '归档', exact: true }).click()
+      server.takeAway()
+      reread()
       await expect.element(page.getByTestId('formula-gone')).toBeVisible()
       expect(document.querySelector('[data-slot="resource-state"]')).toBeNull()
-      expect(model.isDisposed()).toBe(false)
-      expect(model.getValue()).toBe('const typed_and_unsaved = 2\n')
-      // and nothing is offered that could only be refused
-      await expect.element(page.getByTestId('formula-save')).toBeDisabled()
+      expect(model.getValue()).toContain('# mine\n')
       await expect.element(page.getByTestId('formula-publish-open')).toBeDisabled()
-      // on a phone its two ways out keep their words whole
-      await page.viewport(390, 844)
-      // the phone's workbench, which spreads its parts over tabs
-      await expect.element(page.getByRole('tab', { name: /代码/ })).toBeVisible()
-      await new Promise((settled) => setTimeout(settled, 300))
       await vi.waitFor(() => {
         const notice = page.getByTestId('formula-gone').element()
         const edge = notice.getBoundingClientRect().right
@@ -352,39 +257,41 @@ describe('a formula that goes away while it is open', () => {
             expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth + 1)
         }
       })
+      // taken away once nothing is left to lose, it says so in its own place
+      model.setValue(server.now.draft.source)
+      await expect
+        .element(page.getByRole('heading', { level: 1 }))
+        .toHaveTextContent('找不到该公式')
     } finally {
       await page.viewport(1280, 800)
-      await view.unmount()
-      await forgetLocalDraft(OPEN_ID)
     }
-  }, 60_000)
+  })
 
   // Deleting it here leaves first and reads again after: read while the
   // page still stood, the formula just deleted would answer "not found"
   // over it on the way out.
   it('leaves for the formulas after deleting one, without saying on the way that it is gone', async () => {
-    await page.viewport(1280, 800)
-    const state = { gone: false, published: false }
-    const readWhenGone = vi.fn()
-    const view = await openFormula(state, readWhenGone)
+    const server = formulaServer()
+    const read = vi.spyOn(server.client, 'getFormulaFunction')
+    await openFormula(server)
+    await draftModel()
+    const before = read.mock.calls.length
     const seen: string[] = []
     const watch = new MutationObserver(() => {
       for (const one of document.querySelectorAll('[data-slot="resource-state"]'))
         seen.push(one.getAttribute('data-state') ?? '')
     })
     try {
-      await draftModel()
       await page.getByTestId('formula-more').click()
       await page.getByTestId('formula-delete').click()
       watch.observe(document.body, { childList: true, subtree: true })
-      await page.getByRole('button', { name: '删除', exact: true }).click()
+      await page.getByTestId('confirm-accept').click()
       await expect.element(page.getByTestId('formula-list-page')).toBeInTheDocument()
       expect(addressNow()).toBe('/assessment/formulas')
-      expect(readWhenGone).not.toHaveBeenCalled()
+      expect(read.mock.calls.length).toBe(before)
       expect(seen).toEqual([])
     } finally {
       watch.disconnect()
-      await view.unmount()
     }
-  }, 60_000)
+  })
 })

@@ -1,13 +1,23 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
-import { FormulaLibrary, FormulaTemplateLibrary } from '@qualy/plugin-assessment-formula/testkit'
-import { ADMIN_FORMULAS, FORMULAS } from '../formulas.ts'
+import {
+  emptyContent,
+  FormulaLibrary,
+  FormulaTemplateLibrary,
+} from '@qualy/plugin-assessment-formula/testkit'
+import { ADMIN_FORMULAS, FORMULAS, LANGUAGE, type FormulaVersion } from '../formulas.ts'
 import type { Story } from './context.ts'
 
 // Every formula the rules use, written and published through the formula
-// library the way staff would in the workbench: a draft with its test cases,
+// library the way staff would in the workbench: a draft with its examples,
 // then a named release. A formula with two versions is published twice, the
 // second after the first term has run on the first.
+
+const contentOf = ({ source, parameters, examples }: FormulaVersion) => ({
+  source,
+  parameters,
+  examples,
+})
 
 /** published version ids, by formula key and version number (1-based) */
 export type PublishedFormulas = ReadonlyMap<string, readonly string[]>
@@ -29,8 +39,7 @@ export const publishFormula = (
     if (functionId === undefined) {
       const created = yield* story.step(
         library.createFunction(
-          tenantId,
-          { name: spec.name, description: spec.description },
+          { name: spec.name, description: spec.description, content: emptyContent(LANGUAGE) },
           author,
         ),
       )
@@ -42,13 +51,8 @@ export const publishFormula = (
     for (const version of spec.versions.slice(from, upTo)) {
       const saved = yield* story.step(
         library.updateDraft(
-          tenantId,
           functionId,
-          {
-            expectedDraftRevision: revision,
-            draftSourceTs: version.source,
-            draftTests: version.tests,
-          },
+          { expectedDraftRevision: revision, draft: contentOf(version) },
           author,
         ),
         240,
@@ -56,7 +60,6 @@ export const publishFormula = (
       revision = saved.draftRevision
       const published = yield* story.step(
         library.publish(
-          tenantId,
           functionId,
           {
             expectedDraftRevision: revision,
@@ -71,7 +74,7 @@ export const publishFormula = (
     return { functionId, draftRevision: revision, versionIds }
   })
 
-/** a formula written and tested but not yet published: its author's alone */
+/** a formula written but not yet published: its author's alone */
 export const draftFormula = (tenantId: string, key: string, author: Principal, story: Story) =>
   Effect.gen(function* () {
     const library = yield* FormulaLibrary
@@ -79,17 +82,15 @@ export const draftFormula = (tenantId: string, key: string, author: Principal, s
     if (spec === undefined) return yield* Effect.die(new Error(`no formula ${key}`))
     const version = spec.versions[0]!
     const created = yield* story.step(
-      library.createFunction(tenantId, { name: spec.name, description: spec.description }, author),
+      library.createFunction(
+        { name: spec.name, description: spec.description, content: emptyContent(LANGUAGE) },
+        author,
+      ),
     )
     yield* story.step(
       library.updateDraft(
-        tenantId,
         created.id,
-        {
-          expectedDraftRevision: created.draftRevision,
-          draftSourceTs: version.source,
-          draftTests: version.tests,
-        },
+        { expectedDraftRevision: created.draftRevision, draft: contentOf(version) },
         author,
       ),
       240,

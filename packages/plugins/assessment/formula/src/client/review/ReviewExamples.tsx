@@ -2,41 +2,36 @@ import { useLocale } from '@qualy/web-i18n'
 import * as stylex from '@stylexjs/stylex'
 import { useState } from 'react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { generated } from '@qualy/ui/generated'
 import { Button } from '@qualy/ui/button'
-import { Spinner } from '@qualy/ui/spinner'
 import { EmptyRow } from '@qualy/ui/empty-row'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { ArrowRightIcon, PencilIcon, SparklesIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
-
-import type { FormulaEditorTest } from '../../surfaces.ts'
-import { inputFactsOf, reasonWords, type ReportProblem } from '../report-words.ts'
-import { workbenchStyles as w } from '../workbench-styles.ts'
+import { ArrowRightIcon, PencilIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
+import type { ProposedExample } from '../../surfaces.ts'
+import { amountOf, type Tried, type Verdict } from '../language/use-outcomes.ts'
+import { inputFactsOf, outcomeWords } from '../words/report-words.ts'
+import { ToneDot, type Tone } from '../workbench/workbench-parts.tsx'
+import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
 import {
   choiceOf,
-  decidedEarlier,
   inputChanges,
   isFormatMove,
   shownOf,
   type Decision,
   type ReviewRow,
 } from './candidate-review.ts'
-import { verdictOf } from './review-state.ts'
-import type { CandidateReview, CaseResult } from './use-candidate-review.ts'
+import type { CandidateReview } from './use-candidate-review.ts'
 import * as m from '#messages'
 
-// The examples of a proposal under review, as a table under the source.
+// The examples of a proposal, as a table under the source.
 //
-// A line says what the proposal would do with one example - which
-// parameters it would give another value, what it should come to before and
-// after, why, and what the proposed source makes of it - and takes the
-// author's choice of three: accept it, reject it, or write the example
-// themselves. Nothing is chosen for them: a line waits, marked, until they
-// choose, and what the source makes of it is tried again for whichever they
-// chose. While a line waits, what the trial made of it is said as what
-// would be, not as what is. An example the proposal leaves alone is still
-// theirs to rewrite or take out, and stays out of the way while it passes.
+// A line says what the proposal would do with one example - which parameters
+// it would give another value, what it should come to before and after, and
+// what the proposed formula makes of it - and takes its author's choice of
+// three: accept it, reject it, or write the example themselves. What the
+// formula makes of it follows whichever they chose. An example the proposal
+// leaves alone is still theirs to rewrite or take out, and stays out of the
+// way while it does what it should.
 
 /** how many changed parameters or facts a line shows before it counts the rest */
 const LINES_SHOWN = 3
@@ -78,14 +73,6 @@ const styles = stylex.create({
     borderBottomStyle: 'solid',
     borderBottomColor: tokens.divider,
   },
-  named: { display: 'inline-flex', minWidth: 0, gap: 6, alignItems: 'center' },
-  waitingDot: {
-    flexShrink: 0,
-    width: 6,
-    height: 6,
-    borderRadius: '9999px',
-    backgroundColor: tokens.warning,
-  },
   // what a line proposed, once the author left it: still readable, set back
   left: { opacity: 0.5 },
   card: {
@@ -111,7 +98,6 @@ const styles = stylex.create({
     lineHeight: '19px',
   },
   gone: { color: tokens.mutedForeground, textDecorationLine: 'line-through' },
-  unnamed: { color: tokens.mutedForeground },
   kind: {
     alignSelf: 'flex-start',
     display: 'inline-flex',
@@ -147,21 +133,6 @@ const styles = stylex.create({
   value: { minWidth: 0, color: tokens.surfaceMutedForeground, overflowWrap: 'anywhere' },
   arrow: { flexShrink: 0, alignSelf: 'center', color: tokens.mutedForeground },
   rest: { fontSize: 11, lineHeight: '16px', color: tokens.mutedForeground },
-  // Why the proposal says what it says of the line: its own words, set off
-  // by a rule and begun with its mark and its name, in the ink of words
-  // nobody on this page wrote.
-  note: {
-    display: 'block',
-    marginTop: 3,
-    paddingInlineStart: 8,
-    borderInlineStartWidth: 2,
-    borderInlineStartStyle: 'solid',
-    fontSize: 12,
-    lineHeight: '18px',
-    overflowWrap: 'anywhere',
-  },
-  noteMark: { display: 'inline-block', marginInlineEnd: 4, verticalAlign: '-2px' },
-  noteBy: { marginInlineEnd: 8, fontWeight: 600, whiteSpace: 'nowrap' },
   problem: { fontSize: 11.5, lineHeight: '17px', color: tokens.danger, overflowWrap: 'anywhere' },
   number: {
     minWidth: 0,
@@ -174,7 +145,6 @@ const styles = stylex.create({
   numberStack: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end' },
   // a card has the room to say it on one line
   numberLine: { display: 'inline-flex', alignItems: 'baseline', gap: 6 },
-  absent: { color: tokens.mutedForeground },
   wrong: { color: tokens.danger },
   verdict: {
     display: 'inline-flex',
@@ -187,8 +157,8 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   verdictPassed: { color: tokens.successForeground },
-  // what would be, if the author took what the line proposes: not yet so
-  verdictWould: { color: tokens.surfaceMutedForeground },
+  // taken out: what becomes of it is said in the ink of what is not there
+  verdictGone: { color: tokens.surfaceMutedForeground },
   verdictFailed: { color: tokens.danger },
   verdictFix: { color: tokens.warningForeground },
   dot: {
@@ -199,14 +169,12 @@ const styles = stylex.create({
     backgroundColor: `color-mix(in oklab, ${tokens.mutedForeground} 40%, transparent)`,
   },
   dotPassed: { backgroundColor: tokens.success },
-  dotWould: { backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1.5px ${tokens.success}` },
   dotFailed: { backgroundColor: tokens.danger },
   dotFix: { backgroundColor: tokens.warning },
   dotRemoved: {
     backgroundColor: 'transparent',
     boxShadow: `inset 0 0 0 1.5px ${tokens.mutedForeground}`,
   },
-  spinner: { width: 11, height: 11 },
   choice: { display: 'inline-flex', alignItems: 'center', justifySelf: 'end', gap: 4 },
   choiceCard: { display: 'flex', alignItems: 'center', gap: 6 },
   customLabel: { display: 'flex', alignItems: 'center', gap: 3 },
@@ -234,11 +202,15 @@ const styles = stylex.create({
   },
 })
 
-/** an example the proposal leaves alone and that still does what it should */
-const quiet = (review: CandidateReview, row: ReviewRow) => {
-  if (choiceOf(row, review.choices) !== null) return false
-  const verdict = verdictOf(review, row)
-  return verdict === 'passed' || verdict === 'unexpected' || verdict === 'working'
+const NOTHING: Tried = { verdict: 'not-run', outcome: null, fresh: true }
+
+const VERDICTS: Readonly<Record<Verdict, readonly [words: () => string, tone: Tone]>> = {
+  passed: [m.editor_resultPassed, 'good'],
+  failed: [m.report_failed, 'bad'],
+  fix: [m.examples_needsFix, 'warn'],
+  unexpected: [m.examples_noExpectation, 'quiet'],
+  working: [m.review_trying, 'working'],
+  'not-run': [m.examples_notRun, 'quiet'],
 }
 
 const KIND = {
@@ -250,99 +222,80 @@ const KIND = {
   remove: m.review_kindRemove,
   edited: m.review_kindEdited,
   dropped: m.review_kindDropped,
-  decided: m.review_kindDecided,
-  putBack: m.review_kindPutBack,
 } as const
+
+/** what the line is about, in a word: the author's own version, or else what is proposed */
+const kindOfRow = (
+  row: ReviewRow,
+  choice: Decision | null,
+  shown: ProposedExample | null,
+  parameters: NormalizedInputSchema,
+): keyof typeof KIND | null => {
+  if (choice === 'custom') return shown === null ? 'dropped' : 'edited'
+  const { kind, before, after } = row
+  if (kind === 'keep') return null
+  if (kind !== 'change' || before === null || after === null) return kind as 'add' | 'remove'
+  const repriced = before.expected !== after.expected
+  if (inputChanges(before.input, after.input).length === 0) return 'expected'
+  if (repriced) return 'both'
+  return isFormatMove(row, parameters) ? 'format' : 'input'
+}
 
 function Line({
   review,
   row,
   narrow,
-  mark,
-  schemas,
+  locked,
   onEdit,
 }: {
   readonly review: CandidateReview
   readonly row: ReviewRow
   readonly narrow: boolean
-  /** the mark of whoever put the proposal up */
-  readonly mark: 'sparkles' | undefined
-  /** the parameters as the proposal was made from, and as it would have them */
-  readonly schemas: {
-    readonly before: NormalizedInputSchema | null
-    readonly after: NormalizedInputSchema | null
-  }
+  /** it is being saved: no choice is taken now */
+  readonly locked: boolean
   /** opens the row for the author to write it themselves */
   readonly onEdit: (row: ReviewRow) => void
 }) {
   const locale = useLocale()
+  const { base, formula } = review.proposal
   const choice = choiceOf(row, review.choices)
   const custom = choice === 'custom'
-  const waiting = choice === 'pending'
   const rejected = choice === 'rejected'
   const shown = shownOf(row, review.choices)
-  const verdict = verdictOf(review, row)
-  const result: CaseResult | undefined =
-    review.trial.state === 'done' ? review.trial.results[row.key] : undefined
-  // What the line describes: the author's own version where there is one,
-  // and otherwise the proposal's - which stays on show, set back, once they
-  // reject it - against what rejecting it leaves: what the author settled
-  // on earlier in the exchange, or the example as the editor holds it.
-  const told = custom ? shown : row.proposed
-  const before = row.kept ?? row.original
-  const decided = decidedEarlier(row)
+  const { verdict, outcome } = review.tried.get(row.key) ?? NOTHING
+  // What the line describes: the author's own version where there is one, and
+  // otherwise the proposal's - which stays on show, set back, once they reject
+  // it - against the example there is.
+  const told = custom ? shown : row.after
+  const { before } = row
   const moved = before !== null && told !== null ? inputChanges(before.input, told.input) : []
   const repriced = before !== null && told !== null && before.expected !== told.expected
-  // a change back to what the editor holds, over what the author settled on
-  const putBack =
-    row.kind === 'change' &&
-    !decided &&
-    row.kept !== null &&
-    row.original !== null &&
-    JSON.stringify(row.proposed) === JSON.stringify(row.original) &&
-    JSON.stringify(row.kept) !== JSON.stringify(row.original)
-  const kind = custom
-    ? shown === null
-      ? 'dropped'
-      : 'edited'
-    : decided
-      ? 'decided'
-      : row.kind === 'add' || row.kind === 'remove'
-        ? row.kind
-        : row.kind === 'keep'
-          ? null
-          : putBack
-            ? 'putBack'
-            : moved.length > 0 && repriced
-              ? 'both'
-              : repriced
-                ? 'expected'
-                : isFormatMove(row, schemas.after)
-                  ? 'format'
-                  : 'input'
+  const kind = kindOfRow(row, choice, shown, formula.parameters)
 
-  const word = (schema: NormalizedInputSchema | null, parameter: string, value: unknown) =>
+  const word = (parameters: NormalizedInputSchema, name: string, value: unknown) =>
     value === undefined
       ? m.review_valueNone()
-      : (inputFactsOf(locale, schema, { [parameter]: value })[0]?.value ?? String(value))
-  const title = (parameter: string) =>
-    inputFactsOf(locale, schemas.after ?? schemas.before, { [parameter]: '' })[0]?.label ??
-    parameter
+      : (inputFactsOf(locale, parameters, { [name]: value })[0]?.value ?? String(value))
+  const title = (name: string) =>
+    inputFactsOf(
+      locale,
+      Object.hasOwn(formula.parameters.properties, name) ? formula.parameters : base.parameters,
+      { [name]: '' },
+    )[0]?.label ?? name
 
-  // where none of the line's parameters move: what the example asks, as it stands
-  const stands = told ?? row.original
+  // where none of the line's parameters move: what the example asks, as it
+  // stands, read under the parameters it was written for
+  const stands = told ?? before
   const facts =
     moved.length > 0
       ? []
       : inputFactsOf(
           locale,
-          // an input is read under the parameters it was written for
-          stands === row.original
-            ? (schemas.before ?? schemas.after)
-            : (schemas.after ?? schemas.before),
+          stands === before ? base.parameters : formula.parameters,
           stands?.input,
         )
-  const problems = (result?.problems as readonly ReportProblem[] | undefined) ?? []
+  const problem =
+    outcome === null || shown === null ? null : outcomeWords(outcome, formula.parameters, locale)
 
   const detail = (
     <span {...stylex.props(styles.changes)}>
@@ -354,10 +307,12 @@ function Line({
         >
           <span {...stylex.props(styles.label)}>{title(one.parameter)}</span>
           <span {...stylex.props(styles.was)}>
-            {word(schemas.before, one.parameter, one.before)}
+            {word(base.parameters, one.parameter, one.before)}
           </span>
           <ArrowRightIcon size={11} aria-hidden {...stylex.props(styles.arrow)} />
-          <span {...stylex.props(styles.now)}>{word(schemas.after, one.parameter, one.after)}</span>
+          <span {...stylex.props(styles.now)}>
+            {word(formula.parameters, one.parameter, one.after)}
+          </span>
         </span>
       ))}
       {moved.length > LINES_SHOWN ? (
@@ -376,35 +331,16 @@ function Line({
           {m.examples_inputMore({ count: facts.length - LINES_SHOWN })}
         </span>
       ) : null}
-      {row.reason === null || custom ? null : (
-        <span
-          data-testid="formula-review-note"
-          {...stylex.props(styles.note, generated.rule, generated.ink, rejected && styles.left)}
-        >
-          {mark === 'sparkles' ? (
-            <SparklesIcon
-              size={12}
-              aria-hidden
-              {...stylex.props(generated.mark, styles.noteMark)}
-            />
-          ) : null}
-          <span {...stylex.props(styles.noteBy)}>{review.proposal.title}</span>
-          {row.reason}
+      {problem === null ? null : (
+        <span role="alert" {...stylex.props(styles.problem)}>
+          {problem}
         </span>
       )}
-      {problems.slice(0, 2).map((problem, index) => (
-        <span key={index} role="alert" {...stylex.props(styles.problem)}>
-          {problem.parameter === undefined ? '' : `${title(problem.parameter)}：`}
-          {reasonWords(problem)}
-        </span>
-      ))}
     </span>
   )
 
-  const expectedOf = (test: FormulaEditorTest | null | undefined) =>
-    test === null || test === undefined || test.expected === ''
-      ? m.examples_expectedNone()
-      : test.expected
+  const expectedOf = (example: ProposedExample | null) =>
+    example === null || example.expected === '' ? m.examples_expectedNone() : example.expected
   const expected =
     repriced && !rejected ? (
       <span
@@ -416,39 +352,27 @@ function Line({
         <span {...stylex.props(styles.now)}>{expectedOf(told)}</span>
       </span>
     ) : (
-      <span
-        data-testid="formula-review-expected"
-        {...stylex.props(
-          styles.number,
-          ((shown ?? stands)?.expected ?? '') === '' && styles.absent,
-        )}
-      >
+      <span data-testid="formula-review-expected" {...stylex.props(styles.number)}>
         {expectedOf(shown ?? stands)}
       </span>
     )
   const actual = (
     <span
       data-testid="formula-review-actual"
-      {...stylex.props(
-        styles.number,
-        result?.actual === undefined && styles.absent,
-        verdict === 'failed' && styles.wrong,
-      )}
+      {...stylex.props(styles.number, verdict === 'failed' && styles.wrong)}
     >
-      {shown === null ? '—' : (result?.actual ?? m.examples_actualNone())}
+      {shown === null ? null : amountOf(outcome)}
     </span>
   )
 
-  // While a change or an addition waits, the trial ran what it proposes:
-  // that it passes is what would be, and is not said in the colour of what is.
-  const would = waiting && verdict === 'passed' && (row.kind === 'change' || row.kind === 'add')
+  const [words, tone] = VERDICTS[verdict]
   const verdictWords =
     shown === null ? (
       // taken out: nothing is run, and the line says what becomes of it
       <span
         data-testid="formula-review-result"
         data-verdict="removed"
-        {...stylex.props(styles.verdict, styles.verdictWould)}
+        {...stylex.props(styles.verdict, styles.verdictGone)}
       >
         <span aria-hidden {...stylex.props(styles.dot, styles.dotRemoved)} />
         {m.review_removes()}
@@ -457,66 +381,40 @@ function Line({
       <span
         data-testid="formula-review-result"
         data-verdict={verdict}
-        data-would={would ? true : undefined}
         {...stylex.props(
           styles.verdict,
-          verdict === 'passed' && (would ? styles.verdictWould : styles.verdictPassed),
+          verdict === 'passed' && styles.verdictPassed,
           verdict === 'failed' && styles.verdictFailed,
           verdict === 'fix' && styles.verdictFix,
         )}
       >
-        {verdict === 'working' ? (
-          <Spinner aria-hidden xstyle={styles.spinner} />
-        ) : (
-          <span
-            aria-hidden
-            {...stylex.props(
-              styles.dot,
-              verdict === 'passed' && (would ? styles.dotWould : styles.dotPassed),
-              verdict === 'failed' && styles.dotFailed,
-              verdict === 'fix' && styles.dotFix,
-            )}
-          />
-        )}
-        {would
-          ? m.review_passesIfTaken()
-          : {
-              passed: m.editor_resultPassed,
-              failed: m.report_failed,
-              fix: m.examples_needsFix,
-              unexpected: m.examples_noExpectation,
-              working: m.review_trying,
-              untried: m.examples_notRun,
-            }[verdict]()}
+        <ToneDot tone={tone} />
+        {words()}
       </span>
     )
 
-  const name = (shown ?? before ?? row.proposed)?.name ?? ''
-  // an example is rewritten against the proposed parameters, once those are known
-  const editable = !review.locked && schemas.after !== null
+  const { name } = (shown ?? before ?? row.after)!
   const edit = (
     <Button
       variant="ghost"
       size="icon-xs"
       aria-label={m.review_editExample()}
       title={m.review_editExample()}
-      disabled={!editable}
+      disabled={locked}
       data-testid="formula-review-edit"
       onClick={() => onEdit(row)}
     >
       <PencilIcon />
     </Button>
   )
-  // what the proposal leaves alone, and the author's earlier word it says nothing new of
   const deciding =
-    row.kind === 'keep' || decided ? (
-      // an example the proposal leaves alone is the author's to rewrite or take out, as in the editor
+    row.kind === 'keep' ? (
       <span {...stylex.props(narrow ? styles.choiceCard : styles.choice)}>
         {custom ? (
           <Button
             variant="ghost"
             size="xs"
-            disabled={review.locked}
+            disabled={locked}
             data-testid="formula-review-revert"
             onClick={() => review.revert(row.key)}
           >
@@ -531,7 +429,7 @@ function Line({
             size="icon-xs"
             aria-label={m.editor_removeTest()}
             title={m.editor_removeTest()}
-            disabled={review.locked}
+            disabled={locked}
             data-testid="formula-review-drop"
             onClick={() => review.edit(row.key, null)}
           >
@@ -546,7 +444,7 @@ function Line({
         // that choice, with the same hit area for keyboard and pointer.
         onClickCapture={(event) => {
           if (
-            editable &&
+            !locked &&
             custom &&
             event.target instanceof HTMLInputElement &&
             event.target.value === 'custom'
@@ -556,19 +454,18 @@ function Line({
       >
         <ToggleGroup
           size="xs"
-          aria-label={m.review_choiceOf({ name: name === '' ? m.examples_unnamed() : name })}
-          // a choice not made yet is none of the three
-          value={waiting ? '' : (choice ?? '')}
-          disabled={review.locked}
+          aria-label={m.review_choiceOf({ name })}
+          value={choice ?? ''}
+          disabled={locked}
           onValueChange={(next) => {
             // their own version is written first, and chosen once it is
             if (next === 'custom' && !(row.key in review.choices.edits)) onEdit(row)
-            else review.decide(row.key, next as Exclude<Decision, 'pending'>)
+            else review.decide(row.key, next as Decision)
           }}
         >
           <ToggleGroupItem value="accepted">{m.review_take()}</ToggleGroupItem>
           <ToggleGroupItem value="rejected">{m.review_leave()}</ToggleGroupItem>
-          <ToggleGroupItem value="custom" disabled={!editable}>
+          <ToggleGroupItem value="custom">
             <span {...stylex.props(styles.customLabel)}>
               <PencilIcon aria-hidden {...stylex.props(styles.pencil)} />
               {m.review_custom()}
@@ -579,16 +476,8 @@ function Line({
     )
 
   const named = (
-    <span {...stylex.props(styles.named)}>
-      <span
-        title={name}
-        {...stylex.props(styles.name, name === '' && styles.unnamed, shown === null && styles.gone)}
-      >
-        {name === '' ? m.examples_unnamed() : name}
-      </span>
-      {waiting ? (
-        <span role="img" aria-label={m.review_waiting()} {...stylex.props(styles.waitingDot)} />
-      ) : null}
+    <span title={name} {...stylex.props(styles.name, shown === null && styles.gone)}>
+      {name}
     </span>
   )
   const chip =
@@ -646,26 +535,26 @@ function Line({
   )
 }
 
+/** an example the proposal leaves alone and that still does what it should */
+const isQuiet = ({ choices, tried }: CandidateReview, row: ReviewRow): boolean =>
+  choiceOf(row, choices) === null &&
+  ['passed', 'unexpected', 'working'].includes(tried.get(row.key)?.verdict ?? 'not-run')
+
 export function ReviewExamples({
   review,
   narrow,
-  mark,
+  locked,
   onEdit,
 }: {
   readonly review: CandidateReview
   readonly narrow: boolean
-  /** the mark of whoever put the proposal up, worn by what it says of a line */
-  readonly mark: 'sparkles' | undefined
+  readonly locked: boolean
   readonly onEdit: (row: ReviewRow) => void
 }) {
   // the examples the proposal leaves alone, and that still pass, wait behind a line
   const [all, setAll] = useState(false)
-  const settled = review.rows.filter((row) => quiet(review, row))
-  const rows = all ? review.rows : review.rows.filter((row) => !settled.includes(row))
-  const schemas = {
-    before: review.base?.inputSchema ?? null,
-    after: 'contract' in review.trial ? (review.trial.contract?.inputSchema ?? null) : null,
-  }
+  const quiet = review.rows.filter((row) => isQuiet(review, row))
+  const rows = all ? review.rows : review.rows.filter((row) => !quiet.includes(row))
   if (review.rows.length === 0)
     return (
       <div {...stylex.props(w.emptyFill)}>
@@ -673,42 +562,32 @@ export function ReviewExamples({
       </div>
     )
   return (
-    <>
-      <div {...stylex.props(w.panelScroll, w.reviewScroll)} data-testid="formula-review-examples">
-        {narrow ? null : (
-          <div {...stylex.props(styles.columns, styles.head)}>
-            <span>{m.editor_testName()}</span>
-            <span>{m.review_changeColumn()}</span>
-            <span {...stylex.props(styles.end)}>{m.examples_expectedColumn()}</span>
-            <span {...stylex.props(styles.end)}>{m.report_actualColumn()}</span>
-            <span {...stylex.props(styles.verdictCell)}>{m.report_outcome()}</span>
-            <span {...stylex.props(styles.end)}>{m.review_choiceColumn()}</span>
-          </div>
-        )}
-        {rows.map((row) => (
-          <Line
-            key={row.key}
-            review={review}
-            row={row}
-            narrow={narrow}
-            mark={mark}
-            schemas={schemas}
-            onEdit={onEdit}
-          />
-        ))}
-        {settled.length === 0 ? null : (
-          <p {...stylex.props(styles.tail)} data-testid="formula-review-untouched">
-            {m.review_untouched({ count: settled.length })}
-            <button
-              type="button"
-              onClick={() => setAll((now) => !now)}
-              {...stylex.props(styles.link)}
-            >
-              {(all ? m.review_untouchedHide : m.review_untouchedShow)()}
-            </button>
-          </p>
-        )}
-      </div>
-    </>
+    <div {...stylex.props(w.panelScroll, w.reviewScroll)} data-testid="formula-review-examples">
+      {narrow ? null : (
+        <div {...stylex.props(styles.columns, styles.head)}>
+          <span>{m.editor_testName()}</span>
+          <span>{m.review_changeColumn()}</span>
+          <span {...stylex.props(styles.end)}>{m.examples_expectedColumn()}</span>
+          <span {...stylex.props(styles.end)}>{m.report_actualColumn()}</span>
+          <span {...stylex.props(styles.verdictCell)}>{m.report_outcome()}</span>
+          <span {...stylex.props(styles.end)}>{m.review_choiceColumn()}</span>
+        </div>
+      )}
+      {rows.map((row) => (
+        <Line key={row.key} {...{ review, row, narrow, locked, onEdit }} />
+      ))}
+      {quiet.length === 0 ? null : (
+        <p {...stylex.props(styles.tail)} data-testid="formula-review-untouched">
+          {m.review_untouched({ count: quiet.length })}
+          <button
+            type="button"
+            onClick={() => setAll((now) => !now)}
+            {...stylex.props(styles.link)}
+          >
+            {(all ? m.review_untouchedHide : m.review_untouchedShow)()}
+          </button>
+        </p>
+      )}
+    </div>
   )
 }

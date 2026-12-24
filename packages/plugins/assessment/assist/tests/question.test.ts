@@ -151,7 +151,7 @@ const hours: ScoringFormula = {
   name: '志愿服务时长',
   versionNo: 3,
   calculator: { ref: 'formula@1', config: { functionId: 'x', versionId: 'y' } },
-  inputSchema: {
+  parameters: {
     type: 'object',
     properties: {
       hours: {
@@ -180,7 +180,7 @@ const hours: ScoringFormula = {
     required: ['hours', 'kind', 'rate'],
     additionalProperties: false,
     'x-qualy-order': ['kind', 'hours', 'rate'],
-  } as unknown as ScoringFormula['inputSchema'],
+  } as unknown as ScoringFormula['parameters'],
 }
 const byHours = { formula: { functionId: hours.functionId, settings: { rate: 0.5 } } }
 /** the same formula, with these of its inputs not as it has them */
