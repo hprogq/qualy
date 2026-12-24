@@ -222,6 +222,9 @@ export const SELECTION_ITEMS: readonly ItemSpec[] = [
   },
 ]
 
+/** what the selection is called, which is also how the journeys find it */
+export const SELECTION_NAME = '2027 届软件学院推荐免试研究生综合评价'
+
 /**
  * What the selection's overview says above its phases: who may apply and
  * where the roster comes from. What to hand in is the first phase's to say.

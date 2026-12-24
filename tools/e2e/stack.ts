@@ -11,6 +11,10 @@ const repoRoot = path.resolve(import.meta.dirname, '../..')
 interface Stack {
   readonly base: string
   readonly release: string
+  /** the selection in its review, which the journeys walk */
+  readonly round: string
+  /** the student a visitor signs in as, as others read them */
+  readonly student: { readonly displayName: string; readonly businessNo: string }
   readonly accounts: Record<string, { readonly email: string; readonly password: string }>
 }
 
@@ -33,13 +37,16 @@ export type Account = 'admin' | 'student' | 'classLead' | 'counsellor' | 'lead'
 export const submitSignIn = async (page: Page, who: Account) => {
   const account = stack.accounts[who]
   if (account === undefined) throw new Error(`the stack has no ${who} account`)
-  // a narrow screen lists the ways in first; a wide one opens on the form
-  // (whichever shows first: a narrow screen keeps the form in the page, hidden)
+  // the ways in may be listed first, on a narrow screen always; the list is
+  // drawn by the server, and a press before the page has taken it over is lost
   const byPassword = page.getByRole('button', { name: '邮箱密码' })
   const email = page.getByLabel('邮箱', { exact: true })
-  await Promise.race([email.waitFor().catch(() => {}), byPassword.waitFor().catch(() => {})])
-  if (await byPassword.isVisible()) await byPassword.click()
-  await page.getByLabel('邮箱', { exact: true }).fill(account.email)
+  await email.or(byPassword).first().waitFor()
+  for (let press = 0; press < 15 && !(await email.isVisible()); press += 1) {
+    await byPassword.click({ timeout: 2_000 }).catch(() => {})
+    await email.waitFor({ timeout: 2_000 }).catch(() => {})
+  }
+  await email.fill(account.email)
   await page.getByLabel('密码', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }

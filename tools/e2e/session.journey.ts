@@ -1,11 +1,26 @@
+import type { Page } from 'playwright'
 import { describe, expect, it } from 'vitest'
-import { browsing, signIn, submitSignIn } from './support.ts'
+import { browsing, openQuestion, signIn, stack, submitSignIn } from './support.ts'
 
 // A session that ends while somebody is reading: the next load sends them to
 // sign in, and signing in brings them back to the page they were on - not to
 // the front page, where they would have to find their way back.
 
-const BATCH = '01a0eecf-3203-7965-bb14-2ac8fcace35f'
+const BATCH = stack.round
+
+/**
+ * Comes back to a tab, again until the page has noticed: what it read a few
+ * seconds ago is not read again, and a journey is quicker than a person who
+ * has been away.
+ */
+const comesBackTo = async (page: Page, noticed: () => Promise<boolean>) => {
+  for (let time = 0; time < 40 && !(await noticed()); time += 1) {
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    )
+    await page.waitForTimeout(500)
+  }
+}
 
 describe('a session that has ended', () => {
   const session = browsing()
@@ -39,11 +54,7 @@ describe('a session that ends under an open page', () => {
     const page = session.page()
     await signIn(page, 'student')
     const where = `/assessment/batches/${BATCH}/my-entries`
-    await page.goto(where)
-    await page
-      .getByRole('button', { name: /^成绩单/ })
-      .first()
-      .click()
+    await openQuestion(page, '成绩单')
     await page.getByTestId('claim-row').first().waitFor()
     // a narrow pane keeps the search behind a button
     const search = page.getByRole('searchbox', { name: '搜索' })
@@ -57,14 +68,11 @@ describe('a session that ends under an open page', () => {
       }
     })
 
-    // the session is gone while the reader is away, and they come back to
-    // the tab: everything on it is asked again, the manifest answering as
-    // nobody and the page's own reads refused
+    // the session is gone while the reader is away, and what they ask the
+    // page for as they come back to it is refused
     await page.context().clearCookies()
-    await page.evaluate(() =>
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
-    )
     const lost = page.getByTestId('session-recovery')
+    await page.getByRole('button', { name: '刷新', exact: true }).click()
     await expect.poll(() => lost.getAttribute('data-state'), { timeout: 20_000 }).toBe('expired')
     expect(new URL(page.url()).pathname).toBe(where)
     const refused = answers.filter((answer) => answer.status === 401).map((answer) => answer.url)
@@ -119,10 +127,8 @@ describe('a session that ends under an open page', () => {
     await page.goto(`/assessment/batches/${BATCH}/my-entries`)
     await page.getByRole('heading', { level: 1 }).first().waitFor()
     await page.context().clearCookies()
-    await page.evaluate(() =>
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
-    )
     const lock = page.getByTestId('session-recovery')
+    await comesBackTo(page, async () => (await lock.count()) > 0)
     await expect.poll(() => lock.getAttribute('data-state'), { timeout: 20_000 }).toBe('expired')
 
     const opening = page.context().waitForEvent('page')

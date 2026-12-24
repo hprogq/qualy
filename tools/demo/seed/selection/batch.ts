@@ -2,7 +2,13 @@ import { Effect } from 'effect'
 import type { ItemSpec } from '../../rules.ts'
 import { scoringConfigOf } from '../items.ts'
 import type { SelectionPolicies } from './policies.ts'
-import { GROUPS, SELECTION_DESCRIPTION, SELECTION_ITEMS, SELECTION_PHASES } from './rules.ts'
+import {
+  GROUPS,
+  SELECTION_DESCRIPTION,
+  SELECTION_NAME,
+  SELECTION_ITEMS,
+  SELECTION_PHASES,
+} from './rules.ts'
 import type { SelectionBase } from './setting.ts'
 
 // The selection's batch: its plan, its score tree and its questions.
@@ -19,7 +25,7 @@ export const setUpBatch = (base: SelectionBase, { policy, conductPolicy }: Selec
       assessment.createBatch(
         t,
         {
-          name: '2027 届软件学院推荐免试研究生综合评价',
+          name: SELECTION_NAME,
           descriptionMd: SELECTION_DESCRIPTION,
           materialRange: { start: '2023-09-01', end: '2026-09-01' },
           import: { orgNodeIds: [world.grade], userTypeIds: [] },

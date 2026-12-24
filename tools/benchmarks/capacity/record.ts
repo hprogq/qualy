@@ -16,9 +16,10 @@ import { chromium, type Page } from 'playwright'
 const repoRoot = path.resolve(import.meta.dirname, '../../..')
 const stack = JSON.parse(fs.readFileSync(path.join(repoRoot, '.qualy/e2e/stack.json'), 'utf8')) as {
   base: string
+  round: string
   accounts: Record<string, { email: string; password: string }>
 }
-const BATCH = '01a0eecf-3203-7965-bb14-2ac8fcace35f'
+const BATCH = stack.round
 
 /** the screens each workload opens, in the order a person would */
 const SCREENS: Record<string, { who: string; routes: string[] }> = {

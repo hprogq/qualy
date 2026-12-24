@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browsing, signIn } from './support.ts'
+import { browsing, openQuestion, openStudentInQueue, signIn } from './support.ts'
 
 // A reviewer asks for more, the person answers with a file, and the reviewer
 // reads the answer - the loop a claim goes round when it is not yet enough.
@@ -8,9 +8,6 @@ import { browsing, signIn } from './support.ts'
 // registrar's stamped page of the transcript. The student uploads it through
 // the browser (the release's own storage backend takes the bytes), and the
 // counsellor then finds the answer with the claim, file and all.
-
-const BATCH = '01a0eecf-3203-7965-bb14-2ac8fcace35f'
-const STUDENT_NUMBER = '230990426'
 
 /** a small PNG - a real image, so the upload is checked the way a photo is */
 const stampedPage = () =>
@@ -26,13 +23,9 @@ describe('a claim sent back for more', () => {
   it('is answered with a file by its owner and read by the reviewer', async () => {
     const page = session.page()
     await signIn(page, 'student')
-    await page.goto(`/assessment/batches/${BATCH}/my-entries`)
 
     // the transcript, waiting on the student
-    await page
-      .getByRole('button', { name: /^成绩单/ })
-      .first()
-      .click()
+    await openQuestion(page, '成绩单')
     await page.getByTestId('claim-row').first().click()
     await page.getByRole('button', { name: '补充材料', exact: true }).click()
 
@@ -53,8 +46,7 @@ describe('a claim sent back for more', () => {
     // the counsellor sees the answer with the claim
     await page.context().clearCookies()
     await signIn(page, 'counsellor')
-    await page.goto(`/assessment/batches/${BATCH}/reviews?view=person`)
-    await page.getByTestId('queue-master-row').filter({ hasText: STUDENT_NUMBER }).click()
+    await openStudentInQueue(page)
     await page.getByTestId('inbox-row').filter({ hasText: '成绩单' }).first().click()
     await expect
       .poll(() => page.getByText('已补教务处盖章页').isVisible(), { timeout: 20_000 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browsing, signIn } from './support.ts'
+import { browsing, openQuestion, openStudentInQueue, signIn } from './support.ts'
 
 // A reviewer passes a claim, and the person who filed it sees it passed.
 //
@@ -9,8 +9,6 @@ import { browsing, signIn } from './support.ts'
 // server: the queue, the material, the decision, and the student's own view
 // of it afterwards.
 
-const BATCH = '01a0eecf-3203-7965-bb14-2ac8fcace35f'
-const STUDENT_NUMBER = '230990426'
 const CONTEST = '中国大学生计算机设计大赛'
 
 describe('a claim passed in review', () => {
@@ -19,10 +17,9 @@ describe('a claim passed in review', () => {
   it('is opened with its material, passed, and seen passed by its owner', async () => {
     const page = session.page()
     await signIn(page, 'counsellor')
-    await page.goto(`/assessment/batches/${BATCH}/reviews?view=person`)
+    await openStudentInQueue(page)
 
     // the student in the reviewer's queue, and their claim on the workbench
-    await page.getByTestId('queue-master-row').filter({ hasText: STUDENT_NUMBER }).click()
     await page.getByTestId('inbox-row').filter({ hasText: CONTEST }).first().click()
     await page.getByTestId('act-approve').waitFor()
 
@@ -41,10 +38,7 @@ describe('a claim passed in review', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('审核意见').fill('材料齐全，同意')
     const decided = page.waitForResponse(
-      (response) =>
-        response.request().method() !== 'GET' &&
-        response.url().includes('/review/instances/') &&
-        !response.url().includes('determination-previews'),
+      (response) => response.request().method() === 'POST' && response.url().endsWith('/decisions'),
       { timeout: 30_000 },
     )
     await dialog.getByRole('button', { name: /^通过/ }).click()
@@ -53,11 +47,7 @@ describe('a claim passed in review', () => {
     // the student, signing in afresh, finds the claim passed
     await page.context().clearCookies()
     await signIn(page, 'student')
-    await page.goto(`/assessment/batches/${BATCH}/my-entries`)
-    await page
-      .getByRole('button', { name: /^学科竞赛/ })
-      .first()
-      .click()
+    await openQuestion(page, '学科竞赛')
     const claim = page.getByTestId('claim-row').filter({ hasText: CONTEST })
     await expect.poll(() => claim.textContent(), { timeout: 20_000 }).toContain('已通过')
   })

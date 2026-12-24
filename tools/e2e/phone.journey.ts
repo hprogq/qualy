@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PHONE, browsing, signIn } from './support.ts'
+import { browsing, PHONE, signIn, stack } from './support.ts'
 
 // A round's structure on a phone, in Safari's engine, scrolled to its end:
 // the last question sits above the bar at the foot, not under it. It sat
@@ -7,7 +7,7 @@ import { PHONE, browsing, signIn } from './support.ts'
 // phone (BatchScreen); a component test holds the layout, this holds it on
 // the real release with a real round's length.
 
-const BATCH = '01a0eecf-3203-7965-bb14-2ac8fcace35f'
+const BATCH = stack.round
 
 describe('a round on a phone', () => {
   const session = browsing({ engine: 'webkit', device: PHONE })

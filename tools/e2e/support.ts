@@ -7,9 +7,10 @@ import {
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type Locator,
   type Page,
 } from 'playwright'
-import { afterAll, afterEach, beforeAll, beforeEach, onTestFailed } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest'
 import { stack } from './stack.ts'
 
 // What every journey shares: the deployment e2e-stack.ts started, one browser
@@ -48,7 +49,7 @@ export const browsing = (
   afterAll(async () => {
     await browser.close()
   })
-  beforeEach(async (test) => {
+  beforeEach(async () => {
     logs.length = 0
     context = await browser.newContext({
       baseURL: stack.base,
@@ -72,15 +73,18 @@ export const browsing = (
       ),
     )
     state.page = page
-    onTestFailed(async () => {
-      const dir = path.join(artifacts, test.task.name.replace(/[^\w一-龥-]+/g, '-'))
+  })
+  // here and not in a hook of the failure: those run once this has closed the page
+  afterEach(async ({ task }) => {
+    if (task.result?.state === 'fail') {
+      const dir = path.join(artifacts, task.name.replace(/[^\w一-龥-]+/g, '-'))
       fs.mkdirSync(dir, { recursive: true })
-      await page.screenshot({ path: path.join(dir, 'screen.png'), fullPage: true }).catch(() => {})
+      await state
+        .page!.screenshot({ path: path.join(dir, 'screen.png'), fullPage: true })
+        .catch(() => {})
       await context.tracing.stop({ path: path.join(dir, 'trace.zip') }).catch(() => {})
       fs.writeFileSync(path.join(dir, 'log.txt'), `${logs.join('\n')}\n`)
-    })
-  })
-  afterEach(async () => {
+    }
     await context.tracing.stop().catch(() => {})
     await context.close()
   })
@@ -92,4 +96,56 @@ export const browsing = (
         throw new Error('no page outside a journey')
       })(),
   }
+}
+
+/**
+ * Presses something and waits for what it brings, pressing again while it has
+ * not: a page the server drew is there before it answers, and a press in
+ * between is lost. For presses that may be repeated, as a person would.
+ */
+export const press = async (target: Locator, brings: Locator) => {
+  for (let time = 0; time < 15 && !(await brings.first().isVisible()); time += 1) {
+    await target.click({ timeout: 2_000 }).catch(() => {})
+    await brings
+      .first()
+      .waitFor({ timeout: 2_000 })
+      .catch(() => {})
+  }
+  await brings.first().waitFor()
+}
+
+/** opens one question of the round on the page its claims are filed on */
+export const openQuestion = async (page: Page, title: string) => {
+  await page.goto(`/assessment/batches/${stack.round}/my-entries`)
+  await press(
+    page
+      .getByTestId('structure-rail')
+      .getByRole('button', { name: new RegExp(`^${title}`) })
+      .last(),
+    page.getByTestId('item-pane').getByRole('heading', { name: title, exact: true }),
+  )
+}
+
+/** opens the demonstration's student in the reviewer's list of people, found by their number */
+export const openStudentInQueue = async (page: Page) => {
+  await page.goto(`/assessment/batches/${stack.round}/reviews?view=person`)
+  const { businessNo } = stack.student
+  const rows = page.getByTestId('queue-index-row')
+  const student = rows.filter({ hasText: businessNo })
+  const search = page.getByPlaceholder('查找姓名或学号').filter({ visible: true })
+  await rows.first().waitFor()
+  for (let time = 0; time < 15 && (await rows.count()) !== 1; time += 1) {
+    await search.fill('')
+    await search.fill(businessNo)
+    await page.waitForTimeout(500)
+  }
+  const chosen = student.and(page.locator('[aria-current]'))
+  await press(student, chosen)
+  // the claims beside it are the student's alone once there are as many as it says
+  const claims = Number(await chosen.getAttribute('data-count'))
+  await expect
+    .poll(() => page.getByTestId('inbox-row').filter({ visible: true }).count(), {
+      timeout: 20_000,
+    })
+    .toBe(claims)
 }
