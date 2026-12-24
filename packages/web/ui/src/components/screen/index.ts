@@ -21,29 +21,11 @@ export { SectionHead, Facts, DefRow, Barred, EditorHead, ModeChoice, SaveBar } f
 export { PickGrid, PickList } from './pick.tsx'
 export { Rail, RailRow, RailSkeleton, EditorSkeleton } from './rail.tsx'
 export { Blank } from './blank.tsx'
-export {
-  Card,
-  CardEmpty,
-  CardFoot,
-  CardHead,
-  CardHint,
-  Cell,
-  DefLine,
-  DefList,
-  FactStrip,
-  LeadWord,
-  MetaLine,
-  Spacer,
-  Status,
-  Table,
-  TableHead,
-  TableRow,
-  TableSkeleton,
-  DefListSkeleton,
-  Tag,
-  Tick,
-  TickGrid,
-} from './surface.tsx'
+export { Card, CardEmpty, CardFoot, CardHead, CardHint, FactStrip, Spacer } from './card.tsx'
+export { Cell, LeadWord, Table, TableHead, TableRow, TableSkeleton } from './table.tsx'
+export { DefLine, DefList, DefListSkeleton } from './def-list.tsx'
+export { MetaLine, Status, Tag } from './marks.tsx'
+export { Tick, TickGrid } from './ticks.tsx'
 export { DetailSheet, FootNote, UnsavedMark } from './panel.tsx'
 export { TreeRow } from './tree.tsx'
 export { SearchField } from './field.tsx'
