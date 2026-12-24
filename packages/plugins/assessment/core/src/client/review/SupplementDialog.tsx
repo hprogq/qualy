@@ -14,7 +14,7 @@ import { Label } from '@qualy/ui/label'
 import { Textarea } from '@qualy/ui/textarea'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
-import { DecisionSheet } from './decision-dialogs.tsx'
+import { DecisionSheet } from './decide/DecisionSheet.tsx'
 import { useFinePointer } from './pointer.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
