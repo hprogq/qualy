@@ -170,6 +170,18 @@ export const ownReads = async (page: Page, address: string): Promise<readonly st
   return [...asked]
 }
 
+/**
+ * How often the document has come in with its own movement. It starts with
+ * the first frame, which a busy machine may draw after the page has already
+ * taken over, so it is waited for rather than read off at once.
+ */
+const entrances = async (page: Page): Promise<number> => {
+  await page
+    .waitForFunction('window.__documentEntries.length > 0', undefined, { timeout: 3_000 })
+    .catch(() => undefined)
+  return (await inPage<string[]>(page, 'window.__documentEntries')).length
+}
+
 export const ownSessionChanges = async (browser: Browser) => {
   const context = await browser.newContext({ locale: 'en-US' })
   try {
@@ -195,10 +207,7 @@ export const ownSessionChanges = async (browser: Browser) => {
     await page.getByTestId('local-submit').click()
     await page.waitForURL(`${site}${list}`, { timeout: 12_000 })
     await hydrated(page)
-    check(
-      'animates the new document after signing in',
-      (await inPage<string[]>(page, 'window.__documentEntries')).length === 1,
-    )
+    check('animates the new document after signing in', (await entrances(page)) === 1)
     const account = page.getByRole('button', { name: '系统管理员' })
     await account.waitFor()
     check(
@@ -212,10 +221,7 @@ export const ownSessionChanges = async (browser: Browser) => {
     await page.getByRole('menuitem', { name: /^(Sign out|退出登录)$/ }).click()
     await page.waitForURL(`${site}/login`, { timeout: 12_000 })
     await hydrated(page)
-    check(
-      'animates the new document after signing out',
-      (await inPage<string[]>(page, 'window.__documentEntries')).length === 1,
-    )
+    check('animates the new document after signing out', (await entrances(page)) === 1)
     check(
       'signs out from the account menu into a fresh login document',
       refused.length === 0 &&
