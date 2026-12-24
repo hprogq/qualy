@@ -35,13 +35,14 @@ type WithDb = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, E
  * A FACTORY on purpose: the Assessment service's own guard and the
  * configuration-access face other plugins consume are the same decision,
  * and two spellings of it is exactly the drift that let the halves disagree
- * once already. Whoever needs the predicate builds it from here.
+ * once already. Whoever needs the predicate builds it from here - for
+ * administering the round, or for another power over all of it (`code`).
  */
 export const rosterReachOf =
-  (rbac: Rbac['Service'], withDb: WithDb) =>
+  (rbac: Rbac['Service'], withDb: WithDb, code = BATCH_MANAGE) =>
   (as: Principal, tenantId: string, batchId: string): Effect.Effect<void, AccessDenied> =>
     Effect.gen(function* () {
-      const held = yield* rbac.listAuthorizedScope(as, BATCH_MANAGE)
+      const held = yield* rbac.listAuthorizedScope(as, code)
       const reach = yield* withDb(batchWithinReach(tenantId, batchId, held)).pipe(
         Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
       )
@@ -59,15 +60,22 @@ export const make = Effect.fn('AssessmentConfigurationAccess.make')(function* ()
   const database = yield* withDatabase
   const rbac = yield* Rbac
   const withDb: WithDb = database
-  const reach = rosterReachOf(rbac, withDb)
   const existing = (tenantId: string, batchId: string) =>
     withDb(oneBatch(tenantId, batchId)).pipe(
       Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
       Effect.flatMap((batch) => (batch ? Effect.void : Effect.fail(new BatchNotFound()))),
     )
   return AssessmentConfigurationAccess.of({
-    requireManage: (tenantId, batchId, as) =>
-      existing(tenantId, batchId).pipe(Effect.andThen(reach(as, tenantId, batchId))),
+    requireManage: (tenantId, batchId, as, also = []) =>
+      existing(tenantId, batchId).pipe(
+        Effect.andThen(
+          Effect.forEach(
+            [BATCH_MANAGE, ...also],
+            (code) => rosterReachOf(rbac, withDb, code)(as, tenantId, batchId),
+            { discard: true },
+          ),
+        ),
+      ),
     boundary: (tenantId, batchId) =>
       existing(tenantId, batchId).pipe(
         Effect.andThen(

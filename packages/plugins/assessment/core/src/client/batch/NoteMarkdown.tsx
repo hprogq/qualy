@@ -20,7 +20,9 @@ const styles = stylex.create({
     overflowWrap: 'anywhere',
   },
   block: { margin: 0 },
-  list: { margin: 0, paddingInlineStart: '1.4em' },
+  // the baseline takes the marks away from every list; here they are the point
+  list: { margin: 0, paddingInlineStart: '1.4em', listStyleType: 'disc' },
+  numbered: { listStyleType: 'decimal' },
   item: { paddingInlineStart: '0.1em' },
   strong: { fontWeight: 600, color: tokens.foreground },
   link: {
@@ -70,7 +72,7 @@ export default function NoteMarkdown({ text }: { text: string }) {
             {lines(block.lines)}
           </p>
         ) : block.ordered ? (
-          <ol key={index} start={block.start} {...stylex.props(styles.list)}>
+          <ol key={index} start={block.start} {...stylex.props(styles.list, styles.numbered)}>
             {block.items.map((item, at) => (
               <li key={at} {...stylex.props(styles.item)}>
                 {lines(item)}

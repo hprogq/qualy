@@ -10,6 +10,7 @@
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
     "./api/limits": "./src/api/limits.ts",
+    "./api/results": "./src/api/results.ts",
     "./client/BatchAccessPage": {
       "react-server": "./src/client/BatchAccessPage.server.tsx",
       "default": "./src/client/BatchAccessPage.tsx"
@@ -58,6 +59,7 @@
     },
     "./client/person/UserBatchesPage": "./src/client/person/UserBatchesPage.tsx",
     "./client/person/UserEntriesPage": "./src/client/person/UserEntriesPage.tsx",
+    "./client/note": "./src/client/batch/NoteMarkdown.tsx",
     "./client/record/AdministrativeRecordsPage": "./src/client/record/AdministrativeRecordsPage.tsx",
     "./client/result/MyResultPage": {
       "react-server": "./src/client/result/MyResultPage.server.tsx",
@@ -79,6 +81,7 @@
       "react-server": "./src/client/review/ReviewInstancePage.server.tsx",
       "default": "./src/client/review/ReviewInstancePage.tsx"
     },
+    "./client/round": "./src/client/round.ts",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
     "./package.json": "./package.json",

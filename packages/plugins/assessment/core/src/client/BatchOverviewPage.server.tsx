@@ -1,7 +1,8 @@
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
+import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { answersOf, settle } from '@qualy/web-rsc/queries'
+import { roundNoticeSlot } from '../surfaces.ts'
 import { assessmentApi } from './api.ts'
 import { ACTIVITY_LANE, ACTIVITY_PAGE, laneOf, overviewReads } from './overview-reads.ts'
 import { batchIdOf, readBatch } from './batch/batch-reads.server.ts'
@@ -22,6 +23,15 @@ import BatchOverviewPage from './BatchOverviewPage.tsx'
 // The workspace around the page - the batch, its stages, what the rail may
 // show - is the workspace's own to prepare (batch/BatchContextBar.server.tsx),
 // and every read both ask for is made once for the request.
+
+/** what other plugins tell somebody opening the round comes with the page, over the desk */
+export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
+  slotReferences: (manifest.slots[roundNoticeSlot.key] ?? []).map(({ id }) => ({
+    kind: 'slot' as const,
+    slot: roundNoticeSlot.key,
+    id,
+  })),
+})
 
 export default async function BatchOverview({
   params = {},

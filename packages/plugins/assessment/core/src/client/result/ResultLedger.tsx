@@ -918,6 +918,9 @@ function useViewportHeight(seat: RefObject<HTMLElement | null>): number | null {
   return height
 }
 
+/** why an account no longer moves */
+type Closed = 'archived' | 'excluded' | 'published'
+
 /**
  * The account: the total, how it divides, and every line behind it.
  *
@@ -936,9 +939,11 @@ function useViewportHeight(seat: RefObject<HTMLElement | null>): number | null {
  * without leaving.
  *
  * `closed` says the account will not move on its own any more - the batch
- * is archived, or the participant was taken off its roster - so nothing on
- * it promises what a decision still to come would do, and nothing is marked
- * as waiting on somebody who can no longer act.
+ * is archived, the participant was taken off its roster, or this is what was
+ * published of it - so nothing on it promises what a decision still to come
+ * would do, and nothing is marked as waiting on somebody who can no longer
+ * act. `place` is said beside the total, by a page that knows where it lies
+ * among the others.
  *
  * `shut` names the questions the round's stages keep shut to the reader, so
  * one nobody filed into says filing is not open rather than that nothing
@@ -964,6 +969,7 @@ export function ResultLedger({
   stickyTop = 0,
   align = 'center',
   closed = null,
+  place,
   shut = NONE_SHUT,
   fold = 'account',
   stream = null,
@@ -991,7 +997,9 @@ export function ResultLedger({
   /** centred when the ledger is the page; at the start inside a page that lines up there */
   align?: 'center' | 'start'
   /** why the account has stopped moving, if it has */
-  closed?: 'archived' | 'excluded' | null
+  closed?: Closed | null
+  /** where the total lies among everybody's, in the page's own words */
+  place?: ReactNode
   /** the questions the stages keep shut to the reader, and why */
   shut?: ReadonlyMap<string, FilingShut>
   /** what a question opens to: its lines on the account, or every claim read in place */
@@ -1096,6 +1104,7 @@ export function ResultLedger({
           heading={heading}
           reader={reader}
           closed={closed}
+          place={place}
           stream={closed === null ? stream : null}
           polling={polling}
         />
@@ -1185,13 +1194,15 @@ function Head({
   heading,
   reader,
   closed,
+  place,
   stream,
   polling,
 }: {
   model: LedgerModel
   heading: ReactNode | undefined
   reader: 'owner' | 'staff'
-  closed: 'archived' | 'excluded' | null
+  closed: Closed | null
+  place: ReactNode
   stream: LiveState | null
   polling: boolean
 }) {
@@ -1236,6 +1247,7 @@ function Head({
               {m.result_outOf({ full: plain(two(model.fullCents)) })}
             </span>
           )}
+          {place}
         </div>
         <p
           data-testid="result-moving"

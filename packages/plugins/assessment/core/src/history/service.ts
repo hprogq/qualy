@@ -24,12 +24,14 @@ import {
 } from '../scoring/accounts.ts'
 import { formatAmount } from '../scoring/builtins.ts'
 import { calcParticipant } from '../scoring/calc.ts'
+import { participantRowByUser } from '../scoring/db.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { dieQuery } from '../server/context.ts'
 import { orgTypesNamed, unitNames } from '../units/db.ts'
 import {
   begunAt,
   claimsAt,
+  claimVersionsOf,
   databaseNow,
   groupsAt,
   itemsAt,
@@ -77,7 +79,8 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
       const archived = events
         .filter((event) => event.kind === 'archived')
         .map((event) => new Date(event.occurredAt).getTime())
-      const timeline = deriveTimeline(toSnapshots(phases), now)
+      const plan = toSnapshots(phases)
+      const timeline = deriveTimeline(plan, now)
       const startOf = (index: number) => {
         const entry = timeline[index]?.entry
         return entry === undefined || entry.kind === 'pending' ? null : entry.at
@@ -90,20 +93,28 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
         begunAt: begun === null ? null : Math.ceil(begun / SECOND) * SECOND,
         // a stage lasts until the next one begins, or until the round is
         // closed in the middle of it
-        stages: timeline.map(({ phaseId, displayName }, index): StageWindow => {
+        stages: plan.map(({ id, displayName, permissionProfile }, index): StageWindow => {
           const startsAt = startOf(index)
           const ends = [
             startOf(index + 1),
             ...archived.filter((at) => startsAt !== null && at >= startsAt),
           ].filter((at): at is number => at !== null)
           return {
-            id: phaseId,
+            id,
             name: displayName,
+            appeals: permissionProfile.includes('assessment.entry.appeal'),
             startsAt,
             endsAt: ends.length === 0 ? null : Math.min(...ends),
           }
         }),
       }
+    }),
+
+    participantOf: Effect.fn('Assessment.roundParticipant')(function* (tenantId, batchId, userId) {
+      const batch = yield* batchOf(tenantId, batchId)
+      if (batch.status === 'draft') return null
+      const row = yield* withDb(participantRowByUser(tenantId, batchId, userId))
+      return row?.id ?? null
     }),
 
     moment: Effect.fn('Assessment.roundMoment')(function* (tenantId, batchId, wanted) {
@@ -278,6 +289,8 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
                 submittedRevisionId: claim.submittedRevisionId,
                 recognitionId: claim.recognitionId,
                 recognition: claim.recognitionId === null ? null : claim.recognition,
+                filedAt: claim.createdAt,
+                decidedAt: claim.decidedAt,
                 worth:
                   claim.status === 'approved' && typeof amount === 'bigint'
                     ? formatAmount(amount)
@@ -290,6 +303,23 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
           }
         }),
       }
+    }),
+
+    versions: Effect.fn('Assessment.versionsOf')(function* (tenantId, { items, claims }) {
+      return yield* withDb(
+        Effect.gen(function* () {
+          const asked = yield* revisionsByIdOf(tenantId, items)
+          return {
+            items: new Map(
+              [...asked].map(([id, { formConfig, displayConfig, scoringConfig }]) => [
+                id,
+                { formConfig, displayConfig, scoringConfig },
+              ]),
+            ),
+            claims: yield* claimVersionsOf(tenantId, claims),
+          }
+        }),
+      )
     }),
 
     claimsSince: Effect.fn('Assessment.claimsSince')(

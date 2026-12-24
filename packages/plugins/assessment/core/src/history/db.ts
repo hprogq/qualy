@@ -3,7 +3,7 @@ import { sql } from 'kysely'
 import { VOIDED_WITH_ITEM } from '../entry/db.ts'
 import type { ScoredEntryRow } from '../scoring/db.ts'
 import { db, epoch, instant, msOf, msOrNull } from '../db/sql.ts'
-import type { ClaimChange } from './types.ts'
+import type { ClaimChange, ClaimVersion } from './types.ts'
 
 // A round as it stood at a moment, read from what the database noted down
 // each time a part of it changed (db/baseline/0001_state_changes.sql).
@@ -150,6 +150,7 @@ export const participantsAt = partsAt<ParticipantState>('participant')
 /** a claim as it stood, with the version whoever judges it was reading */
 export interface ClaimAt extends ScoredEntryRow {
   readonly submittedRevisionId: string | null
+  readonly decidedAt: number | null
 }
 
 /** every claim of the round as it stood, with what it was determined as */
@@ -236,27 +237,57 @@ export const claimsAt = (tenantId: string, batchId: string, position: Position) 
             )
             .as('voidedWithItem'),
         )
-        .select([epoch('e.created_at').as('createdMs')])
+        .select([epoch('e.created_at').as('createdMs'), epoch('rec.created_at').as('decidedMs')])
         .execute(),
     )
     .pipe(
       Effect.map((rows) =>
-        rows.map(({ entryId, state, recognition, voidedWithItem, createdMs }): ClaimAt => ({
-          id: entryId,
-          participantId: state.participant,
-          itemId: state.item,
-          status: state.status,
-          revisionId: state.revision,
-          submittedRevisionId: state.submitted,
-          recognitionId: state.recognition,
-          recognition: recognition ?? {},
-          wasSubmitted: state.submitted !== null,
-          voidedWithItem: state.status === 'voided' && voidedWithItem === true,
-          source: state.source,
-          createdAt: msOf(createdMs),
-        })),
+        rows.map((row): ClaimAt => {
+          const { entryId, state, recognition, voidedWithItem, createdMs, decidedMs } = row
+          return {
+            id: entryId,
+            participantId: state.participant,
+            itemId: state.item,
+            status: state.status,
+            revisionId: state.revision,
+            submittedRevisionId: state.submitted,
+            recognitionId: state.recognition,
+            recognition: recognition ?? {},
+            wasSubmitted: state.submitted !== null,
+            voidedWithItem: state.status === 'voided' && voidedWithItem === true,
+            source: state.source,
+            createdAt: msOf(createdMs),
+            decidedAt: msOrNull(decidedMs),
+          }
+        }),
       ),
     )
+
+/** what these versions of claims say, by their ids */
+export const claimVersionsOf = (tenantId: string, revisionIds: readonly string[]) =>
+  revisionIds.length === 0
+    ? Effect.succeed(new Map<string, ClaimVersion>())
+    : db
+        .query((k) =>
+          k
+            .selectFrom('EntryRevision')
+            .select(['id', 'payload'])
+            .select([epoch('created_at').as('createdMs')])
+            .where('tenantId', '=', tenantId)
+            .where('id', 'in', [...revisionIds])
+            .execute(),
+        )
+        .pipe(
+          Effect.map(
+            (rows): ReadonlyMap<string, ClaimVersion> =>
+              new Map(
+                rows.map(({ id, payload, createdMs }) => [
+                  id,
+                  { payload, createdAt: msOf(createdMs) },
+                ]),
+              ),
+          ),
+        )
 
 /**
  * The claims of one person that are not what they were at a position, by what

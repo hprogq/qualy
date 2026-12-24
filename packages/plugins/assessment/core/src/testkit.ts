@@ -25,6 +25,7 @@ import { bindScoringRuntimes } from './scoring/runtime-provider.ts'
 import { serviceLayer } from './server/index.ts'
 
 export { Assessment } from './server/index.ts'
+export { roundHistoryLayer } from './history/service.ts'
 export { type PhaseSpecInput } from './phase/plan.ts'
 export { frozenCalculatorOf } from './scoring/plan.ts'
 export { fixedScoring } from './scoring/configuration.ts'

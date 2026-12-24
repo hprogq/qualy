@@ -144,12 +144,20 @@ describe.runIf(postgresAvailable)('the configuration access face', () => {
           yield* access.requireManage(f.tenant, f.batchA, f.admin)
           yield* access.requireManage(f.tenant, f.batchA, f.adminA)
           const outside = yield* Effect.exit(access.requireManage(f.tenant, f.batchA, f.adminB))
-          return { outside }
+          // another power over the same round, held beside this one or not
+          const also = ['assessment.entry.record']
+          yield* access.requireManage(f.tenant, f.batchA, f.admin, also)
+          const without = yield* Effect.exit(
+            access.requireManage(f.tenant, f.batchA, f.adminA, also),
+          )
+          return { outside, without }
         }),
       ),
     )
-    expect(Exit.isFailure(outcome.outside)).toBe(true)
-    expect(inspect(outcome.outside, { depth: 6 })).toContain('ACCESS_DENIED')
+    for (const refused of [outcome.outside, outcome.without]) {
+      expect(Exit.isFailure(refused)).toBe(true)
+      expect(inspect(refused, { depth: 6 })).toContain('ACCESS_DENIED')
+    }
   })
 
   it('answers an unknown batch as not-found from both faces, tenant-wide included', async () => {

@@ -17,6 +17,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, ChevronRightIcon, HistoryIcon, RotateCwIcon } from 'lucide-react'
 import {
+  UiSlot,
   useApiQuery,
   useDocumentNow,
   useLoadFailure,
@@ -33,6 +34,7 @@ import { Skeleton } from '@qualy/ui/skeleton'
 import { Spinner } from '@qualy/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@qualy/ui/tabs'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
+import { roundNoticeSlot } from '../surfaces.ts'
 import { assessmentApi } from './api.ts'
 import { useBatchLive } from './live.ts'
 import {
@@ -701,6 +703,15 @@ export default function BatchOverviewPage({ drawnNote }: { drawnNote?: DrawnNote
               first thing on the page pushed what the reader came for below
               the fold. */}
           <div {...stylex.props(styles.main)}>
+            <UiSlot
+              token={roundNoticeSlot}
+              context={{
+                batchId,
+                personal: batch.capabilities.personal,
+                manage: batch.capabilities.manage,
+              }}
+              waitForFirstPaint
+            />
             <MyDesk
               batchId={batchId}
               overview={overview}

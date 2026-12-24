@@ -28,9 +28,8 @@ const breakdownLine = Schema.Struct({
   ),
 })
 
-export const myResultView = Schema.Struct({
-  /** always provisional in M2; publication modes arrive with publication */
-  mode: Schema.Literals(['provisional']),
+/** the account itself, as it is read live and as a publication keeps it */
+export const accountView = Schema.Struct({
   total: Schema.String,
   // flat with a parent id rather than nested: the tree is one line of client
   // code to rebuild, and a recursive wire schema is not
@@ -49,4 +48,10 @@ export const myResultView = Schema.Struct({
     }),
   ),
   lines: Schema.Array(breakdownLine),
+})
+
+export const myResultView = Schema.Struct({
+  /** it moves with every decision; what does not is a publication's */
+  mode: Schema.Literals(['provisional']),
+  ...accountView.fields,
 })

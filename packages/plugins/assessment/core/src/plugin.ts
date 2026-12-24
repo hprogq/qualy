@@ -10,7 +10,14 @@ import type {
   ScoreGroupInvalid,
   ScoringUnavailable,
 } from './errors.ts'
-import type { ClaimChange, RoundAsOf, RoundFrame, RoundMoment } from './history/types.ts'
+import type {
+  ClaimChange,
+  ClaimVersion,
+  ItemVersion,
+  RoundAsOf,
+  RoundFrame,
+  RoundMoment,
+} from './history/types.ts'
 import type {
   CreateItemError,
   CreateItemInput,
@@ -27,8 +34,10 @@ import { boundIssues } from './issues.ts'
 export type {
   ClaimAsOf,
   ClaimChange,
+  ClaimVersion,
   GroupAsOf,
   ItemAsOf,
+  ItemVersion,
   PersonAsOf,
   RoundAsOf,
   RoundFrame,
@@ -589,10 +598,12 @@ interface ScoringAuthoringPolicyCatalogShape {
 export class AssessmentConfigurationAccess extends Context.Service<
   AssessmentConfigurationAccess,
   {
+    /** `also` names further permissions they have to hold, over all of the round as well */
     readonly requireManage: (
       tenantId: string,
       batchId: string,
       as: Principal,
+      also?: readonly string[],
     ) => Effect.Effect<void, BatchNotFound | AccessDenied>
     readonly boundary: (
       tenantId: string,
@@ -763,12 +774,22 @@ export class AssessmentItemCandidates extends Context.Service<
  * `moment` turns a time into a place in those notes - the end of this very
  * second, when none is given - and `read` takes everything up to that place
  * and has every account added up by the arithmetic then in force. Facts only:
- * whoever asks has been through a gate of their own (`requireManage`).
+ * whoever asks has been through a gate of their own (`requireManage`), or is
+ * one of the round's people (`participantOf`).
  */
 export class AssessmentRoundHistory extends Context.Service<
   AssessmentRoundHistory,
   {
     readonly round: (tenantId: string, batchId: string) => Effect.Effect<RoundFrame, BatchNotFound>
+    /**
+     * Who somebody is in the round, on its roster or taken off it since; null
+     * for anybody else, and for everybody while it is still being written.
+     */
+    readonly participantOf: (
+      tenantId: string,
+      batchId: string,
+      userId: string,
+    ) => Effect.Effect<string | null, BatchNotFound>
     readonly moment: (
       tenantId: string,
       batchId: string,
@@ -779,6 +800,17 @@ export class AssessmentRoundHistory extends Context.Service<
       batchId: string,
       position: RoundMoment['position'],
     ) => Effect.Effect<RoundAsOf, ScoringUnavailable, ScoringRuntimeCatalog>
+    /**
+     * What versions of questions and claims say, by their ids. A version is
+     * never changed once it is written, so naming it is as good as keeping it.
+     */
+    readonly versions: (
+      tenantId: string,
+      wanted: { readonly items: readonly string[]; readonly claims: readonly string[] },
+    ) => Effect.Effect<{
+      readonly items: ReadonlyMap<string, ItemVersion>
+      readonly claims: ReadonlyMap<string, ClaimVersion>
+    }>
     /** the claims of one person that are not what they were then */
     readonly claimsSince: (
       tenantId: string,

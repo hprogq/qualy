@@ -1,7 +1,8 @@
 /**
- * Where another plugin plugs into the setting up of a round's questions: its
- * arithmetic into a question's editor, a way of its own to make questions,
- * a change it proposes to one.
+ * Where another plugin plugs into a round: into the setting up of its
+ * questions - its arithmetic into a question's editor, a way of its own to
+ * make questions, a change it proposes to one - and into what a reader is
+ * told as they open it.
  *
  * A question's scoring is authored in this plugin's editor, but WHAT can do
  * the arithmetic is not this plugin's to enumerate: a calculator arrives as
@@ -73,6 +74,7 @@ declare module '@qualy/ui-contract' {
     'assessment/calculator-summary': CalculatorSummaryContext
     'assessment/question-making': QuestionMakingContext
     'assessment/question-review': QuestionReviewContext
+    'assessment/round-notice': RoundNoticeContext
   }
 }
 
@@ -225,4 +227,24 @@ export interface QuestionReviewContext {
    * stays, as an edit of their own.
    */
   readonly propose: (proposal: QuestionProposal) => () => void
+}
+
+/**
+ * What somebody opening a round is told before anything else on its overview.
+ *
+ * For what is happening to the round as a whole and is another plugin's to
+ * know - its results are on show, say. A contributor draws one card or none,
+ * for this reader; the page puts it over the things that wait for them.
+ */
+export const roundNoticeSlot = defineUiSlot({
+  key: 'assessment/round-notice',
+  cardinality: 'many',
+})
+
+export interface RoundNoticeContext {
+  readonly batchId: string
+  /** the reader is one of its people, now or once */
+  readonly personal: boolean
+  /** the reader administers it */
+  readonly manage: boolean
 }

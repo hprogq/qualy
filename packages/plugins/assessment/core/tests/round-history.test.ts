@@ -266,7 +266,7 @@ describe.runIf(postgresAvailable)('a round as it stood', () => {
   })
 
   it('names the versions that stood, and what each determination was worth', async () => {
-    const { round, entry, item } = ok(
+    const { round, entry, item, says, people } = ok(
       await run(
         db.url,
         Effect.gen(function* () {
@@ -281,10 +281,32 @@ describe.runIf(postgresAvailable)('a round as it stood', () => {
             g.item,
           )
           const round = yield* history.read(f.t, g.batch.id, yield* lastNote(g.batch.id))
-          return { round, entry, item: g.item }
+          const revision = g.item.currentRevision!.id
+          return {
+            round,
+            entry,
+            item: g.item,
+            // what those versions say is there for as long as the round is
+            says: yield* history.versions(f.t, {
+              items: [revision],
+              claims: [entry.currentRevision!.id],
+            }),
+            // everybody of this fixture is in the round, so nobody is a stranger to it
+            people: yield* Effect.forEach([f.s1, f.root], (user) =>
+              Effect.map(history.participantOf(f.t, g.batch.id, user), (found) =>
+                found === g.p1 ? 'the first' : found,
+              ),
+            ),
+          }
         }),
       ),
     )
+    expect(people).toEqual(['the first', null])
+    expect(says.claims.get(entry.currentRevision!.id)).toMatchObject({ payload: {} })
+    expect(says.items.get(item.currentRevision!.id)).toMatchObject({
+      formConfig: item.currentRevision!.formConfig,
+      scoringConfig: item.currentRevision!.scoringConfig,
+    })
     expect(round.items).toMatchObject([
       { id: item.id, status: 'active', revisionId: item.currentRevision!.id, revisionNo: 1 },
     ])
@@ -297,6 +319,7 @@ describe.runIf(postgresAvailable)('a round as it stood', () => {
       submittedRevisionId: entry.currentRevision!.id,
       recognition: determined(item, { level: 'national', ordinal: 3 }),
     })
+    expect(claimed[0]!.filedAt).toBeLessThan(claimed[0]!.decidedAt!)
     expect(claimed[0]!.worth).toMatch(/^\d+\.\d\d$/)
     // where they stand, their own unit first, by name
     const { units } = round.people.find((person) => person.claims.length > 0)!

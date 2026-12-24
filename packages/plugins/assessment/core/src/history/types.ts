@@ -11,6 +11,8 @@ export interface StageWindow {
   readonly name: string
   readonly startsAt: Instant | null
   readonly endsAt: Instant | null
+  /** whether a conclusion can be contested while it is in force */
+  readonly appeals: boolean
 }
 
 export interface RoundFrame {
@@ -65,6 +67,9 @@ export interface ClaimAsOf {
   readonly submittedRevisionId: string | null
   readonly recognitionId: string | null
   readonly recognition: Readonly<Record<string, unknown>> | null
+  readonly filedAt: Instant
+  /** when it was determined as it stood */
+  readonly decidedAt: Instant | null
   /** what its determination is worth by itself; null for a claim that does not count */
   readonly worth: string | null
 }
@@ -97,6 +102,19 @@ export interface RoundAsOf {
   readonly unitTypes: readonly { readonly id: string; readonly name: string }[]
   /** everybody on the roster at that moment, by their participant id */
   readonly people: readonly PersonAsOf[]
+}
+
+/** what a version of a question asks, as whoever files into it reads it */
+export interface ItemVersion {
+  readonly formConfig: unknown
+  readonly displayConfig: unknown
+  readonly scoringConfig: unknown
+}
+
+/** what a version of a claim says */
+export interface ClaimVersion {
+  readonly payload: unknown
+  readonly createdAt: Instant
 }
 
 /** one claim of a person that is not what it was */

@@ -521,7 +521,7 @@
   "result_tooLargeTitle": "The score cannot be calculated right now",
   "result_outOf": "of {full}",
   "result_headNote": "{pending, plural, =0 {{drafts, plural, =0 {Nothing is under review} one {# draft not submitted; it counts once submitted and approved} other {# drafts not submitted; they count once submitted and approved}}} one {# entry under review; it counts once approved} other {# entries under review; they count once approved}}{trimmed, select, none {} other {; {trimmed} over the limits is not counted}}",
-  "result_closedNote": "{kind, select, archived {This batch is archived; the score no longer changes} other {{reader, select, staff {No longer on this batch’s roster} other {You are no longer on this batch’s roster}}}}{trimmed, select, none {} other {; {trimmed} over the limits is not counted}}",
+  "result_closedNote": "{kind, select, archived {This batch is archived; the score no longer changes} published {As published; later decisions do not change it} other {{reader, select, staff {No longer on this batch’s roster} other {You are no longer on this batch’s roster}}}}{trimmed, select, none {} other {; {trimmed} over the limits is not counted}}",
   "result_outlineHeading": "{count, plural, one {# group} other {# groups}}",
   "result_groupPending": "{count} under review",
   "result_groupLeft": "Up to {value} more",

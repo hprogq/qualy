@@ -521,7 +521,7 @@
   "result_tooLargeTitle": "成绩暂时无法计算",
   "result_outOf": "/ {full} 分",
   "result_headNote": "{pending, plural, =0 {{drafts, plural, =0 {目前没有审核中的申报} other {# 条草稿尚未提交，提交并通过后计入}}} other {# 条申报审核中，通过后计入成绩}}{trimmed, select, none {} other {；超出上限的 {trimmed} 分不计入}}",
-  "result_closedNote": "{kind, select, archived {批次已归档，成绩不再变化} other {{reader, select, staff {已移出本批次参评名单} other {你已不在本批次参评名单中}}}}{trimmed, select, none {} other {；超出上限的 {trimmed} 分不计入}}",
+  "result_closedNote": "{kind, select, archived {批次已归档，成绩不再变化} published {公示成绩，不随后续审核变化} other {{reader, select, staff {已移出本批次参评名单} other {你已不在本批次参评名单中}}}}{trimmed, select, none {} other {；超出上限的 {trimmed} 分不计入}}",
   "result_outlineHeading": "分组 {count}",
   "result_groupPending": "{count} 条审核中",
   "result_groupLeft": "还可得 {value}",
