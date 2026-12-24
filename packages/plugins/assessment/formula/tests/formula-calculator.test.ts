@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Effect, Exit, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import {
@@ -281,6 +281,42 @@ describe.runIf(postgresAvailable)('the formula calculator', () => {
       ),
     )
     expect(outcome).toEqual({ amount: 1, refusal: 1, nothing: 2, other: 1, again: 0 })
+  })
+
+  it('asks the sandbox in one message for what is wanted at the same moment', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const { frozen, host } = yield* world('fc-together')
+          const sandbox = yield* Sandbox
+          const messages: number[] = []
+          const bound = yield* over((program, calls) =>
+            Effect.suspend(() => {
+              messages.push(calls.length)
+              return sandbox.run(program, calls)
+            }),
+          )
+          const rule = yield* bound.prepare(frozen, host)
+          const answers = yield* Effect.forEach(
+            [
+              { mode: 'fine', value: 4 },
+              { mode: 'trap', value: 1 },
+              { mode: 'fine', value: 5 },
+              { mode: 'refuse', value: 6 },
+            ],
+            (input) => Effect.exit(rule.evaluate(input)),
+            { concurrency: 'unbounded' },
+          )
+          return {
+            messages,
+            answers: answers.map((one) => (Exit.isSuccess(one) ? one.value : null)),
+          }
+        }),
+      ),
+    )
+    // each has its own answer, and one that came to nothing is nobody else's trouble
+    expect(outcome).toEqual({ messages: [4], answers: ['4', null, '5', null] })
   })
 })
 

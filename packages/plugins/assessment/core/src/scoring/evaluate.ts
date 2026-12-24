@@ -20,16 +20,6 @@ import type { CalculatorFailureKind, PreparedCalculator } from '../plugin.ts'
 import { own, type ScoringPlan } from './plan.ts'
 import { scaledAmount } from './builtins.ts'
 
-/** what one approved entry is worth, and everything that decided it */
-export interface EvaluatedEntry {
-  readonly entryId: string
-  readonly entryRevisionId: string | null
-  readonly itemId: string
-  /** scaled by 1e4, exact */
-  readonly amount: bigint
-  readonly calculatorRef: string
-}
-
 /**
  * The scoring facts one evaluation needs, and nothing about whose they are.
  *
@@ -51,12 +41,6 @@ export interface EvaluatedRecognition {
   /** scaled by 1e4, exact */
   readonly amount: bigint
   readonly calculatorRef: string
-}
-
-/** the scoring facts one evaluation needs about an entry */
-export interface EvaluationFact extends RecognitionEvaluationFact {
-  readonly entryId: string
-  readonly entryRevisionId: string | null
 }
 
 /**
@@ -148,16 +132,3 @@ export const evaluateRecognition = (
     }
     return { amount: scaledAmount(answer), calculatorRef: plan.calculator.ref }
   })
-
-/** one entry's amount: the primitive, with the entry's identity carried alongside */
-export const evaluateEntry = (
-  calculator: PreparedCalculator,
-  fact: EvaluationFact,
-): Effect.Effect<EvaluatedEntry, ScoringEvaluationFailed> =>
-  Effect.map(evaluateRecognition(calculator, fact), (evaluated) => ({
-    entryId: fact.entryId,
-    entryRevisionId: fact.entryRevisionId,
-    itemId: fact.itemId,
-    amount: evaluated.amount,
-    calculatorRef: evaluated.calculatorRef,
-  }))

@@ -90,6 +90,7 @@ export const auditableItems = (page: {
 
 export interface ScoredEntryRow {
   id: string
+  participantId: string
   itemId: string
   status: string
   revisionId: string | null
@@ -105,8 +106,12 @@ export interface ScoredEntryRow {
   createdAt: number
 }
 
-/** every entry this participant holds, with the determination it stands on */
-export const participantEntries = (tenantId: string, batchId: string, participantId: string) =>
+/** every entry these participants hold, with the determination each stands on */
+export const participantEntries = (
+  tenantId: string,
+  batchId: string,
+  participantIds: readonly string[],
+) =>
   db
     .query((k) =>
       k
@@ -124,6 +129,7 @@ export const participantEntries = (tenantId: string, batchId: string, participan
         )
         .select([
           'e.id',
+          'e.participantId',
           'e.itemId',
           'e.status',
           'e.source',
@@ -146,9 +152,8 @@ export const participantEntries = (tenantId: string, batchId: string, participan
             )
             .as('wasSubmitted'),
         )
-        // cancelled with its question: the entry's own record says so, and
-        // a claim cancelled that way before the record was kept still has
-        // its round's closing word
+        // cancelled with its question: said on its own trail, or by the
+        // closing word of the round it was in
         .select((eb) =>
           eb
             .and([
@@ -175,21 +180,6 @@ export const participantEntries = (tenantId: string, batchId: string, participan
                     .whereRef('ri.entryId', '=', 'e.id')
                     .where('re.kind', '=', 'cancelled-item-voided'),
                 ),
-                // A claim that had been sent back for revision had no round
-                // to close, and before the claim's own record was kept
-                // nothing said it went with its question. Its void and the
-                // question's were one transaction, and a transaction has one
-                // clock: the question's configuration event carries the
-                // very instant the claim was last written.
-                eb.exists(
-                  eb
-                    .selectFrom('BatchConfigRevision as c')
-                    .select(eb.lit(1).as('one'))
-                    .whereRef('c.tenantId', '=', 'e.tenantId')
-                    .whereRef('c.batchId', '=', 'e.batchId')
-                    .whereRef('c.createdAt', '=', 'e.updatedAt')
-                    .where(sql<boolean>`c.diff ->> 'voidedItem' = e.item_id::text`),
-                ),
               ]),
             ])
             .as('voidedWithItem'),
@@ -197,13 +187,14 @@ export const participantEntries = (tenantId: string, batchId: string, participan
         .select([epoch('e.created_at').as('createdMs')])
         .where('e.tenantId', '=', tenantId)
         .where('e.batchId', '=', batchId)
-        .where('e.participantId', '=', participantId)
+        .where('e.participantId', 'in', participantIds)
         .execute(),
     )
     .pipe(
       Effect.map((rows) =>
         rows.map((row): ScoredEntryRow => ({
           id: row.id,
+          participantId: row.participantId,
           itemId: row.itemId,
           status: row.status,
           revisionId: row.revisionId,

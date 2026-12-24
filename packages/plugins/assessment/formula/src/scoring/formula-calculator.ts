@@ -24,7 +24,7 @@
  * or a version this compile just resolved reported nonexistent.
  */
 
-import { Effect, Schema } from 'effect'
+import { Effect, Exit, Request, RequestResolver, Schema } from 'effect'
 import {
   CalculatorContractError,
   CalculatorEvaluationError,
@@ -39,7 +39,7 @@ import type { Sandbox, SandboxError } from '@qualy/plugin-sandbox/service'
 import { hashCanonicalJson, semanticHashOfInput } from '@qualy/value-schema/hash'
 import type { FormulaAnswer } from '../language/index.ts'
 import { BindableFormulaCatalog, type FormulaNotBindable } from '../server/binding-catalog.ts'
-import { formulaRunner } from '../server/programs.ts'
+import { formulaRunner, type FormulaRun, type FormulaRunner } from '../server/programs.ts'
 import {
   FormulaRuntimeStore,
   type FormulaRuntimeResolutionError,
@@ -245,6 +245,32 @@ const makeMemory = () => {
   }
 }
 
+/**
+ * One evaluation of one version. The same rule is asked about everybody on a
+ * page at the same moment, and what is asked at the same moment goes to the
+ * sandbox in one message instead of one apiece.
+ */
+class Evaluation extends Request.TaggedClass('FormulaEvaluation')<
+  { readonly version: FormulaRuntimeVersion; readonly input: Record<string, unknown> },
+  FormulaRun,
+  CalculatorEvaluationError
+> {}
+
+const evaluationsBy = (run: FormulaRunner) =>
+  RequestResolver.makeGrouped<Evaluation, string>({
+    key: ({ request }) => request.version.programSha256,
+    resolver: (entries) =>
+      run(
+        entries[0].request.version,
+        entries.map(({ request }) => request.input),
+      ).pipe(
+        Effect.mapError(sandboxFailure),
+        Effect.map((runs) =>
+          entries.forEach((entry, at) => entry.completeUnsafe(Exit.succeed(runs[at]!))),
+        ),
+      ),
+  })
+
 const amountOf = (answer: Said) =>
   answer.outcome === 'amount'
     ? Effect.succeed(answer.amount)
@@ -259,7 +285,7 @@ export const formula1: CalculatorRegistration<
   bind: Effect.gen(function* () {
     const store = yield* FormulaRuntimeStore
     const bindable = yield* BindableFormulaCatalog
-    const run = yield* formulaRunner
+    const evaluations = evaluationsBy(yield* formulaRunner)
     // held by this binding, so it lives as long as the layer and no longer
     const memory = makeMemory()
 
@@ -270,8 +296,7 @@ export const formula1: CalculatorRegistration<
       const key = `${version.programSha256}:${hashCanonicalJson(input)}`
       const known = memory.recall(key)
       if (known !== undefined) return yield* amountOf(known)
-      const [ran] = yield* run(version, [input]).pipe(Effect.mapError(sandboxFailure))
-      const { answer } = ran!
+      const { answer } = yield* Effect.request(new Evaluation({ version, input }), evaluations)
       if (answer.outcome === 'failed') {
         return yield* Effect.fail(
           new CalculatorEvaluationError(

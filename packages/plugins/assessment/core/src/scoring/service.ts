@@ -1,6 +1,6 @@
-import { Clock, Effect, Option } from 'effect'
+import { Clock, Effect } from 'effect'
 import { transaction, type Orm } from '@qualy/plugin-database/server'
-import { ScoringRuntimeCatalog, type PreparedCalculator } from '../plugin.ts'
+import { ScoringRuntimeCatalog } from '../plugin.ts'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
@@ -20,12 +20,12 @@ import {
   type ScoreInputEntry,
   type ScoreInputItem,
 } from './calc.ts'
-import { evaluateEntry, type EvaluationFact } from './evaluate.ts'
+import { evaluateRecognition } from './evaluate.ts'
 import { countEvaluation, mapResultFailure, mapRuntimeFailure } from './failure-boundary.ts'
 import { frozenCalculatorOf } from './plan.ts'
 import { readScoringPlan } from './read-plan.ts'
 import type { ScoringPlan } from './plan.ts'
-import { participantEntries, participantRowByUser } from './db.ts'
+import { participantEntries, participantRowByUser, type ScoredEntryRow } from './db.ts'
 import { linkingOnly } from './linking.ts'
 import type { AccountReading } from '../entry/db.ts'
 
@@ -141,44 +141,153 @@ export interface ScoringDeps {
   }
 }
 
-/**
- * One evaluation per distinct determination on a question: a calculator sees
- * nothing of a claim but what it was determined as, so claims determined
- * alike are one piece of arithmetic (the key the settlement proof uses too).
- */
-const keyOf = (itemId: string, recognition: Record<string, unknown>) =>
-  `${itemId}:${hashCanonicalJson(recognition)}`
+/** a question as an account is scored by it: its rule is the one in force */
+interface ScoredItem {
+  readonly id: string
+  readonly title: string
+  readonly scoreGroupId: string
+  readonly sortOrder: number
+  readonly status: string
+  readonly createdAt: number
+  readonly plan: ScoringPlan
+  /** it grants everybody an amount, and nobody files it */
+  readonly derived: boolean
+}
+
+/** everything one account is built from, as of the moment it was read */
+interface Account {
+  readonly groups: ScoreInput['groups']
+  readonly items: ReadonlyMap<string, ScoredItem>
+  readonly entries: readonly ScoredEntryRow[]
+}
+
+/** one piece of arithmetic an account waits for */
+interface Evaluation {
+  readonly item: ScoredItem
+  readonly recognition: Readonly<Record<string, unknown>>
+}
 
 /**
- * How many evaluations reading this account takes: one per question that
- * grants an amount on its own, and one per distinct determination among the
- * approved claims on questions in use.
+ * What an evaluation is known by. A calculator sees nothing of a claim but
+ * what it was determined as, so claims determined alike are one piece of
+ * arithmetic, whoever holds them (the key the settlement proof uses too).
  */
-const evaluationsNeeded = (collected: {
-  readonly items: readonly {
-    readonly id: string
-    readonly status: string
-    readonly derived: boolean
-  }[]
-  readonly entries: readonly {
-    readonly itemId: string
-    readonly status: string
-    readonly recognition: Record<string, unknown>
-  }[]
-}) => {
-  const active = new Set(
-    collected.items.filter((item) => item.status === 'active').map((item) => item.id),
-  )
-  const needed = new Set<string>()
-  for (const item of collected.items) {
-    if (item.status === 'active' && item.derived) needed.add(`derived:${item.id}`)
+const keyOf = (itemId: string, recognition: Readonly<Record<string, unknown>>) =>
+  `${itemId}:${hashCanonicalJson(recognition)}`
+const derivedKeyOf = (itemId: string) => `derived:${itemId}`
+
+/**
+ * Whether anybody can be scored by a question. A draft or a voided one never
+ * reaches the arithmetic, and its rule is never prepared: one that cannot be
+ * must not take down an account it does not contribute to.
+ */
+const inUse = (item: ScoredItem): boolean => item.status === 'active'
+
+/**
+ * Everything reading this account has to evaluate, each thing once: one per
+ * question that grants an amount on its own, and one per distinct
+ * determination among the approved claims on questions in use.
+ */
+const evaluationsOf = ({ items, entries }: Account): ReadonlyMap<string, Evaluation> => {
+  const needed = new Map<string, Evaluation>()
+  for (const item of items.values()) {
+    if (inUse(item) && item.derived) needed.set(derivedKeyOf(item.id), { item, recognition: {} })
   }
-  for (const entry of collected.entries) {
-    if (entry.status === 'approved' && active.has(entry.itemId)) {
-      needed.add(keyOf(entry.itemId, entry.recognition))
+  for (const { itemId, status, recognition } of entries) {
+    const item = items.get(itemId)
+    if (status !== 'approved' || item === undefined || !inUse(item)) continue
+    needed.set(keyOf(itemId, recognition), { item, recognition })
+  }
+  return needed
+}
+
+/** what an evaluation came to; an outage is said instead of an amount */
+type Amounts = ReadonlyMap<string, bigint | 'unavailable'>
+
+/**
+ * The ledger's input: the facts, each with the amount it was found to be
+ * worth. Everything it asks `amounts` for is in `evaluationsOf`.
+ */
+const ledgerInputOf = (account: Account, amounts: Amounts): ScoreInput => {
+  const worth = (key: string): bigint => {
+    const amount = amounts.get(key)
+    if (typeof amount !== 'bigint') throw new Error(`the account was opened without ${key}`)
+    return amount
+  }
+  const items = [...account.items.values()].map((item): ScoreInputItem => {
+    const common = {
+      id: item.id,
+      title: item.title,
+      scoreGroupId: item.scoreGroupId,
+      sortOrder: item.sortOrder,
+      createdAt: item.createdAt,
+      calculatorRef: item.plan.calculator.ref,
+      aggregator: item.plan.aggregator,
     }
-  }
-  return needed.size
+    // the ledger prints what it must of a question out of use from itself
+    if (!inUse(item)) {
+      return { ...common, standing: item.status === 'draft' ? 'unpublished' : 'withdrawn' }
+    }
+    return item.derived
+      ? { ...common, standing: 'granted', derivedAmount: worth(derivedKeyOf(item.id)) }
+      : { ...common, standing: 'scored' }
+  })
+  const entries = account.entries.map((entry): ScoreInputEntry => {
+    const item = account.items.get(entry.itemId)
+    const common = {
+      id: entry.id,
+      itemId: entry.itemId,
+      revisionId: entry.revisionId,
+      createdAt: entry.createdAt,
+    }
+    const counts = item !== undefined && inUse(item)
+    if (entry.status !== 'approved' || !counts) {
+      // A claim that was put to somebody and is no longer counted stays
+      // in the account at zero (§32.30): a refusal, and equally a claim
+      // the office withdrew afterwards - both need a line to appeal
+      // from, and an absence is nothing to anchor on. Everything else -
+      // never submitted, still undecided, or under a question that is
+      // no longer scored at all - has no line and no amount; a question
+      // that was withdrawn carries its own line instead of one per
+      // claim. Said as one of the ledger's own three standings rather
+      // than by narrowing a lifecycle column, so "approved with no
+      // amount" is not a shape this can produce at all. A claim
+      // cancelled because its question was withdrawn has no line either,
+      // even once the question is restored: nobody refused it, and the
+      // question's own withdrawal is what there was to answer for.
+      //
+      // A fact the office recorded and then revoked keeps a line too
+      // (ruling of 2026-09-25 #25): it was never submitted, but it was
+      // in force - counted, and appealable - so taking it back is part
+      // of the account, said as revoked rather than as a score of zero.
+      const recorded = entry.source === 'record' || entry.source === 'import'
+      const revoked = entry.status === 'voided' && !entry.voidedWithItem && recorded
+      const excluded =
+        counts &&
+        (entry.status === 'rejected' ||
+          revoked ||
+          (entry.status === 'voided' && entry.wasSubmitted && !entry.voidedWithItem))
+      return excluded
+        ? { ...common, standing: 'excluded', revoked }
+        : { ...common, standing: 'unscored' }
+    }
+    // the table refuses an approved claim without a determination, so
+    // one here is a broken invariant rather than a value to fall back
+    // from - scoring it as if it had been recognised as nothing would
+    // hide exactly the row somebody needs to find
+    if (entry.recognitionId === null) {
+      throw new Error(
+        `entry ${entry.id} is approved with no recognition; the claim and what it was recognised as have come apart`,
+      )
+    }
+    return {
+      ...common,
+      standing: 'counted',
+      recognitionId: entry.recognitionId,
+      amount: worth(keyOf(entry.itemId, entry.recognition)),
+    }
+  })
+  return { groups: account.groups, items, entries }
 }
 
 /**
@@ -209,21 +318,26 @@ export const makeScoringMethods = (deps: ScoringDeps): ScoringMethods => {
   const { withDb } = deps
 
   /**
-   * Every fact one participant's account is built from, as of one moment.
+   * Every fact these accounts are built from, as of one moment.
    *
-   * Four statements, one snapshot. The default isolation would let each of
-   * them see its own instant, so an administrator saving a question between
-   * the second and the third produces a page assembled out of the old
-   * grouping and the new arithmetic - a state the database never held. A
-   * provisional total is allowed to be different a second later; it is not
-   * allowed to be internally torn.
+   * One snapshot. The default isolation would let each statement see its own
+   * instant, so an administrator saving a question between two of them
+   * produces an account assembled out of the old grouping and the new
+   * arithmetic - a state the database never held. A provisional total is
+   * allowed to be different a second later; it is not allowed to be
+   * internally torn. What the accounts have in common is read once, however
+   * many there are.
    *
    * The transaction ends before anything is evaluated: a calculator may run
    * for a while, and holding a connection open across it would put arbitrary
    * arithmetic inside a database transaction's lifetime.
    */
-  const collectParticipantScoreInput = (tenantId: string, batchId: string, participantId: string) =>
-    transaction(
+  const accountsOf = Effect.fnUntraced(function* (
+    tenantId: string,
+    batchId: string,
+    participantIds: readonly string[],
+  ) {
+    const read = yield* transaction(
       Effect.gen(function* () {
         const groups = yield* groupsOf(tenantId, batchId)
         const items = yield* itemsOf(tenantId, batchId)
@@ -236,233 +350,103 @@ export const makeScoringMethods = (deps: ScoringDeps): ScoringMethods => {
             item.currentRevisionId === null ? [] : [item.currentRevisionId],
           ),
         )
-        const entries = yield* participantEntries(tenantId, batchId, participantId)
+        const entries = yield* participantEntries(tenantId, batchId, participantIds)
         return { groups, items, revisions, entries }
       }),
       { isolation: 'repeatable read', readOnly: true },
-    ).pipe(
-      Effect.flatMap(({ groups, items, revisions, entries }) =>
-        Effect.gen(function* () {
-          const configured: {
-            id: string
-            title: string
-            scoreGroupId: string
-            sortOrder: number
-            status: string
-            createdAt: number
-            plan: ScoringPlan
-            derived: boolean
-          }[] = []
-          for (const item of items) {
-            // an item that was never configured has no arithmetic and can
-            // have no entries; it simply is not part of the account
-            const revision =
-              item.currentRevisionId === null ? undefined : revisions.get(item.currentRevisionId)
-            if (revision === undefined) continue
-            configured.push({
-              id: item.id,
-              title: item.title,
-              scoreGroupId: item.scoreGroupId,
-              sortOrder: item.sortOrder,
-              status: item.status,
-              createdAt: item.createdAt,
-              plan: yield* Effect.orDie(readScoringPlan(revision)),
-              derived: deps.itemTypes.get(item.itemType)?.interaction === 'derived',
-            })
-          }
-          return {
-            groups: groups.map((group) => ({
-              id: group.id,
-              parentGroupId: group.parentGroupId,
-              name: group.name,
-              cap: group.cap,
-              floor: group.floor,
-              sortOrder: group.sortOrder,
-            })),
-            items: configured,
-            entries,
-          }
-        }),
-      ),
     )
+    const items = new Map<string, ScoredItem>()
+    for (const item of read.items) {
+      // an item that was never configured has no arithmetic and can
+      // have no entries; it simply is not part of the account
+      const revision =
+        item.currentRevisionId === null ? undefined : read.revisions.get(item.currentRevisionId)
+      if (revision === undefined) continue
+      items.set(item.id, {
+        id: item.id,
+        title: item.title,
+        scoreGroupId: item.scoreGroupId,
+        sortOrder: item.sortOrder,
+        status: item.status,
+        createdAt: item.createdAt,
+        plan: yield* Effect.orDie(readScoringPlan(revision)),
+        derived: deps.itemTypes.get(item.itemType)?.interaction === 'derived',
+      })
+    }
+    const groups = read.groups.map((group) => ({
+      id: group.id,
+      parentGroupId: group.parentGroupId,
+      name: group.name,
+      cap: group.cap,
+      floor: group.floor,
+      sortOrder: group.sortOrder,
+    }))
+    const entries = new Map<string, ScoredEntryRow[]>(participantIds.map((id) => [id, []]))
+    for (const entry of read.entries) entries.get(entry.participantId)!.push(entry)
+    return (participantId: string): Account => ({
+      groups,
+      items,
+      entries: entries.get(participantId) ?? [],
+    })
+  })
 
   /**
-   * Every approved entry's amount, then the ledger's own input.
+   * Puts what each of these is worth into `amounts`, as it becomes known.
    *
-   * Derived questions are evaluated the same way as filed ones - an empty
-   * input against the item's own plan - so there is one evaluation path, not
-   * a special case that drifts.
+   * All of them are asked for at once, so a calculator whose arithmetic is
+   * done elsewhere can take them together. A rule is prepared once, for
+   * whoever is scored by it.
+   *
+   * An evaluation that fails is not a state a reader can be in: every
+   * determination in force was proven against the rule before it stood, and
+   * the rule was tried against them before it took effect. So only an outage
+   * is anybody's to retry, and is said as one; anything else - a refusal
+   * included - dies naming the question rather than quietly scoring it at
+   * zero.
    */
-  const evaluateInput = (
+  const evaluateInto = (
+    amounts: Map<string, bigint | 'unavailable'>,
     tenantId: string,
     batchId: string,
-    preparedFor: (item: {
-      readonly id: string
-      readonly plan: ScoringPlan
-    }) => Effect.Effect<PreparedCalculator, ScoringUnavailable>,
-    collected: {
-      readonly groups: ScoreInput['groups']
-      readonly items: readonly {
-        readonly id: string
-        readonly title: string
-        readonly scoreGroupId: string
-        readonly sortOrder: number
-        readonly status: string
-        readonly createdAt: number
-        readonly plan: ScoringPlan
-        readonly derived: boolean
-      }[]
-      readonly entries: readonly {
-        readonly id: string
-        readonly itemId: string
-        readonly status: string
-        readonly revisionId: string | null
-        readonly recognitionId: string | null
-        readonly recognition: Record<string, unknown>
-        /** whether it was ever put to anybody, which is what gives it a line */
-        readonly wasSubmitted: boolean
-        /** whether it went with its question, which takes that line away again */
-        readonly voidedWithItem: boolean
-        /** who wrote it: the participant, or the office (record / import) */
-        readonly source: string
-        readonly createdAt: number
-      }[]
-    },
-  ) =>
-    Effect.gen(function* () {
-      const plans = new Map(collected.items.map((item) => [item.id, item]))
-      // Counted before anything runs, so an account past the ceiling is
-      // refused whole rather than scored in part.
-      const needed = evaluationsNeeded(collected)
-      if (needed > MAX_ACCOUNT_EVALUATIONS) {
-        return yield* new ScoringAccountTooLarge({
-          evaluations: needed,
-          limit: MAX_ACCOUNT_EVALUATIONS,
-        })
-      }
-      const evaluatedAmounts = new Map<string, bigint>()
-      const items: ScoreInputItem[] = []
-      for (const item of collected.items) {
-        const common = {
-          id: item.id,
-          title: item.title,
-          scoreGroupId: item.scoreGroupId,
-          sortOrder: item.sortOrder,
-          createdAt: item.createdAt,
-          calculatorRef: item.plan.calculator.ref,
-          aggregator: item.plan.aggregator,
-        }
-        // a question nobody can score by is not evaluated: a draft or voided
-        // question never reaches the arithmetic, and its own plan is never
-        // read (the ledger prints what it must from the item alone)
-        if (item.status !== 'active') {
-          items.push({ ...common, standing: item.status === 'draft' ? 'unpublished' : 'withdrawn' })
-          continue
-        }
-        // Whatever a calculator says here that is not an amount is sorted
-        // at the boundary of reading an account: an outage is one to
-        // retry, and everything else - a refusal included - is a state this
-        // process should never have allowed to stand, and dies naming the
-        // question rather than scoring it at nothing.
-        const at = { tenantId, batchId, itemId: item.id, plan: item.plan }
-        if (item.derived) {
-          const granted = yield* evaluateEntry(yield* preparedFor(item), {
-            entryId: `derived:${item.id}`,
-            entryRevisionId: null,
-            itemId: item.id,
-            plan: item.plan,
-            recognition: {},
-          }).pipe(
-            countEvaluation('result'),
-            Effect.catch((error) => mapResultFailure(at, error)),
-          )
-          items.push({ ...common, standing: 'granted', derivedAmount: granted.amount })
-          continue
-        }
-        items.push({ ...common, standing: 'scored' })
-      }
-      const entries: ScoreInputEntry[] = []
-      for (const entry of collected.entries) {
-        const item = plans.get(entry.itemId)
-        const common = {
-          id: entry.id,
-          itemId: entry.itemId,
-          revisionId: entry.revisionId,
-          createdAt: entry.createdAt,
-        }
-        if (entry.status !== 'approved' || item === undefined || item.status !== 'active') {
-          // A claim that was put to somebody and is no longer counted stays
-          // in the account at zero (§32.30): a refusal, and equally a claim
-          // the office withdrew afterwards - both need a line to appeal
-          // from, and an absence is nothing to anchor on. Everything else -
-          // never submitted, still undecided, or under a question that is
-          // no longer scored at all - has no line and no amount; a question
-          // that was withdrawn carries its own line instead of one per
-          // claim. Said as one of the ledger's own three standings rather
-          // than by narrowing a lifecycle column, so "approved with no
-          // amount" is not a shape this loop can produce at all. A claim
-          // cancelled because its question was withdrawn has no line either,
-          // even once the question is restored: nobody refused it, and the
-          // question's own withdrawal is what there was to answer for.
-          //
-          // A fact the office recorded and then revoked keeps a line too
-          // (ruling of 2026-09-25 #25): it was never submitted, but it was
-          // in force - counted, and appealable - so taking it back is part
-          // of the account, said as revoked rather than as a score of zero.
-          const recorded = entry.source === 'record' || entry.source === 'import'
-          const revoked = entry.status === 'voided' && !entry.voidedWithItem && recorded
-          const excluded =
-            item !== undefined &&
-            item.status === 'active' &&
-            (entry.status === 'rejected' ||
-              revoked ||
-              (entry.status === 'voided' && entry.wasSubmitted && !entry.voidedWithItem))
-          entries.push(
-            excluded
-              ? { ...common, standing: 'excluded', revoked }
-              : { ...common, standing: 'unscored' },
-          )
-          continue
-        }
-        // the table refuses an approved claim without a determination, so
-        // one here is a broken invariant rather than a value to fall back
-        // from - scoring it as if it had been recognised as nothing would
-        // hide exactly the row somebody needs to find
-        if (entry.recognitionId === null) {
-          throw new Error(
-            `entry ${entry.id} is approved with no recognition; the claim and what it was recognised as have come apart`,
-          )
-        }
-        const fact: EvaluationFact = {
-          entryId: entry.id,
-          entryRevisionId: entry.revisionId,
-          itemId: entry.itemId,
-          plan: item.plan,
-          // what the institution determined, which is the only thing a
-          // calculator ever sees of this claim
-          recognition: entry.recognition,
-        }
-        const key = keyOf(entry.itemId, entry.recognition)
-        let amount = evaluatedAmounts.get(key)
-        if (amount === undefined) {
-          const evaluated = yield* evaluateEntry(yield* preparedFor(item), fact).pipe(
-            countEvaluation('result'),
-            Effect.catch((error) =>
-              mapResultFailure({ tenantId, batchId, itemId: item.id, plan: item.plan }, error),
+    runtime: typeof ScoringRuntimeCatalog.Service,
+    evaluations: ReadonlyMap<string, Evaluation>,
+  ) => {
+    const byItem = new Map<string, [key: string, Evaluation][]>()
+    for (const one of evaluations) {
+      const { id } = one[1].item
+      byItem.set(id, [...(byItem.get(id) ?? []), one])
+    }
+    return Effect.forEach(
+      byItem.values(),
+      (asked) => {
+        const { id: itemId, plan } = asked[0]![1].item
+        const site = { tenantId, batchId, itemId, plan }
+        return runtime
+          .prepare(plan.calculator.ref, frozenCalculatorOf(plan), { tenantId, batchId })
+          .pipe(
+            Effect.catch((error) => mapRuntimeFailure('result', site, error)),
+            Effect.flatMap((calculator) =>
+              Effect.forEach(
+                asked,
+                ([key, { recognition }]) =>
+                  evaluateRecognition(calculator, { itemId, plan, recognition }).pipe(
+                    countEvaluation('result'),
+                    Effect.catch((error) => mapResultFailure(site, error)),
+                    Effect.tap(({ amount }) => Effect.sync(() => amounts.set(key, amount))),
+                  ),
+                { concurrency: 'unbounded', discard: true },
+              ),
+            ),
+            Effect.catchTag('ASSESSMENT_SCORING_UNAVAILABLE', () =>
+              Effect.sync(() => {
+                for (const [key] of asked) if (!amounts.has(key)) amounts.set(key, 'unavailable')
+              }),
             ),
           )
-          amount = evaluated.amount
-          evaluatedAmounts.set(key, amount)
-        }
-        entries.push({
-          ...common,
-          standing: 'counted',
-          recognitionId: entry.recognitionId,
-          amount,
-        })
-      }
-      return { groups: collected.groups, items, entries } satisfies ScoreInput
-    })
+      },
+      { concurrency: 'unbounded', discard: true },
+    )
+  }
 
   /**
    * One participant's account, once the reader has been let in.
@@ -472,62 +456,31 @@ export const makeScoringMethods = (deps: ScoringDeps): ScoringMethods => {
    * of arithmetic, so there is no second explanation of the same total to
    * drift from the first. The doors differ and nothing after them does.
    */
-  const accountOf = (
+  const accountOf = Effect.fnUntraced(function* (
     tenantId: string,
     batchId: string,
     participantId: string,
     runtime: typeof ScoringRuntimeCatalog.Service,
-  ) =>
-    Effect.flatMap(collectParticipantScoreInput(tenantId, batchId, participantId), (collected) =>
-      accountFrom(tenantId, batchId, runtime, collected),
-    )
-
-  /** the arithmetic half of `accountOf`, once the facts are in hand */
-  const accountFrom = (
-    tenantId: string,
-    batchId: string,
-    runtime: typeof ScoringRuntimeCatalog.Service,
-    collected: Effect.Success<ReturnType<typeof collectParticipantScoreInput>>,
-  ) =>
-    Effect.gen(function* () {
-      // One prepared calculator per item, resolved lazily and only on the
-      // paths that actually run arithmetic: an inactive question, or an
-      // active one with nothing approved, prepares nothing - a question
-      // whose runtime fact cannot be prepared must not be able to take down
-      // a page it never contributes to. The cache is request-local; the loop
-      // below is sequential, so a plain map is the whole synchronization
-      // story.
-      const prepared = new Map<string, PreparedCalculator>()
-      const preparedFor = (item: { readonly id: string; readonly plan: ScoringPlan }) =>
-        Effect.gen(function* () {
-          const hit = prepared.get(item.id)
-          if (hit !== undefined) return hit
-          const built = yield* runtime
-            .prepare(item.plan.calculator.ref, frozenCalculatorOf(item.plan), {
-              tenantId,
-              batchId,
-            })
-            .pipe(
-              Effect.catch((error) =>
-                mapRuntimeFailure(
-                  'result',
-                  { tenantId, batchId, itemId: item.id, plan: item.plan },
-                  error,
-                ),
-              ),
-            )
-          prepared.set(item.id, built)
-          return built
-        })
-      // An evaluation that fails is not a state a reader can be in: every
-      // determination in force was proven against the rule before it stood,
-      // and the rule was tried against them before it took effect. So only
-      // an outage is anybody's to retry - it is said as one, and the whole
-      // account waits for it rather than printing part of one - and anything
-      // else dies naming the question rather than quietly scoring it at zero.
-      const input = yield* evaluateInput(tenantId, batchId, preparedFor, collected)
-      return { mode: 'provisional' as const, ...calcParticipant(deps.catalogs, input) }
-    })
+  ) {
+    const account = (yield* accountsOf(tenantId, batchId, [participantId]))(participantId)
+    const evaluations = evaluationsOf(account)
+    // counted before anything runs, so an account past the ceiling is
+    // refused whole rather than scored in part
+    if (evaluations.size > MAX_ACCOUNT_EVALUATIONS) {
+      return yield* new ScoringAccountTooLarge({
+        evaluations: evaluations.size,
+        limit: MAX_ACCOUNT_EVALUATIONS,
+      })
+    }
+    const amounts = new Map<string, bigint | 'unavailable'>()
+    yield* evaluateInto(amounts, tenantId, batchId, runtime, evaluations)
+    // the whole account waits for an outage rather than printing part of one
+    if ([...amounts.values()].includes('unavailable')) return yield* new ScoringUnavailable()
+    return {
+      mode: 'provisional' as const,
+      ...calcParticipant(deps.catalogs, ledgerInputOf(account, amounts)),
+    }
+  })
 
   const getMyResult: ScoringMethods['getMyResult'] = Effect.fn('Assessment.getMyResult')(
     function* (tenantId, batchId, as) {
@@ -589,77 +542,54 @@ export const makeScoringMethods = (deps: ScoringDeps): ScoringMethods => {
         const alone = wanted.length === 1
         const deadline =
           (yield* Clock.currentTimeMillis) + (alone ? ONE_SCORING.millis : PAGE_SCORING.millis)
+        const accountOfOne = yield* accountsOf(tenantId, batchId, wanted)
+        // As far down the page as its arithmetic reaches, in the page's own
+        // order: the people somebody sees first are the ones scored first
+        // when there is not enough for everybody. The first account always
+        // fits: a page may spend more than one account's ceiling.
+        const reached = new Map<string, ReadonlyMap<string, Evaluation>>()
+        const tooLarge = new Set<string>()
         let spent = 0
-        let stopped = false
-        const scores: ParticipantScore[] = []
-        // One account at a time, in the page's own order, so the people
-        // somebody sees first are the ones scored first when the page runs
-        // out of room.
         for (const participantId of wanted) {
-          const now = yield* Clock.currentTimeMillis
-          if (stopped || now >= deadline) {
-            stopped = true
-            scores.push({ participantId, state: 'deferred' })
+          const evaluations = evaluationsOf(accountOfOne(participantId))
+          if (evaluations.size > MAX_ACCOUNT_EVALUATIONS) {
+            tooLarge.add(participantId)
             continue
           }
-          // null: this person does not fit in what the page has left
-          const measure = Effect.gen(function* () {
-            const collected = yield* collectParticipantScoreInput(tenantId, batchId, participantId)
-            const needed = evaluationsNeeded(collected)
-            if (needed > MAX_ACCOUNT_EVALUATIONS) {
-              return unavailable(participantId, 'account-too-large')
-            }
-            // the first account always fits: the page may spend more than
-            // one account's ceiling
-            if (!alone && spent + needed > PAGE_SCORING.evaluations) return null
-            spent += needed
-            const account = yield* accountFrom(tenantId, batchId, runtime, collected)
-            const scored: ParticipantScore = {
-              participantId,
-              state: 'scored',
-              total: account.total,
-            }
-            return scored
-          })
-          const outcome = yield* measure.pipe(
-            // An outage is every account's, so the page stops asking rather
-            // than waiting on the same refusal once per person. What is past
-            // the ceiling is this account's alone and said on its row; the
-            // arithmetic cannot be allowed to decide the account is smaller
-            // than it is.
-            Effect.catchTags({
-              ASSESSMENT_SCORING_UNAVAILABLE: () =>
-                Effect.succeed(unavailable(participantId, 'scoring-unavailable')),
-              ASSESSMENT_SCORING_ACCOUNT_TOO_LARGE: () =>
-                Effect.succeed(unavailable(participantId, 'account-too-large')),
-            }),
-            Effect.timeoutOption(deadline - now),
-          )
-          if (Option.isNone(outcome)) {
-            // Out of time part-way through this one. Asked about alone, the
-            // time was all this person's, and that is the answer; on a page,
-            // the rest of the page is simply not reached.
-            stopped = true
-            scores.push(
-              alone
-                ? unavailable(participantId, 'timed-out')
-                : { participantId, state: 'deferred' },
-            )
-            continue
-          }
-          if (outcome.value === null) {
-            stopped = true
-            scores.push({ participantId, state: 'deferred' })
-            continue
-          }
-          if (
-            outcome.value.state === 'unavailable' &&
-            outcome.value.reason === 'scoring-unavailable'
-          ) {
-            stopped = true
-          }
-          scores.push(outcome.value)
+          spent += evaluations.size
+          if (!alone && spent > PAGE_SCORING.evaluations) break
+          reached.set(participantId, evaluations)
         }
+        const amounts = new Map<string, bigint | 'unavailable'>()
+        yield* evaluateInto(
+          amounts,
+          tenantId,
+          batchId,
+          runtime,
+          new Map([...reached.values()].flatMap((evaluations) => [...evaluations])),
+        ).pipe(Effect.timeoutOption(deadline - (yield* Clock.currentTimeMillis)))
+        const scores = wanted.map((participantId): ParticipantScore => {
+          if (tooLarge.has(participantId)) return unavailable(participantId, 'account-too-large')
+          const evaluations = reached.get(participantId)
+          if (evaluations === undefined) return { participantId, state: 'deferred' }
+          const found = [...evaluations.keys()].map((key) => amounts.get(key))
+          if (found.includes('unavailable')) {
+            return unavailable(participantId, 'scoring-unavailable')
+          }
+          // Out of time before this one was known. Asked about alone, the
+          // time was all this person's, and that is the answer; on a page,
+          // it is simply not reached.
+          if (found.includes(undefined)) {
+            return alone
+              ? unavailable(participantId, 'timed-out')
+              : { participantId, state: 'deferred' }
+          }
+          const { total } = calcParticipant(
+            deps.catalogs,
+            ledgerInputOf(accountOfOne(participantId), amounts),
+          )
+          return { participantId, state: 'scored', total }
+        })
         return scores
       }).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
     )

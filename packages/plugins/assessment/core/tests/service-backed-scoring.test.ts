@@ -18,7 +18,7 @@ import { builtinAggregators, builtinCalculators, scaledAmount } from '../src/sco
 import { compileScoringPlan } from '../src/scoring/compile-plan.ts'
 import { frozenCalculatorOf } from '../src/scoring/plan.ts'
 import { readScoringPlan } from '../src/scoring/read-plan.ts'
-import { evaluateEntry } from '../src/scoring/evaluate.ts'
+import { evaluateRecognition } from '../src/scoring/evaluate.ts'
 import { storedQuestion, storedRevision } from './support/stored-question.ts'
 
 // The bearing wall of the runtime topology (phase7-design §5.14), walked on
@@ -182,9 +182,7 @@ describe.runIf(postgresAvailable)('a service-backed calculator, through the real
         catalog.prepare(plan.calculator.ref, frozenCalculatorOf(plan), host),
       )
       const evaluated = await Effect.runPromise(
-        evaluateEntry(prepared, {
-          entryId: 'entry-under-test',
-          entryRevisionId: null,
+        evaluateRecognition(prepared, {
           itemId: question.itemId,
           plan,
           recognition: { [LEVEL_ID]: 'national' },

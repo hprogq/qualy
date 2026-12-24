@@ -567,7 +567,7 @@ describe.runIf(postgresAvailable)('the totals on a page of the roster', () => {
     expect(result.totals[0]).toBe('3.00')
   })
 
-  it('stops at an outage, says so on the row, and leaves the rest to be asked alone', async () => {
+  it('says an outage on every row it keeps from its total', async () => {
     const result = ok(
       await run(
         db.url,
@@ -579,26 +579,17 @@ describe.runIf(postgresAvailable)('the totals on a page of the roster', () => {
           yield* breakGrant(item.id, 'unavailable')
           const admin = f.principal(f.admin)
           const page = yield* assessment.listParticipantScores(f.t, g.batch.id, [g.p1, g.p2], admin)
-          const alone = yield* assessment.listParticipantScores(f.t, g.batch.id, [g.p2], admin)
-          return { page, alone, g }
+          return { page, g }
         }),
       ),
     )
-    expect(result.page).toEqual([
-      {
-        participantId: result.g.p1,
+    expect(result.page).toEqual(
+      [result.g.p1, result.g.p2].map((participantId) => ({
+        participantId,
         state: 'unavailable',
         reason: 'scoring-unavailable',
-      },
-      { participantId: result.g.p2, state: 'deferred' },
-    ])
-    expect(result.alone).toEqual([
-      {
-        participantId: result.g.p2,
-        state: 'unavailable',
-        reason: 'scoring-unavailable',
-      },
-    ])
+      })),
+    )
   })
 
   // On a clock of the suite's own, so the time a page may spend is spent by
@@ -625,7 +616,7 @@ describe.runIf(postgresAvailable)('the totals on a page of the roster', () => {
         yield* TestClock.withLive(Effect.sleep('50 millis'))
         const early = fiber.pollUnsafe() === undefined ? 'still reading' : 'finished'
         yield* TestClock.adjust(1)
-        return { early, found: yield* Fiber.join(fiber) }
+        return { early, asked: probeHangs.entered - before, found: yield* Fiber.join(fiber) }
       }).pipe(Effect.provide(TestClock.layer()))
 
     const result = ok(
@@ -651,8 +642,10 @@ describe.runIf(postgresAvailable)('the totals on a page of the roster', () => {
       ),
     )
     expect(result.page.early).toBe('still reading')
-    // the account the time ran out in is not a failure on a page, and the
-    // people after it are not reached at all
+    // it is one piece of arithmetic, whoever waits for it
+    expect(result.page.asked).toBe(1)
+    // the account the time ran out in is not a failure on a page: whoever is
+    // not known by then is simply not reached
     expect(result.page.found).toEqual([
       { participantId: result.g.p1, state: 'deferred' },
       { participantId: result.g.p2, state: 'deferred' },
