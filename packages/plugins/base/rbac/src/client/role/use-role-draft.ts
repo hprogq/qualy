@@ -37,7 +37,7 @@ export const useRoleDraft = (role: RoleRow, grantable: readonly string[] | undef
   const seedGrantable = () => setGrantableIds([...(grantable ?? [])])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded per record, not per render's seed
   useEffect(seed, [role])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same, per answer
+  // the same, per answer
   useEffect(seedGrantable, [grantable])
 
   return {

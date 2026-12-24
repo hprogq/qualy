@@ -6,7 +6,7 @@ import { BatchNotFound } from '../errors.ts'
 import { PARTICIPANT_ACTION_CODES } from '../permissions.ts'
 import { activeParticipantByUser } from '../roster/db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
-import type { ActionDecision, GateContext, GateDecision } from './gate.ts'
+import type { GateContext, GateDecision } from './gate.ts'
 import { decide, gateView } from './standing.ts'
 
 // What the stage in hand lets through, asked together with who is asking.
