@@ -13,6 +13,10 @@ import type { Rolldown } from 'vite'
 /** where a pool of messages several pages say is merged into its nearest neighbour */
 export const MESSAGE_POOL_BYTES = 48 * 1024
 
+/** the part of the product a compiled message belongs to, by the word its name begins with */
+const messageOwner = (id: string): string =>
+  /[\\/]messages[\\/]qualy_(?:plugin_)?([a-z0-9]+)_[^\\/]*$/.exec(id)?.[1] ?? 'any'
+
 export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = {
   groups: [
     // Two leaves every document loads before anything else, each its own
@@ -224,8 +228,21 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       minShareCount: 2,
       includeDependenciesRecursively: false,
     },
+    // The words the platform says itself are one small pool: they are said by
+    // whoever draws a dialog or a list, so every page wants some of them.
+    // The rest pool by the part of the product they belong to, and are
+    // merged only within it: merged by size alone, a page of the organization
+    // carried twenty kilobytes of what assessments say, and moving a message
+    // in one plugin moved what the pages of another weigh.
     {
-      name: 'messages',
+      name: 'platform-messages',
+      test: /[\\/]paraglide[\\/]messages[\\/]qualy_web_/,
+      priority: 1,
+      minShareCount: 2,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: (id) => `messages-${messageOwner(id)}`,
       test: /[\\/]\.qualy[\\/](?:i18n(?:-profiles)?[\\/]|messages\.js$)/,
       priority: 1,
       minShareCount: 2,
