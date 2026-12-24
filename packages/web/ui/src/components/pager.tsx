@@ -1,6 +1,7 @@
 'use client'
 
 import { Pagination } from '@mantine/core'
+import { pager_next, pager_previous } from '@qualy/web-i18n/messages'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth, type FoldWidth } from './at-width.tsx'
 import { clsx } from 'clsx'
@@ -71,15 +72,13 @@ const controlClassNames = {
   dots: stylex.props(styles.dots).className ?? '',
 }
 
-/** the names the two arrows are spoken by, where the caller has given them */
-const edgeLabels =
-  (previousLabel: string | undefined, nextLabel: string | undefined) =>
-  (control: 'first' | 'previous' | 'last' | 'next') =>
-    control === 'previous' && previousLabel !== undefined
-      ? { 'aria-label': previousLabel }
-      : control === 'next' && nextLabel !== undefined
-        ? { 'aria-label': nextLabel }
-        : {}
+/** the names the two arrows are spoken by: they show no word of their own */
+const edgeLabels = (control: 'first' | 'previous' | 'last' | 'next') =>
+  control === 'previous'
+    ? { 'aria-label': pager_previous() }
+    : control === 'next'
+      ? { 'aria-label': pager_next() }
+      : {}
 
 export function Pager({
   page,
@@ -88,8 +87,6 @@ export function Pager({
   onPage,
   summary,
   label,
-  previousLabel,
-  nextLabel,
   compact = false,
   compactBelow,
   disabled = false,
@@ -104,9 +101,6 @@ export function Pager({
   summary?: string
   /** spoken name of the navigation */
   label: string
-  /** spoken names of the two arrows */
-  previousLabel?: string
-  nextLabel?: string
   /**
    * Only the page being read between the first and the last, for a strip
    * that shares a narrow foot with something else.
@@ -133,7 +127,7 @@ export function Pager({
       onChange={onPage}
       disabled={disabled}
       withEdges={false}
-      getControlProps={edgeLabels(previousLabel, nextLabel)}
+      getControlProps={edgeLabels}
       classNames={controlClassNames}
     />
   )
@@ -175,8 +169,6 @@ export function CursorPager({
   onNext,
   summary,
   label,
-  previousLabel,
-  nextLabel,
   disabled = false,
   testId,
 }: {
@@ -188,8 +180,6 @@ export function CursorPager({
   summary?: string
   /** spoken name of the navigation */
   label: string
-  previousLabel: string
-  nextLabel: string
   disabled?: boolean
   testId?: string
 }) {
@@ -215,7 +205,7 @@ export function CursorPager({
           classNames={controlClassNames}
         >
           <div {...stylex.props(styles.controls)}>
-            <Pagination.Previous aria-label={previousLabel} />
+            <Pagination.Previous aria-label={pager_previous()} />
             {/* Where the reader is, in the numbered strip's own look. It is
                 not a way anywhere, so it is not a button: a control that
                 does nothing when pressed is still announced as one to
@@ -232,7 +222,7 @@ export function CursorPager({
             >
               {page}
             </span>
-            <Pagination.Next aria-label={nextLabel} />
+            <Pagination.Next aria-label={pager_next()} />
           </div>
         </Pagination.Root>
       )}

@@ -22,8 +22,6 @@ export function EventPager({
         <Pager
           testId="audit-pager"
           label={m.events_pager()}
-          previousLabel={m.events_previousPage()}
-          nextLabel={m.events_nextPage()}
           page={page}
           pageSize={pageSize}
           total={total}

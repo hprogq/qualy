@@ -387,8 +387,6 @@ export function PlacementDialog({
                 <CursorPager
                   testId="placement-pager"
                   label={m.roster_pager()}
-                  previousLabel={m.action_previousPage()}
-                  nextLabel={m.action_nextPage()}
                   page={pageIndex + 1}
                   hasNext={nextCursor !== null}
                   disabled={differences.isFetching}

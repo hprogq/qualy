@@ -147,8 +147,6 @@
   "ability_heldOff": "AI 辅助已停用，启用后才能开通或关闭能力",
   "ability_heldPaused": "AI 辅助已暂停，重新确认条款后才能开通或关闭能力",
   "change_pager": "变更记录分页",
-  "change_previous": "上一页",
-  "change_next": "下一页",
   "processing_read": "查看服务协议",
   "open_ability": "开通「{name}」",
   "open_abilities": "开通 {count} 项能力",

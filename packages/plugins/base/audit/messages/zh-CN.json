@@ -40,7 +40,5 @@
   "events_detailUserAgent": "浏览器",
   "events_detailDetails": "详情",
   "events_pager": "审计记录分页",
-  "events_previousPage": "上一页",
-  "events_nextPage": "下一页",
   "events_pageSummary": "第 {from}–{to} 条，共 {total} 条"
 }

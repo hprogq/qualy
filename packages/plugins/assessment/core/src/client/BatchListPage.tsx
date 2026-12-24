@@ -369,8 +369,6 @@ export default function BatchListPage() {
                     <Pager
                       testId="batch-pager"
                       label={m.batch_title()}
-                      previousLabel={m.action_previousPage()}
-                      nextLabel={m.action_nextPage()}
                       page={actualPage}
                       pageSize={PAGE_SIZE}
                       total={total}

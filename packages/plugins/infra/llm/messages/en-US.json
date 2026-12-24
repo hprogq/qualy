@@ -147,8 +147,6 @@
   "ability_heldOff": "AI assist is off. Turn it on to open or close abilities",
   "ability_heldPaused": "AI assist is paused. Confirm the terms again to open or close abilities",
   "change_pager": "Change record pages",
-  "change_previous": "Previous page",
-  "change_next": "Next page",
   "processing_read": "View agreement",
   "open_ability": "Open “{name}”",
   "open_abilities": "Open {count} abilities",

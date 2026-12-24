@@ -24,8 +24,6 @@ export function RecordPager({
         <Pager
           testId={`${target}-pager`}
           label={m.record_pages()}
-          previousLabel={m.action_previousPage()}
-          nextLabel={m.action_nextPage()}
           page={page}
           pageSize={pageSize}
           total={total}

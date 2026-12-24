@@ -40,7 +40,5 @@
   "events_detailUserAgent": "Browser",
   "events_detailDetails": "Details",
   "events_pager": "Audit event pages",
-  "events_previousPage": "Previous page",
-  "events_nextPage": "Next page",
   "events_pageSummary": "{from}–{to} of {total} events"
 }

@@ -207,8 +207,6 @@ export function ChangeLog() {
             <CursorPager
               testId="ai-changes-pager"
               label={m.change_pager()}
-              previousLabel={m.change_previous()}
-              nextLabel={m.change_next()}
               page={walked.length + 1}
               hasNext={next !== null}
               disabled={history.isPlaceholderData}

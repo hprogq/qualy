@@ -695,8 +695,6 @@ export default function PeoplePickerView({ context }: { context: PeoplePickerVie
       <CursorPager
         testId="people-picker-pager"
         label={m.users_pager()}
-        previousLabel={m.picker_previous()}
-        nextLabel={m.picker_next()}
         page={context.position ?? (context.hasPrevious ? 2 : 1)}
         hasNext={context.hasNext}
         disabled={busy}
@@ -707,8 +705,6 @@ export default function PeoplePickerView({ context }: { context: PeoplePickerVie
       <Pager
         testId="people-picker-pager"
         label={m.users_pager()}
-        previousLabel={m.picker_previous()}
-        nextLabel={m.picker_next()}
         page={paging.page}
         pageSize={paging.pageSize}
         total={paging.total}

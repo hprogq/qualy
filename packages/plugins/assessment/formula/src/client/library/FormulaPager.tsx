@@ -24,8 +24,6 @@ export function FormulaPager({
         <Pager
           testId={testId}
           label={m.pagination_label()}
-          previousLabel={m.pagination_previous()}
-          nextLabel={m.pagination_next()}
           page={page}
           pageSize={pageSize}
           total={total}

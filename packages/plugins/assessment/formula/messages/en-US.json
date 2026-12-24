@@ -364,8 +364,6 @@
   "error_testFailed": "Publishing needs every example to pass, and at least one example.",
   "error_compileUnavailable": "The compile service is unavailable. Try again shortly.",
   "pagination_label": "List pages",
-  "pagination_previous": "Previous page",
-  "pagination_next": "Next page",
   "pagination_summary": "{total, plural, one {# item} other {# items}}",
   "pagination_search": "Search formula names",
   "history_revisionAssisted": "Applied a proposed change",

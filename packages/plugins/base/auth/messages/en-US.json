@@ -130,8 +130,6 @@
   "picker_scopeSubtree": "And below",
   "picker_nobody": "Nobody here matches.",
   "picker_alreadyIn": "Already added",
-  "picker_previous": "Previous",
-  "picker_next": "Next",
   "picker_importUnits": "Units to take people from",
   "picker_importTypes": "Kinds of person",
   "picker_importNoTypes": "No kind of person to choose",

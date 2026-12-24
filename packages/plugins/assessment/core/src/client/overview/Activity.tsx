@@ -238,8 +238,6 @@ export function Activity({
               <Pager
                 testId="activity-pager"
                 label={m.overview_activityTitle()}
-                previousLabel={m.action_previousPage()}
-                nextLabel={m.action_nextPage()}
                 page={activity.data.page}
                 pageSize={activity.data.pageSize}
                 total={activity.data.total}

@@ -3,6 +3,7 @@ import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { UiProvider } from '@qualy/ui/provider'
 import { CursorPager, Pager } from '@qualy/ui/pager'
+import { pager_next, pager_previous } from '@qualy/web-i18n/messages'
 import '../src/app.css'
 
 // A list read forwards offers the way back, the page being read and the way
@@ -18,8 +19,6 @@ describe('a pager over a list read forwards', () => {
         <CursorPager
           testId="pager"
           label="pages"
-          previousLabel="back"
-          nextLabel="on"
           page={3}
           hasNext
           onPrevious={onPrevious}
@@ -34,8 +33,9 @@ describe('a pager over a list read forwards', () => {
     expect(here?.textContent).toBe('3')
     expect(here?.tagName).not.toBe('BUTTON')
 
-    await pager.getByRole('button', { name: 'back' }).click()
-    await pager.getByRole('button', { name: 'on' }).click()
+    // its arrows show no word, and are called by one all the same
+    await pager.getByRole('button', { name: pager_previous() }).click()
+    await pager.getByRole('button', { name: pager_next() }).click()
     expect(onPrevious).toHaveBeenCalledTimes(1)
     expect(onNext).toHaveBeenCalledTimes(1)
   })
@@ -77,8 +77,6 @@ describe('the page being read, in the dark', () => {
         <CursorPager
           testId="forward"
           label="pages"
-          previousLabel="back"
-          nextLabel="on"
           page={2}
           hasNext
           onPrevious={() => {}}

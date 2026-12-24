@@ -94,5 +94,7 @@
   "release_localeChangedTitle": "The language has changed",
   "release_localeChangedHint": "Reload to see this page in it",
   "boot_maintenanceTitle": "Qualy is down for maintenance",
-  "boot_maintenanceHint": "It will be back shortly, and the page will reload on its own."
+  "boot_maintenanceHint": "It will be back shortly, and the page will reload on its own.",
+  "pager_previous": "Previous page",
+  "pager_next": "Next page"
 }

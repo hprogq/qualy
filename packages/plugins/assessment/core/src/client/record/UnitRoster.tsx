@@ -192,8 +192,6 @@ export function UnitRoster({
         <CursorPager
           testId="unit-roster-pager"
           label={m.roster_pager()}
-          previousLabel={m.action_previousPage()}
-          nextLabel={m.action_nextPage()}
           page={at + 1}
           hasNext={nextCursor !== null}
           disabled={people.isFetching}
