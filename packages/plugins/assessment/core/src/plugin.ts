@@ -585,7 +585,7 @@ interface ScoringAuthoringPolicyCatalogShape {
  * The narrow face assessment offers other plugins about one round's
  * administration - and nothing else.
  *
- * Two questions, deliberately apart. `requireManage` is the ACTOR gate:
+ * Questions deliberately apart. `requireManage` is the ACTOR gate:
  * whether this principal administers this batch, by the same frozen-anchors
  * + live-roster predicate the batch list projects as `manageable`. `boundary`
  * is a FACT: whether the batch exists and which frozen units it is
@@ -594,12 +594,27 @@ interface ScoringAuthoringPolicyCatalogShape {
  * authenticating anybody; its caller already did. An unknown batch answers
  * BatchNotFound from both; a real batch with no anchors answers an empty
  * boundary, which is a different fact and never collapses into not-found.
+ *
+ * `holdManaged` is the actor gate of a WRITE: asked inside the caller's
+ * transaction, and true until it ends.
  */
 export class AssessmentConfigurationAccess extends Context.Service<
   AssessmentConfigurationAccess,
   {
     /** `also` names further permissions they have to hold, over all of the round as well */
     readonly requireManage: (
+      tenantId: string,
+      batchId: string,
+      as: Principal,
+      also?: readonly string[],
+    ) => Effect.Effect<void, BatchNotFound | AccessDenied>
+    /**
+     * The same for whoever goes on to write about the round. It holds the
+     * round and then the tenant, the order every write about a round takes
+     * them in, and asks only then: neither the round nor what the caller may
+     * do in it changes under what they write.
+     */
+    readonly holdManaged: (
       tenantId: string,
       batchId: string,
       as: Principal,

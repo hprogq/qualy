@@ -1,11 +1,11 @@
 import { inspect } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
-import { Effect, Exit, Layer } from 'effect'
+import { Deferred, Effect, Exit, Layer } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
-import type { Orm } from '@qualy/plugin-database/server'
+import { transaction, type Orm } from '@qualy/plugin-database/server'
 import { AssessmentConfigurationAccess } from '../src/plugin.ts'
 import { configurationAccessLayer } from '../src/server/configuration-access.ts'
 import { ok, one, servicesFor } from './support/round.ts'
@@ -15,7 +15,9 @@ import { ok, one, servicesFor } from './support/round.ts'
 // frozen-anchors predicate the batch list projects - and boundary is a FACT
 // about the round, no actor involved. An unknown batch answers BatchNotFound
 // from both; a real batch with no anchors answers an empty boundary, which
-// is a different statement and must never collapse into not-found.
+// is a different statement and must never collapse into not-found. And
+// holdManaged is the actor gate of a write: nobody changes its answer, nor
+// the round, before the writer is done.
 
 const run = <A, E>(url: string, effect: Effect.Effect<A, E, AssessmentConfigurationAccess | Orm>) =>
   Effect.runPromiseExit(
@@ -178,6 +180,96 @@ describe.runIf(postgresAvailable)('the configuration access face', () => {
     expect(inspect(outcome.manage, { depth: 6 })).toContain('ASSESSMENT_BATCH_NOT_FOUND')
     expect(Exit.isFailure(outcome.fact)).toBe(true)
     expect(inspect(outcome.fact, { depth: 6 })).toContain('ASSESSMENT_BATCH_NOT_FOUND')
+  })
+
+  it('holds the round and the tenant for whoever goes on to write, until they are done', async () => {
+    const { free, outside, ghost } = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('cfg-hold')
+          const access = yield* AssessmentConfigurationAccess
+          const holding = yield* Deferred.make<void>()
+          const seen = yield* Deferred.make<void>()
+          const writer = transaction(
+            Effect.gen(function* () {
+              yield* access.holdManaged(f.tenant, f.batchA, f.adminA)
+              yield* Deferred.succeed(holding, undefined)
+              yield* Deferred.await(seen)
+            }),
+          )
+          // what an insert that refers to either would ask for
+          const free = (table: string, id: string) =>
+            Effect.map(
+              Effect.exit(
+                runSql(
+                  sql`select 1 from ${sql.table(table)} where id = ${id} for key share nowait`,
+                ),
+              ),
+              Exit.isSuccess,
+            )
+          const both = Effect.all([free('assessment_batches', f.batchA), free('tenants', f.tenant)])
+          const [during] = yield* Effect.all(
+            [
+              Deferred.await(holding).pipe(
+                Effect.andThen(both),
+                Effect.ensuring(Deferred.succeed(seen, undefined)),
+              ),
+              writer,
+            ],
+            { concurrency: 'unbounded' },
+          )
+          const asked = (batchId: string, as: Principal) =>
+            Effect.exit(transaction(access.holdManaged(f.tenant, batchId, as)))
+          return {
+            free: [during, yield* both],
+            outside: yield* asked(f.batchA, f.adminB),
+            ghost: yield* asked(randomUUID(), f.admin),
+          }
+        }),
+      ),
+    )
+    expect(free).toEqual([
+      [false, false],
+      [true, true],
+    ])
+    expect(inspect(outside, { depth: 6 })).toContain('ACCESS_DENIED')
+    expect(inspect(ghost, { depth: 6 })).toContain('ASSESSMENT_BATCH_NOT_FOUND')
+  })
+
+  it('asks what they may do only once it is held, so nobody writes on an authority just taken back', async () => {
+    const late = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('cfg-late')
+          const access = yield* AssessmentConfigurationAccess
+          const revoking = yield* Deferred.make<void>()
+          const [, late] = yield* Effect.all(
+            [
+              transaction(
+                Effect.gen(function* () {
+                  yield* runSql(sql`select 1 from tenants where id = ${f.tenant} for update`)
+                  yield* Deferred.succeed(revoking, undefined)
+                  // long enough for the other to have come and be waiting
+                  yield* Effect.sleep(100)
+                  yield* runSql(sql`
+                    update role_grants set revoked_at = now() where user_id = ${f.adminA.userId}`)
+                }),
+              ),
+              Deferred.await(revoking).pipe(
+                Effect.andThen(
+                  Effect.exit(transaction(access.holdManaged(f.tenant, f.batchA, f.adminA))),
+                ),
+              ),
+            ],
+            { concurrency: 'unbounded' },
+          )
+          return late
+        }),
+      ),
+    )
+    expect(inspect(late, { depth: 6 })).toContain('ACCESS_DENIED')
   })
 
   it('states the boundary as a fact: frozen anchors, or an empty set that is not not-found', async () => {

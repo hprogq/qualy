@@ -5,7 +5,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { AssessmentConfigurationAccess } from '../plugin.ts'
 import { batchWithinReach } from '../batch/visibility.ts'
-import { managementAnchors, oneBatch } from '../batch/db.ts'
+import { lockBatch, lockTenant, managementAnchors, oneBatch } from '../batch/db.ts'
 import { BatchNotFound } from '../errors.ts'
 
 /** the one spelling of the batch-administration permission */
@@ -65,17 +65,32 @@ export const make = Effect.fn('AssessmentConfigurationAccess.make')(function* ()
       Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
       Effect.flatMap((batch) => (batch ? Effect.void : Effect.fail(new BatchNotFound()))),
     )
+  const reaching = (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+    also: readonly string[] | undefined,
+  ) =>
+    Effect.forEach(
+      [BATCH_MANAGE, ...(also ?? [])],
+      (code) => rosterReachOf(rbac, withDb, code)(as, tenantId, batchId),
+      { discard: true },
+    )
   return AssessmentConfigurationAccess.of({
-    requireManage: (tenantId, batchId, as, also = []) =>
-      existing(tenantId, batchId).pipe(
-        Effect.andThen(
-          Effect.forEach(
-            [BATCH_MANAGE, ...also],
-            (code) => rosterReachOf(rbac, withDb, code)(as, tenantId, batchId),
-            { discard: true },
-          ),
-        ),
-      ),
+    requireManage: (tenantId, batchId, as, also) =>
+      existing(tenantId, batchId).pipe(Effect.andThen(reaching(tenantId, batchId, as, also))),
+    holdManaged: Effect.fn('AssessmentConfigurationAccess.holdManaged')(
+      function* (tenantId, batchId, as, also) {
+        const locked = yield* withDb(lockBatch(tenantId, batchId, as)).pipe(
+          Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        )
+        if (locked === null) return yield* new BatchNotFound()
+        yield* withDb(lockTenant(tenantId)).pipe(
+          Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        )
+        yield* reaching(tenantId, batchId, as, also)
+      },
+    ),
     boundary: (tenantId, batchId) =>
       existing(tenantId, batchId).pipe(
         Effect.andThen(
