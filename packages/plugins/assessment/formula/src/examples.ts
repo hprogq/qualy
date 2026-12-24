@@ -87,3 +87,34 @@ export const exampleProblems = (
 /** an amount has one spelling here, however it was typed */
 export const passes = (expected: string, outcome: ExampleOutcome): boolean =>
   outcome.outcome === 'amount' && outcome.amount === canonicalDecimal(expected)
+
+/**
+ * One round of examples: yields the input of every one that can be asked, is
+ * told what the formula made of it, and returns what became of them all.
+ *
+ * Whoever drives it brings the way to run one. An example that does not come
+ * to an end costs all the time there is for one, so the first of them ends the
+ * round.
+ */
+export function* examine(
+  parameters: NormalizedInputSchema,
+  examples: readonly { readonly input: unknown; readonly expected?: string }[],
+): Generator<Readonly<Record<string, unknown>>, readonly ExampleOutcome[], ExampleOutcome> {
+  const outcomes: ExampleOutcome[] = []
+  let ended = true
+  for (const example of examples) {
+    const problems = exampleProblems(parameters, example)
+    if (problems.length > 0) {
+      outcomes.push({ outcome: 'invalid', problems })
+      continue
+    }
+    if (!ended) {
+      outcomes.push({ outcome: 'not-run' })
+      continue
+    }
+    const outcome = yield example.input as Readonly<Record<string, unknown>>
+    if (outcome.outcome === 'failed' && outcome.failure.kind === 'overrun') ended = false
+    outcomes.push(outcome)
+  }
+  return outcomes
+}

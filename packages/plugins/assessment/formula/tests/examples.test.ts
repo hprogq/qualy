@@ -1,7 +1,13 @@
 import { Schema } from 'effect'
 import { normalizeInputSchema } from '@qualy/value-schema'
 import { describe, expect, it } from 'vitest'
-import { exampleProblems, passes, type ExampleReport } from '../src/examples.ts'
+import {
+  examine,
+  exampleProblems,
+  passes,
+  type ExampleOutcome,
+  type ExampleReport,
+} from '../src/examples.ts'
 import { exampleReport } from '../src/wire.ts'
 
 // Whether an example can be asked and whether its answer is right: the one
@@ -82,5 +88,45 @@ describe('an example of a formula', () => {
         report,
       )
     }
+  })
+})
+
+describe('a round of examples', () => {
+  const input = { level: 'first', points: '3.00' }
+  const other = { level: 'second', points: '1.00' }
+  const refused = { level: 'third', points: '1.00' }
+
+  /** drives a round with these answers, and tells what was asked */
+  const round = (
+    examples: Parameters<typeof examine>[1],
+    answers: readonly ExampleOutcome[],
+  ): readonly [asked: readonly unknown[], outcomes: readonly ExampleOutcome[]] => {
+    const asked: unknown[] = []
+    const going = examine(parameters, examples)
+    let step = going.next()
+    while (step.done !== true) {
+      asked.push(step.value)
+      step = going.next(answers[asked.length - 1]!)
+    }
+    return [asked, step.value]
+  }
+
+  it('asks what can be asked, in order', () => {
+    const three = { outcome: 'amount', amount: '3' } as const
+    const no = { outcome: 'refused', reason: 'no' } as const
+    expect(round([{ input }, { input: refused }, { input: other }], [three, no])).toEqual([
+      [input, other],
+      [three, { outcome: 'invalid', problems: expect.any(Array) }, no],
+    ])
+    expect(round([], [])).toEqual([[], []])
+  })
+
+  it('ends with the first that does not come to an end', () => {
+    const endless = { outcome: 'failed', failure: { kind: 'overrun' } } as const
+    const broke = { outcome: 'failed', failure: { kind: 'broke' } } as const
+    expect(round([{ input }, { input }, { input }, { input: refused }], [broke, endless])).toEqual([
+      [input, input],
+      [broke, endless, { outcome: 'not-run' }, { outcome: 'invalid', problems: expect.any(Array) }],
+    ])
   })
 })
