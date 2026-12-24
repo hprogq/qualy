@@ -74,8 +74,10 @@ RUN pnpm install --frozen-lockfile --ignore-scripts --prod \
  && node tools/release/prune-server-image.mjs
 # The native programs plugins bring the sandbox: from their makers, each held
 # to the hash its plugin names, and kept by the builder from one build to the
-# next.
-RUN --mount=type=cache,target=/root/.cache/qualy pnpm toolchains
+# next. The tree is pruned by now, and pnpm would first install over it to
+# make sure of the dependencies.
+RUN --mount=type=cache,target=/root/.cache/qualy \
+      pnpm_config_verify_deps_before_run=false pnpm toolchains
 COPY --from=web /app/packages/plugins/infra/web/client-dist /app/packages/plugins/infra/web/client-dist
 # the code that draws the release's documents, bundled whole by the build:
 # it runs from here, beside the store, and needs nothing from node_modules

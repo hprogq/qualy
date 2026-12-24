@@ -30,9 +30,20 @@ const fail = (line: string) => {
   console.error(`check-release-image: FAIL ${line}`)
 }
 
+// named, because docker otherwise remarks on an image that is not made for
+// this machine, among whatever the command says
+const RUN = [
+  'run',
+  '--rm',
+  '--platform',
+  execFileSync('docker', ['image', 'inspect', image, '--format', '{{.Os}}/{{.Architecture}}'], {
+    encoding: 'utf8',
+  }).trim(),
+]
+
 /** a shell line inside the image, as the image's own user */
 const inside = (command: string): { code: number; out: string } => {
-  const ran = spawnSync('docker', ['run', '--rm', '--entrypoint', 'sh', image, '-c', command], {
+  const ran = spawnSync('docker', [...RUN, '--entrypoint', 'sh', image, '-c', command], {
     encoding: 'utf8',
   })
   return { code: ran.status ?? 1, out: `${ran.stdout}${ran.stderr}`.trim() }
@@ -119,7 +130,7 @@ interface ReleaseDigest {
   ) as ReleaseDigest
   const ran = spawnSync(
     'docker',
-    ['run', '--rm', '--entrypoint', 'node', image, '-e', RELEASE_DIGEST, '/app'],
+    [...RUN, '--entrypoint', 'node', image, '-e', RELEASE_DIGEST, '/app'],
     { encoding: 'utf8' },
   )
   let shipped: ReleaseDigest | undefined
@@ -241,8 +252,7 @@ expectOut(
   const ran = spawnSync(
     'docker',
     [
-      'run',
-      '--rm',
+      ...RUN,
       '-e',
       'DATABASE_URL=postgres://nobody:nobody@127.0.0.1:1/none',
       '-e',
