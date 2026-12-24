@@ -26,7 +26,8 @@ import {
   type AuthBindingDeclaration,
 } from '@qualy/auth-contract/login'
 import { Captcha } from '@qualy/plugin-captcha/server'
-import { AuthConfig, SignIn, layer as signInLayer } from './sign-in.ts'
+import { AuthConfig } from './auth-config.ts'
+import { SignIn, layer as signInLayer } from './sign-in.ts'
 import {
   AuthRequired,
   Authenticated,
@@ -36,7 +37,8 @@ import {
   Viewer,
 } from '@qualy/auth-contract/session'
 import { make as makeUserTypes, type UserTypeRow } from './user-types.ts'
-import { make as makeUsers, type UserProjection } from './users.ts'
+import { make as makeUsers } from './users.ts'
+import type { UserProjection } from './users/rows.ts'
 import { make as makeSelf } from './self.ts'
 import { make as makeSelfSecurity } from './self-security.ts'
 import { layer as sessionLayer, presenceLayer, viewerLayer } from './session.ts'

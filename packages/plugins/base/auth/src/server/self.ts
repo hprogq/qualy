@@ -16,7 +16,7 @@ import {
 import { configOf, makeReadiness } from './readiness.ts'
 import { provesPresence, reauthenticatedUntil } from './reauthentication.ts'
 import { sameOriginPath } from './same-origin.ts'
-import { lineageOf } from './sign-in.ts'
+import { lineageOf } from './sign-in/sessions.ts'
 import { makeDemoGuard } from './demo-guard.ts'
 import { preferredLocaleOf } from './locale.ts'
 import { retireChallenges } from './email-flows.ts'
