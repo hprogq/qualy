@@ -81,7 +81,7 @@
 - **导入 ABI 改为包私有的 `#messages`**(取代第 4 条的 `@qualy/messages/<namespace>`):每个包在自己的 `package.json` 的 `imports` 里声明 `#messages`,指向构建生成的 `./.qualy/messages.{js,d.ts}`(gitignored)。Node、TypeScript、Vite 都按导入文件所在的包原生解析它,所以插件天然只能拿到自己的消息,不需要另写隔离门禁;不存在一个中央 `@qualy/messages` 包,第三方插件也不需要改任何中央文件。已发布的 dist-only 插件不写入 node_modules:构建的 Vite 插件按导入方所在的包把 `#messages` 解析到中央生成的 facade(`tools/tests/dist-only-plugin.test.ts` 与 `packed-plugin.test.ts` 用只有 `dist/` + `messages/` 的包、以及真正打包安装的 tarball 验证,页面 chunk 里编进了中英两种文案)。平台通用消息由 `@qualy/web-i18n/messages` 显式再导出。
 - **命名空间由包名派生,插件不声明**:合并后的消息 key 是 `<包名派生的命名空间>.<本地 key>`(如 `@qualy/plugin-assessment` → `qualy-plugin-assessment`),插件代码里永远只写本地 key。原因:编译产物是插件代码要导入的东西,必须在任何插件代码运行之前存在;若命名空间靠描述器声明,编译前就得导入描述器,而描述器会传递导入服务端模块,服务端一旦也导入 `#messages` 就成了循环。所以消息源只从产品根 package.json 的 dependencies 中带 `messages/` 目录的包里发现,不执行任何插件代码;两个包不可能同名,也就不会冲突。
 - **本地 key 规则**:旧 id 去掉命名空间,`/` 变 `_`,每段的 kebab-case 连成 camelCase,例如 `assessment/review/standing-ready` → `review_standingReady`;规则可逆,迁移时逐条校验了往返。
-- **导入规范化**(`@inlang/plugin-icu1` 1.1.0 与 Paraglide 2.25.4 之间的两处真实缺陷,在合并工程的导入结果上修正,不另写 storage plugin):ICU 的 `#` 被导入成 Paraglide 不认识的 `icu:pound`,会原样插值数字(其他 ICU 实现都会按语言格式化,如 `1,234.5`);`=0` 这类精确匹配用字符串 `"0"` 与数字输入做 `===` 比较,永远不命中。两者都改写为 number 格式化。plural offset、≥1000 的精确匹配、未知格式化函数在编译门禁里直接拒绝。
+- **导入规范化**(`@inlang/plugin-icu1` 1.1.0 与 Paraglide 2.25.4 之间的两处真实缺陷,在合并工程的导入结果上修正,不另写 storage plugin):ICU 的 `#` 被导入成 Paraglide 不认识的 `icu:pound`,会原样插值数字(其他 ICU 实现都会按语言格式化,如 `1,234.5`);`=0` 这类精确匹配用字符串 `"0"` 与数字输入做 `===` 比较,永远不命中。两者都改写为 number 格式化。plural offset、≥1000 的精确匹配、未知格式化函数在编译门禁里直接拒绝。（两处缺陷上游已修复，2026-12-24 起不再改写，见文末。）
 - **不用 Paraglide 的 runtime.js**:消息模块只从 runtime 取 `getLocale` 与 `experimentalStaticLocale`,编译器替换为十几行的 locale 源:页面上读 `<html data-locale>`,其余场合未传 `{ locale }` 即抛错;构建时校验编译产物从 runtime 导入的名字不超出这份清单,Paraglide 升级引入新导入会当场失败。策略、cookie、重定向那套运行时不进产物。
 - **facade 类型**:plural/selectordinal/number → `number`,date/time → `Date`,select → `string`,**普通插值 → `string | number`**(与第 5 条"普通插值为 string"不同:现有消息大量把计数直接插进某一种语言的句子,强制调用处 `String()` 只增加噪音,抓不到错;需要格式化的数字位置仍由 plural/number 强制为 number)。类型从同版本 `@messageformat/parser` 解析两种语言的源文推出(与 inlang 导入用的是同一个解析器)。
 - **错误翻译**:仍是插件级错误表,由聚合模块汇总后在启动时安装(实测 189 个错误码、中英合计约 3 KB Brotli);按 feature 拆错误表留作后续,触发条件是错误表成为首屏的可测负担。
@@ -257,3 +257,14 @@ Brotli 上限340/400/470/375 KiB,按 baseline +5%(至少5 requests)与 +10%(向�
 `repos/effect/packages/effect/src/http-api/HttpApiClient.ts`(错误解码),
 `repos/effect/packages/effect/src/http-api/HttpApiEndpoint.ts` 与 `repos/effect/packages/effect/src/SchemaAST.ts`
 (装配错误 schema 与类 identity)。pipeline schema 也参与保留错误码检查,防止没有 endpoint 声明时被插件抢占。
+
+## 升级到 Paraglide 3（2026-12-24）
+
+`@inlang/paraglide-js` 3.5.1、`@inlang/sdk` 4.3.2、`@inlang/plugin-icu1` 1.3.12。
+
+- **编译改用只读目录接口**：`createCatalogLoader` 读合并后的消息，`compileCatalog` 直接编译，不再打开 inlang 的项目数据库，合并后的工程也只在内存里。5266 条消息，`pnpm i18n --force` 从 2.4 s 降到 0.2 s（本机，各三次）。
+- **不再改写 ICU 导入**：`#` 的数字格式和 `=0` 的精确匹配已由上游修复。换版前后对全部消息、两种语言、每个 `select` 和复数分支渲染 21448 次，逐字一致。plural offset 与 ≥1000 的精确匹配随之放开，由 `compiler.test.ts` 守住；未知的格式化函数仍然拒绝。
+- **参数类型仍由 Qualy 推出**：上游生成的声明把复数参数写成 `NonNullable<unknown>`，传字符串不会报错。
+- **安装依赖后即编译一次消息**：新克隆的仓库打开编辑器就有完整的补全和参数检查。
+- **每个模块仍只放一条消息**：试过 `messageModuleSize: 64`，五个受预算约束的页面首屏多 1 至 7 个请求、字节多 1% 至 9%，超出预算。不同页面的消息落进同一个模块后，只能一起下载。
+- **TypeScript 的 Content Mapper 暂不采用**：它能让编辑器直接从 JSON 得到类型，但类型感知 lint 还不接受需要执行外部代码的配置（[oxc#31011](https://github.com/oxc-project/oxc/pull/31011)）。

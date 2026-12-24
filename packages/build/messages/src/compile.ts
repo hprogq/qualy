@@ -1,14 +1,13 @@
-// eslint-disable-next-line typescript/triple-slash-reference -- the ICU plugin ships no types, and every program that reaches this file needs the declaration beside it
-/// <reference path="./inlang-plugin-icu1.d.ts" />
 import { createRequire } from 'node:module'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse, type Token } from '@messageformat/parser'
-import { compileProject } from '@inlang/paraglide-js'
+import { compileCatalog } from '@inlang/paraglide-js'
 import icu1 from '@inlang/plugin-icu1'
-import { loadProjectFromDirectory, type InlangPlugin } from '@inlang/sdk'
+import type { InlangPlugin } from '@inlang/sdk'
+import { createCatalogLoader } from '@inlang/sdk/catalog'
 import { productRootFor, readManifest } from '@qualy/assembly'
 import { resolvePackageDir } from '@qualy/assembly/host'
 import { supportedLocales } from '@qualy/i18n-contract'
@@ -20,18 +19,13 @@ import { manifestPath as defaultManifestPath, repoRoot } from './manifest.ts'
 // Every package that says things ships them as data: `messages/<locale>.json`
 // beside its package.json, ICU MessageFormat 1, keyed by local names. This
 // merges all of them - each key under its package's namespace - into one
-// inlang project nobody edits, compiles it once with Paraglide, and gives each
-// package a facade over its own part: what `#messages` resolves to from inside
-// that package, and from nowhere else. One compilation, one runtime, one set
-// of message functions the bundler places next to the code that calls them.
+// catalog, compiles it once with Paraglide, and gives each package a facade
+// over its own part: what `#messages` resolves to from inside that package,
+// and from nowhere else. One compilation, one runtime, one set of message
+// functions the bundler places next to the code that calls them.
 //
-// Three things are Qualy's own on top of Paraglide:
+// Two things are Qualy's own on top of Paraglide:
 //
-// - The import is normalized before compiling. The ICU plugin hands `#` over
-//   as a function Paraglide does not know, which would print the bare number
-//   where every other ICU implementation formats it; and it compares a
-//   `=0`-style case against the string "0", which a number never equals.
-//   Both are rewritten to the number formatter, which is what ICU means.
 // - The locale runtime. A page has one language from the moment it opens,
 //   marked on its root; a message on a page reads that, and a message
 //   anywhere else must be given its locale or it throws. Paraglide's own
@@ -65,8 +59,7 @@ const MALFORMED_LOCK_STALE_MS = 30_000
 
 /**
  * One source profile has one generated message tree. Vite, the message CLI
- * and a build can reach a profile from separate processes, so a PID-named
- * input project alone does not protect its outputs and stamp. Keep the lock
+ * and a build can reach a profile from separate processes. Keep the lock
  * beside those outputs: it is profile-scoped, never published, and disappears
  * even when compilation fails. Callers with different source sets use
  * different profiles instead of serially replacing one another's tree.
@@ -231,18 +224,8 @@ const argumentsOf = (source: string, where: string): Map<string, Kind> => {
         token.type === 'plural' ||
         token.type === 'selectordinal'
       ) {
-        if (token.pluralOffset !== undefined && token.pluralOffset !== 0) {
-          throw new Error(`${where} uses a plural offset, which the compiler cannot format`)
-        }
         note(token.arg, token.type === 'select' ? 'select' : 'number')
-        for (const branch of token.cases) {
-          if (/^=\d+$/.test(branch.key) && Number(branch.key.slice(1)) >= 1000) {
-            throw new Error(
-              `${where} matches ${branch.key}, which the number formatter would group`,
-            )
-          }
-          walk(branch.tokens)
-        }
+        for (const branch of token.cases) walk(branch.tokens)
       }
     }
   }
@@ -361,40 +344,47 @@ export function readMessages(sources: readonly MessageSource[]): {
   return { byLocale, compiled }
 }
 
-/** the ICU plugin, its import brought to what ICU means (see the head of this file) */
-const normalizedIcu: InlangPlugin = {
-  ...icu1,
-  importFiles: (args) => {
-    if (icu1.importFiles === undefined) throw new Error('the ICU plugin imports no files')
-    const imported = icu1.importFiles(args)
-    const { bundles, variants } = imported as unknown as {
-      bundles: {
-        declarations: { type: string; value?: { annotation?: unknown; arg?: { type: string } } }[]
-      }[]
-      variants: { pattern: { type: string; annotation?: { name: string; options: unknown[] } }[] }[]
-    }
-    for (const bundle of bundles) {
-      for (const declaration of bundle.declarations) {
-        // the one unannotated local the plugin makes: an exact-case selector
-        if (
-          declaration.type === 'local-variable' &&
-          declaration.value !== undefined &&
-          declaration.value.annotation === undefined &&
-          declaration.value.arg?.type === 'variable-reference'
-        ) {
-          declaration.value.annotation = { type: 'function-reference', name: 'number', options: [] }
-        }
-      }
-    }
-    for (const variant of variants) {
-      for (const part of variant.pattern) {
-        if (part.type === 'expression' && part.annotation?.name === 'icu:pound') {
-          part.annotation = { ...part.annotation, name: 'number', options: [] }
-        }
-      }
-    }
-    return imported
-  },
+/**
+ * The merged messages as the compiler takes them. They are read the way an
+ * inlang project's are, from a project that is only in memory.
+ */
+const catalogOf = async (byLocale: Record<string, Record<string, string>>) => {
+  const project = path.resolve('/messages.inlang')
+  const files = new Map([
+    [
+      path.join(project, 'settings.json'),
+      JSON.stringify({
+        baseLocale: 'en-US',
+        locales: supportedLocales,
+        // provided in-process from the pinned package; nothing is fetched
+        modules: [],
+        'plugin.inlang.icu-messageformat-1': { pathPattern: './messages/{locale}.json' },
+      }),
+    ],
+    ...supportedLocales.map(
+      (locale) =>
+        [
+          path.join(path.dirname(project), 'messages', `${locale}.json`),
+          JSON.stringify(byLocale[locale]),
+        ] as const,
+    ),
+  ])
+  const readFile = async (file: string, encoding?: string) => {
+    const text = files.get(path.normalize(file))
+    if (text === undefined)
+      throw Object.assign(new Error(`the merged messages have no ${file}`), { code: 'ENOENT' })
+    return encoding === undefined ? Buffer.from(text) : text
+  }
+  const loaded = await createCatalogLoader({
+    path: project,
+    fs: { promises: { readFile } } as unknown as typeof fs,
+    // it is typed by the settings it needs, which are the ones above
+    providePlugins: [icu1 as InlangPlugin],
+  }).load()
+  if (loaded.type !== 'reset') throw new Error('a loader began with part of the messages')
+  if (loaded.diagnostics.length > 0)
+    throw new AggregateError(loaded.diagnostics, 'the merged messages do not load')
+  return { settings: loaded.settings, bundles: [...loaded.bundles] }
 }
 
 /** the runtime a compiled message imports: the page's locale, or none */
@@ -603,129 +593,91 @@ const compileMessagesUnlocked = async (options: CompileOptions): Promise<Compile
   }
   const { byLocale, compiled } = readMessages(sources)
 
-  // the project the compiler reads: merged, never edited, never written back,
-  // and this process's own, so a compile beside it cannot pull it away
-  const projectDir = path.join(outDir, 'project', String(process.pid))
-  fs.rmSync(projectDir, { recursive: true, force: true })
-  fs.mkdirSync(path.join(projectDir, 'project.inlang'), { recursive: true })
-  fs.mkdirSync(path.join(projectDir, 'messages'), { recursive: true })
-  fs.writeFileSync(
-    path.join(projectDir, 'project.inlang', 'settings.json'),
-    `${JSON.stringify(
-      {
-        baseLocale: 'en-US',
-        locales: supportedLocales,
-        // provided in-process from the pinned package; nothing is fetched
-        modules: [],
-        'plugin.inlang.icu-messageformat-1': { pathPattern: './messages/{locale}.json' },
+  const catalog = await catalogOf(byLocale)
+  // one output for the browser, in the layout the caller asked for, and
+  // one module per locale for Node: a server loads every message at once,
+  // and thousands of modules would cost it its start
+  const compileAs = async (outputStructure: OutputStructure) => {
+    const output = await compileCatalog({
+      catalog,
+      compilerOptions: {
+        outputStructure,
+        strategy: ['custom-qualy'],
+        emitGitIgnore: false,
+        emitPrettierIgnore: false,
+        emitReadme: false,
+        includeEslintDisableComment: false,
       },
-      null,
-      2,
-    )}\n`,
-  )
-  for (const locale of supportedLocales) {
-    fs.writeFileSync(
-      path.join(projectDir, 'messages', `${locale}.json`),
-      `${JSON.stringify(byLocale[locale], null, 1)}\n`,
-    )
-  }
-  const project = await loadProjectFromDirectory({
-    path: path.join(projectDir, 'project.inlang'),
-    fs,
-    providePlugins: [normalizedIcu],
-  })
-  try {
-    const errors = await project.errors.get()
-    if (errors.length > 0) throw new AggregateError(errors, 'the message project does not load')
-    // one output for the browser, in the layout the caller asked for, and
-    // one module per locale for Node: a server loads every message at once,
-    // and thousands of modules would cost it its start
-    const compileAs = async (outputStructure: OutputStructure) => {
-      const output = await compileProject({
-        project,
-        compilerOptions: {
-          outputStructure,
-          strategy: ['custom-qualy'],
-          emitGitIgnore: false,
-          emitPrettierIgnore: false,
-          emitReadme: false,
-          includeEslintDisableComment: false,
-        },
-      })
-      delete output['server.js']
-      output['runtime.js'] = RUNTIME
-      output['package.json'] =
-        `${JSON.stringify({ type: 'module', sideEffects: false }, null, 2)}\n`
-      // the compiled messages may import nothing from the runtime but what it has
-      for (const [file, text] of Object.entries(output)) {
-        for (const match of text.matchAll(
-          /import\s*\{([^}]*)\}\s*from\s*["'](?:\.\.\/|\.\/)runtime\.js["']/g,
-        )) {
-          for (const name of match[1]!
-            .split(',')
-            .map((one) => one.trim())
-            .filter(Boolean)) {
-            if (!RUNTIME_EXPORTS.has(name)) {
-              throw new Error(
-                `${file} imports ${name} from the runtime, which the message compiler does not provide`,
-              )
-            }
+    })
+    delete output['server.js']
+    output['runtime.js'] = RUNTIME
+    output['package.json'] = `${JSON.stringify({ type: 'module', sideEffects: false }, null, 2)}\n`
+    // the compiled messages may import nothing from the runtime but what it has
+    for (const [file, text] of Object.entries(output)) {
+      for (const match of text.matchAll(
+        /import\s*\{([^}]*)\}\s*from\s*["'](?:\.\.\/|\.\/)runtime\.js["']/g,
+      )) {
+        for (const name of match[1]!
+          .split(',')
+          .map((one) => one.trim())
+          .filter(Boolean)) {
+          if (!RUNTIME_EXPORTS.has(name)) {
+            throw new Error(
+              `${file} imports ${name} from the runtime, which the message compiler does not provide`,
+            )
           }
         }
       }
-      return output
     }
-    const output = await compileAs(structure)
-    const serverOutput = structure === 'locale-modules' ? output : await compileAs('locale-modules')
-    const written = new Set<string>()
-    const compiledDir = path.join(outDir, 'paraglide')
-    for (const [file, text] of Object.entries(output))
-      put(path.join(compiledDir, file), text, written)
-    for (const stale of walkFiles(compiledDir)) drop(stale, written)
-    const serverDir = path.join(outDir, 'server')
-    for (const [file, text] of Object.entries(serverOutput)) {
-      put(path.join(serverDir, file), text, written)
-    }
-    for (const stale of walkFiles(serverDir)) drop(stale, written)
-    put(
-      path.join(outDir, 'package.json'),
-      `${JSON.stringify({ type: 'module', sideEffects: false }, null, 2)}\n`,
-      written,
-    )
-
-    const index = path.join(compiledDir, 'messages', '_index.js')
-    for (const source of sources) {
-      const own = compiled.filter((message) => message.namespace === source.namespace)
-      // a published package is not written into: the build resolves its
-      // #messages to a facade kept here instead
-      put(
-        path.join(outDir, 'facades', `${source.namespace}.js`),
-        facadeSource(source.namespace, own, relativeImport(path.join(outDir, 'facades'), index)),
-        written,
-      )
-      put(path.join(outDir, 'facades', `${source.namespace}.d.ts`), declarationSource(own), written)
-      if (options.outputProfile !== undefined || !keepsLocalFacade(source.packageRoot, productRoot))
-        continue
-      const facadeDir = path.join(source.packageRoot, '.qualy')
-      put(
-        path.join(facadeDir, 'messages.js'),
-        facadeSource(source.namespace, own, relativeImport(facadeDir, index)),
-        written,
-      )
-      put(path.join(facadeDir, 'messages.d.ts'), declarationSource(own), written)
-    }
-    // a facade for a package no longer compiled goes with it
-    for (const stale of walkFiles(path.join(outDir, 'facades'))) drop(stale, written)
-    const outputs = [...written].sort().map((file) => ({ file, size: fs.statSync(file).size }))
-    put(
-      stampFile,
-      `${JSON.stringify({ fingerprint, structure, messages: compiled.length, outputs }, null, 2)}\n`,
-      written,
-    )
-  } finally {
-    await project.close()
-    fs.rmSync(projectDir, { recursive: true, force: true })
+    return output
   }
+  const output = await compileAs(structure)
+  const serverOutput = structure === 'locale-modules' ? output : await compileAs('locale-modules')
+  const written = new Set<string>()
+  const compiledDir = path.join(outDir, 'paraglide')
+  for (const [file, text] of Object.entries(output))
+    put(path.join(compiledDir, file), text, written)
+  for (const stale of walkFiles(compiledDir)) drop(stale, written)
+  const serverDir = path.join(outDir, 'server')
+  for (const [file, text] of Object.entries(serverOutput)) {
+    put(path.join(serverDir, file), text, written)
+  }
+  for (const stale of walkFiles(serverDir)) drop(stale, written)
+  put(
+    path.join(outDir, 'package.json'),
+    `${JSON.stringify({ type: 'module', sideEffects: false }, null, 2)}\n`,
+    written,
+  )
+
+  const index = path.join(compiledDir, 'messages', '_index.js')
+  for (const source of sources) {
+    const own = compiled.filter((message) => message.namespace === source.namespace)
+    // a published package is not written into: the build resolves its
+    // #messages to a facade kept here instead
+    put(
+      path.join(outDir, 'facades', `${source.namespace}.js`),
+      facadeSource(source.namespace, own, relativeImport(path.join(outDir, 'facades'), index)),
+      written,
+    )
+    put(path.join(outDir, 'facades', `${source.namespace}.d.ts`), declarationSource(own), written)
+    if (options.outputProfile !== undefined || !keepsLocalFacade(source.packageRoot, productRoot))
+      continue
+    const facadeDir = path.join(source.packageRoot, '.qualy')
+    put(
+      path.join(facadeDir, 'messages.js'),
+      facadeSource(source.namespace, own, relativeImport(facadeDir, index)),
+      written,
+    )
+    put(path.join(facadeDir, 'messages.d.ts'), declarationSource(own), written)
+  }
+  // a facade for a package no longer compiled goes with it
+  for (const stale of walkFiles(path.join(outDir, 'facades'))) drop(stale, written)
+  const outputs = [...written].sort().map((file) => ({ file, size: fs.statSync(file).size }))
+  put(
+    stampFile,
+    `${JSON.stringify({ fingerprint, structure, messages: compiled.length, outputs }, null, 2)}\n`,
+    written,
+  )
   return { outDir, sources, messages: compiled.length, compiled: true }
 }
 

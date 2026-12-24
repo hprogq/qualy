@@ -1,8 +1,9 @@
 import { compileMessages, type OutputStructure } from './compile.ts'
 
 // `pnpm i18n`: compiles every package's messages and writes each package's
-// #messages facade. Run by the gates that read the facades (typecheck, the
-// test runners, the type-aware lint) and by the dev server and the build,
+// #messages facade. Run after an install, so that an editor knows every
+// message of a fresh checkout, by the gates that read the facades (typecheck,
+// the test runners, the type-aware lint) and by the dev server and the build,
 // which pick the module layout; a run whose inputs have not changed writes
 // nothing.
 

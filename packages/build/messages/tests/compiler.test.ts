@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createServer } from 'vite'
 import {
@@ -89,6 +90,38 @@ it('compiles once, skips unchanged inputs, and repairs missing browser/server/fa
     JSON.stringify({ example: 'Hi {name}' }),
   )
   expect((await compileMessages(options)).compiled).toBe(true)
+})
+
+it('says numbers the way ICU does: exact cases, an offset, digits in groups', async () => {
+  const left =
+    '{count, plural, =0 {nothing left} =1000 {a thousand left} one {# left} other {# left}}'
+  const joined =
+    '{count, plural, offset:1 =0 {nobody} =1 {you} one {you and # other} other {you and # others}}'
+  const s = source({ left, joined }, { left, joined })
+  const result = await compileMessages({
+    manifestPath: path.join(s.packageRoot, 'qualy.yml'),
+    sources: [s],
+    outputStructure: 'locale-modules',
+  })
+  const messages = (await import(
+    pathToFileURL(path.join(result.outDir, 'server/messages/_index.js')).href
+  )) as Record<string, (inputs: { count: number }, options: { locale: string }) => string>
+  const said = (key: string, ...counts: number[]) =>
+    counts.map((count) => messages[`acme-example.${key}`]!({ count }, { locale: 'en-US' }))
+  expect(said('left', 0, 1, 2, 1000, 1234.5)).toEqual([
+    'nothing left',
+    '1 left',
+    '2 left',
+    'a thousand left',
+    '1,234.5 left',
+  ])
+  expect(said('joined', 0, 1, 2, 3, 1235)).toEqual([
+    'nobody',
+    'you',
+    'you and 1 other',
+    'you and 2 others',
+    'you and 1,234 others',
+  ])
 })
 
 it('publishes the whole backend catalog once, only after the replacement is ready', async () => {
