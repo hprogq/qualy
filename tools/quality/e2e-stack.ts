@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { demoAccountsFrom } from '../demo/accounts.ts'
+import { SELECTION_NAME } from '../demo/seed/selection/rules.ts'
 
 // A whole deployment on this machine, for the end-to-end journeys to walk.
 //
@@ -186,12 +187,39 @@ const up = async (args: readonly string[]) => {
   const direct = `http://127.0.0.1:${String(bluePort)}`
   const ready = await fetch(`${direct}/health/ready`).catch(() => undefined)
   if (ready?.status !== 200) refuse(`${direct}/health/ready answered ${String(ready?.status)}`)
+  // Found by what they are called: every baseline is seeded anew, and gives
+  // its rounds and its people other ids and numbers.
+  const found = compose([
+    'exec',
+    '-T',
+    'postgres',
+    'psql',
+    '-U',
+    'qualy',
+    '-d',
+    'qualy',
+    '-At',
+    '-F',
+    '\t',
+    '-c',
+    `select b.id, u.display_name, u.business_no
+       from assessment_batches b
+       join batch_participants p on p.batch_id = b.id
+       join users u on u.id = p.user_id
+      where b.name = '${SELECTION_NAME}' and u.email = '${accounts.presenters.student.email}'`,
+  ])
+  const [round, displayName, businessNo] = found.out.split('\t')
+  if (found.code !== 0 || businessNo === undefined) {
+    refuse(`the baseline has no ${SELECTION_NAME} with its student in it:\n${found.out}`)
+  }
   fs.writeFileSync(
     stackFile,
     `${JSON.stringify(
       {
         base,
         release,
+        round,
+        student: { displayName, businessNo },
         accounts: Object.fromEntries(
           Object.entries(accounts.presenters).map(([role, account]) => [
             role,

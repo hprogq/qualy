@@ -172,10 +172,11 @@ export async function acceptRapidBackAcrossDocuments({
 }
 
 /**
- * The address moved in the few milliseconds nobody listens in: after the
- * document's payload has arrived and before the router hears the history. A
- * back key lands there once in a while on its own; here it is put there, once
- * before the router is made and once right after.
+ * Somewhere else asked for in the few milliseconds a document is being taken
+ * over: the address moved after the payload has arrived and before the router
+ * hears the history, once before the router is made and once right after; or
+ * the router asked before the page around it knows whose it is. A back key
+ * lands there once in a while on its own; here it is put there.
  */
 export async function acceptAddressMovedWhileTakenOver({
   context,
@@ -190,7 +191,7 @@ export async function acceptAddressMovedWhileTakenOver({
   check: (name: string, ok: boolean, detail?: unknown) => void
 }) {
   try {
-    for (const when of ['before', 'after'] as const) {
+    for (const when of ['before', 'after', 'asked'] as const) {
       const page = await context.newPage()
       const heard: string[] = []
       page.on('pageerror', (error) => heard.push(error.message))
@@ -208,7 +209,12 @@ export async function acceptAddressMovedWhileTakenOver({
           Object.defineProperty(window, '__reactRouterDataRouter', {
             configurable: true,
             get: () => { if ('${when}' === 'before') move(); return router },
-            set: (made) => { router = made; move() },
+            set: (made) => {
+              router = made
+              if ('${when}' !== 'asked') return move()
+              sessionStorage.setItem('moved', '1')
+              void made.navigate('/organization/users')
+            },
           })
         })()`)
         await page.goto(`${site}/organization/users/${person}`, { waitUntil: 'commit' })
@@ -238,7 +244,9 @@ export async function acceptAddressMovedWhileTakenOver({
           seen = await read()
         }
         check(
-          `draws the page of an address that moved ${when} the router was made`,
+          when === 'asked'
+            ? 'goes where it was asked to before the page knew whose it is'
+            : `draws the page of an address that moved ${when} the router was made`,
           seen.moved &&
             seen.pathname === '/organization/users' &&
             seen.outlines === 0 &&

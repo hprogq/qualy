@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { renderedFetch } from '../src/routing/rendered-fetch.ts'
 import { RenderNetworkError } from '../src/routing/render-network-error.ts'
+import { adoptDocumentIdentity } from '../src/session/document-identity.ts'
+
+// a page asks for nothing until it knows whose it is
+adoptDocumentIdentity('somebody')
 
 const transport = (fetch: typeof globalThis.fetch) =>
   renderedFetch({

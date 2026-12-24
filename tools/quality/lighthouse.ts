@@ -23,8 +23,8 @@ import { signIn, stack, type Account } from '../e2e/stack.ts'
 
 const LIGHTHOUSE = 'lighthouse@13.5.0'
 
-// the baseline's open batch, as the journeys know it
-const BATCH = '01a0eecf-3203-7965-bb14-2ac8fcace35f'
+// the baseline's open round, as the journeys know it
+const BATCH = stack.round
 
 const PAGES: Record<string, { readonly path: string; readonly who?: Account }> = {
   login: { path: '/login' },

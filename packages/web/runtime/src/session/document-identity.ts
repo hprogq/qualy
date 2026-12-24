@@ -29,10 +29,40 @@ export const identityOfManifest = (manifest: {
     ? manifest.identity
     : ANONYMOUS_IDENTITY
 
+const unidentified = new Set<() => void>()
+
 /** the page takes a manifest as its own */
 export const adoptDocumentIdentity = (identity: string): void => {
   current = identity
+  for (const heard of [...unidentified]) heard()
 }
+
+/**
+ * The page's identity, as soon as it has one.
+ *
+ * A document can be asked to go somewhere before its first manifest is in:
+ * the router hears the back key as it is set up, and the page around it is
+ * still being taken over. Asked for as nobody, that page would be refused, and
+ * nobody would be there to say so.
+ */
+export const documentIdentified = (signal: AbortSignal): Promise<string> =>
+  current !== undefined
+    ? Promise.resolve(current)
+    : new Promise((resolve, reject) => {
+        const done = (settle: () => void) => {
+          unidentified.delete(heard)
+          signal.removeEventListener('abort', cancelled)
+          settle()
+        }
+        const heard = () => done(() => resolve(current!))
+        const cancelled = () =>
+          done(() =>
+            reject(signal.reason ?? new DOMException('navigation cancelled', 'AbortError')),
+          )
+        if (signal.aborted) return cancelled()
+        unidentified.add(heard)
+        signal.addEventListener('abort', cancelled, { once: true })
+      })
 
 /**
  * The identity one logical request said when it started.

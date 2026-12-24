@@ -8,7 +8,7 @@ import {
 } from '@qualy/release-contract'
 import type { ClientIdentity } from '../data/api.ts'
 import type { ReleaseCoordinator } from '../release.ts'
-import { documentIdentity } from '../session/document-identity.ts'
+import { documentIdentified, documentIdentity } from '../session/document-identity.ts'
 import { recovering } from '../session/session-recovery.ts'
 import { RenderNetworkError, RenderResponseError, renderRequestId } from './render-network-error.ts'
 
@@ -17,7 +17,8 @@ import { RenderNetworkError, RenderResponseError, renderRequestId } from './rend
 //
 // The same things every api request of the page says - its build, its
 // protocol, its language, whose it is - so the server can refuse before it
-// renders anything this page could not use or should not see. A refusal is
+// renders anything this page could not use or should not see. A page that does
+// not know yet whose it is waits until it does. A refusal is
 // read here, before the router: handed a 409, the router would take it for a
 // failed route and put an error boundary where the page was, and with it
 // whatever the reader had typed. So the page stays exactly as it is, and the
@@ -67,13 +68,13 @@ export const renderedFetch =
   }) =>
   async (request: Request): Promise<Response> => {
     const send = options.fetch ?? globalThis.fetch
-    const identity = documentIdentity()
+    const identity = documentIdentity() ?? (await documentIdentified(request.signal))
     const ask = async (): Promise<Response> => {
       const headers = new Headers(request.headers)
       headers.set(QUALY_CLIENT_RELEASE_HEADER, options.identity.releaseId)
       headers.set(QUALY_CLIENT_PROTOCOL_HEADER, String(options.identity.clientProtocol))
       headers.set(QUALY_LOCALE_HEADER, options.locale)
-      if (identity !== undefined) headers.set(QUALY_IDENTITY_HEADER, identity)
+      headers.set(QUALY_IDENTITY_HEADER, identity)
       const response = await send(new Request(request, { headers })).catch((error: unknown) => {
         if (request.signal.aborted) throw error
         throw new RenderNetworkError(error)
