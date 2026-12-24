@@ -52,24 +52,63 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       priority: 3,
       includeDependenciesRecursively: false,
     },
+    // What every document asks about its own reader's session, the sign-in
+    // page's included; and how that reader is shown once there is one.
+    {
+      name: 'own-session',
+      test: /[\\/]packages[\\/]plugins[\\/](?:base[\\/]auth[\\/]src[\\/](?:api[\\/](?:session|login-icons|self)|client[\\/](?:api|locale-choice))|infra[\\/]captcha[\\/]src[\\/]contract)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: 'reader-marks',
+      test: /[\\/]base[\\/]auth[\\/]src[\\/]client[\\/](?:initials|identity|identity-bits)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
     // Presentation primitives and their shared contexts are one foundation.
     // The shared document clock, band context and overlay bookkeeping
     // are also leaves; these should not be three more requests per screen.
+    // The kinds of failure, the reader's zone and what a list is joined with
+    // are leaves every document reads too.
     // So are the page references and their hooks, which any surface may
     // reach: left to pool by who imports them, each became a request alone.
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|routing[\\/](?:links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
-    // The batch workspace always needs these leaves for the timeline:
-    // labels, date ranges and the event the deadline dock uses to open it.
-    // The drawer and its action descriptions can still load separately.
+    // The parts of a form, in two: what the sign-in page draws as well, and
+    // what only the pages behind it do.
     {
-      name: 'batch-timeline',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]batch[\\/](?:flow|flow-request|when)\.ts$/,
+      name: 'form-inputs',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:input|checkbox|label)\.tsx$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: 'form-parts',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:field|separator|empty-field|radio-group|textarea|count)\.tsx$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // What a page of settings is laid out with: its cards, their lines and the
+    // marks and ticks in them. They come together or not at all.
+    {
+      name: 'screen-parts',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/]screen[\\/](?:card|def-list|field|marks|panel|rail|surface-styles|table-columns|ticks)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // What stands over every page of a round and beside it: where the round
+    // is in its timeline and what that allows, how long is left, and the word
+    // that something changed. The drawer and its action descriptions can still
+    // load separately.
+    {
+      name: 'round-frame',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|absence|capabilities|deadline-clock)|phase[\\/]operation-words|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words|entry[\\/]workspace[\\/]unread-dot)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -78,24 +117,25 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // a page that asks only what state it is in stands under that bar.
     {
       name: 'batch-marks',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone|progress|countdown\.stylex)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
     // An entry in two parts, for they are not wanted together: how one
     // reads and what it is worth, which every page of a round asks for, and
-    // the words for what is wrong with one, which only a page that takes or
-    // settles entries does. Pooled as one they brought the entry form's
-    // messages to pages that have no entry form.
+    // what a page that takes or settles entries adds: the words for what is
+    // wrong with one, its files and the values it was determined as. Pooled
+    // as one they brought the entry form's messages to pages that have no
+    // entry form.
     {
       name: 'entry-shape',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/](?:entry[\\/]summary|item[\\/]display|client[\\/]entry[\\/]model)\.ts$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/](?:entry[\\/]summary|item[\\/]display|client[\\/]entry[\\/](?:model|identity))\.ts$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
     {
-      name: 'entry-words',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]entry[\\/](?:issues|refusals|source|recognition-values|attachment-files)\.ts$/,
+      name: 'entry-parts',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:entry[\\/](?:issues|refusals|source|recognition-values|attachment-files|upload|AttachmentScope|RecognitionValues)|items[\\/]Choice)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
