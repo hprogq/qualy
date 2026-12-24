@@ -14,6 +14,7 @@ import {
   SandboxRefused,
   SandboxRpcs,
   logSandboxFailure,
+  sandboxSocketPath,
   type ProgramOutcome,
   type SandboxTimings,
 } from '@qualy/sandbox'
@@ -21,7 +22,7 @@ import type { AnswerTo, LanguageQuestion } from '@qualy/sandbox/language'
 import type { Json } from '@qualy/sandbox/module'
 import { Cause, Context, Effect, Fiber, Layer, Predicate, Result, Schema } from 'effect'
 import { RpcClient } from 'effect/rpc'
-import { connectionLayer, sandboxSocketPath } from './connection.ts'
+import { connectionLayer } from './connection.ts'
 import { SandboxUnavailable, type SandboxError } from './errors.ts'
 import { measured, type SandboxCall } from './metrics.ts'
 

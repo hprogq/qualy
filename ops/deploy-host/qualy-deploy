@@ -7,23 +7,22 @@
 #   qualy-deploy check
 #   qualy-deploy doctor
 #   qualy-deploy image-gc-preview
-#   qualy-deploy fetch    <release> <server> <sandbox-runtime> <sandbox-authoring>
-#   qualy-deploy deploy   <release> <server> <sandbox-runtime> <sandbox-authoring> [--maintenance]
+#   qualy-deploy fetch    <release> <digest>
+#   qualy-deploy deploy   <release> <digest> [--maintenance]
 #   qualy-deploy rollback
 #
-# A release carries its own deploy/ - the scripts and compose files that move
-# a deployment onto it - because the scripts and the images are one
-# compatible unit. This takes that deploy/ out of the exact server image it
-# was asked for and runs it. What it trusts is a digest in the registry
-# /etc/qualy/deploy.conf names, which only root writes; it never runs a script
-# handed to it, and the caller chooses nothing but the release and the three
-# digests (sha256:<64 hex>, in the order above).
+# A release is one image, and it carries its own deploy/ - the scripts and
+# compose files that move a deployment onto it - because the scripts and the
+# image are one compatible unit. This takes that deploy/ out of the exact
+# image it was asked for and runs it. What it trusts is a digest in the
+# registry /etc/qualy/deploy.conf names, which only root writes; it never runs
+# a script handed to it, and the caller chooses nothing but the release and
+# its digest (sha256:<64 hex>).
 #
-# fetch pulls the three images by digest, checks that they are one release -
-# each labelled <release>, one committed revision - names them
-# qualy-*:<release> on this host (refusing a name that already names other
-# images) and extracts the server image's deploy/ to
-# <root>/releases/<release>/, owned by root. deploy fetches, then runs that
+# fetch pulls the image by digest, checks that it is that release - labelled
+# <release>, built from a commit - names it qualy-server:<release> on this
+# host (refusing a name that already names another image) and extracts its
+# deploy/ to <root>/releases/<release>/, owned by root. deploy fetches, then runs that
 # release's upgrade.sh. rollback runs the serving release's rollback.sh: the
 # release it goes back to is the older one, and its scripts may not know
 # what the newer ones wrote to .env. Either way the scripts run under this
@@ -39,7 +38,7 @@
 # to this same file through sudo, where every word is checked.
 #
 # POSIX sh, and `local`: every name a helper assigns is local to it, except
-# release, revision and held, which the helpers share on purpose.
+# release and held, which the helpers share on purpose.
 set -eu
 umask 022
 
@@ -54,7 +53,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 conf=/etc/qualy/deploy.conf
-IMAGES='qualy-server qualy-sandbox-runtime qualy-sandbox-authoring'
+image=qualy-server
 
 say() {
   printf 'qualy-deploy: %s\n' "$*"
@@ -64,7 +63,7 @@ refuse() {
   exit 1
 }
 usage() {
-  refuse "usage: qualy-deploy check | doctor | image-gc-preview | fetch <release> <server> <sandbox-runtime> <sandbox-authoring> | deploy <release> <server> <sandbox-runtime> <sandbox-authoring> [--maintenance] | rollback"
+  refuse "usage: qualy-deploy check | doctor | image-gc-preview | fetch <release> <digest> | deploy <release> <digest> [--maintenance] | rollback"
 }
 
 release_name() {
@@ -116,11 +115,10 @@ take_lock() {
   export QUALY_DEPLOY_LOCK_HELD
 }
 
-revision=
-# pulls one image and checks it belongs to the release; names nothing yet
+# pulls the image and checks it is the release; names nothing yet
 pull() {
   local ref labels version commit id named
-  ref=$registry/$1@$2
+  ref=$registry/$image@$1
   # the registry's read-only credential lives beside deploy.conf, apart from
   # root's own docker login, which other deployments on this host may use
   docker --config "$(dirname "$conf")/docker" pull --quiet "$ref" > /dev/null ||
@@ -130,13 +128,10 @@ pull() {
   commit=${labels#* }
   [ "$version" = "$release" ] || refuse "$ref is labelled release ${version:-none}, not $release"
   case $commit in '' | *-dirty) refuse "$ref was not built from a commit (${commit:-no revision})" ;; esac
-  [ -z "$revision" ] || [ "$revision" = "$commit" ] ||
-    refuse "$ref was built from $commit, the images before it from $revision"
-  revision=$commit
   id=$(docker image inspect -f '{{.Id}}' "$ref")
-  named=$(docker image inspect -f '{{.Id}}' "$1:$release" 2> /dev/null || true)
+  named=$(docker image inspect -f '{{.Id}}' "$image:$release" 2> /dev/null || true)
   [ -z "$named" ] || [ "$named" = "$id" ] ||
-    refuse "$1:$release already names another image on this host; a release name names one set of images"
+    refuse "$image:$release already names another image on this host; a release name names one image"
 }
 
 extract() {
@@ -149,11 +144,11 @@ extract() {
   mkdir -p "$root/releases"
   work=$(mktemp -d "$root/releases/.$release.XXXXXX")
   chmod 755 "$work"
-  container=$(docker create "$registry/qualy-server@$1")
+  container=$(docker create "$registry/$image@$1")
   if ! docker cp "$container:/app/deploy" "$work/deploy" > /dev/null; then
     docker rm "$container" > /dev/null 2>&1 || true
     rm -rf "$work"
-    refuse "the server image of $release carries no deploy/"
+    refuse "the image of $release carries no deploy/"
   fi
   docker rm "$container" > /dev/null
   # root runs these: nobody else may change them
@@ -166,29 +161,15 @@ extract() {
 }
 
 fetch() {
-  local digest server digests image
   release=$1
   release_name "$release" ||
     refuse "$release is not a release name (v...)"
-  for digest in "$2" "$3" "$4"; do
-    image_digest "$digest" ||
-      refuse "$digest is not an image digest (sha256:<64 hex>)"
-  done
-  server=$2
-  digests="$2 $3 $4"
-  set -- $digests
-  for image in $IMAGES; do
-    pull "$image" "$1"
-    shift
-  done
-  # all three are the release: only now do they get its name
-  set -- $digests
-  for image in $IMAGES; do
-    docker tag "$registry/$image@$1" "$image:$release"
-    say "$image:$release is $registry/$image@$1"
-    shift
-  done
-  extract "$server"
+  image_digest "$2" ||
+    refuse "$2 is not an image digest (sha256:<64 hex>)"
+  pull "$2"
+  docker tag "$registry/$image@$2" "$image:$release"
+  say "$image:$release is $registry/$image@$2"
+  extract "$2"
 }
 
 # runs one of a release's scripts, then points current at what serves
@@ -207,68 +188,59 @@ run() {
   return "$status"
 }
 
-# A complete release that this launcher fetched, still pointing at the
-# expected registry. Unknown, retagged or incomplete groups stay put.
-# Print the server image's build time for ordering, not the tag or directory's
-# mtime (pulling an old release again does not make it a newer build).
-image_group() {
-  local tag refs server build revision used removal image ref info id created version commit tags digests digest origin named local_name
+# A release that this launcher fetched, still pointing at the expected
+# registry: its build time, its name, whether a container uses it, and the
+# names to remove. Unknown or retagged images stay put. The build time orders
+# them, not the tag or the directory's mtime (pulling an old release again
+# does not make it a newer build).
+release_image() {
+  local tag refs fetched ref info id created version commit tags digests digest origin named removal local_name used
   tag=$1
   refs=$2
-  server=$(cat "$root/releases/$tag/server-digest") || return 1
-  image_digest "$server" || return 1
-  revision=
-  used=no
-  removal=
-  for image in $IMAGES; do
-    ref=$image:$tag
-    info=$(docker image inspect -f '{{.Id}}|{{.Created}}|{{with index .Config "Labels"}}{{index . "org.opencontainers.image.version"}}|{{index . "org.opencontainers.image.revision"}}{{else}}|{{end}}|{{join .RepoTags " "}}|{{join .RepoDigests " "}}' "$ref" 2>/dev/null) || return 1
-    IFS='|' read -r id created version commit tags digests <<EOF
+  fetched=$(cat "$root/releases/$tag/server-digest") || return 1
+  image_digest "$fetched" || return 1
+  ref=$image:$tag
+  info=$(docker image inspect -f '{{.Id}}|{{.Created}}|{{with index .Config "Labels"}}{{index . "org.opencontainers.image.version"}}|{{index . "org.opencontainers.image.revision"}}{{else}}|{{end}}|{{join .RepoTags " "}}|{{join .RepoDigests " "}}' "$ref" 2>/dev/null) || return 1
+  IFS='|' read -r id created version commit tags digests <<EOF
 $info
 EOF
-    [ "$version" = "$tag" ] && image_digest "$id" || return 1
-    case $commit in '' | *-dirty) return 1 ;; esac
-    [ -z "$revision" ] || [ "$commit" = "$revision" ] || return 1
-    revision=$commit
-    origin=
-    for digest in $digests; do
-      case $digest in
-        "$registry/$image@"*)
-          [ -z "$origin" ] || return 1
-          origin=${digest##*@}
-          image_digest "$origin" || return 1
-          ;;
-        "$image@$id") ;; # Docker may also report a digest under the local name
-        *) return 1 ;;
-      esac
-    done
-    [ -n "$origin" ] || return 1
-    local_name=no
-    for named in $tags; do
-      case $named in
-        "$ref") local_name=yes ;;
-        "$registry/$image@$origin")
-          # The containerd image store keeps a separate reference after a
-          # digest pull. Untagging only the local name does not free it.
-          removal="$removal $named"
-          ;;
-        *) return 1 ;;
-      esac
-    done
-    [ "$local_name" = yes ] || return 1
-    removal="$removal $ref"
-    if [ "$image" = qualy-server ]; then
-      [ "$origin" = "$server" ] || return 1
-      printf '%s\n' "$created" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z' || return 1
-      build=$created
-    fi
-    case " $refs " in *" $id "* | *" $ref "* | *" $registry/$image@$origin "*) used=yes ;; esac
+  [ "$version" = "$tag" ] && image_digest "$id" || return 1
+  case $commit in '' | *-dirty) return 1 ;; esac
+  origin=
+  for digest in $digests; do
+    case $digest in
+      "$registry/$image@"*)
+        [ -z "$origin" ] || return 1
+        origin=${digest##*@}
+        image_digest "$origin" || return 1
+        ;;
+      "$image@$id") ;; # Docker may also report a digest under the local name
+      *) return 1 ;;
+    esac
   done
-  printf '%s %s %s%s\n' "$build" "$tag" "$used" "$removal"
+  [ "$origin" = "$fetched" ] || return 1
+  removal=
+  local_name=no
+  for named in $tags; do
+    case $named in
+      "$ref") local_name=yes ;;
+      "$registry/$image@$origin")
+        # The containerd image store keeps a separate reference after a
+        # digest pull. Untagging only the local name does not free it.
+        removal="$removal $named"
+        ;;
+      *) return 1 ;;
+    esac
+  done
+  [ "$local_name" = yes ] || return 1
+  printf '%s\n' "$created" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z' || return 1
+  used=no
+  case " $refs " in *" $id "* | *" $ref "* | *" $registry/$image@$origin "*) used=yes ;; esac
+  printf '%s %s %s%s %s\n' "$created" "$tag" "$used" "$removal" "$ref"
 }
 
 image_gc() (
-  local mode keep active serving blue green standby ids refs dir tag groups ranked spare build used removal planned failed
+  local mode keep active serving blue green standby ids refs dir tag images ranked spare build used removal planned failed
   mode=$1
   active=$(env_value QUALY_ACTIVE_COLOR)
   serving=$(env_value QUALY_RELEASE)
@@ -307,17 +279,17 @@ image_gc() (
   ) || return 1
   refs=$(printf '%s' "$refs" | tr '\n' ' ')
 
-  groups=
+  images=
   for dir in "$root"/releases/v*; do
     [ -f "$dir/server-digest" ] || continue
     tag=${dir##*/}
     release_name "$tag" || continue
     [ "$tag" != "$blue" ] && [ "$tag" != "$green" ] && [ ! -e "$dir/prefetched" ] || continue
-    build=$(image_group "$tag" "$refs") || continue
-    groups="$groups
+    build=$(release_image "$tag" "$refs") || continue
+    images="$images
 $build"
   done
-  ranked=$(printf '%s\n' "$groups" | LC_ALL=C sort -r) || return 1
+  ranked=$(printf '%s\n' "$images" | LC_ALL=C sort -r) || return 1
   planned=no
   failed=0
   set -f
@@ -333,9 +305,9 @@ $build"
     if [ "$mode" = preview ]; then
       say "would remove $*"
     elif docker image rm --no-prune "$@" > /dev/null; then
-      say "removed local images for $tag"
+      say "removed the local image of $tag"
     else
-      say "WARNING: could not remove all local images for $tag" >&2
+      say "WARNING: could not remove the local image of $tag" >&2
       failed=1
     fi
   done <<EOF
@@ -371,17 +343,17 @@ case ${1:-} in
     image_gc preview || refuse 'could not plan image cleanup; nothing was removed'
     ;;
   fetch)
-    [ $# -eq 5 ] || usage
+    [ $# -eq 3 ] || usage
     take_lock
-    fetch "$2" "$3" "$4" "$5"
+    fetch "$2" "$3"
     touch "$root/releases/$release/prefetched"
     ;;
   deploy)
-    [ $# -eq 5 ] || { [ $# -eq 6 ] && [ "$6" = --maintenance ]; } || usage
+    [ $# -eq 3 ] || { [ $# -eq 4 ] && [ "$4" = --maintenance ]; } || usage
     need_env
     take_lock
-    fetch "$2" "$3" "$4" "$5"
-    if [ $# -eq 6 ]; then run "$2" upgrade.sh "$2" --maintenance; else run "$2" upgrade.sh "$2"; fi
+    fetch "$2" "$3"
+    if [ $# -eq 4 ]; then run "$2" upgrade.sh "$2" --maintenance; else run "$2" upgrade.sh "$2"; fi
     if ! image_gc apply "$2"; then
       say "WARNING: $2 is deployed, but image cleanup did not finish" >&2
     fi

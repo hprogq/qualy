@@ -15,7 +15,7 @@ import { demoAccountsFrom } from '../demo/accounts.ts'
 // script that resets the public demonstration, which imports the dump,
 // migrates it to this release, gives the five password accounts this
 // deployment's passwords and starts blue. Nothing is mocked: a journey goes
-// browser → HTTP → the server → PostgreSQL and the sandboxes.
+// browser → HTTP → the server → PostgreSQL and the sandbox.
 //
 // The baseline is `pnpm demo:seed` + `demo:snapshot` output (data/, not in
 // git); the passwords are this stack's own and fixed, so a journey can sign
@@ -103,10 +103,8 @@ const up = async (args: readonly string[]) => {
       refuse(`${baseline} has no ${file}; run pnpm demo:seed and demo:snapshot, or pass --baseline`)
     }
   }
-  for (const image of ['qualy-server', 'qualy-sandbox-runtime', 'qualy-sandbox-authoring']) {
-    if (spawnSync('docker', ['image', 'inspect', `${image}:${release}`]).status !== 0) {
-      refuse(`no ${image}:${release}; build it with pnpm release:build ${release}`)
-    }
+  if (spawnSync('docker', ['image', 'inspect', `qualy-server:${release}`]).status !== 0) {
+    refuse(`no qualy-server:${release}; build it with pnpm release:build ${release}`)
   }
   down()
   fs.mkdirSync(work, { recursive: true })

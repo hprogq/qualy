@@ -43,6 +43,11 @@ export interface WorkersOptions {
    * that runs into it fast enough takes the whole process with it.
    */
   readonly processMb?: number
+  /**
+   * One that has done a job and then had none for this long gives way to a
+   * fresh one, and what it had loaded for its jobs goes with it.
+   */
+  readonly freshAfterMs?: number
 }
 
 interface One {
@@ -51,6 +56,7 @@ interface One {
   readonly up: Promise<void>
   isUp: boolean
   isBusy: boolean
+  resting?: ReturnType<typeof setTimeout>
 }
 
 interface Job {
@@ -161,6 +167,7 @@ export class Workers {
     const one = this.#workers.find(({ isBusy }) => !isBusy)
     if (one === undefined) return
     one.isBusy = true
+    clearTimeout(one.resting)
     void this.#do(one, this.#waiting.shift()!)
   }
 
@@ -182,7 +189,14 @@ export class Workers {
       else this.#discard(one)
       job.reject(problem)
     }
+    if (!one.isBusy) this.#rest(one)
     this.#next()
+  }
+
+  #rest(one: One): void {
+    const { freshAfterMs } = this.#options
+    if (freshAfterMs === undefined) return
+    one.resting = setTimeout(() => this.#discard(one), freshAfterMs).unref()
   }
 
   #attend({ worker }: One, job: Job): Promise<void> {

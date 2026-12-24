@@ -6,23 +6,24 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { repoRoot } from '../lib/manifest.ts'
+import { scoreByFormula } from './support/formula-chain.ts'
 
 // One release, deployed the way deploy/compose.yaml deploys it, on a
 // throwaway compose project - and taken through the moves a deployment makes.
 //
 //   node tools/quality/release-smoke.ts <release>
 //
-// The images qualy-server:<release>, qualy-sandbox-runtime:<release> and
-// qualy-sandbox-authoring:<release> must exist (pnpm release:build). In
-// order: the database comes up; a server started before the migration job
+// The image qualy-server:<release> must exist (pnpm release:build). In order: the database comes up; a server started before the migration job
 // refuses; the job applies the lineage and installs the image's web release
 // into the deployment's release store; a server started before the seed
 // refuses; the seed runs from this checkout through compose.seed.yaml;
 // deploy/upgrade.sh brings the first color up and it reports ready, serving
 // that release; the login document, the manifest and one hashed asset are served; a
 // server pointed at a store its release was never installed in refuses,
-// naming the job; both sandboxes answer the RPC handshake from inside the
-// server container; a second migration run finds nothing to do; the operator
+// naming the job; the sandbox answers from inside the server container, as the
+// same release and with its language server ready, and is as sealed as it is
+// meant to be; a formula written over the api is compiled, published and
+// scores somebody; a second migration run finds nothing to do; the operator
 // sets a password from the environment; an upgrade with a migration pending
 // that does not roll out as expand refuses, and one without moves the
 // deployment onto the other color; a rollback whose older release does not
@@ -64,7 +65,7 @@ const greenPort = await freePort()
 const seedPort = await freePort()
 const blue = `http://127.0.0.1:${String(bluePort)}`
 const green = `http://127.0.0.1:${String(greenPort)}`
-// the same images under a second name: an upgrade and a rollback need two
+// the same image under a second name: an upgrade and a rollback need two
 // releases, and what differs between them is not what is under test
 const next = `${release}-next`
 
@@ -277,15 +278,42 @@ const deployScript = (name: string, args: readonly string[]) => {
   return { code: ran.status ?? 1, out: `${ran.stdout}${ran.stderr}`.trim() }
 }
 
-const IMAGES = ['qualy-server', 'qualy-sandbox-runtime', 'qualy-sandbox-authoring'] as const
 const tag = (from: string, to: string) => {
-  for (const image of IMAGES) {
-    const ran = spawnSync('docker', ['tag', `${image}:${from}`, `${image}:${to}`])
-    if (ran.status !== 0) refuse(`docker tag ${image}:${from} ${image}:${to} failed`)
-  }
+  const ran = spawnSync('docker', ['tag', `qualy-server:${from}`, `qualy-server:${to}`])
+  if (ran.status !== 0) refuse(`docker tag qualy-server:${from} qualy-server:${to} failed`)
 }
 const untag = (name: string) => {
-  for (const image of IMAGES) spawnSync('docker', ['rmi', `${image}:${name}`])
+  spawnSync('docker', ['rmi', `qualy-server:${name}`])
+}
+
+/** what a process in the sandbox's container can do, as it finds out itself */
+const SEAL = `
+const fs = require('node:fs')
+const refused = (act) => { try { act(); return false } catch (error) { return error.code } }
+const socket = require('node:net').connect(53, '8.8.8.8')
+const done = (reached) => {
+  process.stdout.write(JSON.stringify({
+    user: process.getuid(),
+    capabilities: /CapEff:\\s*(\\w+)/.exec(fs.readFileSync('/proc/self/status', 'utf8'))[1],
+    'its own files': refused(() => fs.writeFileSync('/app/probe', '')),
+    network: reached,
+    settings: Object.keys(process.env).filter((name) => /URL|KEY|SECRET|PASSWORD|TOKEN/.test(name)),
+    sockets: fs.readdirSync('/run/qualy-sandbox'),
+    docker: fs.existsSync('/var/run/docker.sock'),
+  }))
+  process.exit(0)
+}
+socket.on('connect', () => done('reached')).on('error', () => done('none'))
+setTimeout(() => done('none'), 3000)
+`
+const SEALED = {
+  user: 1000,
+  capabilities: '0000000000000000',
+  'its own files': 'EROFS',
+  network: 'none',
+  settings: [],
+  sockets: ['sandbox.sock'],
+  docker: false,
 }
 
 // every color and every one-off service, so teardown reaches them all
@@ -481,7 +509,7 @@ try {
     step('a server whose release was never installed in its store refuses, naming the job')
   }
 
-  // --- the sandbox pair, over their sockets, from inside the server
+  // --- the sandbox, over its socket, from inside the server
   {
     const ran = compose([
       'exec',
@@ -493,9 +521,29 @@ try {
       'status',
     ])
     expectCode('sandbox status', ran, 0)
-    expectIn('sandbox status', ran.out, 'runtime ok')
-    expectIn('sandbox status', ran.out, 'authoring ok')
+    expectIn('sandbox status', ran.out, `release ${release}`)
+    // every native tool a plugin brings is in the image, or its plugin would
+    // have none here
+    const helping = [...ran.out.matchAll(/language server: (\w+)/g)].map((one) => one[1])
+    if (helping.length === 0 || helping.some((state) => state !== 'ready')) {
+      refuse(`a language server is not ready:\n${ran.out}`)
+    }
     for (const line of ran.out.split('\n')) step(line)
+  }
+
+  // --- and what it is sealed off from, asked inside it
+  {
+    const ran = compose(['exec', '-T', 'sandbox-blue', 'node', '-e', SEAL])
+    expectCode('the seal of the sandbox', ran, 0)
+    const found = JSON.parse(ran.stdout.toString('utf8')) as Record<string, unknown>
+    for (const [fact, want] of Object.entries(SEALED)) {
+      if (JSON.stringify(found[fact]) !== JSON.stringify(want)) {
+        refuse(
+          `the sandbox: ${fact} is ${JSON.stringify(found[fact])}, not ${JSON.stringify(want)}`,
+        )
+      }
+    }
+    step(`the sandbox is sealed: ${Object.keys(SEALED).join(', ')}`)
   }
 
   // --- the job again: nothing to do
@@ -508,6 +556,7 @@ try {
   }
 
   // --- the operator gives an account a password, from the environment only
+  const password = randomBytes(18).toString('base64url')
   {
     const ran = compose([
       'run',
@@ -515,7 +564,7 @@ try {
       '--no-deps',
       '-T',
       '-e',
-      `SMOKE_PASSWORD=${randomBytes(18).toString('base64url')}`,
+      `SMOKE_PASSWORD=${password}`,
       'tools',
       'node',
       'apps/cli/src/main.ts',
@@ -530,6 +579,9 @@ try {
     expectIn('auth set-password', ran.out, 'password for admin@qualy.invalid in default replaced')
     step('auth set-password: the system account given a password from the environment')
   }
+
+  // --- which signs in with it, and scores somebody by a formula of its own
+  await scoreByFormula(blue, { email: 'admin@qualy.invalid', password }, step)
 
   // --- an upgrade with a migration pending that does not roll out as
   // expand: refused, nothing changed. The one hidden is where the lineage
@@ -738,7 +790,9 @@ try {
     '--tail',
     '60',
     'server-blue',
+    'sandbox-blue',
     'server-green',
+    'sandbox-green',
     'postgres',
   ])
   console.error(logs.out)

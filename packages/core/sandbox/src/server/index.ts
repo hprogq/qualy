@@ -23,7 +23,13 @@ import {
   type SandboxRefusal,
 } from '../errors.ts'
 import type { Json, LanguageServer, SandboxModule } from '../module.ts'
-import { FRAME_BYTES, MESSAGE_BYTES, SandboxRpcs, type AskRequest } from '../protocol.ts'
+import {
+  FRAME_BYTES,
+  MESSAGE_BYTES,
+  SandboxRpcs,
+  type AskRequest,
+  type LanguageServerState,
+} from '../protocol.ts'
 import { logDefect } from './defects.ts'
 import { Conversations, type ConversationLimits } from './language/conversations.ts'
 import { programWorkers, runCalls } from './programs.ts'
@@ -44,8 +50,10 @@ const toolWorkers = (): Workers =>
     module: new URL('./tool-worker.ts', import.meta.url),
     count: 1,
     waiting: 8,
-    // enough for a whole compiler and its library
+    // enough for a whole compiler and its library, which are not kept for
+    // somebody who may be back tomorrow
     processMb: 192,
+    freshAfterMs: 5 * 60_000,
   })
 
 const refusalOf = (caught: unknown): SandboxRefusal => {
@@ -85,20 +93,22 @@ interface Prepared {
 /** the language server of each plugin, being made ready before anybody asks for it */
 class LanguageServers {
   readonly #ready = new Map<string, Promise<Prepared | null>>()
-  readonly #states = new Map<string, 'none' | 'preparing' | 'ready'>()
+  readonly #states = new Map<string, LanguageServerState>()
 
   constructor(modules: ReadonlyMap<string, string>, directory: string) {
     for (const [plugin, url] of modules) {
       this.#states.set(plugin, 'preparing')
-      const ready = prepared(url, path.join(directory, `shared-${String(this.#ready.size)}`))
-        .catch((error: unknown) => {
-          logDefect(`the language server of ${plugin} could not be made ready`, error)
-          return null
-        })
-        .then((made) => {
+      const ready = prepared(url, path.join(directory, `shared-${String(this.#ready.size)}`)).then(
+        (made) => {
           this.#states.set(plugin, made === null ? 'none' : 'ready')
           return made
-        })
+        },
+        (error: unknown) => {
+          logDefect(`the language server of ${plugin} could not be made ready`, error)
+          this.#states.set(plugin, 'failed')
+          return null
+        },
+      )
       this.#ready.set(plugin, ready)
     }
   }

@@ -56,16 +56,14 @@ if [ "$running" = "$release" ]; then
 else
   report FAIL server "server-$active runs ${running:-nothing}, not $release"
 fi
-for service in sandbox-runtime sandbox-authoring; do
-  id=$(compose ps -q "$service-$active" 2> /dev/null)
-  image=$( [ -n "$id" ] && docker inspect -f '{{.Config.Image}}' "$id" 2> /dev/null)
-  state=$( [ -n "$id" ] && docker inspect -f '{{.State.Status}}' "$id" 2> /dev/null)
-  if [ "$state" = running ] && [ "$image" = "qualy-$service:$release" ]; then
-    report PASS "$service" "$image running"
-  else
-    report FAIL "$service" "${image:-no container} ${state:-absent}"
-  fi
-done
+id=$(compose ps -q "sandbox-$active" 2> /dev/null)
+image=$( [ -n "$id" ] && docker inspect -f '{{.Config.Image}}' "$id" 2> /dev/null)
+state=$( [ -n "$id" ] && docker inspect -f '{{.State.Health.Status}}' "$id" 2> /dev/null)
+if [ "$state" = healthy ] && [ "$image" = "qualy-server:$release" ]; then
+  report PASS sandbox "sandbox-$active runs $image"
+else
+  report FAIL sandbox "${image:-no container} ${state:-absent}"
+fi
 
 # --- whether it answers, and as which release -----------------------------
 address=$(color_address "$active")

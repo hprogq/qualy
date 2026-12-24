@@ -61,7 +61,7 @@ current=
 [ "$current" = "$release" ] && refuse "$active already serves $release"
 
 say "upgrading to $release on $target${active:+ (serving: $active, $current)}"
-require_images "$release"
+require_image "$release"
 preflight
 compose up -d --wait postgres
 

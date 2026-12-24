@@ -7,14 +7,17 @@
 # committed qualy.lock.json, the committed db/migrations and the sources. It
 # reads no deployment's state, generates no migration, rewrites no lock, and
 # comes out the same whatever instance it is later deployed to. The same
-# image serves (its default command) and deploys (`node apps/cli/src/main.ts
-# deploy`, run once per release against the instance's database).
+# image serves (its default command), deploys (`node apps/cli/src/main.ts
+# deploy`, run once per release against the instance's database) and is the
+# sandbox (`node apps/sandbox/src/main.ts`, in a container with nothing but a
+# socket): one build of everything that has to agree.
 #
 # Three stages. `web` installs everything, checks the lock describes this
 # tree, and builds the browser application into the web plugin's release
 # store. `runtime` installs only the production dependencies of what runs -
-# the application's plugins (the root package), the server host and the
-# deploy CLI - and prunes the tree to that closure. The final stage is that
+# the application's plugins (the root package), the server host, the deploy
+# CLI and the sandbox - fetches the native tools plugins bring the sandbox,
+# and prunes the tree to that closure. The final stage is that
 # tree plus the staged web release, on a clean base, as an unprivileged user.
 #
 # The server-side code ships as the TypeScript node runs directly (the
@@ -53,7 +56,7 @@ RUN node apps/cli/src/main.ts resolve --frozen-lockfile \
  && node tools/quality/check-staged-web.ts
 
 # --- the browser build as files, source maps included --------------------------
-# For the reporting platform's uploader only (tools/release/build-images.ts
+# For the reporting platform's uploader only (tools/release/build-image.ts
 # --export-web writes it out with --output type=local). Never an image's layer:
 # the maps carry the source, and this is not the last stage, so a plain build
 # never makes it.
@@ -67,7 +70,12 @@ FROM source AS runtime
 # with everything it would have brought
 RUN pnpm install --frozen-lockfile --ignore-scripts --prod \
       --filter-prod 'qualy...' --filter-prod '@qualy/app...' --filter-prod '@qualy/cli...' \
+      --filter-prod '@qualy/sandbox-app...' \
  && node tools/release/prune-server-image.mjs
+# The native programs plugins bring the sandbox: from their makers, each held
+# to the hash its plugin names, and kept by the builder from one build to the
+# next.
+RUN --mount=type=cache,target=/root/.cache/qualy pnpm toolchains
 COPY --from=web /app/packages/plugins/infra/web/client-dist /app/packages/plugins/infra/web/client-dist
 # the code that draws the release's documents, bundled whole by the build:
 # it runs from here, beside the store, and needs nothing from node_modules
@@ -93,14 +101,16 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
       /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # The paths a deployment mounts (deploy/compose.yaml): the attachment store,
 # the web release store the deploy job installs each image's release into, and
-# the two sandbox socket directories. Created here and owned by the runtime
+# the directory of the sandbox's socket. Created here and owned by the runtime
 # user so that a fresh named volume takes that ownership on its first mount
 # instead of arriving root-owned and unwritable.
-RUN mkdir -p /var/lib/qualy/storage /var/lib/qualy/web /run/qualy-sandbox/runtime /run/qualy-sandbox/authoring \
+RUN mkdir -p /var/lib/qualy/storage /var/lib/qualy/web /run/qualy-sandbox \
  && chown -R node:node /var/lib/qualy /run/qualy-sandbox
 USER node
 WORKDIR /app
-ENV NODE_ENV=production
+# the release it is: what telemetry says, and what the server and the sandbox
+# compare with each other
+ENV NODE_ENV=production QUALY_VERSION=${QUALY_RELEASE}
 EXPOSE 3000
 # liveness only: readiness is the orchestrator's question, asked at /health/ready
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s \

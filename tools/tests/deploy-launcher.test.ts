@@ -9,14 +9,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 // and local image names are directories, an `id` that says root, a `chown`
 // that does nothing, and a `sudo` that writes down what it was asked. Each
 // test runs a copy whose one change is where its configuration lives. What
-// is pinned: the caller picks a release and three digests and nothing else,
-// the images must be one committed release, the scripts that run are the
-// ones in the image, and a rollback runs the newer release's scripts.
+// is pinned: the caller picks a release and its digest and nothing else, the
+// image must be a committed build of that release, the scripts that run are
+// the ones in it, and a rollback runs the newer release's scripts.
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const LAUNCHER = path.join(ROOT, 'ops/deploy-host/qualy-deploy')
 const REGISTRY = 'docker.example.test/acme/qualy'
-const IMAGES = ['qualy-server', 'qualy-sandbox-runtime', 'qualy-sandbox-authoring'] as const
+const IMAGE = 'qualy-server'
 
 const FAKE_DOCKER = `#!/bin/sh
 # docker, as far as the launcher asks it: the registry is $FAKE/registry/<image>@<digest>/,
@@ -97,27 +97,22 @@ const digestOf = (seed: string) =>
     .slice(0, 64)
     .replace(/[^0-9a-f]/g, 'a')}`
 
-/** a release in the registry: three images, and deploy/ scripts in the server's */
+/** a release in the registry, with its deploy/ scripts inside; its digest */
 const publish = (
   release: string,
   seed: string,
-  labels: {
-    version?: string
-    revision?: string
-    revisions?: readonly string[]
-    created?: string
-  } = {},
+  labels: { version?: string; revision?: string; created?: string } = {},
 ) => {
-  const digests = IMAGES.map((_, at) => digestOf(`${seed}${String(at)}`))
-  IMAGES.forEach((image, at) => {
-    const dir = path.join(fake, 'registry', `${image}@${digests[at]!}`)
-    fs.mkdirSync(dir, { recursive: true })
-    const revision = labels.revisions?.[at] ?? labels.revision ?? `commit-${seed}`
-    fs.writeFileSync(path.join(dir, 'labels'), `${labels.version ?? release} ${revision}\n`)
-    fs.writeFileSync(path.join(dir, 'id'), `${digests[at]!}\n`)
-    fs.writeFileSync(path.join(dir, 'created'), labels.created ?? '2026-01-01T00:00:00Z')
-  })
-  const scripts = path.join(fake, 'registry', `qualy-server@${digests[0]!}`, 'app', 'deploy')
+  const digest = digestOf(seed)
+  const dir = path.join(fake, 'registry', `${IMAGE}@${digest}`)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'labels'),
+    `${labels.version ?? release} ${labels.revision ?? `commit-${seed}`}\n`,
+  )
+  fs.writeFileSync(path.join(dir, 'id'), `${digest}\n`)
+  fs.writeFileSync(path.join(dir, 'created'), labels.created ?? '2026-01-01T00:00:00Z')
+  const scripts = path.join(dir, 'app', 'deploy')
   fs.mkdirSync(scripts, { recursive: true })
   // what ran, from where, with which env file and lock; a success records the release
   for (const [name, serves] of [
@@ -138,7 +133,7 @@ sed -i.bak -e "s/^QUALY_RELEASE=.*/QUALY_RELEASE=${serves}/" \\
       { mode: 0o755 },
     )
   }
-  return digests
+  return digest
 }
 
 const run = (args: readonly string[], env: Record<string, string> = {}) =>
@@ -158,12 +153,12 @@ const ran = () =>
 const localImage = (name: string) => path.join(fake, 'local', name)
 const pin = (tag: string) => path.join(root, 'releases', tag, 'prefetched')
 const cached = (tag: string, seed: string, created?: string) => {
-  const digests = publish(tag, seed, created === undefined ? {} : { created })
-  const fetched = run(['fetch', tag, ...digests])
+  const digest = publish(tag, seed, created === undefined ? {} : { created })
+  const fetched = run(['fetch', tag, digest])
   expect(fetched.status, fetched.stderr).toBe(0)
   // A release left on disk by the previous launcher does not carry a pin.
   fs.unlinkSync(pin(tag))
-  return digests
+  return digest
 }
 const serving = (blue: string, green: string) => {
   fs.writeFileSync(
@@ -207,35 +202,32 @@ afterEach(() => {
 
 describe('deploying a published release', () => {
   it("pulls it by digest, names it, and runs its own upgrade under the host's lock", () => {
-    const digests = publish('v1.0.0', '1')
-    const done = run(['deploy', 'v1.0.0', ...digests])
+    const digest = publish('v1.0.0', '1')
+    const done = run(['deploy', 'v1.0.0', digest])
     expect(done.status, done.stderr).toBe(0)
     const env = path.join(root, '.env')
     expect(ran()).toBe(`v1.0.0 upgrade.sh v1.0.0 ${env} ${env}\n`)
-    for (const [at, image] of IMAGES.entries()) {
-      expect(fs.readFileSync(path.join(fake, 'local', `${image}:v1.0.0`), 'utf8')).toBe(
-        `${digests[at]!}\n`,
-      )
-    }
+    expect(fs.readFileSync(localImage(`${IMAGE}:v1.0.0`), 'utf8')).toBe(`${digest}\n`)
     expect(fs.readFileSync(path.join(root, 'releases/v1.0.0/server-digest'), 'utf8')).toBe(
-      `${digests[0]!}\n`,
+      `${digest}\n`,
     )
     expect(fs.readlinkSync(path.join(root, 'current'))).toBe('releases/v1.0.0')
     // the upgrade itself asks for the maintenance path only when told to
-    const again = run(['deploy', 'v1.0.0', ...digests, '--maintenance'])
+    const again = run(['deploy', 'v1.0.0', digest, '--maintenance'])
     expect(again.status, again.stderr).toBe(0)
     expect(ran().split('\n')[1]).toBe(`v1.0.0 upgrade.sh v1.0.0 --maintenance ${env} ${env}`)
   })
 
-  it('refuses anything but a release name and three digests, before pulling', () => {
-    const digests = publish('v1.0.0', '1')
+  it('refuses anything but a release name and its digest, before pulling', () => {
+    const digest = publish('v1.0.0', '1')
     for (const [args, why] of [
-      [['deploy', '../etc', ...digests], 'not a release name'],
-      [['deploy', '1.0.0', ...digests], 'not a release name'],
-      [['deploy', 'v1.0.0', 'latest', digests[1]!, digests[2]!], 'not an image digest'],
-      [['deploy', 'v1.0.0', 'sha256:abc', digests[1]!, digests[2]!], 'not an image digest'],
-      [['deploy', 'v1.0.0', ...digests, '--force'], 'usage'],
-      [['deploy', 'v1.0.0', digests[0]!, digests[1]!], 'usage'],
+      [['deploy', '../etc', digest], 'not a release name'],
+      [['deploy', '1.0.0', digest], 'not a release name'],
+      [['deploy', 'v1.0.0', 'latest'], 'not an image digest'],
+      [['deploy', 'v1.0.0', 'sha256:abc'], 'not an image digest'],
+      [['deploy', 'v1.0.0', digest, '--force'], 'usage'],
+      [['deploy', 'v1.0.0', digest, digest, digest], 'usage'],
+      [['deploy', 'v1.0.0'], 'usage'],
       [['sh', '-c', 'id'], 'usage'],
       [[], 'usage'],
     ] as const) {
@@ -247,34 +239,28 @@ describe('deploying a published release', () => {
     expect(ran()).toBe('')
   })
 
-  it('refuses images that are not one committed build of that release', () => {
-    const cases = [
+  it('refuses an image that is not a committed build of that release', () => {
+    for (const [digest, why] of [
       [publish('v2.0.0', '2', { version: 'v9.9.9' }), 'labelled release v9.9.9'],
       [publish('v2.0.0', '3', { revision: 'commit-3-dirty' }), 'not built from a commit'],
-      [
-        publish('v2.0.0', '4', { revisions: ['commit-a', 'commit-a', 'commit-b'] }),
-        'built from commit-b, the images before it from commit-a',
-      ],
-    ] as const
-    for (const [digests, why] of cases) {
-      const refused = run(['deploy', 'v2.0.0', ...digests])
+    ] as const) {
+      const refused = run(['deploy', 'v2.0.0', digest])
       expect(refused.status).toBe(1)
       expect(refused.stderr).toContain(why)
     }
     expect(ran()).toBe('')
     expect(fs.existsSync(path.join(root, 'releases/v2.0.0'))).toBe(false)
-    // and none of them was given the release's name
+    // and neither was given the release's name
     expect(fs.existsSync(path.join(fake, 'local'))).toBe(false)
   })
 
-  it('refuses a release name this host already knows as other images', () => {
+  it('refuses a release name this host already knows as another image', () => {
     const first = publish('v1.0.0', '1')
-    expect(run(['fetch', 'v1.0.0', ...first]).status).toBe(0)
+    expect(run(['fetch', 'v1.0.0', first]).status).toBe(0)
     // fetched, nothing run, and nothing claims it serves
     expect(ran()).toBe('')
     expect(fs.existsSync(path.join(root, 'current'))).toBe(false)
-    const other = publish('v1.0.0', '5')
-    const refused = run(['deploy', 'v1.0.0', ...other])
+    const refused = run(['deploy', 'v1.0.0', publish('v1.0.0', '5')])
     expect(refused.status).toBe(1)
     expect(refused.stderr).toContain('already names another image')
     expect(ran()).toBe('')
@@ -284,12 +270,12 @@ describe('deploying a published release', () => {
 describe('before the deployment has its settings', () => {
   it('checks and fetches, and refuses to run a script', () => {
     fs.rmSync(path.join(root, '.env'))
-    const digests = publish('v1.0.0', '1')
+    const digest = publish('v1.0.0', '1')
     expect(run(['check']).status).toBe(0)
-    const fetched = run(['fetch', 'v1.0.0', ...digests])
+    const fetched = run(['fetch', 'v1.0.0', digest])
     expect(fetched.status, fetched.stderr).toBe(0)
     expect(fs.existsSync(path.join(root, 'releases/v1.0.0/deploy/upgrade.sh'))).toBe(true)
-    for (const args of [['deploy', 'v1.0.0', ...digests], ['rollback']]) {
+    for (const args of [['deploy', 'v1.0.0', digest], ['rollback']]) {
       const refused = run(args)
       expect(refused.status).toBe(1)
       expect(refused.stderr).toContain('write the deployment')
@@ -302,8 +288,8 @@ describe('rolling back', () => {
   it("runs the serving release's rollback, not the older one's", () => {
     const older = publish('v1.0.0', '1')
     const newer = publish('v2.0.0', '2')
-    expect(run(['deploy', 'v1.0.0', ...older]).status).toBe(0)
-    expect(run(['deploy', 'v2.0.0', ...newer]).status).toBe(0)
+    expect(run(['deploy', 'v1.0.0', older]).status).toBe(0)
+    expect(run(['deploy', 'v2.0.0', newer]).status).toBe(0)
     fs.writeFileSync(path.join(fake, 'older'), 'v1.0.0')
     const back = run(['rollback'])
     expect(back.status, back.stderr).toBe(0)
@@ -320,14 +306,15 @@ describe('local release image retention', () => {
     cached('v1.0.8', '8', '2026-04-01T00:00:00Z')
     const old = cached('v1.0.9', '9', '2026-02-01T00:00:00Z')
     const inUse = cached('v1.0.4', '4')
-    fs.writeFileSync(path.join(fake, 'containers'), `exited ${inUse[1]!} unrelated:former-name\n`)
+    fs.writeFileSync(path.join(fake, 'containers'), `exited ${inUse} unrelated:former-name\n`)
     const aliased = cached('v1.0.5', '5')
-    fs.writeFileSync(localImage('another-project:kept'), `${aliased[0]!}\n`)
+    fs.writeFileSync(localImage('another-project:kept'), `${aliased}\n`)
+    // named again by hand: no longer what this host fetched
     cached('v1.0.6', '6')
-    fs.unlinkSync(localImage('qualy-sandbox-runtime:v1.0.6'))
+    fs.writeFileSync(localImage(`${IMAGE}:v1.0.6`), `${digestOf('cd')}\n`)
     fs.writeFileSync(localImage('qualy-server:v99.0.0'), `${digestOf('ab')}\n`)
     const future = publish('v1.0.7', '7', { created: '2026-12-01T00:00:00Z' })
-    expect(run(['fetch', 'v1.0.7', ...future]).status).toBe(0)
+    expect(run(['fetch', 'v1.0.7', future]).status).toBe(0)
 
     const preview = run(['image-gc-preview'])
     expect(preview.status, preview.stderr).toBe(0)
@@ -337,8 +324,8 @@ describe('local release image retention', () => {
     expect(fs.existsSync(pin('v1.0.7'))).toBe(true)
 
     const next = publish('v1.0.3', '3')
-    expect(run(['fetch', 'v1.0.3', ...next]).status).toBe(0)
-    const done = run(['deploy', 'v1.0.3', ...next])
+    expect(run(['fetch', 'v1.0.3', next]).status).toBe(0)
+    const done = run(['deploy', 'v1.0.3', next])
     expect(done.status, done.stderr).toBe(0)
     expect(fs.readlinkSync(path.join(root, 'current'))).toBe('releases/v1.0.3')
     expect(fs.existsSync(pin('v1.0.3'))).toBe(false)
@@ -351,21 +338,19 @@ describe('local release image retention', () => {
         ] as const
       )
         .map(
-          ([tag, digests]) =>
-            `image rm --no-prune ${IMAGES.flatMap((image, at) => [
-              `${REGISTRY}/${image}@${digests[at]}`,
-              `${image}:${tag}`,
-            ]).join(' ')}`,
+          ([tag, digest]) => `image rm --no-prune ${REGISTRY}/${IMAGE}@${digest} ${IMAGE}:${tag}`,
         )
         .sort(),
     )
     const left = fs.readdirSync(path.join(fake, 'local'))
-    for (const tag of ['v1.0.1', 'v1.0.3', 'v1.0.4', 'v1.0.5', 'v1.0.7', 'v1.0.8']) {
-      expect(left.filter((name) => name.endsWith(`:${tag}`))).toHaveLength(3)
-    }
-    expect(left).toContain('qualy-server:v1.0.6')
-    expect(left).toContain('qualy-server:v99.0.0')
-    expect(left).toContain('another-project:kept')
+    expect(left.sort()).toEqual(
+      [
+        'another-project:kept',
+        ...['1.0.1', '1.0.3', '1.0.4', '1.0.5', '1.0.6', '1.0.7', '1.0.8', '99.0.0'].map(
+          (version) => `${IMAGE}:v${version}`,
+        ),
+      ].sort(),
+    )
   })
 
   it('does not clean up or unpin the target of a failed deploy', () => {
@@ -373,8 +358,8 @@ describe('local release image retention', () => {
     cached('v1.0.2', '2')
     serving('v1.0.1', 'v1.0.2')
     const next = publish('v1.0.3', '3')
-    expect(run(['fetch', 'v1.0.3', ...next]).status).toBe(0)
-    const failed = run(['deploy', 'v1.0.3', ...next], { FAKE_UPGRADE_FAIL: '1' })
+    expect(run(['fetch', 'v1.0.3', next]).status).toBe(0)
+    const failed = run(['deploy', 'v1.0.3', next], { FAKE_UPGRADE_FAIL: '1' })
     expect(failed.status).toBe(4)
     expect(fs.readlinkSync(path.join(root, 'current'))).toBe('releases/v1.0.1')
     expect(fs.existsSync(pin('v1.0.3'))).toBe(true)
@@ -391,7 +376,7 @@ describe('local release image retention', () => {
       fs.writeFileSync(path.join(fake, 'containers'), `exited ${digestOf('f')} other:v1\n`)
       const next = publish('v1.0.3', '3')
       const done = run(
-        ['deploy', 'v1.0.3', ...next],
+        ['deploy', 'v1.0.3', next],
         failure === 'cannot inspect containers'
           ? { FAKE_INSPECT_FAIL: '1' }
           : { FAKE_REMOVE_FAIL: 'qualy-server:v1.0.2' },
@@ -409,7 +394,7 @@ describe('local release image retention', () => {
     cached('v1.0.4', '4')
     serving('v1.0.1', 'v1.0.2')
     fs.appendFileSync(conf, 'QUALY_DEPLOY_IMAGE_KEEP=0\n')
-    const done = run(['deploy', 'v1.0.3', ...publish('v1.0.3', '3')])
+    const done = run(['deploy', 'v1.0.3', publish('v1.0.3', '3')])
     expect(done.status, done.stderr).toBe(0)
     expect(done.stdout).toContain('image cleanup is disabled')
     expect(removals()).toEqual([])

@@ -4,11 +4,11 @@
  * A server is ready without one, so nothing else says it after a deployment.
  */
 
-import { SandboxRpcs } from '@qualy/sandbox'
+import { runningRelease, SandboxRpcs, sandboxSocketPath } from '@qualy/sandbox'
 import { CliRefused, type CliContext } from '@qualy/plugin-kit/cli'
 import { Cause, Effect, Exit } from 'effect'
 import { RpcClient } from 'effect/rpc'
-import { connectionLayer, runningRelease, sandboxSocketPath } from './connection.ts'
+import { connectionLayer } from './connection.ts'
 import { SandboxUnavailable } from './errors.ts'
 
 /** what is at the bottom of a failure: those above it say only that there was one */

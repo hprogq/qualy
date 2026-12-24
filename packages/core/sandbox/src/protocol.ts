@@ -27,15 +27,19 @@ const Milliseconds = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12
 export const SandboxTimings = Schema.Struct({ queueMs: Schema.Number, executeMs: Schema.Number })
 export type SandboxTimings = typeof SandboxTimings.Type
 
+/**
+ * How far the language server of a plugin is: `none` where the plugin has
+ * none or this machine lacks it, `failed` where it is there and could not be
+ * made ready.
+ */
+const LanguageServerState = Schema.Literals(['none', 'preparing', 'ready', 'failed'])
+export type LanguageServerState = typeof LanguageServerState.Type
+
 export const SandboxStatus = Schema.Struct({
   /** the release it is of, which has to be the server's */
   release: Schema.String,
-  /**
-   * The plugins it has something of, and how far the language server of each
-   * is: `none` where the plugin has none, this machine lacks it, or it could
-   * not be made ready.
-   */
-  plugins: Schema.Record(Schema.String, Schema.Literals(['none', 'preparing', 'ready'])),
+  /** the plugins it has something of */
+  plugins: Schema.Record(Schema.String, LanguageServerState),
 })
 export type SandboxStatus = typeof SandboxStatus.Type
 

@@ -2,22 +2,21 @@ import { execFileSync } from 'node:child_process'
 
 // What an image runs, named once and answered by pnpm.
 //
-// The server image installs the production closure of three packages - the
-// application (the root package, whose dependencies are the plugins), the
-// server host and the deploy CLI - and prunes its tree to exactly that. The
+// The image installs the production closure of four packages - the application
+// (the root package, whose dependencies are the plugins), the server host,
+// the deploy CLI and the sandbox - and prunes its tree to exactly that. The
 // dependency gate scans exactly that for runtime imports a production install
-// would not link. Each sandbox image installs the production closure of its
-// one app and prunes to it. If any of them worked the closure out on its own,
-// two could disagree about an optional or a peer edge, and a gate would vouch
-// for a tree an image never had - or a pruner would delete a package the app
-// had just come to depend on. So none does: every one asks pnpm, with the
-// filter the install uses, and the Dockerfiles' filters are held to these
-// roots by tools/tests/workspace-deps.test.ts.
+// would not link. If each worked the closure out on its own, they could
+// disagree about an optional or a peer edge, and the gate would vouch for a
+// tree the image never had - or the pruner would delete a package the
+// application had just come to depend on. So neither does: both ask pnpm,
+// with the filter the install uses, and the Dockerfile's filter is held to
+// these roots by tools/tests/workspace-deps.test.ts.
 //
-// TypeScript that node runs directly, so the pruners inside the image builds
-// import it as it is.
+// TypeScript that node runs directly, so the pruner inside the image build
+// imports it as it is.
 
-export const RUNTIME_ROOTS = ['qualy', '@qualy/app', '@qualy/cli'] as const
+export const RUNTIME_ROOTS = ['qualy', '@qualy/app', '@qualy/cli', '@qualy/sandbox-app'] as const
 
 /** the filter that selects a closure, for `pnpm install` and `pnpm ls` alike */
 export const closureFilter = (roots: readonly string[]): string[] =>

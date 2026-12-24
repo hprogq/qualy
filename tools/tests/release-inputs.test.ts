@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 // What a release is built on, named exactly.
 //
 // A release is meant to be a function of the commit: the same checkout and
-// lock build the same three images. A base image named by a tag is not part
+// lock build the same image. A base image named by a tag is not part
 // of the commit - `node:26-bookworm-slim` today and next month are different
 // bytes, and nothing in the repository would show that anything moved. So the
 // bases are pinned by digest, and the node they carry is the one the rest of
@@ -23,11 +23,7 @@ const workflows = () =>
     .readdirSync(path.join(ROOT, '.github/workflows'))
     .filter((name) => /\.ya?ml$/.test(name))
     .map((name) => `.github/workflows/${name}`)
-const DOCKERFILES = [
-  'Dockerfile',
-  'apps/sandbox-runtime/Dockerfile',
-  'apps/sandbox-authoring/Dockerfile',
-] as const
+const DOCKERFILE = 'Dockerfile'
 
 const toolchainNode = () => {
   const version = /^node = "(\d+\.\d+\.\d+)"$/m.exec(read('mise.toml'))?.[1]
@@ -57,24 +53,21 @@ describe('what a release is built on', () => {
     expect(source).not.toContain('sourceMappingURL')
   })
 
-  it('starts every image from the node the toolchain pins, by digest', () => {
-    const node = toolchainNode()
-    for (const dockerfile of DOCKERFILES) {
-      const text = read(dockerfile)
-      const pinned = /^ARG NODE_IMAGE=(\S+)$/m.exec(text)?.[1]
-      expect(pinned, `${dockerfile} declares NODE_IMAGE`).toMatch(
-        new RegExp(`^node:${node.replaceAll('.', '\\.')}-[\\w.-]+@sha256:[0-9a-f]{64}$`),
-      )
-      // every stage starts from that argument or from an earlier stage, so no
-      // FROM can name a base the pin does not cover; `scratch` is no image at
-      // all - nothing is pulled - and only ever holds files an earlier stage made
-      const stages = new Set([...text.matchAll(/^FROM\s+\S+\s+AS\s+(\S+)$/gim)].map((m) => m[1]))
-      for (const [, base] of text.matchAll(/^FROM\s+(\S+)/gm)) {
-        expect(
-          base === '${NODE_IMAGE}' || base === 'scratch' || stages.has(base),
-          `${dockerfile}: FROM ${base}`,
-        ).toBe(true)
-      }
+  it('starts the image from the node the toolchain pins, by digest', () => {
+    const text = read(DOCKERFILE)
+    const pinned = /^ARG NODE_IMAGE=(\S+)$/m.exec(text)?.[1]
+    expect(pinned, 'the Dockerfile declares NODE_IMAGE').toMatch(
+      new RegExp(`^node:${toolchainNode().replaceAll('.', '\\.')}-[\\w.-]+@sha256:[0-9a-f]{64}$`),
+    )
+    // every stage starts from that argument or from an earlier stage, so no
+    // FROM can name a base the pin does not cover; `scratch` is no image at
+    // all - nothing is pulled - and only ever holds files an earlier stage made
+    const stages = new Set([...text.matchAll(/^FROM\s+\S+\s+AS\s+(\S+)$/gim)].map((m) => m[1]))
+    for (const [, base] of text.matchAll(/^FROM\s+(\S+)/gm)) {
+      expect(
+        base === '${NODE_IMAGE}' || base === 'scratch' || stages.has(base),
+        `FROM ${base}`,
+      ).toBe(true)
     }
   })
 

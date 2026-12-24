@@ -528,11 +528,10 @@ jobs:
           pnpm exec playwright install --with-deps webkit
       - run: pnpm test:browser:webkit
 
-  # The release, built the way a release is built - the server image and the
-  # two sandbox images, one tag - inspected from the outside: this checkout's
-  # manifest, lock and lineage inside, nothing of the development toolchain,
-  # the assembly resolving against its own lock with nothing mounted. Then
-  # each image is scanned. No pnpm install here on purpose: a release is
+  # The release image, built the way a release is built and inspected from the
+  # outside: this checkout's manifest, lock and lineage inside, nothing of the
+  # development toolchain, the assembly resolving against its own lock with
+  # nothing mounted. Then it is scanned. No pnpm install here on purpose: a release is
   # used, not built upon, and the build script imports nothing beyond node.
   # release-smoke below deploys the same release on a runner of its own.
   image:
@@ -548,11 +547,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26.15.1
-      - name: build the release images, and inspect the server image
-        run: node tools/release/build-images.ts ci --check
-      # What the three images carry that has a published, fixable, high or
-      # critical vulnerability, into the repository's code scanning (the
-      # Security tab), one category per image. Reported only: a finding is a
+      - name: build the release image, and inspect it
+        run: node tools/release/build-image.ts ci --check
+      # What the image carries that has a published, fixable, high or critical
+      # vulnerability, into the repository's code scanning (the Security
+      # tab). Reported only: a finding is a
       # person's to triage, not a reason for this run to fail - nor is a
       # scanner or upload outage. Pinned by commit: a tag can be moved.
       - name: scan qualy-server for known vulnerabilities
@@ -573,48 +572,10 @@ jobs:
         with:
           sarif_file: trivy-qualy-server.sarif
           category: trivy-qualy-server
-      - name: scan qualy-sandbox-runtime for known vulnerabilities
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: qualy-sandbox-runtime:ci
-          format: sarif
-          output: trivy-qualy-sandbox-runtime.sarif
-          severity: CRITICAL,HIGH
-          # SARIF otherwise carries every severity, whatever the filter says
-          limit-severities-for-sarif: 'true'
-          ignore-unfixed: true
-          exit-code: '0'
-          skip-setup-trivy: true
-      - name: report qualy-sandbox-runtime's findings to code scanning
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: trivy-qualy-sandbox-runtime.sarif
-          category: trivy-qualy-sandbox-runtime
-      - name: scan qualy-sandbox-authoring for known vulnerabilities
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: qualy-sandbox-authoring:ci
-          format: sarif
-          output: trivy-qualy-sandbox-authoring.sarif
-          severity: CRITICAL,HIGH
-          # SARIF otherwise carries every severity, whatever the filter says
-          limit-severities-for-sarif: 'true'
-          ignore-unfixed: true
-          exit-code: '0'
-          skip-setup-trivy: true
-      - name: report qualy-sandbox-authoring's findings to code scanning
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: trivy-qualy-sandbox-authoring.sarif
-          category: trivy-qualy-sandbox-authoring
 
   # The same release, built again on a runner of its own and treated the way
   # a deployment treats it: deploy/compose.yaml runs it on a throwaway
-  # project - migrate, serve, reach both sandboxes, back up, restore, serve
+  # project - migrate, serve, reach the sandbox, back up, restore, serve
   # again. Building twice costs a second runner's
   # time, which is free here; the scans above and this smoke no longer queue
   # behind each other, and together they made the image job the longest leg
@@ -632,9 +593,9 @@ jobs:
       # the smoke seeds the deployment from this checkout, as deploy/README.md
       # does: a source checkout with its dependencies installed
       - run: pnpm install --frozen-lockfile
-      # the image job inspects these same images; here they are only deployed
-      - name: build the release images
-        run: node tools/release/build-images.ts ci
+      # the image job inspects this same image; here it is only deployed
+      - name: build the release image
+        run: node tools/release/build-image.ts ci
       - name: the release deploys, migrates, serves, backs up and restores
         run: node tools/quality/release-smoke.ts ci
 

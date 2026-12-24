@@ -1,14 +1,14 @@
-# One Qualy deployment: PostgreSQL, the release's three images in two colors,
-# and the volumes that outlive them.
+# One Qualy deployment: PostgreSQL, the release's image in two colors, and the
+# volumes that outlive them.
 #
 # Everything here runs from images built by `pnpm release:build <release>`
-# (tools/release/build-images.ts). Nothing is built here, no source is
+# (tools/release/build-image.ts). Nothing is built here, no source is
 # mounted, no host node_modules is seen: what runs is what the release
 # carries. `.env` beside this file (copy .env.example) holds the deployment's
 # own settings, and the scripts beside it write which release each color runs.
 #
-# Two colors, blue and green, each a whole set - the server and both
-# sandboxes - on a port of its own. One serves while the other is idle; an
+# Two colors, blue and green, each a whole set - the server and its
+# sandbox - on a port of its own. One serves while the other is idle; an
 # upgrade starts the idle color on the new release, waits for it, points the
 # edge at it and then stops the old one, so nobody sees the switch.
 # deploy/upgrade.sh and deploy/rollback.sh make the moves; deploy/README.md
@@ -81,14 +81,13 @@ x-server-environment:
   PORT: '3000'
   QUALY_STORAGE_LOCAL_ROOT: /var/lib/qualy/storage
   QUALY_WEB_RELEASE_STORE: /var/lib/qualy/web
-  QUALY_SANDBOX_RUNTIME_SOCKET: /run/qualy-sandbox/runtime/runtime.sock
-  QUALY_SANDBOX_AUTHORING_SOCKET: /run/qualy-sandbox/authoring/authoring.sock
+  QUALY_SANDBOX_SOCKET: &sandbox-socket /run/qualy-sandbox/sandbox.sock
   NODE_OPTIONS: --max-old-space-size=${QUALY_SERVER_HEAP_MB:-512}
 
-# The sandbox pair, hardened as docs/architecture/sandbox.md requires:
-# no network, read-only root, no capabilities, non-root, one unix socket
-# each on a volume of its own. Neither is given .env: a sandbox's
-# environment is its own socket path and limits, never a business secret.
+# The sandbox: the release's own image with another command, sealed as
+# docs/architecture/sandbox.md requires - no network, read-only root, no
+# capabilities, non-root, one unix socket on a volume of its own. It is not
+# given .env: all it is told is where to listen, never a business secret.
 x-sandbox: &sandbox
   restart: unless-stopped
   init: true
@@ -98,34 +97,27 @@ x-sandbox: &sandbox
   cap_drop: [ALL]
   security_opt:
     - no-new-privileges:true
+  command: ['node', 'apps/sandbox/src/main.ts']
+  environment:
+    QUALY_SANDBOX_SOCKET: *sandbox-socket
+  pids_limit: 256
+  # what the editor's help stands on is laid out here when it starts
+  tmpfs:
+    - /tmp:size=128m,noexec,nosuid,nodev
+  mem_limit: ${QUALY_SANDBOX_MEMORY:-1g}
+  cpus: 2
+  # the image's own check asks the server; this process has a socket
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "require('node:net').connect(process.env.QUALY_SANDBOX_SOCKET).on('connect', () => process.exit(0)).on('error', () => process.exit(1))"
+    interval: 15s
+    timeout: 3s
+    start_period: 20s
   stop_grace_period: 10s
   logging: *logging
-
-x-sandbox-runtime: &sandbox-runtime
-  <<: *sandbox
-  pids_limit: 64
-  tmpfs:
-    - /tmp:size=32m,noexec,nosuid,nodev
-  mem_limit: 256m
-  # Two CPUs of quota for ONE worker. The worker's evaluations are one
-  # thread, but V8 compiles the engine and collects garbage on others, and
-  # under a one-CPU quota the container was throttled in every scheduling
-  # period it ran: measured on the production host, evaluations that take
-  # 10ms spiked to 117ms, over the 100ms hard deadline. With two, no period
-  # was throttled and nothing passed 58ms (docs/deployment.md, 2026-09-29).
-  cpus: 2
-  environment:
-    # one QuickJS worker at a time: the scoring deadline is wall-clock, and
-    # two workers sharing the quota interrupted healthy formulas
-    QUALY_SANDBOX_POOL_SIZE: ${QUALY_SANDBOX_POOL_SIZE:-1}
-
-x-sandbox-authoring: &sandbox-authoring
-  <<: *sandbox
-  pids_limit: 128
-  tmpfs:
-    - /tmp:size=256m,noexec,nosuid,nodev
-  mem_limit: 512m
-  cpus: 2
 
 services:
   postgres:
@@ -274,9 +266,7 @@ services:
     <<: *server
     image: qualy-server:${QUALY_RELEASE_BLUE:-none}
     profiles: [blue]
-    environment:
-      <<: *server-environment
-      QUALY_VERSION: ${QUALY_RELEASE_BLUE:-none}
+    environment: *server-environment
     ports:
       # loopback by default: the edge proxy on this host is the public face
       - '${QUALY_BIND:-127.0.0.1}:${QUALY_PORT_BLUE:-3001}:3000'
@@ -284,58 +274,40 @@ services:
       - storage:/var/lib/qualy/storage
       # the web releases the deploy job installed; the server only reads them
       - web_releases:/var/lib/qualy/web:ro
-      # The sandbox sockets, read-only: the server only connects, and Linux
+      # The sandbox's socket, read-only: the server only connects, and Linux
       # lets a unix socket on a read-only mount be connected to (the EROFS
       # check on write covers files, directories and links, not sockets;
       # measured: a client on an :ro mount gets its answer, a write there
       # gets EROFS). Creating and removing the socket is the sandbox's, on
-      # its read-write mount. Each color's pair has volumes of its own, so a
-      # server only ever reaches the sandboxes of its own release.
-      - sandbox_runtime_blue:/run/qualy-sandbox/runtime:ro
-      - sandbox_authoring_blue:/run/qualy-sandbox/authoring:ro
+      # its read-write mount. Each color's has a volume of its own, so a
+      # server only ever reaches the sandbox of its own release.
+      - sandbox_blue:/run/qualy-sandbox:ro
 
-  sandbox-runtime-blue:
-    <<: *sandbox-runtime
-    image: qualy-sandbox-runtime:${QUALY_RELEASE_BLUE:-none}
+  sandbox-blue:
+    <<: *sandbox
+    image: qualy-server:${QUALY_RELEASE_BLUE:-none}
     profiles: [blue]
     volumes:
-      - sandbox_runtime_blue:/run/qualy-sandbox/runtime
-
-  sandbox-authoring-blue:
-    <<: *sandbox-authoring
-    image: qualy-sandbox-authoring:${QUALY_RELEASE_BLUE:-none}
-    profiles: [blue]
-    volumes:
-      - sandbox_authoring_blue:/run/qualy-sandbox/authoring
+      - sandbox_blue:/run/qualy-sandbox
 
   server-green:
     <<: *server
     image: qualy-server:${QUALY_RELEASE_GREEN:-none}
     profiles: [green]
-    environment:
-      <<: *server-environment
-      QUALY_VERSION: ${QUALY_RELEASE_GREEN:-none}
+    environment: *server-environment
     ports:
       - '${QUALY_BIND:-127.0.0.1}:${QUALY_PORT_GREEN:-3002}:3000'
     volumes:
       - storage:/var/lib/qualy/storage
       - web_releases:/var/lib/qualy/web:ro
-      - sandbox_runtime_green:/run/qualy-sandbox/runtime:ro
-      - sandbox_authoring_green:/run/qualy-sandbox/authoring:ro
+      - sandbox_green:/run/qualy-sandbox:ro
 
-  sandbox-runtime-green:
-    <<: *sandbox-runtime
-    image: qualy-sandbox-runtime:${QUALY_RELEASE_GREEN:-none}
+  sandbox-green:
+    <<: *sandbox
+    image: qualy-server:${QUALY_RELEASE_GREEN:-none}
     profiles: [green]
     volumes:
-      - sandbox_runtime_green:/run/qualy-sandbox/runtime
-
-  sandbox-authoring-green:
-    <<: *sandbox-authoring
-    image: qualy-sandbox-authoring:${QUALY_RELEASE_GREEN:-none}
-    profiles: [green]
-    volumes:
-      - sandbox_authoring_green:/run/qualy-sandbox/authoring
+      - sandbox_green:/run/qualy-sandbox
 
 volumes:
   pg_data: {}
@@ -344,7 +316,6 @@ volumes:
   # the web releases the deploy job installs, the current one and those
   # before it (QUALY_WEB_RELEASE_RETAIN_COUNT / _HOURS in .env)
   web_releases: {}
-  sandbox_runtime_blue: {}
-  sandbox_authoring_blue: {}
-  sandbox_runtime_green: {}
-  sandbox_authoring_green: {}
+  # each color's sandbox socket
+  sandbox_blue: {}
+  sandbox_green: {}

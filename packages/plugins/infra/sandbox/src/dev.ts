@@ -6,9 +6,9 @@
 import { locateManifest } from '@qualy/assembly'
 import { pluginsExporting } from '@qualy/assembly/host'
 import type { DevServiceContext } from '@qualy/plugin-kit/dev'
+import { runningRelease, sandboxSocketPath } from '@qualy/sandbox'
 import { sandboxServer } from '@qualy/sandbox/server'
 import { Effect, Layer } from 'effect'
-import { runningRelease, sandboxSocketPath } from './connection.ts'
 
 export const prepare = ({ plugin }: DevServiceContext) =>
   Effect.sync(() =>

@@ -8,49 +8,48 @@ commands.
 
 ## What a release is
 
-Three images built from one checkout and tagged alike:
+One image, `qualy-server:<release>`, built from one checkout. What it is run
+as decides what it does:
 
-| image                               | runs                                                          |
-| ----------------------------------- | ------------------------------------------------------------- |
-| `qualy-server:<release>`            | the server (default command) and the migration job (`deploy`) |
-| `qualy-sandbox-runtime:<release>`   | formula scoring, behind one unix socket                       |
-| `qualy-sandbox-authoring:<release>` | formula compilation, behind one unix socket                   |
+| command                            | runs                                                      |
+| ---------------------------------- | --------------------------------------------------------- |
+| the image's own                    | the server                                                |
+| `node apps/cli/src/main.ts deploy` | the migration job, once per release                       |
+| `node apps/sandbox/src/main.ts`    | the sandbox: formulas, sealed off, behind one unix socket |
 
-They are built on a machine with the repository checked out:
+It is built on a machine with the repository checked out:
 
 ```sh
-pnpm release:build <release> --check     # tools/release/build-images.ts
+pnpm release:build <release> --check     # tools/release/build-image.ts
 ```
 
 A named release is built from a snapshot of the commit, not from the working
-directory: a detached git worktree of HEAD is the build context of all three
-images, so nothing the working directory holds beyond the commit can reach
-them. Changes to anything the build reads are refused (commit them, or build
-without a name and get a `-dirty` tag, or pass `--allow-dirty`). The images
-are built for `linux/amd64` unless `--platform` says otherwise, and once
-built they are inspected: same platform, same revision, or the release is
-removed. Each image records the commit it came from as
-`org.opencontainers.image.revision`.
+directory: a detached git worktree of HEAD is the build context, so nothing
+the working directory holds beyond the commit can reach the image. Changes to
+anything the build reads are refused (commit them, or build without a name
+and get a `-dirty` tag, or pass `--allow-dirty`). The image is built for
+`linux/amd64` unless `--platform` says otherwise, and once built it is
+inspected: that platform, that revision, or the release is removed. It
+records the commit it came from as `org.opencontainers.image.revision`.
 
 A production release is built by the release workflow instead: a `v*` tag
-builds, smokes and pushes the three images and records their digests in
-`release.json` on the tag's GitHub release. The deploy workflow sends those
-digests to the host's launcher (`ops/deploy-host/`), which pulls them, checks
-they are one release, takes this directory out of the release's own server
-image and runs its `upgrade.sh` - so on that host the scripts below live in
+builds, smokes and pushes the image and records its digest in `release.json`
+on the tag's GitHub release. The deploy workflow sends that digest to the
+host's launcher (`ops/deploy-host/`), which pulls it, checks that it is that
+release, takes this directory out of it and runs its `upgrade.sh` - so on
+that host the scripts below live in
 `/opt/qualy/releases/<release>/deploy/`, `.env` and `collector.env` in
 `/opt/qualy/`, and `/opt/qualy/current` points at the serving release's
-scripts. Elsewhere, images can also be moved as a file:
+scripts. Elsewhere, the image can also be moved as a file:
 
 ```sh
-docker save qualy-server:<release> qualy-sandbox-runtime:<release> qualy-sandbox-authoring:<release> \
-  | ssh host docker load
+docker save qualy-server:<release> | ssh host docker load
 ```
 
 ## Two colors
 
 `compose.yaml` runs the release in two colors, blue and green, each a whole
-set - the server and both sandboxes - on a port of its own (`QUALY_PORT_BLUE`,
+set - the server and its sandbox - on a port of its own (`QUALY_PORT_BLUE`,
 `QUALY_PORT_GREEN`, 3001 and 3002 on loopback). One serves; the other is idle,
 stopped on the release it last ran. The edge proxy is pointed at the serving
 color through a snippet the site imports (`/etc/caddy/qualy/upstream.caddy`,

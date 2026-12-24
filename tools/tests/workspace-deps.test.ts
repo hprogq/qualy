@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { builtinModules } from 'node:module'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { packageOf, runtimeImports } from '../lib/imports.ts'
 import { walkSources } from '../lib/walk.ts'
 import { runtimeClosure, runtimeFilter } from '../release/runtime-closure.ts'
 
@@ -45,9 +46,6 @@ const manifestPaths = (): string[] => {
 }
 
 const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8')) as Manifest
-
-/** the workspace package a specifier belongs to: `@qualy/ui/button` -> `@qualy/ui` */
-const packageOf = (specifier: string) => specifier.split('/').slice(0, 2).join('/')
 
 const NAMES_A_PACKAGE = /(?:from\s+'(@qualy\/[^']+)'|import\(\s*'(@qualy\/[^']+)')/g
 
@@ -98,22 +96,6 @@ describe('what a package says it depends on', () => {
       match[1]!,
     ])
     expect(filters).toEqual(runtimeFilter())
-  })
-
-  // Each sandbox image installs one app's production closure and prunes to
-  // it; the install filter in the Dockerfile and the app the pruner is told
-  // about are two spellings of one name, kept equal here.
-  it('installs and prunes each sandbox image from the one app it names', () => {
-    for (const dockerfile of [
-      'apps/sandbox-runtime/Dockerfile',
-      'apps/sandbox-authoring/Dockerfile',
-    ]) {
-      const text = fs.readFileSync(path.join(ROOT, dockerfile), 'utf8')
-      const installed = /--filter-prod\s+'?(@qualy\/[a-z-]+)\.\.\.'?/.exec(text)?.[1]
-      const pruned = /prune-image-tree\.mjs\s+(@qualy\/[a-z-]+)/.exec(text)?.[1]
-      expect(installed, `${dockerfile} installs one app's closure`).toBeDefined()
-      expect(pruned, `${dockerfile} prunes to one app's closure`).toBe(installed)
-    }
   })
 
   // The release image installs the runtime closure with production
@@ -169,9 +151,7 @@ describe('what a package says it depends on', () => {
           // the package's own import map (#messages), which is no dependency
           if (used.startsWith('#')) continue
           if (used.startsWith('node:') || builtins.has(used)) continue
-          const dependency = used.startsWith('@')
-            ? used.split('/').slice(0, 2).join('/')
-            : used.split('/')[0]!
+          const dependency = packageOf(used)
           if (declared.has(dependency)) continue
           const how =
             manifest.devDependencies?.[dependency] === undefined
@@ -184,13 +164,3 @@ describe('what a package says it depends on', () => {
     expect([...new Set(offenders)]).toEqual([])
   })
 })
-
-/** what a module loads when node runs it: every specifier bar the type-only statements */
-const runtimeImports = (source: string): string[] => {
-  const runtime = source.replace(/^\s*(?:import|export)\s+type\s[^;]*?\bfrom\s+'[^']+'/gm, '')
-  const found: string[] = []
-  for (const match of runtime.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|^import\s+)'([^']+)'/gm)) {
-    found.push(match[1]!)
-  }
-  return found
-}

@@ -42,8 +42,8 @@ case $release in '' | none) refuse "$idle has never run a release; there is noth
 [ "$release" = "$current" ] && refuse "$idle last ran $release, which $active serves already"
 
 say "rolling back from $current ($active) to $release ($idle)"
-require_images "$release"
-require_images "$current"
+require_image "$release"
+require_image "$current"
 preflight
 compose up -d --wait postgres
 

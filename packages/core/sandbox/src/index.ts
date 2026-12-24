@@ -28,4 +28,5 @@ export {
   type AskRequest,
   type UseRequest,
 } from './protocol.ts'
+export { runningRelease, sandboxSocketPath } from './whereabouts.ts'
 export { logSandboxFailure, sandboxFailureAttributes, sandboxProtocolLayer } from './transport.ts'

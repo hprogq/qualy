@@ -320,7 +320,7 @@ color_port() {
 }
 
 color_services() {
-  printf 'server-%s sandbox-runtime-%s sandbox-authoring-%s' "$1" "$1" "$1"
+  printf 'server-%s sandbox-%s' "$1" "$1"
 }
 
 # where this host reaches a color's published port
@@ -331,12 +331,9 @@ color_address() {
   printf 'http://%s:%s' "$bind" "$(color_port "$1")"
 }
 
-require_images() {
-  local image
-  for image in qualy-server qualy-sandbox-runtime qualy-sandbox-authoring; do
-    docker image inspect "$image:$1" > /dev/null 2>&1 ||
-      refuse "no image $image:$1 on this host; load or pull the release first"
-  done
+require_image() {
+  docker image inspect "qualy-server:$1" > /dev/null 2>&1 ||
+    refuse "no image qualy-server:$1 on this host; load or pull the release first"
 }
 
 # the web release a color serves, from its own probe

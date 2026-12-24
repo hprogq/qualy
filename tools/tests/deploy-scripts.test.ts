@@ -485,8 +485,8 @@ describe('moving the edge from one color to the other', () => {
     expect(envOf()).toMatch(/^QUALY_RELEASE=r3$/m)
     expect(envOf()).toMatch(/^QUALY_RELEASE_GREEN=r3$/m)
     expect(envOf()).toMatch(/^QUALY_RELEASE_BLUE=r1$/m)
-    expect(asked()).toContain('up -d server-green sandbox-runtime-green sandbox-authoring-green')
-    expect(asked()).toContain('stop -t 40 server-blue sandbox-runtime-blue sandbox-authoring-blue')
+    expect(asked()).toContain('up -d server-green sandbox-green')
+    expect(asked()).toContain('stop -t 40 server-blue sandbox-blue')
   })
 
   it('leaves the edge, the record and the serving color as they were when the edge will not move', () => {
@@ -497,10 +497,8 @@ describe('moving the edge from one color to the other', () => {
     expect(envOf()).toMatch(/^QUALY_ACTIVE_COLOR=blue$/m)
     // the idle color names what it ran before, for a later rollback
     expect(envOf()).toMatch(/^QUALY_RELEASE_GREEN=r2$/m)
-    expect(asked()).toContain(
-      'stop -t 10 server-green sandbox-runtime-green sandbox-authoring-green',
-    )
-    expect(asked()).not.toContain('server-blue sandbox-runtime-blue')
+    expect(asked()).toContain('stop -t 10 server-green sandbox-green')
+    expect(asked()).not.toContain('server-blue sandbox-blue')
   })
 
   // sh has one namespace: a helper that assigned `release` or `target` once

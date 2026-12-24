@@ -3,7 +3,7 @@
 `qualy-deploy` is what the deploy workflow reaches on the server, and the one
 piece of a deployment that does not come with a release. Everything else it
 runs - `upgrade.sh`, `rollback.sh`, `lib.sh`, the compose files - is taken out
-of the release's own server image, pulled by digest from the registry named
+of the release's own image, pulled by digest from the registry named
 below. The workflow can choose a published release and nothing else: not a
 registry, not an image name, not a script.
 
@@ -15,7 +15,7 @@ registry, not an image name, not a script.
 /etc/qualy/docker/               the registry's read-only credential; root 0700
 /opt/qualy/.env                  the deployment's settings (deploy/.env.example); root 0600
 /opt/qualy/collector.env         the telemetry uplink's credentials; root 0600
-/opt/qualy/releases/<release>/   each release's deploy/, as its server image carries it; root-owned
+/opt/qualy/releases/<release>/   each release's deploy/, as its image carries it; root-owned
 /opt/qualy/releases/<release>/prefetched   a pin left by an explicit fetch, until deployed
 /opt/qualy/current               -> releases/<the release .env records as serving>
 ```
@@ -64,15 +64,15 @@ reviewed checkout, never by a release or by the workflow.
 ## Using it
 
 The deploy workflow (`.github/workflows/deploy.yml`) runs
-`deploy <release> <three digests>` or `fetch <release> <three digests>` from
-the release's `release.json`, or `rollback`, and after a deploy or a rollback
+`deploy <release> <digest>` or `fetch <release> <digest>` from the release's
+`release.json`, or `rollback`, and after a deploy or a rollback
 `doctor`, printing only each fact's verdict and name to the public log. By hand, as root:
 
 ```sh
 qualy-deploy check
 qualy-deploy doctor                                          # every fact the deployment should hold; reads only
 qualy-deploy image-gc-preview                                 # show exactly which local image references would go
-qualy-deploy fetch v0.1.0 sha256:... sha256:... sha256:...   # pull, verify, extract; runs nothing
+qualy-deploy fetch v0.1.0 sha256:...                         # pull, verify, extract; runs nothing
 QUALY_ENV_FILE=/opt/qualy/.env /opt/qualy/current/deploy/backup.sh /var/backups/qualy
 ```
 
@@ -87,17 +87,19 @@ exit 1 when anything fails. It changes nothing and takes no lock.
 ### 本机镜像保留
 
 `deploy` 成功且旧色停下后，launcher 在同一把部署锁内清理镜像。无论是否刚回滚，两个颜色记录的版本始终保留；
-按 server 镜像构建时间从新到旧补足三套。单独执行 `fetch` 会保护预拉版本，直到该版本成功部署，不计入补足名额。
+按镜像构建时间从新到旧补足三个。单独执行 `fetch` 会保护预拉版本，直到该版本成功部署，不计入补足名额。
 root 可在 `/etc/qualy/deploy.conf` 用 `QUALY_DEPLOY_IMAGE_KEEP` 调整目标数量（1–99），设为 `0` 停用自动删除。
 这是保留目标，不是硬上限；受保护的版本可能使实际保留数更多。
 
-只清理由 launcher 拉取且能核对来源的完整三件套：镜像标签、仓库来源和已保存的 server digest 必须一致。
-任何容器（包括已停止的）引用其中一份镜像，或镜像有额外标签，整套都不删。只删除通过核对的本机引用，
+只清理由 launcher 拉取且能核对来源的镜像：镜像标签、仓库来源和已保存的 digest 必须一致。
+任何容器（包括已停止的）引用它，或它有额外标签，就不删。只删除通过核对的本机引用，
 包括 Docker containerd 镜像存储保留的独立 digest 引用；不做全局清理，不动远端镜像仓库、容器、数据卷、
 备份或 Web release store。清理失败记录告警，不改变已成功的部署结果。
 
-从旧 launcher 升级时，如果已有预拉但还没部署的版本，先对这些版本重新执行 `fetch` 补上保护，再运行
-`image-gc-preview` 检查当前候选。预览沿用同一把锁，不删除镜像。
+`image-gc-preview` 列出当前候选，沿用同一把锁，不删除镜像。
+
+一个版本曾经是三个镜像，那时的 launcher 要三个 digest。部署第一个单镜像版本之前，先按上面的步骤换上这个文件；
+旧版本留下的 `qualy-sandbox-*` 镜像不归它清理，确认不再回滚到旧版本后手工删除。
 
 `current` always names the release `.env` records as serving, and only the
 launcher moves it, after it has run one of a release's scripts; a fetch

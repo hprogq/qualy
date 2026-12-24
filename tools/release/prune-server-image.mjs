@@ -2,8 +2,8 @@
 //
 // Runs inside the image build, after a production-only install of the
 // runtime closure: the application (the root package, whose dependencies are
-// the plugins), the server host and the deploy CLI, with every workspace
-// package they depend on. Everything else in the checkout - tests, the
+// the plugins), the server host, the deploy CLI and the sandbox, with every
+// workspace package they depend on. Everything else in the checkout - tests, the
 // browser halves' sources, the dev toolchain, the tools, the documents - is
 // removed. The closure is asked of pnpm rather than written down, so a plugin
 // added to the manifest and the root package.json is in the image without
@@ -11,8 +11,8 @@
 // gate asks through too (runtime-closure.ts), so the tree the gate vouches for
 // is the tree kept here.
 //
-// Plain .mjs, like the sandbox images' pruner: it is a build step, not part
-// of the application. The module it imports is TypeScript node runs directly.
+// Plain .mjs: it is a build step, not part of the application. The module it
+// imports is TypeScript node runs directly.
 import fs from 'node:fs'
 import path from 'node:path'
 import { runtimeClosure } from './runtime-closure.ts'

@@ -55,6 +55,14 @@ describe.each([
     expect((await run({ do: 'count' })).parts).toEqual([0])
   })
 
+  it('make way for a fresh one after a job, once there has been none for a while', async () => {
+    const { run } = await up({ ...kind, freshAfterMs: 150 })
+    const nth = async () => (await run({ do: 'say which job this is' })).parts
+    expect([await nth(), await nth()]).toEqual([[1], [2]])
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect([await nth(), await nth()]).toEqual([[1], [2]])
+  })
+
   it('turn away what there is no room to wait for', async () => {
     const { workers, run } = await up({ ...kind, waiting: 1 })
     const first = run({ do: 'count' })

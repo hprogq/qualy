@@ -1,8 +1,14 @@
 import { Refused, attend } from '../../src/server/attend.ts'
 
+let jobs = 0
+
 /** does as it is told, and what a real one never should */
 attend<{ readonly do: string; readonly times?: number }>(async (request, say) => {
+  jobs += 1
   switch (request.do) {
+    case 'say which job this is':
+      say(jobs)
+      return
     case 'count':
       for (let at = 0; at < (request.times ?? 1); at += 1) say(at)
       return

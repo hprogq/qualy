@@ -1,11 +1,11 @@
 name: connectivity
 
 # A measurement, run by hand before the release workflow is relied on: how
-# long this builder takes to push one release's images to the registry
+# long this builder takes to push one release's image to the registry
 # production pulls from (the registry is in China, the builder is not), and
-# whether the server's SSH port answers from here. The images go up under a
+# whether the server's SSH port answers from here. The image goes up under a
 # connectivity-<run> tag through the same script a release uses; nothing
-# ever deploys them.
+# ever deploys it.
 #
 # Needs the repository variables QUALY_REGISTRY (docker.cnb.cool/<org>/<repo>),
 # QUALY_DEPLOY_HOST and QUALY_DEPLOY_PORT, and the release environment's
@@ -34,22 +34,22 @@ jobs:
           node-version: 26.15.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: build the release images
-        run: node tools/release/build-images.ts "$RELEASE" --platform linux/amd64
+      - name: build the release image
+        run: node tools/release/build-image.ts "$RELEASE" --platform linux/amd64
       - name: log in to the registry
         env:
           TOKEN: ${{ secrets.QUALY_REGISTRY_PUSH_TOKEN }}
         run: printf '%s' "$TOKEN" | docker login "${REGISTRY%%/*}" -u cnb --password-stdin
-      - name: push them, timed
+      - name: push it, timed
         run: |
           started=$(date +%s)
-          node tools/release/push-images.ts "$RELEASE" "$REGISTRY" --out release.json | tee push.log
+          node tools/release/push-image.ts "$RELEASE" "$REGISTRY" --out release.json | tee push.log
           {
             echo "### Push to $REGISTRY"
             echo
             echo "Total: $(( $(date +%s) - started ))s"
             echo
-            grep '^push-images: qualy-' push.log | sed 's/^push-images: /- /'
+            grep '^push-image: qualy-' push.log | sed 's/^push-image: /- /'
           } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: docker logout "${REGISTRY%%/*}"
