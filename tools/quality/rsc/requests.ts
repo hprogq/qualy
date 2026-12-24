@@ -7,6 +7,7 @@ import {
   QUALY_RENDER_REFUSED_HEADER,
 } from '@qualy/release-contract'
 import { renders } from './host.ts'
+import { SOURCE_MAP_POINTER } from '../support/source-map-pointer.ts'
 import { manifestOf, pageOf, signIn } from './reader.ts'
 import { check, dist, site } from './run.ts'
 
@@ -23,12 +24,8 @@ export const publicAssetNames = () => {
     named,
   )
   const scripts = files.filter((file) => file.endsWith('.js'))
-  // the pointer a browser follows is a comment at the end of the script; a
-  // compiler that writes source maps of its own holds the words as text
   const maps = scripts.filter((file) =>
-    /\/\/[#@]\s*sourceMappingURL=[^\s'"]+\s*$/.test(
-      fs.readFileSync(path.join(directory, file), 'utf8'),
-    ),
+    SOURCE_MAP_POINTER.test(fs.readFileSync(path.join(directory, file), 'utf8')),
   )
   check(
     'keeps source map pointers out of the public RSC scripts',
