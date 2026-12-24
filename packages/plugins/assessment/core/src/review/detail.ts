@@ -35,7 +35,7 @@ import {
   type ReviewInstanceDetailRow,
   revisionPayloadOf,
 } from './db.ts'
-import { decisionsAt, wordEnds } from './decision.ts'
+import { decisionsAt, wordEnds } from './words.ts'
 import type { ReviewDeps } from './deps.ts'
 import { admittedToday } from './form-bounds.ts'
 import { type PanelVoteRow, resolvedPanelOpinions } from './panel-db.ts'
