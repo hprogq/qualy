@@ -10,7 +10,8 @@ import { APP_SHELL, PUBLIC, navigationGroups, permissionOf } from '@qualy/ui-con
 import { orgApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
-import { orgApiHandlers, serviceLayer } from './server/index.ts'
+import { orgApiHandlers } from './server/http.ts'
+import { serviceLayer } from './server/index.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -76,4 +77,4 @@ export default plugin
 
 // the handler layers stay named exports beside the descriptor: tests build
 // single groups from them, and a value export costs nothing
-export { orgApiHandlers as apiHandlers } from './server/index.ts'
+export { orgApiHandlers as apiHandlers } from './server/http.ts'
