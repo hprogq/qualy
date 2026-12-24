@@ -25,6 +25,7 @@
 - [Web Release 协议](architecture/web-release.md)：旧标签页兼容、release store 和服务端校验。
 - [公式运行时](architecture/formula-runtime.md)：一条公式怎样从源码变成分数，怎样增加一种语言。规则见[认定与公式计分](assessment-formula-recognition.md)，理由见 [ADR 0015](adr/0015-formula-languages-as-plugins.md)。
 - [沙箱架构](architecture/sandbox.md)：公式在哪里编译和运行，怎样隔离。
+- [批次历史与公示](architecture/publication.md)：批次的每一次变化怎样记录，怎样还原任意时刻，公示保存什么、什么时候给谁看。
 - [租户设置与术语](architecture/settings.md)：设置目录和文档上下文。
 - [AI 网关与助手](architecture/assistant.md)：一项能力怎么声明，发给模型什么，操作怎么批准。分工的理由见 [ADR 0014](adr/0014-assistant-platform-boundary.md)。
 - [生产部署](deployment.md)：镜像、迁移、双色切换、回滚和备份。

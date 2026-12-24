@@ -230,20 +230,20 @@ authorize(principal, code, resource) =
 
 **权限目录**（`./permissions` 纯常量，`Access.permissions` 上车）：
 
-| code                           | phaseControlled | 说明                                                                                                                                               |
-| ------------------------------ | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| assessment.batch.manage        | ×               | 批次/阶段/题目/花名册管理（org-scope）                                                                                                             |
-| assessment.batch.force-advance | ×               | 强制切换阶段（必填理由）                                                                                                                           |
-| assessment.publication.manage  | ×               | 公示全生命周期（含 retract，理由必填）。**暂不提供**（§32.91⑥，裁决 #22）：不进目录与批次接纳，码保留                                              |
-| assessment.entry.proxy         | ✓               | **代录**：替学生提交其本可自提的材料（subject=学生，走正常审核链，§13）。**暂不提供**（§32.91⑥，裁决 #22）：不进目录、批次接纳与阶段编辑器，码保留 |
-| assessment.entry.record        | ✓               | **行政认定**：扣分与特殊加分，trusted 直接生效不走审核（§13）                                                                                      |
-| assessment.entry.resubmit      | ✓               | 对**终态条目**发起新一轮（申诉窗内即申诉轮，§15）                                                                                                  |
-| assessment.review.process      | ✓               | 审核链动作（approve/reject/escalate/投票）                                                                                                         |
-| assessment.review.reopen       | ✓               | 复查：替参评人对已定结论发起申诉，走完整复核链，不消耗其申诉（§32.87）                                                                             |
-| assessment.entry.redetermine   | ×               | 重新认定：流程外直接给出新结论，系统管理员不天然拥有（§32.87）                                                                                     |
-| assessment.entry.read-all      | ×               | 查看全部申报：无任务上下文地查看参评人提交过的全部申报与成绩账页，只读（§32.98）                                                                   |
-| assessment.result.view-peers   | ✓               | 看他人公示（≠ 看排名）                                                                                                                             |
-| assessment.ranking.view        | ✓               | 看排名                                                                                                                                             |
+| code                             | phaseControlled | 说明                                                                                                                                               |
+| -------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| assessment.batch.manage          | ×               | 批次/阶段/题目/花名册管理（org-scope）                                                                                                             |
+| assessment.batch.force-advance   | ×               | 强制切换阶段（必填理由）                                                                                                                           |
+| assessment.publication.manage    | ×               | 生成、设置、确认和结束公示，由公示插件提供；另须能管理整个批次（§32.119 ⑥）                                                                        |
+| assessment.entry.proxy           | ✓               | **代录**：替学生提交其本可自提的材料（subject=学生，走正常审核链，§13）。**暂不提供**（§32.91⑥，裁决 #22）：不进目录、批次接纳与阶段编辑器，码保留 |
+| assessment.entry.record          | ✓               | **行政认定**：扣分与特殊加分，trusted 直接生效不走审核（§13）                                                                                      |
+| assessment.entry.resubmit        | ✓               | 对**终态条目**发起新一轮（申诉窗内即申诉轮，§15）                                                                                                  |
+| assessment.review.process        | ✓               | 审核链动作（approve/reject/escalate/投票）                                                                                                         |
+| assessment.review.reopen         | ✓               | 复查：替参评人对已定结论发起申诉，走完整复核链，不消耗其申诉（§32.87）                                                                             |
+| assessment.entry.redetermine     | ×               | 重新认定：流程外直接给出新结论，系统管理员不天然拥有（§32.87）                                                                                     |
+| assessment.entry.read-all        | ×               | 查看全部申报：无任务上下文地查看参评人提交过的全部申报与成绩账页，只读（§32.98）                                                                   |
+| ~~assessment.result.view-peers~~ | ✓               | 已删除：看到他人的什么由每次公示的设置决定（§32.119 ⑥）                                                                                            |
+| ~~assessment.ranking.view~~      | ✓               | 已删除：同上                                                                                                                                       |
 
 **参评人操作码**（不在上表，也不在 RBAC 目录里）：`assessment.entry.create / edit / submit / withdraw` 与 `assessment.result.view-self`。
 前四个受阶段开关控制，`result.view-self` 不受控（任何阶段都可进成绩页，页面内容随状态变化：预览→S1→S2）。
@@ -477,7 +477,7 @@ record/import 来源 ──创建即──▶ approved（trusted，不建审核�
 
 ## 17. Publication：与 Phase 完全正交
 
-> 本章保留最初的设计。现行规则见 §32.117：写明数据截止时间，不冻结批次，不撤回，不分第一次和最终，不改变阶段；「公示不是阶段」「正式公示是不可变快照」两条不变。
+> 本章保留最初的设计。现行规则见 §32.117 与 §32.119：写明数据截止时间，保存当时的整个批次，不冻结批次，不分第一次和最终，不改变阶段；「公示不是阶段」「正式公示是不可变快照」两条不变。表、接口和状态以[批次历史与公示](architecture/publication.md)为准。
 
 Phase 回答"现在允许干什么"，Publication 回答"正式对外公布了哪个结果版本"。**没有公示期这种阶段**。Publication + PublicationRow 本身就是 immutable snapshot envelope，v1 不另建 ResultSnapshot 聚合。
 
@@ -508,7 +508,7 @@ READY 后 rows 不可改与"裁决并列"因此不再互相矛盾。
 - **SCHEDULED 即冻结**（集合精确化，裁决 §32.12）：批次打 `input_frozen_by_publication_id` 标记；**拒绝**——审核决定、提交送审、对非草稿条目追加 revision、题目配置修改（含作废）、roster 变更、申诉裁决；**放行纯草稿编辑**（从未提交过的 draft 不构成任何可见分歧，冻结它只是折磨学生）。错误码 `PUBLICATION_SCHEDULED_FROZEN`，提示"存在已预告公示，请先取消预告"。取消预告需 `publication.manage` + 理由，时间线回落"待定"；取消 = SCHEDULED→CANCELLED→修正→重算→重新准备。**发布时刻断言分裂**（裁决 §32.18，取代早先"不一致即中止"）：_外部漂移_（live 数据与 manifest 不符 = 冻结守卫被绕过）→ **照发 + CRITICAL 告警** + 事后调查、必要时 retract——冻结的 rows 就是管理员预览确认并预告出去的官方结果，到点不发才是被消灭过的失败模式；_快照内部损坏_（rows 与自身 manifest 对不上，如行数缺员）→ **中止 + 告警**——那不是守约，是发布残次品，且应在 READY 期就查死。**已向学生承诺 9:00 公布，就不允许 9:00 因后台复检失败而不公布**——复检发生在 SCHEDULED 之前，发布本身是纯机械动作。
 - **发布编排（领域代码显式写死，两段式——裁决 §32.22，取代早先单事务版）**：guard 检查当前处于**公示创建期**（§10：先结账、再 preflight、再预告）。**schedule 段**：READY→SCHEDULED + 武装所绑 publication 边界 + 表单落 appeal_deadline（预填 publish_at+偏移，写入申诉处理期 planned；"+3 个工作日"辅助计算器纯前端，落库普通 timestamptz，**v1 不建 BusinessCalendar**）——**不 advance phase**（管理员 8.31 预告 9.10 的公示，8.31 绝不能就进申诉期）。**effective 段**（调度追认或读路径惰性物化）：SCHEDULED→PUBLISHED + 申诉期 `actual_entry_at := publish_at`、`processed_at := now`，同一事务——publish_at 与 actual_entry_at 是同一事实的两面，谁也不是谁的副本。立即发布 = 当场执行 effective 段。`publishFinal()` 同构（+ supersede S1 状态，内容永远可查）。**retract 编排**（ADR 0009 补全）：retract → 当前申诉期落边界 → 进入/保持"申诉处理"性质阶段（resubmit ×、review/reopen ✓）→ 清完在途轮 → 需学生补交则插 scoped 补充期 → **向后插入**新的公示创建期 → 新 S1（旧轮未清则新 S1 的 preflight 天然拦截）。绝不回退原 ordinal。不建设"任意事件 → 任意阶段"通用规则引擎。
 - **排名只存在于正式 Publication**：ranking_policy = `{partitionNodeType?(年级/学院…，分区键**从冻结的 anchor_lineage 按 nodeTypeId 找祖先，禁查 live org**——否则类型漂移防线白建；缺省=整批次), tieBreak: 总分→品德→学业→文体, 纳入范围}`；仍并列 → 标记 unresolved tie 交学院裁决——裁决是**实体**不是裸 UPDATE：`ranking_tie_resolutions(score_run_id, partition_key, tied_participant_ids, resolved_order, reason, actor_id, created_at)`（锚 score_run，publication 派生），rank 由它导出，可审计；**禁止用 user_id/created_at 静默破除并列**。批次范围 ≠ 排名范围。填报期无任何实时排名。
-- **可见性三权分立**：view_self（恒可）、view_peers（租户配置）、ranking.view。默认：S1 `{own:✓, peers:按配置, rank:×}`；S2 `{own:✓, peers:按配置, rank:✓}`。
+- **可见性三权分立**（已由 §32.119 ⑤⑥取代：他人的结果与名次由每次公示的设置决定）：view_self（恒可）、view_peers（租户配置）、ranking.view。默认：S1 `{own:✓, peers:按配置, rank:×}`；S2 `{own:✓, peers:按配置, rank:✓}`。
 
 ## 18. 归档
 
@@ -575,20 +575,20 @@ sandbox/llm ✓，formula ✗（有综测语义）、grades ✗（有自有业�
 
 原则：第一段产品域 `assessment`；名词复数、无动作段（禁止 /doApprove /publishResult）；状态变化 `PUT …/status`；领域决定作为一等资源 `POST …/decisions`、`POST …/votes`；列表一律 keyset 分页；响应带 capabilities/manageable；**新增/改名与 `tools/tests/support/frozen-routes.ts` 同笔更新**。路由预案：
 
-| 方法 路径                                                                                                         | 说明                                                                             |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| GET/POST `/assessment/batches`；GET/PATCH `/assessment/batches/{id}`                                              | 批次                                                                             |
-| GET/PUT `…/{id}/phases`；PUT `…/{id}/phase`                                                                       | 阶段计划编辑；推进（manual/force 带 reason）                                     |
-| GET `…/{id}/timeline`                                                                                             | 学生视角派生时间线                                                               |
-| GET `…/{id}/participants`；GET/PATCH `…/{id}/participant-placements`（§32.86）；PUT `…/participants/{pid}/status` | 花名册                                                                           |
-| GET/POST `…/{id}/items`；GET/PATCH `/assessment/items/{id}`；GET/PUT `…/{id}/score-groups`                        | 题目与组树                                                                       |
-| POST `/assessment/entries`；GET `…/{id}`；POST `…/{id}/revisions`；PUT `…/{id}/status`                            | 条目：新建/详情/追加修订(**仅本人**——代录是原子创建无后续修订权)/submit·withdraw |
-| GET `/assessment/review/inbox`；POST `/assessment/review/instances/{id}/decisions`；POST `…/votes`                | 收件箱与审核                                                                     |
-| GET `/assessment/batches/{id}/my-result`                                                                          | 实时预览（含 breakdown）                                                         |
-| POST/GET `/assessment/batches/{id}/score-runs`                                                                    | 试算                                                                             |
-| POST `/assessment/publications`；GET `…/{id}`；GET `…/{id}/preflight`；PUT `…/{id}/status`；GET `…/{id}/rows`     | 公示全流程（scheduled 时 body 带 publishAt+appealDeadline）                      |
-| POST `/assessment/entries/{id}/rounds`（锚定 publication+line；resubmit/reopen 按权限分流）                       | 申诉/复查 = 对终态条目开新一轮；决定复用 review decisions                        |
-| PUT `/assessment/batches/{id}/status`                                                                             | active / archived                                                                |
+| 方法 路径                                                                                                                                 | 说明                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| GET/POST `/assessment/batches`；GET/PATCH `/assessment/batches/{id}`                                                                      | 批次                                                                             |
+| GET/PUT `…/{id}/phases`；PUT `…/{id}/phase`                                                                                               | 阶段计划编辑；推进（manual/force 带 reason）                                     |
+| GET `…/{id}/timeline`                                                                                                                     | 学生视角派生时间线                                                               |
+| GET `…/{id}/participants`；GET/PATCH `…/{id}/participant-placements`（§32.86）；PUT `…/participants/{pid}/status`                         | 花名册                                                                           |
+| GET/POST `…/{id}/items`；GET/PATCH `/assessment/items/{id}`；GET/PUT `…/{id}/score-groups`                                                | 题目与组树                                                                       |
+| POST `/assessment/entries`；GET `…/{id}`；POST `…/{id}/revisions`；PUT `…/{id}/status`                                                    | 条目：新建/详情/追加修订(**仅本人**——代录是原子创建无后续修订权)/submit·withdraw |
+| GET `/assessment/review/inbox`；POST `/assessment/review/instances/{id}/decisions`；POST `…/votes`                                        | 收件箱与审核                                                                     |
+| GET `/assessment/batches/{id}/my-result`                                                                                                  | 实时预览（含 breakdown）                                                         |
+| POST/GET `/assessment/batches/{id}/score-runs`                                                                                            | 试算                                                                             |
+| ~~POST `/assessment/publications`~~（已由 §32.119 取代）：`/assessment/batches/{id}/publications`、`/assessment/publications/{id}` 及其下 | 公示，契约见公示插件的 `src/api.ts`                                              |
+| POST `/assessment/entries/{id}/rounds`（锚定 publication+line；resubmit/reopen 按权限分流）                                               | 申诉/复查 = 对终态条目开新一轮；决定复用 review decisions                        |
+| PUT `/assessment/batches/{id}/status`                                                                                                     | active / archived                                                                |
 
 ## 23. 导航、URL 与页面（2026-08-11 定案）
 
@@ -642,24 +642,24 @@ sandbox/llm ✓，formula ✗（有综测语义）、grades ✗（有自有业�
 
 批次进入后不占用左侧三级导航,改用页面内的批次子导航:
 
-| 路径                                           | 状态 | 内容                              |
-| ---------------------------------------------- | ---- | --------------------------------- |
-| `/assessment/batches`                          | 已建 | 批次列表                          |
-| `/assessment/batches/:batchId`                 | 已建 | 重定向到第一个分区(现为 phases)   |
-| `/assessment/batches/:batchId/overview`        | 未建 | 概览(将成为重定向目标)            |
-| `/assessment/batches/:batchId/phases`          | 已建 | 阶段安排                          |
-| `/assessment/batches/:batchId/participants`    | 已建 | 参评人员(名单,偏静态)             |
-| `/assessment/batches/:batchId/publications`    | 未建 | 公示管理                          |
-| `/assessment/batches/:batchId/settings`        | 未建 | 批次设置                          |
-| `/assessment/templates/phases`                 | 未建 | 阶段模板                          |
-| `/assessment/templates/timelines`              | 未建 | 时间线模板                        |
-| `/assessment/submissions`                      | 未建 | 填报管理(按权限自动限定范围)      |
-| `/assessment/submissions/:submissionId`        | 未建 | 某人的填报(代填也在这里,按权限)   |
-| `/assessment/reviews`                          | 未建 | 审核工作台(填报审核 + 申诉审核)   |
-| `/assessment/reviews/:reviewId`                | 未建 | 单条审核,页面结构统一、动作按类型 |
-| `/assessment/my/submissions[/:batchId]`        | 未建 | 我的填报                          |
-| `/assessment/my/publications[/:publicationId]` | 未建 | 结果公示                          |
-| `/assessment/my/appeals[/:appealId]`           | 未建 | 我的申诉                          |
+| 路径                                        | 状态 | 内容                              |
+| ------------------------------------------- | ---- | --------------------------------- |
+| `/assessment/batches`                       | 已建 | 批次列表                          |
+| `/assessment/batches/:batchId`              | 已建 | 重定向到第一个分区(现为 phases)   |
+| `/assessment/batches/:batchId/overview`     | 未建 | 概览(将成为重定向目标)            |
+| `/assessment/batches/:batchId/phases`       | 已建 | 阶段安排                          |
+| `/assessment/batches/:batchId/participants` | 已建 | 参评人员(名单,偏静态)             |
+| `/assessment/batches/:batchId/publications` | 已建 | 公示管理                          |
+| `/assessment/batches/:batchId/published`    | 已建 | 公示（参评人）                    |
+| `/assessment/batches/:batchId/settings`     | 未建 | 批次设置                          |
+| `/assessment/templates/phases`              | 未建 | 阶段模板                          |
+| `/assessment/templates/timelines`           | 未建 | 时间线模板                        |
+| `/assessment/submissions`                   | 未建 | 填报管理(按权限自动限定范围)      |
+| `/assessment/submissions/:submissionId`     | 未建 | 某人的填报(代填也在这里,按权限)   |
+| `/assessment/reviews`                       | 未建 | 审核工作台(填报审核 + 申诉审核)   |
+| `/assessment/reviews/:reviewId`             | 未建 | 单条审核,页面结构统一、动作按类型 |
+| `/assessment/my/submissions[/:batchId]`     | 未建 | 我的填报                          |
+| `/assessment/my/appeals[/:appealId]`        | 未建 | 我的申诉                          |
 
 **participants 与 submissions 不得混**:前者配置「哪些人属于这个批次」,后者管理「这些人实际填到什么状态」。
 
@@ -1735,7 +1735,7 @@ Entry。批量撤销沿这些已物化的记录进行，**绝不按 target 说�
 ③**收紧读取范围**（裁决 #21）：`userBatches` 查他人时只认管理或工作于该批次（不走 `isParticipant`），查本人不变；「某人的申报记录」逐条遵守 `mayReadEntry` 同源的四扇门，下推进 SQL（见 §32.82 修订）。
 ④**被撤销的行政认定保留锚定行**（裁决 #25）：见 §32.30 的扩展。计分读取取条目的 `source`，`voided` 且非随题作废的 record / import 条目进 `excluded` 档（`revoked`），线上带 `revoked: true`；账户总分不变（该行不进聚合器）。
 ⑤**重新开启后等待新阶段时参评人仍可读**（裁决 #27）：参评人对批次的可见性（`isParticipant`）以「任一阶段已按时钟开始」为准，不再只数最近一次归档之后开始的阶段；重新开启、新阶段尚在未来时，参评人照旧能看到批次、自己的申报、历史与成绩，能做什么仍由阶段门控回答。
-⑥**未实现的权限码不出现在任何配置入口**（裁决 #22）：`assessment.entry.proxy` 与 `assessment.publication.manage` 在真正有写路径之前移出插件声明的权限目录（`UNOFFERED_CODES`），因此不进角色编辑器、批次不再接纳（移出 `BATCH_STAFF_CODES`）、阶段编辑器不列出（`OFFERED_PHASE_CODES`）；**不删除权限码本身**：`permissions` 表、角色与批次接纳中已有的行保留且失效（目录不提供的码不授权任何事），已存阶段权限配置里的 `entry.proxy` 仍是合法配置、编辑时原样保留。**授权同步不碰这些行**（补 2026-09-25）：`planAccessSync` 的「已失效」只比较批次仍接纳的码（`BATCH_STAFF_CODES`），未提供的码既不算新增或扩大，也不算组织侧撤销，「清除失效记录」不删它们；因此旧批次不会因为曾接纳过这两个码而显示「组织侧已撤销部分权限」，只接纳过其中之一的批次自任命记录也不会因清空而撤掉 rbac 授予。`qualy.lock.json` 经 `pnpm qualy resolve` 重算；演示种子的角色与阶段配置拿掉这两个码。
+⑥**未实现的权限码不出现在任何配置入口**（裁决 #22；`assessment.publication.manage` 已由公示插件实现并提供，见 §32.119 ⑥，以下只适用于 `assessment.entry.proxy`）：`assessment.entry.proxy` 与 `assessment.publication.manage` 在真正有写路径之前移出插件声明的权限目录（`UNOFFERED_CODES`），因此不进角色编辑器、批次不再接纳（移出 `BATCH_STAFF_CODES`）、阶段编辑器不列出（`OFFERED_PHASE_CODES`）；**不删除权限码本身**：`permissions` 表、角色与批次接纳中已有的行保留且失效（目录不提供的码不授权任何事），已存阶段权限配置里的 `entry.proxy` 仍是合法配置、编辑时原样保留。**授权同步不碰这些行**（补 2026-09-25）：`planAccessSync` 的「已失效」只比较批次仍接纳的码（`BATCH_STAFF_CODES`），未提供的码既不算新增或扩大，也不算组织侧撤销，「清除失效记录」不删它们；因此旧批次不会因为曾接纳过这两个码而显示「组织侧已撤销部分权限」，只接纳过其中之一的批次自任命记录也不会因清空而撤掉 rbac 授予。`qualy.lock.json` 经 `pnpm qualy resolve` 重算；演示种子的角色与阶段配置拿掉这两个码。
 ⑦**申诉中放弃申报**（裁决 #16）：保持现有实现——申诉或复查进行中，参评人仍可放弃申报，放弃事务以 `cancelled` 终结在途轮；放弃的是整条申报而不是撤回申诉。确认框按条目所处情形说明代价（`abandonConsequence`）：申诉中的已通过条目「申诉随之结束，结果将从成绩中退出」，申诉中的未通过条目「申诉随之结束」，已通过条目「结果将从成绩中退出」，其余沿用释放名额的说法。复查（`origin=reopen`，工作人员发起）进行中时用复查的说法：「正在进行的复查随之结束」（已通过条目再加「结果将从成绩中退出」），不说「申诉」——参评人并没有发起过申诉（补 2026-09-25）。
 ⑧**未配置复核流程的参评人题目**（裁决 #17）：不强制参评人渠道的题目配置复核链，但题目编辑页「记录与审核」在复核环节为空时（审核模式在复核链区块下，提交即生效模式在说明下）明示「未配置复核流程，该项目形成结论后参评人不能发起申诉」；行政题仍由 `escalation-required` 强制配置。
 ⑨**归档批次只许收权**（裁决 #28）：已由 §32.90① 记录并落地（撤销工作人员授权、新增 deny、同步中清除失效接纳放行；addStaff、接纳新增或扩大的授权、解除 deny 拒为 `BatchReadOnly`），§9「归档后只读」处已加指向：只读约束业务事实与配置，收回授权是安全控制，不修改历史事实。
@@ -2156,9 +2156,9 @@ Entry。批量撤销沿这些已物化的记录进行，**绝不按 target 说�
 
 ⑤**来源**：①②以及④中的「评分依据」和公式参数依据用户的直接要求，③中不写死步数也是。具体数值、分值表的折叠、两项以内不折叠和修改卡片的做法是受托设计，可以另行调整。
 
-**32.117 公示写明数据截止时间，不冻结批次，不锁定规则，不改变阶段**（2026-12-23，用户裁决；取代 §17 中与下文不同的部分、§18 归档的公示前提、§32.11 的公示创建期、§32.12、§32.18、§32.22 中公示与阶段的部分、§32.27、§32.29 的撤回与取代、§32.31，以及 [ADR 0009](adr/0009-post-publication-semantics-freeze.md)；了结 §30 第 5 条）。具体做法见[公示方案](plans/publication.md)。
+**32.117 公示写明数据截止时间，不冻结批次，不锁定规则，不改变阶段**（2026-12-23，用户裁决；取代 §17 中与下文不同的部分、§18 归档的公示前提、§32.11 的公示创建期、§32.12、§32.18、§32.22 中公示与阶段的部分、§32.27、§32.29 的撤回与取代、§32.31，以及 [ADR 0009](adr/0009-post-publication-semantics-freeze.md)；了结 §30 第 5 条；保存的内容、公开时间和可见范围由 §32.119 补充）。已经实施，见[批次历史与公示](architecture/publication.md)。
 
-①**数据截止时间**：每次公示写明一个数据截止时间，可以是过去、现在或以后。公示的内容就是那一刻批次的状态，包括申报结论、名单、项目、分组和评分规则，以系统开始写入的时间为准。同一个截止时间，不论什么时候计算，结果都相同，因此晚几秒生成、当时有很多人在提交或者服务停机后补算，都不影响内容。一次操作要么全部计入，要么全部不计。截止之后的变化不计入这次公示，但要告诉管理员和有关的参评人本人。
+①**数据截止时间**：每次公示写明一个数据截止时间，可以是过去或现在（~~或以后~~，由 §32.119 ②取消）。公示的内容就是那一刻批次的状态，包括申报结论、名单、项目、分组和评分规则，以系统开始写入的时间为准。同一个截止时间，不论什么时候计算，结果都相同，因此晚几秒生成、当时有很多人在提交或者服务停机后补算，都不影响内容。一次操作要么全部计入，要么全部不计。截止之后的变化不计入这次公示，但要告诉管理员和有关的参评人本人。
 
 ②**批次照常进行**：公示不冻结批次，也不锁定评分规则和名单。公示期间和公示之后都可以新增项目、修改规则、追加阶段，重新开放填报、审核和申诉，再做下一次公示。公示也不改变阶段，没有专门的异议期，能不能申诉只看当前阶段。
 
@@ -2191,3 +2191,19 @@ Entry。批量撤销沿这些已物化的记录进行，**绝不按 target 说�
 ⑥**使用者写的名称暂不翻译**：批次名称与说明、阶段名称、项目名称、公式参数的显示名称都由使用者填写，界面切换语言时不变。以后作为一件事统一处理，不单独为公式做。
 
 ⑦**来源**：①②⑤⑥依据用户的直接要求；③④为受托设计，可以另行调整。
+
+**32.119 公示是批次在某一时刻的完整副本，公开时间可以跟随阶段**（2026-12-24；①由用户裁决，②至⑦由用户委托判断；修订 §32.117 ①，补充其④⑤，取代 §17 的表结构、并列裁决与可见性默认值，修订 §32.91 ⑥）。实现见[批次历史与公示](architecture/publication.md)。
+
+①**保存整个批次**：一次公示保存截止时间那一刻的完整批次，包括项目、分组和计分规则的版本，参评人名单，每条申报的版本、状态与认定，以及每一行得分和总分。生成之后不再重算，以后修正算分逻辑也不会改变它。批次的每一次变化都有记录，每次公示对应其中确定的一条，随时可以据此重新计算、逐人核对。
+
+②**截止时间选现在，或者批次启用之后的任何时刻**，精确到秒。不提供以后的时刻：需要准确的是截止时间，不是谁在那一刻点按钮，事后再选那个时刻，得到的内容相同。
+
+③**先核对，后公开**：生成的是草稿，只有管理员能看到。确认时系统根据批次的记录把全部结果重新计算一遍，有任何出入都不能确认。确认之后内容不能再改，由数据库保证。公开之前可以撤回确认；公开之后只能提前结束，并写明原因。草稿可以重新生成，也可以删除。
+
+④**公开时间有两种定法**：跟随一个阶段，随阶段开始和结束，阶段改期时一起变；或者自行设定，不填公开时间就是确认后立即公开，不填结束时间就是一直公开到下一次公示。进入公示阶段时可以没有公示，只有草稿定好的时间已到却没有确认时，才提醒管理员。同一批次同时只展示一次公示，下一次公开时上一次随之结束。
+
+⑤**他人的结果**：默认不公开。可以开放总分、各大类得分或者逐个勾选的项目，对整个批次或者同一单位的人开放。名次单独开关，可以限定在同一单位内排名；总分相同时依次比较指定的大类，仍然相同则并列，不用其他办法分出先后。不公开名次时，列表不按得分排列。公示结束后关闭他人的结果，自己的结果一直能看。
+
+⑥**权限**：公示需要能管理整个批次，并持有「管理公示」（`assessment.publication.manage`）。「查看他人结果」和「查看排名」两项权限删除，角色和阶段不再决定能不能看到他人的结果。
+
+⑦**归档**：已归档的批次不能再做新的公示，已有的照常展示。归档时对「还没有做过公示」的提醒，随归档与打印一起做。
