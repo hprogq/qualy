@@ -6,7 +6,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { UserDeleted } from '../../actions.ts'
 import { lockTenant, userTypeGuard } from '../db.ts'
-import { retireChallenges } from '../email-flows.ts'
+import { retireChallenges } from '../email-flows/challenges.ts'
 import {
   PlacementNotAllowed,
   userConstraints,

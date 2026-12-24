@@ -6,7 +6,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { BindingRevoked, BindingWritten } from '../../actions.ts'
 import { actorOf } from '../audit-actor.ts'
 import { db } from '../db.ts'
-import { retireChallenges } from '../email-flows.ts'
+import { retireChallenges } from '../email-flows/challenges.ts'
 import {
   AuthBindingAudienceExcluded,
   AuthBindingCredentialInvalid,

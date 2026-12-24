@@ -3,7 +3,7 @@ import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import type { Principal } from '@qualy/rbac-contract'
 import { UserCreated, UserDisabled, UserEnabled, UserMoved, UserUpdated } from '../../actions.ts'
 import { actorOf } from '../audit-actor.ts'
-import { retireChallenges } from '../email-flows.ts'
+import { retireChallenges } from '../email-flows/challenges.ts'
 import {
   businessNoConstraints,
   emailConstraints,

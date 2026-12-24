@@ -19,7 +19,7 @@ import { sameOriginPath } from './same-origin.ts'
 import { lineageOf } from './sign-in/sessions.ts'
 import { makeDemoGuard } from './demo-guard.ts'
 import { preferredLocaleOf } from './locale.ts'
-import { retireChallenges } from './email-flows.ts'
+import { retireChallenges } from './email-flows/challenges.ts'
 
 // The signed-in person's own account, as they read it.
 //

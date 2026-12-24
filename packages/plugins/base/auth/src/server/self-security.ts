@@ -7,7 +7,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { SessionsEnded, UserSessionsEnded } from '../actions.ts'
 import { actorOf } from './audit-actor.ts'
 import { db, lockTenant } from './db.ts'
-import { retireChallenges } from './email-flows.ts'
+import { retireChallenges } from './email-flows/challenges.ts'
 import { SessionNotFound, UserNotFound } from './errors.ts'
 
 // The reader's own security record: where they came in from and when, the
