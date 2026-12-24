@@ -170,3 +170,87 @@ export async function acceptRapidBackAcrossDocuments({
     await context.close()
   }
 }
+
+/**
+ * The address moved in the few milliseconds nobody listens in: after the
+ * document's payload has arrived and before the router hears the history. A
+ * back key lands there once in a while on its own; here it is put there, once
+ * before the router is made and once right after.
+ */
+export async function acceptAddressMovedWhileTakenOver({
+  context,
+  site,
+  person,
+  check,
+}: {
+  context: BrowserContext
+  site: string
+  /** somebody the reader may open */
+  person: string
+  check: (name: string, ok: boolean, detail?: unknown) => void
+}) {
+  try {
+    for (const when of ['before', 'after'] as const) {
+      const page = await context.newPage()
+      const heard: string[] = []
+      page.on('pageerror', (error) => heard.push(error.message))
+      try {
+        await page.setViewportSize({ width: 1440, height: 900 })
+        // the router reads and then writes this name as it is made
+        await page.addInitScript(`(() => {
+          if (location.pathname !== '/organization/users/${person}' || sessionStorage.getItem('moved')) return
+          const move = () => {
+            if (sessionStorage.getItem('moved')) return
+            sessionStorage.setItem('moved', '1')
+            history.replaceState(history.state, '', '/organization/users')
+          }
+          let router
+          Object.defineProperty(window, '__reactRouterDataRouter', {
+            configurable: true,
+            get: () => { if ('${when}' === 'before') move(); return router },
+            set: (made) => { router = made; move() },
+          })
+        })()`)
+        await page.goto(`${site}/organization/users/${person}`, { waitUntil: 'commit' })
+        const read = () =>
+          page
+            .evaluate<{ pathname: string; outlines: number; people: number; moved: boolean }>(`({
+              pathname: location.pathname,
+              moved: sessionStorage.getItem('moved') !== null,
+              outlines: [...document.querySelectorAll('main [data-slot="skeleton"]')].filter((one) =>
+                one.checkVisibility(),
+              ).length,
+              people: document.querySelectorAll('main [data-testid="roster-row"]').length,
+            })`)
+            .catch(() => ({ pathname: '', outlines: -1, people: 0, moved: false }))
+        let seen = await read()
+        const deadline = Date.now() + 10_000
+        while (
+          Date.now() < deadline &&
+          !(
+            seen.moved &&
+            seen.pathname === '/organization/users' &&
+            seen.outlines === 0 &&
+            seen.people > 0
+          )
+        ) {
+          await page.waitForTimeout(100)
+          seen = await read()
+        }
+        check(
+          `draws the page of an address that moved ${when} the router was made`,
+          seen.moved &&
+            seen.pathname === '/organization/users' &&
+            seen.outlines === 0 &&
+            seen.people > 0 &&
+            heard.length === 0,
+          { seen, heard },
+        )
+      } finally {
+        await page.close()
+      }
+    }
+  } finally {
+    await context.close()
+  }
+}

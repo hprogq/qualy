@@ -1,6 +1,6 @@
 import '@qualy/browser-observability/bootstrap'
 import { createFromReadableStream } from '@vitejs/plugin-rsc/browser'
-import { startTransition, StrictMode } from 'react'
+import { startTransition, StrictMode, useLayoutEffect, type ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import {
   unstable_getRSCStream as getRSCStream,
@@ -42,20 +42,45 @@ const drawnHere = (payload: RSCPayload): boolean =>
     payload.location.search === window.location.search)
 
 /**
- * Asked for once per address: should the two ever spell one address
- * differently, the page takes the document over rather than asking again
- * and again. Remembered for the tab, where storage allows it.
+ * Asks for the document of the address the reader is at, where this one was
+ * drawn for another. True when the page is about to be replaced.
+ *
+ * Once per address: should the two ever spell one address differently, the
+ * page takes the document over rather than asking again and again. That is
+ * remembered for the tab, where storage allows it, until a document is taken
+ * over at the address it was drawn for.
  */
 const REDRAWN = 'qualy.redrawn'
-const redrawnAlready = (): boolean => {
+const redrawn = (payload: RSCPayload): boolean => {
   try {
-    if (sessionStorage.getItem(REDRAWN) === window.location.href) return true
+    if (drawnHere(payload)) {
+      sessionStorage.removeItem(REDRAWN)
+      return false
+    }
+    if (sessionStorage.getItem(REDRAWN) === window.location.href) return false
     sessionStorage.setItem(REDRAWN, window.location.href)
-    return false
   } catch {
     // with nowhere to remember it, never ask twice: take the document over
-    return true
+    return false
   }
+  window.location.replace(window.location.href)
+  return true
+}
+
+/**
+ * Around the router, to look at the address once more when it is set up.
+ *
+ * Between the payload's arrival and the router's first look at the history,
+ * nobody hears the back key: an address that moved in those moments is one
+ * the router holds a page of another for, or does not know of at all. A
+ * parent's layout effect runs after the one the router starts to listen in,
+ * and in the same commit, so from here on every press is the router's own.
+ */
+const TakenOver = ({ payload, children }: { payload: RSCPayload; children: ReactNode }) => {
+  useLayoutEffect(() => {
+    redrawn(payload)
+  }, [payload])
+  return children
 }
 
 if (!document.documentElement.hasAttribute('data-browser-unsupported')) {
@@ -65,19 +90,18 @@ if (!document.documentElement.hasAttribute('data-browser-unsupported')) {
     // Drawn for an address the reader has already left: nothing on screen
     // is theirs to take over. The document of where they are is asked for
     // instead, and it is drawn for that address, so this happens once.
-    if (!drawnHere(payload) && !redrawnAlready()) {
-      window.location.replace(window.location.href)
-      return
-    }
+    if (redrawn(payload)) return
     startTransition(() => {
       hydrateRoot(
         document,
         <StrictMode>
-          <RSCHydratedRouter
-            createFromReadableStream={createFromReadableStream}
-            payload={payload}
-            fetch={navigate}
-          />
+          <TakenOver payload={payload}>
+            <RSCHydratedRouter
+              createFromReadableStream={createFromReadableStream}
+              payload={payload}
+              fetch={navigate}
+            />
+          </TakenOver>
         </StrictMode>,
       )
     })

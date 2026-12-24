@@ -6,7 +6,11 @@ import { repoRoot } from '../lib/manifest.ts'
 import { type QualyServer, startQualyServer } from '../lib/qualy-server.ts'
 import { acceptItemEditor } from './rsc/item-editor.ts'
 import { acceptParticipantLoading } from './rsc/participant-loading.ts'
-import { acceptRapidBack, acceptRapidBackAcrossDocuments } from './rsc/rapid-back.ts'
+import {
+  acceptAddressMovedWhileTakenOver,
+  acceptRapidBack,
+  acceptRapidBackAcrossDocuments,
+} from './rsc/rapid-back.ts'
 import { acceptRouteErrors } from './rsc/route-errors.ts'
 import { acceptShellHandoff } from './rsc/shell-handoff.ts'
 import { acceptTitleNavigation } from './rsc/title-navigation.ts'
@@ -174,6 +178,12 @@ const checks = async () => {
       context: await signedInContext(browser, 'admin'),
       site,
       people: [people.first, people.second],
+      check,
+    })
+    await acceptAddressMovedWhileTakenOver({
+      context: await signedInContext(browser, 'admin'),
+      site,
+      person: people.first,
       check,
     })
   }
