@@ -6,9 +6,17 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    ".": "./src/index.ts",
+    "./client/register": "./src/client/register.ts",
     "./compiler": "./src/compiler/index.ts",
     "./package.json": "./package.json",
     "./sandbox": "./src/sandbox/index.ts"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
   },
   "scripts": {
     "library": "node scripts/library.ts",
@@ -17,8 +25,10 @@
   "dependencies": {
     "@moonbit/moonc-worker": "0.1.202611201",
     "@qualy/plugin-assessment-formula": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
     "@qualy/program": "workspace:*",
-    "@qualy/value-schema": "workspace:*"
+    "@qualy/value-schema": "workspace:*",
+    "@shikijs/langs": "catalog:"
   },
   "devDependencies": {
     "@qualy/sandbox": "workspace:*",

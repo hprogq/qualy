@@ -436,6 +436,9 @@ importers:
       '@qualy/plugin-assessment-formula':
         specifier: workspace:*
         version: link:packages/plugins/assessment/formula
+      '@qualy/plugin-assessment-formula-moonbit':
+        specifier: workspace:*
+        version: link:packages/plugins/assessment/formula-moonbit
       '@qualy/plugin-assistant':
         specifier: workspace:*
         version: link:packages/plugins/infra/assistant
@@ -1679,12 +1682,18 @@ importers:
       '@qualy/plugin-assessment-formula':
         specifier: workspace:*
         version: link:../formula
+      '@qualy/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../core/plugin-kit
       '@qualy/program':
         specifier: workspace:*
         version: link:../../../core/program
       '@qualy/value-schema':
         specifier: workspace:*
         version: link:../../../core/value-schema
+      '@shikijs/langs':
+        specifier: 'catalog:'
+        version: 4.6.1
     devDependencies:
       '@qualy/sandbox':
         specifier: workspace:*

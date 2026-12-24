@@ -1,6 +1,6 @@
 ///|
 /// A formula refusing to give a score, and why.
-pub suberror Refusal {
+pub(all) suberror Refusal {
   Refusal(String)
 }
 

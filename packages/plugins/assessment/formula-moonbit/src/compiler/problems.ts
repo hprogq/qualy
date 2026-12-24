@@ -10,6 +10,7 @@
  */
 
 import type { FormulaPlace, FormulaProblem } from '@qualy/plugin-assessment-formula/language'
+import { isDateString } from '@qualy/value-schema'
 import { ENTRY } from './given.ts'
 import { parameterOf } from './names.ts'
 
@@ -58,6 +59,33 @@ const problemOf =
       .replace(/@[\w/]+\.(?=[A-Z])/g, ''),
   })
 
+/** comments, texts, and what is written as a number or a day out of a text */
+const WRITTEN = /\/\/.*|\b(dec|date)\(\s*("(?:[^"\\\n]|\\.)*")\s*\)|"(?:[^"\\\n]|\\.)*"/g
+
+/**
+ * A number or a day that is none only shows where it is reached, which may be
+ * long after the formula was published.
+ */
+const unreadable = (source: string): readonly FormulaProblem[] =>
+  [...source.matchAll(WRITTEN)].flatMap(({ 0: whole, 1: kind, 2: text, index }) => {
+    if (kind === undefined || text === undefined) return []
+    const words = text.slice(1, -1)
+    const number = kind === 'dec'
+    if (number ? /^-?\d+(?:\.\d+)?$/.test(words) : isDateString(words)) return []
+    const before = source.slice(0, index + whole.indexOf('"')).split(/\r\n|\r|\n/)
+    const at = { line: before.length, column: before.at(-1)!.length + 1 }
+    return [
+      {
+        severity: 'error',
+        at: { ...at, endLine: at.line, endColumn: at.column + text.length },
+        code: number ? 'number' : 'date',
+        message: number
+          ? `${text} is no number. A number is written like dec("1.5").`
+          : `${text} is no date. A date is written like date("2026-09-01").`,
+      },
+    ]
+  })
+
 /** a formula without the function that makes it one */
 export const ENTRY_MISSING: FormulaProblem = {
   severity: 'error',
@@ -101,9 +129,12 @@ export const problemsOf = (
   { authored, source, given }: Files,
 ): readonly FormulaProblem[] => {
   const all = diagnostics.map((one) => JSON.parse(one) as Diagnostic)
-  const own = all
-    .filter((one) => one.path === authored && !askedFor(one))
-    .map(problemOf(source.split(/\r\n|\r|\n/)))
+  const own = [
+    ...all
+      .filter((one) => one.path === authored && !askedFor(one))
+      .map(problemOf(source.split(/\r\n|\r|\n/))),
+    ...unreadable(source),
+  ]
   // what is never used is anybody's guess while something is still wrong
   const wrong = own.filter(({ severity }) => severity === 'error')
   if (wrong.length > 0) return wrong

@@ -11,6 +11,7 @@
  * changes. `tests/library.test.ts` holds what is committed against both.
  */
 
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -18,7 +19,7 @@ import { gzipSync } from 'node:zlib'
 import { packArchive } from '../src/compiler/archive.ts'
 import type { Compiler } from '../src/compiler/index.ts'
 import type { LibraryAbout } from '../src/compiler/library.ts'
-import { freshCompiler } from '../src/compiler/node.ts'
+import { LIBRARY, freshCompiler } from '../src/compiler/node.ts'
 import { SOURCES, download, inScratch, unpack } from './official.ts'
 import {
   BUILTIN,
@@ -29,8 +30,6 @@ import {
   preludeTypes,
   type Package,
 } from './packages.ts'
-
-const FILE = path.join(import.meta.dirname, '..', 'library', 'compiler.library.gz')
 
 /** the packages a formula is compiled and linked with; the others only went into making these */
 const KEPT: readonly string[] = [
@@ -90,6 +89,13 @@ export class Maker {
   }
 }
 
+/** over every file, its name and how long it is included */
+export const identityOf = (files: ReadonlyMap<string, Uint8Array>): string => {
+  const hash = createHash('sha256')
+  for (const [name, bytes] of files) hash.update(`${name} ${String(bytes.length)}\n`).update(bytes)
+  return hash.digest('hex')
+}
+
 const main = async (): Promise<void> => {
   const sources = await download(SOURCES)
   await inScratch(async (scratch) => {
@@ -103,22 +109,23 @@ const main = async (): Promise<void> => {
     const { version } = JSON.parse(
       fs.readFileSync(path.join(path.dirname(installed), 'package.json'), 'utf8'),
     ) as { version: string }
-    const about: LibraryAbout = {
-      compiler: version,
-      sources: SOURCES.sha256,
-      ours: oursSha256(),
-      packages: KEPT,
-      types: preludeTypes(),
-    }
     const files = new Map<string, Uint8Array>()
     for (const name of KEPT) {
       const { mi, core } = maker.built.get(name)!
       files.set(`${name}.mi`, mi)
       files.set(`${name}.core`, core)
     }
+    const about: LibraryAbout = {
+      compiler: version,
+      sources: SOURCES.sha256,
+      ours: oursSha256(),
+      packages: KEPT,
+      types: preludeTypes(),
+      identity: identityOf(files),
+    }
     const whole = packArchive({ about, files })
     const packed = gzipSync(whole, { level: 9 })
-    fs.writeFileSync(FILE, packed)
+    fs.writeFileSync(LIBRARY, packed)
     console.log(`${String(whole.length)} bytes, ${String(packed.length)} packed`)
   })
 }

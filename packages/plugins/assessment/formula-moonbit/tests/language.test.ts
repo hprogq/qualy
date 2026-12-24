@@ -51,6 +51,9 @@ const comeTo = (bodies: readonly string[]): readonly string[] => {
   })
 }
 
+const NO_NUMBERS = ['', '-', '1.', '.5', '1e3', ' 1', '1,5', '1.2.3']
+const NO_DAYS = ['2026-02-29', '2026-13-01', '2026-00-10', '2026-9-1', '20260901', '']
+
 /** bodies beside what each comes to */
 const holds = (expected: Readonly<Record<string, string>>) =>
   expect(
@@ -136,7 +139,7 @@ describe('numbers', () => {
   })
 
   it('fail when there is no such number', () => {
-    const none = ['', '-', '1.', '.5', '1e3', ' 1', '1,5', '1.2.3'].map((text) => `dec("${text}")`)
+    const none = NO_NUMBERS.map((text) => `dec("" + "${text}")`)
     holds(
       Object.fromEntries(
         [...none, 'dec("1") / dec("0")', 'dec("1").round(-1)'].map((body) => [
@@ -203,11 +206,37 @@ describe('dates', () => {
   })
 
   it('fail when there is no such day', () => {
-    const none = ['2026-02-29', '2026-13-01', '2026-00-10', '2026-9-1', '20260901', '']
     holds({
-      ...Object.fromEntries(none.map((text) => [`whole(date("${text}").day())`, 'failed: broke'])),
+      ...Object.fromEntries(
+        NO_DAYS.map((text) => [`whole(date("" + "${text}").day())`, 'failed: broke']),
+      ),
       'whole(date("2028-02-29").day())': '29',
     })
+  })
+})
+
+describe('what is written as a number or a day and is none', () => {
+  const wrong = (body: string) =>
+    compile({ source: score(body), parameters: NOTHING }).problems.map(({ code, at }) => [
+      code,
+      at?.line,
+      at?.column,
+      at?.endColumn,
+    ])
+
+  it('is found before the formula runs, wherever it stands', () => {
+    expect(wrong('let some = dec( "1,5" ) + dec("2")\nsome + dec("")')).toEqual([
+      ['number', 2, 19, 24],
+      ['number', 3, 14, 16],
+    ])
+    expect(wrong('whole(date("2026-02-30").day())')).toEqual([['date', 2, 14, 26]])
+    for (const text of NO_NUMBERS) expect(wrong(`dec("${text}")`), text).toHaveLength(1)
+    for (const text of NO_DAYS) expect(wrong(`whole(date("${text}").day())`), text).toHaveLength(1)
+  })
+
+  it("is none of anybody's business in a comment or a text", () => {
+    expect(wrong('// as in dec("1,5")\nrefuse("write dec(1,5) or \\"dec(\\"")')).toEqual([])
+    expect(wrong('dec("-0.60") + whole(date("2028-02-29").day())')).toEqual([])
   })
 })
 

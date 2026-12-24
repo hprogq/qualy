@@ -17,16 +17,16 @@ export interface LibraryAbout {
   readonly packages: readonly string[]
   /** the types and traits a formula sees without asking */
   readonly types: readonly string[]
+  /** hex, a hash over the files themselves: the library's part in what made a program */
+  readonly identity: string
 }
 
 export interface Library extends LibraryAbout {
-  /** hex, over the whole archive: the library's part in what made a program */
-  readonly identity: string
   readonly interfaceOf: (name: string) => Uint8Array
   readonly codeOf: (name: string) => Uint8Array
 }
 
-export const libraryFrom = (bytes: Uint8Array, identity: string): Library => {
+export const libraryFrom = (bytes: Uint8Array): Library => {
   const { about, files } = readArchive<LibraryAbout>(bytes)
   const file = (name: string): Uint8Array => {
     const found = files.get(name)
@@ -35,7 +35,6 @@ export const libraryFrom = (bytes: Uint8Array, identity: string): Library => {
   }
   return {
     ...about,
-    identity,
     interfaceOf: (name) => file(`${name}.mi`),
     codeOf: (name) => file(`${name}.core`),
   }

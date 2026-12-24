@@ -6,7 +6,6 @@
  * server wants to know for itself. Both arrive at the same bytes.
  */
 
-import type { linkCore, buildPackage } from '@moonbit/moonc-worker'
 import {
   type FormulaCompilation,
   type FormulaText,
@@ -17,14 +16,10 @@ import { kindOf, type InputSchema, type TextSchema } from '@qualy/value-schema'
 import { EXPORTED, givenSource, wireSource } from './given.ts'
 import type { Library } from './library.ts'
 import { ASKS_OUTSIDE, problemsOf } from './problems.ts'
+import type { Compiler } from './start.ts'
 
 export { libraryFrom, type Library } from './library.ts'
-
-/** the official compiler, as `@moonbit/moonc-worker` has it */
-export interface Compiler {
-  readonly buildPackage: typeof buildPackage
-  readonly linkCore: typeof linkCore
-}
+export { startedCompiler, type Compiler } from './start.ts'
 
 const PRELUDE = 'moonbitlang/core/prelude'
 const BUILTIN = 'moonbitlang/core/builtin'

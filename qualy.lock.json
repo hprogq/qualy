@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:0a6074dbb1c5acda4a3cac7fbfe0dd0d3da8c59fd5ac5f800dcd9add5587cbdc",
-  "resolutionHash": "sha256:d7540dfc27f340ea6deca1731a9c6c8ea08f86c97291a6cb8b50f69fb606e63a",
+  "manifestHash": "sha256:a7fe4ec9dc183e5f03fcaeac090b92f5053f795ad0fb04017330f19a6a97825f",
+  "resolutionHash": "sha256:3540348d56703657d4ca8559645b3b9d3c3c0c9273a956141e69a635c57643b3",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -103,6 +103,10 @@
           ]
         }
       }
+    },
+    "@qualy/plugin-assessment-formula-moonbit": {
+      "version": "0.0.0",
+      "state": "active"
     },
     "@qualy/plugin-assistant": {
       "version": "0.0.0",
@@ -460,6 +464,7 @@
       "@qualy/plugin-assessment-assist",
       "@qualy/plugin-assessment-evidence",
       "@qualy/plugin-assessment-formula",
+      "@qualy/plugin-assessment-formula-moonbit",
       "@qualy/plugin-assistant",
       "@qualy/plugin-audit",
       "@qualy/plugin-auth",

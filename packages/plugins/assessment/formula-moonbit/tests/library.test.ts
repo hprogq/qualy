@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { Maker } from '../scripts/library.ts'
+import { Maker, identityOf } from '../scripts/library.ts'
 import { BUILD, SOURCES } from '../scripts/official.ts'
 import { oursSha256, ourPackages, preludeTypes } from '../scripts/packages.ts'
 import { readArchive } from '../src/compiler/archive.ts'
@@ -32,6 +32,7 @@ describe('the library formulas are compiled with', () => {
     expect(revision(version)).toBe(revision(BUILD))
     expect(about.compiler).toBe(version)
     expect(about.sources).toBe(SOURCES.sha256)
+    expect(about.identity).toBe(identityOf(files))
   })
 
   it('was made of the packages beside it', () => {
