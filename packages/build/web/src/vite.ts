@@ -25,25 +25,21 @@ export {
   type ReleaseIdSource,
 } from './release-vite.ts'
 
-// The plugin aggregate as `virtual:qualy/plugins`, materialised into a cache
-// file under apps/web rather than served from memory.
+// Every plugin's browser half as `virtual:qualy/plugins`, for the browser test
+// runner, which has no server to resolve a request's surfaces for it. The
+// application's own build collects the same halves by where each of them runs
+// (`qualyEnvironmentModules` below).
 //
 // ONE SELECTION, decided by the assembly: what qualy.yml and the resolution
-// say is active, for `vite dev`, `vite build` and the browser runner alike. A
-// build used to switch itself to the superset of everything INSTALLED, so a
-// disabled plugin's browser code shipped to every visitor and was merely not
-// executed - and a build tool's command was quietly deciding an assembly
-// question. Turning a plugin on is a deployment that rebuilds, which is the
-// honest price and the one a deployment already pays for everything else.
+// say is active, for the runner, `vite dev` and `vite build` alike. A build
+// used to switch itself to the superset of everything INSTALLED, so a disabled
+// plugin's browser code shipped to every visitor and was merely not executed -
+// and a build tool's command was quietly deciding an assembly question.
 //
-// The browser build must see a statically analysable import for every module
-// that may become a chunk, so the aggregation is build-time by nature - but
-// it is the FRONTEND's build-time: one logic serves `vite dev`, `vite build`
-// and the browser test runner, and the server process never rewrites
-// frontend sources. The module must be a real file so the dependency scanner
-// can crawl it, and it must NOT live under node_modules: the scanner globs
-// its entries with node_modules ignored, and an unscanned aggregate meant
-// every dependency reached only through plugin components was discovered
+// Materialised into a cache file under apps/web rather than served from
+// memory: the dependency scanner can only crawl a real file, and it must NOT
+// live under node_modules, which the scanner ignores. An unscanned aggregate
+// meant every dependency reached only through plugin components was discovered
 // mid-run - a re-optimize reload that killed seven browser tests. From
 // apps/web/.qualy the bare plugin specifiers still resolve against apps/web,
 // the aggregate that declares every one of them.
@@ -85,29 +81,11 @@ export const qualyPlugins = (): Plugin => {
     resolveId(id) {
       return id === virtualId ? cacheFile : undefined
     },
-    async generateBundle(_options, bundle) {
-      // where each module ended up, from the bundle rather than from a name
-      const chunks = new Map<string, string>()
-      for (const output of Object.values(bundle)) {
-        if (output.type !== 'chunk') continue
-        for (const id of Object.keys(output.modules)) chunks.set(id, output.fileName)
-      }
-      // Only a build writes it: a dev server has the sources themselves, and
-      // the file exists so a build can be diagnosed long after the machine
-      // that made it is gone. It travels with the output and the installer
-      // leaves it there.
-      this.emitFile({
-        type: 'asset',
-        fileName: BROWSER_SURFACE_MAP,
-        source: await buildSurfaceMapSource({ chunkOf: (file) => chunks.get(file) }),
-      })
-    },
   }
 }
 
-/** what the shell's watchdog says in one locale, when no script of the application ever ran */
-// The same collection for a build with a server component environment
-// (docs/adr/0012-rsc-data-mode.md), split by where each half runs.
+// The plugins' halves for the application, whose build has a server component
+// environment (docs/adr/0012-rsc-data-mode.md): split by where each half runs.
 //
 // `virtual:qualy/surfaces` - every surface's loader - answers only in a
 // server environment: the server resolves a request's surfaces and hands
@@ -116,8 +94,8 @@ export const qualyPlugins = (): Plugin => {
 // `virtual:qualy/browser-plugins` answers only in the browser, where the
 // plugins' browser halves have a page to run in.
 //
-// Written into a directory of their own, so this build and the page build
-// above never rewrite each other's modules.
+// Written into a directory of their own, so the application and the test
+// runner never rewrite each other's modules.
 export const qualyEnvironmentModules = (): Plugin => {
   const surfacesId = 'virtual:qualy/surfaces'
   const browserPluginsId = 'virtual:qualy/browser-plugins'
@@ -184,10 +162,11 @@ export const qualyEnvironmentModules = (): Plugin => {
       }
       return undefined
     },
-    // The surfaces this build carries, beside the browser's output as the
-    // page build writes them (qualyPlugins): the release store reads their
-    // keys into the browser contract a release is judged by, and the file
-    // stays private beside the build.
+    // The surfaces this build carries, beside the browser's output: the
+    // release store reads their keys into the browser contract a release is
+    // judged by. Only a build writes the file; it travels with the output, so
+    // a build can be diagnosed long after the machine that made it is gone,
+    // and the installer leaves it there.
     async generateBundle(_options, bundle) {
       if (this.environment.name !== 'client') return
       const chunks = new Map<string, string>()
