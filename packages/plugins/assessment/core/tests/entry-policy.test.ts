@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { errorOf, ok, one, refusalOf, run, runningBatch, seed, staged } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The resource policy under attack. Every case here is somebody trying the
@@ -18,6 +19,7 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-entry-policy')
+    await rewritableHistory(db)
   })
 
   afterAll(async () => {

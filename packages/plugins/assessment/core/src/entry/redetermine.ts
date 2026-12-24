@@ -88,7 +88,7 @@ export const makeRedetermineMethods = (deps: RedetermineDeps) => {
           Effect.gen(function* () {
             const located = yield* entryOf(tenantId, entryId)
             if (located === null) return yield* new EntryNotFound()
-            const locked = yield* lockBatch(tenantId, located.batchId)
+            const locked = yield* lockBatch(tenantId, located.batchId, as)
             if (locked!.status === 'archived') return yield* new BatchReadOnly()
             // authority on the locked connection; somebody who holds nothing
             // here and cannot see the batch learns nothing about the claim

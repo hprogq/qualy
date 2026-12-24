@@ -28,9 +28,6 @@ export const AssessmentBatch = defineEntity({
     // the later of two concurrent full-tree payloads deletes what the earlier
     // added, because omission is how the set says "removed"
     scoreGroupsVersion: p.integer().default(1),
-    // the low-risk sugar switch (§9): a participant who has not submitted
-    // anything yet may have an anchor change synced without the diff panel.
-    // A config slot only until entries exist to define "first submission".
     // projection of the phase queue, never authoritative
     currentPhaseId: p.uuid().nullable(),
     // the labels a reviewer picks a reason from, one list per act:
@@ -69,21 +66,6 @@ export const AssessmentBatch = defineEntity({
   ],
 })
 
-// The units a batch faces - its population's definition, as a set. Rows
-// reference living org units by id and nothing else: the unit's current
-// position resolves at read time, so a class moved elsewhere in the tree
-// stays in scope. Deliberately no foreign key to org_nodes - a deleted unit
-// must surface as a scope-integrity warning on the diff panel rather than
-// vanish with its row or block the deletion; the service validates tenant
-// and existence at write.
-// What somebody once imported, and on what grounds.
-//
-// A record of an act, not a definition: "on 12 August these units and these
-// user types were used to add 128 people". It is history, and nothing reads
-// it to decide anything - who takes part in a batch is the roster and only
-// the roster. A batch that kept a live "participant scope" would be two
-// answers to one question, and every organizational change would ask which
-// of them wins.
 /**
  * Where a round is administered from, frozen when it is created.
  *

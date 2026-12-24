@@ -153,7 +153,7 @@ export const makeFilingMethods = (
               // starts after it
               const located = yield* itemOf(tenantId, input.itemId)
               if (located === null) return yield* new ItemNotFound()
-              const locked = yield* lockBatch(tenantId, located.batchId)
+              const locked = yield* lockBatch(tenantId, located.batchId, as)
               if (!locked) return yield* new BatchNotFound()
               if (locked.status === 'archived') return yield* new BatchReadOnly()
               const item = (yield* itemOf(tenantId, input.itemId))!
@@ -410,7 +410,7 @@ export const makeFilingMethods = (
         Effect.gen(function* () {
           const located = yield* entryOf(tenantId, entryId)
           if (located === null) return yield* new EntryNotFound()
-          const locked = yield* lockBatch(tenantId, located.batchId)
+          const locked = yield* lockBatch(tenantId, located.batchId, as)
           if (locked!.status === 'archived') return yield* new BatchReadOnly()
           // only what was read under the lock is trusted; the locate read
           // races with voids by design

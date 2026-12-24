@@ -173,7 +173,7 @@ export const makeCommitMethods = (
         return yield* withDb(
           transaction(
             Effect.gen(function* () {
-              const locked = yield* lockBatch(tenantId, batchId)
+              const locked = yield* lockBatch(tenantId, batchId, as)
               if (!locked) return yield* new BatchNotFound()
               if (!(yield* deps.holdsRecord(tenantId, batchId, as.userId))) {
                 return yield* new EntryActionRefused({
@@ -225,7 +225,7 @@ export const makeCommitMethods = (
     const done = yield* withDb(
       transaction(
         Effect.gen(function* () {
-          const locked = yield* lockBatch(tenantId, batchId)
+          const locked = yield* lockBatch(tenantId, batchId, as)
           if (!locked) return yield* new BatchNotFound()
           if (locked.status === 'archived') return yield* new BatchReadOnly()
           // One upload, one import - answered with the import it already
@@ -443,7 +443,7 @@ export const makeCommitMethods = (
         Effect.gen(function* () {
           const located = yield* importOf(tenantId, importId)
           if (located === null) return yield* new AdministrativeImportNotFound()
-          const locked = yield* lockBatch(tenantId, located.batchId)
+          const locked = yield* lockBatch(tenantId, located.batchId, as)
           if (!locked) return yield* new AdministrativeImportNotFound()
           // read again under the lock: the authority to record in this
           // round, held now by whoever is pressing - not by whoever made

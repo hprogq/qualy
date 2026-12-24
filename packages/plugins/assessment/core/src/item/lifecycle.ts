@@ -90,7 +90,7 @@ export const makeItemLifecycle = (deps: ItemDeps, { issuesOf }: ItemDefinition):
             yield* deps
               .requireBatchVisible(tenantId, located.batchId, as)
               .pipe(Effect.catchTag('ACCESS_DENIED', () => new ItemNotFound()))
-            const locked = yield* lockBatch(tenantId, located.batchId)
+            const locked = yield* lockBatch(tenantId, located.batchId, as)
             // a question cannot outlive the round it belongs to, so a round
             // that is gone answers the only question asked here
             if (locked === null) return yield* new ItemNotFound()
@@ -154,7 +154,7 @@ export const makeItemLifecycle = (deps: ItemDeps, { issuesOf }: ItemDefinition):
             yield* deps
               .requireBatchVisible(tenantId, located.batchId, as)
               .pipe(Effect.catchTag('ACCESS_DENIED', () => new ItemNotFound()))
-            const locked = yield* lockBatch(tenantId, located.batchId)
+            const locked = yield* lockBatch(tenantId, located.batchId, as)
             // a question cannot outlive the round it belongs to
             if (locked === null) return yield* new ItemNotFound()
             if (locked.status === 'archived') return yield* new BatchReadOnly()

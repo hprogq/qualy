@@ -7,6 +7,7 @@ import { transaction } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
 import { bumpParticipantAttention } from '../src/entry/attention-db.ts'
 import { GATED, ok, one, run, runningBatch, seed } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The unread dot's whole contract (§32.72): external changes ring the bell,
@@ -21,6 +22,7 @@ describe.runIf(postgresAvailable)('the participant attention model', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-attention')
+    await rewritableHistory(db)
   })
 
   afterAll(async () => {

@@ -643,3 +643,10 @@ export class AdministrativeRecordNotFound extends Schema.TaggedError<Administrat
   {},
   { httpApiStatus: 404, identifier: 'AssessmentAdministrativeRecordNotFound' },
 ) {}
+
+/** a round cannot be read as of this moment: it had not begun, or is yet to come */
+export class MomentRefused extends Schema.TaggedError<MomentRefused>()(
+  'ASSESSMENT_MOMENT_REFUSED',
+  { reason: Schema.Literals(['round-not-begun', 'before-round-began', 'in-the-future']) },
+  { httpApiStatus: 422, identifier: 'AssessmentMomentRefused' },
+) {}

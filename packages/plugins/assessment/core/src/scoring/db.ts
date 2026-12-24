@@ -90,7 +90,7 @@ export interface ScoredEntryRow {
   /** the determination this claim stands on, when it stands on one */
   recognitionId: string | null
   recognition: Record<string, unknown>
-  /** whether a round was ever opened on it, which is what submitting does */
+  /** whether it was ever handed in */
   wasSubmitted: boolean
   /** whether it was cancelled because its question was withdrawn */
   voidedWithItem: boolean
@@ -131,20 +131,10 @@ export const participantEntries = (
           'rec.values as recognition',
         ])
         // whether it was ever put to anybody. §32.30 gives a line to a claim
-        // that was formally submitted and is no longer counted, and nothing
-        // to a draft somebody abandoned - and submitting is what opens a
-        // round, so a round having existed is exactly that question.
-        .select((eb) =>
-          eb
-            .exists(
-              eb
-                .selectFrom('ReviewInstance as ri')
-                .select(eb.lit(1).as('one'))
-                .whereRef('ri.tenantId', '=', 'e.tenantId')
-                .whereRef('ri.entryId', '=', 'e.id'),
-            )
-            .as('wasSubmitted'),
-        )
+        // that was formally submitted and is no longer counted - one a rule
+        // approved on the spot included - and nothing to a draft somebody
+        // abandoned.
+        .select((eb) => eb('e.lastSubmittedRevisionId', 'is not', null).as('wasSubmitted'))
         // cancelled with its question: said on its own trail, or by the
         // closing word of the round it was in
         .select((eb) =>

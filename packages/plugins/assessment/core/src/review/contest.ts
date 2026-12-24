@@ -252,7 +252,7 @@ export const makeContestMethods = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, located.batchId)
+            const locked = yield* lockBatch(tenantId, located.batchId, as)
             if (locked!.status === 'archived') return yield* new BatchReadOnly()
             const reason = input.reason.trim()
             if (reason === '') return yield* refuse('appeal', 'reason-required')
@@ -342,7 +342,7 @@ export const makeContestMethods = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, located.batchId)
+            const locked = yield* lockBatch(tenantId, located.batchId, as)
             if (locked!.status === 'archived') return yield* new BatchReadOnly()
             // Authority first, on the locked connection: somebody who holds
             // nothing here learns nothing about the claim, not even that it

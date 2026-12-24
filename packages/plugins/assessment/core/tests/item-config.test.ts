@@ -25,6 +25,7 @@ import { ITEMS_PER_BATCH_MOST } from '../src/item/config.ts'
 import { basisOf } from '../src/item/display.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 import { errorOf, ok, one, run } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 
 // The configuration gauntlet, end to end: a question is created with its
 // first revision, every later save appends the next one, and a save that
@@ -161,6 +162,7 @@ describe.runIf(postgresAvailable)('item configuration', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-item-config')
+    await rewritableHistory(db)
   })
 
   afterAll(async () => {

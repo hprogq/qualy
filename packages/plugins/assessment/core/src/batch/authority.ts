@@ -125,7 +125,7 @@ export const makeBatchAuthority = (
 
   const lockManagedBatch = (tenantId: string, batchId: string, as: Principal) =>
     Effect.gen(function* () {
-      const locked = yield* lockBatch(tenantId, batchId)
+      const locked = yield* lockBatch(tenantId, batchId, as)
       if (!locked) return yield* new BatchNotFound()
       // Administrative writes share the tenant lock with changes to units,
       // roles and appointments. Recheck the whole batch's reach only after

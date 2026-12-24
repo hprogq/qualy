@@ -16,6 +16,7 @@ import {
   staged,
   type Seeded,
 } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // The single review stage under attack. Who may judge is one SQL definition
@@ -57,6 +58,7 @@ describe.runIf(postgresAvailable)('the single review stage', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-review-flow')
+    await rewritableHistory(db)
   })
 
   afterAll(async () => {

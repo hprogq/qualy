@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { postgresAvailable, schemaParity } from '@qualy/plugin-database/testkit'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
@@ -68,6 +69,7 @@ const TABLES = [
   'batch_participant_events',
   'batch_participants',
   'batch_phases',
+  'batch_state_changes',
   'entries',
   'entry_events',
   'entry_recognitions',
@@ -89,6 +91,11 @@ const TABLES = [
   'score_groups',
 ]
 
+const baseline = readFileSync(
+  new URL('../db/baseline/0001_state_changes.sql', import.meta.url),
+  'utf8',
+)
+
 describe.runIf(postgresAvailable)('a schema built from assessment entities', () => {
   it('has the columns, constraints and indexes the lineage builds', async () => {
     const parity = await schemaParity({
@@ -99,7 +106,7 @@ describe.runIf(postgresAvailable)('a schema built from assessment entities', () 
         entities: [...orgEntities, ...authEntities, ...rbacEntities, ...storageEntities],
         tables: DEPENDENCY_TABLES,
       },
-      afterCreate: compositeForeignKeys,
+      afterCreate: [...compositeForeignKeys, baseline],
     })
 
     for (const what of ['columns', 'constraints', 'indexes'] as const) {
@@ -107,6 +114,8 @@ describe.runIf(postgresAvailable)('a schema built from assessment entities', () 
       expect(parity[what].lineage.length, `no ${what} were compared`).toBeGreaterThan(0)
       expect(parity[what].entities, `${what} differ`).toEqual(parity[what].lineage)
     }
+    // everything noted down, and everything kept as it was written
+    expect(parity.triggers.lineage.length).toBeGreaterThan(40)
     expect(parity.triggers.entities, 'triggers differ').toEqual(parity.triggers.lineage)
   }, 240_000)
 })

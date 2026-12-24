@@ -145,7 +145,7 @@ export const makeItemEditing = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* deps.requireRosterReach(as, tenantId, batchId)
             if (locked.status === 'archived') return yield* new BatchReadOnly()
@@ -253,7 +253,7 @@ export const makeItemEditing = (
             Effect.gen(function* () {
               const located = yield* itemOf(tenantId, itemId)
               if (located === null) return yield* new ItemNotFound()
-              const locked = yield* lockBatch(tenantId, located.batchId)
+              const locked = yield* lockBatch(tenantId, located.batchId, as)
               if (!locked) return yield* new BatchNotFound()
               yield* deps.requireRosterReach(as, tenantId, located.batchId)
               if (locked.status === 'archived') return yield* new BatchReadOnly()

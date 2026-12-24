@@ -184,7 +184,7 @@ export const makeItemChecking = (
     as: Principal,
   ) =>
     Effect.gen(function* () {
-      const locked = yield* lockBatch(tenantId, batchId)
+      const locked = yield* lockBatch(tenantId, batchId, as)
       if (!locked) return yield* new BatchNotFound()
       yield* deps.requireRosterReach(as, tenantId, batchId)
       const batch = yield* oneBatch(tenantId, batchId)
@@ -459,7 +459,7 @@ export const makeItemChecking = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* deps.requireRosterReach(as, tenantId, batchId)
             const batch = yield* oneBatch(tenantId, batchId)

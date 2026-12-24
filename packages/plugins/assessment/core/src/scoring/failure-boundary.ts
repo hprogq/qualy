@@ -68,14 +68,15 @@ const annotated = (site: FailureSite, kind: string, reason: string) => ({
   reason,
 })
 
-/** a failure that is nobody's decision: named in the log, then a defect */
-export const defectAt = (
-  site: FailureSite,
-  error: { readonly kind: string; readonly reason: string },
-): Effect.Effect<never> =>
-  Effect.logError('scoring failed', annotated(site, error.kind, error.reason)).pipe(
-    Effect.andThen(Effect.die(error)),
-  )
+type Failure = { readonly kind: string; readonly reason: string }
+
+/** a failure that is nobody's decision, named in the log */
+export const reportAt = (site: FailureSite, error: Failure): Effect.Effect<void> =>
+  Effect.logError('scoring failed', annotated(site, error.kind, error.reason))
+
+/** the same, where there is nothing to go on with */
+export const defectAt = (site: FailureSite, error: Failure): Effect.Effect<never> =>
+  reportAt(site, error).pipe(Effect.andThen(Effect.die(error)))
 
 /**
  * Preparing the arithmetic failed.
@@ -96,9 +97,9 @@ export const mapRuntimeFailure = (
  *
  * At settlement a lawful refusal is the rule's answer to the person
  * determining, so it goes back to them in the rule's own words. Reading an
- * account, the same refusal is a defect: what stands as a fact was proven
- * against the rule before it stood, so a refusal there means a state this
- * process should never have allowed.
+ * account (accounts.ts), the same refusal is a defect: what stands as a fact
+ * was proven against the rule before it stood, so a refusal there means a
+ * state this process should never have allowed.
  */
 export const mapEvaluationFailure = (
   boundary: FailureBoundary,
@@ -111,19 +112,6 @@ export const mapEvaluationFailure = (
   }
   return defectAt(site, error)
 }
-
-/**
- * Running the arithmetic failed while an account was being read.
- *
- * The same rule as above, said with the type the reader can honour: only
- * an outage comes back as a failure; a refusal here is a state that was
- * proven impossible before it stood, and dies with everything else.
- */
-export const mapResultFailure = (
-  site: FailureSite,
-  error: ScoringEvaluationFailed,
-): Effect.Effect<never, ScoringUnavailable> =>
-  error.kind === 'unavailable' ? Effect.fail(new ScoringUnavailable()) : defectAt(site, error)
 
 /**
  * A determination the writer is about to make a fact, and what the proof

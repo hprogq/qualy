@@ -79,7 +79,7 @@ export const makeInterventionMethods = (
         Effect.gen(function* () {
           const located = yield* entryOf(tenantId, entryId)
           if (located === null) return yield* new EntryNotFound()
-          const locked = yield* lockBatch(tenantId, located.batchId)
+          const locked = yield* lockBatch(tenantId, located.batchId, as)
           if (locked!.status === 'archived') return yield* new BatchReadOnly()
           const reason = input.reason.trim()
           if (reason === '') {

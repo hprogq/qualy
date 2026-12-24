@@ -24,6 +24,7 @@ import {
   seed,
   type Seeded,
 } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // What a change to the arithmetic makes of the determinations already in
@@ -125,6 +126,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
 
   beforeAll(async () => {
     db = await createTestContext('assessment-scoring-impact')
+    await rewritableHistory(db)
   }, 120_000)
   afterAll(async () => {
     await db.dispose()

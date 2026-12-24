@@ -36,7 +36,12 @@ import type { PhaseSpecInput } from '../../src/phase/plan.ts'
 import type { ReviewDecisionInput } from '../../src/review/views.ts'
 import type { ReviewMethods } from '../../src/review/service.ts'
 import { catalogLayers, scoringAuthoringPolicyLayer, scoringRuntimeLayer } from './catalogs.ts'
-import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../../src/plugin.ts'
+import {
+  ScoringAuthoringPolicyCatalog,
+  ScoringRuntimeCatalog,
+  AssessmentRoundHistory,
+} from '../../src/plugin.ts'
+import { roundHistoryLayer } from '../../src/history/service.ts'
 import { fixedScoring } from '../../src/scoring/configuration.ts'
 
 // The round every policy suite stands in: two colleges, two classes, a
@@ -95,7 +100,7 @@ export const stack = (url: string) => {
     Layer.provide(catalogLayers),
     Layer.provide(assembledLayer),
   ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>
-  return serviceLayer.pipe(
+  return Layer.mergeAll(serviceLayer, roundHistoryLayer).pipe(
     Layer.provideMerge(storage),
     // the tenant's words, as the host provides them: this harness answers
     // with a word of its own so a suite can see the term reach a workbook
@@ -134,6 +139,7 @@ const runtimes = new Map<string, ManagedRuntime.ManagedRuntime<RunServices, unkn
 
 type RunServices =
   | Assessment
+  | AssessmentRoundHistory
   | Storage
   | Rbac
   | Orm

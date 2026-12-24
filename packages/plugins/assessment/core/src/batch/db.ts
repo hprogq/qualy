@@ -29,13 +29,30 @@ export const lockTenant = (tenantId: string) =>
       .execute(),
   )
 
-/** serializes writes on one batch; also how "does it exist" is asked before one */
-export const lockBatch = (tenantId: string, batchId: string) =>
+/** who the rest of this transaction is done by, for the record of what it changes */
+const actingAs = (as: { readonly userId: string } | null) =>
+  sql<string>`set_config('qualy.assessment_actor', ${as?.userId ?? ''}, true)`
+
+/** the same, for the one write that has no round to hold yet */
+export const actAs = (as: { readonly userId: string }) =>
+  db.query((k) => k.selectNoFrom(actingAs(as).as('actor')).execute())
+
+/**
+ * Serializes writes on one batch; also how "does it exist" is asked before
+ * one. Whoever holds it says who they are - null is the clock - and what they
+ * go on to change is recorded as theirs.
+ */
+export const lockBatch = (
+  tenantId: string,
+  batchId: string,
+  as: { readonly userId: string } | null,
+) =>
   db
     .query((k) =>
       k
         .selectFrom('AssessmentBatch')
         .select(['id', 'status', 'configRevision', 'scoreGroupsVersion'])
+        .select(actingAs(as).as('actor'))
         .where('tenantId', '=', tenantId)
         .where('id', '=', batchId)
         .forUpdate()

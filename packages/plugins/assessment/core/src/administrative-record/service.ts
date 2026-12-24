@@ -703,7 +703,7 @@ export const makeAdministrativeRecordMethods = (
         Effect.gen(function* () {
           // nothing read before the lock may be trusted: a batch can be
           // archived between the resolve and the write
-          const locked = yield* lockBatch(tenantId, batchId)
+          const locked = yield* lockBatch(tenantId, batchId, as)
           if (!locked) return yield* new BatchNotFound()
           if (locked.status === 'archived') return yield* new BatchReadOnly()
 
@@ -915,7 +915,7 @@ export const makeAdministrativeRecordMethods = (
         Effect.gen(function* () {
           const act = yield* operationOf(tenantId, operationId)
           if (act === null) return yield* new AdministrativeRecordNotFound()
-          const locked = yield* lockBatch(tenantId, act.batchId)
+          const locked = yield* lockBatch(tenantId, act.batchId, as)
           if (!locked) return yield* new AdministrativeRecordNotFound()
           if (!(yield* deps.holdsRecord(tenantId, act.batchId, as.userId))) {
             return yield* new AdministrativeRecordNotFound()

@@ -122,7 +122,7 @@ export const makeGroupMethods = (deps: ItemDeps): GroupMethods => {
     return yield* withDb(
       transaction(
         Effect.gen(function* () {
-          const locked = yield* lockBatch(tenantId, batchId)
+          const locked = yield* lockBatch(tenantId, batchId, as)
           if (!locked) return yield* new BatchNotFound()
           yield* deps.requireRosterReach(as, tenantId, batchId)
           if (locked.status === 'archived') return yield* new BatchReadOnly()
@@ -306,7 +306,7 @@ export const makeGroupMethods = (deps: ItemDeps): GroupMethods => {
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* deps.requireRosterReach(as, tenantId, batchId)
             if (locked.status === 'archived') return yield* new BatchReadOnly()

@@ -259,7 +259,7 @@ export const makePhaseMethods = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* requireRosterReach(as, tenantId, batchId)
             if (locked.status === 'archived') return yield* new BatchReadOnly()
@@ -550,7 +550,7 @@ export const makePhaseMethods = (
         return yield* withDb(
           transaction(
             Effect.gen(function* () {
-              const locked = yield* lockBatch(tenantId, batchId)
+              const locked = yield* lockBatch(tenantId, batchId, as)
               if (!locked) return yield* new BatchNotFound()
               yield* requireRosterReach(as, tenantId, batchId)
               if (locked.status === 'archived') return yield* new BatchReadOnly()
@@ -624,7 +624,7 @@ export const makePhaseMethods = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* requireRosterReach(as, tenantId, batchId)
             if (locked.status === 'archived') {
@@ -850,7 +850,7 @@ export const makePhaseMethods = (
         ratified += yield* withDb(
           transaction(
             Effect.gen(function* () {
-              const locked = yield* lockBatch(candidate.tenantId, candidate.id)
+              const locked = yield* lockBatch(candidate.tenantId, candidate.id, null)
               // gone or no longer active since the candidate query read it
               if (!locked || locked.status !== 'active') return 0
               const plan = toSnapshots(yield* listPhaseRows(candidate.tenantId, candidate.id))

@@ -60,6 +60,7 @@ import { type BatchAuthority, READ_ALL, REDETERMINE, runsRounds } from './author
 import type { BatchCards, BatchListRow } from './cards.ts'
 import {
   deleteBatchRow,
+  actAs,
   insertBatch,
   insertLifecycleEvent,
   insertManagementAnchors,
@@ -328,6 +329,7 @@ export const makeBatchMethods = (
             const nodes = yield* validateScopeSelection(tenantId, input.import.orgNodeIds)
             for (const node of nodes) yield* rbac.requireAt(as, BATCH_MANAGE, node.id)
             if (input.timezone !== undefined) yield* requireKnownZone(input.timezone)
+            yield* actAs(as)
             const created = yield* insertBatch({
               tenantId,
               name: input.name,
@@ -521,7 +523,7 @@ export const makeBatchMethods = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* requireRosterReach(as, tenantId, batchId)
             if (locked.status === 'archived') return yield* new BatchReadOnly()
@@ -681,7 +683,7 @@ export const makeBatchMethods = (
         return yield* withDb(
           transaction(
             Effect.gen(function* () {
-              const locked = yield* lockBatch(tenantId, batchId)
+              const locked = yield* lockBatch(tenantId, batchId, as)
               if (!locked) return yield* new BatchNotFound()
               yield* requireRosterReach(as, tenantId, batchId)
               const from = locked.status
@@ -837,7 +839,7 @@ export const makeBatchMethods = (
       return yield* withDb(
         transaction(
           Effect.gen(function* () {
-            const locked = yield* lockBatch(tenantId, batchId)
+            const locked = yield* lockBatch(tenantId, batchId, as)
             if (!locked) return yield* new BatchNotFound()
             yield* requireRosterReach(as, tenantId, batchId)
             const from = locked.status

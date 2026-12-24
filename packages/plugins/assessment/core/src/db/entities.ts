@@ -24,6 +24,7 @@ import {
   EntryRevision,
   EntryRevisionAttachment,
 } from './entities/entry.ts'
+import { BatchStateChange } from './entities/history.ts'
 import { AssessmentItem, AssessmentItemRevision, ScoreGroup } from './entities/item.ts'
 import {
   BatchPhase,
@@ -54,6 +55,8 @@ import { BatchParticipant, BatchParticipantEvent, RosterImport } from './entitie
 export const compositeForeignKeys = [
   `alter table assessment_batches add constraint fk_assessment_batches_current_phase
      foreign key (tenant_id, id, current_phase_id) references batch_phases (tenant_id, batch_id, id) on delete set null (current_phase_id)`,
+  `alter table batch_state_changes add constraint fk_batch_state_changes_batch
+     foreign key (tenant_id, batch_id) references assessment_batches (tenant_id, id) on delete cascade`,
   `alter table roster_imports add constraint fk_roster_imports_batch
      foreign key (tenant_id, batch_id) references assessment_batches (tenant_id, id) on delete cascade`,
   `alter table administrative_entry_imports add constraint fk_administrative_entry_imports_batch
@@ -251,6 +254,7 @@ export const compositeForeignKeys = [
 export const entities = [
   AssessmentBatch,
   BatchManagementAnchor,
+  BatchStateChange,
   RosterImport,
   AdministrativeEntryImport,
   AdministrativeEntryImportRow,

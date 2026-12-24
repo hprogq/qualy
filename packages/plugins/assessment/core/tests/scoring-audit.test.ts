@@ -23,6 +23,7 @@ import {
   seed,
   type Seeded,
 } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 
 // What stands, evaluated under the rule it stands under, today.
 //
@@ -185,6 +186,7 @@ describe.runIf(postgresAvailable)('the audit of what stands', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-scoring-audit')
+    await rewritableHistory(db)
   }, 120_000)
   afterAll(async () => {
     await db.dispose()

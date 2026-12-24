@@ -22,6 +22,7 @@ import {
   seed,
   type Seeded,
 } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 
 // The roster as the results page walks it: by page number, filtered and
 // sorted in sql, each row saying what that person's claims wait on and each
@@ -519,6 +520,7 @@ describe.runIf(postgresAvailable)('the totals on a page of the roster', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-roster-scores')
+    await rewritableHistory(db)
   })
 
   afterAll(async () => {

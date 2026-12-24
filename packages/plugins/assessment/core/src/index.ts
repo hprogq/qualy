@@ -45,6 +45,7 @@ import { AssessmentLive } from './live/service.ts'
 import { configurationAccessLayer } from './server/configuration-access.ts'
 import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.ts'
 import { itemCandidatesLayer } from './server/item-candidates.ts'
+import { roundHistoryLayer } from './history/service.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
 import { assessmentApiHandlers } from './server/http/index.ts'
 import { serviceLayer } from './server/index.ts'
@@ -89,6 +90,7 @@ const plugin = Plugin.define(
       '@qualy/plugin-rbac',
       '@qualy/plugin-storage',
     ],
+    baselineDir: 'db/baseline',
   }),
   ItemTypes.provider,
   ...attachmentReadContexts,
@@ -677,6 +679,8 @@ const plugin = Plugin.define(
   // questions another plugin proposes, through the editor's own gauntlet;
   // it consumes the service above by declaration order
   Plugin.layer(itemCandidatesLayer),
+  // the round as it stood at a moment, for whoever publishes what it came to
+  Plugin.layer(roundHistoryLayer),
   // the live bus: one LISTEN session fanned out to the open connections;
   // handlers reach it through the service graph like any other service
   Plugin.layer(AssessmentLive.layer),

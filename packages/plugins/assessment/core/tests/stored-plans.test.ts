@@ -18,6 +18,7 @@ import { fixedScoring } from '../src/scoring/configuration.ts'
 import { semanticPlanBody, type ScoringPlan } from '../src/scoring/plan.ts'
 import { testDefinitions, testRuntime } from './support/catalogs.ts'
 import { storedQuestion, storedRevision } from './support/stored-question.ts'
+import { rewritableHistory } from './support/history.ts'
 
 // What stands between a stored plan and a results page: every plan is read,
 // and its calculator asked about it, before the port opens.
@@ -28,6 +29,7 @@ describe.runIf(postgresAvailable)('the stored-plan boot gate', () => {
       entities: [...orgEntities, ...authEntities, ...rbacEntities, ...entities],
     })
     try {
+      await rewritableHistory(db)
       const question = await storedQuestion(db, 'plan-gate')
       const catalogs = {
         definitions: testDefinitions([...builtinCalculators], builtinAggregators),

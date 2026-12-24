@@ -2,7 +2,15 @@ import { Context, Layer } from 'effect'
 import type { Effect, Schema } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
-import type { BatchNotFound, BatchReadOnly, ItemNotFound, ScoreGroupInvalid } from './errors.ts'
+import type {
+  BatchNotFound,
+  BatchReadOnly,
+  ItemNotFound,
+  MomentRefused,
+  ScoreGroupInvalid,
+  ScoringUnavailable,
+} from './errors.ts'
+import type { ClaimChange, RoundAsOf, RoundFrame, RoundMoment } from './history/types.ts'
 import type {
   CreateItemError,
   CreateItemInput,
@@ -16,6 +24,17 @@ import type { AtomicSchema, NormalizedInputSchema } from '@qualy/value-schema'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { boundIssues } from './issues.ts'
 
+export type {
+  ClaimAsOf,
+  ClaimChange,
+  GroupAsOf,
+  ItemAsOf,
+  PersonAsOf,
+  RoundAsOf,
+  RoundFrame,
+  RoundMoment,
+  StageWindow,
+} from './history/types.ts'
 export type { CheckIssue } from './item/checking.ts'
 export type {
   CreateItemError,
@@ -732,6 +751,43 @@ export class AssessmentItemCandidates extends Context.Service<
     >
   }
 >()('@qualy/plugin-assessment/ItemCandidates') {}
+
+/**
+ * A round as it stood at any moment since it began.
+ *
+ * For whoever has to say what a round came to then, and to be held to it. The
+ * database notes down every change of a round as it is made, and what a
+ * version or a determination says is never rewritten, so the same moment
+ * answers the same whenever it is asked.
+ *
+ * `moment` turns a time into a place in those notes - the end of this very
+ * second, when none is given - and `read` takes everything up to that place
+ * and has every account added up by the arithmetic then in force. Facts only:
+ * whoever asks has been through a gate of their own (`requireManage`).
+ */
+export class AssessmentRoundHistory extends Context.Service<
+  AssessmentRoundHistory,
+  {
+    readonly round: (tenantId: string, batchId: string) => Effect.Effect<RoundFrame, BatchNotFound>
+    readonly moment: (
+      tenantId: string,
+      batchId: string,
+      at: number | null,
+    ) => Effect.Effect<RoundMoment, BatchNotFound | MomentRefused>
+    readonly read: (
+      tenantId: string,
+      batchId: string,
+      position: RoundMoment['position'],
+    ) => Effect.Effect<RoundAsOf, ScoringUnavailable, ScoringRuntimeCatalog>
+    /** the claims of one person that are not what they were then */
+    readonly claimsSince: (
+      tenantId: string,
+      batchId: string,
+      participantId: string,
+      position: RoundMoment['position'],
+    ) => Effect.Effect<readonly ClaimChange[]>
+  }
+>()('@qualy/plugin-assessment/RoundHistory') {}
 
 export class ScoringDefinitionCatalog extends Context.Service<
   ScoringDefinitionCatalog,

@@ -179,7 +179,7 @@ export const makeSupplementMethods = (
           // batch, so this is safe to lock by and safe to be stale about
           const located = yield* instanceOf(tenantId, instanceId)
           if (located === null) return yield* new ReviewNotFound()
-          const locked = yield* lockBatch(tenantId, located.batchId)
+          const locked = yield* lockBatch(tenantId, located.batchId, as)
           if (locked!.status === 'archived') return yield* new BatchReadOnly()
           // Read again under the lock, and require both current authority and
           // the step the reviewer saw. A late request must not pause a later
@@ -279,7 +279,7 @@ export const makeSupplementMethods = (
           if (found === null) return yield* new ReviewNotFound()
           const located = yield* instanceOf(tenantId, found.reviewInstanceId)
           if (located === null) return yield* new ReviewNotFound()
-          const locked = yield* lockBatch(tenantId, located.batchId)
+          const locked = yield* lockBatch(tenantId, located.batchId, as)
           // Batch denies and organization-side revocations are separate
           // writes. Join both in batch-then-tenant order before reading the
           // request or the reviewer's current authority: neither may be
@@ -380,7 +380,7 @@ export const makeSupplementMethods = (
           if (Object.keys(sent).length > MOST_REQUIREMENTS) {
             return yield* new EntryPayloadInvalid({ issues: [{ field: '', reason: 'too-many' }] })
           }
-          const locked = yield* lockBatch(tenantId, first.batchId)
+          const locked = yield* lockBatch(tenantId, first.batchId, as)
           if (locked!.status === 'archived') return yield* new BatchReadOnly()
           // Read it again, and judge from this one: between the first read
           // and the lock another tab can have answered the same ask and

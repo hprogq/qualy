@@ -1,12 +1,9 @@
 import { defineEntity } from '@mikro-orm/core'
 import { p, tenantOf } from './columns.ts'
 
-// --- items, entries and review ---
-//
-// From here down is what a batch is *about*: the questions it asks (items,
-// versioned), the answers people give (entries, versioned), and the judgment
-// passed on each answer (review instances and their events). Three shared
-// rules govern all of it:
+// What a batch is *about*: the questions it asks (here), the answers people
+// give (entry.ts), and the judgment passed on each answer (review.ts). Three
+// shared rules govern all of it:
 //
 //   - History is append-only. Item configuration and entry content are both
 //     revision tables; nothing updates a payload in place, and everything

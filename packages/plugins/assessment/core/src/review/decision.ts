@@ -324,7 +324,7 @@ export const makeDecisionMethods = (
               // batch, so this is safe to lock by and safe to be stale about
               const located = yield* instanceOf(tenantId, instanceId)
               if (located === null) return yield* new ReviewNotFound()
-              const locked = yield* lockBatch(tenantId, located.batchId)
+              const locked = yield* lockBatch(tenantId, located.batchId, as)
               if (locked!.status === 'archived') return yield* new BatchReadOnly()
               // The round row, taken under the batch lock and never before it:
               // panel votes and seat claims serialize here, and every panel

@@ -1,6 +1,14 @@
 import { defineEntity } from '@mikro-orm/core'
 import { p, tenantOf } from './columns.ts'
 
+// What somebody once imported, and on what grounds.
+//
+// A record of an act, not a definition: "on 12 August these units and these
+// user types were used to add 128 people". It is history, and nothing reads
+// it to decide anything - who takes part in a batch is the roster and only
+// the roster. A batch that kept a live "participant scope" would be two
+// answers to one question, and every organizational change would ask which
+// of them wins.
 export const RosterImport = defineEntity({
   name: 'RosterImport',
   tableName: 'roster_imports',
@@ -25,9 +33,6 @@ export const RosterImport = defineEntity({
   ],
 })
 
-// append-only audit of plan edits and actual transitions; actor is recorded
-// as a historical fact, deliberately without a foreign key, so the audit
-// outlives any account
 /**
  * What happened to somebody's place in a round, in the order it happened.
  *

@@ -7,6 +7,7 @@ import { enterableFrom, resolvePolicy, routeReaches } from '../src/review/chain.
 import type { PolicyStage, ReviewPolicy } from '../src/review/policy.ts'
 import type { EntryChannel } from '../src/item/channels.ts'
 import { errorOf, ok, one, run, runningBatch, seed, type Seeded } from './support/round.ts'
+import { rewritableHistory } from './support/history.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
 // A route whose every step asks for a kind of unit somebody sits under none
@@ -19,6 +20,7 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand', () => {
 
   beforeAll(async () => {
     db = await createTestContext('assessment-review-reach')
+    await rewritableHistory(db)
   })
 
   afterAll(async () => {

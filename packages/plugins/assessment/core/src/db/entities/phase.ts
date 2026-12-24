@@ -61,6 +61,9 @@ export const BatchPhase = defineEntity({
   ],
 })
 
+// append-only audit of plan edits and actual transitions; actor is recorded
+// as a historical fact, deliberately without a foreign key, so the audit
+// outlives any account
 export const PhaseEvent = defineEntity({
   name: 'PhaseEvent',
   tableName: 'phase_events',

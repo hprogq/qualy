@@ -137,6 +137,21 @@ export const reachableNodeNames = (
         )
         .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.name]))))
 
+/** what these units are called, one no longer in use included */
+export const unitNames = (tenantId: string, nodeIds: readonly string[]) =>
+  nodeIds.length === 0
+    ? Effect.succeed(new Map<string, string>())
+    : db
+        .query((k) =>
+          k
+            .selectFrom('OrgNode')
+            .select(['id', 'name'])
+            .where('tenantId', '=', tenantId)
+            .where('id', 'in', [...nodeIds])
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.name]))))
+
 export const oneOrgNode = (tenantId: string, nodeId: string) =>
   db
     .query((k) =>
