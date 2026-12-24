@@ -1,38 +1,18 @@
-import { inspect } from 'node:util'
 import { sql } from 'kysely'
-import { Clock, Duration, Effect, Exit, Layer, Schedule } from 'effect'
+import { Clock, Duration, Effect, Layer, Schedule } from 'effect'
 import { TestClock } from 'effect/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  createTestContext,
-  databaseFor,
-  postgresAvailable,
-  runSql,
-} from '@qualy/plugin-database/testkit'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { DatabaseNotifications } from '@qualy/plugin-database/server'
 import { Stream } from 'effect'
 import { ASSESSMENT_LIVE_CHANNEL } from '../src/live/events.ts'
-import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
-import { entities as orgEntities } from '@qualy/plugin-org/db'
-import { entities as authEntities } from '@qualy/plugin-auth/db'
-import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
-import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
-import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
-import { entities as auditEntities } from '@qualy/plugin-audit/db'
-import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { compileActionCatalog } from '@qualy/audit-contract/plugin'
-import { accessActions } from '@qualy/plugin-rbac/actions'
-import { assessmentActions } from '../src/actions.ts'
-import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
-import { booted } from '@qualy/rbac-contract/testkit'
-import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import { assembledLayer, Assembled, runBootHooks } from '@qualy/api-kit/assembled'
-import type { ActivePermission, Principal } from '@qualy/rbac-contract'
+import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import type { Orm } from '@qualy/plugin-database/server'
-import { entities } from '../src/db/entities.ts'
-import { permissions as assessmentPermissions } from '../src/permissions.ts'
-import { catalogLayers, storageForTest } from './support/catalogs.ts'
+import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
+import { catalogLayers } from './support/catalogs.ts'
+import { ok, one, servicesFor } from './support/round.ts'
 import { patrolSchedule, phasePause, schedulerLayer } from '../src/phase/scheduler.ts'
 import { AssessmentLive } from '../src/live/service.ts'
 import { Assessment, serviceLayer, type PhaseSpecInput } from '../src/server/index.ts'
@@ -45,48 +25,19 @@ import { Assessment, serviceLayer, type PhaseSpecInput } from '../src/server/ind
 // rows say after one - plus the two ways a scheduler goes wrong: doing the
 // work twice, and doing work nobody asked for (a boundary past a manual one).
 
-const catalog: readonly ActivePermission[] = compileCatalog([
-  { owner: 'rbac', permissions: rbacPermissions },
-  { owner: 'assessment', permissions: assessmentPermissions },
-])
-
-const closure = [
-  ...orgEntities,
-  ...authEntities,
-  ...rbacEntities,
-  ...entities,
-  ...auditEntities,
-] as const
-
 /**
  * The plugin as the host builds it - service, barrier and the forked fiber -
  * on a clock this suite owns. TestClock provides Clock, so both the service's
  * reading of "now" and the fiber's own sleeps answer to `TestClock.adjust`.
  */
 const stack = (url: string) => {
-  const services = booted(
-    rbacLayer.pipe(
-      // the writer the audited services record through, on the same database
-      Layer.provideMerge(
-        auditLayer.pipe(
-          Layer.provide(
-            Layer.succeed(
-              AuditActionCatalog,
-              compileActionCatalog([
-                { owner: 'rbac', actions: accessActions },
-                { owner: 'assessment', actions: assessmentActions },
-              ]),
-            ),
-          ),
-        ),
-      ),
-      Layer.provideMerge(Layer.mergeAll(uiLayer, databaseFor(url, { entities: closure }))),
-    ),
-    { catalog },
-  ).pipe(Layer.provideMerge(assembledLayer), Layer.provideMerge(TestClock.layer()))
+  const services = servicesFor(url).pipe(
+    Layer.provideMerge(assembledLayer),
+    Layer.provideMerge(TestClock.layer()),
+  )
   return serviceLayer.pipe(
     Layer.provide(catalogLayers),
-    Layer.provide(storageForTest().pipe(Layer.provide(services))),
+    Layer.provide(storageOver(memoryBackend()).pipe(Layer.provide(services))),
     Layer.provideMerge(services),
     // exactly the composition the descriptor declares: the live bus under
     // the scheduler, listening on this scratch database
@@ -106,11 +57,6 @@ const run = <A, E>(
   effect: Effect.Effect<A, E, Assessment | Rbac | Orm | Assembled | DatabaseNotifications>,
 ) => Effect.runPromiseExit(Effect.scoped(Effect.provide(effect, stack(url))))
 
-const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
-  if (Exit.isSuccess(exit)) return exit.value
-  throw new Error(`expected success, got ${inspect(exit.cause, { depth: 8 })}`)
-}
-
 /**
  * Waits for the forked fiber's write to land.
  *
@@ -126,7 +72,6 @@ const untilWritten = <A, E, R>(read: Effect.Effect<A, E, R>, done: (value: A) =>
     ).pipe(Effect.retry({ times: 200, schedule: Schedule.spaced('10 millis') }), Effect.orDie),
   )
 
-const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 const rowsOf = <T>(result: unknown) => (result as { rows: T[] }).rows
 
 const MINUTE = 60_000

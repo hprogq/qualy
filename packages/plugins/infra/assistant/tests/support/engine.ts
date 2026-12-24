@@ -29,10 +29,7 @@ import { entities as accessTables } from '@qualy/plugin-rbac/db'
 import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
 import { entities as storageTables } from '@qualy/plugin-storage/db'
-import { DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
-import { registryLayer } from '@qualy/plugin-storage/server/registry'
-import { serviceLayer as storageLayer } from '@qualy/plugin-storage/server/service'
-import { backendLayer, memoryBackend } from '@qualy/plugin-storage/testkit'
+import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import { Ui, uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import type { Principal } from '@qualy/rbac-contract'
@@ -110,13 +107,7 @@ export const layerOf = (
   /** what the deployment says of the assistant */
   manifest: unknown = {},
 ) => {
-  const storage = storageLayer.pipe(
-    Layer.provideMerge(backendLayer(backend)),
-    Layer.provideMerge(registryLayer),
-    Layer.provideMerge(
-      Layer.succeed(StorageConfig, { defaultBackend: 'memory', limits: DEFAULT_LIMITS }),
-    ),
-  )
+  const storage = storageOver(backend)
   const audit = auditLayer.pipe(
     Layer.provide(
       Layer.succeed(

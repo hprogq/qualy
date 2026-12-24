@@ -23,7 +23,7 @@ import type { ActivePermission, Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import type { DatabaseNotifications, Orm } from '@qualy/plugin-database/server'
 import { Storage } from '@qualy/plugin-storage/server/service'
-import { memoryBackend } from '@qualy/plugin-storage/testkit'
+import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
 import { entities } from '../../src/db/entities.ts'
 import type { ScoringConfigurationDraft } from '../../src/scoring/authoring.ts'
@@ -33,12 +33,7 @@ import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { permissions as assessmentPermissions } from '../../src/permissions.ts'
 import { Assessment, serviceLayer, type PhaseSpecInput } from '../../src/server/index.ts'
 import type { ReviewDecisionInput, ReviewMethods } from '../../src/review/service.ts'
-import {
-  catalogLayers,
-  scoringAuthoringPolicyLayer,
-  scoringRuntimeLayer,
-  storageForTest,
-} from './catalogs.ts'
+import { catalogLayers, scoringAuthoringPolicyLayer, scoringRuntimeLayer } from './catalogs.ts'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../../src/plugin.ts'
 import { fixedScoring } from '../../src/scoring/configuration.ts'
 
@@ -63,8 +58,9 @@ const closure = [
 
 export const backend = memoryBackend()
 
-export const stack = (url: string) => {
-  const services = booted(
+/** what the assessment service stands on: rbac, audit and a database with every table */
+export const servicesFor = (url: string) =>
+  booted(
     rbacLayer.pipe(
       // the writer the audited services record through, on the same database
       Layer.provideMerge(
@@ -84,7 +80,10 @@ export const stack = (url: string) => {
     ),
     { catalog },
   )
-  const storage = storageForTest(backend).pipe(Layer.provide(services))
+
+export const stack = (url: string) => {
+  const services = servicesFor(url)
+  const storage = storageOver(backend).pipe(Layer.provide(services))
   // the runtime bindings, exactly as the host wires them: over the running
   // services and the prepared catalogs, registering the scoring boot hook
   // into the same registry (the barrier that RUNS hooks is the host's, and

@@ -23,8 +23,8 @@ import { auditStoredPlans } from './stored-plans.ts'
  * Exported apart from the provider so the test assembly can build a catalog
  * through the same binding and the same refusals the host does.
  */
-export const bindScoringRuntimes = (
-  contributions: readonly Contributed<CalculatorRegistration<unknown>>[],
+export const bindScoringRuntimes = <R>(
+  contributions: readonly Contributed<CalculatorRegistration<R>>[],
 ) =>
   Effect.gen(function* () {
     const definitions = yield* ScoringDefinitionCatalog

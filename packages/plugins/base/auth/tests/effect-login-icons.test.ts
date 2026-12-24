@@ -32,11 +32,8 @@ import {
   type LoginDriver,
 } from '@qualy/auth-contract/login'
 import { driver as localDriver } from '@qualy/plugin-auth-local'
-import { DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
 import { backendFailure } from '@qualy/plugin-storage/errors'
-import { registryLayer } from '@qualy/plugin-storage/server/registry'
-import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
-import { backendLayer, memoryBackend, type MemoryBackend } from '@qualy/plugin-storage/testkit'
+import { memoryBackend, storageOver, type MemoryBackend } from '@qualy/plugin-storage/testkit'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
 import { userActions } from '../src/actions.ts'
 import { AuthConfig } from '../src/server/auth-config.ts'
@@ -64,21 +61,11 @@ const campus: LoginDriver = {
   binding: { mode: 'self' },
 }
 
-/** storage as a suite provides it: the service over a memory backend */
-const storageForTest = (backend: MemoryBackend) =>
-  storageOnlyLayer.pipe(
-    Layer.provideMerge(backendLayer(backend)),
-    Layer.provideMerge(registryLayer),
-    Layer.provideMerge(
-      Layer.succeed(StorageConfig, { defaultBackend: backend.code, limits: DEFAULT_LIMITS }),
-    ),
-  )
-
 const stack = (url: string, backend: MemoryBackend) =>
   booted(
     loginIconsLayer.pipe(
       Layer.provideMerge(authLayer),
-      Layer.provideMerge(storageForTest(backend)),
+      Layer.provideMerge(storageOver(backend)),
       Layer.provideMerge(rbacLayer),
       Layer.provideMerge(
         auditLayer.pipe(

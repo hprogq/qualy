@@ -3,31 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { Effect, Exit, Layer } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  createTestContext,
-  databaseFor,
-  postgresAvailable,
-  runSql,
-} from '@qualy/plugin-database/testkit'
-import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
-import { entities as orgEntities } from '@qualy/plugin-org/db'
-import { entities as authEntities } from '@qualy/plugin-auth/db'
-import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
-import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
-import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
-import { entities as auditEntities } from '@qualy/plugin-audit/db'
-import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { compileActionCatalog } from '@qualy/audit-contract/plugin'
-import { accessActions } from '@qualy/plugin-rbac/actions'
-import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
-import { booted } from '@qualy/rbac-contract/testkit'
-import { compileCatalog } from '@qualy/rbac-contract/plugin'
-import type { ActivePermission, Principal } from '@qualy/rbac-contract'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import type { Principal } from '@qualy/rbac-contract'
 import type { Orm } from '@qualy/plugin-database/server'
-import { entities } from '../src/db/entities.ts'
-import { permissions as assessmentPermissions } from '../src/permissions.ts'
 import { AssessmentConfigurationAccess } from '../src/plugin.ts'
 import { configurationAccessLayer } from '../src/server/configuration-access.ts'
+import { ok, one, servicesFor } from './support/round.ts'
 
 // The narrow face other plugins get about a round's administration, held to
 // its two promises apart: requireManage is the ACTOR gate - the same
@@ -36,48 +17,10 @@ import { configurationAccessLayer } from '../src/server/configuration-access.ts'
 // from both; a real batch with no anchors answers an empty boundary, which
 // is a different statement and must never collapse into not-found.
 
-const catalog: readonly ActivePermission[] = compileCatalog([
-  { owner: 'rbac', permissions: rbacPermissions },
-  { owner: 'assessment', permissions: assessmentPermissions },
-])
-
-const closure = [
-  ...orgEntities,
-  ...authEntities,
-  ...rbacEntities,
-  ...entities,
-  ...auditEntities,
-] as const
-
-const stack = (url: string) => {
-  const services = booted(
-    rbacLayer.pipe(
-      Layer.provideMerge(
-        auditLayer.pipe(
-          Layer.provide(
-            Layer.succeed(
-              AuditActionCatalog,
-              compileActionCatalog([{ owner: 'rbac', actions: accessActions }]),
-            ),
-          ),
-        ),
-      ),
-      Layer.provideMerge(Layer.mergeAll(uiLayer, databaseFor(url, { entities: closure }))),
-    ),
-    { catalog },
-  )
-  return configurationAccessLayer.pipe(Layer.provideMerge(services))
-}
-
 const run = <A, E>(url: string, effect: Effect.Effect<A, E, AssessmentConfigurationAccess | Orm>) =>
-  Effect.runPromiseExit(Effect.provide(effect, stack(url) as never) as Effect.Effect<A, E>)
-
-const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
-  if (Exit.isSuccess(exit)) return exit.value
-  throw new Error(`expected success, got ${inspect(exit.cause, { depth: 10 })}`)
-}
-
-const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
+  Effect.runPromiseExit(
+    Effect.provide(effect, configurationAccessLayer.pipe(Layer.provideMerge(servicesFor(url)))),
+  )
 
 /** two colleges, an administrator anchored at each, and a tenant admin */
 const seed = (slug: string) =>

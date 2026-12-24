@@ -26,10 +26,8 @@ import { permissions as orgPermissions } from '@qualy/plugin-org/permissions'
 import { userActions } from '@qualy/plugin-auth/actions'
 import { orgActions } from '@qualy/plugin-org/actions'
 import { accessActions } from '@qualy/plugin-rbac/actions'
-import { DEFAULT_LIMITS, Storage, StorageConfig } from '@qualy/plugin-storage/server'
-import { registryLayer } from '@qualy/plugin-storage/server/registry'
-import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
-import { backendLayer, memoryBackend } from '@qualy/plugin-storage/testkit'
+import { Storage } from '@qualy/plugin-storage/server'
+import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
 import {
   createTestContext,
   databaseFor,
@@ -69,13 +67,7 @@ const catalog = compileCatalog([
 
 const backend = memoryBackend()
 
-const storage = storageOnlyLayer.pipe(
-  Layer.provideMerge(backendLayer(backend)),
-  Layer.provideMerge(registryLayer),
-  Layer.provideMerge(
-    Layer.succeed(StorageConfig, { defaultBackend: backend.code, limits: DEFAULT_LIMITS }),
-  ),
-)
+const storage = storageOver(backend)
 
 const stack = (url: string) => {
   const base = booted(

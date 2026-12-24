@@ -1,9 +1,5 @@
 import { createHash } from 'node:crypto'
 import { Effect, Layer, Schema } from 'effect'
-import { DEFAULT_LIMITS, StorageConfig } from '@qualy/plugin-storage/server'
-import { registryLayer } from '@qualy/plugin-storage/server/registry'
-import { serviceLayer as storageOnlyLayer } from '@qualy/plugin-storage/server/service'
-import { backendLayer, memoryBackend, type MemoryBackend } from '@qualy/plugin-storage/testkit'
 import { normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
@@ -584,21 +580,6 @@ export const gradedScoring = determining(
   { level: 'claimed-level' },
 )
 
-/**
- * Storage as a suite provides it: the service over a memory backend, no
- * sweeper, no barrier. The backend is returned so a test can plant objects
- * the way a browser upload would have.
- */
-export const storageForTest = (backend: MemoryBackend = memoryBackend()) =>
-  storageOnlyLayer.pipe(
-    Layer.provideMerge(backendLayer(backend)),
-    Layer.provideMerge(registryLayer),
-    Layer.provideMerge(
-      Layer.succeed(StorageConfig, { defaultBackend: backend.code, limits: DEFAULT_LIMITS }),
-    ),
-  )
-
-/** every calculator registration a suite installs, builtin plus the tests' */
 /**
  * A calculator whose contract identity is the SHAPE of the config it was
  * handed, so a suite can see WHICH value reached it.

@@ -26,8 +26,8 @@ import {
   type ScoringAuthoringPolicyRegistration,
 } from '../plugin.ts'
 
-export const bindAuthoringPolicies = (
-  contributions: readonly Contributed<ScoringAuthoringPolicyRegistration<unknown>>[],
+export const bindAuthoringPolicies = <R>(
+  contributions: readonly Contributed<ScoringAuthoringPolicyRegistration<R>>[],
 ) =>
   Effect.gen(function* () {
     const definitions = yield* ScoringDefinitionCatalog

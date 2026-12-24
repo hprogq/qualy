@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto'
 import { Effect, Layer } from 'effect'
 import { backendFailure } from '../errors.ts'
 import type { StorageBackend } from '../server/backend.ts'
-import { StorageBackends } from '../server/registry.ts'
+import { DEFAULT_LIMITS, StorageConfig } from '../server/config.ts'
+import { registryLayer, StorageBackends } from '../server/registry.ts'
 import { ReadContextCatalog } from '../server/read-contexts.ts'
+import { serviceLayer } from '../server/service.ts'
 
 export { storageContentApiHandlers as contentApiHandlersForTest } from '../server/content-api.ts'
 
@@ -251,5 +253,15 @@ export const memoryBackend = (
 /** registers a backend the way a provider plugin's layer would */
 export const backendLayer = (backend: StorageBackend): Layer.Layer<never, never, StorageBackends> =>
   Layer.effectDiscard(Effect.flatMap(StorageBackends, (registry) => registry.register(backend)))
+
+/** the whole service over one backend, for a suite about something that stores through it */
+export const storageOver = (backend: StorageBackend) =>
+  serviceLayer.pipe(
+    Layer.provideMerge(backendLayer(backend)),
+    Layer.provideMerge(registryLayer),
+    Layer.provideMerge(
+      Layer.succeed(StorageConfig, { defaultBackend: backend.code, limits: DEFAULT_LIMITS }),
+    ),
+  )
 
 /** Real content projection under the same deterministic secret as other service tests. */
