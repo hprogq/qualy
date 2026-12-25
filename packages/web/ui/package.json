@@ -24,6 +24,8 @@
     "./card": "./src/components/card.tsx",
     "./page-container": "./src/components/page-container.tsx",
     "./pager": "./src/components/pager.tsx",
+    "./stepper": "./src/components/stepper.tsx",
+    "./strip": "./src/components/strip.tsx",
     "./ticker": "./src/components/ticker.tsx",
     "./live-mark": "./src/components/live-mark.tsx",
     "./refresh-button": "./src/components/refresh-button.tsx",
