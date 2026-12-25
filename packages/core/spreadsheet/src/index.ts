@@ -27,6 +27,7 @@ import { IGNORED_NODES, type ContentLimits } from './contents.ts'
 
 export { ArchiveRefused, ARCHIVE_LIMITS, inspectArchive, type ArchiveLimits } from './archive.ts'
 export { type ContentLimits } from './contents.ts'
+export { bundle, type BundledFile } from './bundle.ts'
 export { readWorkbook } from './gate.ts'
 export {
   type CellKind,
