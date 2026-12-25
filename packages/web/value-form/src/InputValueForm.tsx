@@ -6,6 +6,7 @@
  * words for problems - this module renders structure, not copy.
  */
 
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
@@ -30,7 +31,7 @@ const styles = stylex.create({
   pair: {
     display: 'inline-flex',
     alignSelf: 'flex-start',
-    height: 34,
+    height: { default: 34, [breakpoints.phone]: 44 },
     overflow: 'hidden',
     borderRadius: 8,
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
@@ -38,7 +39,7 @@ const styles = stylex.create({
   pairOne: {
     display: 'inline-flex',
     minWidth: '3.5rem',
-    height: 34,
+    height: { default: 34, [breakpoints.phone]: 44 },
     alignItems: 'center',
     justifyContent: 'center',
     paddingInline: 14,
@@ -73,7 +74,9 @@ const styles = stylex.create({
     color: 'var(--q-surface-muted-foreground)',
   },
   problem: { fontSize: '0.75rem', color: 'var(--q-danger, #b91c1c)', margin: 0 },
-  control: { width: '100%' },
+  control: { width: '100%', height: { default: null, [breakpoints.phone]: 44 } },
+  // a control is as tall as a finger where it is a finger that reaches it
+  tall: { height: { default: null, [breakpoints.phone]: 44 } },
 })
 
 /**
@@ -266,6 +269,7 @@ const AtomicControl = ({
         localeTag={locale}
         monthLabel={words.month}
         yearLabel={words.year}
+        xstyle={styles.tall}
         onChange={(next) => onDraft(next ?? '')}
       />
     )
@@ -275,6 +279,7 @@ const AtomicControl = ({
       value={typeof draft === 'string' ? draft : draft === undefined ? '' : String(draft)}
       disabled={disabled}
       inputMode={kind === 'integer' ? 'numeric' : kind === 'decimal' ? 'decimal' : undefined}
+      className={stylex.props(styles.tall).className}
       onChange={(event) => onDraft(event.target.value)}
     />
   )
