@@ -232,25 +232,46 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
       select * from jsonb_to_recordset(${JSON.stringify(narrowed)}::jsonb)
         as n (n int, col text, vals jsonb, lo float8, hi float8)
     ),
+    -- Whose each claim is, which narrowings it passes and what it is ordered by,
+    -- laid under one another and gathered. Nothing is known of how many lines a
+    -- step before gave, so the planner takes them for a handful: joined, every
+    -- claim would be looked up among all the answers of all the others.
+    gathered as (
+      select id,
+             (array_agg(person) filter (where person is not null))[1] as person,
+             (array_agg(place) filter (where place is not null))[1] as place,
+             max(since) as since,
+             coalesce(array_agg(passed) filter (where passed is not null), '{}') as passed,
+             max(size) as size, max(word) as word
+        from (
+          select id, person, place, since,
+                 null::int as passed, null::float8 as size, null::text as word
+            from claims
+          union all
+          select c.id, null, null, null, n.n, null, null
+            from cells c join narrowed n on n.col = c.col
+           where case when n.vals is not null then jsonb_exists(n.vals, c.said)
+                      else c.size >= coalesce(n.lo, '-infinity') and c.size <= coalesce(n.hi, 'infinity')
+                 end
+          union all
+          select id, null, null, null, null, size,
+                 coalesce(rank, lpad(array_position(${(chosen?.options ?? []).map((one) => one.value)}::text[], said)::text, 6, '0'), said)
+            from cells where col = ${order.column}
+        ) line
+       group by id
+    ),
     failed as materialized (
-      select b.id, b.person, b.place,
-             case when ${asked.under}::ltree[] is null or b.place = any(${asked.under}::ltree[])
+      select id, person, place, since, size, word,
+             case when ${asked.under}::ltree[] is null or place = any(${asked.under}::ltree[])
                then '{}'::int[] else array[${UNIT}::int] end
-             || coalesce(array_agg(n.n) filter (where n.n is not null and not coalesce(
-                  case when n.vals is not null then jsonb_exists(n.vals, c.said)
-                       else c.size >= coalesce(n.lo, '-infinity') and c.size <= coalesce(n.hi, 'infinity')
-                  end, false)), '{}') as by
-        from claims b
-        left join narrowed n on true
-        left join cells c on c.id = b.id and c.col = n.col
-       group by b.id, b.person, b.place
+             || array(select n.n from narrowed n where n.n <> all(passed)) as by
+        from gathered
     ),
     told as materialized (
-      select c.col, c.said, c.size
-        from cells c
-        join failed f on f.id = c.id
-        left join narrowed n on n.col = c.col
-       where cardinality(f.by) = 0 or (cardinality(f.by) = 1 and f.by[1] = n.n)
+      select col, said, size from cells
+       where case when id in (select id from failed where cardinality(by) = 0) then true
+                  else (id, col) in (select f.id, n.col from failed f join narrowed n on n.n = f.by[1]
+                                      where cardinality(f.by) = 1) end
     ),
     summed as (
       select col,
@@ -279,14 +300,10 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
        group by 1, 2
     ),
     shown as materialized (
-      select b.id, row_number() over (
-               order by (s.size is null and coalesce(s.rank, s.said) is null),
-                        s.size ${direction},
-                        coalesce(s.rank, lpad(array_position(${(chosen?.options ?? []).map((one) => one.value)}::text[], s.said)::text, 6, '0'), s.said) ${direction},
-                        b.since, b.id)::int as place
-        from claims b
-        join failed f on f.id = b.id and cardinality(f.by) = 0
-        left join cells s on s.id = b.id and s.col = ${order.column}
+      select id, row_number() over (
+               order by (size is null and word is null), size ${direction}, word ${direction},
+                        since, id)::int as place
+        from failed where cardinality(by) = 0
     ),
     counts as (select count(*)::int as total from shown),
     stands as (select place from shown where id = ${asked.focus}::uuid),
@@ -303,12 +320,17 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
        where r.place > (w.page - 1) * ${limit}::int and r.place <= w.page * ${limit}::int
     ),
     listed as (
-      select p.id, p.place,
-             coalesce(json_object_agg(c.col, c.said)
-               filter (where c.said is not null and c.col = any(${inCells}::text[])), '{}'::json) as cells,
-             coalesce(json_object_agg(c.col, c.was) filter (where c.was is not null), '{}'::json) as was
-        from on_page p left join cells c on c.id = p.id
-       group by p.id, p.place
+      select id, max(place) as place,
+             coalesce(json_object_agg(col, said)
+               filter (where said is not null and col = any(${inCells}::text[])), '{}'::json) as cells,
+             coalesce(json_object_agg(col, was) filter (where was is not null), '{}'::json) as was
+        from (
+          select id, place, null::text as col, null::text as said, null::text as was from on_page
+          union all
+          select id, null, col, said, was from cells
+           where (id in (select id from on_page)) is true
+        ) line
+       group by id
     )
     select json_build_object(
       'total', w.total,
