@@ -63,17 +63,6 @@ const participantView = Schema.Struct({
 })
 
 /** somebody the reader could put on the roster, and whether they are on it */
-const participantCandidateView = Schema.Struct({
-  userId: Schema.String,
-  displayName: Schema.String,
-  businessNo: Schema.NullOr(Schema.String),
-  userTypeName: Schema.NullOr(Schema.String),
-  /** the unit they stand at, one the reader manages; the scope options name it */
-  orgNodeId: Schema.String,
-  /** on the roster now, taken off it, or never on it */
-  roster: Schema.NullOr(Schema.Literals(['active', 'excluded'])),
-})
-
 /**
  * A placement as a reader may be told it: the units from the root down, each
  * named only where the reader's own management reaches, and the kind of
@@ -231,31 +220,6 @@ export const rosterEndpoints = [
     success: pageOf(participantView),
     error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  /**
-   * People the reader could put on this roster, from their own authority to
-   * run rounds rather than from the directory: who may be added is who this
-   * reader manages, so that is the list, whether or not they may also read
-   * the directory. Bringing somebody onto the round's staff looks for them
-   * among the same people; what they may be made there is `staffOptions`'s
-   * answer, pair by pair.
-   */
-  HttpApiEndpoint.get(
-    'listParticipantCandidates',
-    '/assessment/batches/:batchId/participant-candidates',
-    {
-      params: Schema.Struct({ batchId: uuidInput }),
-      query: Schema.Struct({
-        ...numberedPageQuery,
-        q: Schema.optional(boundedText(100)),
-        /** standing at this unit, or anywhere under it */
-        orgNodeId: Schema.optional(uuidInput),
-        orgScope: Schema.optional(Schema.Literals(['self', 'subtree'])),
-        userTypeId: Schema.optional(uuidInput),
-      }),
-      success: numberedPageOf(participantCandidateView),
-      error: [BatchNotFound, AccessDenied],
-    },
-  ).middleware(Authenticated),
   /**
    * The units this round's people were admitted from, as it froze them.
    *

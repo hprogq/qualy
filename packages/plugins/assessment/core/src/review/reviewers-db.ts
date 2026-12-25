@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { type Expression, expressionBuilder, type ExpressionBuilder, sql } from 'kysely'
+import { stillAsAccepted } from '../access/db.ts'
 import { db, type Schema, uuids } from '../db/sql.ts'
 
 // The one definition of who may judge a round, and of who may read it.
@@ -79,6 +80,7 @@ const mayReview = (r: ReviewerRefs) => {
           q.or([q('rg.validUntil', 'is', null), q('rg.validUntil', '>', sql<Date>`now()`)]),
         )
         .where('ro.status', '=', 'active')
+        .where(stillAsAccepted())
         .where('u.enabled', '=', true)
         .where((q) =>
           q.or([

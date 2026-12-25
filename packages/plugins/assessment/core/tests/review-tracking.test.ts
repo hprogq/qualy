@@ -12,6 +12,7 @@ import {
   runningBatch,
   seed,
 } from './support/round.ts'
+import { pendingChanges, setAccessDeny } from './support/staff.ts'
 
 let db: Awaited<ReturnType<typeof createTestContext>>
 beforeAll(async () => {
@@ -92,29 +93,23 @@ describe.runIf(postgresAvailable)('review tracking and route previews', () => {
             entry.id,
             f.principal(f.s1),
           )
-          const additions = yield* assessment.previewAccessSync(
+          const { offered } = yield* pendingChanges(
+            assessment,
             f.t,
             g.batch.id,
-            {},
             f.principal(f.admin),
           )
-          yield* assessment.applyAccessSync(
+          yield* assessment.decideAccessChanges(
             f.t,
             g.batch.id,
             {
-              accept: additions.items.flatMap((change) =>
-                change.kind === 'lapsed'
-                  ? []
-                  : [
-                      {
-                        kind: change.kind,
-                        id: change.id,
-                        permissions: change.permissions.filter(
-                          (code) => code === 'assessment.review.track',
-                        ),
-                      },
-                    ],
-              ),
+              act: 'accept',
+              changes: {
+                ids: offered
+                  .filter(({ codes }) => codes.includes('assessment.review.track'))
+                  .map(({ id }) => id),
+              },
+              reason: null,
             },
             f.principal(f.admin),
           )
@@ -128,7 +123,8 @@ describe.runIf(postgresAvailable)('review tracking and route previews', () => {
           const outsideOwn = yield* Effect.exit(
             assessment.getReviewTracking(f.t, other.id, f.principal(f.s1)),
           )
-          yield* assessment.setAccessDeny(
+          yield* setAccessDeny(
+            assessment,
             f.t,
             g.batch.id,
             { userId: f.s1, permission: 'assessment.review.track', denied: true },

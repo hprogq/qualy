@@ -636,7 +636,7 @@ describe('review waiting for a reviewer', () => {
     const details = page.getByTestId('review-gap-details')
     await expect
       .element(details.getByRole('link', { name: '去任命' }))
-      .toHaveAttribute('href', `/assessment/batches/${BATCH_ID}/access`)
+      .toHaveAttribute('href', `/assessment/batches/${BATCH_ID}/access?tab=duties&state=vacant`)
     expect(page.getByTestId('structure-head').element().getBoundingClientRect().height).toBe(
       headHeight,
     )

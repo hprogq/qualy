@@ -1,297 +1,307 @@
 import { Effect } from 'effect'
 import { type Expression, expressionBuilder, sql } from 'kysely'
-import { db, epoch, msOrNull, type Schema } from '../db/sql.ts'
+import { db, type Schema } from '../db/sql.ts'
 
 // Who may work on a round, and what that rests on.
 
-export interface AccessSourceRow {
-  id: string
-  roleAssignmentId: string
-  subjectId: string
-  origin: 'inherited' | 'explicit'
-  acceptedAt: number
-  /** the ceiling: what this batch said yes to, whatever the role carries now */
-  accepted: readonly string[]
-  /**
-   * The assignment as its own record has it, whether or not it still
-   * stands: the role and unit a lapsed source came from are what a reader
-   * needs to recognise it. Null only where that record is gone. The unit is
-   * named at the reader's edge, which knows what they manage.
-   */
-  roleId: string | null
-  roleName: string | null
-  orgNodeId: string | null
-  coverage: 'self' | 'subtree' | null
-  /** withdrawn by the organization */
-  revoked: boolean
-  /** its validity ran out */
-  expired: boolean
-}
+/**
+ * Something of somebody's and a capability, many at once. Told as two lists:
+ * what everybody of a large round holds is more than a statement has room to
+ * name one parameter at a time.
+ */
+export type Told = readonly { readonly whose: string; readonly code: string }[]
+
+const asPairs = (pairs: Told) => sql<{ whose: string; code: string }>`(select * from unnest(
+  ${pairs.map(({ whose }) => whose)}::uuid[], ${pairs.map(({ code }) => code)}::text[]
+) as pair (whose, code))`
+
+/** accepting assignments into this batch, each with the ceiling it comes in at */
+export const acceptAccessSources = Effect.fnUntraced(function* (input: {
+  readonly tenantId: string
+  readonly batchId: string
+  readonly origin: 'inherited' | 'explicit'
+  readonly acceptedBy: string | null
+  /** taken when the organization offered it later, not as the round was set up */
+  readonly offeredLater?: boolean
+  readonly sources: readonly {
+    readonly roleAssignmentId: string
+    readonly subjectId: string
+    readonly permissions: readonly string[]
+    readonly note?: string | null
+  }[]
+}) {
+  const { tenantId, batchId, origin, acceptedBy, sources } = input
+  if (sources.length === 0) return
+  const made = yield* db.query((k) =>
+    k
+      .insertInto('BatchAccessSource')
+      .columns([
+        'tenantId',
+        'batchId',
+        'roleAssignmentId',
+        'subjectId',
+        'origin',
+        'acceptedBy',
+        'note',
+      ] as never)
+      .expression(
+        k
+          .selectFrom(
+            sql<{ assignment: string; subject: string; note: string | null }>`(select * from unnest(
+              ${sources.map(({ roleAssignmentId }) => roleAssignmentId)}::uuid[],
+              ${sources.map(({ subjectId }) => subjectId)}::uuid[],
+              ${sources.map(({ note }) => note ?? null)}::text[]
+            ) as given (assignment, subject, note))`.as('given'),
+          )
+          .select([
+            sql`${tenantId}::uuid`.as('t'),
+            sql`${batchId}::uuid`.as('b'),
+            'given.assignment',
+            'given.subject',
+            sql`${origin}::text`.as('origin'),
+            sql`${acceptedBy}::uuid`.as('by'),
+            'given.note',
+          ]) as never,
+      )
+      .returning(['id', 'roleAssignmentId'])
+      .execute(),
+  )
+  const idOf = new Map(made.map((row) => [row.roleAssignmentId, row.id]))
+  yield* acceptPermissions({
+    tenantId,
+    acceptedBy,
+    offeredLater: input.offeredLater ?? false,
+    accepted: sources.flatMap(({ roleAssignmentId, permissions }) =>
+      permissions.map((code) => ({ whose: idOf.get(roleAssignmentId)!, code })),
+    ),
+  })
+})
 
 /**
- * Everybody this batch has accepted authority for who still exists.
- *
- * A deleted person's authority fell with them; the access page lists people
- * who can still act. The whole staff of one round, not a page of it: which
- * of them a filter keeps depends on what their assignments carry today,
- * which is rbac's answer rather than a column here.
+ * Raising the ceilings of sources. What was accepted before and lost since is
+ * accepted again from now on, and what was read about its loss with it.
  */
-export const liveStaffIds = (tenantId: string, batchId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('BatchAccessSource as s')
-        .innerJoin('User as u', (join) =>
-          join.onRef('u.tenantId', '=', 's.tenantId').onRef('u.id', '=', 's.subjectId'),
-        )
-        .select('s.subjectId as userId')
-        .distinct()
-        .where('s.tenantId', '=', tenantId)
-        .where('s.batchId', '=', batchId)
-        .where('u.deletedAt', 'is', null)
-        .execute(),
-    )
-    .pipe(Effect.map((rows) => rows.map((row) => row.userId)))
-
-/** what this batch has accepted, with the ceiling each source carries */
-
-export const accessSources = (tenantId: string, batchId: string, subjectIds?: readonly string[]) =>
-  // a page with nobody on it asks about nobody, and `in ()` is not SQL
-  subjectIds !== undefined && subjectIds.length === 0
-    ? Effect.succeed<AccessSourceRow[]>([])
-    : accessSourcesOf(tenantId, batchId, subjectIds)
-
-const accessSourcesOf = (tenantId: string, batchId: string, subjectIds?: readonly string[]) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('BatchAccessSource as s')
-        // the assignment's own record, standing or not: a revoked one is kept
-        // (rbac withdraws rather than deletes) and so is the role it named
-        // (a role with grant history cannot be deleted)
-        .leftJoin('RoleGrant as rg', (join) =>
-          join.onRef('rg.tenantId', '=', 's.tenantId').onRef('rg.id', '=', 's.roleAssignmentId'),
-        )
-        .leftJoin('Role as r', (join) =>
-          join.onRef('r.tenantId', '=', 'rg.tenantId').onRef('r.id', '=', 'rg.roleId'),
-        )
-        .select(['s.id', 's.roleAssignmentId', 's.subjectId', 's.origin'])
-        .select([
-          'rg.roleId as roleId',
-          'r.name as roleName',
-          'rg.orgNodeId as orgNodeId',
-          'rg.coverage as coverage',
-        ])
-        .select((eb) => [
-          epoch('s.accepted_at').as('acceptedAt'),
-          eb.fn
-            .coalesce(
-              eb
-                .selectFrom('BatchAccessSourcePermission as sp')
-                .select((agg) =>
-                  agg.fn
-                    .agg<string[]>('array_agg', ['sp.permissionCode'])
-                    .orderBy('sp.permissionCode')
-                    .as('codes'),
-                )
-                .whereRef('sp.tenantId', '=', 's.tenantId')
-                .whereRef('sp.sourceId', '=', 's.id'),
-              sql<string[]>`'{}'::text[]`,
-            )
-            .as('accepted'),
-          eb('rg.revokedAt', 'is not', null).$castTo<boolean>().as('revoked'),
-          eb.fn
-            .coalesce(eb('rg.validUntil', '<=', sql<Date>`now()`), eb.lit(false))
-            .$castTo<boolean>()
-            .as('expired'),
-        ])
-        .where('s.tenantId', '=', tenantId)
-        .where('s.batchId', '=', batchId)
-        .$if(subjectIds !== undefined, (query) =>
-          query.where('s.subjectId', 'in', (subjectIds ?? []) as string[]),
-        )
-        .orderBy('s.acceptedAt')
-        .execute(),
-    )
-    .pipe(
-      Effect.map((rows) =>
-        (rows as unknown as Record<string, unknown>[]).map(
-          (row) => ({ ...row, acceptedAt: msOrNull(row.acceptedAt) }) as unknown as AccessSourceRow,
-        ),
-      ),
-    )
-
-/** accepting an assignment into this batch, with the ceiling it comes in at */
-export const acceptAccessSource = (input: {
-  tenantId: string
-  batchId: string
-  roleAssignmentId: string
-  subjectId: string
-  origin: 'inherited' | 'explicit'
-  permissions: readonly string[]
-  acceptedBy: string | null
+export const acceptPermissions = (input: {
+  readonly tenantId: string
+  readonly acceptedBy: string | null
+  readonly offeredLater: boolean
+  /** by the source */
+  readonly accepted: Told
 }) =>
-  db
-    .query((k) =>
-      k
-        .insertInto('BatchAccessSource')
-        .values({
-          tenantId: input.tenantId,
-          batchId: input.batchId,
-          roleAssignmentId: input.roleAssignmentId,
-          subjectId: input.subjectId,
-          origin: input.origin,
-          acceptedBy: input.acceptedBy,
-        } as never)
-        .returning('id')
-        .executeTakeFirstOrThrow(),
-    )
-    .pipe(
-      Effect.flatMap((row) =>
-        acceptPermissions(input.tenantId, row.id, input.permissions).pipe(Effect.as(row.id)),
-      ),
-    )
-
-/** raising a source's ceiling, which is the only thing a synchronisation does */
-export const acceptPermissions = (
-  tenantId: string,
-  sourceId: string,
-  permissions: readonly string[],
-) =>
-  permissions.length === 0
+  input.accepted.length === 0
     ? Effect.void
     : db
         .query((k) =>
           k
             .insertInto('BatchAccessSourcePermission')
-            .values(
-              permissions.map((permissionCode) => ({
-                tenantId,
-                sourceId,
-                permissionCode,
-              })) as never,
+            .columns([
+              'tenantId',
+              'sourceId',
+              'permissionCode',
+              'acceptedBy',
+              'offeredLater',
+            ] as never)
+            .expression(
+              k
+                .selectFrom(asPairs(input.accepted).as('pair'))
+                .select([
+                  sql`${input.tenantId}::uuid`.as('t'),
+                  'pair.whose',
+                  'pair.code',
+                  sql`${input.acceptedBy}::uuid`.as('by'),
+                  sql`${input.offeredLater}::boolean`.as('later'),
+                ]) as never,
+            )
+            .onConflict((conflict) =>
+              conflict.columns(['tenantId', 'sourceId', 'permissionCode']).doUpdateSet({
+                createdAt: sql`now()`,
+                acceptedBy: input.acceptedBy,
+                offeredLater: input.offeredLater,
+                readAt: null,
+                readBy: null,
+              } as never),
+            )
+            .execute(),
+        )
+        .pipe(Effect.asVoid)
+
+/** it is known that these were lost, and to whom that is known */
+export const markLossesRead = (input: {
+  readonly tenantId: string
+  /** by the source */
+  readonly lost: Told
+  readonly by: string
+}) =>
+  db.query((k) =>
+    k
+      .updateTable('BatchAccessSourcePermission')
+      .from(asPairs(input.lost).as('pair'))
+      .set({ readAt: sql`now()`, readBy: input.by } as never)
+      .where('BatchAccessSourcePermission.tenantId', '=', input.tenantId)
+      .whereRef('BatchAccessSourcePermission.sourceId', '=', 'pair.whose')
+      .whereRef('BatchAccessSourcePermission.permissionCode', '=', 'pair.code')
+      .where('BatchAccessSourcePermission.readAt', 'is', null)
+      .execute(),
+  )
+
+/** what the organization offers with assignments and this round does not take */
+export const refuseOffers = (input: {
+  readonly tenantId: string
+  readonly batchId: string
+  readonly refused: readonly {
+    readonly roleAssignmentId: string
+    readonly subjectId: string
+    readonly code: string
+  }[]
+  readonly reason: string | null
+  readonly by: string
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('BatchAccessRefusal')
+      .columns([
+        'tenantId',
+        'batchId',
+        'roleAssignmentId',
+        'subjectId',
+        'permissionCode',
+        'reason',
+        'createdBy',
+      ] as never)
+      .expression(
+        k
+          .selectFrom(
+            sql<{ assignment: string; subject: string; code: string }>`(select * from unnest(
+              ${input.refused.map(({ roleAssignmentId }) => roleAssignmentId)}::uuid[],
+              ${input.refused.map(({ subjectId }) => subjectId)}::uuid[],
+              ${input.refused.map(({ code }) => code)}::text[]
+            ) as offer (assignment, subject, code))`.as('offer'),
+          )
+          .select([
+            sql`${input.tenantId}::uuid`.as('t'),
+            sql`${input.batchId}::uuid`.as('b'),
+            'offer.assignment',
+            'offer.subject',
+            'offer.code',
+            sql`${input.reason}::text`.as('why'),
+            sql`${input.by}::uuid`.as('by'),
+          ]) as never,
+      )
+      // one that answered an offer since withdrawn answers the one that stands now
+      .onConflict((conflict) =>
+        conflict
+          .columns(['tenantId', 'batchId', 'roleAssignmentId', 'permissionCode'])
+          .doUpdateSet({
+            reason: input.reason,
+            createdBy: input.by,
+            createdAt: sql`now()`,
+          } as never),
+      )
+      .execute(),
+  )
+
+/** and what is waited with again, or taken after all */
+export const dropRefusals = (input: {
+  readonly tenantId: string
+  readonly batchId: string
+  /** by the assignment */
+  readonly offers: Told
+}) =>
+  db.query((k) =>
+    k
+      .deleteFrom('BatchAccessRefusal')
+      .where('tenantId', '=', input.tenantId)
+      .where('batchId', '=', input.batchId)
+      .where(sql<boolean>`(role_assignment_id, permission_code) in ${asPairs(input.offers)}`)
+      .execute(),
+  )
+
+/** appointments of this round's own, each replaced by one that runs until another time */
+export const repointSources = (
+  tenantId: string,
+  sources: readonly { readonly sourceId: string; readonly roleAssignmentId: string }[],
+) =>
+  db.query((k) =>
+    k
+      .updateTable('BatchAccessSource')
+      .from(
+        sql<{ source: string; assignment: string }>`(select * from unnest(
+          ${sources.map(({ sourceId }) => sourceId)}::uuid[],
+          ${sources.map(({ roleAssignmentId }) => roleAssignmentId)}::uuid[]
+        ) as one (source, assignment))`.as('one'),
+      )
+      .set({ roleAssignmentId: sql`one.assignment` } as never)
+      .where('BatchAccessSource.tenantId', '=', tenantId)
+      .whereRef('BatchAccessSource.id', '=', 'one.source')
+      .execute(),
+  )
+
+/** turning something off for people, whoever gave it to them; what is off already keeps its reason */
+export const turnOff = (input: {
+  readonly tenantId: string
+  readonly batchId: string
+  /** by the person */
+  readonly off: Told
+  readonly reason: string | null
+  readonly by: string
+}) =>
+  input.off.length === 0
+    ? Effect.void
+    : db
+        .query((k) =>
+          k
+            .insertInto('BatchAccessDeny')
+            .columns([
+              'tenantId',
+              'batchId',
+              'subjectId',
+              'permissionCode',
+              'createdBy',
+              'reason',
+            ] as never)
+            .expression(
+              k
+                .selectFrom(asPairs(input.off).as('pair'))
+                .select([
+                  sql`${input.tenantId}::uuid`.as('t'),
+                  sql`${input.batchId}::uuid`.as('b'),
+                  'pair.whose',
+                  'pair.code',
+                  sql`${input.by}::uuid`.as('by'),
+                  sql`${input.reason}::text`.as('why'),
+                ]) as never,
             )
             .onConflict((conflict) => conflict.doNothing())
             .execute(),
         )
         .pipe(Effect.asVoid)
 
-/** what the batch has taken back, per person */
-export const accessDenies = (tenantId: string, batchId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('BatchAccessDeny')
-        .select(['subjectId', 'permissionCode'])
-        .where('tenantId', '=', tenantId)
-        .where('batchId', '=', batchId)
-        .execute(),
-    )
-    .pipe(Effect.map((rows) => rows as unknown as { subjectId: string; permissionCode: string }[]))
-
-export const setAccessDeny = (input: {
+/** and on again */
+export const turnOn = (input: {
   tenantId: string
   batchId: string
-  subjectId: string
-  permissionCode: string
-  denied: boolean
-  actorId: string | null
-  reason: string | null
+  userIds: readonly string[]
+  codes: readonly string[]
 }) =>
-  input.denied
-    ? db.query((k) =>
-        k
-          .insertInto('BatchAccessDeny')
-          .values({
-            tenantId: input.tenantId,
-            batchId: input.batchId,
-            subjectId: input.subjectId,
-            permissionCode: input.permissionCode,
-            createdBy: input.actorId,
-            reason: input.reason,
-          } as never)
-          .onConflict((conflict) => conflict.doNothing())
-          .execute(),
-      )
-    : db.query((k) =>
-        k
-          .deleteFrom('BatchAccessDeny')
-          .where('tenantId', '=', input.tenantId)
-          .where('batchId', '=', input.batchId)
-          .where('subjectId', '=', input.subjectId)
-          .where('permissionCode', '=', input.permissionCode)
-          .execute(),
-      )
-
-export const oneAccessSource = (tenantId: string, batchId: string, sourceId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('BatchAccessSource')
-        .select(['id', 'subjectId', 'roleAssignmentId', 'origin'])
-        .where('tenantId', '=', tenantId)
-        .where('batchId', '=', batchId)
-        .where('id', '=', sourceId)
-        .executeTakeFirst(),
-    )
-    .pipe(
-      Effect.map(
-        (row) =>
-          (row ?? null) as {
-            id: string
-            subjectId: string
-            roleAssignmentId: string
-            origin: 'inherited' | 'explicit'
-          } | null,
-      ),
-    )
-
-/** a draft's acceptances, cleared before they are drawn again */
-export const clearAccessSources = (tenantId: string, batchId: string) =>
   db.query((k) =>
     k
-      .deleteFrom('BatchAccessSource')
-      .where('tenantId', '=', tenantId)
-      .where('batchId', '=', batchId)
+      .deleteFrom('BatchAccessDeny')
+      .where('tenantId', '=', input.tenantId)
+      .where('batchId', '=', input.batchId)
+      .where('subjectId', 'in', [...input.userIds])
+      .where('permissionCode', 'in', [...input.codes])
       .execute(),
   )
-
-/**
- * Letting go of what the organization has taken back.
- *
- * The ceiling records what this batch agreed to take from an assignment. Once
- * the organization stops carrying a capability the agreement is about nothing,
- * and keeping it would mean a later re-grant flows in unasked - the batch said
- * yes to something that has since been withdrawn, not to whatever comes back.
- */
-export const dropAcceptedPermissions = (
-  tenantId: string,
-  sourceId: string,
-  permissions: readonly string[],
-) =>
-  permissions.length === 0
-    ? Effect.void
-    : db
-        .query((k) =>
-          k
-            .deleteFrom('BatchAccessSourcePermission')
-            .where('tenantId', '=', tenantId)
-            .where('sourceId', '=', sourceId)
-            .where('permissionCode', 'in', permissions as string[])
-            .execute(),
-        )
-        .pipe(Effect.asVoid)
 
 /**
  * The assignments this batch made itself.
  *
  * They exist only for this batch, and the batch's record of them is their
  * one way out: the general revocation refuses a grant bound to a resource.
- * So whatever lets go of such a record - removing the batch, or clearing a
- * ceiling that emptied - revokes the assignment in the same transaction.
- * `emptied` narrows to the records nothing is left accepted on.
+ * So whatever lets go of such records - removing the batch - revokes the
+ * assignments in the same transaction.
  */
-export const explicitAssignments = (tenantId: string, batchId: string, which: 'all' | 'emptied') =>
+export const explicitAssignments = (tenantId: string, batchId: string) =>
   db
     .query((k) =>
       k
@@ -300,92 +310,50 @@ export const explicitAssignments = (tenantId: string, batchId: string, which: 'a
         .where('s.tenantId', '=', tenantId)
         .where('s.batchId', '=', batchId)
         .where('s.origin', '=', 'explicit')
-        .$if(which === 'emptied', (query) =>
-          query.where((eb) =>
-            eb.not(
-              eb.exists(
-                eb
-                  .selectFrom('BatchAccessSourcePermission as p')
-                  .select('p.sourceId')
-                  .whereRef('p.tenantId', '=', 's.tenantId')
-                  .whereRef('p.sourceId', '=', 's.id'),
-              ),
-            ),
-          ),
-        )
         .execute(),
     )
     .pipe(Effect.map((rows) => rows.map((row) => row.roleAssignmentId)))
 
-/** a source that carries nothing is not a record of anything */
-export const dropEmptyAccessSources = (tenantId: string, batchId: string) =>
-  db
-    .query((k) =>
-      k
-        .deleteFrom('BatchAccessSource')
-        .where('BatchAccessSource.tenantId', '=', tenantId)
-        .where('BatchAccessSource.batchId', '=', batchId)
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom('BatchAccessSourcePermission as p')
-                .select('p.id')
-                .whereRef('p.tenantId', '=', 'BatchAccessSource.tenantId')
-                .whereRef('p.sourceId', '=', 'BatchAccessSource.id'),
-            ),
-          ),
-        )
-        .execute(),
-    )
-    .pipe(Effect.asVoid)
-
 /**
- * This batch's records of its own appointments of one person, in one role at
- * one unit, whose assignment has since run out or been withdrawn - what a
- * new appointment to the same place replaces. The new one is kept.
+ * This batch's records of its own appointments whose assignment has since run
+ * out or been withdrawn, where one of these was made for the same person in
+ * the same role at the same unit: what a new appointment replaces.
  */
-export const dropLapsedExplicitSources = (input: {
-  tenantId: string
-  batchId: string
-  subjectId: string
-  roleId: string
-  orgNodeId: string
-  keep: string
+export const dropRenewedSources = (input: {
+  readonly tenantId: string
+  readonly batchId: string
+  /** the assignments just made */
+  readonly by: readonly string[]
 }) =>
   db.query((k) =>
     k
       .deleteFrom('BatchAccessSource')
       .where('tenantId', '=', input.tenantId)
       .where('batchId', '=', input.batchId)
-      .where('subjectId', '=', input.subjectId)
       .where('origin', '=', 'explicit')
-      .where('roleAssignmentId', '!=', input.keep)
-      .where('roleAssignmentId', 'in', (qb) =>
-        qb
-          .selectFrom('RoleGrant as rg')
-          .select('rg.id')
-          .where('rg.tenantId', '=', input.tenantId)
-          .where('rg.userId', '=', input.subjectId)
-          .where('rg.roleId', '=', input.roleId)
-          .where('rg.orgNodeId', '=', input.orgNodeId)
-          .where('rg.resourceId', '=', input.batchId)
-          .where((eb) =>
-            eb.or([
-              eb('rg.revokedAt', 'is not', null),
-              eb('rg.validUntil', '<=', sql<Date>`now()`),
-            ]),
-          ),
+      .where(
+        'roleAssignmentId',
+        'in',
+        sql<string>`(
+          select old.id from role_grants old
+            join role_grants made
+              on made.tenant_id = old.tenant_id and made.user_id = old.user_id
+             and made.role_id = old.role_id and made.org_node_id = old.org_node_id
+             and made.id <> old.id
+           where old.tenant_id = ${input.tenantId} and old.resource_id = ${input.batchId}
+             and made.id = any(${[...input.by]}::uuid[])
+             and (old.revoked_at is not null or old.valid_until <= now())
+        )`,
       )
       .execute(),
   )
 
-export const dropAccessSource = (tenantId: string, sourceId: string) =>
+export const dropAccessSources = (tenantId: string, sourceIds: readonly string[]) =>
   db.query((k) =>
     k
       .deleteFrom('BatchAccessSource')
       .where('tenantId', '=', tenantId)
-      .where('id', '=', sourceId)
+      .where('id', '=', sql<string>`any(${[...sourceIds]}::uuid[])`)
       .execute(),
   )
 
@@ -408,6 +376,16 @@ export const namesOf = (tenantId: string, userIds: readonly string[]) =>
               rows as unknown as { id: string; displayName: string; businessNo: string | null }[],
           ),
         )
+
+/**
+ * The organization has not taken a capability out of the role since the round
+ * said yes to it. It may carry it again by now; that is a new offer, which
+ * nobody has accepted (§32.124). `sp` is what was accepted, `ro` the role.
+ */
+export const stillAsAccepted = () => sql<boolean>`not exists (
+  select 1 from role_permission_withdrawals w
+   where w.tenant_id = ro.tenant_id and w.role_id = ro.id
+     and w.permission_code = sp.permission_code and w.withdrawn_at >= sp.created_at)`
 
 /**
  * Whether one staff member's accepted authority in this batch covers a
@@ -455,6 +433,7 @@ export const staffReachOver = (input: {
         q.or([q('rg.validUntil', 'is', null), q('rg.validUntil', '>', sql<Date>`now()`)]),
       )
       .where('ro.status', '=', 'active')
+      .where(stillAsAccepted())
       .where((q) =>
         typeof input.permissionCode === 'string'
           ? q('sp.permissionCode', '=', input.permissionCode)
@@ -514,32 +493,6 @@ export const staffReachOver = (input: {
       ),
   )
 }
-
-export const roleHoldersAt = (tenantId: string, nodeIds: readonly string[]) =>
-  nodeIds.length === 0
-    ? Effect.succeed(new Map<string, number>())
-    : db
-        .query((k) =>
-          k
-            .selectFrom('RoleGrant')
-            .select(['orgNodeId'])
-            .select([sql<number>`count(distinct user_id)::int`.as('holders')])
-            .where('tenantId', '=', tenantId)
-            .where('orgNodeId', 'in', nodeIds)
-            .groupBy('orgNodeId')
-            .execute(),
-        )
-        .pipe(
-          Effect.map(
-            (found) =>
-              new Map(
-                (found as { orgNodeId: string; holders: number }[]).map((row) => [
-                  row.orgNodeId,
-                  row.holders,
-                ]),
-              ),
-          ),
-        )
 
 /** which of these roles hold every permission by their mode, not by naming it */
 export const allActiveRoleIds = (tenantId: string, roleIds: readonly string[]) =>

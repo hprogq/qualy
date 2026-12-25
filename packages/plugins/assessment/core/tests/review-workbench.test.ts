@@ -8,6 +8,7 @@ import { Assessment } from '../src/server/index.ts'
 import { offeredReasons, PRESET_REASONS } from '../src/review/reasons.ts'
 import { errorOf, GATED, ok, one, refusalOf, run, runningBatch, seed } from './support/round.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
+import { setAccessDeny } from './support/staff.ts'
 
 // What the workbench reads and what it is held to: the queue row carrying
 // the filing itself, the day's counter on the batch's own calendar, the
@@ -1329,7 +1330,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           const short = yield* submit(makeup)
           // and then the make-up round takes the reviewer's judging back,
           // which is a fact about that batch alone
-          yield* assessment.setAccessDeny(
+          yield* setAccessDeny(
+            assessment,
             f.t,
             makeup.batch.id,
             { userId: f.reviewer, permission: 'assessment.review.process', denied: true },

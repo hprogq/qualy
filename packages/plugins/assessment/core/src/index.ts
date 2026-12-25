@@ -301,7 +301,7 @@ const plugin = Plugin.define(
   Ui.page({
     id: 'assessment/batch-access',
     path: '/assessment/batches/:batchId/access',
-    component: Ui.react('./client/BatchAccessPage'),
+    component: Ui.react('./client/access/AccessPage'),
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.navigation_access),

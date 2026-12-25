@@ -4,6 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { ok, one, run, seed, type Seeded } from './support/round.ts'
+import {
+  holdingsOf,
+  listAccess,
+  pendingChanges,
+  putRoleOutOfUse,
+  setAccessDeny,
+} from './support/staff.ts'
 
 // Who may work on a round, as the page listing them reads it.
 //
@@ -40,14 +47,14 @@ const round = (f: Seeded) =>
   })
 
 describe.runIf(postgresAvailable)('the staff of a round', () => {
-  it('names the role and unit of every source, and says why a lapsed one grants nothing', async () => {
+  it('names the role and unit of every source, and says how one was lost', async () => {
     const exit = await run(
       db.url,
       Effect.gen(function* () {
         const f = yield* seed('staff-lapses')
         const assessment = yield* Assessment
-        // a third member of staff whose role is later switched off: the
-        // assignment stands, but it is not one a round can take any more
+        // a third member of staff whose role is later put out of use: the
+        // assignment stands, and brings nothing any more
         const tutorRole = one<{ id: string }>(
           yield* runSql(sql`
             insert into roles (tenant_id, code, name, kind, status, anchor_mode)
@@ -66,87 +73,61 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
           insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
           values (${f.t}, ${tutor}, ${tutorRole}, ${f.classA}, 'self')`)
         const batch = yield* round(f)
-        const before = yield* assessment.listAccess(f.t, batch.id, {}, f.principal(f.admin))
+        const of = (userId: string) =>
+          holdingsOf(assessment, f.t, batch.id, userId, f.principal(f.admin))
+        const all = Effect.all({
+          recorder: of(f.recorder),
+          reviewer: of(f.reviewer),
+          tutor: of(tutor),
+        })
+        const before = yield* all
 
-        // the organization withdraws one, lets another run out, and switches
-        // the third one's role off
+        // the organization withdraws one, lets another run out, and puts the
+        // third one's role out of use
         yield* runSql(sql`update role_grants set revoked_at = now() where id = ${f.recordGrant}`)
         yield* runSql(sql`
           update role_grants set valid_until = now() - interval '1 minute'
           where tenant_id = ${f.t} and user_id = ${f.reviewer}`)
-        yield* runSql(sql`update roles set status = 'disabled' where id = ${tutorRole}`)
-        const after = yield* assessment.listAccess(f.t, batch.id, {}, f.principal(f.admin))
-        const plan = yield* assessment.previewAccessSync(f.t, batch.id, {}, f.principal(f.admin))
-        return { f, tutor, before, after, plan }
+        yield* putRoleOutOfUse(tutorRole)
+        const after = yield* all
+        const { lost } = yield* pendingChanges(assessment, f.t, batch.id, f.principal(f.admin))
+        const listed = yield* listAccess(assessment, f.t, batch.id, {}, f.principal(f.admin))
+        return { before, after, lost, listed }
       }),
     )
-    const { f, tutor, before, after, plan } = ok(exit)
-    const sourceOf = (
-      access: typeof after,
-      userId: string,
-    ): (typeof after)['staff'][number]['sources'][number] | undefined =>
-      access.staff.find((row) => row.userId === userId)?.sources[0]
-    const said = (access: typeof after, userId: string) => {
-      const source = sourceOf(access, userId)
-      return (
-        source && {
-          roleName: source.roleName,
-          orgNodeName: source.orgNodeName,
-          active: source.active,
-          lapse: source.lapse,
-        }
-      )
-    }
-
-    // standing, each source says where it came from and nothing is wrong
-    expect(said(before, f.recorder)).toEqual({
-      roleName: 'Recorder',
-      orgNodeName: 'College A',
-      active: true,
-      lapse: null,
-    })
-    expect(said(before, f.reviewer)).toMatchObject({ roleName: 'Class reviewer', lapse: null })
-
-    // lapsed, each still says what it was, and why it grants nothing
-    expect(said(after, f.recorder)).toEqual({
-      roleName: 'Recorder',
-      orgNodeName: 'College A',
-      active: false,
-      lapse: 'revoked',
-    })
-    expect(said(after, f.reviewer)).toEqual({
-      roleName: 'Class reviewer',
-      orgNodeName: 'Class A1',
-      active: false,
-      lapse: 'expired',
-    })
-    expect(said(after, tutor)).toEqual({
-      roleName: 'Tutor',
-      orgNodeName: 'Class A1',
-      active: false,
-      lapse: 'inapplicable',
-    })
-    // and the role it named is the one recorded, not a blank
-    expect(sourceOf(after, f.recorder)?.roleId).toBe(sourceOf(before, f.recorder)?.roleId)
-
-    // the changes to review say the same of a withdrawal
-    const lapsed = plan.items.filter((change) => change.kind === 'lapsed')
+    const { before, after, lost, listed } = ok(exit)
+    // standing, each says where it came from
+    expect(before.recorder).toMatchObject([{ role: 'Recorder', unit: 'College A' }])
+    expect(before.reviewer).toMatchObject([{ role: 'Class reviewer', unit: 'Class A1' }])
+    expect(before.tutor).toEqual([
+      { role: 'Tutor', unit: 'Class A1', codes: [['assessment.review.track', 'held']] },
+    ])
+    // lost, each still says what it was, and how it was lost
+    const how = (holdings: (typeof after)['tutor']) => [
+      ...new Set(holdings.flatMap(({ codes }) => codes.map(([, said]) => said))),
+    ]
+    expect(after.recorder).toMatchObject([{ role: 'Recorder', unit: 'College A' }])
+    expect(how(after.recorder)).toEqual(['revoked'])
+    expect(how(after.reviewer)).toEqual(['expired'])
+    expect(how(after.tutor)).toEqual(['narrowed'])
+    // nobody of them works on the round any more, and each loss waits to be read
+    expect(listed.staff.map(({ displayName }) => displayName)).toEqual(['Admin'])
     expect(
-      lapsed
-        .map((change) => ({ role: change.roleName, unit: change.orgNodeName }))
-        .sort((a, b) => a.role.localeCompare(b.role)),
+      lost
+        .map((change) => [change.kind, change.roleName, change.unitName])
+        .toSorted((one, other) => String(one[1]).localeCompare(String(other[1]))),
     ).toEqual([
-      { role: 'Class reviewer', unit: 'Class A1' },
-      { role: 'Recorder', unit: 'College A' },
-      { role: 'Tutor', unit: 'Class A1' },
+      ['expired', 'Class reviewer', 'Class A1'],
+      ['revoked', 'Recorder', 'College A'],
+      ['narrowed', 'Tutor', 'Class A1'],
     ])
   })
 
   // A round's staff is a roster somebody walks around in: they ask who may
-  // review here, whose authority has lapsed, where a capability was turned
+  // review here, whose appointment ends soon, where a capability was turned
   // off - and want to be told how many there are. Before, the list took
   // nothing but a cursor and the page counted only its own rows.
-  it('narrows the staff by name, role, capability and standing, and counts them', async () => {
+  it('narrows the staff by name, role, capability and state, and counts them', async () => {
     const exit = await run(
       db.url,
       Effect.gen(function* () {
@@ -155,29 +136,30 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
         yield* runSql(sql`update users set business_no = 'T2026' where id = ${f.reviewer}`)
         const batch = yield* round(f)
         const as = f.principal(f.admin)
-        const list = (query: Parameters<typeof assessment.listAccess>[2]) =>
-          assessment.listAccess(f.t, batch.id, query, as)
+        const list = (query: Parameters<typeof listAccess>[3]) =>
+          listAccess(assessment, f.t, batch.id, query, as)
         const everyone = yield* list({})
         const firstPage = yield* list({ page: 1, limit: 2 })
         const secondPage = yield* list({ page: 2, limit: 2 })
-        const byName = yield* list({ q: 'recor' })
-        const byNumber = yield* list({ q: 't2026' })
-        const byRole = yield* list({ roleId: f.reviewRole })
-        const byPermission = yield* list({ permission: 'assessment.review.process' })
+        const byName = yield* list({ search: 'recor' })
+        const byNumber = yield* list({ search: 't2026' })
+        const byRole = yield* list({ roleIds: [f.reviewRole] })
+        const byPermission = yield* list({ codes: ['assessment.review.process'] })
 
         // the organization withdraws one appointment, and the round turns
         // one capability off for somebody else
         yield* runSql(sql`update role_grants set revoked_at = now() where id = ${f.recordGrant}`)
-        yield* assessment.setAccessDeny(
+        yield* setAccessDeny(
+          assessment,
           f.t,
           batch.id,
           { userId: f.reviewer, permission: 'assessment.review.process', denied: true },
           as,
         )
         const afterwards = yield* list({})
-        const active = yield* list({ standing: 'active' })
-        const lapsed = yield* list({ standing: 'lapsed' })
-        const withheld = yield* list({ standing: 'withheld' })
+        const same = yield* list({ state: 'same' })
+        const off = yield* list({ state: 'off' })
+        const reviewing = yield* list({ codes: ['assessment.review.process'] })
         return {
           f,
           everyone,
@@ -188,9 +170,9 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
           byRole,
           byPermission,
           afterwards,
-          active,
-          lapsed,
-          withheld,
+          same,
+          off,
+          reviewing,
         }
       }),
     )
@@ -207,7 +189,7 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
       [r.f.admin, r.f.reviewer, r.f.recorder].sort(),
     )
     // the roles to narrow by are every role held here, whatever is chosen
-    expect(r.byRole.roles.map((role) => [role.name, role.count])).toEqual([
+    expect(r.byRole.roles.map((role) => [role.name, role.many])).toEqual([
       ['Admin', 1],
       ['Class reviewer', 1],
       ['Recorder', 1],
@@ -219,13 +201,14 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
     expect(ids(r.byPermission)).toContain(r.f.reviewer)
     expect(ids(r.byPermission)).not.toContain(r.f.recorder)
 
-    // whoever can still do something here comes first, by name, and those
-    // left with nothing - withdrawn, or all turned off - sink below them
-    expect(ids(r.afterwards)).toEqual([r.f.admin, r.f.recorder, r.f.reviewer])
-    expect(ids(r.active)).toEqual([r.f.admin])
-    expect(ids(r.lapsed)).toEqual([r.f.recorder])
-    expect(ids(r.withheld)).toEqual([r.f.reviewer])
-    expect(r.withheld.total).toBe(1)
+    // somebody the organization took everything back from works here no more;
+    // somebody turned off does, and is said to be
+    expect(ids(r.afterwards)).toEqual([r.f.admin, r.f.reviewer])
+    expect(ids(r.same)).toEqual([r.f.admin])
+    expect(ids(r.off)).toEqual([r.f.reviewer])
+    expect(ids(r.reviewing)).not.toContain(r.f.reviewer)
+    expect(r.off.total).toBe(1)
+    expect(r.off.counts.states).toMatchObject({ same: 1, off: 1 })
   })
 
   // A college's administrator runs a round of that college, and a
@@ -305,10 +288,10 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
           f,
           supervisor,
           collegeA,
-          byCollege: yield* assessment.listAccess(f.t, batch.id, {}, college),
-          bySchool: yield* assessment.listAccess(f.t, batch.id, {}, school),
-          changesByCollege: yield* assessment.previewAccessSync(f.t, batch.id, {}, college),
-          changesBySchool: yield* assessment.previewAccessSync(f.t, batch.id, {}, school),
+          byCollege: yield* listAccess(assessment, f.t, batch.id, {}, college),
+          bySchool: yield* listAccess(assessment, f.t, batch.id, {}, school),
+          changesByCollege: yield* pendingChanges(assessment, f.t, batch.id, college),
+          changesBySchool: yield* pendingChanges(assessment, f.t, batch.id, school),
         }
       }),
     )
@@ -326,16 +309,16 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
     // the same in the changes waiting to be taken on
     const supervisorChanges = (page: typeof r.changesByCollege) =>
       page.items
-        .filter((change) => change.userId === r.supervisor)
-        .map((change) => [change.kind, change.orgNodeId, change.orgNodeName])
-        .sort((left, right) => String(left[0]).localeCompare(String(right[0])))
+        .filter((change) => change.person.userId === r.supervisor)
+        .map((change) => [change.kind, change.unitId, change.unitName])
+        .toSorted((left, right) => String(left[0]).localeCompare(String(right[0])))
     expect(supervisorChanges(r.changesByCollege)).toEqual([
-      ['lapsed', r.f.root, null],
-      ['new', r.f.root, null],
+      ['granted', r.f.root, null],
+      ['revoked', r.f.root, null],
     ])
     expect(supervisorChanges(r.changesBySchool)).toEqual([
-      ['lapsed', r.f.root, 'Root'],
-      ['new', r.f.root, 'Root'],
+      ['granted', r.f.root, 'Root'],
+      ['revoked', r.f.root, 'Root'],
     ])
   })
 
@@ -359,11 +342,11 @@ describe.runIf(postgresAvailable)('the staff of a round', () => {
         yield* runSql(sql`
           insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
           values (${f.t}, ${f.s2}, ${tutorRole}, ${f.classA}, 'self')`)
-        return yield* assessment.previewAccessSync(f.t, batch.id, {}, f.principal(f.admin))
+        return yield* pendingChanges(assessment, f.t, batch.id, f.principal(f.admin))
       }),
     )
-    const fresh = ok(exit).items.filter((change) => change.kind === 'new')
-    expect(fresh.map((change) => [change.roleName, change.orgNodeName])).toEqual([
+    const fresh = ok(exit).items.filter((change) => change.kind === 'granted')
+    expect(fresh.map((change) => [change.roleName, change.unitName])).toEqual([
       ['Tutor', 'Class A1'],
     ])
   })

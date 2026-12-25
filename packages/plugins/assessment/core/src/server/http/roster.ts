@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { HttpServerResponse } from 'effect/http'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
-import { cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { listed } from '../../api/shared.ts'
@@ -77,43 +77,6 @@ export const rosterHandlers = handlersOf({
         found.length > limit && last
           ? encodeQueryCursor(fingerprint, [last.anchorPath, last.id])
           : null,
-    }
-  }),
-
-  listParticipantCandidates: Effect.fn('assessment.listParticipantCandidates.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const limit = pageSize(query.limit, CANDIDATES)
-    const found = yield* assessment.listParticipantCandidates(
-      principal.tenantId,
-      params.batchId,
-      {
-        filter: {
-          ...(query.q !== undefined ? { q: query.q } : {}),
-          ...(query.orgNodeId !== undefined ? { orgNodeId: query.orgNodeId } : {}),
-          ...(query.orgScope !== undefined ? { orgScope: query.orgScope } : {}),
-          ...(query.userTypeId !== undefined ? { userTypeId: query.userTypeId } : {}),
-        },
-        page: pageNumber(query.page),
-        limit,
-      },
-      principal,
-    )
-    return {
-      items: found.rows.map((row) => ({
-        userId: row.userId,
-        displayName: row.displayName,
-        businessNo: row.businessNo,
-        userTypeName: row.userTypeName,
-        orgNodeId: row.orgNodeId,
-        roster: row.roster === 'active' || row.roster === 'excluded' ? row.roster : null,
-      })),
-      total: found.total,
-      page: found.page,
-      pageSize: limit,
     }
   }),
 
@@ -421,6 +384,3 @@ export const rosterHandlers = handlersOf({
 })
 
 // The people a round is about: listing them, and letting them in and out.
-
-/** a page of the people somebody may pick from, when they name no size */
-const CANDIDATES = 20

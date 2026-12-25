@@ -620,17 +620,19 @@ export const replaceGrantRuleTargets = (
     }
   })
 
-export const revokeGrant = (tenantId: string, grantId: string, actorId: string | null) =>
+export const revokeGrants = (
+  tenantId: string,
+  grantIds: readonly string[],
+  actorId: string | null,
+) =>
   db.query((k) =>
     k
       .updateTable('RoleGrant')
       .set({ revokedAt: sql`now()`, revokedBy: actorId } as never)
       .where('tenantId', '=', tenantId)
-      .where('id', '=', grantId)
+      .where('id', '=', sql<string>`any(${[...grantIds]}::uuid[])`)
       .where('revokedAt', 'is', null)
-      // who lost what, so the port can record the withdrawal it performed
-      .returning(['id', 'userId', 'roleId', 'orgNodeId'])
-      .executeTakeFirst(),
+      .execute(),
   )
 
 export const rolePermissionMode = (tenantId: string, roleId: string) =>

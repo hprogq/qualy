@@ -32,14 +32,9 @@ export const ALERTED_ENTRIES = {
 /**
  * What the batch's administrators owe it, for a reader who is one.
  *
- * `enabled` is `owesAdministration` of the batch. The staff rail may also
- * read withdrawals on archived batches, without treating them as decisions.
+ * `enabled` is `owesAdministration` of the batch.
  */
-export function useAdminAlerts(
-  batchId: string,
-  enabled: boolean,
-  includeAccessInformation = false,
-): AdminAlerts {
+export function useAdminAlerts(batchId: string, enabled: boolean): AdminAlerts {
   const query = useApiQuery(assessmentApi)
   const inputs = adminAlertReads(batchId)
   const alerts = useQuery({
@@ -53,9 +48,9 @@ export function useAdminAlerts(
     enabled,
   })
   const access = useQuery({
-    ...query.assessment.previewAccessSync.queryOptions(inputs.access),
+    ...query.assessment.countAccess.queryOptions(inputs.access),
     staleTime: FRESH_FOR,
-    enabled: enabled || includeAccessInformation,
+    enabled,
   })
 
   // a count kept from before the batch was archived is not owed either
@@ -85,8 +80,7 @@ export function useAdminAlerts(
       appealItems: questionsOn('escalation'),
     },
     moved: owed(roster.data)?.moved ?? 0,
-    accessPending: owed(access.data)?.pendingTotal ?? 0,
-    accessLapsed: enabled || includeAccessInformation ? (access.data?.lapsedTotal ?? 0) : 0,
+    accessPending: owed(access.data)?.pending ?? 0,
     pending: enabled && reads.some((read) => read.isPending && read.errorUpdateCount === 0),
     // what was read once and failed on a later look still stands; nothing
     // asked has nothing to have failed
@@ -98,23 +92,20 @@ export function useAdminAlerts(
   }
 }
 
-/** whether the desk has something for this rail entry's page, the way the desk says it */
-export function entryAlertTone(
-  alerts: AdminAlerts,
-  navigationId: string,
-): 'warning' | 'info' | null {
+/** whether the desk has something for this rail entry's page */
+export function isAlerted(alerts: AdminAlerts, navigationId: string): boolean {
   switch (navigationId) {
     case ALERTED_ENTRIES.items:
-      return alerts.blocked.groupTotal > 0 ||
+      return (
+        alerts.blocked.groupTotal > 0 ||
         alerts.unreachable.cannotSubmit > 0 ||
         alerts.unreachable.cannotAppeal > 0
-        ? 'warning'
-        : null
+      )
     case ALERTED_ENTRIES.roster:
-      return alerts.moved > 0 ? 'warning' : null
+      return alerts.moved > 0
     case ALERTED_ENTRIES.access:
-      return alerts.accessPending > 0 ? 'warning' : alerts.accessLapsed > 0 ? 'info' : null
+      return alerts.accessPending > 0
     default:
-      return null
+      return false
   }
 }

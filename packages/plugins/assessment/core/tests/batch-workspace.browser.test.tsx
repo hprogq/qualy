@@ -122,8 +122,7 @@ const stubs = (over: Record<string, Stub> = {}): Record<string, Stub> => ({
   listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
   reviewAlerts: () => Effect.succeed(quiet),
   countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
-  previewAccessSync: () =>
-    Effect.succeed({ items: [], nextCursor: null, pendingTotal: 0, lapsedTotal: 0 }),
+  countAccess: () => Effect.succeed({ pending: 0 }),
   // what a participant's page is made of; asked of nobody who is not one
   listMyEntries: () =>
     Effect.succeed({ entries: [], attention: {}, nextCursor: null, filing: {}, capabilities: {} }),
@@ -483,8 +482,7 @@ describe('what a round asks of whoever administers it', () => {
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
       countBesideRoster: () => Effect.succeed({ moved: 3, removed: 0 }),
-      previewAccessSync: () =>
-        Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
+      countAccess: () => Effect.succeed({ pending: 3 }),
     })
     await waiting(5)
     expect(row('admin-review-gap')?.getAttribute('data-count')).toBe('5')
@@ -498,7 +496,9 @@ describe('what a round asks of whoever administers it', () => {
     expect(page.getByTestId('desk-judged').elements()).toHaveLength(0)
     // each row goes to the page that mends it
     row('admin-access')!.querySelectorAll('button')[1]!.click()
-    await vi.waitFor(() => expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}/access`))
+    await vi.waitFor(() =>
+      expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}/access?tab=changes`),
+    )
   })
 
   // On a wide page a line has its key at the end of it, level with its words;
@@ -512,8 +512,7 @@ describe('what a round asks of whoever administers it', () => {
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
       countBesideRoster: () => Effect.succeed({ moved: 3, removed: 0 }),
-      previewAccessSync: () =>
-        Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
+      countAccess: () => Effect.succeed({ pending: 3 }),
     })
     await waiting(5)
     for (const task of ['admin-unreachable', 'admin-placements', 'admin-access']) {
@@ -663,25 +662,22 @@ describe('what a round asks of whoever administers it', () => {
     await page.viewport(1280, 800)
     const reviewAlerts = vi.fn(() => Effect.succeed(stopped))
     const countBesideRoster = vi.fn(() => Effect.succeed({ moved: 3, removed: 0 }))
-    const previewAccessSync = vi.fn(() =>
-      Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
-    )
+    const countAccess = vi.fn(() => Effect.succeed({ pending: 3 }))
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       getBatch: () => Effect.succeed({ batch: batch({ status: 'archived' }) }),
       reviewAlerts,
       countBesideRoster,
-      previewAccessSync,
+      countAccess,
     })
     // the desk is still there for a manager with nothing else here, and
     // says there is nothing to do
     await expect.element(page.getByTestId('desk-clear')).toBeVisible()
     await expect.element(page.getByTestId('workspace-rail')).toBeInTheDocument()
-    // The access badge is a lazy rail slot, independent of the overview.
-    await vi.waitFor(() => expect(previewAccessSync).toHaveBeenCalled())
     await waiting(0)
     expect(shown('[data-testid="rail-alert"]')).toHaveLength(0)
     expect(reviewAlerts).not.toHaveBeenCalled()
     expect(countBesideRoster).not.toHaveBeenCalled()
+    expect(countAccess).not.toHaveBeenCalled()
   })
 
   it('says what stands behind each administration entry of the rail with a dot', async () => {
@@ -689,8 +685,7 @@ describe('what a round asks of whoever administers it', () => {
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
       countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
-      previewAccessSync: () =>
-        Effect.succeed({ items: [], nextCursor: null, pendingTotal: 1, lapsedTotal: 4 }),
+      countAccess: () => Effect.succeed({ pending: 1 }),
     })
     const dots = () =>
       shown('[data-testid="rail-alert"]').map((dot) => dot.getAttribute('data-navigation'))
@@ -703,11 +698,6 @@ describe('what a round asks of whoever administers it', () => {
     // the entry reads as one that needs attention to whoever hears the rail
     const items = page.getByRole('link', { name: /项目配置/ })
     expect(items.element().querySelector('[role="img"][aria-label]')).not.toBeNull()
-    expect(
-      shown(
-        '[data-navigation="assessment/batch-access/rail"][data-testid="rail-alert"]',
-      )[0]?.getAttribute('data-tone'),
-    ).toBe('warning')
   })
 
   it('lights only project configuration when two people cannot submit', async () => {
@@ -739,7 +729,6 @@ describe('what a round asks of whoever administers it', () => {
         .map((dot) => dot.getAttribute('data-navigation'))
         .sort((a, b) => (a ?? '').localeCompare(b ?? '')),
     ).toEqual(['assessment/batch-items/rail'])
-    expect(dots().every((dot) => dot.getAttribute('data-tone') === 'warning')).toBe(true)
     expect(row('admin-placements')).toBeNull()
     expect(row('admin-unreachable')?.getAttribute('data-count')).toBe('2')
   })
@@ -748,8 +737,7 @@ describe('what a round asks of whoever administers it', () => {
     await page.viewport(1280, 800)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       countBesideRoster: () => Effect.succeed({ moved: 2, removed: 0 }),
-      previewAccessSync: () =>
-        Effect.succeed({ items: [], nextCursor: null, pendingTotal: 1, lapsedTotal: 0 }),
+      countAccess: () => Effect.succeed({ pending: 1 }),
     })
     const dots = () =>
       shown('[data-testid="rail-alert"]')
@@ -760,58 +748,24 @@ describe('what a round asks of whoever administers it', () => {
       .toEqual(['assessment/batch-access/rail', 'assessment/batch-results/rail'])
   })
 
-  for (const status of ['active', 'archived'] as const) {
-    it(`shows an information dot for withdrawn authority on an ${status} batch`, async () => {
-      await page.viewport(1280, 800)
-      await shelled(`/assessment/batches/${BATCH_ID}`, {
-        getBatch: () => Effect.succeed({ batch: batch({ status }) }),
-        previewAccessSync: () =>
-          Effect.succeed({
-            items: [],
-            nextCursor: null,
-            pendingTotal: status === 'archived' ? 3 : 0,
-            lapsedTotal: 2,
-          }),
-      })
-      const dot = () =>
-        shown('[data-navigation="assessment/batch-access/rail"][data-testid="rail-alert"]')[0]
-      await vi.waitFor(() => expect(dot()?.getAttribute('data-tone')).toBe('info'))
-      expect(dot()?.getAttribute('aria-label')).toBeTruthy()
-      // Information about an effective withdrawal is never listed as authority to accept.
-      expect(document.querySelector('[data-task="admin-access"]')).toBeNull()
-    })
-  }
-
-  it('says to a pure administrator on a phone that nothing waits', async () => {
-    await page.viewport(390, 844)
-    await shelled(`/assessment/batches/${BATCH_ID}`)
-    // nothing stopped: the desk says so rather than the page standing empty
-    const heading = page.getByRole('heading', { name: '待办' })
-    await expect.element(heading).toBeVisible()
-    expect(heading.element().getBoundingClientRect().height).toBeGreaterThan(0)
-    await expect.element(page.getByTestId('desk-clear')).toBeVisible()
-  })
-
   it('asks for none of it on behalf of somebody who does not administer the round', async () => {
     await page.viewport(1280, 800)
     const reviewAlerts = vi.fn(() => Effect.succeed(stopped))
     const countBesideRoster = vi.fn(() => Effect.succeed({ moved: 2, removed: 0 }))
-    const previewAccessSync = vi.fn(() =>
-      Effect.succeed({ items: [], nextCursor: null, pendingTotal: 2, lapsedTotal: 0 }),
-    )
+    const countAccess = vi.fn(() => Effect.succeed({ pending: 2 }))
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       getBatch: () => Effect.succeed({ batch: reviewing() }),
       getMyOverview: () => Effect.succeed(queued),
       reviewAlerts,
       countBesideRoster,
-      previewAccessSync,
+      countAccess,
     })
     await waiting(1)
     expect(row('review:0')?.getAttribute('data-count')).toBe('2')
     expect(shown('[data-testid="rail-alert"]')).toHaveLength(0)
     expect(reviewAlerts).not.toHaveBeenCalled()
     expect(countBesideRoster).not.toHaveBeenCalled()
-    expect(previewAccessSync).not.toHaveBeenCalled()
+    expect(countAccess).not.toHaveBeenCalled()
   })
 
   it('says when the counts could not be read, and reads them again on the word', async () => {

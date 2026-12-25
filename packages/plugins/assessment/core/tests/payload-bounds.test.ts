@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { assessmentApiGroup } from '../src/api.ts'
 import { MAX_PLAN_PHASES } from '../src/api/limits.ts'
 import { MAX_SCORE_GROUPS } from '../src/api/items.ts'
-import { BATCH_STAFF_CODES } from '../src/permissions.ts'
 
 // What one request may carry.
 //
@@ -24,9 +23,6 @@ const payloadOf = (name: keyof Endpoints) => {
   const [entry] = [...endpoint(name).payload.values()]
   return entry!.schemas[0] as Schema.Codec<unknown, unknown>
 }
-
-/** the query schema of one endpoint */
-const queryOf = (name: keyof Endpoints) => endpoint(name).query as Schema.Codec<unknown, unknown>
 
 const accepts = (schema: Schema.Codec<unknown, unknown>, value: unknown) =>
   Result.isSuccess(Schema.decodeUnknownResult(schema)(value))
@@ -130,52 +126,46 @@ describe('a batch time zone', () => {
   })
 })
 
-// Every person-by-unit pair of a staffing selection is its own authorization
-// question, and the list of people had no bound at all: one request could
-// ask thousands of them.
-describe('the roles a staffing selection could be offered', () => {
-  const options = queryOf('staffOptions')
+// Every person at every unit is an appointment of its own, and all of them
+// are made in one transaction: what one request may name is bounded, and what
+// the names come to once more by the service.
+describe('people appointed for a round', () => {
+  const appoint = payloadOf('makeAppointments')
   const ids = (count: number) => Array.from({ length: count }, (_, index) => id(index))
-
-  it('takes one id, or as many as the write takes', () => {
-    // a query parameter named once arrives as a single value
-    expect(accepts(options, { userIds: id(1), orgNodeIds: id(2) })).toBe(true)
-    expect(accepts(options, { userIds: ids(200), orgNodeIds: ids(200) })).toBe(true)
+  const asked = (people: number, units: number) => ({
+    who: { people: ids(people) },
+    roleId: id(1),
+    at: { kind: 'named', unitIds: ids(units) },
+    until: null,
+    note: null,
+    from: null,
   })
 
-  it('refuses more than that', () => {
-    expect(accepts(options, { userIds: ids(201) })).toBe(false)
-    expect(accepts(options, { orgNodeIds: ids(201) })).toBe(false)
-  })
-})
-
-// A sync names changes the round offers, each with the capabilities to take
-// from it. Neither list had a bound: the selection is walked change by
-// change under the batch lock.
-describe('a staff sync selection', () => {
-  const sync = payloadOf('applyAccessSync')
-  const choice = (n: number, permissions: readonly string[] = ['assessment.review.process']) => ({
-    kind: 'new',
-    id: id(n),
-    permissions,
-  })
-
-  it('takes a roster-sized selection of changes', () => {
-    const accept = Array.from({ length: 5000 }, (_, index) => choice(index))
-    expect(accepts(sync, { accept })).toBe(true)
-    expect(accepts(sync, { accept: [...accept, choice(5000)] })).toBe(false)
-  })
-
-  it('takes no more capabilities for one change than a batch accepts', () => {
-    const many = Array.from(
-      { length: BATCH_STAFF_CODES.length + 1 },
-      () => 'assessment.review.process',
-    )
-    expect(accepts(sync, { accept: [choice(1, many.slice(0, -1))] })).toBe(true)
-    expect(accepts(sync, { accept: [choice(1, many)] })).toBe(false)
+  it('takes a round full of people, and as many units', () => {
+    expect(accepts(appoint, asked(5000, 500))).toBe(true)
+    expect(accepts(appoint, asked(5001, 1))).toBe(false)
+    expect(accepts(appoint, asked(1, 501))).toBe(false)
   })
 })
 
+// Changes are named one by one, or by what a list was narrowed to; the names
+// are walked under the round's lock.
+describe('changes that are decided on', () => {
+  const decide = payloadOf('decideAccessChanges')
+  const naming = (count: number) => ({
+    act: 'accept',
+    changes: { ids: Array.from({ length: count }, (_, index) => `granted.${String(index)}`) },
+    reason: null,
+  })
+
+  it('takes a roster-sized selection, or every one of a list', () => {
+    expect(accepts(decide, naming(5000))).toBe(true)
+    expect(accepts(decide, naming(5001))).toBe(false)
+    expect(
+      accepts(decide, { act: 'read', changes: { every: { state: 'pending' } }, reason: null }),
+    ).toBe(true)
+  })
+})
 // The paper's tree arrives whole, and every group is walked up to the top
 // looking for a cycle before any of it is written under the batch lock.
 describe('a score group tree', () => {

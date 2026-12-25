@@ -202,20 +202,14 @@ export const mountHandler = async () => {
           web.method === 'GET' &&
           upstream.ok &&
           /(?:^|;\s*)acceptance_notices=on(?:;|$)/.test(web.headers.get('cookie') ?? '') &&
-          /\/batches\/[^/]+\/(?:review-alerts|participant-placements|access\/sync)$/.test(
-            url.pathname,
-          )
+          /\/batches\/[^/]+\/review-alerts$/.test(url.pathname)
         ) {
           const data = (yield* Effect.promise(() => upstream.json())) as Record<string, unknown>
-          const counts = url.pathname.endsWith('/review-alerts')
-            ? {
-                groups: [],
-                blocked: { groupPage: 1, groupTotal: 0, pageSize: 20, waiting: 0, units: 0 },
-                unreachable: { routes: [], cannotSubmit: 2, cannotAppeal: 1 },
-              }
-            : url.pathname.endsWith('/participant-placements')
-              ? { changedTotal: 2 }
-              : { pendingTotal: 2 }
+          const counts = {
+            groups: [],
+            blocked: { groupPage: 1, groupTotal: 0, pageSize: 20, waiting: 0, units: 0 },
+            unreachable: { routes: [], cannotSubmit: 2, cannotAppeal: 1 },
+          }
           return HttpServerResponse.text(JSON.stringify({ ...data, ...counts }), {
             contentType: 'application/json',
           })

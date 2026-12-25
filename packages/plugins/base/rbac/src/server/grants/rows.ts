@@ -273,6 +273,20 @@ export const userForGrant = (tenantId: string, userId: string) =>
       .executeTakeFirst(),
   )
 
+/** the same of many; whoever is not there is not in the answer */
+export const usersForGrants = (tenantId: string, userIds: readonly string[]) =>
+  userIds.length === 0
+    ? Effect.succeed([] as { id: string; userTypeId: string | null; enabled: boolean }[])
+    : db.query((k) =>
+        k
+          .selectFrom('User')
+          .select(['id', 'userTypeId', 'enabled'])
+          .where('tenantId', '=', tenantId)
+          .where('id', '=', sql<string>`any(${[...userIds]}::uuid[])`)
+          .where('deletedAt', 'is', null)
+          .execute(),
+      )
+
 /**
  * The roles one person holds in the organization right now: through a grant
  * in force and not confined to one object. A confined grant is authority
@@ -348,6 +362,41 @@ export const orgNodeType = (tenantId: string, orgNodeId: string) =>
   )
 
 /**
+ * What a question about giving at a place turns on: the kind of place, and
+ * which of the actor's grants stand over it. Two places the same grants stand
+ * over, to the same reach, have the same answer - and a grant reaching no
+ * further than its own unit stands over that unit alone.
+ */
+export const placesForGrants = (
+  tenantId: string,
+  actorUserId: string,
+  orgNodeIds: readonly string[],
+) =>
+  orgNodeIds.length === 0
+    ? Effect.succeed([] as { id: string; orgTypeId: string; standing: string }[])
+    : db.query((k) =>
+        k
+          .selectFrom('OrgNode as n')
+          .select((eb) => [
+            'n.id',
+            'n.orgTypeId',
+            sql<string>`(
+              select coalesce(string_agg(g.id::text, ' ' order by g.id), '')
+                from role_grants g
+                join org_nodes a on a.tenant_id = g.tenant_id and a.id = g.org_node_id
+               where g.tenant_id = ${eb.ref('n.tenantId')} and g.user_id = ${actorUserId}
+                 and g.revoked_at is null
+                 and (a.id = ${eb.ref('n.id')}
+                   or (g.coverage = 'subtree' and a.path @> ${eb.ref('n.path')}))
+            )`.as('standing'),
+          ])
+          .where('n.tenantId', '=', tenantId)
+          .where('n.id', '=', sql<string>`any(${[...orgNodeIds]}::uuid[])`)
+          .where('n.deletedAt', 'is', null)
+          .execute(),
+      )
+
+/**
  * Whether the actor themselves holds the canonical administrator role.
  *
  * A general question about authority, so it is asked the way every other
@@ -397,22 +446,44 @@ export const holdsCanonicalAdmin = (tenantId: string, userId: string, canonicalK
  * nothing - "withdrew 01a0b19f-..." had to be looked up to mean anything. The
  * two names are a snapshot: the trail says what they were when it happened.
  */
-export const grantLabel = (tenantId: string, userId: string, roleId: string) =>
-  db.query(async (k) => {
-    const user = await k
-      .selectFrom('User')
-      .select('displayName')
-      .where('tenantId', '=', tenantId)
-      .where('id', '=', userId)
-      .executeTakeFirst()
-    const role = await k
-      .selectFrom('Role')
-      .select('name')
-      .where('tenantId', '=', tenantId)
-      .where('id', '=', roleId)
-      .executeTakeFirst()
-    return `${user?.displayName ?? userId} / ${role?.name ?? roleId}`
-  })
+export const grantLabels = (
+  tenantId: string,
+  grants: readonly { readonly userId: string; readonly roleId: string }[],
+) =>
+  db
+    .query(async (k) => {
+      const people = await k
+        .selectFrom('User')
+        .select(['id', 'displayName'])
+        .where('tenantId', '=', tenantId)
+        .where(
+          'id',
+          '=',
+          sql<string>`any(${[...new Set(grants.map((one) => one.userId))]}::uuid[])`,
+        )
+        .execute()
+      const roles = await k
+        .selectFrom('Role')
+        .select(['id', 'name'])
+        .where('tenantId', '=', tenantId)
+        .where(
+          'id',
+          '=',
+          sql<string>`any(${[...new Set(grants.map((one) => one.roleId))]}::uuid[])`,
+        )
+        .execute()
+      return {
+        people: new Map(people.map((one) => [one.id, one.displayName])),
+        roles: new Map(roles.map((one) => [one.id, one.name])),
+      }
+    })
+    .pipe(
+      Effect.map(
+        ({ people, roles }) =>
+          ({ userId, roleId }: { readonly userId: string; readonly roleId: string }) =>
+            `${people.get(userId) ?? userId} / ${roles.get(roleId) ?? roleId}`,
+      ),
+    )
 
 export const oneGrant = (tenantId: string, grantId: string) =>
   db.query((k) =>
@@ -450,7 +521,7 @@ export const oneGrant = (tenantId: string, grantId: string) =>
  * term has not begun yet is not in force either, but it will be, so it is
  * not over.
  */
-export const unrevokedGrants = (tenantId: string, grantIds: readonly [string, ...string[]]) =>
+export const unrevokedGrants = (tenantId: string, grantIds: readonly string[]) =>
   db.query((k) =>
     k
       .selectFrom('RoleGrant as g')
@@ -469,7 +540,7 @@ export const unrevokedGrants = (tenantId: string, grantIds: readonly [string, ..
           .as('lapsed'),
       ])
       .where('g.tenantId', '=', tenantId)
-      .where('g.id', 'in', grantIds)
+      .where('g.id', '=', sql<string>`any(${[...grantIds]}::uuid[])`)
       .where('g.revokedAt', 'is', null)
       .execute(),
   )

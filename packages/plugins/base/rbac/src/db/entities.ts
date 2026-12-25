@@ -187,12 +187,42 @@ export const RolePermission = defineEntity({
         .foreignKeyName('role_permissions_permission_id_permissions_id_fkey')
         .deleteRule('cascade'),
     createdAt: p.datetime().defaultRaw('now()'),
+    createdBy: p.uuid().nullable(),
   },
   indexes: [
     {
       name: 'idx_role_permissions_tenant_role',
       expression:
         'create index idx_role_permissions_tenant_role on role_permissions (tenant_id, role_id)',
+    },
+  ],
+})
+
+/**
+ * When a role stopped carrying something: a permission taken out of it, or the
+ * whole of it put out of use.
+ *
+ * What a role carries is replaced in place, which leaves no trace of what it
+ * no longer does. Whoever agreed to take a role's authority as it stood has to
+ * be able to say since when that agreement is about nothing - and that the
+ * same permission put back later is a new offer, not the old one.
+ */
+export const RolePermissionWithdrawal = defineEntity({
+  name: 'RolePermissionWithdrawal',
+  tableName: 'role_permission_withdrawals',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: tenantOf('role_permission_withdrawals_tenant_id_tenants_id_fkey'),
+    roleId: p.uuid(),
+    permissionCode: p.string().length(127),
+    withdrawnAt: p.datetime().defaultRaw('now()'),
+    withdrawnBy: p.uuid().nullable(),
+  },
+  indexes: [
+    {
+      name: 'idx_role_permission_withdrawals_role',
+      expression:
+        'create index idx_role_permission_withdrawals_role on role_permission_withdrawals (tenant_id, role_id, permission_code, withdrawn_at)',
     },
   ],
 })
@@ -360,6 +390,8 @@ export const RoleGrant = defineEntity({
 export const compositeForeignKeys = [
   `alter table role_permissions add constraint fk_role_permissions_role
      foreign key (tenant_id, role_id) references roles (tenant_id, id) on delete cascade`,
+  `alter table role_permission_withdrawals add constraint fk_role_permission_withdrawals_role
+     foreign key (tenant_id, role_id) references roles (tenant_id, id) on delete cascade`,
   `alter table role_allowed_org_types add constraint fk_role_allowed_org_types_role
      foreign key (tenant_id, role_id) references roles (tenant_id, id) on delete cascade`,
   `alter table role_allowed_org_types add constraint fk_role_allowed_org_types_type
@@ -390,6 +422,7 @@ export const entities = [
   Permission,
   Role,
   RolePermission,
+  RolePermissionWithdrawal,
   RoleAllowedOrgType,
   RoleAllowedUserType,
   RoleGrantRule,

@@ -21,7 +21,7 @@ export const prefetch: SurfacePrefetch = async ({ params }) => {
   const keys = {
     alerts: queryKeyOf('assessment', 'reviewAlerts', owed.alerts),
     roster: queryKeyOf('assessment', 'countBesideRoster', owed.roster),
-    access: queryKeyOf('assessment', 'previewAccessSync', owed.access),
+    access: queryKeyOf('assessment', 'countAccess', owed.access),
   }
   const [alerts, roster, access] = await Promise.all([
     readApiExit(assessmentApi, (client) => client.assessment.reviewAlerts(owed.alerts), {
@@ -30,7 +30,7 @@ export const prefetch: SurfacePrefetch = async ({ params }) => {
     readApiExit(assessmentApi, (client) => client.assessment.countBesideRoster(owed.roster), {
       key: keys.roster,
     }),
-    readApiExit(assessmentApi, (client) => client.assessment.previewAccessSync(owed.access), {
+    readApiExit(assessmentApi, (client) => client.assessment.countAccess(owed.access), {
       key: keys.access,
     }),
   ])

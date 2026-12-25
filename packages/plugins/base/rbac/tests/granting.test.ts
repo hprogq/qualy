@@ -1078,16 +1078,23 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
           const batch = one<{ id: string }>(yield* runSql(sql`select uuidv7() as id`)).id
           const staff = (validUntil: number) =>
             Effect.result(
-              rbac.createScopedAssignment({
-                tenantId: f.tenant,
-                subjectId: f.anchored.userId,
-                roleId: reviewer,
-                orgNodeId: f.child,
-                includeDescendants: true,
-                resource: { namespace: 'assessment', type: 'batch', id: batch },
-                validUntil,
-                actor: f.principal,
-              }),
+              Effect.map(
+                rbac.createScopedAssignments({
+                  tenantId: f.tenant,
+                  resource: { namespace: 'assessment', type: 'batch', id: batch },
+                  assignments: [
+                    {
+                      subjectId: f.anchored.userId,
+                      roleId: reviewer,
+                      orgNodeId: f.child,
+                      includeDescendants: true,
+                      validUntil,
+                    },
+                  ],
+                  actor: f.principal,
+                }),
+                ([id]) => id!,
+              ),
             )
           const first = yield* staff(Date.now() + 60_000)
           const firstId = first._tag === 'Success' ? first.success : null

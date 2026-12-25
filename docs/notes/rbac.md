@@ -28,7 +28,7 @@
 ## 资源限定授予的撤销（2026-09-25，撤权对称的补全）
 
 - 资源限定授予（如批次任命）不走通用撤销（`GRANT_RESOURCE_BOUND`），只经资源拥有者调用 rbac 端口
-  `revokeAssignment` 撤销。端口与 `grants.revoke` 共用同一个 `mayTakeBack`：撤他人的问 `mayConfer` 三问，
+  `revokeAssignments` 撤销。端口与 `grants.revoke` 共用同一个 `mayTakeBack`：撤他人的问 `mayConfer` 三问，
   撤自己的只问 grant-manage 覆盖与管理员角色保留；授权判定在租户行锁内（锁在 rbac 内取；调用方若持批次锁，则排在其后）。拒绝在端口上统一为
   `ACCESS_DENIED`，原因保留原拒绝码（`scoped revoke refused: GRANT_RULE_REFUSED` 等）。批次的 `removeStaff`
   因此要求操作者能任命被撤的这条授予：只有名册管理权、没有对应任命规则的人不能把别人从批次里撤下。
@@ -36,16 +36,15 @@
   那里还守着最后管理员。已过期（`valid_until` 已过）的授予不再授予任何东西，撤掉它不问任命权，只把它标记为已撤销，好让拥有者的记录能关闭；
   尚未生效（`valid_from` 在未来）的授予生效后照样授予，撤掉它与在效的一样问任命权。
 - **只读判定与写入同源**：端口 `mayRevokeAssignments({tenantId, actor, resource, assignmentIds})` 回答其中哪些
-  `revokeAssignment`（`appointment`）会撤而不会拒，供拥有者的页面决定给不给撤销按钮（批次工作人员页的逐来源 `removable`）。
+  `revokeAssignments`（`appointment`）会撤而不会拒，供拥有者的页面决定给不给撤销按钮（批次人员权限页上每项临时授权的 `mine`）。
   它与写入调用同一个 `mayTakeBackConfined`（资源点名、过期豁免、`mayTakeBack`），只是不取租户锁；同形状的授予（本人与否、角色、锚点、
   coverage、资源、是否过期）只问一次。已撤销或不存在的授予答可撤：写入对它没有可拒绝的东西。
-- **两个豁免**（`authority: 'record-closing'`，不问任命权，撤销仍记在操作者名下、仍写审计）。**来源：施工中定，实现先行，待用户确认**
+- **一个豁免**（`authority: 'record-closing'`，不问任命权，撤销仍记在操作者名下、仍写审计）。**来源：施工中定，实现先行，待用户确认**
   （裁决 #23 只列了本人自撤一个例外；登记在 assessment-design.md §30 第 11 条，确认后去掉本注）：
   1. **删除草稿批次**：批次记录随批次删除，留下的授予此后没有任何人能撤（通用撤销拒绝资源限定授予），且在效授予会挡住持有人改类型。
      删除草稿本身已由名册管理权授权，收尾是删除的一部分，不是另一次撤权决定。
-  2. **同步清除已被组织收回的接纳**（`applyAccessSync` 中 `lapsed` 清空了某条批次任命记录）：组织已经收回了批次接纳的全部权限，
-     记录被清空后同样再无人能撤；这是组织侧已发生事实的收尾，不是批次管理员替组织做的新决定。
-- 两个豁免都只作用于该批次自己的记录，拒绝它们只会让授予在记录消失后永久存活。
+  2. ~~同步清除已被组织收回的接纳~~（2026-12-26 起不再存在）：组织变更改为逐项处理，失去的权限只标为已读，不再清空批次的任命记录（assessment-design §32.124）。
+- 豁免只作用于该批次自己的记录，拒绝它只会让授予在记录消失后永久存活。
 
 ## 授予角色时列出的角色（2026-09-26 用户裁决 #5）
 
@@ -78,7 +77,10 @@
 - **探测与写入同序**：逐角色先问任命权（`mayAdministerRole`、`mayAppointRole`），再问资格（`eligible`），最后是自授扩权，与 `grantRole`
   的 `mayConfer` → `eligible` → 自授检查一致。此前先问资格，一个读者本来就不能任命的角色会以「用户类型不适用」出现，读起来像是换个人就能授。
   `GRANT_NOT_ELIGIBLE` 按 reason 区分 `org-type` / `user-type` / `person-disabled`，不再一律说成用户类型。
-- 对外端口 `Rbac.listGrantableRoles`（assessment 人员权限的角色选择器在用）**契约不变**：仍是四个值，`org-type` 与 `person-disabled` 在端口处
-  映射回 `user-type`；assessment 若要说清组织类型，另起一轮扩契约。探测顺序的变化对端口同样生效。
+- 对外端口（2026-12-26 起）：assessment 的人员权限一次为多人授权，逐人探测的 `listGrantableRoles` 已删除，由两个端口取代。`listRolesToGive` 列出在一组单位中可以担任的角色、各自包含的权限和不能授予的原因；`judgeAssignments` 对一个角色逐对判定人员与单位，返回原因或空。
+  两者与写入路径做同样的检查，写入时仍然重新判定。`org-type`、`person-disabled` 如实返回，不再并入 `user-type`。
+- 限定资源的授予与撤销都是成批的（`createScopedAssignments`、`revokeAssignments`），全部成功或全部拒绝，单条授予走同一段代码（`grants/granting.ts`）。每个问题只问一次：能否在某处任命，取决于操作者有哪些授予覆盖那里；能否担任，取决于用户类型、是否停用和组织类型。答案相同的合并询问（`grants/asking.ts`），
+  因此 2,000 项约 1 秒，此前逐条写入需要 35 秒，并且一直占用租户锁。审计相应增加 `recordAll`，仍是每项一条。
+- 角色减少权限或停用时写入 `role_permission_withdrawals`（角色、权限、时间、操作人），`role_permissions.created_by` 记录是谁增加的。批次据此判断接受过的权限之后是否被收回（assessment-design §32.124）。
 - `GET /iam/users/{userId}/role-grants` 带 `grantable: { tenant, organization }`（读者是否在任何地方持有 `iam.tenant-grant.manage` /
   `iam.grant.manage`）：两者皆无时页面不给「授予角色」，只能授予一种范围时表单不给范围切换。

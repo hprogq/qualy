@@ -53,6 +53,23 @@ export const OfficeRecordsExported = AuditAction.define({
   details: Schema.Struct({ rows: Schema.Number }),
 })
 
+/** a copy of who may do what in the round left the system */
+export const AccessExported = AuditAction.define({
+  code: 'assessment.access.export',
+  target: 'assessment.batch',
+  version: 1,
+  name: text(m.audit_accessExport),
+  details: Schema.Struct({
+    /** how many people, and how many appointments of the round's own */
+    people: Schema.Number,
+    temporary: Schema.Number,
+    /** with who reviews at which step */
+    duties: Schema.Boolean,
+    /** and with what was done about any of it */
+    acts: Schema.Boolean,
+  }),
+})
+
 /** a copy of the round's roster left the system, with as much beside each name */
 export const RosterExported = AuditAction.define({
   code: 'assessment.roster.export',
@@ -73,6 +90,7 @@ export const RosterExported = AuditAction.define({
 export const assessmentActions = [
   BatchCreated,
   BatchDeleted,
+  AccessExported,
   ClaimsExported,
   OfficeRecordsExported,
   RosterExported,

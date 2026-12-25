@@ -7,24 +7,18 @@ import type { NavigationBadgeContext } from '@qualy/ui-contract'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
 
-import {
-  ALERTED_ENTRIES,
-  entryAlertTone,
-  owesAdministration,
-  useAdminAlerts,
-} from './admin-alerts.ts'
+import { ALERTED_ENTRIES, isAlerted, owesAdministration, useAdminAlerts } from './admin-alerts.ts'
 import * as m from '#messages'
 
 // A dot beside the administration entries that have something waiting
 // behind them: questions whose review cannot go on, a roster the
-// organization has moved away from, appointments the batch has yet to take.
+// organization has moved away from, changes of its nobody has answered yet.
 //
 // A dot and not a number: the counts are of different things - people,
 // submissions, appointments - and a number beside "Questions" would read as
 // a count of questions. The overview's desk says what each one is. Answered
 // only for this plugin's own three entries, and only to whoever administers
-// the open batch. Archived batches only retain the grey information dot for
-// authority already withdrawn; they never ask to accept new authority.
+// the open batch.
 
 // The counts behind a dot are asked once the batch is read, so on a fresh
 // page it comes a moment after the rail. It arrives rather than blinks in,
@@ -44,7 +38,6 @@ const styles = stylex.create({
     borderRadius: '9999px',
     backgroundColor: tokens.warning,
   },
-  info: { backgroundColor: tokens.mutedForeground },
   arriving: {
     animationName: { default: arrive, '@media (prefers-reduced-motion: reduce)': 'none' },
     animationDuration: '150ms',
@@ -72,26 +65,20 @@ function Dot({ navigationId }: { navigationId: string }) {
     enabled: isRecordId(batchId),
   })
   const batch = detail.data?.batch
-  const alerts = useAdminAlerts(
-    batchId,
-    batch !== undefined && owesAdministration(batch),
-    batch?.capabilities.manage === true && navigationId === ALERTED_ENTRIES.access,
-  )
+  const alerts = useAdminAlerts(batchId, batch !== undefined && owesAdministration(batch))
   // only a dot that was waited for arrives; one already known when the rail
   // is drawn again, moving between the batch's pages, is simply there
   const [waited] = useState(() => batch === undefined || alerts.pending)
-  const tone = entryAlertTone(alerts, navigationId)
-  if (tone === null) return null
+  if (!isAlerted(alerts, navigationId)) return null
   // named, so the entry reads as one that needs attention to whoever
   // hears the rail rather than sees it
   return (
     <span
       role="img"
-      aria-label={(tone === 'info' ? m.batch_railInfo : m.batch_railAlert)()}
+      aria-label={m.batch_railAlert()}
       data-testid="rail-alert"
       data-navigation={navigationId}
-      data-tone={tone}
-      {...stylex.props(styles.dot, tone === 'info' && styles.info, waited && styles.arriving)}
+      {...stylex.props(styles.dot, waited && styles.arriving)}
     />
   )
 }

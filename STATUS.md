@@ -45,7 +45,8 @@
 - 演示基线（`data/demo-baseline`）要用新的结构重新生成。
 - 不通过原因和复核事由已改为固定标识（§32.122 ①），接口 `decideReview` 改为接收 `reasonId`。带来的迁移 `20261225061836_review-reason-identity.sql` 会按文字对应已有批次的原因和审核记录，生产数据库重建后没有需要转换的数据。
 - 处理期限（§32.120 ①②③）带来迁移 `20261225070605_response-deadlines.sql`，只增加列和约束。新建的批次默认启用期限，已有批次保持关闭。
-- 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代；行政认定的 `administrative-entries`、`administrative-records`、`administrative-record-previews` 和导入历史接口由 `/assessment/batches/:batchId/office/*` 取代；逐个设定阶段时间的 `phases/:phaseId/schedule` 由一次提交全部未开始阶段的 `phases/arrangement` 取代。
+- 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代；行政认定的 `administrative-entries`、`administrative-records`、`administrative-record-previews` 和导入历史接口由 `/assessment/batches/:batchId/office/*` 取代；逐个设定阶段时间的 `phases/:phaseId/schedule` 由一次提交全部未开始阶段的 `phases/arrangement` 取代；人员权限的 `access/sync`、`staff-options` 和逐人停用、撤销的接口由 `/assessment/batches/:batchId/access/*` 取代，参评名单的 `participant-candidates` 随之删除。
+- 组织变更的处理（§32.124）带来迁移 `20261225193617_access-handling.sql`，需要维护窗口。它把批次已经接受、但角色当时已经不包含的权限登记为已收回，以后组织再次授予时需要重新接受。
 
 ## 最近验证的代码状态
 

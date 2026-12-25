@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { expressionBuilder, sql } from 'kysely'
 import { type AuthorizationScope, scopeCoverage } from '@qualy/rbac-contract'
+import { stillAsAccepted } from '../access/db.ts'
 import { db, type Schema } from '../db/sql.ts'
 
 // Whom a round exists for: the people it is about, the people working on it,
@@ -181,6 +182,7 @@ export const isStaff = (userId: string) => {
         q.or([q('rg.validUntil', 'is', null), q('rg.validUntil', '>', sql<Date>`now()`)]),
       )
       .where('ro.status', '=', 'active')
+      .where(stillAsAccepted())
       .where((q) =>
         q.or([
           q('ro.permissionMode', '=', 'all-active'),

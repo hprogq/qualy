@@ -14,7 +14,7 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
     await db?.dispose()
   })
 
-  it.each(['removed', 'candidates', 'unreachable'] as const)(
+  it.each(['removed', 'unreachable'] as const)(
     'keeps %s count and rows together when a member changes after count',
     async (kind) => {
       let target = ''
@@ -87,30 +87,19 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
               const read =
                 kind === 'removed'
                   ? assessment.listRemovedParticipants(f.t, g.batch.id, {}, admin)
-                  : kind === 'candidates'
-                    ? assessment.listParticipantCandidates(
-                        f.t,
-                        g.batch.id,
-                        { filter: { q: 'Zhang' }, page: 1, limit: 50 },
-                        admin,
-                      )
-                    : assessment.listUnreachableParticipants(
-                        f.t,
-                        g.batch.id,
-                        {
-                          route: { kind: 'levels', nodeTypeIds: [crypto.randomUUID()] },
-                          page: 1,
-                          limit: 50,
-                        },
-                        admin,
-                      )
+                  : assessment.listUnreachableParticipants(
+                      f.t,
+                      g.batch.id,
+                      {
+                        route: { kind: 'levels', nodeTypeIds: [crypto.randomUUID()] },
+                        page: 1,
+                        limit: 50,
+                      },
+                      admin,
+                    )
               const reader = yield* Effect.forkChild(read)
               yield* Effect.promise(waitForCount)
-              if (kind === 'candidates') {
-                yield* runSql(
-                  sql`update users set enabled = false where tenant_id = ${f.t} and id = ${f.s1}`,
-                )
-              } else if (kind === 'removed') {
+              if (kind === 'removed') {
                 yield* runSql(
                   sql`update batch_participants set status = 'active', excluded_at = null where id = ${g.p1}`,
                 )

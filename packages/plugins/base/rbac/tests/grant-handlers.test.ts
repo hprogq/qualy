@@ -23,7 +23,6 @@ import type { ActivePermission } from '@qualy/rbac-contract'
 import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
 import { entities as auditEntities } from '@qualy/plugin-audit/db'
 import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { Rbac } from '@qualy/rbac-contract/effect'
 import { compileActionCatalog } from '@qualy/audit-contract/plugin'
 import { entities as rbacEntities } from '../src/db/entities.ts'
 import { accessApiGroup } from '../src/api.ts'
@@ -320,36 +319,6 @@ describe.runIf(postgresAvailable)('the grant form, as served', () => {
       expect(insider.body).toMatchObject({ _tag: 'GRANT_USER_NOT_FOUND' })
     } finally {
       await letGo()
-      await db.dispose()
-    }
-  })
-
-  // The form names an office closed to new grants to whoever holds or
-  // appoints it; the port other plugins pick roles through never offered one
-  // and still does not.
-  it('keeps offices closed to new grants out of the port other plugins ask', async () => {
-    const db = await createTestContext('rbac-grantable-port-closed')
-    try {
-      const f = ok(await seed(db.url))
-      const offered = ok(
-        await Effect.runPromiseExit(
-          Effect.gen(function* () {
-            const rbac = yield* Rbac
-            return yield* rbac.listGrantableRoles({
-              tenantId: f.tenant,
-              actor: { tenantId: f.tenant, userId: f.dean, sessionId: 'probe' },
-              userId: f.li,
-              orgNodeId: f.child,
-              coverage: 'self',
-            })
-          }).pipe(Effect.provide(stack(db.url))),
-        ),
-      )
-      const codes = offered.map((role) => role.code)
-      expect(codes).toContain('counsellor')
-      expect(codes).not.toContain('retired')
-      expect(codes).not.toContain('emeritus')
-    } finally {
       await db.dispose()
     }
   })

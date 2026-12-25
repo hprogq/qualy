@@ -51,12 +51,17 @@ declare module 'vitest/browser' {
      * by what it is rather than by a status role.
      */
     getByResourceState(): Locator
+    /** what a `data-` attribute marks: a line by whom it is about, a mark by what it shows */
+    getByData(name: string, value?: string): Locator
   }
 }
 
 locators.extend({
   getByResourceState() {
     return 'css=[data-slot="resource-state"]'
+  },
+  getByData(name, value) {
+    return `css=[data-${name}${value === undefined ? '' : `="${value}"`}]`
   },
 })
 

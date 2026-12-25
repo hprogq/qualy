@@ -2,48 +2,42 @@ import { Effect } from 'effect'
 import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import type { GrantTarget, Principal } from '@qualy/rbac-contract'
 import { GrantCreated } from '../../actions.ts'
-import { assertNoSelfEscalation } from '../escalation.ts'
+import type { AskedGrant, GrantQuestions } from './asking.ts'
 import type { GrantAuthority } from './authority.ts'
 import type { GrantsDeps } from './deps.ts'
-import type { GrantOptions } from './options.ts'
-import { grantLabel } from './rows.ts'
-import { closeLapsedGrants, grantConstraints, insertGrant } from './writes.ts'
+import { grantLabels } from './rows.ts'
+import { closeLapsedGrants, grantConstraints, insertGrants } from './writes.ts'
 
-// Handing a role to somebody.
+// Handing roles to people.
 
 export const makeGranting = (
-  deps: GrantsDeps,
-  { write, mayConfer, eligible }: GrantAuthority,
-  { carriedBy }: GrantOptions,
+  { audit, actorOf }: GrantsDeps,
+  { write }: GrantAuthority,
+  { against }: GrantQuestions,
 ) => {
-  const { audit, actorOf, authorityFor } = deps
-
   /**
-   * The one road to a RoleGrant, whether or not it is confined to a resource.
+   * The one road to a RoleGrant, whether or not it is confined to a resource,
+   * and whether one is made or many.
    *
-   * Every question is asked here, in order: the actor administers grants of
-   * that reach there; the administrator role's own reservation (first among
-   * the role questions, because its refusal has the more specific sentence
-   * and a rule row must not shadow it); the office is theirs to appoint;
-   * the role admits this person and this anchor; and - only when the
-   * recipient is the actor - that it adds no authority they lack. A
-   * resource changes none of it - confining authority to one object is not
-   * a shorter route to holding it - so the org side and every consumer
+   * Every question is asked of each of them, in order: the actor administers
+   * grants of that reach there; the administrator role's own reservation
+   * (first among the role questions, because its refusal has the more
+   * specific sentence and a rule row must not shadow it); the office is
+   * theirs to appoint; the role admits this person and this anchor; and -
+   * only when the recipient is the actor - that it adds no authority they
+   * lack. A resource changes none of it - confining authority to one object
+   * is not a shorter route to holding it - so the org side and every consumer
    * share this one function, and cannot drift apart question by question.
+   * What speaks against one of them is what all of them are refused for.
    *
    * All of it inside the tenant lock: checked outside it, the role could be
    * disabled or the person re-typed in the gap and the insert would still
    * go through.
    */
-  const grantRole = Effect.fn('Rbac.grants.grantRole')(function* (
+  const grantRoles = Effect.fn('Rbac.grants.grantRoles')(function* (
     tenantId: string,
-    input: {
-      userId: string
-      roleId: string
-      target: GrantTarget
-      resource?: { namespace: string; type: string; id: string }
-      validUntil?: number
-    },
+    asked: readonly (AskedGrant & { readonly validUntil?: number | null | undefined })[],
+    resource: { namespace: string; type: string; id: string } | null,
     actor: Principal,
   ) {
     // The translation sits here rather than on the shared write wrapper: an
@@ -53,96 +47,82 @@ export const makeGranting = (
     // failure handler and cannot see a defect.
     return yield* write(tenantId, () =>
       Effect.gen(function* () {
-        yield* mayConfer(actor, tenantId, input.roleId, input.target)
-        yield* eligible(tenantId, input)
-        // Taking a role oneself is allowed exactly while it adds nothing:
-        // identity may change, authority may not (re-ruled 2026-08-20).
-        // Third-party grants compare nothing - the appointment edge is the
-        // whole of that answer.
-        if (actor.userId === input.userId) {
-          yield* assertNoSelfEscalation(
-            authorityFor(actor),
-            yield* carriedBy(actor, tenantId, input.roleId, input.target),
-            input.target,
-          )
-        }
-        const anchor =
-          input.target.kind === 'org-node'
-            ? { nodeId: input.target.orgNodeId, coverage: input.target.coverage }
-            : { nodeId: null, coverage: null }
-        yield* closeLapsedGrants({
+        const failure = (yield* against(tenantId, asked, actor)).find((one) => one !== null)
+        if (failure) return yield* Effect.fail(failure)
+        const grants = asked.map(({ userId, roleId, target, validUntil }) => ({
+          userId,
+          roleId,
+          orgNodeId: target.kind === 'org-node' ? target.orgNodeId : null,
+          coverage: target.kind === 'org-node' ? target.coverage : null,
+          validUntil: validUntil ?? null,
+        }))
+        yield* closeLapsedGrants({ tenantId, grants, resourceId: resource?.id ?? null })
+        const ids = yield* insertGrants({
           tenantId,
-          userId: input.userId,
-          roleId: input.roleId,
-          orgNodeId: anchor.nodeId,
-          coverage: anchor.coverage,
-          resourceId: input.resource?.id ?? null,
-        })
-        const created = yield* insertGrant({
-          tenantId,
-          userId: input.userId,
-          roleId: input.roleId,
-          orgNodeId: anchor.nodeId,
-          coverage: anchor.coverage,
-          resource: input.resource ?? null,
-          validUntil: input.validUntil ?? null,
+          grants,
+          resource,
           // the row-level stamp every grant gets, not only the confined ones
           createdBy: actor.userId,
         })
-        yield* audit.record(GrantCreated, {
-          tenantId,
-          actor: actorOf(actor),
-          target: {
-            id: created.id,
-            label: yield* grantLabel(tenantId, input.userId, input.roleId),
-          },
-          ...(input.target.kind === 'org-node' ? { organizationId: input.target.orgNodeId } : {}),
-          details: {
-            userId: input.userId,
-            roleId: input.roleId,
-            scope: input.target.kind,
-            orgNodeId: anchor.nodeId,
-            coverage: anchor.coverage,
-            resource: input.resource ?? null,
-          },
-        })
-        return created.id
+        const labelOf = yield* grantLabels(tenantId, grants)
+        yield* audit.recordAll(
+          GrantCreated,
+          grants.map((grant, n) => ({
+            tenantId,
+            actor: actorOf(actor),
+            target: { id: ids[n]!, label: labelOf(grant) },
+            ...(grant.orgNodeId === null ? {} : { organizationId: grant.orgNodeId }),
+            details: {
+              userId: grant.userId,
+              roleId: grant.roleId,
+              scope: asked[n]!.target.kind,
+              orgNodeId: grant.orgNodeId,
+              coverage: grant.coverage,
+              resource,
+            },
+          })),
+        )
+        return ids
       }).pipe(translateConstraints(grantConstraints)),
     )
   })
 
   return {
-    /** a resource-confined grant: the same road, with the resource named */
+    /** resource-confined grants: the same road, with the resource named */
     scoped: (input: {
       tenantId: string
-      userId: string
-      roleId: string
-      orgNodeId: string
-      includeDescendants: boolean
+      grants: readonly {
+        readonly userId: string
+        readonly roleId: string
+        readonly orgNodeId: string
+        readonly includeDescendants: boolean
+        readonly validUntil?: number | null | undefined
+      }[]
       resource: { namespace: string; type: string; id: string }
-      validUntil?: number | undefined
       actor: Principal
     }) =>
-      grantRole(
-        input.tenantId,
-        {
-          userId: input.userId,
-          roleId: input.roleId,
-          target: {
-            kind: 'org-node',
-            orgNodeId: input.orgNodeId,
-            coverage: input.includeDescendants ? 'subtree' : 'self',
-          },
-          resource: input.resource,
-          ...(input.validUntil !== undefined ? { validUntil: input.validUntil } : {}),
-        },
-        input.actor,
-      ),
+      input.grants.length === 0
+        ? Effect.succeed([] as string[])
+        : grantRoles(
+            input.tenantId,
+            input.grants.map(({ userId, roleId, orgNodeId, includeDescendants, validUntil }) => ({
+              userId,
+              roleId,
+              target: {
+                kind: 'org-node',
+                orgNodeId,
+                coverage: includeDescendants ? 'subtree' : 'self',
+              },
+              validUntil,
+            })),
+            input.resource,
+            input.actor,
+          ),
 
     grant: (
       tenantId: string,
       input: { userId: string; roleId: string; target: GrantTarget },
       actor: Principal,
-    ) => grantRole(tenantId, input, actor),
+    ) => Effect.map(grantRoles(tenantId, [input], null, actor), ([id]) => id!),
   }
 }

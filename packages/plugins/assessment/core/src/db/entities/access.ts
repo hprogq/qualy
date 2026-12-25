@@ -38,6 +38,8 @@ export const BatchAccessSource = defineEntity({
     origin: p.string().length(16),
     acceptedAt: p.datetime().defaultRaw('now()'),
     acceptedBy: p.uuid().nullable(),
+    /** what whoever brought somebody in for this round wanted said of it */
+    note: p.text().nullable(),
   },
   checks: [
     {
@@ -64,7 +66,15 @@ export const BatchAccessSource = defineEntity({
   ],
 })
 
-/** the ceiling itself: one row per capability this batch said yes to */
+/**
+ * The ceiling itself: one row per capability this batch said yes to.
+ *
+ * It says yes to the capability as the role carried it then. One the
+ * organization has taken out of the role since (rbac's own record of
+ * withdrawals) is not held any more, and does not come back by being put into
+ * the role again: that is a new offer, and accepting it moves `createdAt`.
+ * The row stays, because what was lost is told until somebody has read it.
+ */
 export const BatchAccessSourcePermission = defineEntity({
   name: 'BatchAccessSourcePermission',
   tableName: 'batch_access_source_permissions',
@@ -73,7 +83,14 @@ export const BatchAccessSourcePermission = defineEntity({
     tenantId: tenantOf('batch_access_source_permissions_tenant_id_tenants_id_fkey'),
     sourceId: p.uuid(),
     permissionCode: p.string().length(127),
+    /** since when it stands accepted */
     createdAt: p.datetime().defaultRaw('now()'),
+    acceptedBy: p.uuid().nullable(),
+    /** accepted when the organization offered it later, not as the round was set up */
+    offeredLater: p.boolean().defaultRaw('false'),
+    /** somebody has read that it was lost */
+    readAt: p.datetime().nullable(),
+    readBy: p.uuid().nullable(),
   },
   indexes: [
     {
@@ -111,6 +128,38 @@ export const BatchAccessDeny = defineEntity({
       name: 'uq_batch_access_denies',
       expression:
         'create unique index uq_batch_access_denies on batch_access_denies (tenant_id, batch_id, subject_id, permission_code)',
+    },
+  ],
+})
+
+/**
+ * What the organization offers and this batch does not take.
+ *
+ * Against the assignment and the capability it would bring, so another
+ * assignment of the same person is asked about on its own. It stands until
+ * somebody takes it back or accepts after all - or until the organization
+ * withdraws the offer and makes it again, which nobody has answered yet.
+ */
+export const BatchAccessRefusal = defineEntity({
+  name: 'BatchAccessRefusal',
+  tableName: 'batch_access_refusals',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: tenantOf('batch_access_refusals_tenant_id_tenants_id_fkey'),
+    batchId: p.uuid(),
+    /** without a foreign key, as the accepted ones are: it outlives what it is about */
+    roleAssignmentId: p.uuid(),
+    subjectId: p.uuid(),
+    permissionCode: p.string().length(127),
+    reason: p.text().nullable(),
+    createdAt: p.datetime().defaultRaw('now()'),
+    createdBy: p.uuid().nullable(),
+  },
+  indexes: [
+    {
+      name: 'uq_batch_access_refusals',
+      expression:
+        'create unique index uq_batch_access_refusals on batch_access_refusals (tenant_id, batch_id, role_assignment_id, permission_code)',
     },
   ],
 })

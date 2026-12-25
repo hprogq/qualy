@@ -1,12 +1,14 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import type { Authority } from './escalation.ts'
+import { makeGrantQuestions } from './grants/asking.ts'
 import { makeGrantAuthority } from './grants/authority.ts'
 import { grantsDeps } from './grants/deps.ts'
 import { makeGranting } from './grants/granting.ts'
 import { makeGrantOptions } from './grants/options.ts'
 import { makeGrantReading } from './grants/reading.ts'
 import { makeRevoking } from './grants/revoking.ts'
+import { makeGrantSurvey } from './grants/surveying.ts'
 
 // Handing a role to somebody, and taking it back.
 //
@@ -31,11 +33,13 @@ export const make = Effect.fn('Rbac.grants.make')(function* (
   const deps = yield* grantsDeps(authorityFor)
   const authority = makeGrantAuthority(deps)
   const choosing = makeGrantOptions(deps, authority)
+  const questions = makeGrantQuestions(deps, authority, choosing)
   return {
     mayConferHoldings: authority.mayConferHoldings,
     options: choosing.options,
     ...makeGrantReading(deps, authority),
-    ...makeGranting(deps, authority, choosing),
-    ...makeRevoking(deps, authority),
+    ...makeGranting(deps, authority, questions),
+    ...makeRevoking(deps, authority, questions),
+    survey: makeGrantSurvey(authority, questions),
   }
 })

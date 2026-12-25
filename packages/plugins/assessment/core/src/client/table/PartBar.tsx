@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -67,18 +68,22 @@ const styles = stylex.create({
   past: { backgroundColor: marks.past },
   faint: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 20%, transparent)` },
   due: { backgroundColor: marks.due },
+  // before long it will be due
+  soon: { backgroundColor: `color-mix(in oklab, ${marks.due} 45%, transparent)` },
   // somebody has to do something before anybody else can
   halted: { backgroundColor: tokens.warningForeground },
   none: { backgroundColor: marks.ahead },
 })
 
-export type PartTone = 'settled' | 'ink' | 'past' | 'faint' | 'due' | 'halted' | 'none'
+export type PartTone = 'settled' | 'ink' | 'past' | 'faint' | 'due' | 'soon' | 'halted' | 'none'
 
 export interface Part {
   readonly key: string
   readonly name: string
   readonly many: number
   readonly tone: PartTone
+  /** its own mark, where the list below tells it by one */
+  readonly mark?: ReactNode
   /** it leads to another list instead of narrowing this one */
   readonly onGo?: (() => void) | undefined
 }
@@ -101,7 +106,7 @@ export function PartKeys({
 }) {
   return (
     <div role="group" aria-label={label} {...stylex.props(styles.keys)}>
-      {parts.map(({ key, name, many, tone, onGo }) => (
+      {parts.map(({ key, name, many, tone, mark, onGo }) => (
         <button
           key={key}
           type="button"
@@ -110,7 +115,7 @@ export function PartKeys({
           onClick={onGo ?? (() => onToggle(key))}
           {...stylex.props(styles.key, chosen.includes(key) && styles.keyOn)}
         >
-          <PartDot tone={tone} />
+          {mark ?? <PartDot tone={tone} />}
           {name}
           <span {...stylex.props(styles.many)}>{m.queue_many({ count: many })}</span>
         </button>

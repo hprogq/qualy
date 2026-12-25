@@ -166,15 +166,6 @@ const checks = async () => {
     withAdminNotices: true,
     reads: [/\/review-alerts(?:\?|$)/],
   })
-  await pageFirstScreen(browser, {
-    name: 'staff access with a warning',
-    who: 'admin',
-    address: `/assessment/batches/${started}/access`,
-    content: 'page-notices',
-    staticNotice: 'access-sync-notice',
-    withAdminNotices: true,
-    reads: [/\/access\/sync\?/],
-  })
   const { id: person } = await scratch.row<{ id: string }>(
     `select p.id from batch_participants p join users u on u.id = p.user_id
       where p.batch_id = $1 and u.email = $2`,
@@ -256,6 +247,20 @@ const checks = async () => {
     ],
   })
   await reviewerIn(scratch, started)
+  await pageFirstScreen(browser, {
+    name: 'the staff of a round',
+    who: 'admin',
+    address: `/assessment/batches/${started}/access`,
+    content: 'open-person',
+    reads: [/\/access(?:\?|$)/, /\/access\/people\?/],
+  })
+  await pageFirstScreen(browser, {
+    name: 'the steps of review and who does them',
+    who: 'admin',
+    address: `/assessment/batches/${started}/access?tab=duties`,
+    content: 'duties-body',
+    reads: [/\/access(?:\?|$)/, /\/access\/duties\?/],
+  })
   await pageFirstScreen(browser, {
     name: 'the review queue',
     who: 'student',

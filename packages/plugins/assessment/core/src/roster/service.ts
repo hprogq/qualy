@@ -1,6 +1,4 @@
 import { Effect } from 'effect'
-import { pageWindow } from '@qualy/api-kit/schema'
-import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import {
@@ -11,15 +9,10 @@ import {
 import { oneBatch } from '../batch/db.ts'
 import { BatchNotFound } from '../errors.ts'
 import type { StandingsMethods } from '../scoring/standings.ts'
-import { BATCH_MANAGE } from '../server/configuration-access.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 import { orgTypesNamed } from '../units/db.ts'
 import { makeRosterAsking, type RosterDeps } from './asking.ts'
-import {
-  type CandidateFilter,
-  participantCandidatesPage,
-  participantCandidatesTotal,
-} from './candidates-db.ts'
+import {} from './candidates-db.ts'
 import { type ChangesMethods, makeChangesMethods } from './changes.ts'
 import {
   listParticipantsPage,
@@ -63,27 +56,6 @@ export interface RosterMethods
     },
     as: Principal,
   ) => Effect.Effect<readonly ParticipantRow[], BatchNotFound | AccessDenied>
-  /** the people a roster administrator manages, as the staff page's picker pages them */
-  readonly listParticipantCandidates: (
-    tenantId: string,
-    batchId: string,
-    query: { filter: CandidateFilter; page: number; limit: number },
-    as: Principal,
-  ) => Effect.Effect<
-    {
-      rows: readonly {
-        userId: string
-        displayName: string
-        businessNo: string | null
-        userTypeName: string | null
-        orgNodeId: string
-        roster: string | null
-      }[]
-      total: number
-      page: number
-    },
-    BatchNotFound | AccessDenied
-  >
   /**
    * The units this round's people were admitted from, as it froze them,
    * with their kinds named, and the kinds of people they were admitted as.
@@ -127,8 +99,8 @@ export const makeRosterMethods = (
     businessNoLabel,
   }: Pick<StandingsMethods, 'standingsOf'> & Pick<RosterExportingDeps, 'businessNoLabel'>,
 ): RosterMethods => {
-  const { withDb, rbac, audit } = context
-  const { requireRosterReach, rosterReadingOf, recordingReachOf } = authority
+  const { withDb, audit } = context
+  const { rosterReadingOf, recordingReachOf } = authority
   const deps: RosterDeps = { ...context, authority, standingsOf }
   const asking = makeRosterAsking(deps)
   return {
@@ -156,42 +128,6 @@ export const makeRosterMethods = (
               ...filter,
               ...(reach === undefined ? {} : { reach }),
             }),
-          ),
-        )
-      },
-    ),
-
-    listParticipantCandidates: Effect.fn('Assessment.listParticipantCandidates')(
-      function* (tenantId, batchId, query, as) {
-        const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
-        if (!batch) return yield* new BatchNotFound()
-        // the people this reader could add are the people this reader
-        // manages: the write asks `canAt` of each, and this is that question
-        // asked of everybody at once
-        yield* requireRosterReach(as, tenantId, batchId)
-        const held = yield* rbac.listAuthorizedScope(as, BATCH_MANAGE)
-        return yield* dieQuery(
-          withDb(
-            transaction(
-              Effect.gen(function* () {
-                const total = yield* participantCandidatesTotal(
-                  tenantId,
-                  batchId,
-                  held,
-                  query.filter,
-                )
-                const window = pageWindow(query.page, query.limit, total)
-                const rows = yield* participantCandidatesPage(
-                  tenantId,
-                  batchId,
-                  held,
-                  query.filter,
-                  { offset: window.offset, limit: query.limit },
-                )
-                return { rows, total, page: window.page }
-              }),
-              { isolation: 'repeatable read', readOnly: true },
-            ),
           ),
         )
       },

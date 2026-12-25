@@ -7,6 +7,7 @@ import { type ActivePermission, CANONICAL_ADMIN_ROLE, type Principal } from '@qu
 import {
   AccessDenied,
   type ApplicableAssignment,
+  type GrantRefusal,
   LastAdministrator,
   PermissionCatalog,
   Rbac,
@@ -35,7 +36,7 @@ import { revokeAllGrantsOfUser, rolePermissionCodes, rolePermissionMode } from '
 import { make as makeDiagnostics } from './diagnostics.ts'
 import type { Authority } from './escalation.ts'
 import { make as makeGrants } from './grants.ts'
-import { type GrantScope, holdsCanonicalAdmin } from './grants/rows.ts'
+import { type GrantScope, holdsCanonicalAdmin, type RoleRefusal } from './grants/rows.ts'
 import { make as makeRoles } from './roles.ts'
 
 // rbac as an Effect layer, and the root of the graph.
@@ -55,6 +56,10 @@ import { make as makeRoles } from './roles.ts'
 // it because the connection travels in the fiber, so the authorization checks
 // that must see the caller's uncommitted state do, by construction rather than
 // by remembering an argument.
+
+/** an office closed to new grants is simply not to be had from outside */
+const portRefusal = (refusal: RoleRefusal | null): GrantRefusal | null =>
+  refusal === 'closed' ? 'unavailable' : refusal
 
 export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActivePermission[]) {
   // this layer's database, closed over: what it builds is a service, and a
@@ -331,46 +336,18 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
       }))
     }),
 
-    listGrantableRoles: Effect.fn('Rbac.listGrantableRoles')(function* (input) {
-      return yield* bound(() =>
-        grants.options(
-          input.tenantId,
-          {
-            userId: input.userId,
-            target: {
-              kind: 'org-node',
-              orgNodeId: input.orgNodeId,
-              coverage: input.coverage ?? 'subtree',
-            },
-          },
-          input.actor,
-        ),
-      )().pipe(
-        // a request naming somebody who is not there has nothing on offer,
-        // which is what an options list says; the write still decides
-        Effect.catchTags({
-          GRANT_USER_NOT_FOUND: () => Effect.succeed([]),
-          GRANT_NODE_NOT_FOUND: () => Effect.succeed([]),
-        }),
-        // the port keeps its four words: a unit or a person out of service
-        // is said as the person's not fitting, as it always was there, and
-        // an office closed to new grants was never among its candidates
-        Effect.map((candidates) =>
-          candidates
-            .filter((candidate) => candidate.assignable)
-            .map((candidate) => ({
-              ...candidate,
-              refusal:
-                candidate.refusal === 'org-type' || candidate.refusal === 'person-disabled'
-                  ? ('user-type' as const)
-                  : // only an office closed to new grants says it, and those
-                    // were left out above
-                    candidate.refusal === 'closed'
-                    ? ('unavailable' as const)
-                    : candidate.refusal,
-            })),
-        ),
-      )
+    listRolesToGive: Effect.fn('Rbac.listRolesToGive')(function* (input) {
+      const roles = yield* bound(() =>
+        grants.survey.roles(input.tenantId, input.orgNodeIds, input.actor),
+      )().pipe(Effect.orDie)
+      return roles.map((role) => ({ ...role, refusal: portRefusal(role.refusal) }))
+    }),
+
+    judgeAssignments: Effect.fn('Rbac.judgeAssignments')(function* (input) {
+      const verdicts = yield* bound(() =>
+        grants.survey.judge(input.tenantId, input, input.actor),
+      )().pipe(Effect.orDie)
+      return verdicts.map(portRefusal)
     }),
 
     getRolePermissions: Effect.fn('Rbac.getRolePermissions')(function* (tenantId, roleId) {
@@ -381,7 +358,7 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
       return codes.filter((code) => definitionOf(code) !== undefined).sort()
     }, Effect.orDie),
 
-    createScopedAssignment: Effect.fn('Rbac.createScopedAssignment')(function* (input) {
+    createScopedAssignments: Effect.fn('Rbac.createScopedAssignments')(function* (input) {
       // The whole grant path, under the same tenant lock as every other
       // grant: confining authority to one resource is not a shorter route to
       // holding it, so the actor answers the same five questions here that
@@ -389,12 +366,11 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
       return yield* bound(() =>
         grants.scoped({
           tenantId: input.tenantId,
-          userId: input.subjectId,
-          roleId: input.roleId,
-          orgNodeId: input.orgNodeId,
-          includeDescendants: input.includeDescendants,
+          grants: input.assignments.map(({ subjectId, ...assignment }) => ({
+            ...assignment,
+            userId: subjectId,
+          })),
           resource: input.resource,
-          ...(input.validUntil !== undefined ? { validUntil: input.validUntil } : {}),
           actor: input.actor,
         }),
       )().pipe(
@@ -410,7 +386,7 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
       )
     }),
 
-    revokeAssignment: Effect.fn('Rbac.revokeAssignment')(function* (input) {
+    revokeAssignments: Effect.fn('Rbac.revokeAssignments')(function* (input) {
       // Under the same tenant lock and through the same authority questions
       // as the grants API's revocation: taking authority back through the
       // object it is confined to is not a shorter route to emptying an
@@ -418,7 +394,7 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
       return yield* bound(() =>
         grants.revokeConfined({
           tenantId: input.tenantId,
-          grantId: input.assignmentId,
+          grantIds: input.assignmentIds,
           resource: input.resource,
           actor: input.actor,
           authority: input.authority,

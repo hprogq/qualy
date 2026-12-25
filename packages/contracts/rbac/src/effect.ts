@@ -152,21 +152,29 @@ export interface RbacShape {
   ) => Effect.Effect<readonly UserRoleHolding[]>
 
   /**
-   * Which roles this caller could actually give this person at this place.
-   *
-   * Every candidate goes through the checks the write performs, so a consumer
-   * offering this list cannot promise something the grant then refuses. A
-   * user or node that is not there comes back as an empty list: the write is
-   * still the thing that decides, and a port is no place for the difference
-   * between "nothing on offer" and "no such person".
+   * The roles that can be held at any of these units, whoever is to hold
+   * them: what each carries, at what kinds of unit it may be held, and
+   * whether this caller may give it at one of them.
    */
-  readonly listGrantableRoles: (input: {
+  readonly listRolesToGive: (input: {
     tenantId: string
     actor: Principal
-    userId: string
-    orgNodeId: string
-    coverage?: 'self' | 'subtree'
-  }) => Effect.Effect<readonly RoleCandidate[]>
+    orgNodeIds: readonly string[]
+  }) => Effect.Effect<readonly RoleToGive[]>
+
+  /**
+   * Whether each of these people can be given one role at each a unit, asked
+   * at once: null where nothing speaks against it, in the order they came.
+   *
+   * Every pair goes through the checks the write performs, so a consumer
+   * cannot promise what the grant then refuses; the write still decides.
+   */
+  readonly judgeAssignments: (input: {
+    tenantId: string
+    actor: Principal
+    roleId: string
+    pairs: readonly { readonly userId: string; readonly orgNodeId: string }[]
+  }) => Effect.Effect<readonly (GrantRefusal | null)[]>
 
   /** what a role carries right now, which is what an acceptance is measured against */
   readonly getRolePermissions: (
@@ -182,34 +190,38 @@ export interface RbacShape {
    * construction: changing who, what or where means revoking and granting
    * again, so nothing widens under a consumer that has already accepted it.
    */
-  readonly createScopedAssignment: (input: {
+  readonly createScopedAssignments: (input: {
     tenantId: string
-    subjectId: string
-    roleId: string
-    orgNodeId: string
-    includeDescendants: boolean
     resource: ResourceRef
-    validUntil?: number
+    /** all of them or none; what is refused for one of them is refused */
+    assignments: readonly {
+      readonly subjectId: string
+      readonly roleId: string
+      readonly orgNodeId: string
+      readonly includeDescendants: boolean
+      readonly validUntil?: number | null
+    }[]
     /**
-     * Who is handing this out. The full grant path runs against them - may
+     * Who is handing them out. The full grant path runs against them - may
      * they administer grants there, is the office theirs to appoint, does
      * the role's authority exceed their own, is the subject themselves - so
      * a resource cannot be a doorway around the rules the org side keeps.
      */
     actor: Principal
-  }) => Effect.Effect<string, AccessDenied>
+    /** the ids of the assignments, in the order they were asked for */
+  }) => Effect.Effect<readonly string[], AccessDenied>
 
   /**
    * Takes back authority confined to one object, through that object's owner.
    *
    * The owner names the object again, and a grant confined to anything else
    * - or to nothing - is refused: general authority goes back through the
-   * grants API, which also keeps the last administrator. Answers whether a
-   * grant still held fell; one already withdrawn is left as it is.
+   * grants API, which also keeps the last administrator. All of them or
+   * none. Answers which of them fell; one already withdrawn is left as it is.
    */
-  readonly revokeAssignment: (input: {
+  readonly revokeAssignments: (input: {
     tenantId: string
-    assignmentId: string
+    assignmentIds: readonly string[]
     resource: ResourceRef
     /** who takes it back; the withdrawal and its trail name them */
     actor: Principal
@@ -232,10 +244,10 @@ export interface RbacShape {
      * leave the grant in force for good.
      */
     authority: 'appointment' | 'record-closing'
-  }) => Effect.Effect<boolean, AccessDenied>
+  }) => Effect.Effect<readonly string[], AccessDenied>
 
   /**
-   * Which of these assignments `revokeAssignment` would take back from this
+   * Which of these assignments `revokeAssignments` would take back from this
    * actor on `appointment` authority, rather than refuse.
    *
    * The revocation's own question, asked of each, so an owner's screen
@@ -351,12 +363,24 @@ export interface ResourceRef {
  * "this role needs a different kind of user" tells somebody what to change,
  * where a shorter list only says no with no subject.
  */
-export interface RoleCandidate {
+/** what speaks against giving somebody a role somewhere */
+export type GrantRefusal =
+  | 'user-type'
+  | 'org-type'
+  | 'person-disabled'
+  | 'authority'
+  | 'self-escalation'
+  | 'unavailable'
+
+export interface RoleToGive {
   readonly id: string
-  readonly code: string
   readonly name: string
-  /** null when this caller could give it here and now */
-  readonly refusal: 'user-type' | 'authority' | 'self-escalation' | 'unavailable' | null
+  /** what it carries; none where it carries everything there is */
+  readonly codes: readonly string[]
+  readonly allActive: boolean
+  /** the kinds of unit it may be held at */
+  readonly orgTypeIds: readonly string[]
+  readonly refusal: GrantRefusal | null
 }
 
 /** one duty somebody holds, and the place it applies */

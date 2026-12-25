@@ -3,7 +3,6 @@ import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
-import type { CandidateFilter } from '../src/roster/candidates-db.ts'
 import { appointStaff } from './support/correction.ts'
 import { errorOf, GATED, ok, one, run, runningBatch, seed } from './support/round.ts'
 
@@ -131,70 +130,6 @@ describe.runIf(postgresAvailable)('the people an administrator could add', () =>
 
   afterAll(async () => {
     await db?.dispose()
-  })
-
-  it('offers who the reader manages, and says who is on the roster already', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('rc-offer')
-          const assessment = yield* Assessment
-          const g = yield* runningBatch(f, { profile: OPEN })
-          const admin = f.principal(f.admin)
-          yield* runSql(sql`
-            insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
-            values (${f.t}, 'Newcomer', ${f.studentType}, ${f.classA})`)
-          yield* runSql(sql`
-            insert into users (tenant_id, display_name, user_type_id, primary_org_node_id, enabled)
-            values (${f.t}, 'Dormant', ${f.studentType}, ${f.classA}, false)`)
-          yield* assessment.removeParticipants(
-            f.t,
-            g.batch.id,
-            { whom: { participantIds: [g.p2] }, reason: '转专业' },
-            admin,
-          )
-          const list = (filter: CandidateFilter, at = 1) =>
-            assessment.listParticipantCandidates(
-              f.t,
-              g.batch.id,
-              { filter, page: at, limit: 50 },
-              admin,
-            )
-          const everyone = yield* list({})
-          const searched = yield* list({ q: 'new' })
-          const inClass = yield* list({ orgNodeId: f.classA, orgScope: 'self' })
-          const reviewer = yield* Effect.exit(
-            assessment.listParticipantCandidates(
-              f.t,
-              g.batch.id,
-              { filter: {}, page: 1, limit: 50 },
-              f.principal(f.reviewer),
-            ),
-          )
-          return { everyone, searched, inClass, reviewer, classA: f.classA }
-        }),
-      ),
-    )
-    const standing = new Map(result.everyone.rows.map((row) => [row.displayName, row.roster]))
-    // nobody disabled is offered: the write would not admit them
-    expect(standing.has('Dormant')).toBe(false)
-    expect(standing.get('Newcomer')).toBeNull()
-    expect(standing.get('Li Si')).toBe('excluded')
-    expect(standing.get('Zhang San')).toBe('active')
-    expect(result.everyone.total).toBe(7)
-    expect(result.searched.rows.map((row) => row.displayName)).toEqual(['Newcomer'])
-    expect(result.inClass.rows.map((row) => row.displayName)).toEqual([
-      'Li Si',
-      'Newcomer',
-      'Reviewer',
-      'Zhang San',
-    ])
-    // where each of them stands, for the picker to spell the way down to it
-    expect(result.inClass.rows.map((row) => row.orgNodeId)).toEqual(
-      result.inClass.rows.map(() => result.classA),
-    )
-    expect(errorOf<{ _tag: string }>(result.reviewer)?._tag).toBe('ACCESS_DENIED')
   })
 
   it('names the kinds of the units it offers to import from', async () => {

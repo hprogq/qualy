@@ -9,6 +9,7 @@ import type { RolesDeps } from './deps.ts'
 import {
   deleteRole,
   insertRole,
+  noteWithdrawals,
   orgTypeOptions,
   setRoleStatus,
   updateRole,
@@ -150,6 +151,14 @@ export const makeRoleLifecycle = (
           }
           // a request that changes nothing must not invalidate every open editor
           if (role.status === status) return role.version
+          if (status === 'disabled') {
+            yield* noteWithdrawals(
+              tenantId,
+              role.id,
+              yield* codesOf(tenantId, role.id),
+              actor.userId,
+            )
+          }
           yield* setRoleStatus(tenantId, role.id, status)
           // a role losing its permissions can remove the last administrator
           if (status === 'disabled') yield* keepsAdministrator(tenantId)

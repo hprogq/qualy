@@ -196,7 +196,7 @@ const adminTasks = (
           : read.listed(units),
       act: m.desk_appoint(),
       dueAt: ends,
-      to: { page: 'assessment/batch-access' },
+      to: { page: 'assessment/batch-access', search: { tab: 'duties', state: 'vacant' } },
       count: waiting,
     })
   }
@@ -245,8 +245,8 @@ const adminTasks = (
       title: m.desk_accessPending({ count: alerts.accessPending }),
       where: m.navigation_access(),
       note: null,
-      act: m.desk_confirm(),
-      to: { page: 'assessment/batch-access' },
+      act: m.desk_handle(),
+      to: { page: 'assessment/batch-access', search: { tab: 'changes' } },
       count: alerts.accessPending,
     })
   return tasks

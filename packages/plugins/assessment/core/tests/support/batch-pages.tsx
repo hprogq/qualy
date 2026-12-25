@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import type { ReactNode } from 'react'
 import type { assessmentApi } from '@qualy/plugin-assessment/client/api'
 import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
-import BatchAccessPage from '../../src/client/BatchAccessPage.tsx'
+import AccessPage from '../../src/client/access/AccessPage.tsx'
 import BatchListPage from '../../src/client/BatchListPage.tsx'
 import BatchOverviewPage from '../../src/client/BatchOverviewPage.tsx'
 import StagesPage from '../../src/client/stages/StagesPage.tsx'
@@ -50,9 +50,6 @@ export const REVIEW_PHASE_ID = '44444444-4444-4444-8444-444444444444'
 export const NODE_ID = '55555555-5555-4555-8555-555555555555'
 export const USER_ID = '66666666-6666-4666-8666-666666666666'
 export const PARTICIPANT_ID = '77777777-7777-4777-8777-777777777777'
-export const SOURCE_ID = '99999999-9999-4999-8999-999999999999'
-export const ASSIGNMENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-export const ROLE_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
 export const batch = (over: Partial<BatchDto> = {}): BatchDto => ({
   id: BATCH_ID,
@@ -116,47 +113,6 @@ export const settings = (over: Partial<SettingsDto> = {}): SettingsDto => ({
   ending: { lastStage: null, unsettled: 0 },
   ...over,
 })
-
-/** one accepted assignment, as the access page reads it */
-export const source = (over: Record<string, unknown> = {}) => ({
-  sourceId: SOURCE_ID,
-  assignmentId: ASSIGNMENT_ID,
-  roleId: ROLE_ID,
-  roleName: '学院审核员',
-  origin: 'inherited' as const,
-  orgNodeId: NODE_ID,
-  orgNodeName: '软件学院',
-  coverage: 'subtree' as const,
-  accepted: ['assessment.review.process'],
-  current: ['assessment.review.process'],
-  active: true,
-  lapse: null,
-  removable: false,
-  ...over,
-})
-
-export const subject = (over: Record<string, unknown> = {}) => ({
-  userId: USER_ID,
-  displayName: '王审核',
-  businessNo: 'T0001',
-  sources: [source()],
-  denied: [],
-  effective: ['assessment.review.process'],
-  manageable: true,
-  ...over,
-})
-
-/** one page of a round's staff, as the access page is answered */
-export const staffPage = (staff: readonly unknown[], over: Record<string, unknown> = {}) => ({
-  staff,
-  total: staff.length,
-  page: 1,
-  pageSize: 25,
-  roles: [{ id: ROLE_ID, name: '学院审核员', count: staff.length }],
-  ...over,
-})
-
-const emptyPlan = { newSources: [], widened: [], lapsed: [] }
 
 // one template of each kind: the pickers must keep them apart, which this
 // stub verifies by construction - ask without a kind and you would see both
@@ -252,8 +208,6 @@ export const assessmentStubs = (over: Stubs = {}): Stubs => {
       Effect.succeed({ userTypes: [{ id: USER_ID, code: 'student', name: '学生' }] }),
     listParticipants: () => Effect.succeed({ items: [], nextCursor: null }),
     listRosterUnits: () => Effect.succeed({ units: [] }),
-    // the people the staff dialog looks for somebody among
-    listParticipantCandidates: () => Effect.succeed({ items: [], total: 0, page: 1, pageSize: 20 }),
     countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
     // the overview's administration lane: nothing stopped here
     reviewAlerts: () =>
@@ -262,9 +216,7 @@ export const assessmentStubs = (over: Stubs = {}): Stubs => {
         blocked: { groupPage: 1, groupTotal: 0, pageSize: 20, waiting: 0, units: 0 },
         unreachable: { routes: [], cannotSubmit: 0, cannotAppeal: 0 },
       }),
-    staffOptions: () => Effect.succeed({ nodes: [], roles: [] }),
-    listAccess: () => Effect.succeed(staffPage([subject()])),
-    previewAccessSync: () => Effect.succeed(emptyPlan),
+    countAccess: () => Effect.succeed({ pending: 0 }),
     ...over,
   }
 }
@@ -306,7 +258,7 @@ export const screen = (
       { path: '/assessment/batches', element: <BatchListPage /> },
       { path: '/assessment/batches/:batchId', element: workspace(<BatchOverviewPage />) },
       { path: '/assessment/batches/:batchId/phases', element: workspace(<StagesPage />) },
-      { path: '/assessment/batches/:batchId/access', element: workspace(<BatchAccessPage />) },
+      { path: '/assessment/batches/:batchId/access', element: workspace(<AccessPage />) },
       { path: '/assessment/batches/:batchId/settings', element: workspace(<BatchSettingsPage />) },
     ],
     route,

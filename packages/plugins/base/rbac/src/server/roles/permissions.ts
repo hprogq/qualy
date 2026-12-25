@@ -7,7 +7,7 @@ import { assertMayDefineRole } from '../escalation.ts'
 import type { RoleBasics } from './basics.ts'
 import type { RolesDeps } from './deps.ts'
 import { assertGranterCapability } from './eligibility.ts'
-import { addPermissions, bumpRole, oneRole, prunePermissions } from './rows.ts'
+import { addPermissions, bumpRole, noteWithdrawals, oneRole, prunePermissions } from './rows.ts'
 
 // What a role carries.
 
@@ -84,8 +84,13 @@ export const makeRolePermissions = (
           )
 
           const before = yield* rolePermissionCodes(tenantId, role.id)
+          const removed = before.filter((code) => active.has(code) && !wanted.includes(code))
           yield* prunePermissions(tenantId, role.id, [...active.keys()], wanted)
-          yield* addPermissions(tenantId, role.id, wanted)
+          // one that is not in force carries nothing to be taken back from anybody
+          if (role.status === 'active') {
+            yield* noteWithdrawals(tenantId, role.id, removed, actor.userId)
+          }
+          yield* addPermissions(tenantId, role.id, wanted, actor.userId)
           yield* bumpRole(tenantId, role.id)
           yield* audit.record(RolePermissionsUpdated, {
             tenantId,

@@ -459,9 +459,9 @@ describe.runIf(postgresAvailable).concurrent('taking a role back', () => {
           ) =>
             Effect.map(
               Effect.result(
-                rbac.revokeAssignment({
+                rbac.revokeAssignments({
                   tenantId: f.tenant,
-                  assignmentId: grantId,
+                  assignmentIds: [grantId],
                   resource: { namespace: 'assessment', type: 'batch', id: resourceId },
                   actor,
                   authority,
@@ -469,7 +469,7 @@ describe.runIf(postgresAvailable).concurrent('taking a role back', () => {
               ),
               (result) =>
                 result._tag === 'Success'
-                  ? result.success
+                  ? result.success.length === 1
                   : (result.failure as { _tag: string; reason: string }),
             )
           const live = (grantId: string) =>
@@ -679,9 +679,9 @@ describe.runIf(postgresAvailable).concurrent('taking a role back', () => {
             f.anchored.userId,
             guest,
           )
-          yield* rbac.revokeAssignment({
+          yield* rbac.revokeAssignments({
             tenantId: f.tenant,
-            assignmentId: assignment,
+            assignmentIds: [assignment],
             resource: { namespace: 'assessment', type: 'batch', id: f.child },
             actor: f.principal,
             authority: 'appointment',

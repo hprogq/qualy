@@ -17,6 +17,33 @@ import { heldRoleIds, type RoleRefusal } from './rows.ts'
 
 // The roles somebody could be given here, and why not the others.
 
+/** what a refused grant is said to be refused for, by the check that raised it */
+export const refusalOf = (tag: string, reason: string | undefined): RoleRefusal =>
+  tag === 'GRANT_NOT_ELIGIBLE'
+    ? // the role does not admit this kind of person, or this kind of
+      // unit, or the person is out of service: three different things to
+      // change, and one sentence for all of them sent people to the wrong one
+      reason === 'org-type'
+      ? 'org-type'
+      : reason === 'user-disabled'
+        ? 'person-disabled'
+        : reason === 'user-type'
+          ? 'user-type'
+          : reason === 'role-unassignable'
+            ? 'closed'
+            : // of the other kind: candidates are not, so this is a role
+              // that changed under the probe
+              'unavailable'
+    : tag === 'ROLE_NOT_FOUND'
+      ? 'unavailable'
+      : // only a self-grant can raise it now, and "this would grow you" is
+        // a different sentence from "this office is not yours to fill"
+        tag === 'GRANT_ESCALATION_REFUSED'
+        ? 'self-escalation'
+        : // an office not this caller's to appoint, or a role they may not
+          // administer: both read the same - it is not theirs to give
+          'authority'
+
 export const makeGrantOptions = (
   deps: GrantsDeps,
   { mayAdministerGrantsAt, mayAppointRole, mayAdministerRole, eligible }: GrantAuthority,
@@ -55,32 +82,6 @@ export const makeGrantOptions = (
     const codes = yield* rolePermissionCodes(tenantId, roleId)
     return { codes, allActive: false, gainsAppointments }
   })
-
-  const refusalOf = (tag: string, reason: string | undefined): RoleRefusal =>
-    tag === 'GRANT_NOT_ELIGIBLE'
-      ? // the role does not admit this kind of person, or this kind of
-        // unit, or the person is out of service: three different things to
-        // change, and one sentence for all of them sent people to the wrong one
-        reason === 'org-type'
-        ? 'org-type'
-        : reason === 'user-disabled'
-          ? 'person-disabled'
-          : reason === 'user-type'
-            ? 'user-type'
-            : reason === 'role-unassignable'
-              ? 'closed'
-              : // of the other kind: candidates are not, so this is a role
-                // that changed under the probe
-                'unavailable'
-      : tag === 'ROLE_NOT_FOUND'
-        ? 'unavailable'
-        : // only a self-grant can raise it now, and "this would grow you" is
-          // a different sentence from "this office is not yours to fill"
-          tag === 'GRANT_ESCALATION_REFUSED'
-          ? 'self-escalation'
-          : // an office not this caller's to appoint, or a role they may not
-            // administer: both read the same - it is not theirs to give
-            'authority'
 
   /**
    * The roles that could be granted to this person here, right now.

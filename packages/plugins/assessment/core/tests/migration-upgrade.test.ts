@@ -109,7 +109,7 @@ const roundBefore = async (db: Awaited<ReturnType<typeof createTestContext>>) =>
     }
     return { batch, reviewed }
   }
-  return { round }
+  return { tenant, node, user, round }
 }
 
 describe.runIf(postgresAvailable)('the reasons of a round, told by an identity', () => {
@@ -229,5 +229,84 @@ describe.runIf(postgresAvailable)('the reasons of a round, told by an identity',
         /history is not rewritten/,
       )
     }
+  })
+})
+
+describe.runIf(postgresAvailable)('what a role had lost after a round accepted it', () => {
+  const TARGET = '20261225193617_access-handling.sql'
+  let db: Awaited<ReturnType<typeof createTestContext>>
+  let withdrawn: readonly { role: string; code: string; by: string | null }[] = []
+
+  beforeAll(async () => {
+    db = await createTestContext('access-handling', {
+      migrationsFolder: lineageBefore(TARGET, 'access-handling'),
+    })
+    const { tenant, node, user, round } = await roundBefore(db)
+    const id = async (text: string, params: readonly unknown[]) =>
+      (await db.row<{ id: string }>(`${text} returning id`, params)).id
+    const { batch } = await round({})
+    const codes = ['assessment.review.process', 'assessment.review.reopen']
+    for (const code of codes) {
+      await db.query(
+        `insert into permissions (code, plugin, name, target_kind)
+         values ($1, 'assessment', $1, 'tenant')
+         on conflict (code) do nothing`,
+        [code],
+      )
+    }
+    /** a role that carries these, held by somebody and taken on by the round with both */
+    const role = async (code: string, status: string, carries: readonly string[]) => {
+      const roleId = await id(
+        `insert into roles (tenant_id, code, name, kind, status, anchor_mode)
+         values ($1, $2, $2, 'org', $3, 'allow-list')`,
+        [tenant, code, status],
+      )
+      for (const one of carries) {
+        await db.query(
+          `insert into role_permissions (tenant_id, role_id, permission_id)
+           select $1, $2, id from permissions where code = $3`,
+          [tenant, roleId, one],
+        )
+      }
+      const grant = await id(
+        `insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
+         values ($1, $2, $3, $4, 'self')`,
+        [tenant, user, roleId, node],
+      )
+      const source = await id(
+        `insert into batch_access_sources (tenant_id, batch_id, role_assignment_id, subject_id, origin)
+         values ($1, $2, $3, $4, 'inherited')`,
+        [tenant, batch, grant, user],
+      )
+      for (const one of codes) {
+        await db.query(
+          `insert into batch_access_source_permissions (tenant_id, source_id, permission_code)
+           values ($1, $2, $3)`,
+          [tenant, source, one],
+        )
+      }
+    }
+    await role('whole', 'active', codes)
+    await role('less', 'active', ['assessment.review.process'])
+    await role('closed', 'disabled', codes)
+    await runMigrations(db.url, { folder: MIGRATIONS_FOLDER, entities: [] })
+    withdrawn = (
+      await db.query<(typeof withdrawn)[number]>(
+        `select r.code as role, w.permission_code as code, w.withdrawn_by as by
+         from role_permission_withdrawals w join roles r on r.id = w.role_id
+        order by r.code, w.permission_code`,
+      )
+    ).rows
+  })
+  afterAll(async () => {
+    await db?.dispose()
+  })
+
+  it('is written down as withdrawn, and what stands is not', () => {
+    expect(withdrawn).toEqual([
+      { role: 'closed', code: 'assessment.review.process', by: null },
+      { role: 'closed', code: 'assessment.review.reopen', by: null },
+      { role: 'less', code: 'assessment.review.reopen', by: null },
+    ])
   })
 })

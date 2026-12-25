@@ -11,6 +11,7 @@ const styles = stylex.create({
   past: { backgroundColor: marks.past },
   faint: { backgroundColor: marks.past },
   due: { backgroundColor: marks.due },
+  soon: { backgroundColor: marks.due },
   halted: { backgroundColor: tokens.warningForeground },
   none: { backgroundColor: marks.ahead },
 })

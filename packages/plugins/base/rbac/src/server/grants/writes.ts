@@ -1,9 +1,10 @@
+import { Effect } from 'effect'
 import { sql } from 'kysely'
 import type { GrantTarget } from '@qualy/rbac-contract'
 import { db, inForce } from '../db.ts'
 import { GrantExists } from '../errors.ts'
 
-// Giving a role, one statement each.
+// Giving roles, one statement for as many as are given together.
 
 export const grantConstraints: Record<string, () => GrantExists> = {
   uq_role_grants_anchored: () => new GrantExists(),
@@ -56,38 +57,91 @@ export const conferredOn = (tenantId: string, userId: string) =>
       .execute(),
   )
 
-export const insertGrant = (input: {
+/** a grant as it is written: somebody, a role, where, and until when */
+export interface NewGrant {
+  readonly userId: string
+  readonly roleId: string
+  readonly orgNodeId: string | null
+  readonly coverage: 'self' | 'subtree' | null
+  readonly validUntil: number | null
+}
+
+/** what makes one of the grants written together the one it is, within one object */
+const slotOf = (grant: Omit<NewGrant, 'validUntil'>) =>
+  [grant.userId, grant.roleId, grant.orgNodeId, grant.coverage].join(' ')
+
+/** told as lists: many of them are more than a statement can name one parameter at a time */
+const asTable = (grants: readonly NewGrant[]) => sql<{
+  user_id: string
+  role_id: string
+  org_node_id: string | null
+  coverage: string | null
+  until: number | null
+}>`(select * from unnest(
+  ${grants.map(({ userId }) => userId)}::uuid[],
+  ${grants.map(({ roleId }) => roleId)}::uuid[],
+  ${grants.map(({ orgNodeId }) => orgNodeId)}::uuid[],
+  ${grants.map(({ coverage }) => coverage)}::text[],
+  ${grants.map(({ validUntil }) => validUntil)}::float8[]
+) as given (user_id, role_id, org_node_id, coverage, until))`
+
+/** writes them, and answers their ids in the order they came */
+export const insertGrants = (input: {
   tenantId: string
-  userId: string
-  roleId: string
-  orgNodeId: string | null
-  coverage: 'self' | 'subtree' | null
+  grants: readonly NewGrant[]
   resource: { namespace: string; type: string; id: string } | null
-  validUntil: number | null
   createdBy: string
 }) =>
-  db.query((k) =>
-    k
-      .insertInto('RoleGrant')
-      .values({
-        tenantId: input.tenantId,
-        userId: input.userId,
-        roleId: input.roleId,
-        orgNodeId: input.orgNodeId,
-        coverage: input.coverage,
-        resourceNamespace: input.resource?.namespace ?? null,
-        resourceType: input.resource?.type ?? null,
-        resourceId: input.resource?.id ?? null,
-        validUntil:
-          input.validUntil === null ? null : sql`to_timestamp(${input.validUntil} / 1000.0)`,
-        createdBy: input.createdBy,
-      } as never)
-      .returning('id')
-      .executeTakeFirstOrThrow(),
-  )
+  db
+    .query((k) =>
+      k
+        .insertInto('RoleGrant')
+        .columns([
+          'tenantId',
+          'userId',
+          'roleId',
+          'orgNodeId',
+          'coverage',
+          'validUntil',
+          'resourceNamespace',
+          'resourceType',
+          'resourceId',
+          'createdBy',
+        ] as never)
+        .expression(
+          k
+            .selectFrom(asTable(input.grants).as('given'))
+            .select([
+              sql`${input.tenantId}::uuid`.as('tenant'),
+              'given.user_id',
+              'given.role_id',
+              'given.org_node_id',
+              'given.coverage',
+              sql`to_timestamp(given.until / 1000.0)`.as('until'),
+              sql`${input.resource?.namespace ?? null}::text`.as('namespace'),
+              sql`${input.resource?.type ?? null}::text`.as('type'),
+              sql`${input.resource?.id ?? null}::uuid`.as('resource'),
+              sql`${input.createdBy}::uuid`.as('by'),
+            ]) as never,
+        )
+        .returning((eb) => [
+          'id',
+          'userId',
+          'roleId',
+          'orgNodeId',
+          eb.ref('coverage').$castTo<'self' | 'subtree' | null>().as('coverage'),
+        ])
+        .execute(),
+    )
+    .pipe(
+      Effect.map((rows) => {
+        const ids = new Map(rows.map((row) => [slotOf(row), row.id]))
+        return input.grants.map((grant) => ids.get(slotOf(grant))!)
+      }),
+    )
 
 /**
- * Closes the lapsed grants that still hold the slot a new grant needs.
+ * Closes the lapsed grants that still hold the slots new grants need.
  *
  * The unique indexes exclude revoked rows but cannot exclude expired ones (an
  * index predicate cannot read the clock), so a grant past its window kept its
@@ -98,28 +152,21 @@ export const insertGrant = (input: {
  */
 export const closeLapsedGrants = (input: {
   tenantId: string
-  userId: string
-  roleId: string
-  orgNodeId: string | null
-  coverage: 'self' | 'subtree' | null
+  grants: readonly NewGrant[]
   resourceId: string | null
 }) =>
-  db.query((k) => {
-    let lapsed = k
+  db.query((k) =>
+    k
       .updateTable('RoleGrant')
+      .from(asTable(input.grants).as('given'))
       .set({ revokedAt: sql`valid_until` } as never)
-      .where('tenantId', '=', input.tenantId)
-      .where('userId', '=', input.userId)
-      .where('roleId', '=', input.roleId)
-      .where('revokedAt', 'is', null)
-      .where('validUntil', '<=', sql<Date>`now()`)
-    lapsed =
-      input.orgNodeId === null
-        ? lapsed.where('orgNodeId', 'is', null)
-        : lapsed.where('orgNodeId', '=', input.orgNodeId).where('coverage', '=', input.coverage)
-    lapsed =
-      input.resourceId === null
-        ? lapsed.where('resourceId', 'is', null)
-        : lapsed.where('resourceId', '=', input.resourceId)
-    return lapsed.execute()
-  })
+      .where('RoleGrant.tenantId', '=', input.tenantId)
+      .whereRef('RoleGrant.userId', '=', 'given.user_id')
+      .whereRef('RoleGrant.roleId', '=', 'given.role_id')
+      .whereRef('RoleGrant.orgNodeId', 'is not distinct from', 'given.org_node_id')
+      .where(sql<boolean>`role_grants.coverage is not distinct from given.coverage`)
+      .where('RoleGrant.resourceId', 'is not distinct from', input.resourceId)
+      .where('RoleGrant.revokedAt', 'is', null)
+      .where('RoleGrant.validUntil', '<=', sql<Date>`now()`)
+      .execute(),
+  )

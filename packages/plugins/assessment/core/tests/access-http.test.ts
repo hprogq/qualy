@@ -99,11 +99,6 @@ beforeAll(async () => {
           },
           f.principal(f.admin),
         )
-        // two of the three lose what they held, so the lapsed are a list
-        // long enough to page through one at a time
-        yield* runSql(sql`
-          update role_grants set revoked_at = now()
-          where tenant_id = ${f.t} and user_id in (${f.recorder}, ${f.reviewer})`)
         // the administrator's session, through the door it came in by
         const door = one<{ id: string }>(
           yield* runSql(sql`
@@ -147,50 +142,49 @@ const get = async (path: string) => {
 }
 
 interface StaffPage {
-  staff: { userId: string; sources: { active: boolean }[]; effective: string[] }[]
+  items: { person: { userId: string }; marks: Record<string, string> }[]
   total: number
   page: number
-  pageSize: number
-  roles: { id: string; name: string; count: number }[]
+  counts: { roles: { id: string; many: number }[]; codes: Record<string, number> }
 }
 
 describe.runIf(postgresAvailable)('the staff list over http', () => {
-  it('reads the page, the size and the filters from the address and counts across pages', async () => {
-    const lapsed = await get(
-      `/api/assessment/batches/${batchId}/access?page=2&limit=1&standing=lapsed`,
-    )
-    expect(lapsed.status, inspect(lapsed.body)).toBe(200)
-    const second = lapsed.body as StaffPage
-    expect(second).toMatchObject({ total: 2, page: 2, pageSize: 1 })
-    expect(second.staff).toHaveLength(1)
-    expect(second.staff[0]!.sources.some((source) => !source.active)).toBe(true)
-    // the roles to narrow by are every role held here, whatever the filter
-    expect(second.roles.map((role) => role.id).sort()).toEqual(
-      roleIds.filter((id) => second.roles.some((role) => role.id === id)).sort(),
-    )
-    expect(second.roles).toHaveLength(3)
+  const people = (query: string) => get(`/api/assessment/batches/${batchId}/access/people?${query}`)
 
-    const able = await get(
-      `/api/assessment/batches/${batchId}/access?permission=assessment.entry.record&standing=active`,
+  it('reads the page, the size and the filters from the address and counts across pages', async () => {
+    const second = await people('page=2&limit=1')
+    expect(second.status, inspect(second.body)).toBe(200)
+    expect(second.body).toMatchObject({ total: 3, page: 2 })
+    expect((second.body as StaffPage).items).toHaveLength(1)
+    // what there is to narrow by is counted over everybody, whatever the page
+    const { counts } = second.body as StaffPage
+    expect(counts.roles.length).toBeGreaterThan(0)
+    for (const role of counts.roles) expect(roleIds).toContain(role.id)
+
+    // one of a kind and several, as an address says them
+    const named = async (query: string) => {
+      const answer = await people(query)
+      expect(answer.status, inspect(answer.body)).toBe(200)
+      return (answer.body as StaffPage).items
+    }
+    const recording = await named('codes=assessment.entry.record')
+    expect(recording).toHaveLength(2)
+    for (const row of recording) expect(row.marks).toHaveProperty(['assessment.entry.record'])
+    const [first, other] = counts.roles
+    expect(await named(`roleIds=${first!.id}`)).toHaveLength(first!.many)
+    expect(await named(`roleIds=${first!.id}&roleIds=${other!.id}&lasting=open`)).toHaveLength(
+      first!.many + other!.many,
     )
-    expect(able.status, inspect(able.body)).toBe(200)
-    const kept = able.body as StaffPage
-    expect(kept.total).toBe(kept.staff.length)
-    for (const row of kept.staff) expect(row.effective).toContain('assessment.entry.record')
 
     // past the last page is the last page, not an empty one
-    const far = await get(`/api/assessment/batches/${batchId}/access?page=40&limit=1`)
+    const far = await people('page=40&limit=1')
     expect(far.status, inspect(far.body)).toBe(200)
-    expect(far.body).toMatchObject({ total: 3, page: 3, pageSize: 1 })
+    expect(far.body).toMatchObject({ total: 3, page: 3 })
   })
 
   it('refuses a filter the contract does not know, in the shape every refusal has', async () => {
-    for (const query of [
-      'standing=everyone',
-      'permission=assessment.batch.manage',
-      'roleId=not-a-role',
-    ]) {
-      const refused = await get(`/api/assessment/batches/${batchId}/access?${query}`)
+    for (const query of ['state=everyone', 'lasting=never', 'roleIds=not-a-role', 'unitId=here']) {
+      const refused = await people(query)
       expect(refused.status, query).toBe(400)
       expect(refused.body, query).toMatchObject({ _tag: 'BAD_REQUEST' })
     }

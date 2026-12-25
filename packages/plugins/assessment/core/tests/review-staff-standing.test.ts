@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { GATED, ok, one, run, runningBatch, seed } from './support/round.ts'
+import { holdingsOf, listAccess, pendingChanges } from './support/staff.ts'
 
 let db: Awaited<ReturnType<typeof createTestContext>>
 beforeAll(async () => {
@@ -52,13 +53,13 @@ describe.runIf(postgresAvailable)('review membership and staff standing', () => 
             ],
           })
           const admin = f.principal(f.admin)
-          const before = yield* assessment.listAccess(f.t, g.batch.id, {}, admin)
+          const before = yield* listAccess(assessment, f.t, g.batch.id, {}, admin)
           expect(before.staff.find((row) => row.userId === f.reviewer)?.sources[0]).toMatchObject({
             active: true,
             lapse: null,
             current: ['assessment.review.process'],
           })
-          const plan = yield* assessment.previewAccessSync(f.t, g.batch.id, {}, admin)
+          const plan = yield* pendingChanges(assessment, f.t, g.batch.id, admin)
           const coverage = yield* assessment.reviewCoverage(
             f.t,
             g.batch.id,
@@ -83,7 +84,7 @@ describe.runIf(postgresAvailable)('review membership and staff standing', () => 
           )
           yield* runSql(sql`update role_grants set revoked_at = now()
         where tenant_id = ${f.t} and user_id = ${f.reviewer} and role_id = ${f.reviewRole}`)
-          const after = yield* assessment.listAccess(f.t, g.batch.id, {}, admin)
+          const after = yield* holdingsOf(assessment, f.t, g.batch.id, f.reviewer, admin)
           const refused = yield* Effect.exit(
             assessment.getReviewInstance(
               f.t,
@@ -104,15 +105,13 @@ describe.runIf(postgresAvailable)('review membership and staff standing', () => 
       current: ['assessment.review.process'],
     })
     expect(
-      result.plan.items
-        .filter((row) => row.kind === 'lapsed' && row.userId === result.f.reviewer)
-        .flatMap((row) => row.permissions),
+      result.plan.lost
+        .filter((change) => change.person.userId === result.f.reviewer)
+        .flatMap((change) => change.codes),
     ).not.toContain('assessment.review.process')
     expect(result.coverage.nodes.find((node) => node.id === result.college.id)?.reviewers).toBe(1)
     expect(result.readable.actions.approve.state).toBe('available')
-    expect(
-      result.after.staff.find((row) => row.userId === result.f.reviewer)?.sources[0],
-    ).toMatchObject({ active: false, lapse: 'revoked' })
+    expect(result.after[0]?.codes).toContainEqual(['assessment.review.process', 'revoked'])
     expect(Exit.isFailure(result.refused)).toBe(true)
     expect(result.patrol.blocked).toBe(1)
     expect(result.alerts.groups).toContainEqual(

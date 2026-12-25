@@ -24,6 +24,7 @@ import {
   type StoredQuestion,
 } from './support/round.ts'
 import { schedulePhase } from '../src/testkit.ts'
+import { setAccessDeny } from './support/staff.ts'
 
 // A round can be read as it stood at any moment since it began.
 //
@@ -469,7 +470,8 @@ describe.runIf(postgresAvailable)('what the database notes down', () => {
             admin,
           )
           const deny = (denied: boolean) =>
-            assessment.setAccessDeny(
+            setAccessDeny(
+              assessment,
               f.t,
               g.batch.id,
               { userId: f.recorder, permission: 'assessment.entry.record', denied },

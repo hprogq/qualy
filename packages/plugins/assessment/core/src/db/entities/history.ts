@@ -35,7 +35,7 @@ export const BatchStateChange = defineEntity({
   checks: [
     {
       name: 'chk_batch_state_changes_kind',
-      expression: `kind IN ('round', 'stage', 'group', 'item', 'participant', 'entry', 'staff', 'denial')`,
+      expression: `kind IN ('round', 'stage', 'group', 'item', 'participant', 'entry', 'staff', 'denial', 'refusal')`,
     },
   ],
   indexes: [

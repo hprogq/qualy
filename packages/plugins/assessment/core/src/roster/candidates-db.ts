@@ -4,6 +4,7 @@ import { likeContains } from '@qualy/api-kit/schema'
 import { type AuthorizationScope, scopeCoverage } from '@qualy/rbac-contract'
 import { db, epoch, msOrNull, uuids } from '../db/sql.ts'
 import type { Query } from '../review/rounds-db.ts'
+import type { ChosenPeople } from './chosen.ts'
 
 // Whoever a round's roster could still take: the people its administrator
 // manages, wherever the organization has them now, beside whether they are on
@@ -66,33 +67,76 @@ export const freeAt = (
       .where('bp.id', 'is', null)
       .where((eb) => eb('u.userTypeId', '=', eb.fn.any(uuids(chosen.userTypeIds))))
       .where((eb) => eb.not(eb('u.id', '=', eb.fn.any(uuids(chosen.except ?? [])))))
-      .where((eb) =>
-        eb.or([
-          eb(
-            'n.id',
-            '=',
-            eb.fn.any(uuids(chosen.units.flatMap(({ unitId, whole }) => (whole ? [] : [unitId])))),
-          ),
-          eb.exists(
-            eb
-              .selectFrom('OrgNode as over')
-              .select('over.id')
-              .whereRef('over.tenantId', '=', 'n.tenantId')
-              .where(
-                'over.id',
-                '=',
-                eb.fn.any(
-                  uuids(chosen.units.flatMap(({ unitId, whole }) => (whole ? [unitId] : []))),
-                ),
-              )
-              // ltree containment, PostgreSQL's own operator
-              .where(sql<boolean>`n.path <@ over.path`),
-          ),
-        ]),
-      )
+      .where(standingAt(chosen.units))
       .orderBy('u.id')
       .execute(),
   )
+
+/** at one of these units, or under one that was taken whole; `n` is where somebody stands */
+const standingAt = (units: readonly ChosenUnit[]) => {
+  const ids = (all: boolean) =>
+    uuids(units.flatMap(({ unitId, whole }) => (whole === all ? [unitId] : [])))
+  // ltree containment, PostgreSQL's own operator
+  return sql<boolean>`(n.id = any(${ids(false)}) or exists (
+    select 1 from org_nodes over
+     where over.tenant_id = n.tenant_id and over.id = any(${ids(true)}) and n.path <@ over.path))`
+}
+
+/** everybody one choice comes to, whether or not they are on the roster: whole units, and people by name */
+export const peopleChosen = (
+  tenantId: string,
+  batchId: string,
+  { units = [], except = [], people = [] }: ChosenPeople,
+  held: AuthorizationScope,
+) =>
+  db
+    .query((k) =>
+      manageable(k, tenantId, batchId, held)
+        .select('u.id')
+        .where((eb) =>
+          eb.or([
+            eb('u.id', '=', eb.fn.any(uuids(people))),
+            eb.and([
+              standingAt(units),
+              eb.not(eb('u.id', '=', eb.fn.any(uuids(except)))),
+              // an account of the system's own is nobody a unit is meant to bring along
+              eb.exists(
+                eb
+                  .selectFrom('UserType as kind')
+                  .select('kind.id')
+                  .whereRef('kind.tenantId', '=', 'u.tenantId')
+                  .whereRef('kind.id', '=', 'u.userTypeId')
+                  .where('kind.isSystem', '=', false),
+              ),
+            ]),
+          ]),
+        )
+        .orderBy('u.id')
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => rows.map(({ id }) => id)))
+
+/** the people with these numbers, as far as whoever holds this scope manages them */
+export const peopleByNumbers = (
+  tenantId: string,
+  batchId: string,
+  numbers: readonly string[],
+  held: AuthorizationScope,
+) =>
+  db
+    .query((k) =>
+      manageable(k, tenantId, batchId, held)
+        .select(['u.id', 'u.displayName as name', 'u.businessNo', 'n.id as unitId'])
+        .where((eb) =>
+          eb(
+            'u.businessNo',
+            '=',
+            eb.fn.any(sql<string[]>`${[...new Set(numbers.map((one) => one.trim()))]}::text[]`),
+          ),
+        )
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.businessNo ?? '', row]))))
 
 /** where some people stand now, and whether they can be put on a roster by whoever holds this scope */
 export const livePositionsOf = (
@@ -309,116 +353,3 @@ export const candidateCount = (
         .executeTakeFirstOrThrow(),
     )
     .pipe(Effect.map(({ many }) => many))
-
-export interface CandidateFilter {
-  readonly q?: string
-  readonly orgNodeId?: string
-  readonly orgScope?: 'self' | 'subtree'
-  readonly userTypeId?: string
-}
-
-/**
- * People a roster administrator could add, as the add dialog pages them.
- *
- * The same population the write admits: enabled people standing somewhere
- * the reader's own management covers (`admit` asks `canAt` of each), so the
- * list offers nobody the write would refuse for being out of reach. Whether
- * they are on this roster already rides along, for the picker to say so.
- */
-const candidatesQuery = (
-  k: Parameters<Parameters<typeof db.query>[0]>[0],
-  tenantId: string,
-  batchId: string,
-  held: AuthorizationScope,
-  filter: CandidateFilter,
-) => {
-  let query = k
-    .selectFrom('User as u')
-    .innerJoin('OrgNode as n', (join) =>
-      join.onRef('n.tenantId', '=', 'u.tenantId').onRef('n.id', '=', 'u.primaryOrgNodeId'),
-    )
-    .leftJoin('UserType as ut', (join) =>
-      join.onRef('ut.tenantId', '=', 'u.tenantId').onRef('ut.id', '=', 'u.userTypeId'),
-    )
-    .leftJoin('BatchParticipant as bp', (join) =>
-      join
-        .onRef('bp.tenantId', '=', 'u.tenantId')
-        .onRef('bp.userId', '=', 'u.id')
-        .on('bp.batchId', '=', batchId),
-    )
-    .where('u.tenantId', '=', tenantId)
-    .where('u.enabled', '=', true)
-    .where('u.deletedAt', 'is', null)
-    .where((eb) =>
-      scopeCoverage(held, {
-        id: eb.ref('n.id'),
-        tenantId: eb.ref('n.tenantId'),
-        path: eb.ref('n.path'),
-      }),
-    )
-  const needle = filter.q?.trim() ?? ''
-  if (needle !== '') {
-    query = query.where((eb) =>
-      eb.or([
-        eb('u.displayName', 'ilike', likeContains(needle)),
-        eb('u.businessNo', 'ilike', likeContains(needle)),
-      ]),
-    )
-  }
-  if (filter.userTypeId !== undefined) query = query.where('u.userTypeId', '=', filter.userTypeId)
-  const at = filter.orgNodeId
-  if (at !== undefined) {
-    query =
-      filter.orgScope === 'self'
-        ? query.where('n.id', '=', at)
-        : query.where((eb) =>
-            eb.exists(
-              eb
-                .selectFrom('OrgNode as scope')
-                .select(eb.lit(1).as('one'))
-                .whereRef('scope.tenantId', '=', 'n.tenantId')
-                .where('scope.id', '=', at)
-                .where(sql<boolean>`n.path <@ scope.path`),
-            ),
-          )
-  }
-  return query
-}
-
-export const participantCandidatesPage = (
-  tenantId: string,
-  batchId: string,
-  held: AuthorizationScope,
-  filter: CandidateFilter,
-  window: { offset: number; limit: number },
-) =>
-  db.query((k) =>
-    candidatesQuery(k, tenantId, batchId, held, filter)
-      .select([
-        'u.id as userId',
-        'u.displayName',
-        'u.businessNo',
-        'ut.name as userTypeName',
-        'n.id as orgNodeId',
-        'bp.status as roster',
-      ])
-      .orderBy('u.displayName')
-      .orderBy('u.id')
-      .offset(window.offset)
-      .limit(window.limit)
-      .execute(),
-  )
-
-export const participantCandidatesTotal = (
-  tenantId: string,
-  batchId: string,
-  held: AuthorizationScope,
-  filter: CandidateFilter,
-) =>
-  db
-    .query((k) =>
-      candidatesQuery(k, tenantId, batchId, held, filter)
-        .select((eb) => eb.fn.countAll<string>().as('total'))
-        .executeTakeFirst(),
-    )
-    .pipe(Effect.map((row) => Number(row?.total ?? 0)))

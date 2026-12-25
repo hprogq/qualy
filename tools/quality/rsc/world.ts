@@ -127,9 +127,12 @@ export const reviewerIn = async (scratch: Scratch, batch: string) => {
     codes: ['assessment.review.process'],
   })
   await write('PUT', `${role}/status`, { version: configured, status: 'active' })
-  await write('POST', `/assessment/batches/${batch}/access`, {
+  await write('POST', `/assessment/batches/${batch}/access/temporary`, {
+    who: { people: [userId] },
     roleId,
-    userIds: [userId],
-    orgNodeIds: [orgNodeId],
+    at: { kind: 'named', unitIds: [orgNodeId] },
+    until: null,
+    note: null,
+    from: null,
   })
 }

@@ -8,6 +8,7 @@ import { transaction } from '@qualy/plugin-database/server'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
 import { GATED, ok, one, refusalOf, run, runningBatch, seed, stack } from './support/round.ts'
+import { addStaff, listAccess, removeStaff, setAccessDeny } from './support/staff.ts'
 
 // A queued write has not yet acquired its authority. Revoking that authority
 // while it waits must leave the write refused and the domain facts unchanged.
@@ -140,7 +141,8 @@ describe.runIf(postgresAvailable)('assessment authority under write locks', () =
       batchId,
       Effect.gen(function* () {
         const assessment = yield* Assessment
-        yield* assessment.setAccessDeny(
+        yield* setAccessDeny(
+          assessment,
           f.t,
           batchId,
           { userId: f.reviewer, permission: 'assessment.review.process', denied: true },
@@ -290,7 +292,8 @@ describe.runIf(postgresAvailable)('assessment authority under write locks', () =
               ).id
             }
             if (operation === 'remove') {
-              yield* assessment.addStaff(
+              yield* addStaff(
+                assessment,
                 f.t,
                 batchId,
                 { userIds: [f.s2], orgNodeIds: [f.classA], roleId: staffRole },
@@ -318,32 +321,30 @@ describe.runIf(postgresAvailable)('assessment authority under write locks', () =
               const manager = f.principal(f.recorder)
               switch (operation) {
                 case 'deny':
-                  return yield* assessment.setAccessDeny(
+                  return yield* setAccessDeny(
+                    assessment,
                     f.t,
                     batchId,
                     { userId: f.reviewer, permission: 'assessment.review.process', denied: true },
                     manager,
                   )
                 case 'sync':
-                  return yield* assessment.applyAccessSync(
+                  return yield* assessment.decideAccessChanges(
                     f.t,
                     batchId,
-                    {
-                      accept: [
-                        { kind: 'new', id: targetId, permissions: ['assessment.review.process'] },
-                      ],
-                    },
+                    { act: 'accept', changes: { every: { state: 'pending' } }, reason: null },
                     manager,
                   )
                 case 'add':
-                  return yield* assessment.addStaff(
+                  return yield* addStaff(
+                    assessment,
                     f.t,
                     batchId,
                     { userIds: [f.s2], orgNodeIds: [f.classA], roleId: staffRole },
                     manager,
                   )
                 case 'remove':
-                  return yield* assessment.removeStaff(f.t, batchId, targetId, manager)
+                  return yield* removeStaff(assessment, f.t, batchId, targetId, manager)
               }
             }),
           ),
@@ -373,7 +374,7 @@ describe.runIf(postgresAvailable)('assessment authority under write locks', () =
         db.url,
         Effect.gen(function* () {
           const assessment = yield* Assessment
-          return yield* assessment.listAccess(f.t, batchId, {}, f.principal(f.recorder))
+          return yield* listAccess(assessment, f.t, batchId, {}, f.principal(f.recorder))
         }),
       )
       expect(Exit.isFailure(after)).toBe(true)

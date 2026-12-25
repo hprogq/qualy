@@ -110,12 +110,12 @@ describe('what a report may say an api call was', () => {
 
   it('hides the parameters this product actually has, by name', () => {
     // the four the design was asked about, each looked up in the contract
-    // rather than written out here: a slug, a small number, an enum word, a
+    // rather than written out here: a slug, a small number, a digest, a
     // uuid. Three of the four would have survived a shape rule untouched.
     for (const [parameter, value] of [
       ['providerCode', 'school-cas'],
       ['versionNo', '1'],
-      ['permission', 'review-entry'],
+      ['dutyId', '4f0c1e2d3b5a6978'],
       ['userId', '0199f03e-1111-7abc-8def-000000000001'],
     ] as const) {
       const route = routes.find((one) => parametersOf(one.template).includes(parameter))

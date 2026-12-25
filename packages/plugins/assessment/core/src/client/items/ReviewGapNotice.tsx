@@ -140,7 +140,10 @@ export function ReviewGapNotice({
   const [route, setRoute] = useState<'normal' | 'escalation' | null>(null)
   // the roles are given out on the round's people page; a reader who cannot
   // reach it is not offered a way that ends at a closed door
-  const appointHref = usePageHref('assessment/batch-access', { params: { batchId } })
+  const appointHref = usePageHref('assessment/batch-access', {
+    params: { batchId },
+    search: { tab: 'duties', state: 'vacant' },
+  })
   const { waiting, units, groupTotal, pageSize } = blocked ?? {
     waiting: 0,
     units: 0,
@@ -280,6 +283,7 @@ export function ReviewGapNotice({
                 <PageLink
                   page="assessment/batch-access"
                   params={{ batchId }}
+                  search={{ tab: 'duties', state: 'vacant' }}
                   data-testid="review-gap-appoint"
                 >
                   {m.items_stuckAppoint()}

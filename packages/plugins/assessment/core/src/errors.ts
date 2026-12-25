@@ -68,6 +68,13 @@ export class OfficeActNotFound extends Schema.TaggedError<OfficeActNotFound>()(
 ) {}
 
 /** no such act on this roster, as far as this reader reads it */
+/** nobody, no step and no act by that name is part of a round's staff */
+export class AccessRecordNotFound extends Schema.TaggedError<AccessRecordNotFound>()(
+  'ASSESSMENT_ACCESS_RECORD_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AssessmentAccessRecordNotFound' },
+) {}
+
 export class RosterChangeNotFound extends Schema.TaggedError<RosterChangeNotFound>()(
   'ASSESSMENT_ROSTER_CHANGE_NOT_FOUND',
   {},
@@ -476,16 +483,19 @@ export class AccessInvalid extends Schema.TaggedError<AccessInvalid>()(
   {
     reason: Schema.Literals([
       'source-not-found',
-      'source-not-explicit',
       'role-not-usable',
       'permission-not-known',
       'permission-not-delegatable',
-      'permission-not-held',
-      'node-out-of-reach',
       'node-out-of-batch',
-      'node-not-found',
-      'user-not-found',
       'expiry-in-past',
+      // somebody else decided it meanwhile, or the organization did
+      'nothing-left',
+      // the role cannot be given to any of them where it was to be given
+      'nobody-eligible',
+      // a list that was brought in cannot be read, or says something wrong
+      'file-unreadable',
+      'columns-missing',
+      'lines-wrong',
       // the request asks for something that already holds. Not a refusal of
       // authority, which is what it used to arrive as: the person asking may
       // do this, and the only thing wrong is that it is already done

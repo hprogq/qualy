@@ -21,7 +21,7 @@ import { targetNote, whyRefused } from './refusal-words.ts'
 import type { Office } from './use-office.ts'
 import { useRecording } from './use-recording.ts'
 import { isBare, type Targets, useTargets } from './use-targets.ts'
-import { WorkBody, WorkWindow } from './WorkWindow.tsx'
+import { WorkBody, WorkWindow } from '../choosing/WorkWindow.tsx'
 import * as m from '#messages'
 
 // Recording one determination for one person or for many, in one window:

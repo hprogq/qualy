@@ -611,7 +611,7 @@ export const show = (
             unreachable: { routes: [], cannotSubmit: 0, cannotAppeal: 0 },
           }),
         countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
-        previewAccessSync: () => Effect.succeed({ items: [], pendingTotal: 0, lapsedTotal: 0 }),
+        countAccess: () => Effect.succeed({ pending: 0 }),
         markMyEntryRead: () => Effect.succeed({ ok: true }),
         markMyEntriesRead: () => Effect.succeed({ ok: true }),
         ...stubs,

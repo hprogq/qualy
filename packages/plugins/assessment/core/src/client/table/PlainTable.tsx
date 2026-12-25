@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
@@ -33,6 +33,10 @@ const styles = stylex.create({
   row: {
     '--row-ground': { default: tokens.surface, ':hover': tokens.surfaceInset },
   },
+  headTall: { height: 48 },
+  noBox: { width: 16, flexShrink: 0 },
+  opens: { cursor: 'pointer' },
+  figure: { textAlign: 'end', fontVariantNumeric: 'tabular-nums' },
   rowPicked: {
     '--row-ground': { default: tokens.selectedSurface, ':hover': tokens.selectedSurface },
   },
@@ -62,6 +66,10 @@ export interface PlainColumn {
   readonly width?: number
   /** its name is only for whoever hears the table: what is in it says it already */
   readonly spoken?: boolean
+  /** what heads it, where that does more than name it */
+  readonly head?: ReactNode
+  /** it holds numbers, which stand at its end */
+  readonly figure?: boolean
 }
 
 export function PlainTable<Row>({
@@ -72,7 +80,10 @@ export function PlainTable<Row>({
   rowKey,
   cell,
   picks,
+  mayPick = () => true,
+  tall = false,
   stale = false,
+  onOpen,
 }: {
   label: string
   columns: readonly PlainColumn[]
@@ -82,7 +93,13 @@ export function PlainTable<Row>({
   rowKey: (row: Row) => string
   cell: (row: Row, column: string) => ReactNode
   picks?: RowPicks<Row> | undefined
+  /** whether there is a box at a line at all */
+  mayPick?: (row: Row) => boolean
+  /** a head with more in it than a word */
+  tall?: boolean
   stale?: boolean
+  /** a press anywhere on a line; its own link is in one of its cells */
+  onOpen?: ((row: Row) => void) | undefined
 }) {
   const seat = (at: number) => [at === 0 && styles.first, at === columns.length - 1 && styles.last]
   return (
@@ -95,7 +112,16 @@ export function PlainTable<Row>({
       <thead>
         <tr>
           {columns.map((column, at) => (
-            <th key={column.key} scope="col" {...stylex.props(styles.head, seat(at))}>
+            <th
+              key={column.key}
+              scope="col"
+              {...stylex.props(
+                styles.head,
+                tall && styles.headTall,
+                seat(at),
+                column.figure === true && styles.figure,
+              )}
+            >
               {at === 0 && picks !== undefined ? (
                 <span {...stylex.props(styles.picked)}>
                   <Checkbox
@@ -109,7 +135,7 @@ export function PlainTable<Row>({
               ) : column.spoken === true ? (
                 <VisuallyHidden>{column.name}</VisuallyHidden>
               ) : (
-                column.name
+                (column.head ?? column.name)
               )}
             </th>
           ))}
@@ -121,17 +147,43 @@ export function PlainTable<Row>({
             key={rowKey(row)}
             data-row={rowKey(row)}
             data-picked={picks?.has(row) === true || undefined}
-            {...stylex.props(styles.row, picks?.has(row) === true && styles.rowPicked)}
+            {...(onOpen === undefined
+              ? {}
+              : {
+                  onClick: (event: MouseEvent) => {
+                    // a key or a box in the line does its own work
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest('a, button, input, label') !== null
+                    )
+                      return
+                    // words being selected are not a press
+                    if (window.getSelection()?.isCollapsed === false) return
+                    onOpen(row)
+                  },
+                })}
+            {...stylex.props(
+              styles.row,
+              onOpen !== undefined && styles.opens,
+              picks?.has(row) === true && styles.rowPicked,
+            )}
           >
             {columns.map((column, at) => (
-              <td key={column.key} {...stylex.props(styles.cell, seat(at))}>
+              <td
+                key={column.key}
+                {...stylex.props(styles.cell, seat(at), column.figure === true && styles.figure)}
+              >
                 {at === 0 && picks !== undefined ? (
                   <div {...stylex.props(styles.picked)}>
-                    <Checkbox
-                      aria-label={m.table_pick({ name: picks.nameOf(row) })}
-                      checked={picks.has(row)}
-                      onCheckedChange={() => picks.toggle(row)}
-                    />
+                    {mayPick(row) ? (
+                      <Checkbox
+                        aria-label={m.table_pick({ name: picks.nameOf(row) })}
+                        checked={picks.has(row)}
+                        onCheckedChange={() => picks.toggle(row)}
+                      />
+                    ) : (
+                      <span aria-hidden {...stylex.props(styles.noBox)} />
+                    )}
                     <div {...stylex.props(styles.held)}>{cell(row, column.key)}</div>
                   </div>
                 ) : (

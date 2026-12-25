@@ -11,9 +11,9 @@
     "./api": "./src/api.ts",
     "./api/limits": "./src/api/limits.ts",
     "./api/results": "./src/api/results.ts",
-    "./client/BatchAccessPage": {
-      "react-server": "./src/client/BatchAccessPage.server.tsx",
-      "default": "./src/client/BatchAccessPage.tsx"
+    "./client/access/AccessPage": {
+      "react-server": "./src/client/access/AccessPage.server.tsx",
+      "default": "./src/client/access/AccessPage.tsx"
     },
     "./client/BatchListPage": {
       "react-server": "./src/client/BatchListPage.server.tsx",

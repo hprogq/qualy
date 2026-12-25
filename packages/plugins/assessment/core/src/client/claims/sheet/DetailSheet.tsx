@@ -33,6 +33,10 @@ const styles = stylex.create({
     backgroundColor: tokens.surface,
     boxShadow: tokens.elevation3,
   },
+  narrow: {
+    flexBasis: { default: 'min(600px, 100%)', [breakpoints.phone]: '100%' },
+    width: { default: 'min(600px, 100%)', [breakpoints.phone]: '100%' },
+  },
   head: {
     flexShrink: 0,
     paddingBlockStart: { default: 14, [breakpoints.phone]: 8 },
@@ -43,6 +47,8 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.border,
   },
+  // on a phone the tabs make its end; without them it has one of its own
+  headAlone: { paddingBlockEnd: { default: 20, [breakpoints.phone]: 14 } },
   // the way back to what this was opened from, before what it is about
   up: {
     display: 'inline-flex',
@@ -240,6 +246,7 @@ export function DetailFrame({
   open,
   onClose,
   rises = false,
+  narrow = false,
   children,
   ...marks
 }: {
@@ -247,6 +254,8 @@ export function DetailFrame({
   onClose: () => void
   /** on a phone it comes from below over the list it belongs to, instead of taking the whole screen */
   rises?: boolean
+  /** what stands in it has one half, and takes less room */
+  narrow?: boolean
   children: ReactNode
   'data-testid': string
   'data-claim'?: string
@@ -260,7 +269,7 @@ export function DetailFrame({
         showCloseButton={false}
         restfulFocus={risen}
         {...marks}
-        xstyle={[styles.panel, risen && styles.risen]}
+        xstyle={[styles.panel, narrow && styles.narrow, risen && styles.risen]}
       >
         <Risen value={risen}>{children}</Risen>
       </SheetContent>
@@ -324,7 +333,8 @@ export function DetailFace({
   /** what the keys to the one before and the next are called */
   walk: { readonly previous: string; readonly next: string }
   main: SheetHalf
-  aside: SheetHalf
+  /** none where there is nothing beside it to tell */
+  aside: SheetHalf | null
   foot?: ReactNode
   footLabel?: string
   onClose: () => void
@@ -343,7 +353,7 @@ export function DetailFace({
       {main.content}
     </div>
   )
-  const asideHalf = (
+  const asideHalf = aside !== null && (
     <aside ref={asideAt} aria-label={aside.name} data-half="trail" {...stylex.props(styles.trail)}>
       {aside.content}
     </aside>
@@ -352,7 +362,7 @@ export function DetailFace({
     <>
       <header
         {...(risen ? { 'data-sheet-grab': '' } : {})}
-        {...stylex.props(styles.head, risen && styles.grab)}
+        {...stylex.props(styles.head, aside === null && styles.headAlone, risen && styles.grab)}
       >
         {risen && (
           <span aria-hidden {...stylex.props(styles.grabBar)}>
@@ -437,28 +447,30 @@ export function DetailFace({
             </dl>
           )}
         </div>
-        <AtWidth below={768}>
-          <div role="tablist" aria-label={label} {...stylex.props(styles.tabs)}>
-            {(['main', 'aside'] as const).map((one) => {
-              const { name, count } = one === 'main' ? main : aside
-              return (
-                <button
-                  key={one}
-                  type="button"
-                  role="tab"
-                  aria-selected={half === one}
-                  onClick={() => setHalf(one)}
-                  {...stylex.props(styles.tab, half === one && styles.tabOpen)}
-                >
-                  {name}
-                  {count !== undefined && count > 0 && (
-                    <span {...stylex.props(styles.tabCount)}>{m.queue_many({ count })}</span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </AtWidth>
+        {aside !== null && (
+          <AtWidth below={768}>
+            <div role="tablist" aria-label={label} {...stylex.props(styles.tabs)}>
+              {(['main', 'aside'] as const).map((one) => {
+                const { name, count } = one === 'main' ? main : aside
+                return (
+                  <button
+                    key={one}
+                    type="button"
+                    role="tab"
+                    aria-selected={half === one}
+                    onClick={() => setHalf(one)}
+                    {...stylex.props(styles.tab, half === one && styles.tabOpen)}
+                  >
+                    {name}
+                    {count !== undefined && count > 0 && (
+                      <span {...stylex.props(styles.tabCount)}>{m.queue_many({ count })}</span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </AtWidth>
+        )}
       </header>
       <AtWidth from={768}>
         <div {...stylex.props(styles.halves)}>
@@ -467,7 +479,9 @@ export function DetailFace({
         </div>
       </AtWidth>
       <AtWidth below={768}>
-        <div {...stylex.props(styles.halves)}>{half === 'main' ? mainHalf : asideHalf}</div>
+        <div {...stylex.props(styles.halves)}>
+          {half === 'main' || aside === null ? mainHalf : asideHalf}
+        </div>
       </AtWidth>
       {foot !== undefined && foot !== null && foot !== false && (
         <footer data-testid={footLabel} {...stylex.props(styles.foot)}>

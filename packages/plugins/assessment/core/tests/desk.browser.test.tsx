@@ -213,18 +213,7 @@ describe('what waits on the reader', () => {
       stubs: {
         reviewAlerts: alerts,
         countBesideRoster: () => Effect.succeed({ moved: 3, removed: 0 }),
-        previewAccessSync: () =>
-          Effect.succeed({
-            planHash: 'p',
-            effectiveChanges: [],
-            reviews: [],
-            items: [],
-            total: 0,
-            page: 1,
-            pageSize: 1,
-            pendingTotal: 0,
-            lapsedTotal: 0,
-          }),
+        countAccess: () => Effect.succeed({ pending: 0 }),
       },
     })
     await listed(1)
@@ -238,7 +227,7 @@ describe('what waits on the reader', () => {
     await expect.element(gap.getByText('4 条申报暂无审核人')).toBeVisible()
     await expect.element(gap.getByText('软件 2301 班缺少班长')).toBeVisible()
     await gap.getByRole('button', { name: '任命审核人' }).click()
-    await until(() => expect(addressNow()).toContain('/access'))
+    await until(() => expect(addressNow()).toContain('/access?tab=duties&state=vacant'))
   })
 })
 

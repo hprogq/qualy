@@ -14,6 +14,7 @@ import { entities, compositeForeignKeys } from '../src/db/entities.ts'
 const TABLES = [
   'role_grant_rules',
   'role_grants',
+  'role_permission_withdrawals',
   'role_permissions',
   'role_allowed_org_types',
   'role_allowed_user_types',

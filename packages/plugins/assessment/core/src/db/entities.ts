@@ -1,5 +1,6 @@
 import {
   BatchAccessDeny,
+  BatchAccessRefusal,
   BatchAccessSource,
   BatchAccessSourcePermission,
 } from './entities/access.ts'
@@ -106,6 +107,10 @@ export const compositeForeignKeys = [
      foreign key (tenant_id, subject_id) references users (tenant_id, id) on delete cascade`,
   `alter table batch_access_source_permissions add constraint fk_batch_access_source_permissions_source
      foreign key (tenant_id, source_id) references batch_access_sources (tenant_id, id) on delete cascade`,
+  `alter table batch_access_refusals add constraint fk_batch_access_refusals_batch
+     foreign key (tenant_id, batch_id) references assessment_batches (tenant_id, id) on delete cascade`,
+  `alter table batch_access_refusals add constraint fk_batch_access_refusals_subject
+     foreign key (tenant_id, subject_id) references users (tenant_id, id) on delete cascade`,
   `alter table batch_access_denies add constraint fk_batch_access_denies_batch
      foreign key (tenant_id, batch_id) references assessment_batches (tenant_id, id) on delete cascade`,
   `alter table batch_access_denies add constraint fk_batch_access_denies_subject
@@ -272,6 +277,7 @@ export const entities = [
   BatchAccessSource,
   BatchAccessSourcePermission,
   BatchAccessDeny,
+  BatchAccessRefusal,
   PhaseTemplate,
   PhaseItemScope,
   PhaseParticipantScope,

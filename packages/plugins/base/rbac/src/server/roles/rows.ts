@@ -201,21 +201,61 @@ export const prunePermissions = (
     return removing.execute()
   })
 
-export const addPermissions = (tenantId: string, roleId: string, wanted: readonly string[]) =>
+export const addPermissions = (
+  tenantId: string,
+  roleId: string,
+  wanted: readonly string[],
+  by: string,
+) =>
   db.query((k) => {
     if (wanted.length === 0) return Promise.resolve([])
     return k
       .insertInto('RolePermission')
-      .columns(['tenantId', 'roleId', 'permissionId'])
+      .columns(['tenantId', 'roleId', 'permissionId', 'createdBy'])
       .expression((eb) =>
         eb
           .selectFrom('Permission as p')
-          .select([sql.val(tenantId).as('tenantId'), sql.val(roleId).as('roleId'), 'p.id'])
+          .select([
+            sql.val(tenantId).as('tenantId'),
+            sql.val(roleId).as('roleId'),
+            'p.id',
+            sql<string>`${by}::uuid`.as('createdBy'),
+          ])
           .where('p.code', 'in', wanted),
       )
       .onConflict((conflict) => conflict.doNothing())
       .execute()
   })
+
+/**
+ * Writes down that the role carries these no more, from this moment on.
+ *
+ * Nobody who agreed to the role as it stood has agreed to it again when they
+ * come back, and what is gone from a row cannot be asked when it went.
+ */
+export const noteWithdrawals = (
+  tenantId: string,
+  roleId: string,
+  codes: readonly string[],
+  by: string,
+) =>
+  codes.length === 0
+    ? Effect.void
+    : db
+        .query((k) =>
+          k
+            .insertInto('RolePermissionWithdrawal')
+            .values(
+              codes.map((permissionCode) => ({
+                tenantId,
+                roleId,
+                permissionCode,
+                withdrawnBy: by,
+              })) as never,
+            )
+            .execute(),
+        )
+        .pipe(Effect.asVoid)
 
 export const oneRole = (tenantId: string, roleId: string) =>
   db.query((k) =>

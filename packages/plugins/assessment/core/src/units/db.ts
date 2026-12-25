@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { type AuthorizationScope, scopeCoverage } from '@qualy/rbac-contract'
-import { db } from '../db/sql.ts'
+import { db, uuids } from '../db/sql.ts'
 
 // Units, types and roles, as far as a form of this domain has to name them.
 
@@ -136,6 +136,49 @@ export const reachableNodeNames = (
             .execute(),
         )
         .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.name]))))
+
+/** a unit as it stands in the organization; named only to whoever runs it */
+export interface PlacedUnit {
+  readonly id: string
+  readonly path: string
+  readonly typeId: string
+  readonly name: string | null
+}
+
+/** where these units stand, and what they are called where the reader may know (§32.94) */
+export const placedUnits = (
+  tenantId: string,
+  nodeIds: readonly string[],
+  held: AuthorizationScope,
+) =>
+  nodeIds.length === 0
+    ? Effect.succeed(new Map<string, PlacedUnit>())
+    : db
+        .query((k) =>
+          k
+            .selectFrom('OrgNode')
+            .select((eb) => [
+              'id',
+              'path',
+              'orgTypeId as typeId',
+              eb
+                .case()
+                .when(
+                  scopeCoverage(held, {
+                    id: eb.ref('OrgNode.id'),
+                    tenantId: eb.ref('OrgNode.tenantId'),
+                    path: eb.ref('OrgNode.path'),
+                  }),
+                )
+                .then(eb.ref('OrgNode.name'))
+                .end()
+                .as('name'),
+            ])
+            .where('tenantId', '=', tenantId)
+            .where((eb) => eb('OrgNode.id', '=', eb.fn.any(uuids([...new Set(nodeIds)]))))
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => new Map(rows.map((row): [string, PlacedUnit] => [row.id, row]))))
 
 /** what these units are called, one no longer in use included */
 export const unitNames = (tenantId: string, nodeIds: readonly string[]) =>

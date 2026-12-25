@@ -842,15 +842,13 @@ export const makeBatchMethods = (
             // the batch's own housekeeping, so it asks no appointment
             // authority of whoever deletes the draft. The withdrawn grants
             // stay as history, and their role can then only be disabled.
-            for (const assignmentId of yield* explicitAssignments(tenantId, batchId, 'all')) {
-              yield* rbac.revokeAssignment({
-                tenantId,
-                assignmentId,
-                resource: batchResource(batchId),
-                actor: as,
-                authority: 'record-closing',
-              })
-            }
+            yield* rbac.revokeAssignments({
+              tenantId,
+              assignmentIds: yield* explicitAssignments(tenantId, batchId),
+              resource: batchResource(batchId),
+              actor: as,
+              authority: 'record-closing',
+            })
             yield* deleteBatchRow(tenantId, batchId)
             yield* audit.record(BatchDeleted, {
               tenantId,

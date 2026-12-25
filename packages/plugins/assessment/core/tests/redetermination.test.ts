@@ -24,6 +24,7 @@ import {
   stack,
   type Seeded,
 } from './support/round.ts'
+import { addStaff } from './support/staff.ts'
 
 // Re-determining a concluded claim (ruling of 2026-09-25): a power granted
 // on purpose, answering the reviewer's question outside any round. The new
@@ -455,8 +456,8 @@ describe.runIf(postgresAvailable)('re-determining a concluded claim', () => {
           )
           yield* access.roles.setStatus(f.t, roleId, 'active', eligibilityVersion, admin)
           const appointment = { userIds: [f.admin], orgNodeIds: [f.classA], roleId }
-          const options = yield* assessment.staffOptions(f.t, g.batch.id, appointment, admin)
-          yield* assessment.addStaff(f.t, g.batch.id, appointment, admin)
+          const options = yield* assessment.appointmentOptions(f.t, g.batch.id, admin)
+          yield* addStaff(assessment, f.t, g.batch.id, appointment, admin)
 
           const appointed = yield* assessment.getBatch(f.t, g.batch.id, admin)
           const appointedTimeline = yield* assessment.timeline(f.t, g.batch.id)

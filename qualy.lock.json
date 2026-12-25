@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:18b1c46fd57dd703cf57a3f05fb8c1bf6674b707c9701092700fd041f82a8eb2",
-  "resolutionHash": "sha256:56fbbdc0ca3383e10041e2d7fa74e16455367ade346f035403a5dfc1a8b4574c",
+  "resolutionHash": "sha256:36ee474c9fc7ef0b3ca378a76317a1d46a83acbfd2252b0018871d770446f695",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -19,6 +19,7 @@
             "AssessmentItem",
             "AssessmentItemRevision",
             "BatchAccessDeny",
+            "BatchAccessRefusal",
             "BatchAccessSource",
             "BatchAccessSourcePermission",
             "BatchConfigRevision",
@@ -345,7 +346,8 @@
             "RoleAllowedUserType",
             "RoleGrant",
             "RoleGrantRule",
-            "RolePermission"
+            "RolePermission",
+            "RolePermissionWithdrawal"
           ],
           "dependsOn": [
             "@qualy/plugin-auth",

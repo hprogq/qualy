@@ -26,13 +26,13 @@ export const owesAdministration = (batch: {
   readonly capabilities: { readonly manage: boolean }
 }): boolean => batch.capabilities.manage && batch.status !== 'archived'
 
-/** the inputs of the three counts; a total that rides on a page of rows is asked for with one row */
+/** the inputs of the three counts */
 export const adminAlertReads = (batchId: string) => {
   const params = { batchId }
   return {
     alerts: { params, query: {} },
     roster: { params, query: {} },
-    access: { params, query: { limit: '1' } },
+    access: { params },
   }
 }
 
@@ -78,10 +78,8 @@ export interface AdminAlerts {
   }
   /** how many people the organization has elsewhere by now than the round does, or nowhere */
   readonly moved: number
-  /** changes to the organization's appointments this batch has yet to take */
+  /** changes of the organization's nobody has answered or read yet */
   readonly accessPending: number
-  /** withdrawals that already took effect; information, never a decision to approve */
-  readonly accessLapsed: number
   /** some count has not arrived yet */
   readonly pending: boolean
   /** some count could not be read, and none of what follows is known for it */

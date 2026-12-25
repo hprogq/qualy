@@ -8,6 +8,14 @@ import { Assessment } from '../src/server/index.ts'
 import { HOUR, phase, rowsOf, seed, tagOf } from './support/batches.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
 import { schedulePhase } from '../src/testkit.ts'
+import {
+  addStaff,
+  listAccess,
+  pendingChanges,
+  removeStaff,
+  setAccessDeny,
+  takeOutOfRole,
+} from './support/staff.ts'
 
 // The staff of a round: what they may be given there, and who appoints whom.
 
@@ -37,20 +45,19 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
           },
           f.principal,
         )
-        const before = yield* assessment.listAccess(f.tenant, round.id, {}, f.principal)
+        const before = yield* listAccess(assessment, f.tenant, round.id, {}, f.principal)
         // everybody leaves the round; nobody withdrew anybody's authority
         yield* runSql(sql`
           update batch_participants set status = 'excluded'
            where tenant_id = ${f.tenant} and batch_id = ${round.id}`)
-        const plan = yield* assessment.previewAccessSync(f.tenant, round.id, {}, f.principal)
+        const plan = yield* pendingChanges(assessment, f.tenant, round.id, f.principal)
         return { accepted: before.staff.length, changes: plan.items.length }
       }),
     )
     const answer = ok(exit)
     // Authority over a round comes from the units its people stand in, so an
-    // emptied roster has nowhere to ask. Read as lapses, every accepted
-    // source was offered to the reader under the button that puts the whole
-    // baseline down.
+    // emptied roster has nowhere to ask. That is nothing the organization did,
+    // and is not told as if it were.
     expect(answer.accepted).toBeGreaterThan(0)
     expect(answer.changes).toBe(0)
   })
@@ -101,59 +108,71 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
           f.principal,
         )
         // the batch took the tutor's two capabilities on when it was created
-        const atCreation = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
+        const atCreation = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
 
         // the tenant now widens the role and narrows the assignment's reach in
         // one go: a capability added, a capability taken away
         yield* carry('assessment.review.reopen')
-        yield* runSql(sql`
-          delete from role_permissions rp using permissions p
-          where p.id = rp.permission_id and rp.role_id = ${role}
-            and p.code = 'assessment.entry.record'`)
-        const afterTenantEdit = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
-        const plan = yield* assessment.previewAccessSync(f.tenant, batch.id, {}, f.principal)
+        yield* takeOutOfRole(role, 'assessment.entry.record')
+        const afterTenantEdit = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
+        const plan = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
 
         // taking one back is this batch's own decision, and it outlives a sync
-        yield* assessment.setAccessDeny(
+        yield* setAccessDeny(
+          assessment,
           f.tenant,
           batch.id,
           { userId: tutor, permission: 'assessment.review.process', denied: true },
           f.principal,
         )
-        const afterDeny = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
-        // only what was chosen: the widening is taken, and a second change
-        // nobody ticked would stay where it is
-        const merged = yield* assessment.applyAccessSync(
+        const afterDeny = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
+        // the widening is taken; the loss is not, for it has happened - it is
+        // read, by itself, and then it is news no longer
+        const taken = yield* assessment.decideAccessChanges(
           f.tenant,
           batch.id,
-          {
-            accept: plan.items
-              .filter((change) => change.kind === 'widened')
-              .map((change) => ({
-                kind: 'widened' as const,
-                id: change.id,
-                permissions: change.permissions,
-              })),
-          },
+          { act: 'accept', changes: { ids: plan.items.map(({ id }) => id) }, reason: null },
           f.principal,
         )
-        const afterSync = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
-        // and the withdrawal is gone from the comparison: it was news once,
-        // and news that cannot be put down is a notice nobody can close
-        const afterPlan = yield* assessment.previewAccessSync(f.tenant, batch.id, {}, f.principal)
+        const afterSync = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
+        const afterTaking = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
+        yield* assessment.decideAccessChanges(
+          f.tenant,
+          batch.id,
+          { act: 'read', changes: { every: { state: 'pending' } }, reason: null },
+          f.principal,
+        )
+        const afterReading = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
+
+        // what was taken out of the role and is put back into it is a new
+        // offer: the round once took it, and nobody has taken it now
+        yield* carry('assessment.entry.record')
+        const again = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
+        const whileOffered = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
+        yield* assessment.decideAccessChanges(
+          f.tenant,
+          batch.id,
+          { act: 'accept', changes: { every: { state: 'pending' } }, reason: null },
+          f.principal,
+        )
+        const onceTaken = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
 
         // and revoking the assignment takes everything it carried with it
         yield* runSql(sql`update role_grants set revoked_at = now() where id = ${assignment}`)
-        const afterRevoke = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
+        const afterRevoke = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
 
         return {
           atCreation,
           afterTenantEdit,
           plan,
           afterDeny,
-          merged,
+          taken,
           afterSync,
-          afterPlan,
+          afterTaking,
+          afterReading,
+          again,
+          whileOffered,
+          onceTaken,
           afterRevoke,
           tutor,
         }
@@ -164,32 +183,35 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
       afterTenantEdit,
       plan,
       afterDeny,
-      merged,
+      taken,
       afterSync,
-      afterPlan,
+      afterTaking,
+      afterReading,
+      again,
+      whileOffered,
+      onceTaken,
       afterRevoke,
       tutor,
     } = ok(exit)
-    const kind = (want: 'new' | 'widened' | 'lapsed') =>
-      plan.items.filter((change) => change.kind === want).flatMap((change) => change.permissions)
     const of = (access: { staff: readonly { userId: string; effective: readonly string[] }[] }) =>
       access.staff.find((row) => row.userId === tutor)?.effective ?? []
 
     expect(of(atCreation)).toEqual(['assessment.entry.record', 'assessment.review.process'])
     // withdrawing takes effect at once; widening does not arrive on its own
     expect(of(afterTenantEdit)).toEqual(['assessment.review.process'])
-    expect(kind('widened')).toEqual(['assessment.review.reopen'])
-    expect(kind('lapsed')).toEqual(['assessment.entry.record'])
-    // a withdrawal is reported but never offered for approval, so the counts
-    // separate the errand that needs a decision from the one that does not
-    expect(plan.pendingTotal).toBe(1)
-    expect(plan.lapsedTotal).toBe(1)
+    expect(plan.offered).toMatchObject([
+      { kind: 'widened', codes: ['assessment.review.reopen'], roleName: 'Tutor' },
+    ])
+    expect(plan.lost).toMatchObject([{ kind: 'narrowed', codes: ['assessment.entry.record'] }])
     expect(of(afterDeny)).toEqual([])
-    // the synchronisation accepts the new capability, and leaves the refusal
-    expect(merged).toEqual({ merged: 1, cleared: 1 })
+    // only the offer could be taken: the loss was named and left out
+    expect(taken).toEqual({ done: 1, left: 1 })
     expect(of(afterSync)).toEqual(['assessment.review.reopen'])
-    expect(afterPlan.lapsedTotal).toBe(0)
-    expect(afterPlan.pendingTotal).toBe(0)
+    expect(afterTaking.items.map(({ kind }) => kind)).toEqual(['narrowed'])
+    expect(afterReading.items).toEqual([])
+    expect(again.items).toMatchObject([{ kind: 'widened', codes: ['assessment.entry.record'] }])
+    expect(of(whileOffered)).toEqual(['assessment.review.reopen'])
+    expect(of(onceTaken)).toEqual(['assessment.entry.record', 'assessment.review.reopen'])
     expect(of(afterRevoke)).toEqual([])
   })
 
@@ -230,7 +252,8 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         )
         // somebody the batch appointed itself, whose record was left holding
         // nothing but a code no longer offered
-        yield* assessment.addStaff(
+        yield* addStaff(
+          assessment,
           f.tenant,
           batch.id,
           { userIds: [f.t1], orgNodeIds: [f.class1], roleId: tutorRole },
@@ -256,21 +279,18 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         yield* runSql(sql`
           insert into batch_access_source_permissions (tenant_id, source_id, permission_code)
           values (${f.tenant}, ${appointed.id}, 'assessment.entry.proxy')`)
-        const untouched = yield* assessment.previewAccessSync(f.tenant, batch.id, {}, f.principal)
+        const untouched = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
 
-        // and a real withdrawal beside them, so clearing actually runs
-        yield* runSql(sql`
-          delete from role_permissions rp using permissions p
-          where p.id = rp.permission_id and rp.role_id = ${tutorRole}
-            and p.code = 'assessment.entry.record'`)
-        const withdrawn = yield* assessment.previewAccessSync(f.tenant, batch.id, {}, f.principal)
-        const cleared = yield* assessment.applyAccessSync(
+        // and a real withdrawal beside them, so there is something to read
+        yield* takeOutOfRole(tutorRole, 'assessment.entry.record')
+        const withdrawn = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
+        yield* assessment.decideAccessChanges(
           f.tenant,
           batch.id,
-          { accept: [] },
+          { act: 'read', changes: { every: { state: 'pending' } }, reason: null },
           f.principal,
         )
-        const after = yield* assessment.previewAccessSync(f.tenant, batch.id, {}, f.principal)
+        const after = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
         const kept = rowsOf<{ permission_code: string }>(
           yield* runSql(sql`
             select sp.permission_code from batch_access_source_permissions sp
@@ -283,21 +303,14 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
             select revoked_at is not null as revoked from role_grants
              where id = ${appointed.role_assignment_id}`),
         )
-        return { untouched, withdrawn, cleared, after, kept, appointment }
+        return { untouched, withdrawn, after, kept, appointment }
       }),
     )
-    const { untouched, withdrawn, cleared, after, kept, appointment } = ok(exit)
-    expect(untouched.lapsedTotal).toBe(0)
-    expect(untouched.items.filter((change) => change.kind === 'lapsed')).toEqual([])
+    const { untouched, withdrawn, after, kept, appointment } = ok(exit)
+    expect(untouched.lost).toEqual([])
     // the withdrawal names only what the organization took back
-    expect(withdrawn.lapsedTotal).toBe(1)
-    expect(
-      withdrawn.items
-        .filter((change) => change.kind === 'lapsed')
-        .flatMap((change) => change.permissions),
-    ).toEqual(['assessment.entry.record'])
-    expect(cleared.cleared).toBe(1)
-    expect(after.lapsedTotal).toBe(0)
+    expect(withdrawn.lost.flatMap(({ codes }) => codes)).toEqual(['assessment.entry.record'])
+    expect(after.lost).toEqual([])
     // the inert rows stay, and the appointment that holds only one stands
     expect(kept).toEqual(['assessment.entry.proxy', 'assessment.entry.proxy'])
     expect(appointment.revoked).toBe(false)
@@ -350,19 +363,15 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         // the batch, whole or trimmed - a grant that carried less than its
         // role says would make "is this person a counsellor" unanswerable
         const appointed = yield* Effect.exit(
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
             { userIds: [f.s2], orgNodeIds: [f.class1], roleId: counsellor },
             f.principal,
           ),
         )
-        const offered = yield* assessment.staffOptions(
-          f.tenant,
-          batch.id,
-          { userIds: [f.s2], orgNodeIds: [f.class1] },
-          f.principal,
-        )
+        const offered = yield* assessment.appointmentOptions(f.tenant, batch.id, f.principal)
         return {
           synced,
           accepted: (accepted as { rows: { permission_code: string }[] }).rows.map(
@@ -409,7 +418,8 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
           },
           f.principal,
         )
-        yield* assessment.addStaff(
+        yield* addStaff(
+          assessment,
           f.tenant,
           batch.id,
           { userIds: [f.s2], orgNodeIds: [f.class1], roleId: reviewer },
@@ -433,7 +443,8 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         // and the batch's own refusal counts the same: authority is what is
         // accepted, minus what this round has taken back
         yield* runSql(sql`update roles set status = 'active' where id = ${reviewer}`)
-        yield* assessment.setAccessDeny(
+        yield* setAccessDeny(
+          assessment,
           f.tenant,
           batch.id,
           { userId: f.s2, permission: 'assessment.review.process', denied: true },
@@ -493,45 +504,31 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
           f.principal,
         )
         yield* runSql(sql`update org_nodes set sort_order = 9 where id = ${f.class1}`)
-        const units = yield* assessment.staffOptions(f.tenant, batch.id, {}, f.principal)
-        const here = yield* assessment.staffOptions(
-          f.tenant,
-          batch.id,
-          { userIds: [teacher], orgNodeIds: [f.class1] },
-          f.principal,
-        )
+        const offered = yield* assessment.appointmentOptions(f.tenant, batch.id, f.principal)
         // a unit this round has nobody in is not a place to hand out authority
-        const elsewhere = yield* assessment.staffOptions(
-          f.tenant,
-          batch.id,
-          { userIds: [teacher], orgNodeIds: [f.class3] },
-          f.principal,
-        )
-        // and the write refuses it too, not only the list
         const written = yield* Effect.exit(
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
             { userIds: [teacher], orgNodeIds: [f.class3], roleId: reviewer },
             f.principal,
           ),
         )
-        return { units, here, elsewhere, reviewer, written }
+        return { offered, reviewer, written }
       }),
     )
-    const { units, here, elsewhere, reviewer, written } = ok(exit)
+    const { offered, reviewer, written } = ok(exit)
     // where the people stand, and every unit above them: a college reviewer
     // has to be appointable once rather than class by class
-    expect(units.nodes.map((node) => node.name)).toEqual(['College', 'Grade A', 'Class 1'])
-    expect(units.nodes.find((node) => node.name === 'Class 1')!.sortOrder).toBe(9)
-    expect(units.roles).toEqual([])
+    expect(offered.units.map((node) => node.name)).toEqual(['College', 'Grade A', 'Class 1'])
+    expect(offered.units.find((node) => node.name === 'Class 1')!.sortOrder).toBe(9)
     // the role carrying batch administration is shown and refused, not hidden:
     // "reaches beyond this batch" is something somebody can act on
-    expect(here.roles.filter((role) => role.refusal === null).map((role) => role.id)).toEqual([
+    expect(offered.roles.filter((role) => role.refusal === null).map((role) => role.id)).toEqual([
       reviewer,
     ])
-    expect(here.roles.find((role) => role.id !== reviewer)?.refusal).toBe('beyond-batch')
-    expect(elsewhere.roles).toEqual([])
+    expect(offered.roles.find((role) => role.id !== reviewer)?.refusal).toBe('beyond-batch')
     expect(reasonsOf(written).map((entry) => (entry.error as { reason?: string }).reason)).toEqual([
       'node-out-of-batch',
     ])
@@ -566,22 +563,17 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         yield* runSql(sql`
           insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
           values (${f.tenant}, ${f.t1}, ${role}, ${f.gradeA}, 'subtree')`)
-        const plan = yield* assessment.previewAccessSync(f.tenant, batch.id, {}, f.principal)
-        const offered = plan.items.find((change) => change.kind === 'new')!
-        const choice = {
-          kind: 'new' as const,
-          id: offered.id,
-          permissions: offered.permissions,
-        }
-        return yield* assessment.applyAccessSync(
+        const plan = yield* pendingChanges(assessment, f.tenant, batch.id, f.principal)
+        const [{ id }] = plan.offered as [(typeof plan.offered)[number]]
+        return yield* assessment.decideAccessChanges(
           f.tenant,
           batch.id,
-          { accept: [choice, choice] },
+          { act: 'accept', changes: { ids: [id, id] }, reason: null },
           f.principal,
         )
       }),
     )
-    expect(ok(exit)).toEqual({ merged: 1, cleared: 0 })
+    expect(ok(exit)).toEqual({ done: 1, left: 0 })
   })
 
   // Every person-by-unit pair is an assignment, and all of them go in one
@@ -608,7 +600,8 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         // come before any of it is looked up, which is the whole point
         const many = (count: number) => Array.from({ length: count }, () => randomUUID())
         return yield* Effect.exit(
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
             { userIds: many(50), orgNodeIds: many(50), roleId: randomUUID() },
@@ -643,10 +636,17 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
         )
         const many = (count: number) => Array.from({ length: count }, () => randomUUID())
         return yield* Effect.exit(
-          assessment.staffOptions(
+          assessment.planAppointments(
             f.tenant,
             batch.id,
-            { userIds: many(50), orgNodeIds: many(50) },
+            {
+              who: { people: many(50) },
+              roleId: randomUUID(),
+              at: { kind: 'named', unitIds: many(50) },
+              validUntil: null,
+              note: null,
+              from: null,
+            },
             f.principal,
           ),
         )
@@ -658,7 +658,7 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
     ])
   })
 
-  it('offers a role only where it holds for every person and unit chosen', async () => {
+  it('says for whom of the people chosen a role does not hold, and gives it to the others', async () => {
     const exit = await run(
       db.url,
       Effect.gen(function* () {
@@ -691,35 +691,56 @@ describe.runIf(postgresAvailable).concurrent('what staff may be given in a round
           },
           f.principal,
         )
-        const ask = (userIds: readonly string[]) =>
-          assessment.staffOptions(
+        const ask = (people: readonly string[]) =>
+          assessment.planAppointments(
             f.tenant,
             batch.id,
-            { userIds, orgNodeIds: [f.class1] },
+            {
+              who: { people },
+              roleId: counsellor,
+              at: { kind: 'named', unitIds: [f.class1] },
+              validUntil: null,
+              note: null,
+              from: null,
+            },
             f.principal,
           )
         const teacherOnly = yield* ask([f.t1])
         const withAStudent = yield* ask([f.t1, f.s1])
-        // and the write is the same answer, which is what the list is for
-        const written = yield* Effect.exit(
-          assessment.addStaff(
+        // and the write is the same answer, which is what asking is for
+        const nobody = yield* Effect.exit(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
-            { userIds: [f.t1, f.s1], orgNodeIds: [f.class1], roleId: counsellor },
+            { userIds: [f.s1], orgNodeIds: [f.class1], roleId: counsellor },
             f.principal,
           ),
         )
-        return { counsellor, teacherOnly, withAStudent, written }
+        const written = yield* addStaff(
+          assessment,
+          f.tenant,
+          batch.id,
+          { userIds: [f.t1, f.s1], orgNodeIds: [f.class1], roleId: counsellor },
+          f.principal,
+        )
+        return { f, teacherOnly, withAStudent, nobody, written }
       }),
     )
-    const { counsellor, teacherOnly, withAStudent, written } = ok(exit)
-    const refusalOf = (offered: { roles: readonly { id: string; refusal: string | null }[] }) =>
-      offered.roles.find((role) => role.id === counsellor)?.refusal
-    expect(refusalOf(teacherOnly)).toBe(null)
-    // the second person is the one it does not hold for, and an offer that is
-    // true of one pair and false of another is not an answer
-    expect(refusalOf(withAStudent)).toBe('user-type')
-    expect(Exit.isFailure(written)).toBe(true)
+    const { f, teacherOnly, withAStudent, nobody, written } = ok(exit)
+    expect(teacherOnly).toMatchObject({ making: 1, refused: [] })
+    expect(withAStudent).toMatchObject({
+      people: 2,
+      making: 1,
+      refused: [{ person: { userId: f.s1 }, unitName: 'Class 1', refusal: 'user-type' }],
+    })
+    expect(reasonsOf(nobody).map((entry) => (entry.error as { reason?: string }).reason)).toEqual([
+      'nobody-eligible',
+    ])
+    const added = written.staff.filter(({ sources }) =>
+      sources.some(({ origin }) => origin === 'explicit'),
+    )
+    expect(added.map(({ userId }) => userId)).toEqual([f.t1])
   })
 })
 
@@ -778,7 +799,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         const student = { userIds: [f.s1], orgNodeIds: [f.class1] }
         const attempt = (roleId: string, at: string[] = [f.class1]) =>
           Effect.exit(
-            assessment.addStaff(
+            addStaff(
+              assessment,
               f.tenant,
               batch.id,
               { ...student, orgNodeIds: at, roleId },
@@ -797,7 +819,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           // every capability, so the role adds identity and no authority,
           // and shedding it again is an ordinary self-revocation
           themselves: yield* Effect.exit(
-            assessment.addStaff(
+            addStaff(
+              assessment,
               f.tenant,
               batch.id,
               { userIds: [f.principal.userId], orgNodeIds: [f.class1], roleId: open },
@@ -810,9 +833,9 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
       }),
     )
     const { wrongUserType, wrongOrgType, notAssignable, themselves, allowed } = ok(exit)
-    expect(tagOf(wrongUserType)).toBe('ACCESS_DENIED')
-    expect(tagOf(wrongOrgType)).toBe('ACCESS_DENIED')
-    expect(tagOf(notAssignable)).toBe('ACCESS_DENIED')
+    expect(tagOf(wrongUserType)).toBe('ASSESSMENT_ACCESS_INVALID')
+    expect(tagOf(wrongOrgType)).toBe('ASSESSMENT_ACCESS_INVALID')
+    expect(tagOf(notAssignable)).toBe('ASSESSMENT_ACCESS_INVALID')
     expect(Exit.isSuccess(themselves)).toBe(true)
     expect(Exit.isSuccess(allowed)).toBe(true)
   })
@@ -930,15 +953,14 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           },
           f.principal,
         )
-        const listed = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
+        const listed = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
         return listed.staff.map((row) => row.displayName)
       }),
     )
     const names = ok(exit)
-    // the page is chosen by name and its cursor is minted from one, so the
-    // rows have to arrive in that order or the boundary reads as rows going
-    // missing
-    expect(names).toEqual([...names].sort())
+    // whoever answers for the whole of it first, then everybody at one level
+    // by name: the pages of a list have to be cut from one order
+    expect(names).toEqual(['Admin', 'Ada', 'Zoe'])
   })
 
   it('answers a page past the last person on a round with the last page, not a blank', async () => {
@@ -958,8 +980,9 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         )
         // a page after the last one: what a reader lands on after the only
         // person of the page they were reading has gone
-        const everyone = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
-        const far = yield* assessment.listAccess(
+        const everyone = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
+        const far = yield* listAccess(
+          assessment,
           f.tenant,
           batch.id,
           { page: 9, limit: 1 },
@@ -1003,7 +1026,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         )
         const add = () =>
           Effect.exit(
-            assessment.addStaff(
+            addStaff(
+              assessment,
               f.tenant,
               batch.id,
               { userIds: [f.t1], orgNodeIds: [f.class1], roleId: reviewer },
@@ -1012,10 +1036,10 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           )
         const first = yield* add()
         const again = yield* add()
-        // a second unit alongside the one already held is the same request to
-        // an administrator, and it is refused whole rather than half written
+        // beside the unit where it is held already it is given at the other one
         const alongside = yield* Effect.exit(
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
             { userIds: [f.t1], orgNodeIds: [f.class1, f.gradeA], roleId: reviewer },
@@ -1030,7 +1054,10 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
     const reasonOf = (failed: Exit.Exit<unknown, unknown>) =>
       reasonsOf(failed).map((entry) => (entry.error as { reason?: string }).reason)
     expect(reasonOf(again)).toEqual(['already-staffed'])
-    expect(reasonOf(alongside)).toEqual(['already-staffed'])
+    const sources = ok(alongside).staff.flatMap((row) =>
+      row.sources.filter(({ origin }) => origin === 'explicit').map(({ orgNodeId }) => orgNodeId),
+    )
+    expect(sources).toHaveLength(2)
   })
 
   // Appointing somebody again after their appointment ran out used to leave
@@ -1064,7 +1091,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           f.principal,
         )
         const add = () =>
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
             { userIds: [f.t1], orgNodeIds: [f.class1], roleId: reviewer },
@@ -1077,14 +1105,15 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           where tenant_id = ${f.tenant} and user_id = ${f.t1} and resource_id = ${batch.id}`)
         // and somebody appoints the same person to the same place again, next
         // to an appointment of theirs at another unit that still stands
-        yield* assessment.addStaff(
+        yield* addStaff(
+          assessment,
           f.tenant,
           batch.id,
           { userIds: [f.t1], orgNodeIds: [f.gradeA], roleId: reviewer },
           f.principal,
         )
         yield* add()
-        const listed = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
+        const listed = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
         return listed.staff.find((subject) => subject.userId === f.t1)
       }),
     )
@@ -1095,10 +1124,9 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
   })
 
   // A grant bound to a batch can only be revoked through the batch's own
-  // record of it; the general revocation refuses it. Deleting a draft and
-  // clearing a lapsed record both removed that record and left the grant in
-  // force, where it kept its role from being deleted and nobody could revoke
-  // it again.
+  // record of it; the general revocation refuses it. Deleting a draft removed
+  // that record and left the grant in force, where it kept its role from being
+  // deleted and nobody could revoke it again.
   it('revokes what a batch appointed when its record of the appointment goes', async () => {
     const exit = await run(
       db.url,
@@ -1128,7 +1156,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
             f.principal,
           )
         const staff = (batchId: string) =>
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batchId,
             { userIds: [f.t1], orgNodeIds: [f.class1], roleId: reviewer },
@@ -1148,32 +1177,10 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         yield* assessment.deleteBatch(f.tenant, dropped.id, f.principal)
         const afterDelete = yield* grantsOn(dropped.id)
 
-        // a temporary appointment that ran out, cleared from the batch
-        const kept = yield* draft('Kept')
-        yield* staff(kept.id)
-        yield* runSql(sql`
-          update role_grants set valid_until = now() - interval '1 day'
-          where tenant_id = ${f.tenant} and resource_id = ${kept.id}`)
-        const cleared = yield* assessment.applyAccessSync(
-          f.tenant,
-          kept.id,
-          { accept: [] },
-          f.principal,
-        )
-        const afterSync = yield* grantsOn(kept.id)
-        const sources = rowsOf<{ id: string }>(
-          yield* runSql(sql`
-            select id from batch_access_sources
-            where batch_id = ${kept.id} and origin = 'explicit'`),
-        )
-        return { afterDelete, cleared, afterSync, sources }
+        return { afterDelete }
       }),
     )
-    const { afterDelete, cleared, afterSync, sources } = ok(exit)
-    expect(afterDelete).toEqual([true])
-    expect(cleared.cleared).toBe(1)
-    expect(afterSync).toEqual([true])
-    expect(sources).toEqual([])
+    expect(ok(exit).afterDelete).toEqual([true])
   })
 
   // An archived round is read-only, and who may work on it is part of what
@@ -1208,7 +1215,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           },
           f.principal,
         )
-        yield* assessment.addStaff(
+        yield* addStaff(
+          assessment,
           f.tenant,
           batch.id,
           { userIds: [f.t1], orgNodeIds: [f.class1], roleId: reviewer },
@@ -1231,7 +1239,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         yield* assessment.setBatchStatus(f.tenant, batch.id, { status: 'archived' }, f.principal)
 
         const appoint = yield* Effect.exit(
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batch.id,
             { userIds: [f.s2], orgNodeIds: [f.class1], roleId: reviewer },
@@ -1239,24 +1248,17 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           ),
         )
         const accept = yield* Effect.exit(
-          assessment.applyAccessSync(
+          assessment.decideAccessChanges(
             f.tenant,
             batch.id,
-            {
-              accept: [
-                {
-                  kind: 'new',
-                  id: randomUUID(),
-                  permissions: ['assessment.review.process'],
-                },
-              ],
-            },
+            { act: 'accept', changes: { ids: [randomUUID()] }, reason: null },
             f.principal,
           ),
         )
         const deny = (denied: boolean) =>
           Effect.exit(
-            assessment.setAccessDeny(
+            setAccessDeny(
+              assessment,
               f.tenant,
               batch.id,
               { userId: f.t1, permission: 'assessment.review.process', denied },
@@ -1265,30 +1267,26 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           )
         const imposed = yield* deny(true)
         const lifted = yield* deny(false)
-        const clearing = yield* Effect.exit(
-          assessment.applyAccessSync(f.tenant, batch.id, { accept: [] }, f.principal),
-        )
-        const before = yield* assessment.listAccess(f.tenant, batch.id, {}, f.principal)
+        const before = yield* listAccess(assessment, f.tenant, batch.id, {}, f.principal)
         const source = before.staff
           .find((row) => row.userId === f.t1)!
           .sources.find((one) => one.origin === 'explicit')!
         const removed = yield* Effect.exit(
-          assessment.removeStaff(f.tenant, batch.id, source.sourceId, f.principal),
+          removeStaff(assessment, f.tenant, batch.id, source.sourceId, f.principal),
         )
         const appointed = rowsOf<{ revoked: boolean }>(
           yield* runSql(sql`
             select revoked_at is not null as revoked from role_grants
             where tenant_id = ${f.tenant} and resource_id = ${batch.id}`),
         ).map((row) => row.revoked)
-        return { appoint, accept, imposed, lifted, clearing, removed, appointed }
+        return { appoint, accept, imposed, lifted, removed, appointed }
       }),
     )
-    const { appoint, accept, imposed, lifted, clearing, removed, appointed } = ok(exit)
+    const { appoint, accept, imposed, lifted, removed, appointed } = ok(exit)
     expect(tagOf(appoint)).toBe('ASSESSMENT_BATCH_READ_ONLY')
     expect(tagOf(accept)).toBe('ASSESSMENT_BATCH_READ_ONLY')
     expect(tagOf(lifted)).toBe('ASSESSMENT_BATCH_READ_ONLY')
     expect(Exit.isSuccess(imposed)).toBe(true)
-    expect(Exit.isSuccess(clearing)).toBe(true)
     expect(Exit.isSuccess(removed)).toBe(true)
     // the one appointment made while the round ran, revoked with its record
     expect(appointed).toEqual([true])
@@ -1356,7 +1354,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
             f.principal,
           )
         const staff = (batchId: string, userIds: string[]) =>
-          assessment.addStaff(
+          addStaff(
+            assessment,
             f.tenant,
             batchId,
             { userIds, orgNodeIds: [f.class1], roleId: reviewer },
@@ -1364,7 +1363,7 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           )
         const sourceOf = (batchId: string, userId: string) =>
           Effect.map(
-            assessment.listAccess(f.tenant, batchId, {}, f.principal),
+            listAccess(assessment, f.tenant, batchId, {}, f.principal),
             (listed) =>
               listed.staff
                 .find((row) => row.userId === userId)
@@ -1378,7 +1377,7 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
             (result) => rowsOf<{ revoked: boolean }>(result).map((row) => row.revoked),
           )
         const remove = (batchId: string, sourceId: string, as: Principal) =>
-          Effect.exit(assessment.removeStaff(f.tenant, batchId, sourceId, as))
+          Effect.exit(removeStaff(assessment, f.tenant, batchId, sourceId, as))
 
         const batch = yield* draft('Staffed')
         yield* staff(batch.id, [f.t1, f.s2])
@@ -1392,17 +1391,10 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         const byAppointer = yield* remove(batch.id, t1Source, appointer)
         const byAdministrator = yield* remove(batch.id, s2Source, f.principal)
 
-        // the batch's own records closing, pressed by the same clerk
+        // the batch's own record closing, pressed by the same clerk
         const dropped = yield* draft('Dropped')
         yield* staff(dropped.id, [f.t1])
         const deleted = yield* Effect.exit(assessment.deleteBatch(f.tenant, dropped.id, clerk))
-        const emptied = yield* draft('Emptied')
-        yield* staff(emptied.id, [f.t1])
-        // the organization takes back what the batch accepted from the office
-        yield* runSql(sql`delete from role_permissions where role_id = ${reviewer}`)
-        const synced = yield* Effect.exit(
-          assessment.applyAccessSync(f.tenant, emptied.id, { accept: [] }, clerk),
-        )
         return {
           byClerk,
           afterClerk,
@@ -1412,8 +1404,6 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           afterAdministrator: yield* grantsOn(batch.id, f.s2),
           deleted,
           afterDelete: yield* grantsOn(dropped.id, f.t1),
-          synced,
-          afterSync: yield* grantsOn(emptied.id, f.t1),
           t1Source,
         }
       }),
@@ -1428,8 +1418,6 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
     expect(answer.afterAdministrator).toEqual([true])
     expect(Exit.isSuccess(answer.deleted)).toBe(true)
     expect(answer.afterDelete).toEqual([true])
-    expect(Exit.isSuccess(answer.synced)).toBe(true)
-    expect(answer.afterSync).toEqual([true])
   })
 
   // The removal press follows the same question the removal asks: running
@@ -1488,7 +1476,8 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           },
           f.principal,
         )
-        yield* assessment.addStaff(
+        yield* addStaff(
+          assessment,
           f.tenant,
           batch.id,
           { userIds: [f.t1, appointer.userId], orgNodeIds: [f.class1], roleId: reviewer },
@@ -1498,7 +1487,7 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         // each offers the removal; what the organization hands the round
         // never does
         const offered = (as: Principal) =>
-          Effect.map(assessment.listAccess(f.tenant, batch.id, {}, as), (listed) => {
+          Effect.map(listAccess(assessment, f.tenant, batch.id, {}, as), (listed) => {
             const sources = listed.staff.flatMap((row) =>
               row.sources.map((source) => ({ who: row.userId, source })),
             )
@@ -1518,11 +1507,11 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           byAppointer: yield* offered(appointer),
           byAdministrator: yield* offered(f.principal),
         }
-        const t1Source = (yield* assessment.listAccess(f.tenant, batch.id, {}, clerk)).staff
+        const t1Source = (yield* listAccess(assessment, f.tenant, batch.id, {}, clerk)).staff
           .find((row) => row.userId === f.t1)!
           .sources.find((source) => source.origin === 'explicit')!.sourceId
         // what a write hands back is the same projection, for whoever wrote
-        const after = yield* assessment.removeStaff(f.tenant, batch.id, t1Source, appointer)
+        const after = yield* removeStaff(assessment, f.tenant, batch.id, t1Source, appointer)
         return {
           ...before,
           after: after.staff.flatMap((row) =>

@@ -11,6 +11,8 @@ import { makeStagePeopleMethods, type StagePeopleMethods } from '../phase/people
 import { type PhaseMethods, makePhaseMethods } from '../phase/service.ts'
 import { type TemplateMethods, makeTemplateMethods } from '../phase/templates.ts'
 import { makePhaseGates } from '../phase/gates.ts'
+import { type AccessExportingMethods, makeAccessExportingMethods } from '../access/exporting.ts'
+import { type AccessImportingMethods, makeAccessImportingMethods } from '../access/importing.ts'
 import { type AccessMethods, makeAccessMethods } from '../access/service.ts'
 import { makeAccessReading } from '../access/reading.ts'
 import { type RosterMethods, makeRosterMethods } from '../roster/service.ts'
@@ -61,6 +63,8 @@ export interface AssessmentMethods
     StagePeopleMethods,
     TemplateMethods,
     AccessMethods,
+    AccessImportingMethods,
+    AccessExportingMethods,
     RosterMethods,
     PlacementMethods,
     ItemMethods,
@@ -93,6 +97,12 @@ export const make = Effect.fn('Assessment.make')(function* () {
 
   const access = makeAccessReading(context)
   const authority = makeBatchAuthority(context, access)
+  // the reading behind the page is its files' as well, and nobody else's
+  const { readStaff, readActs, viewsOf, ...staffMethods } = makeAccessMethods(
+    context,
+    access,
+    authority,
+  )
   const gates = makePhaseGates(context, access)
   const cards = makeBatchCards(context)
   const { requireBatchVisible, requireRosterReach, requireAccountReach } = authority
@@ -163,7 +173,18 @@ export const make = Effect.fn('Assessment.make')(function* () {
     ...makeArrangingMethods(context, authority),
     ...makeStagePeopleMethods(context, authority),
     ...makeTemplateMethods(context, authority),
-    ...makeAccessMethods(context, access, authority),
+    ...staffMethods,
+    ...makeAccessImportingMethods(
+      { ...context, businessNoLabel },
+      readStaff,
+      staffMethods,
+      authority,
+    ),
+    ...makeAccessExportingMethods(
+      { ...context, businessNoLabel },
+      { readStaff, readActs, viewsOf },
+      authority,
+    ),
     ...makeRosterMethods(context, authority, { standingsOf, businessNoLabel }),
     ...makePlacementMethods(context, authority),
     ...makeItemMethods({

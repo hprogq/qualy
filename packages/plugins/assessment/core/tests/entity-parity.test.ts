@@ -33,6 +33,7 @@ const DEPENDENCY_TABLES = [
   'role_allowed_user_types',
   'role_grant_rules',
   'role_grants',
+  'role_permission_withdrawals',
   'role_permissions',
   'roles',
   'auth_flows',
@@ -61,6 +62,7 @@ const TABLES = [
   'assessment_item_revisions',
   'assessment_items',
   'batch_access_denies',
+  'batch_access_refusals',
   'batch_access_source_permissions',
   'batch_access_sources',
   'batch_config_revisions',
@@ -92,10 +94,12 @@ const TABLES = [
   'score_groups',
 ]
 
-const baseline = readFileSync(
-  new URL('../db/baseline/0001_state_changes.sql', import.meta.url),
-  'utf8',
-)
+// what the fragments define, in the order a migration compiles them
+const baseline = [
+  '0001_state_changes.sql',
+  '0002_response_terms.sql',
+  '0003_access_handling.sql',
+].map((name) => readFileSync(new URL(`../db/baseline/${name}`, import.meta.url), 'utf8'))
 
 describe.runIf(postgresAvailable)('a schema built from assessment entities', () => {
   it('has the columns, constraints and indexes the lineage builds', async () => {
@@ -107,7 +111,7 @@ describe.runIf(postgresAvailable)('a schema built from assessment entities', () 
         entities: [...orgEntities, ...authEntities, ...rbacEntities, ...storageEntities],
         tables: DEPENDENCY_TABLES,
       },
-      afterCreate: [...compositeForeignKeys, baseline],
+      afterCreate: [...compositeForeignKeys, ...baseline],
     })
 
     for (const what of ['columns', 'constraints', 'indexes'] as const) {

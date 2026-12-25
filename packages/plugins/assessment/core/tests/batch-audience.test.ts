@@ -10,6 +10,7 @@ import { Assessment } from '../src/server/index.ts'
 import { HOUR, phase, refusal, rowsOf, seed, tagOf, toSpec } from './support/batches.ts'
 import { ok, one, run } from './support/round.ts'
 import { schedulePhase } from '../src/testkit.ts'
+import { addStaff } from './support/staff.ts'
 
 // Who sees a round, and what a stage opens to whom.
 
@@ -190,7 +191,8 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
           },
           f.principal,
         )
-        yield* assessment.addStaff(
+        yield* addStaff(
+          assessment,
           f.tenant,
           staffed.id,
           { userIds: [f.s2], orgNodeIds: [f.class1], roleId: reviewer },
@@ -201,15 +203,13 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
         const grants = rowsOf<{ id: string }>(
           yield* runSql(sql`select id from role_grants where user_id = ${f.s2}`),
         )
-        for (const grant of grants) {
-          yield* rbac.revokeAssignment({
-            tenantId: f.tenant,
-            assignmentId: grant.id,
-            resource: { namespace: 'assessment', type: 'batch', id: staffed.id },
-            actor: f.principal,
-            authority: 'appointment',
-          })
-        }
+        yield* rbac.revokeAssignments({
+          tenantId: f.tenant,
+          assignmentIds: grants.map((grant) => grant.id),
+          resource: { namespace: 'assessment', type: 'batch', id: staffed.id },
+          actor: f.principal,
+          authority: 'appointment',
+        })
         const afterRevoke = yield* assessment.listBatches(f.tenant, { limit: 20 }, worker)
         return { roster, seenByStranger, openedByStranger, whileStaff, afterRevoke }
       }),
