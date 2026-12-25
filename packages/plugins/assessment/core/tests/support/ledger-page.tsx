@@ -4,9 +4,13 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { Button } from '@qualy/ui/button'
 import { useParams } from 'react-router'
 import { assessmentApi } from '../../src/client/api.ts'
-import type { EntryDto, FilingGateDto, ItemDto } from '../../src/client/entry/model.ts'
+import {
+  type EntryDto,
+  type FilingGateDto,
+  type ItemDto,
+  recordedOnly,
+} from '../../src/client/entry/model.ts'
 import { useMyEntriesQuery } from '../../src/client/entry/my-entries.ts'
-import { filingOf } from '../../src/client/entry/workspace/model.ts'
 import { filingShutOf } from '../../src/client/result/ledger.ts'
 import { ResultLedger } from '../../src/client/result/ResultLedger.tsx'
 
@@ -42,9 +46,17 @@ export function LedgerPage() {
     questions.flatMap((question) => {
       const gate = gates.find((one) => one.itemId === question.id)
       if (gate === undefined) return []
-      const own = entries.filter((entry) => entry.itemId === question.id)
-      const filing = filingOf(question, own, gate)
-      return filing.mayAdd && !filing.shut ? [question.id] : []
+      const own = entries.filter(
+        (entry) => entry.itemId === question.id && entry.status !== 'voided',
+      )
+      // a declaration kept as a draft is the one to hand on, not a second one
+      const begun =
+        question.itemType === 'declaration' && own.some(({ status }) => status === 'draft')
+      // nor does the office's own question take one, whatever the stage allows
+      const room =
+        !recordedOnly(question) &&
+        (question.maxEntries === null || own.length < question.maxEntries)
+      return room && !begun && gate.create.state === 'available' ? [question.id] : []
     }),
   )
   const toEntries = (search?: Record<string, string>) =>

@@ -855,20 +855,21 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
         )
         const roster = yield* assessment.listParticipants(f.tenant, batch.id, { limit: 50 }, mine)
         const s1 = roster.find((row) => row.userId === f.s1)!
-        yield* assessment.setParticipantStatus(
+        yield* assessment.removeParticipants(
           f.tenant,
           batch.id,
-          s1.id,
-          'excluded',
-          'transferring',
+          { whom: { participantIds: [s1.id] }, reason: 'transferring' },
           mine,
         )
         // and the student moves to a class this administrator has nothing to
         // do with
         yield* runSql(sql`
           update users set primary_org_node_id = ${f.class3} where id = ${f.s1}`)
-        const readmitted = yield* Effect.exit(
-          assessment.setParticipantStatus(f.tenant, batch.id, s1.id, 'active', undefined, mine),
+        const readmitted = yield* assessment.readmitParticipants(
+          f.tenant,
+          batch.id,
+          { participantIds: [s1.id] },
+          mine,
         )
         // the row is still excluded, and its anchor was not rewritten
         const after = yield* assessment.listParticipants(
@@ -877,14 +878,14 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           { limit: 50, status: 'excluded' },
           mine,
         )
-        return { readmitted, after }
+        return { readmitted, after, id: s1.id }
       }),
     )
-    const { readmitted, after } = ok(exit)
-    expect(tagOf(readmitted)).toBe('ASSESSMENT_PARTICIPANT_INVALID')
-    expect(
-      reasonsOf(readmitted).map((entry) => (entry.error as { reason?: string }).reason),
-    ).toEqual(['user-out-of-scope'])
+    const { readmitted, after, id } = ok(exit)
+    expect(readmitted).toEqual({
+      readmitted: 0,
+      refused: [{ participantId: id, why: 'user-out-of-scope' }],
+    })
     expect(after).toHaveLength(1)
   })
 

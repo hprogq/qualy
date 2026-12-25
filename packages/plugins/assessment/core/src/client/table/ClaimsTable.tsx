@@ -238,7 +238,7 @@ export function ClaimsTable<Row>({
                 key={column.key}
                 {...stylex.props(
                   styles.cell,
-                  column.kind === 'number' && styles.figure,
+                  column.kind === 'number' && column.left !== true && styles.figure,
                   seatOf(column),
                 )}
               >

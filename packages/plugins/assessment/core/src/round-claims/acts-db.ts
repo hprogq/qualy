@@ -253,8 +253,8 @@ const actsWithClaims = (k: Query, scope: ActScope) =>
     )
 
 export interface ActsAsked extends ActScope {
-  /** only the people of the unit with this path, and of those below it */
-  readonly under: string | null
+  /** only the people who stand at one of these places */
+  readonly under: readonly string[] | null
   readonly narrowings: readonly Narrowing[]
   readonly order: TableOrder
   readonly page: number
@@ -309,6 +309,7 @@ export const actsPage = (input: ActsAsked) =>
       .select([
         'act.id as id',
         'bp.id as person',
+
         'bp.assessmentAnchorNodeId as unit',
         'bp.anchorPath as place',
         'act.at as since',

@@ -90,7 +90,7 @@ export async function traceDevelopmentPaint(
       })
     }
     if (name === 'cold-roster')
-      await page.route('**/ParticipantResultsPage.tsx*', async (route) => {
+      await page.route('**/RosterPage.tsx*', async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 1800))
         await route.continue()
       })

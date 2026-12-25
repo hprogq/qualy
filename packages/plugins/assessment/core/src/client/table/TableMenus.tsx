@@ -251,13 +251,18 @@ export function FieldsMenu({
   }
   // what was filed, what only a reviewer says and what the table adds itself,
   // each under a word of its own where there is more than one of them
+  const headed = [...new Set(choosable.flatMap(({ part }) => part ?? []))]
   const parts = [
+    ...headed.map((name) => ({ name, columns: choosable.filter(({ part }) => part === name) })),
     {
       name: m.claims_filed(),
       columns: choosable.filter((one) => one.field === true && one.staff !== true),
     },
     { name: m.claims_byReviewer(), columns: choosable.filter((one) => one.staff === true) },
-    { name: m.table_ofReview(), columns: choosable.filter((one) => one.field !== true) },
+    {
+      name: m.table_ofReview(),
+      columns: choosable.filter((one) => one.field !== true && one.part === undefined),
+    },
   ].filter((part) => part.columns.length > 0)
   /** one of the question's fields stays: a table of nothing but names lists no claims */
   const last = (column: Column) =>

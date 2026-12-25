@@ -186,7 +186,7 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
     await db?.dispose()
   })
 
-  it('imports a query once, and never again on its own', async () => {
+  it('draws a unit once, and never again on its own', async () => {
     const exit = await run(
       db.url,
       Effect.gen(function* () {
@@ -213,17 +213,12 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
           f.principal,
         )
 
-        // and the same import run again offers exactly them
-        const preview = yield* assessment.previewImport(
+        // and whom the same units would still add is exactly them
+        const sources = yield* assessment.getRosterSources(f.tenant, batch.id, f.principal)
+        const imported = yield* assessment.addParticipants(
           f.tenant,
           batch.id,
-          { orgNodeIds: [f.gradeA], userTypeIds: [f.studentType] },
-          f.principal,
-        )
-        const imported = yield* assessment.importParticipants(
-          f.tenant,
-          batch.id,
-          { orgNodeIds: [f.gradeA], userTypeIds: [f.studentType] },
+          { units: [{ unitId: f.gradeA, whole: true }], userTypeIds: [f.studentType] },
           f.principal,
         )
         const after = yield* assessment.listParticipants(
@@ -232,11 +227,11 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
           { limit: 50 },
           f.principal,
         )
-        const history = yield* assessment.listImports(f.tenant, batch.id, {}, f.principal)
-        return { atCreation, untouched, preview, imported, after, history, late }
+        const history = yield* assessment.listRosterChanges(f.tenant, batch.id, {}, f.principal)
+        return { f, atCreation, untouched, sources, imported, after, history, late }
       }),
     )
-    const { atCreation, untouched, preview, imported, after, history, late } = ok(exit)
+    const { f, atCreation, untouched, sources, imported, after, history, late } = ok(exit)
 
     // creating the batch ran the query once
     expect(atCreation.length).toBeGreaterThan(0)
@@ -244,17 +239,31 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
     expect(untouched.map((row) => row.userId).sort()).toEqual(
       atCreation.map((row) => row.userId).sort(),
     )
-    // running it again is a decision, and it offers only what is new
-    expect(preview).toEqual({ candidates: 1, cannotSubmit: 0, systemAccounts: 0 })
-    expect(imported).toEqual({ added: 1, cannotSubmit: 0, systemAccounts: 0 })
+    // drawing it again is a decision, and it takes only who is new
+    const under = (unitId: string): readonly string[] => [
+      unitId,
+      ...sources.units.filter((unit) => unit.parentId === unitId).flatMap(({ id }) => under(id)),
+    ]
+    const free = sources.units
+      .filter(({ id }) => under(f.gradeA).includes(id))
+      .flatMap(({ people }) => people)
+      .filter(({ userTypeId }) => userTypeId === f.studentType)
+      .reduce((sum, one) => sum + one.free, 0)
+    expect(free).toBe(1)
+    expect(imported).toEqual({ added: 1, readmitted: 0 })
     expect(after.map((row) => row.userId)).toContain(late)
-    // both runs are recorded as the acts they were, and the page says it
-    // has reached the end rather than leaving the reader to guess
-    expect(history.items.map((row) => row.importedCount)).toEqual([1, atCreation.length])
+    // both draws are on record as the acts they were, by the unit they named,
+    // and the page says it has reached the end rather than leaving the reader
+    // to guess
+    expect(history.items.map(({ kind, many, units }) => [kind, many, units])).toEqual([
+      ['included', 1, ['Grade A']],
+      ['included', atCreation.length, ['Grade A']],
+    ])
+    expect(history.items[0]!.people.map(({ name }) => name)).toEqual(['Late'])
     expect(history.nextCursor).toBeNull()
   })
 
-  it('imports only people the caller actually administers', async () => {
+  it('draws only people the caller actually administers', async () => {
     const exit = await run(
       db.url,
       Effect.gen(function* () {
@@ -301,17 +310,23 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
 
         // the students all stand in classes below the grade, so asking for the
         // grade must offer none of them
-        const preview = yield* assessment.previewImport(
+        const sources = yield* assessment.getRosterSources(f.tenant, batch.id, asCoordinator)
+        const added = yield* assessment.addParticipants(
           f.tenant,
           batch.id,
-          { orgNodeIds: [f.gradeA], userTypeIds: [f.studentType] },
+          { units: [{ unitId: f.gradeA, whole: true }], userTypeIds: [f.studentType] },
           asCoordinator,
         )
-        return { preview }
+        return { sources, added, f }
       }),
     )
-    const { preview } = ok(exit)
-    expect(preview).toEqual({ candidates: 0, cannotSubmit: 0, systemAccounts: 0 })
+    const { sources, added, f } = ok(exit)
+    expect(
+      sources.units
+        .flatMap(({ people }) => people)
+        .filter((one) => one.userTypeId === f.studentType),
+    ).toEqual([])
+    expect(added).toEqual({ added: 0, readmitted: 0 })
   })
 
   it('adds people by name, skipping whoever is already taking part', async () => {
@@ -332,17 +347,18 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
         const added = yield* assessment.addParticipants(
           f.tenant,
           batch.id,
-          [...already, f.s3],
+          { userIds: [...already, f.s3] },
           f.principal,
         )
         const stranger = yield* Effect.exit(
-          assessment.addParticipants(f.tenant, batch.id, [randomUUID()], f.principal),
+          assessment.addParticipants(f.tenant, batch.id, { userIds: [randomUUID()] }, f.principal),
         )
         return { added, stranger, already }
       }),
     )
     const { added, stranger, already } = ok(exit)
-    expect(added).toEqual({ added: 1, skipped: already.length, cannotSubmit: 0, systemAccounts: 0 })
+    expect(already.length).toBeGreaterThan(0)
+    expect(added).toEqual({ added: 1, readmitted: 0 })
     expect(reasonIn(stranger)).toBe('user-not-found')
   })
 
@@ -359,19 +375,17 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
           { limit: 50 },
           f.principal,
         ))[0]!
-        yield* assessment.setParticipantStatus(
+        yield* assessment.removeParticipants(
           f.tenant,
           batch.id,
-          first.id,
-          'excluded',
-          'left the class',
+          { whom: { participantIds: [first.id] }, reason: 'left the class' },
           f.principal,
         )
         // adding them again is not a second membership; it is this one, back
         const added = yield* assessment.addParticipants(
           f.tenant,
           batch.id,
-          [first.userId],
+          { userIds: [first.userId] },
           f.principal,
         )
         const rows = rowsOf<{ id: string; status: string; exclusion_reason: string | null }>(
@@ -383,7 +397,7 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
       }),
     )
     const { added, rows, first } = ok(exit)
-    expect(added).toEqual({ added: 1, skipped: 0, cannotSubmit: 0, systemAccounts: 0 })
+    expect(added).toEqual({ added: 0, readmitted: 1 })
     // one row, the same one, and the withdrawal cleared off it
     expect(rows).toHaveLength(1)
     expect(rows[0]!.id).toBe(first.id)
@@ -482,12 +496,10 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
           { limit: 50 },
           f.principal,
         ))[0]!
-        const excluded = yield* assessment.setParticipantStatus(
+        const excluded = yield* assessment.removeParticipants(
           f.tenant,
           batch.id,
-          first.id,
-          'excluded',
-          'transferred out',
+          { whom: { participantIds: [first.id] }, reason: 'transferred out' },
           f.principal,
         )
         const row = one<{ status: string; excluded_by: string | null; exclusion_reason: string }>(
@@ -495,24 +507,22 @@ describe.runIf(postgresAvailable).concurrent('the roster management face', () =>
             select status, excluded_by, exclusion_reason from batch_participants
             where id = ${first.id}`),
         )
-        const back = yield* assessment.setParticipantStatus(
+        const back = yield* assessment.readmitParticipants(
           f.tenant,
           batch.id,
-          first.id,
-          'active',
-          undefined,
+          { participantIds: [first.id] },
           f.principal,
         )
         return { excluded, row, back }
       }),
     )
     const { excluded, row, back } = ok(exit)
-    expect(excluded.status).toBe('excluded')
+    expect(excluded).toEqual({ removed: 1 })
     // the row stays, and says who did it and why
     expect(row.status).toBe('excluded')
     expect(row.exclusion_reason).toBe('transferred out')
     expect(row.excluded_by).not.toBeNull()
-    expect(back.status).toBe('active')
+    expect(back).toEqual({ readmitted: 1, refused: [] })
   })
 
   it('records a configuration change as one event that moves the counter', async () => {
@@ -589,13 +599,6 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
     await db?.dispose()
   })
 
-  const byName = (f: Seeded, batchId: string) =>
-    Effect.gen(function* () {
-      const assessment = yield* Assessment
-      const rows = yield* assessment.listParticipants(f.tenant, batchId, { limit: 50 }, f.principal)
-      return new Map(rows.map((row) => [row.displayName, row]))
-    })
-
   const differences = (f: Seeded, batchId: string, as?: Principal) =>
     Effect.flatMap(Assessment, (assessment) =>
       assessment.listParticipantPlacements(f.tenant, batchId, {}, as ?? f.principal),
@@ -614,7 +617,7 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
         yield* f.moveUser(f.s1, f.class2)
         yield* f.setUserType(f.s2, f.teacherType)
         const offered = yield* differences(f, batch.id)
-        const marks = yield* byName(f, batch.id)
+        const counted = yield* assessment.countBesideRoster(f.tenant, batch.id, {}, f.principal)
         const s1 = offered.items.find((row) => row.displayName === 'S1')!
         const s2 = offered.items.find((row) => row.displayName === 'S2')!
         // nothing moved on its own
@@ -668,7 +671,7 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
           f,
           fresh,
           offered,
-          marks,
+          counted,
           s1,
           s2,
           untouched,
@@ -682,16 +685,19 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
       }),
     )
     const r = ok(exit)
-    expect(r.fresh).toMatchObject({ items: [], changedTotal: 0, unavailableTotal: 0 })
-    expect(r.offered.changedTotal).toBe(2)
+    expect(r.fresh).toMatchObject({ items: [], total: 0, kinds: [] })
+    expect(r.offered.total).toBe(2)
+    expect(r.offered.kinds).toEqual([
+      { kind: 'unit', many: 1 },
+      { kind: 'type', many: 1 },
+    ])
     expect(r.s1.changes).toEqual(['placement'])
     expect(r.s2.changes).toEqual(['user-type'])
     expect(r.s1.canSync).toBe(true)
     expect(r.s1.frozen.units.at(-1)?.name).toBe('Class 1')
     expect(r.s1.current?.units.at(-1)?.name).toBe('Class 2')
-    // the roster itself says who has a difference, and nobody else
-    expect(r.marks.get('S1')?.placement).toBe('changed')
-    expect(r.marks.get('S4')?.placement).toBe('current')
+    // beside the roster stands how many there are
+    expect(r.counted.moved).toBe(2)
     expect(r.untouched).toBe(r.s1.frozen.units.at(-1)?.id)
 
     expect(r.settled).toEqual({ synced: 1, kept: 1 })
@@ -727,7 +733,9 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
     )
     const { renamed, moved } = ok(exit)
     expect(renamed.items).toEqual([])
-    expect(moved.items.map((row) => [row.displayName, row.changes])).toEqual([['S2', ['ancestry']]])
+    expect(moved.items.map((row) => [row.displayName, row.kind, row.changes])).toEqual([
+      ['S2', 'above', ['ancestry']],
+    ])
   })
 
   it('refuses the whole selection when one of it moved again since it was shown', async () => {
@@ -836,11 +844,62 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
     )
     const { row, sync, keep } = ok(exit)
     expect(row.canSync).toBe(false)
-    expect(row.currentBeyondReach).toBe(true)
+    expect(row.kind).toBe('beyond')
     // that they moved is theirs to see; the other grade's units are not
     expect(row.current).toBeNull()
     expect(tagOf(sync)).toBe('ASSESSMENT_PARTICIPANT_INVALID')
     expect(reasonIn(sync)).toBe('user-out-of-scope')
     expect(keep).toEqual({ synced: 0, kept: 1 })
+  })
+
+  // Nowhere to take them to: the way out is off the roster, or knowing of it
+  // and leaving them on. The account coming back into use is a new state.
+  it('lets somebody whose account is out of use be kept on, and takes them nowhere', async () => {
+    const exit = await run(
+      db.url,
+      Effect.gen(function* () {
+        const f = yield* seed('out-of-use')
+        const assessment = yield* Assessment
+        const batch = yield* activateBatch(f, 'Batch', [f.gradeA])
+        const use = (enabled: boolean) =>
+          runSql(sql`update users set enabled = ${enabled} where id = ${f.s1}`)
+        yield* use(false)
+        const shown = yield* differences(f, batch.id)
+        const [row] = shown.items
+        const decide = (decision: 'sync' | 'keep') =>
+          assessment.reconcileParticipantPlacements(
+            f.tenant,
+            batch.id,
+            {
+              decisions: [
+                {
+                  participantId: row!.participantId,
+                  observedFingerprint: row!.observedFingerprint,
+                  decision,
+                },
+              ],
+            },
+            f.principal,
+          )
+        const synced = yield* Effect.exit(decide('sync'))
+        const kept = yield* decide('keep')
+        const after = yield* differences(f, batch.id)
+        yield* use(true)
+        yield* f.moveUser(f.s1, f.class2)
+        const back = yield* differences(f, batch.id)
+        return { row, synced, kept, after, back }
+      }),
+    )
+    const { row, synced, kept, after, back } = ok(exit)
+    expect(row).toMatchObject({
+      kind: 'off',
+      unavailable: 'disabled',
+      current: null,
+      canSync: false,
+    })
+    expect(reasonIn(synced)).toBe('user-not-eligible')
+    expect(kept).toEqual({ synced: 0, kept: 1 })
+    expect(after.items).toEqual([])
+    expect(back.items.map(({ kind }) => kind)).toEqual(['unit'])
   })
 })

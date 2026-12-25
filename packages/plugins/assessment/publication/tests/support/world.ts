@@ -425,12 +425,10 @@ export const world = (slug: string) =>
     const waiting = yield* file('wang', items.race)
     // -0.50
     yield* recorded('zhao', items.offence)
-    yield* assessment.setParticipantStatus(
+    yield* assessment.removeParticipants(
       t,
       batch.id,
-      participant('gone'),
-      'excluded',
-      'left',
+      { whom: { participantIds: [participant('gone')] }, reason: 'left' },
       admin,
     )
 

@@ -229,22 +229,15 @@ const adminTasks = (
       count: cannotAppeal,
       items: appealItems.map((one) => one.id),
     })
-  const { changed, unavailable } = alerts.placements
-  if (changed > 0 || unavailable > 0)
+  if (alerts.moved > 0)
     add({
       key: 'admin-placements',
-      title:
-        changed > 0
-          ? m.placement_prompt({ count: changed })
-          : m.placement_unavailablePrompt({ count: unavailable }),
+      title: m.placement_prompt({ count: alerts.moved }),
       where: m.participantResults_tab(),
-      note:
-        changed > 0 && unavailable > 0
-          ? m.overview_adminPlacementsGone({ count: unavailable })
-          : null,
+      note: null,
       act: m.desk_check(),
-      to: { page: 'assessment/batch-results' },
-      count: changed > 0 ? changed : unavailable,
+      to: { page: 'assessment/batch-results', search: { tab: 'moved' } },
+      count: alerts.moved,
     })
   if (alerts.accessPending > 0)
     add({

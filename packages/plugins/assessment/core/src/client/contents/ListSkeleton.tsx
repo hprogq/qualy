@@ -29,7 +29,7 @@ const Lines = ({ page, title }: { page: string; title: string }) => (
       </div>
     </FolioHead>
     <FolioBody>
-      <div {...stylex.props(styles.rows)}>
+      <div data-testid="list-pending" {...stylex.props(styles.rows)}>
         {[22, 30, 26, 34, 20, 28, 24].map((wide) => (
           <div key={wide} {...stylex.props(styles.row)}>
             <Skeleton height={14} width="14%" />

@@ -14,7 +14,6 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { assessmentApi } from '../api.ts'
 
-import { UNNAMED } from './unit-path.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 
@@ -25,6 +24,9 @@ import * as m from '#messages'
 
 /** people per page */
 const PAGE_SIZE = 10
+
+/** where a unit on the way down stands whose name is not to hand: its place is kept */
+const UNNAMED = '…'
 
 const styles = stylex.create({
   people: {

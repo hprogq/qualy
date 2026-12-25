@@ -28,6 +28,8 @@ export const overviewFixtureKey = (url: URL) => {
   return `${url.pathname}?${search.toString()}`
 }
 export let slowActivityReads = 0
+/** how many times a roster was answered with nobody scored yet */
+let unscoredReads = 0
 let activityGate: Promise<void> = Promise.resolve()
 export const holdActivity = () => {
   let release!: () => void
@@ -143,20 +145,12 @@ export const mountHandler = async () => {
       }
       if (url.pathname.startsWith('/api') || url.pathname.startsWith('/health')) {
         if (
-          (/\/participants\/[^/]+(?:\/|$)/.test(url.pathname) &&
-            /(?:^|;\s*)acceptance_fault=participant-slow(?:;|$)/.test(
-              String(request.headers['cookie'] ?? ''),
-            )) ||
-          (/\/(?:participant-accounts|roster-units)$/.test(url.pathname) &&
+          (/\/roster(?:\/people)?$/.test(url.pathname) &&
             /(?:^|;\s*)acceptance_fault=roster-slow(?:;|$)/.test(
               String(request.headers['cookie'] ?? ''),
             )) ||
           (url.pathname.endsWith('/me/activity') &&
             /(?:^|;\s*)acceptance_fault=activity-slow(?:;|$)/.test(
-              String(request.headers['cookie'] ?? ''),
-            )) ||
-          (url.pathname.endsWith('/participant-scores') &&
-            /(?:^|;\s*)acceptance_fault=scores-slow(?:;|$)/.test(
               String(request.headers['cookie'] ?? ''),
             ))
         ) {
@@ -178,6 +172,31 @@ export const mountHandler = async () => {
             redirect: 'manual',
           }),
         )
+        // A round somebody files in whose people are not scored yet on the first
+        // read of them: what a large one answers while it works the points out.
+        if (
+          web.method === 'GET' &&
+          upstream.ok &&
+          /\/roster(?:\/people)?$/.test(url.pathname) &&
+          /(?:^|;\s*)acceptance_fault=points-slow(?:;|$)/.test(web.headers.get('cookie') ?? '')
+        ) {
+          const data = (yield* Effect.promise(() => upstream.json())) as Record<string, unknown>
+          const said = url.pathname.endsWith('/roster')
+            ? { ...data, begun: true }
+            : unscoredReads++ > 0
+              ? data
+              : {
+                  ...data,
+                  items: (data['items'] as readonly object[]).map((one) => ({
+                    ...one,
+                    total: null,
+                    points: null,
+                  })),
+                  scoredAt: null,
+                  scoring: true,
+                }
+          return HttpServerResponse.text(JSON.stringify(said), { contentType: 'application/json' })
+        }
         // Non-zero notices for the first-paint probe, after normal access checks.
         if (
           web.method === 'GET' &&

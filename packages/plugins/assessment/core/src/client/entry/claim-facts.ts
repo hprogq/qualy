@@ -1,3 +1,5 @@
+import type { EntryDto, ItemDto } from './model.ts'
+
 // What a claim's own row says of it beside its name: the last thing that
 // happened to it and when, a reviewer's words it carries, and how many files
 // its current version holds.
@@ -128,3 +130,15 @@ export const claimFilesOf = (claim: ClaimFactsSource, formConfig: unknown): numb
   }
   return count
 }
+
+/**
+ * A claim that ended voided under a question since withdrawn: it went with
+ * the question rather than being given up by its owner. Read off the
+ * question, so a claim given up before its question was withdrawn reads the
+ * same way - either way it ended without counting.
+ */
+export const voidedWithItem = (entry: EntryDto, item: Pick<ItemDto, 'status'>): boolean =>
+  entry.status === 'voided' &&
+  entry.source !== 'record' &&
+  entry.source !== 'import' &&
+  item.status === 'voided'

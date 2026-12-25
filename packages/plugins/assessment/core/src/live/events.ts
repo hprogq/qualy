@@ -22,6 +22,8 @@ const liveKind = Schema.Literals([
   'item-changed',
   /** a provisional result moved */
   'result-changed',
+  /** who is on the roster changed, or where the round has somebody stand */
+  'roster-changed',
   /**
    * the batch entered another phase - by hand, or by the sweep ratifying a
    * boundary the clock crossed. Every capability a screen renders may have

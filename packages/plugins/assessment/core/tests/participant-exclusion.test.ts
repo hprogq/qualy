@@ -60,12 +60,10 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
             ),
           ).id
 
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'transferred out',
+            { whom: { participantIds: [g.p1] }, reason: 'transferred out' },
             admin,
           )
 
@@ -99,7 +97,7 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
           const card = (yield* assessment.listMyEntries(f.t, g.batch.id, {}, s1)).entries[0]!
 
           // back on the roster: the claim is a draft its owner sends again
-          yield* assessment.setParticipantStatus(f.t, g.batch.id, g.p1, 'active', undefined, admin)
+          yield* assessment.readmitParticipants(f.t, g.batch.id, { participantIds: [g.p1] }, admin)
           const again = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
           return { round, lastEvent, ask, claim, queued, answered, card, again, roundId }
         }),
@@ -165,12 +163,10 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
             s1,
           )
 
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'transferred out',
+            { whom: { participantIds: [g.p1] }, reason: 'transferred out' },
             admin,
           )
 
@@ -188,7 +184,7 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
           )
           // readmitted: the appeal the exclusion ended never concluded, so
           // it spent nothing and the decision may be appealed again
-          yield* assessment.setParticipantStatus(f.t, g.batch.id, g.p1, 'active', undefined, admin)
+          yield* assessment.readmitParticipants(f.t, g.batch.id, { participantIds: [g.p1] }, admin)
           const card = yield* assessment.getEntry(f.t, entry.id, s1)
           const again = yield* Effect.exit(
             assessment.appealEntry(f.t, entry.id, { reason: '等级认定有误' }, s1),
@@ -291,12 +287,10 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
               current_node_id = null, current_node_path = null
             where id = ${vacant.appeal}`)
 
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'transferred out',
+            { whom: { participantIds: [g.p1] }, reason: 'transferred out' },
             admin,
           )
           const claimOf = (entryId: string) =>
@@ -368,12 +362,10 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
             ),
           )
           const appeal = yield* assessment.appealEntry(f.t, recorded.id, { reason: '处分有误' }, s1)
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'transferred out',
+            { whom: { participantIds: [g.p1] }, reason: 'transferred out' },
             f.principal(f.admin),
           )
           const after = one<{

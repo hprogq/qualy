@@ -254,12 +254,10 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
         Effect.gen(function* () {
           const w = yield* world('pub-refused')
           for (const who of ['zhang', 'namesake', 'li', 'wang', 'zhao'] as const) {
-            yield* w.assessment.setParticipantStatus(
+            yield* w.assessment.removeParticipants(
               w.t,
               w.batchId,
-              w.participant(who),
-              'excluded',
-              'left',
+              { whom: { participantIds: [w.participant(who)] }, reason: 'left' },
               w.admin,
             )
           }

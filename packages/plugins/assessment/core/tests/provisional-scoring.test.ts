@@ -567,12 +567,10 @@ describe.runIf(postgresAvailable)('the provisional account', () => {
           )
           yield* approved(f, g.items[0]!, g.p1, f.s1)
           const begun = yield* assessment.getMyResult(f.t, g.batch.id, s1)
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'moved away mid-term',
+            { whom: { participantIds: [g.p1] }, reason: 'moved away mid-term' },
             admin,
           )
           const whileExcluded = yield* assessment.getMyResult(f.t, g.batch.id, s1)

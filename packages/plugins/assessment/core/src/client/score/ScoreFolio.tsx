@@ -14,6 +14,7 @@ import { OwnClaimHost } from '../claims/own/OwnClaimHost.tsx'
 import type { OwnClaims } from '../claims/own/use-own-claims.ts'
 import type { Standing } from '../entry/standing.ts'
 import { MovesPanel } from './MovesPanel.tsx'
+import { ownStated } from './own-stated.ts'
 import { ScoreHead } from './ScoreHead.tsx'
 import { type Statement, statementOf } from './statement.ts'
 import { StatementTable } from './StatementTable.tsx'
@@ -72,8 +73,13 @@ const FACE_WORD: Readonly<Record<Face, () => string>> = {
 
 export function ScoreFolio({ own, standing }: { own: OwnClaims; standing: Standing }) {
   const statement = useMemo(
-    () => statementOf({ account: standing, items: own.items, claims: own.claims }),
-    [standing, own.items, own.claims],
+    () =>
+      statementOf({
+        account: standing,
+        items: own.items,
+        claims: own.claims.map((claim) => ownStated(claim, own.closed)),
+      }),
+    [standing, own.items, own.claims, own.closed],
   )
   return (
     <OwnClaimHost own={own} among={statement.claims}>

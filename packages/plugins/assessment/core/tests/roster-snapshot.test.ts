@@ -14,7 +14,7 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
     await db?.dispose()
   })
 
-  it.each(['accounts', 'candidates', 'unreachable'] as const)(
+  it.each(['removed', 'candidates', 'unreachable'] as const)(
     'keeps %s count and rows together when a member changes after count',
     async (kind) => {
       let target = ''
@@ -56,7 +56,7 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
                 !observed &&
                 target !== '' &&
                 compiled.parameters.includes(target) &&
-                /^select count\(\*\) as "total"/i.test(compiled.sql)
+                /^select count\(\*\)(::int)? as "(total|many)"/i.test(compiled.sql)
               ) {
                 observed = true
                 signal()
@@ -76,21 +76,17 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
               const g = yield* runningBatch(f)
               const assessment = yield* Assessment
               const admin = f.principal(f.admin)
+              if (kind === 'removed')
+                yield* assessment.removeParticipants(
+                  f.t,
+                  g.batch.id,
+                  { whom: { participantIds: [g.p1] } },
+                  admin,
+                )
               target = g.batch.id
               const read =
-                kind === 'accounts'
-                  ? assessment.listParticipantAccounts(
-                      f.t,
-                      g.batch.id,
-                      {
-                        filter: { status: 'active' },
-                        order: 'name',
-                        page: 1,
-                        limit: 1,
-                        around: g.p1,
-                      },
-                      admin,
-                    )
+                kind === 'removed'
+                  ? assessment.listRemovedParticipants(f.t, g.batch.id, {}, admin)
                   : kind === 'candidates'
                     ? assessment.listParticipantCandidates(
                         f.t,
@@ -114,6 +110,10 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
                 yield* runSql(
                   sql`update users set enabled = false where tenant_id = ${f.t} and id = ${f.s1}`,
                 )
+              } else if (kind === 'removed') {
+                yield* runSql(
+                  sql`update batch_participants set status = 'active', excluded_at = null where id = ${g.p1}`,
+                )
               } else {
                 yield* runSql(
                   sql`update batch_participants set status = 'excluded' where tenant_id = ${f.t} and batch_id = ${g.batch.id} and user_id = ${f.s1}`,
@@ -121,14 +121,19 @@ describe.runIf(postgresAvailable)('roster page snapshots', () => {
               }
               release()
               const page = yield* Fiber.join(reader)
-              return { page, person: f.s1 }
+              return { page, person: f.s1, member: g.p1 }
             }),
           ),
         )
         expect(observed).toBe(true)
-        expect(result.page.rows).toHaveLength(kind === 'accounts' ? 1 : result.page.total)
-        expect(result.page.rows.some((row) => row.userId === result.person)).toBe(true)
-        if (kind === 'accounts') expect(result.page.page).toBe(result.page.total)
+        // whoever changed since is still on the page as it was counted
+        const rows = 'rows' in result.page ? result.page.rows : result.page.items
+        expect(rows).toHaveLength(result.page.total)
+        expect(
+          rows.some((row) =>
+            'userId' in row ? row.userId === result.person : row.participantId === result.member,
+          ),
+        ).toBe(true)
       } finally {
         release()
         spy.mockRestore()

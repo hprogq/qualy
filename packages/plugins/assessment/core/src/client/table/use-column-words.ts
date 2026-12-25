@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { formatDateTime, useLocale } from '@qualy/web-i18n'
 import { isScaled } from '../../claims-table/columns.ts'
 import { useWhen } from '../batch/when.ts'
-import { spanWord } from '../claims/words.ts'
+import { points, spanWord } from '../claims/words.ts'
 import type { Column, Facts } from './column.ts'
 import type { Chosen, Stretch } from './place.ts'
 import type { Bit } from './drawing.ts'
@@ -18,7 +18,10 @@ export const dayText = (days: number): string =>
   new Date(Math.round(days) * DAY_MS).toISOString().slice(0, 10)
 export const dayNumber = (text: string): number => Date.parse(`${text}T00:00:00Z`) / DAY_MS
 
-export const useColumnWords = () => {
+/** what the rows of a table are, for them to be counted in its own word */
+export type RowsOf = 'claims' | 'people'
+
+export const useColumnWords = (of: RowsOf = 'claims') => {
   const locale = useLocale()
   const when = useWhen()
   return useMemo(() => {
@@ -47,7 +50,9 @@ export const useColumnWords = () => {
         case 'span':
           return spanWord(at * 1000)
         default:
-          return (column.whole === true ? counted : measured).format(at)
+          return column.points === true
+            ? points(at)
+            : (column.whole === true ? counted : measured).format(at)
       }
     }
     const stretch = (column: Column, { from, to }: Stretch): string => {
@@ -81,18 +86,24 @@ export const useColumnWords = () => {
       share,
       count: (many: number) => counted.format(many),
       /** a figure worked out of the values, which has places of its own whatever they had */
-      measure: (at: number) => measured.format(at),
+      measure: (at: number, column?: Column) =>
+        column?.points === true ? points(at) : measured.format(at),
       /** what one piece of the strip stands for */
-      piece: (column: Column, facts: Facts, of: NonNullable<Bit['of']>): string =>
-        of.kind === 'rest'
-          ? m.table_rest({ kinds: of.kinds, count: of.many })
-          : of.kind === 'value'
+      piece: (column: Column, facts: Facts, bit: NonNullable<Bit['of']>): string =>
+        bit.kind === 'rest'
+          ? m.table_rest({ kinds: bit.kinds, count: bit.many, of })
+          : bit.kind === 'value'
             ? m.table_pieceValue({
-                value: value(column, of.key),
-                count: of.many,
-                share: share(of.many, facts.filled),
+                value: value(column, bit.key),
+                count: bit.many,
+                share: share(bit.many, facts.filled),
+                of,
               })
-            : m.table_piece({ value: stretch(column, of), count: of.many }),
+            : m.table_piece({ value: stretch(column, bit), count: bit.many, of }),
+      /** how many rows say nothing in a column */
+      blanks: (count: number) => m.table_blankMany({ count, of }),
+      /** the way back from what narrows a list to what is left of it */
+      show: (count: number) => m.table_showMany({ count, of }),
       /** what a column was narrowed to */
       chosen: (column: Column, chosen: Chosen): string =>
         Array.isArray(chosen)
@@ -127,7 +138,7 @@ export const useColumnWords = () => {
         })
       },
     }
-  }, [locale, when])
+  }, [locale, when, of])
 }
 
 export type ColumnWords = ReturnType<typeof useColumnWords>

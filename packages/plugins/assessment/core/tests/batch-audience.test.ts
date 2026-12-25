@@ -95,12 +95,10 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
           f.principal,
         )
         const mine = roster.find((row) => row.userId === f.s1)!
-        yield* assessment.setParticipantStatus(
+        yield* assessment.removeParticipants(
           f.tenant,
           batch.id,
-          mine.id,
-          'excluded',
-          'transferred out',
+          { whom: { participantIds: [mine.id] }, reason: 'transferred out' },
           f.principal,
         )
         const outside = yield* Effect.forEach(codes, (code) =>
@@ -109,12 +107,10 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
         const whileOut = yield* assessment.listBatches(f.tenant, { limit: 20 }, student)
         const readWhileOut = yield* Effect.exit(assessment.getBatch(f.tenant, batch.id, student))
         // and back on the list, the entitlements come back with the membership
-        yield* assessment.setParticipantStatus(
+        yield* assessment.readmitParticipants(
           f.tenant,
           batch.id,
-          mine.id,
-          'active',
-          undefined,
+          { participantIds: [mine.id] },
           f.principal,
         )
         const again = yield* assessment.authorizeEntryAction(
@@ -278,12 +274,12 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
         return {
           seenByScoped: yield* assessment.listBatches(f.tenant, { limit: 20 }, theirs),
           takenByScoped: yield* Effect.exit(
-            assessment.addParticipants(f.tenant, batch.id, [f.s1], theirs),
+            assessment.addParticipants(f.tenant, batch.id, { userIds: [f.s1] }, theirs),
           ),
           // the tenant's own administrator can still pick it up and repair it
           seenByTenant: yield* assessment.listBatches(f.tenant, { limit: 20 }, f.principal),
           repaired: yield* Effect.exit(
-            assessment.addParticipants(f.tenant, batch.id, [f.s1], f.principal),
+            assessment.addParticipants(f.tenant, batch.id, { userIds: [f.s1] }, f.principal),
           ),
         }
       }),

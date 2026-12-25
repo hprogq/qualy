@@ -3,7 +3,7 @@ import { OPEN_REVIEW_STATES } from '../review/reviewers-db.ts'
 import { bumpParticipantAttention } from './attention-db.ts'
 import { cancelReviewInstance, insertReviewEvent, repointReviewRound } from './round-db.ts'
 import { setEntryState } from './db.ts'
-import { db } from '../db/sql.ts'
+import { db, uuids } from '../db/sql.ts'
 
 // What taking somebody off a round's roster does to the work still moving on
 // their claims (§9, BatchParticipant). Membership is what a participant's every act is made
@@ -15,8 +15,8 @@ import { db } from '../db/sql.ts'
 /** the outcome and the round event both say it: the subject left the roster */
 export const SUBJECT_EXCLUDED = 'subject-excluded'
 
-/** every round still open on this person's claims, with what each claim stands on */
-const openRoundsOfParticipant = (tenantId: string, participantId: string) =>
+/** every round still open on these people's claims, with what each claim stands on */
+const openRoundsOf = (tenantId: string, participantIds: readonly string[]) =>
   db.query((k) =>
     k
       .selectFrom('ReviewInstance as ri')
@@ -30,35 +30,36 @@ const openRoundsOfParticipant = (tenantId: string, participantId: string) =>
         'ri.currentRoute',
         'ri.currentStageId',
         'ri.appealedInstanceId',
+        'e.participantId',
       ])
       .where('ri.tenantId', '=', tenantId)
-      .where('e.participantId', '=', participantId)
+      .where((eb) => eb('e.participantId', '=', eb.fn.any(uuids(participantIds))))
       .where('ri.state', 'in', [...OPEN_REVIEW_STATES])
       .orderBy('ri.id')
       .execute(),
   )
 
 /**
- * The time this person was given for claims sent back to them, ended.
+ * The time these people were given for claims sent back to them, ended.
  *
  * They can do nothing with it from here on, and it must not run out while
  * they cannot: readmitted, they find the claim still sent back, and the
  * stage of the round says what they may do about it.
  */
-const endTimeGiven = (tenantId: string, participantId: string) =>
+const endTimeGiven = (tenantId: string, participantIds: readonly string[]) =>
   db.query((k) =>
     k
       .updateTable('Entry')
       .set({ reviseBy: null })
       .where('tenantId', '=', tenantId)
-      .where('participantId', '=', participantId)
+      .where((eb) => eb('participantId', '=', eb.fn.any(uuids(participantIds))))
       .where('reviseBy', 'is not', null)
       .execute(),
   )
 
 /**
- * Ends every open round on an excluded person's claims, inside the
- * transaction that excludes them.
+ * Ends every open round on the claims of people taken off a roster, inside
+ * the transaction that takes them off.
  *
  * Decided by what each round is (ruling of 2026-09-25 #12). A first review
  * is void: the claim goes back to a draft its owner may send again if they
@@ -68,18 +69,18 @@ const endTimeGiven = (tenantId: string, participantId: string) =>
  * pointer goes back, onto the round that concluded it, or onto none when what
  * was contested is a determination or a revocation no round made. Asks for more material close with their
  * round, a sitting panel is dissolved with it, and a round standing blocked
- * at a vacant step ends the same way. Returns the claims that moved, for
- * the caller's announcements.
+ * at a vacant step ends the same way. Returns whose claims moved, for the
+ * caller's announcements.
  */
 export const endRoundsOfExcluded = (input: {
   tenantId: string
-  participantId: string
+  participantIds: readonly string[]
   actorId: string
 }) =>
   Effect.gen(function* () {
     const { tenantId } = input
-    const touched: string[] = []
-    for (const round of yield* openRoundsOfParticipant(tenantId, input.participantId)) {
+    const touched = new Set<string>()
+    for (const round of yield* openRoundsOf(tenantId, input.participantIds)) {
       const ended = yield* cancelReviewInstance({
         tenantId,
         instanceId: round.id,
@@ -116,8 +117,8 @@ export const endRoundsOfExcluded = (input: {
         })
       }
       yield* bumpParticipantAttention(tenantId, round.entryId)
-      touched.push(round.entryId)
+      touched.add(round.participantId)
     }
-    yield* endTimeGiven(tenantId, input.participantId)
+    yield* endTimeGiven(tenantId, input.participantIds)
     return touched
   })

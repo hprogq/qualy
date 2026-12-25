@@ -64,6 +64,15 @@ export const columnFacts = Schema.Struct({
   ),
 })
 
+/** where the one asked for stands, and what is before and after it; null where it is not in the list */
+export const placeInList = Schema.NullOr(
+  Schema.Struct({
+    place: Schema.Number,
+    previousId: Schema.NullOr(Schema.String),
+    nextId: Schema.NullOr(Schema.String),
+  }),
+)
+
 /** what every table says beside its rows */
 export const tableFrame = {
   total: Schema.Number,
@@ -75,7 +84,8 @@ export const tableFrame = {
   people: Schema.Number,
   /**
    * The units the claims' people stand in and those above them, each with
-   * the claims of the people who stand in it itself.
+   * the claims of the people who stand in it itself, and of everybody in it
+   * and below it: as they are read down a page.
    */
   units: Schema.Array(
     Schema.Struct({
@@ -83,15 +93,9 @@ export const tableFrame = {
       name: Schema.String,
       parentId: Schema.NullOr(Schema.String),
       many: Schema.Number,
+      within: Schema.Number,
     }),
   ),
   firstId: Schema.NullOr(Schema.String),
-  /** where the claim asked for stands; null where it is not one of them */
-  at: Schema.NullOr(
-    Schema.Struct({
-      place: Schema.Number,
-      previousId: Schema.NullOr(Schema.String),
-      nextId: Schema.NullOr(Schema.String),
-    }),
-  ),
+  at: placeInList,
 }

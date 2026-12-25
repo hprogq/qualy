@@ -717,12 +717,10 @@ describe.runIf(postgresAvailable)('time given to answer', () => {
             { kind: 'return-for-revision', reason: '请修改', within: THREE_DAYS },
             admin,
           )
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            undefined,
+            { whom: { participantIds: [g.p1] } },
             admin,
           )
           const next = yield* assessment.nextDeadline

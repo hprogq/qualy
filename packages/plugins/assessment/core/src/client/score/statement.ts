@@ -1,11 +1,5 @@
-import {
-  byOffice,
-  type Claim,
-  type ClaimState,
-  OFF_ACCOUNT,
-  type OffAccount,
-  offAccountOf,
-} from '../claims/model.ts'
+import type { LinePart } from '../../entry/identity.ts'
+import { type ClaimState, OFF_ACCOUNT, type OffAccount } from '../claims/model.ts'
 import { type ItemDto, recordedOnly } from '../entry/model.ts'
 import type { Standing } from '../entry/standing.ts'
 import { centsOf, onlyTakesAway } from '../result/amounts.ts'
@@ -18,6 +12,30 @@ import { centsOf, onlyTakesAway } from '../result/amounts.ts'
 // the questions and the claims only say what each of them is called and how it
 // stands. The one group a round is held together by is lifted away: its limit
 // is the round's full marks, and what it came to is the total.
+
+/** a claim as a statement says it: whose it is, and who reads it, make no difference */
+export interface StatedClaim {
+  readonly id: string
+  readonly itemId: string
+  /** its question, by which it is called where nothing in it says more */
+  readonly question: string
+  readonly state: ClaimState
+  readonly name: readonly LinePart[]
+  /** how far its review has got; null where none was ever held */
+  readonly course: { readonly done: number; readonly total: number } | null
+  /** a result its owner has not opened yet */
+  readonly fresh: boolean
+  /** what it counts for, as the scorer has it; null while it counts for nothing */
+  readonly worth: string | null
+  /** the office put it on record, and nobody filed it */
+  readonly office: boolean
+  /** how it stands while it counts for nothing, as a count of such claims is told */
+  readonly off: OffAccount | null
+  /** the word at the end of its line while it counts for nothing */
+  readonly says: string
+  /** that word is said louder: somebody has to do something before anything else happens */
+  readonly calls?: boolean
+}
 
 /** what a question's points come from */
 export type ItemStanding = 'filed' | 'recorded' | 'granted' | 'withdrawn'
@@ -44,7 +62,7 @@ export interface ItemRow {
   readonly counted: number
   readonly off: readonly { readonly as: OffAccount; readonly many: number }[]
   /** what is said under it: those that count first, then what may still */
-  readonly claims: readonly Claim[]
+  readonly claims: readonly StatedClaim[]
 }
 
 /** what a group's limit took away, or its minimum added */
@@ -117,18 +135,19 @@ const push = <Key, Value>(into: Map<Key, Value[]>, key: Key, value: Value) => {
 export const statementOf = (input: {
   readonly account: Standing
   readonly items: readonly ItemDto[]
-  readonly claims: readonly Claim[]
+  /** null for a reader who reads the account and none of the claims behind it */
+  readonly claims: readonly StatedClaim[] | null
 }): Statement => {
   const { account } = input
-  const claimsOf = new Map<string, Claim[]>()
+  const claimsOf = new Map<string, StatedClaim[]>()
   /** the claims the account speaks of: one given up before it was handed in is in none of its lines */
   const spokenOf = new Set(
     account.lines.flatMap((line) =>
       line.provenance?.entryId === undefined ? [] : [line.provenance.entryId],
     ),
   )
-  for (const claim of input.claims)
-    if (claim.state !== 'gone' || spokenOf.has(claim.id)) push(claimsOf, claim.item.id, claim)
+  for (const claim of input.claims ?? [])
+    if (claim.state !== 'gone' || spokenOf.has(claim.id)) push(claimsOf, claim.itemId, claim)
   for (const held of claimsOf.values()) held.sort((a, b) => ORDER[a.state] - ORDER[b.state])
   const centsBy = new Map<string, number>()
   const granted = new Set<string>()
@@ -171,13 +190,18 @@ export const statementOf = (input: {
         ? 'withdrawn'
         : granted.has(item.id) || item.itemType === 'constant'
           ? 'granted'
-          : recordedOnly(item) || (claims.length > 0 && claims.every((one) => byOffice(one.entry)))
+          : recordedOnly(item) || (claims.length > 0 && claims.every((one) => one.office))
             ? 'recorded'
             : 'filed'
     // a question nothing was filed on, and nothing granted by, adds nothing
-    if (claims.length === 0 && !granted.has(item.id)) return null
+    if (
+      claims.length === 0 &&
+      !granted.has(item.id) &&
+      (input.claims !== null || !centsBy.has(item.id))
+    )
+      return null
     const off = OFF_ACCOUNT.flatMap((as) => {
-      const many = claims.filter((claim) => offAccountOf(claim) === as).length
+      const many = claims.filter((claim) => claim.off === as).length
       return many === 0 ? [] : [{ as, many }]
     })
     return {
@@ -287,7 +311,8 @@ export const statementOf = (input: {
     ...(own.length === 0 ? [] : [{ id: null, rows: own }]),
     ...tops.map((group) => ({ id: group.groupId, rows: groupRows(group, 0) })),
   ]
-  const live = input.claims.filter((claim) => claim.item.status !== 'voided')
+  const voided = new Set(input.items.flatMap((item) => (item.status === 'voided' ? [item.id] : [])))
+  const live = (input.claims ?? []).filter((claim) => !voided.has(claim.itemId))
   return {
     totalCents: centsOf(account.total),
     // a round nothing can add to has no full marks worth printing

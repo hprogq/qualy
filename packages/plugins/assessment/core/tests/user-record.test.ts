@@ -40,12 +40,10 @@ describe.runIf(postgresAvailable)('what one person’s record says about assessm
           const assessment = yield* Assessment
           const g = yield* runningBatch(f, { profile: [...GATED] })
           // taken off the list: the round stays on the record with the day it ended
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p2,
-            'excluded',
-            'moved away',
+            { whom: { participantIds: [g.p2] }, reason: 'moved away' },
             f.principal(f.admin),
           )
           const { items: ofS1 } = yield* assessment.listUserBatches(

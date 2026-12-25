@@ -610,8 +610,7 @@ export const show = (
             blocked: { groupPage: 1, groupTotal: 0, pageSize: 20, waiting: 0, units: 0 },
             unreachable: { routes: [], cannotSubmit: 0, cannotAppeal: 0 },
           }),
-        listParticipantPlacements: () =>
-          Effect.succeed({ items: [], nextCursor: null, changedTotal: 0, unavailableTotal: 0 }),
+        countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
         previewAccessSync: () => Effect.succeed({ items: [], pendingTotal: 0, lapsedTotal: 0 }),
         markMyEntryRead: () => Effect.succeed({ ok: true }),
         markMyEntriesRead: () => Effect.succeed({ ok: true }),

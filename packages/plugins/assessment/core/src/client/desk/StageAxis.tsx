@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '../batch/when.ts'
-import { useWidthOf } from '../entry/workspace/layout.ts'
+import { useWidthOf } from '../use-width-of.ts'
 import { axisOf, type AxisStage, type AxisWord } from './axis.ts'
 import * as m from '#messages'
 

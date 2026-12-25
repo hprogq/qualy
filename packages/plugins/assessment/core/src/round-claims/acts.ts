@@ -7,7 +7,8 @@ import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { oneBatch } from '../batch/db.ts'
 import { narrowingsOf, orderOf } from '../claims-table/columns.ts'
 import type { TablePage } from '../claims-table/read-db.ts'
-import { pathOfUnit, unitsWith } from '../claims-table/units-db.ts'
+import { placesUnder, unitsWith } from '../claims-table/units-db.ts'
+import type { StoodUnit } from '../claims-table/units.ts'
 import type { StepName } from '../entry/course.ts'
 import { identityPartsOf, type LinePart, lineOf } from '../entry/identity.ts'
 import { BatchNotFound } from '../errors.ts'
@@ -58,7 +59,7 @@ export interface ActsPageView extends Pick<
 > {
   readonly items: readonly ActLine[]
   readonly pageSize: number
-  readonly units: Effect.Success<ReturnType<typeof unitsWith>>
+  readonly units: readonly StoodUnit[]
   /** whoever acted at all, for a column of ids to be read as names */
   readonly doers: readonly {
     readonly id: string
@@ -174,12 +175,12 @@ export const makeRoundActs = (deps: RoundClaimsDeps): RoundActs => ({
         deps.withDb(
           transaction(
             Effect.gen(function* () {
-              const under =
-                request.unitId === undefined ? null : yield* pathOfUnit(tenantId, request.unitId)
               const table = yield* actsPage({
                 ...scope,
-                ...(request.unitId !== undefined && under === null ? { only: [] } : {}),
-                under,
+                under:
+                  request.unitId === undefined
+                    ? null
+                    : yield* placesUnder(tenantId, batchId, request.unitId),
                 narrowings,
                 order: orderOf(request.sort, known, LATEST_ACT_FIRST),
                 page: pageNumber(request.page),
@@ -201,7 +202,7 @@ export const makeRoundActs = (deps: RoundClaimsDeps): RoundActs => ({
                 pageSize: limit,
                 people: table.people,
                 facts: table.facts,
-                units: yield* unitsWith(tenantId, table.units),
+                units: yield* unitsWith(tenantId, batchId, table.places),
                 // whatever is looked for or narrowed, a chosen one keeps a name
                 doers: yield* doersOf({ ...scope, search: '', since: null }),
                 firstId: table.firstId,

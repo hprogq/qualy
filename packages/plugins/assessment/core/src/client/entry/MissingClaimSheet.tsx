@@ -5,8 +5,8 @@ import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useIsMobile } from '@qualy/ui/use-mobile'
 
-import { useWorkspaceMode } from './workspace/layout.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 
@@ -56,7 +56,7 @@ export function MissingClaimSheet({
   back?: string
   onClose: () => void
 }) {
-  const phone = useWorkspaceMode() === 'phone'
+  const phone = useIsMobile()
   const failure = useLoadFailure().missing({
     copy: { missing: { title: m.entrySheet_missingTitle() } },
   })

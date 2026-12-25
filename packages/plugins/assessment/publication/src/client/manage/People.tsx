@@ -275,7 +275,7 @@ function Account({
             onEntryOpen={(entry) =>
               navigate('assessment/batch-results', {
                 params: { batchId },
-                search: { participant: participantId, view: 'entries', entry },
+                search: { participant: participantId, claim: entry },
               })
             }
           />

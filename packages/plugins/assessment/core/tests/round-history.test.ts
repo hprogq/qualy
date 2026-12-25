@@ -230,7 +230,12 @@ describe.runIf(postgresAvailable)('a round as it stood', () => {
           if (Exit.isFailure(asked)) yield* save(token)
           yield* look('the rule pays more')
 
-          yield* assessment.setParticipantStatus(f.t, g.batch.id, g.p3, 'excluded', 'left', admin)
+          yield* assessment.removeParticipants(
+            f.t,
+            g.batch.id,
+            { whom: { participantIds: [g.p3] }, reason: 'left' },
+            admin,
+          )
           yield* look('one person has left')
           yield* assessment.setItemStatus(
             f.t,

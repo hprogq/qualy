@@ -19,7 +19,7 @@ export interface Claimant {
 
 type Round = Pick<ClaimScope, 'tenantId' | 'batchId' | 'reach'>
 
-/** the people of the round whose claims the reader reads */
+/** the people whose claims the reader reads, whether or not they are on the roster still */
 const claimants = (k: Query, { tenantId, batchId, reach }: Round) =>
   k
     .selectFrom('BatchParticipant as bp')
@@ -39,7 +39,6 @@ const claimants = (k: Query, { tenantId, batchId, reach }: Round) =>
     ])
     .where('bp.tenantId', '=', tenantId)
     .where('bp.batchId', '=', batchId)
-    .where('bp.status', '=', 'active')
     .$if(reach !== undefined, (query) =>
       query.where((eb) =>
         staffReachOver({
@@ -89,6 +88,7 @@ export const claimantsFound = (
       const begins = holds.slice(1)
       return claimants(k, round)
         .select((eb) => eb.fn.countAll<string>().over().as('found'))
+        .where('bp.status', '=', 'active')
         .where((eb) =>
           eb.or([eb('su.displayName', 'ilike', holds), eb('su.businessNo', 'ilike', holds)]),
         )

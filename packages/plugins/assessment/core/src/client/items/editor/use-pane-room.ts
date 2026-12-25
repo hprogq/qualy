@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 
-import { useWidthOf } from '../../entry/workspace/layout.ts'
+import { useWidthOf } from '../../use-width-of.ts'
 import { BESIDE, LIST, SQUEEZED } from './bar-shape.ts'
 
 /** where the panel beside the form stands, and how it is asked for */

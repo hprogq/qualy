@@ -275,7 +275,15 @@ export const queueOf = (
       fact('called', (row) => row.name[0]?.value ?? ''),
     ],
     people: new Set(held.map((row) => row.participantId)).size,
-    units: [{ id: UNIT_ID, name: '软件2023级2班', parentId: null, many: held.length }],
+    units: [
+      {
+        id: UNIT_ID,
+        name: '软件2023级2班',
+        parentId: null,
+        many: held.length,
+        within: held.length,
+      },
+    ],
     firstId: held[0]?.instanceId ?? null,
     at:
       at === -1

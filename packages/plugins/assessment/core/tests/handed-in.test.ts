@@ -21,12 +21,7 @@ const OPEN = [...GATED, 'assessment.review.process']
 const accounts = (tenantId: string, batchId: string, as: Principal) =>
   Effect.gen(function* () {
     const assessment = yield* Assessment
-    return (yield* assessment.listParticipantAccounts(
-      tenantId,
-      batchId,
-      { filter: {}, order: 'name', page: 1, limit: 50 },
-      as,
-    )).rows
+    return (yield* assessment.listRoster(tenantId, batchId, {}, as)).items
   })
 
 const lastHandedIn = (entryId: string) =>
@@ -100,9 +95,9 @@ describe.runIf(postgresAvailable)('what staff read of the claims handed in', () 
           )
           return {
             capabilities: batch.capabilities,
-            roster: roster.map((row) => row.id),
+            roster: roster.map((row) => row.participantId),
             recordRoster,
-            person: person.claims,
+            person: person.opensClaims,
             account: JSON.stringify(account),
             claims: claims.entries.map((row) => row.entry.id),
             detail: detail.id,

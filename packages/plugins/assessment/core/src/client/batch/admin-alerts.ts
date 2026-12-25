@@ -47,9 +47,8 @@ export function useAdminAlerts(
     staleTime: FRESH_FOR,
     enabled,
   })
-  // the totals ride on the first page, so one row is all either has to fetch
-  const placements = useQuery({
-    ...query.assessment.listParticipantPlacements.queryOptions(inputs.placements),
+  const roster = useQuery({
+    ...query.assessment.countBesideRoster.queryOptions(inputs.roster),
     staleTime: FRESH_FOR,
     enabled,
   })
@@ -68,7 +67,7 @@ export function useAdminAlerts(
     (reach?.routes ?? [])
       .filter((one) => one.route === route)
       .map((one) => ({ id: one.itemId, title: one.itemTitle }))
-  const reads = [alerts, placements, access]
+  const reads = [alerts, roster, access]
   // A reading with nothing read that failed, and still has not answered.
   // Asked again, it reads as pending once more - a failure with nothing
   // read is reset on the next try - so it is told by having failed at all:
@@ -85,10 +84,7 @@ export function useAdminAlerts(
       submitItems: questionsOn('normal'),
       appealItems: questionsOn('escalation'),
     },
-    placements: {
-      changed: owed(placements.data)?.changedTotal ?? 0,
-      unavailable: owed(placements.data)?.unavailableTotal ?? 0,
-    },
+    moved: owed(roster.data)?.moved ?? 0,
     accessPending: owed(access.data)?.pendingTotal ?? 0,
     accessLapsed: enabled || includeAccessInformation ? (access.data?.lapsedTotal ?? 0) : 0,
     pending: enabled && reads.some((read) => read.isPending && read.errorUpdateCount === 0),
@@ -115,7 +111,7 @@ export function entryAlertTone(
         ? 'warning'
         : null
     case ALERTED_ENTRIES.roster:
-      return alerts.placements.changed > 0 || alerts.placements.unavailable > 0 ? 'warning' : null
+      return alerts.moved > 0 ? 'warning' : null
     case ALERTED_ENTRIES.access:
       return alerts.accessPending > 0 ? 'warning' : alerts.accessLapsed > 0 ? 'info' : null
     default:

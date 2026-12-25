@@ -46,6 +46,7 @@ import { makeRoundClaimMethods, type RoundClaimMethods } from '../round-claims/s
 import { makeRedetermineMethods, type RedetermineMethods } from '../entry/redetermine.ts'
 import { mayReviewEntry } from '../review/reviewers-db.ts'
 import { makeScoringMethods, type ScoringMethods } from '../scoring/service.ts'
+import { makeStandings } from '../scoring/standings.ts'
 import { makeAttachmentMethods, type AttachmentMethods } from '../attachment/service.ts'
 import { Storage } from '@qualy/plugin-storage/server'
 import { activeParticipantByUser } from '../roster/db.ts'
@@ -92,8 +93,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
   const authority = makeBatchAuthority(context, access)
   const gates = makePhaseGates(context, access)
   const cards = makeBatchCards(context)
-  const { requireBatchVisible, requireRosterReach, requireAccountReach, requireAccountsReach } =
-    authority
+  const { requireBatchVisible, requireRosterReach, requireAccountReach } = authority
   const { authorizeAction, participantGates, phaseOpens, stageAnswers, reviewGate, recordGate } =
     gates
 
@@ -146,13 +146,19 @@ export const make = Effect.fn('Assessment.make')(function* () {
     storage,
   })
 
+  // what everybody on a roster comes to, kept while anybody asks for it
+  const { standingsOf } = makeStandings(
+    { withDb, itemTypes, catalogs: { aggregators: scoring.aggregators } },
+    yield* Effect.scope,
+  )
+
   return Assessment.of({
     ...makeBatchMethods(context, access, authority, cards),
     ...makeSettingsMethods(context, authority),
     ...makePhaseMethods(context, access, authority, gates),
     ...makeTemplateMethods(context, authority),
     ...makeAccessMethods(context, access, authority),
-    ...makeRosterMethods(context, authority),
+    ...makeRosterMethods(context, authority, { standingsOf, businessNoLabel }),
     ...makePlacementMethods(context, authority),
     ...makeItemMethods({
       withDb,
@@ -197,7 +203,6 @@ export const make = Effect.fn('Assessment.make')(function* () {
       withDb,
       requireBatchVisible,
       requireAccountReach,
-      requireAccountsReach,
       itemTypes,
       catalogs: { aggregators: scoring.aggregators },
     }),

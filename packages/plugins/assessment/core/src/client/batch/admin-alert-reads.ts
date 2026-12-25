@@ -26,12 +26,12 @@ export const owesAdministration = (batch: {
   readonly capabilities: { readonly manage: boolean }
 }): boolean => batch.capabilities.manage && batch.status !== 'archived'
 
-/** the inputs of the three counts; the totals ride on the first page, so one row is all it takes */
+/** the inputs of the three counts; a total that rides on a page of rows is asked for with one row */
 export const adminAlertReads = (batchId: string) => {
   const params = { batchId }
   return {
     alerts: { params, query: {} },
-    placements: { params, query: { limit: '1' } },
+    roster: { params, query: {} },
     access: { params, query: { limit: '1' } },
   }
 }
@@ -76,8 +76,8 @@ export interface AdminAlerts {
     /** the questions whose escalation route misses somebody */
     readonly appealItems: readonly AlertedQuestion[]
   }
-  /** people the organization now places somewhere the roster does not */
-  readonly placements: { readonly changed: number; readonly unavailable: number }
+  /** how many people the organization has elsewhere by now than the round does, or nowhere */
+  readonly moved: number
   /** changes to the organization's appointments this batch has yet to take */
   readonly accessPending: number
   /** withdrawals that already took effect; information, never a decision to approve */

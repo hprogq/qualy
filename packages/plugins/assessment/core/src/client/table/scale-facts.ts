@@ -24,14 +24,14 @@ export const scaleFacts = (
     column.field === true && blank > 0 ? [{ name: m.table_blank(), says: words.count(blank) }] : []
   if (column.kind !== 'number') return [fact(m.table_middle(), scale.middle), ...unsaid]
   return [
-    { name: m.table_mean(), says: words.measure(scale.mean) },
-    { name: m.table_middle(), says: words.measure(scale.middle) },
+    { name: m.table_mean(), says: words.measure(scale.mean, column) },
+    { name: m.table_middle(), says: words.measure(scale.middle, column) },
     ...(scale.deviation === null
       ? []
-      : [{ name: m.table_deviation(), says: words.measure(scale.deviation) }]),
-    { name: m.table_quarter(), says: words.measure(scale.quarter) },
+      : [{ name: m.table_deviation(), says: words.measure(scale.deviation, column) }]),
+    { name: m.table_quarter(), says: words.measure(scale.quarter, column) },
     fact(m.table_least(), scale.least),
-    { name: m.table_threeQuarters(), says: words.measure(scale.threeQuarters) },
+    { name: m.table_threeQuarters(), says: words.measure(scale.threeQuarters, column) },
     fact(m.table_most(), scale.most),
     ...unsaid,
   ]

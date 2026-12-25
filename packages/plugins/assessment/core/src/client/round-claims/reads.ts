@@ -2,7 +2,7 @@ import { Schema } from 'effect'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { EVERY_FIELD } from '../../claims-table/columns.ts'
 import { FINDING_KINDS } from '../../round-claims/finding-kinds.ts'
-import { placeOf, requestAt, type TablePlace } from '../table/place.ts'
+import { PAGE_ROWS, placeOf, requestAt, type TablePlace } from '../table/place.ts'
 
 // What the page of a round's claims reads, and with what.
 //
@@ -82,7 +82,7 @@ export const claimsPlaceOf = (read: (key: string) => string | null | undefined):
   }
 }
 
-export const CLAIM_ROWS = 50
+export const CLAIM_ROWS = PAGE_ROWS
 
 const whose = (people: readonly string[]) => (people.length === 0 ? {} : { people })
 

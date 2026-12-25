@@ -7,8 +7,7 @@ import {
   participantOf,
   staffReachesParticipant,
 } from '../entry/participant-db.ts'
-import { BatchNotFound, BatchReadOnly, ParticipantNotFound } from '../errors.ts'
-import { participantIdsWithin } from '../roster/db.ts'
+import { BatchNotFound, BatchReadOnly } from '../errors.ts'
 import { participantRowByUser } from '../scoring/db.ts'
 import { BATCH_MANAGE, rosterReachOf } from '../server/configuration-access.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
@@ -237,27 +236,6 @@ export const makeBatchAuthority = (
       return yield* roster.failure
     })
 
-  /** the same door, asked of a page of people in one statement */
-  const requireAccountsReach = (
-    as: Principal,
-    tenantId: string,
-    batchId: string,
-    participantIds: readonly string[],
-  ): Effect.Effect<void, AccessDenied | ParticipantNotFound> =>
-    Effect.gen(function* () {
-      const roster = yield* Effect.result(requireRosterReach(as, tenantId, batchId))
-      const reach = Result.isSuccess(roster)
-        ? undefined
-        : { userId: as.userId, permissionCode: ACCOUNT_ROSTER_CODES }
-      const found = yield* dieQuery(
-        withDb(participantIdsWithin(tenantId, batchId, participantIds, reach)),
-      )
-      if (found.length === new Set(participantIds).size) return
-      // an administrator is told the id names nobody here; anybody else is
-      // told nothing a guessed id could learn from
-      return yield* Result.isSuccess(roster) ? new ParticipantNotFound() : roster.failure
-    })
-
   /**
    * Reading one batch, for whoever it is: its administrators, and the people
    * in it. Anything beyond reading still asks for the permission.
@@ -288,7 +266,6 @@ export const makeBatchAuthority = (
     rosterReadingOf,
     recordingReachOf,
     requireAccountReach,
-    requireAccountsReach,
     deskStandingOf,
   }
 }

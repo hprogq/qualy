@@ -78,8 +78,17 @@ export const MAX_ENTRIES_PER_ACCOUNT =
 export const MAX_ACCOUNT_EVALUATIONS = 500
 
 /**
- * The most people one request may ask the current totals of: a page of the
- * roster, never the roster. Each is a whole account's arithmetic, so the
- * question has to stay one a request can finish.
+ * The most business numbers a roster may be narrowed to at once, and how long
+ * they may be written one after another. They stand in the address of the
+ * page and of every read behind it, and what forwards an address on its way
+ * here commonly takes no more than eight thousand characters of one.
  */
-export const MAX_SCORED_PARTICIPANTS = 25
+export const MAX_NUMBERS_TEXT = 6000
+export const MAX_NUMBERS_LISTED = 500
+
+/** and the most somebody may paste to add the people who have them */
+export const MAX_NUMBERS_PASTED = 5000
+
+/** the most people one request lets back onto a roster, and the most it decides the place of */
+export const MAX_READMITTED = 500
+export const MAX_DECIDED = 1000

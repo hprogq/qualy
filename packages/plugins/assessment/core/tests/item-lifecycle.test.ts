@@ -732,12 +732,10 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
 
           // history outlives standing: excluded from the roster, retired in
           // storage - the subject still reads what they filed
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'moved away',
+            { whom: { participantIds: [g.p1] }, reason: 'moved away' },
             f.principal(f.admin),
           )
           yield* storage.retire({ tenantId: f.t, attachmentId: file })

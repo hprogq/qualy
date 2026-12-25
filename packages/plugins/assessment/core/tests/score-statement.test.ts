@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import type { Claim, ClaimState } from '../src/client/claims/model.ts'
 import type { ItemDto } from '../src/client/entry/model.ts'
 import type { Standing } from '../src/client/entry/standing.ts'
@@ -10,6 +10,7 @@ import {
   type StatementRow,
 } from '../src/client/score/statement.ts'
 import { chartOf, spotAt, WIDE } from '../src/client/score/chart.ts'
+import { ownStated } from '../src/client/score/own-stated.ts'
 import { moveTitle, moveWords, type ScoreMove, signed } from '../src/client/score/moves.ts'
 import { LOOSE, tieOf } from '../src/client/score/tie.ts'
 import { speaks } from './support/speaks.ts'
@@ -69,6 +70,9 @@ const claim = (id: string, of: ItemDto, state: ClaimState, over: object = {}): C
     entry: { source: 'self', status: 'x', supplement: null },
     ...over,
   }) as unknown as Claim
+
+/** the reader's own claims as their statement takes them, while the round is running */
+const stated = (claims: readonly Claim[]) => claims.map((one) => ownStated(one, false))
 
 const counts = (
   of: ItemDto,
@@ -166,7 +170,11 @@ describe('the statement of an account', () => {
       counts(own, 'o1', '-1.00'),
     ],
   )
-  const statement = statementOf({ account: standing, items, claims })
+  let statement: Statement
+  // what a claim says of itself is said in the language of the page
+  beforeAll(() => {
+    statement = statementOf({ account: standing, items, claims: stated(claims) })
+  })
 
   it('stands every question somebody has anything on under its groups, and what a limit took under those', () => {
     expect(statement.sections.map(({ id }) => id)).toEqual([null, 'study', 'conduct', 'arts'])
@@ -247,7 +255,7 @@ describe('the statement of an account', () => {
         ],
       ),
       items: [stopped, untouched, item('other', 'b')],
-      claims: [claim('s', stopped, 'review', { worth: null })],
+      claims: stated([claim('s', stopped, 'review', { worth: null })]),
     })
     expect(drawn(told.sections.flatMap(({ rows }) => rows))).toEqual([
       'elsewhere 200 filed',
@@ -268,7 +276,7 @@ describe('the statement of an account', () => {
         [counts(late, 'l', '-3.00')],
       ),
       items: [late, item('other', 'b')],
-      claims: [claim('l', late, 'settled', { worth: '-3.00' })],
+      claims: stated([claim('l', late, 'settled', { worth: '-3.00' })]),
     })
     expect(drawn(told.sections[0]!.rows)).toEqual(['[a] -100', '  late -300 filed', '  floor 200'])
     addsUp(told)

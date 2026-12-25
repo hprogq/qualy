@@ -269,9 +269,7 @@ describe('one publication', () => {
     await open({}, `${at('people')}&person=${LI}`)
     const sheet = page.getByTestId('publication-account')
     await sheet.getByRole('button', { name: /校运会百米/ }).click()
-    await expect
-      .poll(() => addressNow())
-      .toContain(`/results?participant=${LI}&view=entries&entry=claim-race`)
+    await expect.poll(() => addressNow()).toContain(`/results?participant=${LI}&claim=claim-race`)
   })
 
   it('is checked against the record of the round on request', async () => {

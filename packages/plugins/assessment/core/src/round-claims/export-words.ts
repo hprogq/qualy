@@ -1,11 +1,12 @@
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import type { CellKind, CellValue, SheetColumn } from '@qualy/spreadsheet'
+import type { CellKind, CellValue } from '@qualy/spreadsheet'
 import { type MessageRef, render, text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import { type AtomicSchema, choiceLabel, displayTitle, kindOf } from '@qualy/value-schema'
 import type * as M from '#messages'
 import type { FieldColumn } from '../claims-table/columns.ts'
 import type { StepName } from '../entry/course.ts'
+import { column, type ExportColumn, momentsIn } from '../files/sheets.ts'
 import type { LinePart } from '../entry/identity.ts'
 import type { ActLine } from './acts.ts'
 import type { ActChange } from './changes-db.ts'
@@ -17,16 +18,7 @@ import type { Verdict } from './verdicts.ts'
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
-/** a column of a sheet, and what a row says in it */
-export interface ExportColumn<Row> extends SheetColumn {
-  readonly value: (row: Row) => CellValue
-}
-
 const MINUTE = 60_000
-
-/** how wide a column stands for what is in it: a letter is one, and a Chinese character two */
-const widthOf = (header: string, least: number) =>
-  Math.min(48, Math.max(least, [...header].reduce((sum, one) => sum + (one > '⺀' ? 2 : 1), 0) + 3))
 
 const CELL_OF: Partial<Readonly<Record<FieldColumn['kind'], CellKind>>> = {
   number: 'number',
@@ -47,25 +39,12 @@ export const exportWords = (input: {
   const several = chinese ? '、' : ', '
   const beside = chinese ? '，' : ', '
   const colon = say(m.queue_colon)
-  // a calendar day and a wall clock, as a sheet keeps them whatever its reader's language
-  const clock = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: timezone,
-    dateStyle: 'short',
-    timeStyle: 'short',
-  })
-  const moment = (at: number | null): string | null => (at === null ? null : clock.format(at))
+  const moment = momentsIn(timezone)
   const part = ({ label, value }: LinePart) => (label === null ? value : `${label} ${value}`)
   const step = (one: StepName | null): string | null =>
     one === null
       ? null
       : (one.label ?? [one.nodeName, one.roleNames.join(several)].filter(Boolean).join(' / '))
-  const column = <Row>(
-    header: string,
-    kind: CellKind,
-    least: number,
-    value: (row: Row) => CellValue,
-  ): ExportColumn<Row> => ({ header, kind, width: widthOf(header, least), value })
-
   /** what a field says, as the form's own words say it */
   const answer = (field: FieldColumn, said: string | undefined): CellValue => {
     if (said === undefined) return null

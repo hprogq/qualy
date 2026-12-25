@@ -81,7 +81,7 @@ export function ColumnWindow({
             onClick={() => put(down)}
             {...stylex.props(styles.act, here(down) && styles.actOn)}
           >
-            {(down ? m.table_descending : m.table_ascending)()}
+            {column.orders?.[down ? 1 : 0] ?? (down ? m.table_descending : m.table_ascending)()}
           </button>
         ))}
         {onHide !== undefined && (

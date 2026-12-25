@@ -346,11 +346,16 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
           f.principal,
         )
         // adding by hand, and importing, both while it is still a draft
-        const added = yield* assessment.addParticipants(f.tenant, batch.id, [f.s1], f.principal)
-        const imported = yield* assessment.importParticipants(
+        const added = yield* assessment.addParticipants(
           f.tenant,
           batch.id,
-          { orgNodeIds: [f.class2], userTypeIds: [f.studentType] },
+          { userIds: [f.s1] },
+          f.principal,
+        )
+        const imported = yield* assessment.addParticipants(
+          f.tenant,
+          batch.id,
+          { units: [{ unitId: f.class2, whole: true }], userTypeIds: [f.studentType] },
           f.principal,
         )
         yield* assessment.replacePlan(
@@ -439,11 +444,11 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
           openedByOther: yield* Effect.exit(assessment.getBatch(f.tenant, batch.id, other)),
           // the takeover the boundary exists to refuse
           takenByOther: yield* Effect.exit(
-            assessment.addParticipants(f.tenant, batch.id, [f.s3], other),
+            assessment.addParticipants(f.tenant, batch.id, { userIds: [f.s3] }, other),
           ),
           // and the owner can still fill their own round
           filledByOwner: yield* Effect.exit(
-            assessment.addParticipants(f.tenant, batch.id, [f.s1], mine),
+            assessment.addParticipants(f.tenant, batch.id, { userIds: [f.s1] }, mine),
           ),
         }
       }),

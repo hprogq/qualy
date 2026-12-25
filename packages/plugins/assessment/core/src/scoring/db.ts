@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { VOIDED_WITH_ITEM } from '../entry/db.ts'
-import { db, epoch, msOf } from '../db/sql.ts'
+import { db, epoch, msOf, uuids } from '../db/sql.ts'
 
 // What input collection reads that no other module already provides: the
 // participant's entries with the payload each stands on, and the caller's
@@ -170,7 +170,7 @@ export const participantEntries = (
         .select([epoch('e.created_at').as('createdMs')])
         .where('e.tenantId', '=', tenantId)
         .where('e.batchId', '=', batchId)
-        .where('e.participantId', 'in', participantIds)
+        .where((eb) => eb('e.participantId', '=', eb.fn.any(uuids(participantIds))))
         .execute(),
     )
     .pipe(

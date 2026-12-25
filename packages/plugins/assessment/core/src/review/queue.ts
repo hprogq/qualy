@@ -10,7 +10,8 @@ import {
   narrowingsOf,
   orderOf,
 } from '../claims-table/columns.ts'
-import { pathOfUnit, unitsWith } from '../claims-table/units-db.ts'
+import { placesUnder, unitsWith } from '../claims-table/units-db.ts'
+import type { StoodUnit } from '../claims-table/units.ts'
 import { fieldColumnsOfItem } from '../claims-table/versions-db.ts'
 import { courseEventsOf } from '../entry/course-db.ts'
 import { type ClaimCourse, coursesOf } from '../entry/course.ts'
@@ -79,12 +80,7 @@ export interface ReviewQueuePage {
   readonly fields: readonly FieldColumn[]
   readonly facts: readonly ColumnFacts[]
   readonly people: number
-  readonly units: readonly {
-    readonly id: string
-    readonly name: string
-    readonly parentId: string | null
-    readonly many: number
-  }[]
+  readonly units: readonly StoodUnit[]
   readonly firstId: string | null
   readonly at: {
     readonly place: number
@@ -227,17 +223,16 @@ export const makeQueueMethods = (deps: ReviewDeps): QueueMethods => {
         withDb(
           transaction(
             Effect.gen(function* () {
-              const under =
-                request.unitId === undefined ? null : yield* pathOfUnit(tenantId, request.unitId)
-              // a unit that is not there has nobody under it
-              if (request.unitId !== undefined && under === null) return empty
               const table = yield* waitingPage({
                 tenantId,
                 batchId,
                 userId: as.userId,
                 itemId,
                 fields,
-                under,
+                under:
+                  request.unitId === undefined
+                    ? null
+                    : yield* placesUnder(tenantId, batchId, request.unitId),
                 search: request.search?.trim() ?? '',
                 narrowings,
                 order: orderOf(request.sort, known, LONGEST_FIRST),
@@ -296,7 +291,7 @@ export const makeQueueMethods = (deps: ReviewDeps): QueueMethods => {
                 fields,
                 facts: table.facts,
                 people: table.people,
-                units: yield* unitsWith(tenantId, table.units),
+                units: yield* unitsWith(tenantId, batchId, table.places),
                 firstId: table.firstId,
                 at: table.at,
               }

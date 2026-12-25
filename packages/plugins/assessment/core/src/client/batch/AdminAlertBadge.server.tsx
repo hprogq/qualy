@@ -20,18 +20,16 @@ export const prefetch: SurfacePrefetch = async ({ params }) => {
   const owed = adminAlertReads(batchId)
   const keys = {
     alerts: queryKeyOf('assessment', 'reviewAlerts', owed.alerts),
-    placements: queryKeyOf('assessment', 'listParticipantPlacements', owed.placements),
+    roster: queryKeyOf('assessment', 'countBesideRoster', owed.roster),
     access: queryKeyOf('assessment', 'previewAccessSync', owed.access),
   }
-  const [alerts, placements, access] = await Promise.all([
+  const [alerts, roster, access] = await Promise.all([
     readApiExit(assessmentApi, (client) => client.assessment.reviewAlerts(owed.alerts), {
       key: keys.alerts,
     }),
-    readApiExit(
-      assessmentApi,
-      (client) => client.assessment.listParticipantPlacements(owed.placements),
-      { key: keys.placements },
-    ),
+    readApiExit(assessmentApi, (client) => client.assessment.countBesideRoster(owed.roster), {
+      key: keys.roster,
+    }),
     readApiExit(assessmentApi, (client) => client.assessment.previewAccessSync(owed.access), {
       key: keys.access,
     }),
@@ -39,7 +37,7 @@ export const prefetch: SurfacePrefetch = async ({ params }) => {
   const queries = serverQueries()
   for (const [key, exit] of [
     [keys.alerts, alerts],
-    [keys.placements, placements],
+    [keys.roster, roster],
     [keys.access, access],
   ] as const) {
     const read = settle<unknown, unknown>(exit)

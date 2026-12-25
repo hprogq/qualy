@@ -121,8 +121,7 @@ const stubs = (over: Record<string, Stub> = {}): Record<string, Stub> => ({
   getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
   listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
   reviewAlerts: () => Effect.succeed(quiet),
-  listParticipantPlacements: () =>
-    Effect.succeed({ items: [], nextCursor: null, changedTotal: 0, unavailableTotal: 0 }),
+  countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
   previewAccessSync: () =>
     Effect.succeed({ items: [], nextCursor: null, pendingTotal: 0, lapsedTotal: 0 }),
   // what a participant's page is made of; asked of nobody who is not one
@@ -483,8 +482,7 @@ describe('what a round asks of whoever administers it', () => {
     await page.viewport(1280, 800)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
-      listParticipantPlacements: () =>
-        Effect.succeed({ items: [], nextCursor: null, changedTotal: 2, unavailableTotal: 1 }),
+      countBesideRoster: () => Effect.succeed({ moved: 3, removed: 0 }),
       previewAccessSync: () =>
         Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
     })
@@ -493,7 +491,7 @@ describe('what a round asks of whoever administers it', () => {
     // who cannot submit and who cannot appeal, each on a line of their own
     expect(row('admin-unreachable')?.getAttribute('data-count')).toBe('1')
     expect(row('admin-unappealable')?.getAttribute('data-count')).toBe('4')
-    expect(row('admin-placements')?.getAttribute('data-count')).toBe('2')
+    expect(row('admin-placements')?.getAttribute('data-count')).toBe('3')
     expect(row('admin-access')?.getAttribute('data-count')).toBe('3')
     // an administrator with nothing of their own here has no story to follow
     expect(page.getByTestId('desk-news').elements()).toHaveLength(0)
@@ -513,8 +511,7 @@ describe('what a round asks of whoever administers it', () => {
     await page.viewport(width, height)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
-      listParticipantPlacements: () =>
-        Effect.succeed({ items: [], nextCursor: null, changedTotal: 2, unavailableTotal: 1 }),
+      countBesideRoster: () => Effect.succeed({ moved: 3, removed: 0 }),
       previewAccessSync: () =>
         Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
     })
@@ -665,16 +662,14 @@ describe('what a round asks of whoever administers it', () => {
   it('lists nothing on an archived batch, and lights no dot beside its rail', async () => {
     await page.viewport(1280, 800)
     const reviewAlerts = vi.fn(() => Effect.succeed(stopped))
-    const listParticipantPlacements = vi.fn(() =>
-      Effect.succeed({ items: [], nextCursor: null, changedTotal: 2, unavailableTotal: 1 }),
-    )
+    const countBesideRoster = vi.fn(() => Effect.succeed({ moved: 3, removed: 0 }))
     const previewAccessSync = vi.fn(() =>
       Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
     )
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       getBatch: () => Effect.succeed({ batch: batch({ status: 'archived' }) }),
       reviewAlerts,
-      listParticipantPlacements,
+      countBesideRoster,
       previewAccessSync,
     })
     // the desk is still there for a manager with nothing else here, and
@@ -686,15 +681,14 @@ describe('what a round asks of whoever administers it', () => {
     await waiting(0)
     expect(shown('[data-testid="rail-alert"]')).toHaveLength(0)
     expect(reviewAlerts).not.toHaveBeenCalled()
-    expect(listParticipantPlacements).not.toHaveBeenCalled()
+    expect(countBesideRoster).not.toHaveBeenCalled()
   })
 
   it('says what stands behind each administration entry of the rail with a dot', async () => {
     await page.viewport(1280, 800)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
-      listParticipantPlacements: () =>
-        Effect.succeed({ items: [], nextCursor: null, changedTotal: 0, unavailableTotal: 0 }),
+      countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
       previewAccessSync: () =>
         Effect.succeed({ items: [], nextCursor: null, pendingTotal: 1, lapsedTotal: 4 }),
     })
@@ -753,8 +747,7 @@ describe('what a round asks of whoever administers it', () => {
   it('keeps roster and authority changes on their own navigation entries', async () => {
     await page.viewport(1280, 800)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
-      listParticipantPlacements: () =>
-        Effect.succeed({ items: [], nextCursor: null, changedTotal: 2, unavailableTotal: 0 }),
+      countBesideRoster: () => Effect.succeed({ moved: 2, removed: 0 }),
       previewAccessSync: () =>
         Effect.succeed({ items: [], nextCursor: null, pendingTotal: 1, lapsedTotal: 0 }),
     })
@@ -802,9 +795,7 @@ describe('what a round asks of whoever administers it', () => {
   it('asks for none of it on behalf of somebody who does not administer the round', async () => {
     await page.viewport(1280, 800)
     const reviewAlerts = vi.fn(() => Effect.succeed(stopped))
-    const listParticipantPlacements = vi.fn(() =>
-      Effect.succeed({ items: [], nextCursor: null, changedTotal: 2, unavailableTotal: 0 }),
-    )
+    const countBesideRoster = vi.fn(() => Effect.succeed({ moved: 2, removed: 0 }))
     const previewAccessSync = vi.fn(() =>
       Effect.succeed({ items: [], nextCursor: null, pendingTotal: 2, lapsedTotal: 0 }),
     )
@@ -812,14 +803,14 @@ describe('what a round asks of whoever administers it', () => {
       getBatch: () => Effect.succeed({ batch: reviewing() }),
       getMyOverview: () => Effect.succeed(queued),
       reviewAlerts,
-      listParticipantPlacements,
+      countBesideRoster,
       previewAccessSync,
     })
     await waiting(1)
     expect(row('review:0')?.getAttribute('data-count')).toBe('2')
     expect(shown('[data-testid="rail-alert"]')).toHaveLength(0)
     expect(reviewAlerts).not.toHaveBeenCalled()
-    expect(listParticipantPlacements).not.toHaveBeenCalled()
+    expect(countBesideRoster).not.toHaveBeenCalled()
     expect(previewAccessSync).not.toHaveBeenCalled()
   })
 

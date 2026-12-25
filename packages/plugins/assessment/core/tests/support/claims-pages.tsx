@@ -282,7 +282,15 @@ export const claimsPageOf = (
           ])),
     ],
     people: new Set(held.map((row) => row.participantId)).size,
-    units: [{ id: UNIT_ID, name: '软件2023级2班', parentId: null, many: held.length }],
+    units: [
+      {
+        id: UNIT_ID,
+        name: '软件2023级2班',
+        parentId: null,
+        many: held.length,
+        within: held.length,
+      },
+    ],
     firstId: held[0]?.entryId ?? null,
     at: null,
     ...over,
@@ -342,7 +350,15 @@ export const actsPageOf = (rows: readonly ActDto[], query: Asked = {}): ActsDto 
       },
     ],
     people: held.length,
-    units: [{ id: UNIT_ID, name: '软件2023级2班', parentId: null, many: held.length }],
+    units: [
+      {
+        id: UNIT_ID,
+        name: '软件2023级2班',
+        parentId: null,
+        many: held.length,
+        within: held.length,
+      },
+    ],
     firstId: held[0]?.id ?? null,
     at: null,
     doers: [
@@ -538,6 +554,13 @@ export const questionsOf = () => ({
   })),
 })
 
+/** what a determination on the question consists of */
+export const CONTRACT = {
+  itemRevisionId: 'question-1',
+  fields: [{ id: 'level', schema: LEVEL }],
+  defaults: [{ recognitionId: 'level', payloadKey: 'level', assignment: { kind: 'direct' } }],
+}
+
 export interface ClaimsScene {
   readonly batch?: BatchDto
   readonly rows?: readonly ClaimDto[]
@@ -550,7 +573,7 @@ export interface ClaimsScene {
   readonly at?: string
 }
 
-const historyFor = (row: ClaimDto): HistoryDto =>
+export const historyFor = (row: ClaimDto): HistoryDto =>
   historyOf(
     reviewOf({ entryId: row.entryId, state: row.state === 'review' ? 'active' : 'completed' }),
   )
@@ -645,16 +668,7 @@ export const openClaims = ({
           Effect.succeed({ entry: entryDto(one(params.entryId)) }),
         getEntryHistory: ({ params }: { params: { entryId: string } }) =>
           Effect.succeed(historyFor(one(params.entryId))),
-        getRecognitionContract: () =>
-          Effect.succeed({
-            contract: {
-              itemRevisionId: 'question-1',
-              fields: [{ id: 'level', schema: LEVEL }],
-              defaults: [
-                { recognitionId: 'level', payloadKey: 'level', assignment: { kind: 'direct' } },
-              ],
-            },
-          }),
+        getRecognitionContract: () => Effect.succeed({ contract: CONTRACT }),
         ...stubs,
       },
     }),

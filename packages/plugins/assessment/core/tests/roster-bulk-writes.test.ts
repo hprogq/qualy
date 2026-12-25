@@ -69,10 +69,10 @@ describe.runIf(postgresAvailable)('the cost of an intake', () => {
               values (${f.t}, ${name}, ${f.studentType}, ${f.classA})`)
           }
           yield* countStatements('intake_statements')
-          const imported = yield* assessment.importParticipants(
+          const imported = yield* assessment.addParticipants(
             f.t,
             batch.id,
-            { orgNodeIds: [f.classA], userTypeIds: [f.studentType] },
+            { units: [{ unitId: f.classA, whole: true }], userTypeIds: [f.studentType] },
             f.principal(f.admin),
           )
           const statements = yield* statementsSeen('intake_statements')

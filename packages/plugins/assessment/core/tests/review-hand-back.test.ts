@@ -191,12 +191,10 @@ describe.runIf(postgresAvailable)('handing a claim back', () => {
           const stuck = yield* submitted(f, g, g.p3, f.s3)
 
           // off the roster: nobody could file it again
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p2,
-            'excluded',
-            undefined,
+            { whom: { participantIds: [g.p2] } },
             admin,
           )
           const excluded = yield* giveBack(theirs)

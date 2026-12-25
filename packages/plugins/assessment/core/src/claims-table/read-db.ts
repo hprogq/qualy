@@ -48,9 +48,9 @@ export interface StandingColumn {
 export interface TableRequest {
   /**
    * The claims the table is over, one row each, as a select that says at
-   * least: `id`, `person` (the participant), `unit` and `place` (the unit
-   * they stand at, and its path), `since` (what an equal order falls back
-   * on), `revision` (the version of the question it was filed under) and
+   * least: `id`, `person` (the participant), `place` (the path of the unit
+   * they stand at, as the round has it), `since` (what an equal order falls
+   * back on), `revision` (the version of the question it was filed under) and
    * `payload`; and where a field keeps determinations, `determined` (what the
    * claim stands determined as) and `determined_by` (the version of the
    * question that was under).
@@ -61,8 +61,8 @@ export interface TableRequest {
   readonly told?: readonly string[] | undefined
   readonly fields: readonly FieldColumn[]
   readonly narrowings: readonly Narrowing[]
-  /** only the people of this unit and the units below it */
-  readonly under: string | null
+  /** only the people who stand at one of these places: a unit, and whatever the round has below it */
+  readonly under: readonly string[] | null
   readonly order: TableOrder
   readonly page: number
   readonly limit: number
@@ -79,6 +79,12 @@ export interface TableRow {
   readonly was: Readonly<Record<string, string>>
 }
 
+/** how much there is at a place, by the path it was frozen as */
+export interface Placed {
+  readonly place: string
+  readonly many: number
+}
+
 export interface TablePage {
   readonly total: number
   readonly page: number
@@ -86,8 +92,8 @@ export interface TablePage {
   readonly facts: readonly ColumnFacts[]
   /** how many people the claims are of, whichever of them are chosen */
   readonly people: number
-  /** how many claims each unit has, whichever unit is chosen */
-  readonly units: readonly { readonly id: string; readonly many: number }[]
+  /** how many claims each place has, whichever unit is chosen */
+  readonly places: readonly Placed[]
   readonly firstId: string | null
   /** where the claim asked for stands; null where it is not in the table */
   readonly at: {
@@ -104,7 +110,7 @@ interface Read {
   readonly firstId: string | null
   readonly at: TablePage['at']
   readonly rows: readonly TableRow[] | null
-  readonly units: TablePage['units'] | null
+  readonly places: TablePage['places'] | null
   readonly summed:
     | readonly {
         readonly col: string
@@ -227,8 +233,8 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
         as n (n int, col text, vals jsonb, lo float8, hi float8)
     ),
     failed as materialized (
-      select b.id, b.person, b.unit,
-             case when ${asked.under}::ltree is null or b.place <@ ${asked.under}::ltree
+      select b.id, b.person, b.place,
+             case when ${asked.under}::ltree[] is null or b.place = any(${asked.under}::ltree[])
                then '{}'::int[] else array[${UNIT}::int] end
              || coalesce(array_agg(n.n) filter (where n.n is not null and not coalesce(
                   case when n.vals is not null then jsonb_exists(n.vals, c.said)
@@ -237,7 +243,7 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
         from claims b
         left join narrowed n on true
         left join cells c on c.id = b.id and c.col = n.col
-       group by b.id, b.person, b.unit, b.place
+       group by b.id, b.person, b.place
     ),
     told as materialized (
       select c.col, c.said, c.size
@@ -315,10 +321,10 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
                'nextId', (select id from shown where place = at.place + 1)) from stands at),
       'rows', (select json_agg(json_build_object(
                  'id', id, 'place', place, 'cells', cells, 'was', was) order by place) from listed),
-      'units', (select json_agg(json_build_object('id', u.unit, 'many', u.many)) from (
-                  select unit, count(*)::int as many from failed
-                   where unit is not null and (cardinality(by) = 0 or by = array[${UNIT}::int])
-                   group by unit) u),
+      'places', (select json_agg(json_build_object('place', u.place, 'many', u.many)) from (
+                  select place::text as place, count(*)::int as many from failed
+                   where cardinality(by) = 0 or by = array[${UNIT}::int]
+                   group by place) u),
       'summed', (select json_agg(row_to_json(s)) from (
                    select summed.*, coalesce(k.kinds, 0) as kinds, coalesce(k.repeated, 0) as repeated
                      from summed left join (
@@ -377,7 +383,7 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
     firstId: read.firstId,
     at: read.at,
     rows: read.rows ?? [],
-    units: read.units ?? [],
+    places: read.places ?? [],
     facts,
   }
 }

@@ -22,12 +22,7 @@ const OPEN = [...GATED, 'assessment.review.process']
 const accounts = (tenantId: string, batchId: string, as: Principal) =>
   Effect.gen(function* () {
     const assessment = yield* Assessment
-    return (yield* assessment.listParticipantAccounts(
-      tenantId,
-      batchId,
-      { filter: {}, order: 'name', page: 1, limit: 50 },
-      as,
-    )).rows
+    return (yield* assessment.listRoster(tenantId, batchId, {}, as)).items
   })
 
 describe.runIf(postgresAvailable)('what re-determining reads', () => {
@@ -120,12 +115,12 @@ describe.runIf(postgresAvailable)('what re-determining reads', () => {
           )).items.map((row) => row.kind)
           return {
             capabilities: batch.capabilities,
-            roster: roster.map((row) => row.id),
+            roster: roster.map((row) => row.participantId),
             recordRoster,
             p2: g.p2,
             p3: g.p3,
-            person: person.participant.id,
-            personClaims: person.claims,
+            person: person.participantId,
+            personClaims: person.opensClaims,
             accountLines: account.lines.length,
             claims: claims.entries.map((row) => row.entry.id),
             detail: detail.id,
@@ -234,10 +229,10 @@ describe.runIf(postgresAvailable)('what re-determining reads', () => {
           )
           return {
             capabilities: batch.capabilities,
-            roster: roster.map((row) => row.id),
+            roster: roster.map((row) => row.participantId),
             recordRoster: recordRoster.map((row) => row.id),
-            person: person.participant.id,
-            personClaims: person.claims,
+            person: person.participantId,
+            personClaims: person.opensClaims,
             account,
             whole,
             claims,

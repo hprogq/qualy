@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { HttpApiEndpoint } from 'effect/http-api'
+import { HttpApiEndpoint, HttpApiSchema } from 'effect/http-api'
 import {
   BadRequest,
   boundedText,
@@ -14,17 +14,27 @@ import { AccessDenied } from '@qualy/rbac-contract/effect'
 import {
   BatchNotFound,
   BatchReadOnly,
-  BatchReferenceInvalid,
+  ExportTooLarge,
   ParticipantInvalid,
   ParticipantNotFound,
   ParticipantPlacementChanged,
+  RosterChangeNotFound,
+  RosterSelectionChanged,
   ScoringAccountTooLarge,
   ScoringUnavailable,
 } from '../errors.ts'
+import { MOVED_AS, NOWHERE, PARTICIPANT_EVENT_KINDS } from '../roster/kinds.ts'
+import { columnFacts, placeInList } from './claims-table.ts'
 import { participantEntryView } from './entries.ts'
-import { MAX_SCORED_PARTICIPANTS } from './limits.ts'
+import {
+  MAX_DECIDED,
+  MAX_NUMBERS_LISTED,
+  MAX_NUMBERS_PASTED,
+  MAX_NUMBERS_TEXT,
+  MAX_READMITTED,
+} from './limits.ts'
 import { myResultView } from './results.ts'
-import { idList, idListUpTo, idsUpTo, importSelection, lineageStep } from './shared.ts'
+import { idList, idListUpTo, idsUpTo, lineageStep } from './shared.ts'
 
 // The people a round is about.
 
@@ -50,68 +60,6 @@ const participantView = Schema.Struct({
   status: Schema.Literals(['active', 'excluded']),
   includedAt: Schema.String,
   excludedAt: Schema.NullOr(Schema.String),
-  /**
-   * Whether the organization still has them where this round does:
-   * `changed` is a difference nobody has decided about yet, `unavailable`
-   * an organization that has them nowhere. Never moves the round by itself.
-   */
-  placement: Schema.Literals(['current', 'changed', 'unavailable']),
-})
-
-/**
- * What one person's claims are waiting on, one count per kind. A claim is
- * counted under every kind it matches: a round nobody can take is also under
- * review, and `blocked` says so beside it.
- */
-const rosterFilingsView = Schema.Struct({
-  inReview: Schema.Number,
-  toSupplement: Schema.Number,
-  reconsidering: Schema.Number,
-  toRevise: Schema.Number,
-  blocked: Schema.Number,
-})
-
-/** one person on the roster, with what their claims are waiting on */
-const participantAccountView = Schema.Struct({
-  ...participantView.fields,
-  filings: rosterFilingsView,
-})
-
-/**
- * One person's current total, or why this request did not give it.
- *
- * `deferred` is not a failure: the page ran out of the time or the arithmetic
- * one request may spend before reaching this person, and asking about them
- * alone will answer. `unavailable` is: the scoring service is down, or the
- * account is past what one reading may evaluate, or one person's arithmetic
- * alone ran out of time.
- */
-const participantScoreView = Schema.Struct({
-  participantId: Schema.String,
-  state: Schema.Literals(['scored', 'unavailable', 'deferred']),
-  total: Schema.NullOr(Schema.String),
-  reason: Schema.NullOr(Schema.Literals(['scoring-unavailable', 'account-too-large', 'timed-out'])),
-})
-
-/**
- * What people put on the roster leave it with, said beside the count and
- * stopping nothing (§32.93): how many of them some question's ordinary
- * route finds nowhere, so they could not file it, and how many are system
- * accounts, whom the round is not for.
- */
-const admissionWarnings = Schema.Struct({
-  cannotSubmit: Schema.Number,
-  systemAccounts: Schema.Number,
-})
-
-/**
- * The same, as a write that has already admitted them reports it: null in
- * both where they could not be read once the write was done. The people
- * are on the roster either way.
- */
-const admittedWarnings = Schema.Struct({
-  cannotSubmit: Schema.NullOr(Schema.Number),
-  systemAccounts: Schema.NullOr(Schema.Number),
 })
 
 /** somebody the reader could put on the roster, and whether they are on it */
@@ -136,23 +84,23 @@ const placementView = Schema.Struct({
   userType: Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String) }),
 })
 
-/** one member whose placement in the round and in the organization differ */
+/** what became of somebody, as the list of them is narrowed by it */
+const movedAs = Schema.Literals(MOVED_AS)
+
+/** one member the organization has elsewhere than the round does */
 const placementDifferenceView = Schema.Struct({
   participantId: Schema.String,
   displayName: Schema.String,
   businessNo: Schema.NullOr(Schema.String),
-  /** a difference to decide about, or an organization that has them nowhere */
-  standing: Schema.Literals(['changed', 'unavailable']),
-  /** why there is nothing to sync to, for an unavailable one */
-  unavailable: Schema.NullOr(Schema.Literals(['gone', 'disabled', 'unplaced'])),
+  kind: movedAs,
+  /** why there is nothing to sync to, for somebody the organization has nowhere */
+  unavailable: Schema.NullOr(Schema.Literals(NOWHERE)),
   /** what differs, all of it: somebody can move and change kind at once */
   changes: Schema.Array(Schema.Literals(['placement', 'ancestry', 'user-type'])),
   /** where this round has them */
   frozen: placementView,
   /** where the organization has them; null when there is nowhere, or it is beyond the reader */
   current: Schema.NullOr(placementView),
-  /** the organization has them somewhere this reader does not manage */
-  currentBeyondReach: Schema.Boolean,
   /** whether this reader may take the organization's placement into the round */
   canSync: Schema.Boolean,
   /**
@@ -162,9 +110,108 @@ const placementDifferenceView = Schema.Struct({
    * not counted. Null where there is no placement shown to take.
    */
   closedBySync: Schema.NullOr(Schema.Number),
-  /** what a decision about this row carries back; null where there is nothing to decide */
-  observedFingerprint: Schema.NullOr(Schema.String),
+  /** what a decision about them carries back */
+  observedFingerprint: Schema.String,
 })
+
+/** what a sync took into the round, by the one thing that differed the most */
+const placementMove = Schema.Struct({
+  what: Schema.Literals(['unit', 'above', 'type']),
+  from: Schema.NullOr(Schema.String),
+  to: Schema.NullOr(Schema.String),
+})
+
+/** the acts a roster comes about by */
+const rosterActs = Schema.Literals(PARTICIPANT_EVENT_KINDS)
+
+/** how many claims somebody handed in, and how those stand */
+const claimsFiled = Schema.Struct({
+  all: Schema.Number,
+  /** nobody can judge it at the moment */
+  stuck: Schema.Number,
+  /** its owner has to do something first */
+  owner: Schema.Number,
+  review: Schema.Number,
+  refused: Schema.Number,
+  settled: Schema.Number,
+})
+
+/** what every line about somebody says, whichever list it stands in */
+const personLine = {
+  participantId: Schema.String,
+  userId: Schema.String,
+  name: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  joinedAt: Schema.String,
+  claims: claimsFiled,
+  lastAt: Schema.NullOr(Schema.String),
+  /** when the first of what waits for them runs out */
+  dueAt: Schema.NullOr(Schema.String),
+  /** since when the first of what waits for a reviewer has */
+  waitingSince: Schema.NullOr(Schema.String),
+}
+
+/** a business number, as the list somebody pasted has it */
+const pastedNumber = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))
+const numbersUpTo = (most: number) => Schema.Array(pastedNumber).check(Schema.isMaxLength(most))
+/** the same as an address holds them: one after another, a comma between two */
+const numbersQuery = Schema.String.check(
+  Schema.isMaxLength(MAX_NUMBERS_TEXT),
+  Schema.isPattern(new RegExp(`^[^,]{1,64}(,[^,]{1,64}){0,${String(MAX_NUMBERS_LISTED - 1)}}$`)),
+)
+
+/** the people somebody looks for, as an address says it */
+const soughtQuery = {
+  /** the people of a unit, and of every unit the round has below it */
+  unitId: Schema.optional(uuidInput),
+  /** a name, a number, or what a unit is called */
+  search: Schema.optional(boundedText(200)),
+}
+
+/** some people by name, or everybody a list finds but a few of them */
+const whom = Schema.Union([
+  Schema.Struct({ participantIds: idsUpTo(2000) }),
+  Schema.Struct({
+    matching: Schema.Struct({
+      ...soughtQuery,
+      numbers: Schema.optional(numbersUpTo(MAX_NUMBERS_LISTED)),
+      filter: Schema.optional(boundedText(4000)),
+    }),
+    except: Schema.optional(idsUpTo(2000)),
+  }),
+])
+
+/** a unit as it is read down a page, with the people who stand at it, and everybody below it too */
+const stoodUnit = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  parentId: Schema.NullOr(Schema.String),
+  many: Schema.Number,
+  within: Schema.Number,
+})
+
+const candidate = Schema.Struct({
+  userId: Schema.String,
+  name: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  unitId: Schema.String,
+  unitName: Schema.String,
+  userTypeId: Schema.String,
+  stands: Schema.Literals(['free', 'gone', 'inside']),
+  removedAt: Schema.NullOr(Schema.String),
+  reason: Schema.NullOr(Schema.String),
+})
+const candidates = Schema.Struct({ people: Schema.Array(candidate), many: Schema.Number })
+
+const actPerson = Schema.Struct({
+  participantId: Schema.String,
+  name: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  unitName: Schema.NullOr(Schema.String),
+  onRoster: Schema.Boolean,
+})
+
+const reasonGiven = Schema.optional(boundedText(500))
 
 export const rosterEndpoints = [
   HttpApiEndpoint.get('listParticipants', '/assessment/batches/:batchId/participants', {
@@ -183,68 +230,6 @@ export const rosterEndpoints = [
     }),
     success: pageOf(participantView),
     error: [BatchNotFound, AccessDenied, BadRequest],
-  }).middleware(Authenticated),
-  /**
-   * The roster as the results page walks it: by page number, with what each
-   * person's claims are waiting on.
-   *
-   * The same doors as opening one of them (roster administration, or
-   * re-determination or recording over the people it covers), so
-   * everybody listed here opens; a recorder opens the whole account and
-   * the administrative claims in it (assessment-design §30 #12).
-   */
-  HttpApiEndpoint.get(
-    'listParticipantAccounts',
-    '/assessment/batches/:batchId/participant-accounts',
-    {
-      params: Schema.Struct({ batchId: uuidInput }),
-      query: Schema.Struct({
-        ...numberedPageQuery,
-        status: Schema.optional(Schema.Literals(['active', 'excluded'])),
-        /** a name or a business number */
-        q: Schema.optional(boundedText(100)),
-        /** admitted from these units, as the round froze them */
-        orgNodeIds: Schema.optional(idList),
-        /** that unit only, or everything under it; under it when absent */
-        orgScope: Schema.optional(Schema.Literals(['self', 'subtree'])),
-        /** only the people with a claim waiting on this, or on anything at all */
-        attention: Schema.optional(
-          Schema.Literals([
-            'any',
-            'inReview',
-            'toSupplement',
-            'reconsidering',
-            'toRevise',
-            'blocked',
-          ]),
-        ),
-        /** the placement path when absent */
-        sort: Schema.optional(Schema.Literals(['unit', 'name', 'business-no'])),
-        /**
-         * The page this participant stands on, in this order and under this
-         * filter, instead of `page`. Somebody the question does not hold -
-         * filtered out, out of the reader's reach, or nobody at all - leaves
-         * the answer exactly what `page` alone would have given.
-         */
-        around: Schema.optional(uuidInput),
-      }),
-      success: numberedPageOf(participantAccountView),
-      error: [BatchNotFound, AccessDenied],
-    },
-  ).middleware(Authenticated),
-  /**
-   * The current totals of a page of people, computed now.
-   *
-   * One request spends a bounded amount of time and arithmetic: the people
-   * it did not reach come back `deferred`, and asking about one of them on
-   * their own answers for them. Every id has to be somebody the reader may
-   * open, or the whole question is refused the way opening them would be.
-   */
-  HttpApiEndpoint.get('listParticipantScores', '/assessment/batches/:batchId/participant-scores', {
-    params: Schema.Struct({ batchId: uuidInput }),
-    query: Schema.Struct({ participantIds: idListUpTo(MAX_SCORED_PARTICIPANTS) }),
-    success: Schema.Struct({ scores: Schema.Array(participantScoreView) }),
-    error: [BatchNotFound, ParticipantNotFound, AccessDenied],
   }).middleware(Authenticated),
   /**
    * People the reader could put on this roster, from their own authority to
@@ -306,76 +291,279 @@ export const rosterEndpoints = [
     }),
     error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  // Adding people, by name of the people themselves. Importing from the
-  // organization resolves its units to people first, so there is one way in
-  // and it takes user ids.
-  HttpApiEndpoint.post('addParticipants', '/assessment/batches/:batchId/participants', {
+  /** what stands beside the roster before anybody is looked for: how many there are, and where */
+  HttpApiEndpoint.get('getRoster', '/assessment/batches/:batchId/roster', {
     params: Schema.Struct({ batchId: uuidInput }),
-    // people named one at a time by somebody reading a list; the bulk way
-    // in is importing from the organization, which names units instead
-    payload: Schema.Struct({ userIds: idsUpTo(500) }),
     success: Schema.Struct({
-      added: Schema.Number,
-      skipped: Schema.Number,
-      ...admittedWarnings.fields,
+      /** there are claims and points to speak of */
+      begun: Schema.Boolean,
+      people: Schema.Number,
+      units: Schema.Array(stoodUnit),
+      types: Schema.Array(
+        Schema.Struct({ id: Schema.String, name: Schema.String, many: Schema.Number }),
+      ),
     }),
-    error: [BatchNotFound, BatchReadOnly, ParticipantInvalid, AccessDenied],
-  }).middleware(Authenticated),
-  // how many people a selection would add, so the number can be confirmed
-  // before anybody is added, and what they would leave the roster with
-  HttpApiEndpoint.get('previewImport', '/assessment/batches/:batchId/import-candidates', {
-    params: Schema.Struct({ batchId: uuidInput }),
-    query: Schema.Struct({
-      orgNodeIds: idList,
-      userTypeIds: idList,
-    }),
-    success: Schema.Struct({ candidates: Schema.Number, ...admissionWarnings.fields }),
     error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
-  // An import is an act, and the record of it is history: it says what was
-  // asked for and how many people it added, and nothing reads it to decide
-  // anything afterwards.
-  HttpApiEndpoint.post('importParticipants', '/assessment/batches/:batchId/participant-imports', {
+  /**
+   * The people on the roster, a numbered page at a time: who they are, how
+   * far what they handed in has got, and what they come to.
+   *
+   * The same doors as opening one of them (roster administration, or
+   * viewing all claims, re-determining or recording over the people it
+   * covers), so everybody listed here opens.
+   */
+  HttpApiEndpoint.get('listRoster', '/assessment/batches/:batchId/roster/people', {
     params: Schema.Struct({ batchId: uuidInput }),
-    payload: importSelection,
-    success: Schema.Struct({ added: Schema.Number, ...admittedWarnings.fields }),
-    error: [BatchNotFound, BatchReadOnly, BatchReferenceInvalid, ParticipantInvalid, AccessDenied],
-  }).middleware(Authenticated),
-  HttpApiEndpoint.get('listImports', '/assessment/batches/:batchId/participant-imports', {
-    params: Schema.Struct({ batchId: uuidInput }),
-    query: Schema.Struct({ ...pageQuery }),
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      ...soughtQuery,
+      numbers: Schema.optional(numbersQuery),
+      /** the columns narrowed, as a json object by their keys (claims-table/columns.ts) */
+      filter: Schema.optional(boundedText(4000)),
+      /** the column they are put in order by, the largest first where it begins with a minus */
+      sort: Schema.optional(boundedText(128)),
+      /** the page this person is on, and who stands before and after them */
+      focus: Schema.optional(uuidInput),
+    }),
     success: Schema.Struct({
-      nextCursor: Schema.NullOr(Schema.String),
-      imports: Schema.Array(
+      items: Schema.Array(
+        Schema.Struct({
+          ...personLine,
+          unitId: Schema.String,
+          unitName: Schema.NullOr(Schema.String),
+          userTypeId: Schema.String,
+          /** the organization has them elsewhere by now; told only to whoever runs the round */
+          moved: Schema.Boolean,
+          /** null while nobody can say */
+          total: Schema.NullOr(Schema.String),
+          /** what each of `groups` came to, in their order */
+          points: Schema.NullOr(Schema.Array(Schema.String)),
+        }),
+      ),
+      total: Schema.Number,
+      page: Schema.Number,
+      pageSize: Schema.Number,
+      facts: Schema.Array(columnFacts),
+      /** where the people looked for stand, whichever unit is chosen */
+      units: Schema.Array(stoodUnit),
+      firstId: Schema.NullOr(Schema.String),
+      at: placeInList,
+      /** the groups the round's points are told by */
+      groups: Schema.Array(
         Schema.Struct({
           id: Schema.String,
-          // named, not identified: what was asked for is readable history,
-          // and a unit the reader may not reach is not named at all
-          units: Schema.Array(Schema.String),
-          userTypes: Schema.Array(Schema.String),
-          importedCount: Schema.Number,
-          actorId: Schema.NullOr(Schema.String),
-          occurredAt: Schema.String,
+          name: Schema.String,
+          cap: Schema.NullOr(Schema.String),
+        }),
+      ),
+      /** as of when everybody was scored; null while nobody has been yet */
+      scoredAt: Schema.NullOr(Schema.String),
+      /** newer scores are being worked out */
+      scoring: Schema.Boolean,
+      /** the numbers looked for that are nobody's on the roster, with as much of why as may be told */
+      missing: Schema.Array(
+        Schema.Struct({
+          number: Schema.String,
+          name: Schema.NullOr(Schema.String),
+          removedAt: Schema.NullOr(Schema.String),
+          unitName: Schema.NullOr(Schema.String),
         }),
       ),
     }),
     error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  // taking somebody out keeps the row and everything hanging off it;
-  // bringing them back is the same door in the other direction
-  HttpApiEndpoint.put(
-    'setParticipantStatus',
-    '/assessment/batches/:batchId/participants/:participantId/status',
-    {
-      params: Schema.Struct({ batchId: uuidInput, participantId: uuidInput }),
-      payload: Schema.Struct({
-        status: Schema.Literals(['active', 'excluded']),
-        reason: Schema.optional(boundedText(500)),
+  /**
+   * How many of the people looked for the organization has elsewhere by now,
+   * told only to whoever runs the round, and how many were taken off.
+   */
+  HttpApiEndpoint.get('countBesideRoster', '/assessment/batches/:batchId/roster/counts', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct(soughtQuery),
+    success: Schema.Struct({ moved: Schema.NullOr(Schema.Number), removed: Schema.Number }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('listRemovedParticipants', '/assessment/batches/:batchId/roster/removed', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({ ...numberedPageQuery, ...soughtQuery }),
+    success: numberedPageOf(
+      Schema.Struct({
+        participantId: Schema.String,
+        name: Schema.String,
+        businessNo: Schema.NullOr(Schema.String),
+        unitName: Schema.NullOr(Schema.String),
+        removedAt: Schema.String,
+        byName: Schema.NullOr(Schema.String),
+        reason: Schema.NullOr(Schema.String),
+        /** how many claims they handed in */
+        claims: Schema.Number,
       }),
-      success: Schema.Struct({ participant: participantView }),
-      error: [BatchNotFound, BatchReadOnly, ParticipantNotFound, ParticipantInvalid, AccessDenied],
-    },
-  ).middleware(Authenticated),
+    ),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // What was done to the roster, one line for each act.
+  HttpApiEndpoint.get('listRosterChanges', '/assessment/batches/:batchId/roster/changes', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({ ...pageQuery, ...soughtQuery }),
+    success: pageOf(
+      Schema.Struct({
+        id: Schema.String,
+        kind: rosterActs,
+        at: Schema.String,
+        byName: Schema.NullOr(Schema.String),
+        reason: Schema.NullOr(Schema.String),
+        many: Schema.Number,
+        /** the units somebody named, where people were added by unit */
+        units: Schema.NullOr(Schema.Array(Schema.String)),
+        /** what a sync of one person took into the round */
+        move: Schema.NullOr(placementMove),
+        /** the first few of them */
+        people: Schema.Array(actPerson),
+      }),
+    ),
+    error: [BatchNotFound, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('getRosterChange', '/assessment/batches/:batchId/roster/changes/:changeId', {
+    params: Schema.Struct({ batchId: uuidInput, changeId: uuidInput }),
+    query: Schema.Struct(soughtQuery),
+    success: Schema.Struct({
+      many: Schema.Number,
+      /** the first of them, by number */
+      people: Schema.Array(actPerson),
+    }),
+    error: [BatchNotFound, RosterChangeNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // Where the people who could still be put on the roster are, from the
+  // reader's own authority to run rounds rather than from the directory.
+  HttpApiEndpoint.get('getRosterSources', '/assessment/batches/:batchId/roster/sources', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    success: Schema.Struct({
+      units: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          parentId: Schema.NullOr(Schema.String),
+          /** whoever stands at it itself, kind by kind: never on the roster, taken off it, on it */
+          people: Schema.Array(
+            Schema.Struct({
+              userTypeId: Schema.String,
+              free: Schema.Number,
+              gone: Schema.Number,
+              inside: Schema.Number,
+            }),
+          ),
+          /** how much of what the round asks could not be handed in from here */
+          shut: Schema.Literals(['none', 'some', 'all']),
+        }),
+      ),
+      types: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          /** an account of the system's own, whom no round is for */
+          system: Schema.Boolean,
+        }),
+      ),
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('findCandidates', '/assessment/batches/:batchId/roster/candidates', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({ ...soughtQuery, userTypeIds: Schema.optional(idListUpTo(50)) }),
+    success: Schema.Struct({ free: candidates, gone: candidates, inside: candidates }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // a pasted list may be longer than an address: asked for, and changes nothing
+  HttpApiEndpoint.post('findCandidatesByNumber', '/assessment/batches/:batchId/roster/candidates', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({ numbers: numbersUpTo(MAX_NUMBERS_PASTED) }),
+    success: Schema.Struct({
+      people: Schema.Array(candidate),
+      /** the numbers nobody they manage has */
+      missing: Schema.Array(Schema.String),
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // One way in, whether people are named by their unit or themselves, and
+  // whether or not they were on the roster before.
+  HttpApiEndpoint.post('addParticipants', '/assessment/batches/:batchId/participants', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({
+      /** everybody of these kinds at these units the roster has never had */
+      units: Schema.optional(
+        Schema.Array(Schema.Struct({ unitId: uuidInput, whole: Schema.Boolean })).check(
+          Schema.isMaxLength(5000),
+        ),
+      ),
+      userTypeIds: Schema.optional(idsUpTo(50)),
+      except: Schema.optional(idsUpTo(5000)),
+      userIds: Schema.optional(idsUpTo(5000)),
+    }),
+    success: Schema.Struct({ added: Schema.Number, readmitted: Schema.Number }),
+    error: [BatchNotFound, BatchReadOnly, ParticipantInvalid, AccessDenied],
+  }).middleware(Authenticated),
+  // whom a removal is about and what it ends, before anybody is taken off
+  HttpApiEndpoint.post('previewRemoval', '/assessment/batches/:batchId/roster/removal-previews', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({ whom }),
+    success: Schema.Struct({
+      people: Schema.Number,
+      /** which people that is, for the removal to say it is still about them */
+      stamp: Schema.String,
+      /** first reviews that end, each claim becoming a draft again */
+      drafts: Schema.Number,
+      /** appeals and second looks that end, each claim keeping its conclusion */
+      held: Schema.Number,
+      /** decided claims, which stay and count no more */
+      decided: Schema.Number,
+    }),
+    error: [BatchNotFound, ParticipantNotFound, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  // taking somebody out keeps the row and everything hanging off it
+  HttpApiEndpoint.post('removeParticipants', '/assessment/batches/:batchId/roster/removals', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({
+      whom,
+      /** the people it was confirmed about; to be said wherever a list is what finds them */
+      stamp: Schema.optional(boundedText(64)),
+      reason: reasonGiven,
+    }),
+    success: Schema.Struct({ removed: Schema.Number }),
+    error: [
+      BatchNotFound,
+      BatchReadOnly,
+      ParticipantNotFound,
+      RosterSelectionChanged,
+      AccessDenied,
+      BadRequest,
+    ],
+  }).middleware(Authenticated),
+  // each of them comes back as they stand in the organization now, or is said to be unable to
+  HttpApiEndpoint.post('readmitParticipants', '/assessment/batches/:batchId/roster/readmissions', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({ participantIds: idsUpTo(MAX_READMITTED), reason: reasonGiven }),
+    success: Schema.Struct({
+      readmitted: Schema.Number,
+      refused: Schema.Array(Schema.Struct({ participantId: Schema.String, why: Schema.String })),
+    }),
+    error: [BatchNotFound, BatchReadOnly, AccessDenied],
+  }).middleware(Authenticated),
+  // A copy of the roster as a workbook, or as one for each unit in an
+  // archive. That one was taken is written down (§18).
+  HttpApiEndpoint.post('exportRoster', '/assessment/batches/:batchId/roster/exports', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({
+      whom: Schema.Union([whom, Schema.Struct({ unitIds: idsUpTo(5000) })]),
+      /** besides who and where they are */
+      points: Schema.Boolean,
+      items: Schema.Boolean,
+      claims: Schema.Boolean,
+      split: Schema.Literals(['one', 'above', 'unit', 'files']),
+      order: Schema.Literals(['unit', 'total']),
+    }),
+    success: HttpApiSchema.StreamUint8Array(),
+    error: [BatchNotFound, AccessDenied, BadRequest, ExportTooLarge],
+  }).middleware(Authenticated),
   // Where the organization now has members somewhere other than the round
   // does. Derived on read and never applied by itself: the round moves
   // only when somebody decides to (§32.86).
@@ -384,16 +572,17 @@ export const rosterEndpoints = [
     '/assessment/batches/:batchId/participant-placements',
     {
       params: Schema.Struct({ batchId: uuidInput }),
-      query: Schema.Struct(pageQuery),
-      success: Schema.Struct({
-        items: Schema.Array(placementDifferenceView),
-        nextCursor: Schema.NullOr(Schema.String),
-        // both totals in the first answer, so the roster can say whether
-        // anything needs deciding without walking every page
-        changedTotal: Schema.Number,
-        unavailableTotal: Schema.Number,
+      query: Schema.Struct({
+        ...numberedPageQuery,
+        ...soughtQuery,
+        kind: Schema.optional(movedAs),
       }),
-      error: [BatchNotFound, AccessDenied, BadRequest],
+      success: Schema.Struct({
+        ...numberedPageOf(placementDifferenceView).fields,
+        /** how many of each kind there are, whichever kind is asked for */
+        kinds: Schema.Array(Schema.Struct({ kind: movedAs, many: Schema.Number })),
+      }),
+      error: [BatchNotFound, AccessDenied],
     },
   ).middleware(Authenticated),
   // A decision per member, all of them or none: sync takes the placement
@@ -412,8 +601,8 @@ export const rosterEndpoints = [
             observedFingerprint: Schema.String.check(Schema.isMaxLength(64)),
             decision: Schema.Literals(['sync', 'keep']),
           }),
-        ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-        reason: Schema.optional(boundedText(500)),
+        ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_DECIDED)),
+        reason: reasonGiven,
       }),
       success: Schema.Struct({ synced: Schema.Number, kept: Schema.Number }),
       error: [
@@ -427,13 +616,10 @@ export const rosterEndpoints = [
     },
   ).middleware(Authenticated),
   /**
-   * One person on this roster, by name of the membership row.
-   *
-   * The staff account is addressable - the participant is in the url, so
-   * a reload or a shared link lands on the same person - and an address
-   * has to be readable without walking the roster to the page they happen
-   * to be on. Administering the roster is the door; the same door the
-   * list itself is behind.
+   * Everything the roster says of one person, also after they were taken off
+   * it: an account is addressable, and an address has to be readable without
+   * walking the roster to the page they happen to be on. The door is the one
+   * the list itself is behind.
    */
   HttpApiEndpoint.get(
     'getParticipant',
@@ -441,14 +627,45 @@ export const rosterEndpoints = [
     {
       params: Schema.Struct({ batchId: uuidInput, participantId: uuidInput }),
       success: Schema.Struct({
-        participant: participantView,
+        ...personLine,
+        /** the units they stand under, from the root down to their own */
+        units: Schema.Array(
+          Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String) }),
+        ),
+        userType: Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String) }),
+        /** null while they are on the roster */
+        removed: Schema.NullOr(
+          Schema.Struct({
+            at: Schema.String,
+            byName: Schema.NullOr(Schema.String),
+            reason: Schema.NullOr(Schema.String),
+          }),
+        ),
         /**
          * Whether this reader opens the person's claims (administering the
          * roster, viewing all claims or re-determining over them), or reads
-         * their account alone (recording over them): a page about them
-         * offers the claims only where they open.
+         * their account alone (recording over them).
          */
-        claims: Schema.Boolean,
+        opensClaims: Schema.Boolean,
+        /** where the organization has them by now, for whoever runs the round to decide about */
+        moved: Schema.NullOr(placementDifferenceView),
+        /** who may judge each claim of theirs that waits for a reviewer */
+        reviewers: Schema.Array(
+          Schema.Struct({ entryId: Schema.String, names: Schema.Array(Schema.String) }),
+        ),
+        /** how they came onto the roster, and everything done about it since; the latest first */
+        record: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            kind: rosterActs,
+            at: Schema.String,
+            byName: Schema.NullOr(Schema.String),
+            reason: Schema.NullOr(Schema.String),
+            /** they were added with everybody of their unit */
+            byUnit: Schema.Boolean,
+            move: Schema.NullOr(placementMove),
+          }),
+        ),
       }),
       error: [BatchNotFound, ParticipantNotFound, AccessDenied],
     },

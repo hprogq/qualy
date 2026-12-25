@@ -214,8 +214,8 @@ export function ColumnChoices({
         {titled && (
           <div {...stylex.props(styles.title)}>
             <span {...stylex.props(styles.name)}>{column.name}</span>
-            {column.field === true && (
-              <span {...stylex.props(styles.kind)}>{kindWord(column.kind)}</span>
+            {(column.note !== undefined || column.field === true) && (
+              <span {...stylex.props(styles.kind)}>{column.note ?? kindWord(column.kind)}</span>
             )}
           </div>
         )}
@@ -260,9 +260,7 @@ export function ColumnChoices({
             </p>
           )}
           {listed.length === 0 && <p {...stylex.props(styles.more)}>{m.table_nothing()}</p>}
-          {facts.blank > 0 && (
-            <p {...stylex.props(styles.more)}>{m.table_blankMany({ count: facts.blank })}</p>
-          )}
+          {facts.blank > 0 && <p {...stylex.props(styles.more)}>{words.blanks(facts.blank)}</p>}
         </div>
       )}
       {column.judged === true && ((moved ?? 0) > 0 || onlyMoved) && (

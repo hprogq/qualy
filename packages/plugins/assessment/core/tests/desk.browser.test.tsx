@@ -72,7 +72,7 @@ describe('what waits on the reader', () => {
       [...document.querySelectorAll('[data-testid="stage-axis"] [data-tone]')].map((one) =>
         one.getAttribute('data-tone'),
       )
-    expect(tones().filter((tone) => tone === 'due')).toHaveLength(3)
+    await expect.poll(() => tones().filter((tone) => tone === 'due')).toHaveLength(3)
     // the one the pointer is at stands out on the axis
     await task(`draft:${CLAIMS.draft.id}`).hover()
     await until(() => expect(tones().filter((tone) => tone === 'due')).toHaveLength(1))
@@ -212,8 +212,7 @@ describe('what waits on the reader', () => {
       desk: { participant: null, reviewer: null },
       stubs: {
         reviewAlerts: alerts,
-        listParticipantPlacements: () =>
-          Effect.succeed({ items: [], nextCursor: null, changedTotal: 3, unavailableTotal: 0 }),
+        countBesideRoster: () => Effect.succeed({ moved: 3, removed: 0 }),
         previewAccessSync: () =>
           Effect.succeed({
             planHash: 'p',

@@ -58,8 +58,8 @@ export interface WaitingRequest extends Reader {
   /** only the claims on this question, whose own fields are then columns */
   readonly itemId: string | null
   readonly fields: readonly FieldColumn[]
-  /** only the people of the unit with this path, and of those below it */
-  readonly under: string | null
+  /** only the people who stand at one of these places */
+  readonly under: readonly string[] | null
   readonly search: string
   readonly narrowings: readonly Narrowing[]
   readonly order: TableOrder
@@ -114,6 +114,7 @@ export const waitingPage = (input: WaitingRequest) =>
         return [
           'ri.id as id',
           'bp.id as person',
+
           'bp.assessmentAnchorNodeId as unit',
           'bp.anchorPath as place',
           since.as('since'),

@@ -11,7 +11,7 @@ import {
   narrowingsOf,
   orderOf,
 } from '../claims-table/columns.ts'
-import { pathOfUnit } from '../claims-table/units-db.ts'
+import { placesUnder } from '../claims-table/units-db.ts'
 import { judgedColumnsOfItem } from '../claims-table/versions-db.ts'
 import type { EntryDeps } from '../entry/deps.ts'
 import { BatchNotFound } from '../errors.ts'
@@ -94,24 +94,23 @@ export const makeAsking = ({ withDb, wholeReadingOf }: RoundClaimsDeps) => {
       batchId,
       reach,
       itemId,
+      // whoever is asked about by name is told of also after they left the roster
+      former: (request.people ?? []).length > 0,
       people: request.people ?? [],
       search: request.search?.trim() ?? '',
     }
-    const under =
-      request.unitId === undefined
-        ? null
-        : yield* dieQuery(withDb(pathOfUnit(tenantId, request.unitId)))
     const asked: Omit<TableAsked, 'page' | 'limit' | 'focus'> = {
       ...scope,
-      // a unit that is not there has nobody under it
-      ...(request.unitId !== undefined && under === null ? { only: [] } : {}),
       // only what was filed: what nobody files still says what it was determined as
       fields:
         request.basis === 'filed'
           ? read.map((field) => (field.staff ? field : { ...field, judged: [] }))
           : read,
       worths: yield* dieQuery(withDb(determinationWorthsIn(scope))),
-      under,
+      under:
+        request.unitId === undefined
+          ? null
+          : yield* dieQuery(withDb(placesUnder(tenantId, batchId, request.unitId))),
       narrowings,
       order,
     }

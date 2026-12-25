@@ -18,12 +18,12 @@ import { ChecksPanel } from './ChecksPanel.tsx'
 import { ClaimsHead } from './ClaimsHead.tsx'
 import { type Deed, deedOn, reopenable, returnable } from './deeds.ts'
 import { BasisKeys, FieldsPanel } from './FieldsPanel.tsx'
-import { ListFoot, PickedKey } from './ListFoot.tsx'
+import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
 import { NoClaims } from './NoClaims.tsx'
 import { kindsToCheck, toCheckOn } from './to-check.ts'
 import { useClaimsTable } from './use-claims-table.tsx'
 import type { ClaimsGo } from './use-claims-go.ts'
-import { usePicks } from './use-picks.ts'
+import { usePicks } from '../table/use-picks.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 import type { ClaimTab } from './reads.ts'
 import * as m from '#messages'
@@ -205,7 +205,8 @@ export function ClaimsSheet({
               total={total}
               moves={moves}
               label={m.records_pages()}
-              picked={picked.length}
+              shown={m.queue_shown}
+              picked={picked.length === 0 ? null : m.records_picked({ count: picked.length })}
               onDrop={drop}
             >
               <PickedKey

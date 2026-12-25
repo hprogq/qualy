@@ -76,6 +76,10 @@ export const hears = (
         (standing.personal &&
           (event.subjectUserId === null || event.subjectUserId === principal.userId))
       )
+    // the people who work a round list the people it is about; a participant
+    // hears of their own standing with their own filings
+    case 'roster-changed':
+      return standing.record || readsAccounts
     case 'item-changed':
       return true
     // which phase the batch is in - and what the timetable says - is not a

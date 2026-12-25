@@ -153,12 +153,10 @@ describe.runIf(postgresAvailable)('finding entries again', () => {
           yield* runSql(sql`
             insert into batch_access_denies (tenant_id, batch_id, subject_id, permission_code)
             values (${f.t}, ${b.batch.id}, ${f.reviewer}, 'assessment.review.process')`)
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             a.batch.id,
-            a.p1,
-            'excluded',
-            'moved away',
+            { whom: { participantIds: [a.p1] }, reason: 'moved away' },
             f.principal(f.admin),
           )
           const capsOf = (batchId: string, who: string) =>

@@ -44,4 +44,26 @@ export const ClaimsExported = AuditAction.define({
   }),
 })
 
-export const assessmentActions = [BatchCreated, BatchDeleted, ClaimsExported] as const
+/** a copy of the round's roster left the system, with as much beside each name */
+export const RosterExported = AuditAction.define({
+  code: 'assessment.roster.export',
+  target: 'assessment.batch',
+  version: 1,
+  name: text(m.audit_rosterExport),
+  details: Schema.Struct({
+    people: Schema.Number,
+    /** with what everybody comes to */
+    points: Schema.Boolean,
+    /** question by question */
+    items: Schema.Boolean,
+    /** and how far what they handed in has got */
+    claims: Schema.Boolean,
+  }),
+})
+
+export const assessmentActions = [
+  BatchCreated,
+  BatchDeleted,
+  ClaimsExported,
+  RosterExported,
+] as const

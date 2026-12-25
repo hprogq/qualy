@@ -7,9 +7,13 @@ import { useWhen } from '../batch/when.ts'
 import { ReviewTracking } from '../review/ReviewTracking.tsx'
 import { useReviewTracking } from '../review/use-review-tracking.ts'
 import { sourceLabelOf } from './source.ts'
+import { voidedWithItem } from './claim-facts.ts'
 import { type EntryDto, type ItemDto } from './model.ts'
-import { contested, voidedWithItem } from './workspace/model.ts'
 import * as m from '#messages'
+
+/** a settled claim with a round running on it is out with the reviewers again */
+const contested = (entry: EntryDto): boolean =>
+  entry.openRound?.origin === 'appeal' || entry.openRound?.origin === 'reopen'
 
 // Where one claim stands, said once at the head of its drawer.
 //

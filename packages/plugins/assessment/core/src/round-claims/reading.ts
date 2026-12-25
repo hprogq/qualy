@@ -7,6 +7,7 @@ import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { FieldColumn } from '../claims-table/columns.ts'
 import type { TablePage } from '../claims-table/read-db.ts'
 import { unitsWith } from '../claims-table/units-db.ts'
+import type { StoodUnit } from '../claims-table/units.ts'
 import { type BatchNotFound, EntryNotFound } from '../errors.ts'
 import type { ScoringRuntimeCatalog } from '../plugin.ts'
 import { dieQuery } from '../server/context.ts'
@@ -48,7 +49,7 @@ export interface ClaimsPageView extends Pick<
   readonly pageSize: number
   /** every field there is, whichever of them the page was read with */
   readonly fields: readonly FieldColumn[]
-  readonly units: Effect.Success<ReturnType<typeof unitsWith>>
+  readonly units: readonly StoodUnit[]
 }
 
 export interface ClaimsRequest extends ListRequest {
@@ -117,7 +118,16 @@ export const makeRoundClaimsReading = (deps: RoundClaimsDeps): RoundClaimsReadin
   )(function* (tenantId, batchId, request, as) {
     const { reach } = yield* readerOf(tenantId, batchId, as)
     const people = request.people ?? []
-    const scope: ClaimScope = { tenantId, batchId, reach, itemId: null, people, search: '' }
+    const scope: ClaimScope = {
+      tenantId,
+      batchId,
+      reach,
+      itemId: null,
+      // whoever is asked about by name is told of also after they left the roster
+      former: people.length > 0,
+      people,
+      search: '',
+    }
     return yield* dieQuery(
       withDb(
         transaction(
@@ -157,7 +167,7 @@ export const makeRoundClaimsReading = (deps: RoundClaimsDeps): RoundClaimsReadin
                 people: table.people,
                 fields: all,
                 facts: table.facts,
-                units: yield* unitsWith(tenantId, table.units),
+                units: yield* unitsWith(tenantId, batchId, table.places),
                 firstId: table.firstId,
                 at: table.at,
               }

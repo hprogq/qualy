@@ -16,11 +16,11 @@ import { useColumnWords } from '../table/use-column-words.ts'
 import { useTablePlace } from '../table/use-place.ts'
 import { ClaimsHead } from './ClaimsHead.tsx'
 import type { Deed } from './deeds.ts'
-import { ListFoot } from './ListFoot.tsx'
+import { ListFoot } from '../table/ListFoot.tsx'
 import { ACT_SPANS, type ActSpan } from './reads.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
 import { useActsTable } from './use-acts-table.tsx'
-import { usePicks } from './use-picks.ts'
+import { usePicks } from '../table/use-picks.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 import * as m from '#messages'
 
@@ -213,7 +213,8 @@ export function ActsSheet({
           total={total}
           moves={moves}
           label={m.records_actPages()}
-          picked={picked.length}
+          shown={m.queue_shown}
+          picked={picked.length === 0 ? null : m.records_picked({ count: picked.length })}
           onDrop={drop}
         >
           <Button

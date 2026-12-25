@@ -112,7 +112,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // and are fetched then.
     {
       name: 'round-frame',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|use-now|absence|capabilities|deadline-clock)|desk[\\/]Unreadable|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words|entry[\\/]workspace[\\/]unread-dot)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|use-now|absence|capabilities|deadline-clock)|desk[\\/]Unreadable|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -139,7 +139,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     },
     {
       name: 'entry-parts',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:entry[\\/](?:issues|refusals|source|recognition-values|attachment-files|upload|AttachmentScope|RecognitionValues)|items[\\/]Choice)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:entry[\\/](?:issues|refusals|recognition-values|attachment-files|upload|AttachmentScope|RecognitionValues)|items[\\/]Choice)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

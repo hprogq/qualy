@@ -35,6 +35,19 @@ export const spanWord = (ms: number): string => {
   }
 }
 
+/** the same in its largest unit alone, where one glance down a list compares many of them */
+export const briefSpan = (ms: number): string => {
+  const { unit, value } = spanOf(ms)
+  switch (unit) {
+    case 'days':
+      return m.span_days({ days: value })
+    case 'hours':
+      return m.span_hours({ hours: value })
+    default:
+      return spanWord(ms)
+  }
+}
+
 /** one part of a claim's name: a word by itself, a figure with the name of its field */
 export const partWord = (part: LinePart): string =>
   part.label === null ? part.value : m.entries_figure({ label: part.label, value: part.value })

@@ -18,7 +18,13 @@ import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
 import { type Claim, pathOf } from '../claims/model.ts'
 import { ClaimNotice } from '../claims/sheet/ClaimNotice.tsx'
-import { ClaimSheet, type SheetFact, type SheetPlace } from '../claims/sheet/ClaimSheet.tsx'
+import {
+  ClaimFace,
+  type ClaimFaceProps,
+  ClaimSheet,
+  type SheetFact,
+  type SheetPlace,
+} from '../claims/sheet/ClaimSheet.tsx'
 import { factsOf } from '../claims/sheet/facts.ts'
 import { FieldList } from '../claims/sheet/FieldList.tsx'
 import { fieldTableOf } from '../claims/sheet/fields.ts'
@@ -94,6 +100,7 @@ export function OpenClaim({
   groups,
   known,
   place,
+  up,
   onClose,
   onWhom,
   onDeed,
@@ -107,6 +114,11 @@ export function OpenClaim({
   /** its line, where the list it was opened from has it already */
   known: ClaimDto | undefined
   place: SheetPlace | null
+  /**
+   * What it was opened from inside a drawer that is there already: the claim
+   * takes its place in that one, and this is the way back.
+   */
+  up?: ClaimFaceProps['up']
   onClose: () => void
   /** everything of its owner's */
   onWhom: (participantId: string) => void
@@ -167,24 +179,24 @@ export function OpenClaim({
       {children}
     </AsyncSection>
   )
-  if (row === undefined)
-    return (
-      <ClaimSheet
-        open={open}
-        rises
-        onClose={onClose}
-        claimId={id}
-        path=""
-        title={m.claims_sheet()}
-        ring={null}
-        state=""
-        tone="quiet"
-        facts={[]}
-        place={place}
-        filed={reading([46, 62, 38, 54], true, null)}
-        trail={null}
-      />
+  const face = { onClose, claimId: id, place, up }
+  const sheet = (said: Omit<ClaimFaceProps, keyof typeof face>) =>
+    up === undefined ? (
+      <ClaimSheet open={open} rises {...face} {...said} />
+    ) : (
+      <ClaimFace {...face} {...said} />
     )
+  if (row === undefined)
+    return sheet({
+      path: '',
+      title: m.claims_sheet(),
+      ring: null,
+      state: '',
+      tone: 'quiet',
+      facts: [],
+      filed: reading([46, 62, 38, 54], true, null),
+      trail: null,
+    })
   const claim: Claim | null =
     entry === undefined || item === undefined
       ? null
@@ -288,14 +300,10 @@ export function OpenClaim({
       files={history?.files ?? entry?.files}
       context={EntryFiles.at({ entryId: id })}
     >
-      <ClaimSheet
-        open={open}
-        rises
-        onClose={onClose}
-        claimId={id}
-        path={[...(item === undefined ? [] : pathOf(item, groups)), row.itemTitle].join(' / ')}
-        title={<ClaimName name={row.name} question={row.itemTitle} wraps />}
-        ring={
+      {sheet({
+        path: [...(item === undefined ? [] : pathOf(item, groups)), row.itemTitle].join(' / '),
+        title: <ClaimName name={row.name} question={row.itemTitle} wraps />,
+        ring: (
           <ClaimRing
             state={RING_OF[row.state]}
             course={row.total === 0 ? null : row}
@@ -309,16 +317,15 @@ export function OpenClaim({
               row.total === 0 ? undefined : m.claims_ringSays({ done: row.done, total: row.total })
             }
           />
-        }
-        state={state}
-        tone={
+        ),
+        state: state,
+        tone:
           row.state === 'settled'
             ? 'settled'
             : row.state === 'owner' || row.state === 'stuck'
               ? 'due'
-              : 'quiet'
-        }
-        whose={
+              : 'quiet',
+        whose: (
           <>
             <button
               type="button"
@@ -334,10 +341,9 @@ export function OpenClaim({
               <span {...stylex.props(styles.quiet)}>{row.businessNo}</span>
             )}
           </>
-        }
-        facts={facts}
-        place={place}
-        filed={
+        ),
+        facts: facts,
+        filed: (
           <>
             {row.state === 'stuck' && (
               <StuckNotice step={row.step === null ? null : stepWord(row.step, listed)} />
@@ -351,8 +357,8 @@ export function OpenClaim({
               ),
             )}
           </>
-        }
-        trail={reading(
+        ),
+        trail: reading(
           [54, 72, 60],
           history === undefined,
           history === undefined ? null : (
@@ -369,9 +375,9 @@ export function OpenClaim({
               }
             />
           ),
-        )}
-        foot={foot}
-      />
+        ),
+        foot: foot,
+      })}
       <AnewDialog
         // a second claim does not open on what was typed about the first
         key={`${id}:${String(entry?.recognition?.id)}`}

@@ -1,9 +1,14 @@
 import { Effect } from 'effect'
+import { HttpServerResponse } from 'effect/http'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { requestLocale } from '@qualy/api-kit/locale'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { listed } from '../../api/shared.ts'
+import type { CandidateRow } from '../../roster/candidates-db.ts'
 import type { ParticipantRow } from '../../roster/db.ts'
+import type { Candidates } from '../../roster/sources.ts'
+import type { RosterRow } from '../../roster/table-db.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
 import { entriesWithFiles, isoOf } from './wire.ts'
@@ -20,7 +25,23 @@ const toParticipantDto = (row: ParticipantRow) => ({
   status: row.status as 'active' | 'excluded',
   includedAt: new Date(row.includedAt).toISOString(),
   excludedAt: isoOf(row.excludedAt),
-  placement: row.placement,
+})
+
+/** what every line about somebody says */
+const personWire = <Row extends Pick<RosterRow, 'joinedAt' | 'lastAt' | 'dueAt' | 'waitingSince'>>(
+  row: Row,
+) => ({
+  ...row,
+  joinedAt: new Date(row.joinedAt).toISOString(),
+  lastAt: isoOf(row.lastAt),
+  dueAt: isoOf(row.dueAt),
+  waitingSince: isoOf(row.waitingSince),
+})
+
+const candidateWire = (one: CandidateRow) => ({ ...one, removedAt: isoOf(one.removedAt) })
+const candidatesWire = ({ people, many }: Candidates) => ({
+  people: people.map(candidateWire),
+  many,
 })
 
 export const rosterHandlers = handlersOf({
@@ -59,69 +80,13 @@ export const rosterHandlers = handlersOf({
     }
   }),
 
-  listParticipantAccounts: Effect.fn('assessment.listParticipantAccounts.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const limit = pageSize(query.limit, ROSTER_PAGE_SIZE)
-    const units = listed(query.orgNodeIds)
-    const found = yield* assessment.listParticipantAccounts(
-      principal.tenantId,
-      params.batchId,
-      {
-        filter: {
-          ...(query.status !== undefined ? { status: query.status } : {}),
-          ...(query.q !== undefined ? { q: query.q } : {}),
-          ...(units.length > 0 ? { orgNodeIds: units } : {}),
-          ...(query.orgScope !== undefined ? { orgScope: query.orgScope } : {}),
-          ...(query.attention !== undefined ? { attention: query.attention } : {}),
-        },
-        order: query.sort ?? 'unit',
-        page: pageNumber(query.page),
-        limit,
-        ...(query.around !== undefined ? { around: query.around } : {}),
-      },
-      principal,
-    )
-    return {
-      items: found.rows.map((row) => ({ ...toParticipantDto(row), filings: row.filings })),
-      total: found.total,
-      page: found.page,
-      pageSize: limit,
-    }
-  }),
-
-  listParticipantScores: Effect.fn('assessment.listParticipantScores.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const scores = yield* assessment.listParticipantScores(
-      principal.tenantId,
-      params.batchId,
-      listed(query.participantIds),
-      principal,
-    )
-    return {
-      scores: scores.map((score) => ({
-        participantId: score.participantId,
-        state: score.state,
-        total: score.state === 'scored' ? score.total : null,
-        reason: score.state === 'unavailable' ? score.reason : null,
-      })),
-    }
-  }),
-
   listParticipantCandidates: Effect.fn('assessment.listParticipantCandidates.handler')(function* ({
     params,
     query,
   }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const limit = pageSize(query.limit, ROSTER_PAGE_SIZE)
+    const limit = pageSize(query.limit, CANDIDATES)
     const found = yield* assessment.listParticipantCandidates(
       principal.tenantId,
       params.batchId,
@@ -167,16 +132,150 @@ export const rosterHandlers = handlersOf({
     )
   }),
 
+  getRoster: Effect.fn('assessment.getRoster.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.getRoster(principal.tenantId, params.batchId, principal)
+  }),
+
+  listRoster: Effect.fn('assessment.listRoster.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listRoster(
+      principal.tenantId,
+      params.batchId,
+      { ...query, numbers: query.numbers?.split(',') },
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map(({ total, points, moved, unitId, unitName, userTypeId, ...row }) => ({
+        ...personWire(row),
+        unitId,
+        unitName,
+        userTypeId,
+        moved,
+        total,
+        points,
+      })),
+      scoredAt: isoOf(page.scoredAt),
+      missing: page.missing.map((one) => ({ ...one, removedAt: isoOf(one.removedAt) })),
+    }
+  }),
+
+  countBesideRoster: Effect.fn('assessment.countBesideRoster.handler')(function* ({
+    params,
+    query,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.countBesideRoster(principal.tenantId, params.batchId, query, principal)
+  }),
+
+  listRemovedParticipants: Effect.fn('assessment.listRemovedParticipants.handler')(function* ({
+    params,
+    query,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listRemovedParticipants(
+      principal.tenantId,
+      params.batchId,
+      query,
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((one) => ({
+        ...one,
+        removedAt: new Date(one.removedAt).toISOString(),
+      })),
+    }
+  }),
+
+  listRosterChanges: Effect.fn('assessment.listRosterChanges.handler')(function* ({
+    params,
+    query,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listRosterChanges(
+      principal.tenantId,
+      params.batchId,
+      query,
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((one) => ({ ...one, at: new Date(one.at).toISOString() })),
+    }
+  }),
+
+  getRosterChange: Effect.fn('assessment.getRosterChange.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.getRosterChange(
+      principal.tenantId,
+      params.batchId,
+      params.changeId,
+      query,
+      principal,
+    )
+  }),
+
   getParticipant: Effect.fn('assessment.getParticipant.handler')(function* ({ params }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const found = yield* assessment.getParticipant(
+    const { removed, record, ...found } = yield* assessment.getParticipant(
       principal.tenantId,
       params.batchId,
       params.participantId,
       principal,
     )
-    return { participant: toParticipantDto(found.participant), claims: found.claims }
+    return {
+      ...found,
+      ...personWire(found),
+      removed: removed === null ? null : { ...removed, at: new Date(removed.at).toISOString() },
+      record: record.map((one) => ({ ...one, at: new Date(one.at).toISOString() })),
+    }
+  }),
+
+  getRosterSources: Effect.fn('assessment.getRosterSources.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.getRosterSources(principal.tenantId, params.batchId, principal)
+  }),
+
+  findCandidates: Effect.fn('assessment.findCandidates.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const { userTypeIds, ...sought } = query
+    const found = yield* assessment.findCandidates(
+      principal.tenantId,
+      params.batchId,
+      { ...sought, ...(userTypeIds === undefined ? {} : { userTypeIds: listed(userTypeIds) }) },
+      principal,
+    )
+    return {
+      free: candidatesWire(found.free),
+      gone: candidatesWire(found.gone),
+      inside: candidatesWire(found.inside),
+    }
+  }),
+
+  findCandidatesByNumber: Effect.fn('assessment.findCandidatesByNumber.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const found = yield* assessment.findCandidatesByNumber(
+      principal.tenantId,
+      params.batchId,
+      payload.numbers,
+      principal,
+    )
+    return { people: found.people.map(candidateWire), missing: found.missing }
   }),
 
   listParticipantEntries: Effect.fn('assessment.listParticipantEntries.handler')(function* ({
@@ -232,35 +331,27 @@ export const rosterHandlers = handlersOf({
   addParticipants: Effect.fn('assessment.addParticipants.handler')(function* ({ params, payload }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    return yield* assessment.addParticipants(
-      principal.tenantId,
-      params.batchId,
-      payload.userIds,
-      principal,
-    )
+    return yield* assessment.addParticipants(principal.tenantId, params.batchId, payload, principal)
   }),
 
-  previewImport: Effect.fn('assessment.previewImport.handler')(function* ({ params, query }) {
+  previewRemoval: Effect.fn('assessment.previewRemoval.handler')(function* ({ params, payload }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    return yield* assessment.previewImport(
+    return yield* assessment.previewRemoval(
       principal.tenantId,
       params.batchId,
-      {
-        orgNodeIds: listed(query.orgNodeIds),
-        userTypeIds: listed(query.userTypeIds),
-      },
+      payload.whom,
       principal,
     )
   }),
 
-  importParticipants: Effect.fn('assessment.importParticipants.handler')(function* ({
+  removeParticipants: Effect.fn('assessment.removeParticipants.handler')(function* ({
     params,
     payload,
   }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    return yield* assessment.importParticipants(
+    return yield* assessment.removeParticipants(
       principal.tenantId,
       params.batchId,
       payload,
@@ -268,34 +359,37 @@ export const rosterHandlers = handlersOf({
     )
   }),
 
-  listImports: Effect.fn('assessment.listImports.handler')(function* ({ params, query }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const page = yield* assessment.listImports(principal.tenantId, params.batchId, query, principal)
-    return {
-      imports: page.items.map((row) => ({
-        ...row,
-        occurredAt: new Date(row.occurredAt).toISOString(),
-      })),
-      nextCursor: page.nextCursor,
-    }
-  }),
-
-  setParticipantStatus: Effect.fn('assessment.setParticipantStatus.handler')(function* ({
+  readmitParticipants: Effect.fn('assessment.readmitParticipants.handler')(function* ({
     params,
     payload,
   }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const participant = yield* assessment.setParticipantStatus(
+    return yield* assessment.readmitParticipants(
       principal.tenantId,
       params.batchId,
-      params.participantId,
-      payload.status,
-      payload.reason,
+      payload,
       principal,
     )
-    return { participant: toParticipantDto(participant) }
+  }),
+
+  exportRoster: Effect.fn('assessment.exportRoster.handler')(function* ({ params, payload }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const bytes = yield* assessment.exportRoster(
+      principal.tenantId,
+      params.batchId,
+      payload,
+      yield* requestLocale,
+      principal,
+    )
+    return HttpServerResponse.uint8Array(bytes, {
+      contentType:
+        payload.split === 'files'
+          ? 'application/zip'
+          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      headers: { 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' },
+    })
   }),
 
   listParticipantPlacements: Effect.fn('assessment.listParticipantPlacements.handler')(function* ({
@@ -328,8 +422,5 @@ export const rosterHandlers = handlersOf({
 
 // The people a round is about: listing them, and letting them in and out.
 
-/**
- * A page of the results roster when the reader names none: small, because
- * every row on it is a whole account the page then asks the totals of.
- */
-const ROSTER_PAGE_SIZE = 20
+/** a page of the people somebody may pick from, when they name no size */
+const CANDIDATES = 20

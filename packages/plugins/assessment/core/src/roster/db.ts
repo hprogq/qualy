@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { staffReachOver } from '../access/db.ts'
-import { db, epoch, instant, msOrNull, uuids } from '../db/sql.ts'
-import { type PlacementStanding, placementStanding } from './placement-db.ts'
+import { db, epoch, msOrNull, uuids } from '../db/sql.ts'
+import type { ParticipantEventKind } from './kinds.ts'
 
 // The people a round is about.
 
@@ -119,43 +119,6 @@ export const insertRosterImport = (input: {
       .execute(),
   )
 
-export const rosterImports = (
-  tenantId: string,
-  batchId: string,
-  page: { after?: readonly [string, string]; limit: number },
-) =>
-  db
-    .query((k) => {
-      let query = k
-        .selectFrom('RosterImport')
-        .select(['id', 'orgNodeIds', 'userTypeIds', 'importedCount', 'actorId'])
-        .select([epoch('occurred_at').as('occurredAt')])
-        // the instant as stored, for a cursor that cannot round a row away
-        .select([sql<string>`occurred_at::text`.as('cursorAt')])
-        .where('tenantId', '=', tenantId)
-        .where('batchId', '=', batchId)
-      if (page.after !== undefined) {
-        query = query.where(
-          sql<boolean>`(occurred_at, id) < (${page.after[0]}::timestamptz, ${page.after[1]}::uuid)`,
-        )
-      }
-      return query.orderBy('occurredAt', 'desc').orderBy('id', 'desc').limit(page.limit).execute()
-    })
-    .pipe(
-      Effect.map(
-        (found) =>
-          found as unknown as {
-            id: string
-            orgNodeIds: readonly string[]
-            userTypeIds: readonly string[]
-            importedCount: number
-            actorId: string | null
-            occurredAt: number
-            cursorAt: string
-          }[],
-      ),
-    )
-
 //
 // The roster is the batch's population and its only truth (§32.45): drawn
 // once when the round is created, and changed afterwards only by somebody
@@ -176,8 +139,6 @@ export interface ParticipantRow {
   status: string
   includedAt: number
   excludedAt: number | null
-  /** whether the organization has them where the round does; see placementStanding */
-  placement: PlacementStanding
 }
 
 export const participantSelection = (k: Parameters<Parameters<typeof db.query>[0]>[0]) =>
@@ -202,9 +163,6 @@ export const participantSelection = (k: Parameters<Parameters<typeof db.query>[0
       sql<string>`batch_participants.anchor_path::text`.as('anchorPath'),
       epoch('batch_participants.included_at').as('includedAt'),
       epoch('batch_participants.excluded_at').as('excludedAt'),
-      // only a member's placement is anybody's question
-      sql<PlacementStanding>`case when batch_participants.status = 'active'
-        then ${placementStanding('batch_participants')} else 'current' end`.as('placement'),
     ])
 
 /** the names of these kinds of person */
@@ -615,39 +573,6 @@ export const oneParticipant = (tenantId: string, batchId: string, participantId:
       ),
     )
 
-/** where a person stands right now, and as what */
-export const userLivePosition = (tenantId: string, userId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('User')
-        .innerJoin('OrgNode as n', (join) =>
-          join
-            .onRef('n.id', '=', 'User.primaryOrgNodeId')
-            .onRef('n.tenantId', '=', 'User.tenantId'),
-        )
-        .select(['User.id', 'User.enabled', 'User.userTypeId'])
-        .select([sql<string>`n.id`.as('nodeId'), sql<string>`n.path::text`.as('nodePath')])
-        .where('User.tenantId', '=', tenantId)
-        .where('User.id', '=', userId)
-        // a deleted person has no live position; callers treat the absence
-        // exactly like a person who is not there
-        .where('User.deletedAt', 'is', null)
-        .executeTakeFirst(),
-    )
-    .pipe(
-      Effect.map(
-        (row) =>
-          (row ?? null) as {
-            id: string
-            enabled: boolean
-            userTypeId: string
-            nodeId: string
-            nodePath: string
-          } | null,
-      ),
-    )
-
 /** whether this live position falls under any living scope node of the batch */
 export const activeElsewhere = (tenantId: string, userId: string, excludingBatchId: string) =>
   db
@@ -688,12 +613,6 @@ export const activeElsewhere = (tenantId: string, userId: string, excludingBatch
  * lock, where no claim can be filed and no review decided.
  */
 /** what can happen to somebody's place in a round */
-export type ParticipantEventKind =
-  | 'included'
-  | 'excluded'
-  | 'readmitted'
-  | 'placement-synced'
-  | 'placement-kept'
 
 export const insertParticipantEvents = (input: {
   tenantId: string
@@ -710,20 +629,18 @@ export const insertParticipantEvents = (input: {
     ? Effect.void
     : db
         .query((k) =>
-          k
-            .insertInto('BatchParticipantEvent')
-            .values(
-              input.events.map((event) => ({
-                tenantId: input.tenantId,
-                batchId: input.batchId,
-                participantId: event.participantId,
-                kind: event.kind,
-                actorId: input.actorId,
-                reason: input.reason ?? null,
-                details: sql`${JSON.stringify(event.details ?? {})}::jsonb`,
-              })) as never,
-            )
-            .execute(),
+          // one bound list for each column: an intake may be of more people
+          // than a statement can name one value at a time
+          sql`
+            insert into batch_participant_events
+              (tenant_id, batch_id, participant_id, kind, actor_id, reason, details)
+            select ${input.tenantId}::uuid, ${input.batchId}::uuid, one.whose, one.kind,
+                   ${input.actorId}::uuid, ${input.reason ?? null}, one.details::jsonb
+              from unnest(
+                ${uuids(input.events.map((event) => event.participantId))},
+                ${input.events.map((event) => event.kind)}::text[],
+                ${input.events.map((event) => JSON.stringify(event.details ?? {}))}::text[]
+              ) as one (whose, kind, details)`.execute(k),
         )
         .pipe(Effect.asVoid)
 
@@ -753,38 +670,42 @@ export const participantEvents = (tenantId: string, participantId: string) =>
       ),
     )
 
-export const setParticipantStatus = (
+/**
+ * Takes people off a roster, and says which of them were on it. Their rows
+ * and everything hanging off them stay (§32.47).
+ */
+export const excludeParticipants = (
   tenantId: string,
-  participantId: string,
-  to: 'active' | 'excluded',
-  nowMs: number,
-  actor?: { userId: string | null; reason: string | null },
+  batchId: string,
+  ids: readonly string[],
+  by: { readonly userId: string; readonly reason: string | null },
 ) =>
   db.query((k) =>
     k
       .updateTable('BatchParticipant')
-      .set(
-        to === 'excluded'
-          ? ({
-              status: 'excluded',
-              excludedAt: instant(nowMs),
-              excludedBy: actor?.userId ?? null,
-              exclusionReason: actor?.reason ?? null,
-              updatedAt: sql`now()`,
-            } as never)
-          : // brought back in: the withdrawal is cleared rather than kept
-            // beside a live membership, and the record of it is the event log
-            ({
-              status: 'active',
-              excludedAt: null,
-              excludedBy: null,
-              exclusionReason: null,
-              includedAt: instant(nowMs),
-              includedBy: actor?.userId ?? null,
-              updatedAt: sql`now()`,
-            } as never),
-      )
+      .set({
+        status: 'excluded',
+        excludedAt: sql<Date>`now()`,
+        excludedBy: by.userId,
+        exclusionReason: by.reason,
+        updatedAt: sql<Date>`now()`,
+      })
       .where('tenantId', '=', tenantId)
-      .where('id', '=', participantId)
+      .where('batchId', '=', batchId)
+      .where('status', '=', 'active')
+      .where((eb) => eb('id', '=', eb.fn.any(uuids(ids))))
+      .returning(['id', 'userId'])
+      .execute(),
+  )
+
+/** whose these ids are in a round, whatever their standing on its roster */
+export const membersByIds = (tenantId: string, batchId: string, ids: readonly string[]) =>
+  db.query((k) =>
+    k
+      .selectFrom('BatchParticipant')
+      .select(['id', 'userId', 'status'])
+      .where('tenantId', '=', tenantId)
+      .where('batchId', '=', batchId)
+      .where((eb) => eb('id', '=', eb.fn.any(uuids(ids))))
       .execute(),
   )

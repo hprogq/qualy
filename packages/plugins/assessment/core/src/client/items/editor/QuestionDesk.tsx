@@ -17,7 +17,7 @@ import { useLingering } from '@qualy/ui/use-lingering'
 
 import { questionReviewSlot } from '../../../surfaces.ts'
 import { type ItemDto } from '../../entry/model.ts'
-import { useWidthOf } from '../../entry/workspace/layout.ts'
+import { useWidthOf } from '../../use-width-of.ts'
 import { useFinePointer } from '../../review/pointer.ts'
 import { ImpactDialog } from '../ImpactDialog.tsx'
 import { useResponseRule } from '../../deadline/use-response-rule.ts'

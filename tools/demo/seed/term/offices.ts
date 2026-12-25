@@ -192,12 +192,13 @@ export const recordOffices = (term: TermSetting, { importRows, recordFor }: Reco
     if (!participants.has(student.id)) continue
     queue.at(at(6, '10:30'), 'leave', () =>
       Effect.asVoid(
-        assessment.setParticipantStatus(
+        assessment.removeParticipants(
           t,
           batch.id,
-          participants.get(student.id)!,
-          'excluded',
-          '本学期办理休学',
+          {
+            whom: { participantIds: [participants.get(student.id)!] },
+            reason: '本学期办理休学',
+          },
           lead,
         ),
       ),

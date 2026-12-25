@@ -84,8 +84,8 @@ describe.runIf(postgresAvailable)("one participant's account, read by staff", ()
     )
     // the same account, line for line: one arithmetic, two doors
     expect(result.theirs).toEqual(result.mine)
-    expect(result.who.participant.id).toBe(result.claims.participantId)
-    expect(result.who.claims).toBe(true)
+    expect(result.who.participantId).toBe(result.claims.participantId)
+    expect(result.who.opensClaims).toBe(true)
     expect(result.claims.entries.map((one) => one.entry.id)).toEqual([result.entryId])
     // and the determination the amount was computed from is readable, which
     // the owner's own page never carried
@@ -251,12 +251,10 @@ describe.runIf(postgresAvailable)("one participant's account, read by staff", ()
           )
           // handed in: a draft never sent is its owner's alone
           yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            undefined,
+            { whom: { participantIds: [g.p1] } },
             admin,
           )
           // taking somebody off a round keeps everything they filed; the
@@ -268,7 +266,7 @@ describe.runIf(postgresAvailable)("one participant's account, read by staff", ()
         }),
       ),
     )
-    expect(result.who.participant.status).toBe('excluded')
+    expect(result.who.removed).not.toBeNull()
     expect(result.claims.entries.map((one) => one.entry.id)).toEqual([result.entryId])
     expect(result.account.mode).toBe('provisional')
   })

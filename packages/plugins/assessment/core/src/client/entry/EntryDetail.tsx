@@ -1,9 +1,10 @@
 import { EntryStatusCard, type DeterminationView } from './EntryStatusCard.tsx'
+import { voidedWithItem } from './claim-facts.ts'
 import { recognitionRows } from './recognition-values.ts'
 import { EntryFiles } from '../../attachment/contexts.ts'
 import { AttachmentScope } from './AttachmentScope.tsx'
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { useLocale } from '@qualy/web-i18n'
+import { formatDateTime, useLocale } from '@qualy/web-i18n'
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
@@ -19,6 +20,7 @@ import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Count } from '@qualy/ui/count'
+import { useIsMobile } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
 
 import { useBatchZone } from '../batch/zone.ts'
@@ -27,9 +29,6 @@ import { sourceLabelOf } from './source.ts'
 import { EntryTrail } from './EntryHistory.tsx'
 import { EntryStanding } from './EntryStanding.tsx'
 import { answerOf, displayValueOf, fieldsOf, type EntryDto, type ItemDto } from './model.ts'
-import { LineParts } from './workspace/LineText.tsx'
-import { useWorkspaceMode } from './workspace/layout.ts'
-import { momentOf, voidedWithItem, type EntryLine } from './workspace/model.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 
@@ -85,22 +84,7 @@ const styles = stylex.create({
     letterSpacing: '-0.015em',
     overflowWrap: 'anywhere',
   },
-  headSub: {
-    margin: 0,
-    fontSize: 13.5,
-    color: tokens.surfaceMutedForeground,
-    overflowWrap: 'anywhere',
-  },
   headRule: { width: 1, height: 10, flexShrink: 0, backgroundColor: tokens.border },
-  headAmount: {
-    display: 'flex',
-    flexShrink: 0,
-    flexDirection: 'column',
-    alignItems: 'flex-end',
-    gap: 2,
-    paddingTop: 20,
-    fontVariantNumeric: 'tabular-nums',
-  },
   headAmountValue: { fontSize: 22, lineHeight: 1.15, fontWeight: 600, letterSpacing: '-0.02em' },
   breadcrumb: { fontSize: 12 },
   head: {
@@ -432,13 +416,10 @@ export function EntryDetail({
   onSupplement,
   determination,
   footer,
-  summary,
 }: {
   open: boolean
   entry: EntryDto
   item: ItemDto
-  /** how the claim reads in its list, so the drawer is headed by the claim itself */
-  summary?: EntryLine
   /** the groups above the question, outermost first */
   trail: readonly string[]
   onClose: () => void
@@ -456,7 +437,7 @@ export function EntryDetail({
   const query = useApiQuery(assessmentApi)
   const locale = useLocale()
   const zone = useBatchZone()
-  const phone = useWorkspaceMode() === 'phone'
+  const phone = useIsMobile()
   const yesNo = { yes: m.recognition_yes(), no: m.recognition_no() }
   const [tab, setTab] = useState<'content' | 'trail'>('content')
   const payload = (entry.currentRevision?.payload ?? {}) as Record<string, unknown>
@@ -516,17 +497,8 @@ export function EntryDetail({
               {/* the claim by its own identity line, field names set apart as
                 its row in the list sets them */}
               <SheetTitle className={stylex.props(styles.sheetTitle).className}>
-                {summary === undefined ? (
-                  m.entrySheet_title()
-                ) : (
-                  <LineParts parts={summary.parts.slice(0, 1)} />
-                )}
+                {m.entrySheet_title()}
               </SheetTitle>
-              {summary !== undefined && summary.parts.length > 1 && (
-                <p data-part="sub" {...stylex.props(styles.headSub)}>
-                  <LineParts parts={summary.parts.slice(1)} />
-                </p>
-              )}
               {/* Each fact carries the divider before it, and the row is set
                 back by one divider inside a clipped box: whichever fact
                 starts a line has its divider cut off, so a narrow drawer
@@ -555,29 +527,10 @@ export function EntryDetail({
                       </span>
                     </span>
                   )}
-                  {summary?.dated === true && (
-                    <span data-head-fact="when" {...stylex.props(styles.headFact)}>
-                      <span aria-hidden {...stylex.props(styles.headRule)} />
-                      <span {...stylex.props(styles.versionNote)}>
-                        {m.entries_when({
-                          when: timeOf(summary.at, locale, zone),
-                          action: summary.action(),
-                        })}
-                      </span>
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
             <span {...stylex.props(styles.spacer)} />
-            {summary !== undefined && (
-              <div {...stylex.props(styles.headAmount)} data-amount={summary.amount ?? ''}>
-                {summary.amount !== null && (
-                  <span {...stylex.props(styles.headAmountValue)}>{summary.amount}</span>
-                )}
-                <span {...stylex.props(styles.versionNote)}>{summary.amountWord()}</span>
-              </div>
-            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -628,21 +581,7 @@ export function EntryDetail({
                     entry={entry}
                     item={item}
                     determination={determination === undefined ? standing : determination}
-                    worth={
-                      summary === undefined
-                        ? null
-                        : {
-                            amount: summary.amount,
-                            as:
-                              summary.amountTone === 'ink'
-                                ? 'counted'
-                                : summary.amountTone === 'negative'
-                                  ? 'deducted'
-                                  : summary.amountTone === 'pending'
-                                    ? 'pending'
-                                    : 'none',
-                          }
-                    }
+                    worth={null}
                     {...(determination === undefined
                       ? {}
                       : {
@@ -890,4 +829,6 @@ function standingOf(
   }
 }
 
-const timeOf = momentOf
+/** when something happened to it, on the round's clock: the day as the language names it, to the minute */
+const timeOf = (iso: string, locale: SupportedLocale, zone: string | undefined): string =>
+  formatDateTime(new Date(iso), locale, 'month-day-short-time', zone)

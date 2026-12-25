@@ -275,7 +275,7 @@ describe.runIf(postgresAvailable)('how a total came about', () => {
             admin,
           )
           yield* assessment.setItemStatus(f.t, base.id, { status: 'active' }, admin)
-          yield* assessment.addParticipants(f.t, g.batch.id, [f.s2], admin)
+          yield* assessment.addParticipants(f.t, g.batch.id, { userIds: [f.s2] }, admin)
           return {
             absent,
             early: yield* of(f.s1),

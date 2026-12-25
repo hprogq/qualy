@@ -1,4 +1,4 @@
-import { Effect, Semaphore } from 'effect'
+import { Effect } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { BadRequest } from '@qualy/api-kit/schema'
 import type { Audit } from '@qualy/audit-contract/effect'
@@ -8,8 +8,16 @@ import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { makeWorkbook, type WorkbookWriter } from '@qualy/spreadsheet'
 import { ClaimsExported } from '../actions.ts'
 import { EVERY_FIELD, narrowingsOf, orderOf } from '../claims-table/columns.ts'
-import { pathOfUnit } from '../claims-table/units-db.ts'
-import { type BatchNotFound, ExportTooLarge } from '../errors.ts'
+import { placesUnder } from '../claims-table/units-db.ts'
+import type { BatchNotFound, ExportTooLarge } from '../errors.ts'
+import {
+  chunksOf,
+  type ExportColumn,
+  EXPORTED_MOST,
+  filesAtOnce,
+  tooLarge,
+  writeSheet,
+} from '../files/sheets.ts'
 import type { ScoringRuntimeCatalog } from '../plugin.ts'
 import { dieQuery } from '../server/context.ts'
 import {
@@ -23,7 +31,7 @@ import {
 import { type ActLine, actLinesOf, betweenIn } from './acts.ts'
 import { type ListRequest, makeAsking, type RoundClaimsDeps } from './asking.ts'
 import { claimRowsOf, claimsPage, type TableAsked, unitsOfClaims } from './claims-db.ts'
-import { type ExportColumn, exportWords, type ExportWords } from './export-words.ts'
+import { exportWords, type ExportWords } from './export-words.ts'
 import { type ClaimLine, makeLines } from './lines.ts'
 import { answersOf } from './match.ts'
 
@@ -65,27 +73,9 @@ export interface ExportingMethods {
   >
 }
 
-/** as many rows as one file holds: past this somebody narrows the list first */
-export const EXPORTED_MOST = 50_000
-/** as many rows as are read, and written, at once */
-const AT_ONCE = 500
-
-/** how many files are being made at a time in the whole process; the next one waits its turn */
-const files = Semaphore.makeUnsafe(2)
-
-const chunksOf = <One>(all: readonly One[]): readonly (readonly One[])[] =>
-  Array.from({ length: Math.ceil(all.length / AT_ONCE) }, (_, at) =>
-    all.slice(at * AT_ONCE, (at + 1) * AT_ONCE),
-  )
-
 /** a list to be written, before it is read */
 type Listed = Omit<TableAsked, 'page' | 'limit' | 'focus'>
 const whole = (asked: Listed) => ({ ...asked, page: 1, limit: EXPORTED_MOST, focus: null })
-
-const tooLarge = (many: number) =>
-  many > EXPORTED_MOST
-    ? Effect.fail(new ExportTooLarge({ many, most: EXPORTED_MOST }))
-    : Effect.void
 
 /** the ids of a list under the sheet each goes on: the sheets as their owners stand, each in the list's order */
 const sheetsOf = (
@@ -102,23 +92,6 @@ const sheetsOf = (
   for (const id of ids) sheets.get(owners.get(id)?.id ?? '')?.ids.push(id)
   return [...sheets.values()].filter((sheet) => sheet.ids.length > 0)
 }
-
-/** a sheet of these rows, read a few hundred at a time */
-const writeSheet = <Row, E, R>(
-  book: WorkbookWriter,
-  name: string,
-  columns: readonly ExportColumn<Row>[],
-  ids: readonly string[],
-  read: (ids: readonly string[]) => Effect.Effect<readonly Row[], E, R>,
-) =>
-  Effect.gen(function* () {
-    const sheet = book.sheet(name, columns)
-    for (const some of chunksOf(ids)) {
-      for (const row of yield* read(some)) sheet.row(columns.map(({ value }) => value(row)))
-      yield* Effect.promise(() => book.pause())
-    }
-    sheet.close()
-  })
 
 export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
   const { withDb, audit } = deps
@@ -245,13 +218,13 @@ export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
       const narrowings = narrowingsOf(request.filter, known)
       if (narrowings === null)
         return yield* new BadRequest({ message: 'the filter is not usable here' })
-      const under =
-        request.unitId === undefined ? null : yield* pathOfUnit(scope.tenantId, request.unitId)
       const table = yield* actsPage({
         ...scope,
-        ...(request.unitId !== undefined && under === null ? { only: [] } : {}),
         ...(request.ids === undefined ? {} : { only: request.ids }),
-        under,
+        under:
+          request.unitId === undefined
+            ? null
+            : yield* placesUnder(scope.tenantId, scope.batchId, request.unitId),
         narrowings,
         order: orderOf(request.sort, known, LATEST_ACT_FIRST),
         page: 1,
@@ -307,7 +280,7 @@ export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
         search: request.of === 'acts' ? (request.search?.trim() ?? '') : '',
         since: request.since ?? null,
       }
-      return yield* files.withPermits(1)(
+      return yield* filesAtOnce.withPermits(1)(
         Effect.gen(function* () {
           const lists = request.of === 'claims' ? yield* listsOf(scope, request, locale) : []
           const book = makeWorkbook()

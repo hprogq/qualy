@@ -272,7 +272,7 @@ const plugin = Plugin.define(
   Ui.page({
     id: 'assessment/batch-results',
     path: '/assessment/batches/:batchId/results',
-    component: Ui.react('./client/result/ParticipantResultsPage'),
+    component: Ui.react('./client/roster/RosterPage'),
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.participantResults_tab),

@@ -7,7 +7,6 @@ import BatchListPage from '../../src/client/BatchListPage.tsx'
 import BatchOverviewPage from '../../src/client/BatchOverviewPage.tsx'
 import BatchPhasesPage from '../../src/client/BatchPhasesPage.tsx'
 import BatchSettingsPage from '../../src/client/BatchSettingsPage.tsx'
-import ParticipantResultsPage from '../../src/client/result/ParticipantResultsPage.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 
 // One round as its administrator meets it: the round and its stages, the
@@ -252,27 +251,17 @@ export const assessmentStubs = (over: Stubs = {}): Stubs => {
     listUserTypeOptions: () =>
       Effect.succeed({ userTypes: [{ id: USER_ID, code: 'student', name: '学生' }] }),
     listParticipants: () => Effect.succeed({ items: [], nextCursor: null }),
-    // the results page's own roster: its page, its totals, its units, and the
-    // people its add dialog offers
-    listParticipantAccounts: () => Effect.succeed({ items: [], total: 0, page: 1, pageSize: 20 }),
-    // The drilldown builds its disabled observers even without a selected person.
-    getParticipant: () => Effect.die('No participant selected'),
-    getParticipantResult: () => Effect.die('No participant selected'),
-    listParticipantEntries: () => Effect.die('No participant selected'),
-    listParticipantScores: () => Effect.succeed({ scores: [] }),
     listRosterUnits: () => Effect.succeed({ units: [] }),
+    // the people the staff dialog looks for somebody among
     listParticipantCandidates: () => Effect.succeed({ items: [], total: 0, page: 1, pageSize: 20 }),
-    listParticipantPlacements: () =>
-      Effect.succeed({ items: [], nextCursor: null, changedTotal: 0, unavailableTotal: 0 }),
-    // the roster's standing warning and the overview's administration lane:
-    // nothing stopped here
+    countBesideRoster: () => Effect.succeed({ moved: 0, removed: 0 }),
+    // the overview's administration lane: nothing stopped here
     reviewAlerts: () =>
       Effect.succeed({
         groups: [],
         blocked: { groupPage: 1, groupTotal: 0, pageSize: 20, waiting: 0, units: 0 },
         unreachable: { routes: [], cannotSubmit: 0, cannotAppeal: 0 },
       }),
-    previewImport: () => Effect.succeed({ candidates: 0 }),
     staffOptions: () => Effect.succeed({ nodes: [], roles: [] }),
     listAccess: () => Effect.succeed(staffPage([subject()])),
     previewAccessSync: () => Effect.succeed(emptyPlan),
@@ -317,10 +306,6 @@ export const screen = (
       { path: '/assessment/batches', element: <BatchListPage /> },
       { path: '/assessment/batches/:batchId', element: workspace(<BatchOverviewPage />) },
       { path: '/assessment/batches/:batchId/phases', element: workspace(<BatchPhasesPage />) },
-      {
-        path: '/assessment/batches/:batchId/results',
-        element: workspace(<ParticipantResultsPage />),
-      },
       { path: '/assessment/batches/:batchId/access', element: workspace(<BatchAccessPage />) },
       { path: '/assessment/batches/:batchId/settings', element: workspace(<BatchSettingsPage />) },
     ],

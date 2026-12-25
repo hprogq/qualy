@@ -10,6 +10,7 @@
 
 export const COLUMN_KINDS = [
   'person',
+  'unit',
   'reviewer',
   'question',
   'claim',

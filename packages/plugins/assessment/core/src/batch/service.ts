@@ -48,7 +48,7 @@ import {
   termsOfRow,
 } from '../review/terms.ts'
 import { recordAdmissions } from '../roster/admission.ts'
-import { importCandidates } from '../roster/candidates-db.ts'
+import { freeAt } from '../roster/candidates-db.ts'
 import { insertParticipants, insertRosterImport } from '../roster/db.ts'
 import { participantRowByUser } from '../scoring/db.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
@@ -365,11 +365,10 @@ export const makeBatchMethods = (
             const admitted = yield* insertParticipants(
               tenantId,
               batchId,
-              yield* importCandidates(
+              yield* freeAt(
                 tenantId,
                 batchId,
-                nodeIds,
-                userTypeIds,
+                { units: nodeIds.map((unitId) => ({ unitId, whole: true })), userTypeIds },
                 yield* rbac.listAuthorizedScope(as, BATCH_MANAGE),
               ),
               as.userId,

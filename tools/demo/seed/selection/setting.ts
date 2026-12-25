@@ -86,7 +86,7 @@ export const setUpSelection = (input: SelectionInput) =>
       assessment.addParticipants(
         t,
         batch.id,
-        people.applicants.map((one) => one.id),
+        { userIds: people.applicants.map((one) => one.id) },
         lead,
       ),
       60,

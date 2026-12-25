@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import BatchAccessPage from '../src/client/BatchAccessPage.tsx'
 import { AccessAdjustDialog } from '../src/client/access/AccessAdjustDialog.tsx'
-import ParticipantResultsPage from '../src/client/result/ParticipantResultsPage.tsx'
 import {
   assessmentStubs,
   ASSIGNMENT_ID,
@@ -26,69 +25,12 @@ import {
 } from './support/batch-pages.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
-// Who works on a round, and who takes part in it.
+// Who works on a round.
 
 const OrgNodePickerView = lazy(() => import('@qualy/plugin-auth/client/iam/OrgNodePickerView'))
 const PeoplePickerView = lazy(() => import('@qualy/plugin-auth/client/iam/PeoplePickerView'))
 /** one unit this round covers, as the staff options serve it */
 const UNIT = { id: NODE_ID, name: '软件学院', parentId: null, orgTypeId: NODE_ID }
-
-describe('the participants tab', () => {
-  it('offers a draft the same two ways in that a running batch has', async () => {
-    await screen({}, `/assessment/batches/${BATCH_ID}/results`)
-    // the roster exists from the moment the batch does, so a draft is a list
-    // to check and add to rather than a screen waiting for a scope
-    await expect.element(page.getByRole('button', { name: '从组织导入' })).toBeVisible()
-  })
-
-  it('imports from the organization only after saying how many that is', async () => {
-    const importParticipants = vi.fn((_request: Request) => Effect.succeed({ added: 3 }))
-    // the units and kinds of people come from this domain, as they do for a
-    // new batch: running a round does not need the directory's permission
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-        assessment: assessmentStubs({
-          getBatch: () => Effect.succeed({ batch: batch({ status: 'active' }) }),
-          previewImport: () => Effect.succeed({ candidates: 3 }),
-          importParticipants,
-        }),
-      }),
-      routes: [
-        {
-          path: '/assessment/batches/:batchId/results',
-          element: workspace(<ParticipantResultsPage />),
-        },
-      ],
-      route: `/assessment/batches/${BATCH_ID}/results`,
-    })
-
-    await page.getByRole('button', { name: '从组织导入' }).click()
-    // nothing can be imported until something is chosen
-    await expect
-      .element(page.getByTestId('import-candidates'))
-      .toHaveAttribute('data-ready', 'false')
-
-    // ticking a unit, and untucking it again: a selection that cannot be
-    // taken back is a trap, and this one was
-    const unit = page.getByRole('checkbox', { name: '软件学院', exact: false })
-    await unit.click()
-    await expect.element(unit).toBeChecked()
-    await unit.click()
-    await expect.element(unit).not.toBeChecked()
-    await unit.click()
-    await page.getByRole('checkbox', { name: '学生', exact: false }).click()
-
-    // and the number is said before the button will do anything
-    // how many it would add is the number, not the sentence carrying it
-    await expect.element(page.getByTestId('import-candidates')).toHaveAttribute('data-count', '3')
-    await page.getByRole('button', { name: '导入' }).click()
-    await vi.waitFor(() => expect(importParticipants).toHaveBeenCalledTimes(1))
-    expect(importParticipants.mock.calls[0]![0]).toMatchObject({
-      payload: { orgNodeIds: [NODE_ID], userTypeIds: [USER_ID] },
-    })
-  })
-})
 
 // What this round accepted, which is not what the organization currently says.
 //

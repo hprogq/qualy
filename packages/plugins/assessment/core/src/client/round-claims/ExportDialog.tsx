@@ -9,12 +9,11 @@ import { Feedback, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { downloadFile, fileNameOf } from '@qualy/ui/download'
 import { toast } from '@qualy/ui/toast'
-import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { useIsMobile } from '@qualy/ui/use-mobile'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
 import { dayBegan, dayKeyOf } from '../batch/calendar.ts'
 import { useBatchZone } from '../batch/zone.ts'
+import { type Option, Options } from '../table/Options.tsx'
 import { isNarrowed, requestAt } from '../table/place.ts'
 import { SPAN_BACK } from './reads.ts'
 import { useFieldKeys } from './use-field-keys.ts'
@@ -27,65 +26,12 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   footer: { display: 'flex', justifyContent: 'flex-end', gap: 8 },
-  choice: { display: 'flex', flexDirection: 'column', gap: 7 },
-  name: { fontWeight: 500 },
-  many: {
-    marginInlineStart: 6,
-    fontSize: 13,
-    fontWeight: 400,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
   note: { margin: 0, fontSize: 13, lineHeight: '20px', color: tokens.surfaceMutedForeground },
 })
 
 const SHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 /** as many rows as are taken by themselves; more of them are a list */
 const PICKED_MOST = 2000
-
-interface Option {
-  readonly value: string
-  readonly name: string
-  readonly many?: number | undefined
-}
-
-function Options({
-  name,
-  value,
-  options,
-  onChoose,
-}: {
-  name: string
-  value: string
-  options: readonly Option[]
-  onChoose: (value: string) => void
-}) {
-  const phone = useIsMobile()
-  // one way of doing it is no choice
-  if (options.length < 2) return null
-  return (
-    <div {...stylex.props(styles.choice)}>
-      <span {...stylex.props(styles.name)}>{name}</span>
-      <ToggleGroup
-        aria-label={name}
-        fill
-        size={phone ? 'touch' : 'sm'}
-        orientation={phone && options.length > 2 ? 'vertical' : 'horizontal'}
-        value={value}
-        onValueChange={onChoose}
-      >
-        {options.map((option) => (
-          <ToggleGroupItem key={option.value} value={option.value}>
-            {option.name}
-            {option.many !== undefined && (
-              <span {...stylex.props(styles.many)}>{m.queue_many({ count: option.many })}</span>
-            )}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </div>
-  )
-}
 
 export function ExportDialog({
   open,

@@ -26,7 +26,7 @@ import { EvidenceForm } from './EvidenceForm.tsx'
 import type { EvidencePayload } from './evidence-spec.ts'
 import { basisOf } from '../../item/display.ts'
 import { carryPayload, chainNamesOf } from './standing.ts'
-import { useCalcLine } from './workspace/calc.ts'
+import { calcLineOf } from './calc.ts'
 import {
   answerOf,
   displayValueOf,
@@ -429,7 +429,6 @@ function EntryDialogBody({
 
   const fields = fieldsOf(asked.currentRevision?.formConfig)
   const labelOf = (key: string) => fields.find((field) => field.key === key)?.label ?? key
-  const calc = useCalcLine()
   const chain = chainNamesOf(asked)
   // what else stands under this question, and how many of its places are
   // taken - this claim's own included, where it already exists
@@ -825,7 +824,7 @@ function EntryDialogBody({
             <Basis text={basisOf(asked.currentRevision?.displayConfig)} compact />
             <div {...stylex.props(styles.asideBlock)}>
               <p {...stylex.props(styles.asideLabel)}>{m.entries_scoring()}</p>
-              <p {...stylex.props(styles.asideStrong)}>{calc(asked)}</p>
+              <p {...stylex.props(styles.asideStrong)}>{calcLineOf(asked)}</p>
               {asked.maxEntries !== null && (
                 <>
                   <div

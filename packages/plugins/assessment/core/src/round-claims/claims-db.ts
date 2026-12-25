@@ -30,13 +30,15 @@ export interface ClaimScope {
   readonly withdrawn?: boolean | undefined
   /** whatever became of it, and whoever's it is: a claim somebody names is told as it stands */
   readonly named?: boolean | undefined
+  /** and of the people who were taken off the roster since */
+  readonly former?: boolean | undefined
   /** only these participants' */
   readonly people: readonly string[]
   readonly search: string
 }
 
 /** when the version that is read was handed in: with the first round it was put to, or as it was written */
-const HANDED_IN = sql<Date>`coalesce(sent.at, er.created_at)`
+export const HANDED_IN = sql<Date>`coalesce(sent.at, er.created_at)`
 
 /**
  * What stands of the round's claims. A draft and a claim taken back are their
@@ -72,16 +74,17 @@ export const claimsIn = (k: Query, scope: ClaimScope) =>
     )
     .where('e.tenantId', '=', scope.tenantId)
     .where('e.batchId', '=', scope.batchId)
+    .$if(scope.named !== true && scope.former !== true, (query) =>
+      query.where('bp.status', '=', 'active'),
+    )
     .$if(scope.named !== true, (query) =>
-      query
-        .where('bp.status', '=', 'active')
-        .where((eb) =>
-          eb.or([
-            eb('e.status', 'not in', ['draft', 'voided']),
-            eb.and([eb('e.status', '=', 'draft'), eb('e.reviseBy', 'is not', null)]),
-            eb('i.status', '=', 'voided'),
-          ]),
-        ),
+      query.where((eb) =>
+        eb.or([
+          eb('e.status', 'not in', ['draft', 'voided']),
+          eb.and([eb('e.status', '=', 'draft'), eb('e.reviseBy', 'is not', null)]),
+          eb('i.status', '=', 'voided'),
+        ]),
+      ),
     )
     .$if(scope.itemId !== null, (query) => query.where('e.itemId', '=', scope.itemId!))
     .$if(scope.itemId === null && scope.withdrawn !== true && scope.named !== true, (query) =>
@@ -105,7 +108,7 @@ export const claimsIn = (k: Query, scope: ClaimScope) =>
     )
 
 /** how a claim stands (states.ts), by the columns `claimsIn` joins */
-const STANDING_AS = sql<string>`case
+export const STANDING_AS = sql<string>`case
   when i.status = 'voided' then 'off'
   when e.status = 'voided' then 'gone'
   when ri.state = 'blocked' then 'stuck'
@@ -120,8 +123,8 @@ export interface TableAsked extends ClaimScope {
   readonly fields: readonly FieldColumn[]
   /** what each determination comes to by the rule in force (worths.ts) */
   readonly worths: readonly DeterminationWorth[]
-  /** only the people of the unit with this path, and of those below it */
-  readonly under: string | null
+  /** only the people who stand at one of these places */
+  readonly under: readonly string[] | null
   readonly narrowings: readonly Narrowing[]
   readonly order: TableOrder
   readonly page: number
@@ -195,6 +198,7 @@ export const claimsPage = (input: TableAsked) =>
       .select([
         'e.id as id',
         'bp.id as person',
+
         'bp.assessmentAnchorNodeId as unit',
         'bp.anchorPath as place',
         HANDED_IN.as('since'),

@@ -72,9 +72,9 @@
       "react-server": "./src/client/round-claims/RoundClaimsPage.server.tsx",
       "default": "./src/client/round-claims/RoundClaimsPage.tsx"
     },
-    "./client/result/ParticipantResultsPage": {
-      "react-server": "./src/client/result/ParticipantResultsPage.server.tsx",
-      "default": "./src/client/result/ParticipantResultsPage.tsx"
+    "./client/roster/RosterPage": {
+      "react-server": "./src/client/roster/RosterPage.server.tsx",
+      "default": "./src/client/roster/RosterPage.tsx"
     },
     "./client/desk/DeskBadge": {
       "react-server": "./src/client/desk/DeskBadge.server.tsx",

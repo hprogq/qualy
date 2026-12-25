@@ -591,12 +591,10 @@ describe.runIf(postgresAvailable)('the sitting', () => {
           const participantId = one<{ participant_id: string }>(
             yield* runSql(sql`select participant_id from entries where id = ${w.entryId}`),
           ).participant_id
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             w.batchId,
-            participantId,
-            'excluded',
-            'transferred out',
+            { whom: { participantIds: [participantId] }, reason: 'transferred out' },
             f.principal(f.admin),
           )
           const round = one<{ state: string; outcome: string }>(

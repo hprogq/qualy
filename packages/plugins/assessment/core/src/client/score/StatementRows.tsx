@@ -6,10 +6,9 @@ import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
-import { type Claim, restingState } from '../claims/model.ts'
-import { offWord } from '../claims/state-words.ts'
+import { restingState } from '../claims/model.ts'
 import { points } from '../claims/words.ts'
-import { barOf, type CutRow, type GroupRow, type ItemRow } from './statement.ts'
+import { barOf, type CutRow, type GroupRow, type ItemRow, type StatedClaim } from './statement.ts'
 import { statement as at } from './widths.stylex.ts'
 import * as m from '#messages'
 
@@ -44,6 +43,7 @@ const styles = stylex.create({
   number: { textAlign: 'end', whiteSpace: 'nowrap' },
   quiet: { color: tokens.mutedForeground },
   less: { color: tokens.danger },
+  calls: { color: tokens.warningForeground },
   // ---- a group ----
   top: { minHeight: 44, fontSize: 16, fontWeight: 600 },
   part: { minHeight: 38, fontWeight: 600 },
@@ -278,9 +278,10 @@ export const ItemLine = memo(function ItemLine({
   closed: boolean
   /** the claim whose change is pointed at beside the statement */
   lit: string | null
-  onTurn: (id: string) => void
+  /** folds its claims away; none where everything stands open */
+  onTurn: ((id: string) => void) | undefined
   onOpen: (claim: string) => void
-  onNear: (claim: string | null) => void
+  onNear: ((claim: string | null) => void) | undefined
 }) {
   const [all, setAll] = useState(false)
   const note = noteOf(row, closed)
@@ -295,28 +296,43 @@ export const ItemLine = memo(function ItemLine({
       <Amount cents={row.cents} xstyle={styles.worth} />
     </>
   )
-  if (row.claims.length === 0)
+  const [sole] = row.claims
+  const itself = (
+    <div data-testid="statement-item" data-item={row.id} {...stylex.props(styles.row, styles.item)}>
+      {line}
+    </div>
+  )
+  if (sole === undefined) return itself
+  // what the office put on record once is the question itself, and opens from it
+  if (onTurn === undefined && row.standing === 'recorded' && row.claims.length === 1)
     return (
-      <div
-        data-testid="statement-item"
-        data-item={row.id}
-        {...stylex.props(styles.row, styles.item)}
-      >
-        {line}
-      </div>
-    )
-  return (
-    <>
       <button
         type="button"
         data-testid="statement-item"
         data-item={row.id}
-        aria-expanded={open}
-        onClick={() => onTurn(row.id)}
+        data-claim={sole.id}
+        onClick={() => onOpen(sole.id)}
         {...stylex.props(styles.row, styles.key, styles.item)}
       >
         {line}
       </button>
+    )
+  return (
+    <>
+      {onTurn === undefined ? (
+        itself
+      ) : (
+        <button
+          type="button"
+          data-testid="statement-item"
+          data-item={row.id}
+          aria-expanded={open}
+          onClick={() => onTurn(row.id)}
+          {...stylex.props(styles.row, styles.key, styles.item)}
+        >
+          {line}
+        </button>
+      )}
       {open &&
         shown.map((claim) => (
           <ClaimLine
@@ -352,12 +368,12 @@ function ClaimLine({
   onOpen,
   onNear,
 }: {
-  claim: Claim
+  claim: StatedClaim
   depth: number
   closed: boolean
   lit: boolean
   onOpen: (claim: string) => void
-  onNear: (claim: string | null) => void
+  onNear: ((claim: string | null) => void) | undefined
 }) {
   return (
     <button
@@ -366,21 +382,28 @@ function ClaimLine({
       data-claim={claim.id}
       data-lit={lit || undefined}
       onClick={() => onOpen(claim.id)}
-      onPointerEnter={() => onNear(claim.id)}
-      onPointerLeave={() => onNear(null)}
-      onFocus={() => onNear(claim.id)}
-      onBlur={() => onNear(null)}
+      onPointerEnter={() => onNear?.(claim.id)}
+      onPointerLeave={() => onNear?.(null)}
+      onFocus={() => onNear?.(claim.id)}
+      onBlur={() => onNear?.(null)}
       {...stylex.props(styles.row, styles.key, styles.claim, lit && styles.lit)}
     >
       <span {...stylex.props(styles.claimWords, styles.inset(depth))}>
         <ClaimRing state={restingState(claim.state, closed)} course={claim.course} size={17} />
-        <ClaimName name={claim.name} question={claim.item.title} fresh={claim.fresh} />
+        <ClaimName name={claim.name} question={claim.question} fresh={claim.fresh} />
       </span>
       {claim.state === 'settled' && claim.worth !== null ? (
         <Amount cents={Math.round(Number(claim.worth) * 100)} xstyle={styles.claimAmount} />
       ) : (
-        <span {...stylex.props(styles.number, styles.claimAmount, styles.quiet)}>
-          {offWord(claim, closed)}
+        <span
+          {...stylex.props(
+            styles.number,
+            styles.claimAmount,
+            styles.quiet,
+            claim.calls === true && styles.calls,
+          )}
+        >
+          {claim.says}
         </span>
       )}
     </button>

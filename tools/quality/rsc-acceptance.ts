@@ -5,12 +5,12 @@ import { type Browser, chromium } from 'playwright'
 import { repoRoot } from '../lib/manifest.ts'
 import { type QualyServer, startQualyServer } from '../lib/qualy-server.ts'
 import { acceptItemEditor } from './rsc/item-editor.ts'
-import { acceptParticipantLoading } from './rsc/participant-loading.ts'
 import {
   acceptAddressMovedWhileTakenOver,
   acceptRapidBack,
   acceptRapidBackAcrossDocuments,
 } from './rsc/rapid-back.ts'
+import { acceptRosterLoading } from './rsc/roster-loading.ts'
 import { acceptRouteErrors } from './rsc/route-errors.ts'
 import { acceptShellHandoff } from './rsc/shell-handoff.ts'
 import { acceptTitleNavigation } from './rsc/title-navigation.ts'
@@ -149,14 +149,12 @@ const checks = async () => {
     name: 'the roster',
     who: 'admin',
     address: `/assessment/batches/${started}/results`,
-    content: 'roster',
-    staticNotice: 'placement-notice',
-    withAdminNotices: true,
+    content: 'roster-body',
     reads: [
-      /\/participant-accounts\?/,
-      /\/roster-units\?/,
-      /\/participant-scores\?/,
-      /\/participant-placements\?/,
+      /\/roster(?:\?|$)/,
+      /\/roster\/people\?/,
+      /\/roster\/counts(?:\?|$)/,
+      /\/timeline(?:\?|$)/,
     ],
   })
   await pageFirstScreen(browser, {
@@ -208,25 +206,26 @@ const checks = async () => {
       check,
     })
   }
-  await acceptParticipantLoading({
+  await acceptRosterLoading({
     browser,
     context: await signedInContext(browser, 'admin'),
     site,
-    address: `/assessment/batches/${started}/results?participant=${person}`,
+    address: `/assessment/batches/${started}/results`,
+    person,
     check,
   })
   await pageFirstScreen(browser, {
     name: 'one person on the roster',
     who: 'admin',
     address: `/assessment/batches/${started}/results?participant=${person}`,
-    // the account's total, which only the person's read account says
-    content: 'participant-total',
+    // they open over the list, which is what the html has
+    content: 'roster-body',
     reads: [
       /\/participants\/[0-9a-f-]+(?:\?|$)/,
       /\/participants\/[0-9a-f-]+\/result(?:\?|$)/,
-      /\/participants\/[0-9a-f-]+\/entries(?:\?|$)/,
-      /\/participant-accounts\?/,
-      /\/roster-units\?/,
+      /\/claims\?/,
+      /\/roster\/people\?/,
+      /\/roster(?:\?|$)/,
     ],
   })
   await pageFirstScreen(browser, {

@@ -7,6 +7,12 @@ export interface Column {
   readonly key: string
   readonly name: string
   readonly kind: ColumnKind
+  /** the heading it stands under where the columns are listed to choose from */
+  readonly part?: string
+  /** it begins at the left although it holds numbers: a count with something drawn beside it */
+  readonly left?: boolean
+  /** points, which are written with two places whatever they come to */
+  readonly points?: boolean
   /** a number that is counted rather than measured */
   readonly whole?: boolean
   /** what may be chosen, in the form's order */
@@ -24,6 +30,10 @@ export interface Column {
   readonly judged?: boolean
   /** a column of the table's own that may be left out as well, and whether it is until somebody chooses */
   readonly optional?: 'shown' | 'hidden'
+  /** a few words beside its name where it is told in full: the most it can come to */
+  readonly note?: string
+  /** what putting the rows in its order is called, upwards and downwards, where that is not plain */
+  readonly orders?: readonly [string, string]
   /** what it comes to in a few words, where the table has more to say than its kind does */
   readonly sum?: (facts: Facts) => string
 }

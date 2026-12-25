@@ -910,12 +910,10 @@ describe.runIf(postgresAvailable)('the entry resource policy', () => {
           yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
           const admin = yield* assessment.getEntry(f.t, entry.id, f.principal(f.admin))
           // excluded: history stays readable, the pen is gone (§32.56)
-          yield* assessment.setParticipantStatus(
+          yield* assessment.removeParticipants(
             f.t,
             g.batch.id,
-            g.p1,
-            'excluded',
-            'left the college',
+            { whom: { participantIds: [g.p1] }, reason: 'left the college' },
             f.principal(f.admin),
           )
           const ownRead = yield* assessment.getEntry(f.t, entry.id, s1)

@@ -1,6 +1,6 @@
 import { useList } from '@qualy/web-i18n'
 import { useWhen } from '../batch/when.ts'
-import { spanWord, stepWord } from '../claims/words.ts'
+import { briefSpan, spanWord, stepWord } from '../claims/words.ts'
 import type { ClaimDto } from './use-round-claims.ts'
 import * as m from '#messages'
 
@@ -11,20 +11,23 @@ export const useStandingAside = () => {
   return (
     claim: ClaimDto,
     now: number,
+    /** a length of time in one unit, for a line with little room beside the claim's name */
+    brief = false,
   ): { readonly says: string; readonly why: boolean } | null => {
     const plain = (says: string) => ({ says, why: false })
+    const span = brief ? briefSpan : spanWord
     switch (claim.state) {
       case 'stuck':
         return claim.step === null ? null : plain(stepWord(claim.step, listed))
       case 'owner': {
         if (claim.dueAt === null) return null
         const left = Date.parse(claim.dueAt) - now
-        return plain(left <= 0 ? m.queue_overdue() : m.queue_left({ span: spanWord(left) }))
+        return plain(left <= 0 ? m.queue_overdue() : m.queue_left({ span: span(left) }))
       }
       case 'review':
         return claim.waitingSince === null
           ? null
-          : plain(spanWord(Math.max(0, now - Date.parse(claim.waitingSince))))
+          : plain(span(Math.max(0, now - Date.parse(claim.waitingSince))))
       case 'refused':
         return claim.reason !== null
           ? { says: claim.reason, why: true }

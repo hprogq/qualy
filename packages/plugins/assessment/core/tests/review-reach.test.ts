@@ -252,11 +252,10 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand', () => {
     expect(result.fewer.unreachable.cannotSubmit).toBe(1)
   })
 
-  // Putting people on the roster is never refused for this (§32.93): what
-  // they leave it with is said beside the count - how many of them some
-  // question's ordinary route finds nowhere, and how many are system
-  // accounts - before an import, and by the write itself.
-  it('says what the people it admits leave the roster with, and admits them anyway', async () => {
+  // Putting people on the roster is never refused for this (§32.93): how
+  // much of the round somebody could not hand in is said of the unit they
+  // stand at, where people are chosen, and whoever is chosen is admitted.
+  it('says of each unit how much of the round is shut to its people, and admits them anyway', async () => {
     const result = ok(
       await run(
         db.url,
@@ -275,100 +274,39 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand', () => {
               insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
               values (${f.t}, 'Operator', ${system}, ${f.root}) returning id`),
           ).id
-          const late = one<{ id: string }>(
-            yield* runSql(sql`
-              insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
-              values (${f.t}, 'Late', ${f.studentType}, ${f.classA}) returning id`),
-          ).id
-          // an import of the system kind from the root, counted before it runs
-          const preview = yield* assessment.previewImport(
+          const sources = yield* assessment.getRosterSources(f.t, g.batch.id, admin)
+          const added = yield* assessment.addParticipants(
             f.t,
             g.batch.id,
-            { orgNodeIds: [f.root], userTypeIds: [system] },
+            { units: [{ unitId: f.root, whole: false }], userTypeIds: [system] },
             admin,
           )
-          const imported = yield* assessment.importParticipants(
-            f.t,
-            g.batch.id,
-            { orgNodeIds: [f.root], userTypeIds: [system] },
-            admin,
-          )
-          // somebody in a class, whom the class step reaches, added by name
-          const reached = yield* assessment.addParticipants(f.t, g.batch.id, [late], admin)
-          // the recorder, at a college under no class, taken off and let back in
-          const recorder = one<{ id: string }>(
-            yield* runSql(sql`
-              select id from batch_participants
-              where batch_id = ${g.batch.id} and user_id = ${f.recorder}`),
-          ).id
-          yield* assessment.setParticipantStatus(
-            f.t,
-            g.batch.id,
-            recorder,
-            'excluded',
-            undefined,
-            admin,
-          )
-          const readded = yield* assessment.addParticipants(f.t, g.batch.id, [f.recorder], admin)
           const onRoster = one<{ n: string }>(
             yield* runSql(sql`
               select count(*) as n from batch_participants
               where batch_id = ${g.batch.id} and user_id = ${operator} and status = 'active'`),
           )
-          return { preview, imported, reached, readded, onRoster: Number(onRoster.n) }
+          return { sources, added, onRoster: Number(onRoster.n), f, system }
         }),
       ),
     )
-    expect(result.preview).toEqual({ candidates: 1, cannotSubmit: 1, systemAccounts: 1 })
-    expect(result.imported).toEqual({ added: 1, cannotSubmit: 1, systemAccounts: 1 })
-    // warned about, and on the roster all the same
-    expect(result.onRoster).toBe(1)
-    expect(result.reached).toEqual({ added: 1, skipped: 0, cannotSubmit: 0, systemAccounts: 0 })
-    expect(result.readded).toEqual({ added: 1, skipped: 0, cannotSubmit: 1, systemAccounts: 0 })
-  })
-
-  // What they leave the roster with is read once the write has happened. A
-  // reading that fails then is left unsaid: answered as a failure, a write
-  // that did happen would send the reader to add the same people again.
-  it('admits them and leaves unsaid what it could not read after the write', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('reach-unread')
-          const assessment = yield* Assessment
-          const admin = f.principal(f.admin)
-          const g = yield* runningBatch(f)
-          const late = one<{ id: string }>(
-            yield* runSql(sql`
-              insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
-              values (${f.t}, 'Late', ${f.studentType}, ${f.classA}) returning id`),
-          ).id
-          // a step that does not say where it looks: what the routes ask
-          // for cannot be read, and nothing about the write reads it
-          yield* runSql(sql`
-            update assessment_item_revisions
-            set review_policy = ${JSON.stringify({
-              normal: { stages: [{ id: 'unreadable' }] },
-              escalation: { stages: [] },
-            })}::jsonb
-            where id = (select current_revision_id from assessment_items where id = ${g.item.id})`)
-          const added = yield* assessment.addParticipants(f.t, g.batch.id, [late], admin)
-          const onRoster = one<{ n: string }>(
-            yield* runSql(sql`
-              select count(*) as n from batch_participants
-              where batch_id = ${g.batch.id} and user_id = ${late} and status = 'active'`),
-          )
-          return { added, onRoster: Number(onRoster.n) }
-        }),
-      ),
-    )
-    expect(result.added).toEqual({
-      added: 1,
-      skipped: 0,
-      cannotSubmit: null,
-      systemAccounts: null,
+    const { f } = result
+    const at = (unitId: string) => result.sources.units.find(({ id }) => id === unitId)
+    // reviewed by the class: whoever stands under none can hand in nothing
+    expect(at(f.root)).toMatchObject({ parentId: null, shut: 'all' })
+    expect(at(f.root)!.people).toContainEqual({
+      userTypeId: result.system,
+      free: 1,
+      gone: 0,
+      inside: 0,
     })
+    expect(at(f.classA)).toMatchObject({ shut: 'none' })
+    expect(result.sources.types).toContainEqual({
+      id: result.system,
+      name: 'System',
+      system: true,
+    })
+    expect(result.added).toEqual({ added: 1, readmitted: 0 })
     expect(result.onRoster).toBe(1)
   })
 

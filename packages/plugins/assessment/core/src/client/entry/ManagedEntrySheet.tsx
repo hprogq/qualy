@@ -18,7 +18,6 @@ import { ReasonDialog } from '../items/ReasonDialog.tsx'
 import { entryRefusalReason } from './refusals.ts'
 import { RedetermineDialog, type RedetermineInput } from './RedetermineDialog.tsx'
 import { type EntryDto, type ItemDto } from './model.ts'
-import { type EntryLine } from './workspace/model.ts'
 import * as m from '#messages'
 
 // The staff drawer: somebody else's claim, read in full, with the two acts
@@ -74,7 +73,6 @@ export function ManagedEntrySheet({
   onClose,
   onIntervene,
   provenance,
-  summary,
 }: {
   open: boolean
   entry: EntryDto
@@ -115,8 +113,6 @@ export function ManagedEntrySheet({
   ) => void
   /** where the claim came from, as a way to go there: the import it arrived in */
   provenance?: ReactNode
-  /** how the claim reads in its list, heading the drawer */
-  summary?: EntryLine
 }) {
   const [intervention, setIntervention] = useState<{
     kind: Intervention
@@ -179,7 +175,6 @@ export function ManagedEntrySheet({
         item={item}
         trail={trail}
         onClose={onClose}
-        {...(summary === undefined ? {} : { summary })}
         determination={determination}
         footer={
           acts ? (

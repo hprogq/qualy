@@ -79,14 +79,25 @@ describe.runIf(postgresAvailable)('a publication made in a rush', () => {
             ),
             // and somebody leaves the roster and comes back
             keeps((round) =>
-              w.assessment.setParticipantStatus(
-                w.t,
-                w.batchId,
-                w.participant('li'),
-                round % 2 === 0 ? 'excluded' : 'active',
-                'as the office was told',
-                w.admin,
-              ),
+              round % 2 === 0
+                ? w.assessment.removeParticipants(
+                    w.t,
+                    w.batchId,
+                    {
+                      whom: { participantIds: [w.participant('li')] },
+                      reason: 'as the office was told',
+                    },
+                    w.admin,
+                  )
+                : w.assessment.readmitParticipants(
+                    w.t,
+                    w.batchId,
+                    {
+                      participantIds: [w.participant('li')],
+                      reason: 'as the office was told',
+                    },
+                    w.admin,
+                  ),
             ),
             // while somebody else publishes the round too, from its beginning
             keeps(() =>

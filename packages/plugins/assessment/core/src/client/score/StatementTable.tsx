@@ -12,7 +12,8 @@ import * as m from '#messages'
 //
 // A question opens to its claims in place. Where a round has more top groups
 // than can be read at once those are what stands folded, and a question
-// inside an open one opens as it does anywhere.
+// inside an open one opens as it does anywhere. Whoever reads somebody else's
+// reads all of it at once, and nothing folds.
 
 const styles = stylex.create({
   // on a phone every line has one amount, and nothing over it to name
@@ -33,6 +34,8 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     backgroundColor: tokens.surface,
   },
+  // on a phone the tab over it says what it is
+  name: { display: { default: 'block', [breakpoints.phone]: 'none' } },
   end: { display: { default: 'block', [breakpoints.phone]: 'none' }, textAlign: 'end' },
   all: {
     justifySelf: 'start',
@@ -68,19 +71,24 @@ const styles = stylex.create({
   of: { fontSize: 13, fontWeight: 400, color: tokens.mutedForeground },
 })
 
+const NONE: ReadonlySet<string> = new Set()
+
 export function StatementTable({
   statement,
   closed,
-  lit,
+  whole = false,
+  lit = NONE,
   onOpen,
   onNear,
 }: {
   statement: Statement
   closed: boolean
+  /** every question stands open to its claims, and there is no key that folds anything */
+  whole?: boolean
   /** the claims whose change is pointed at beside the statement */
-  lit: ReadonlySet<string>
+  lit?: ReadonlySet<string>
   onOpen: (claim: string) => void
-  onNear: (claim: string | null) => void
+  onNear?: ((claim: string | null) => void) | undefined
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const turn = useCallback(
@@ -92,7 +100,8 @@ export function StatementTable({
       }),
     [],
   )
-  const { sections, folds, fullCents } = statement
+  const { sections, fullCents } = statement
+  const folds = statement.folds && !whole
   // one key for everything the page folds: the groups where those are what is
   // folded, and otherwise the questions
   const keys = sections.flatMap((section) =>
@@ -110,7 +119,9 @@ export function StatementTable({
   return (
     <div data-testid="statement">
       <div {...stylex.props(styles.head)}>
-        {keys.length === 0 ? (
+        {whole ? (
+          <span {...stylex.props(styles.name)}>{m.score_statement()}</span>
+        ) : keys.length === 0 ? (
           <span />
         ) : (
           <button
@@ -151,10 +162,10 @@ export function StatementTable({
                 <ItemLine
                   key={`item:${row.id}`}
                   row={row}
-                  open={open.has(row.id)}
+                  open={whole || open.has(row.id)}
                   closed={closed}
                   lit={row.claims.find((claim) => lit.has(claim.id))?.id ?? null}
-                  onTurn={turn}
+                  onTurn={whole ? undefined : turn}
                   onOpen={onOpen}
                   onNear={onNear}
                 />

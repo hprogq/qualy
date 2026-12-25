@@ -60,6 +60,24 @@ export class ParticipantPlacementChanged extends Schema.TaggedError<ParticipantP
   { httpApiStatus: 409, identifier: 'AssessmentParticipantPlacementChanged' },
 ) {}
 
+/** no such act on this roster, as far as this reader reads it */
+export class RosterChangeNotFound extends Schema.TaggedError<RosterChangeNotFound>()(
+  'ASSESSMENT_ROSTER_CHANGE_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AssessmentRosterChangeNotFound' },
+) {}
+
+/**
+ * The people a condition finds are no longer the ones whoever is about to act
+ * on them was told of: somebody joined them or left. Nothing is done, and
+ * they are counted again.
+ */
+export class RosterSelectionChanged extends Schema.TaggedError<RosterSelectionChanged>()(
+  'ASSESSMENT_ROSTER_SELECTION_CHANGED',
+  {},
+  { httpApiStatus: 409, identifier: 'AssessmentRosterSelectionChanged' },
+) {}
+
 /**
  * The material range cannot move where it was asked to, because entries
  * already in review or approved carry dates that would fall outside it. The

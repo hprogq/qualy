@@ -1141,7 +1141,12 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
               insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
               values (${f.t}, 'Latecomer', ${f.studentType}, ${f.classA}) returning id`),
           ).id
-          yield* assessment.addParticipants(f.t, g.batch.id, [arrival], f.principal(f.admin))
+          yield* assessment.addParticipants(
+            f.t,
+            g.batch.id,
+            { userIds: [arrival] },
+            f.principal(f.admin),
+          )
 
           const undone = yield* assessment.reverseAdministrativeRecord(
             f.t,

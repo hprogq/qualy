@@ -24,6 +24,9 @@ export interface TablePlace {
   readonly fields: readonly string[] | null
 }
 
+/** how many rows a page of a table holds */
+export const PAGE_ROWS = 50
+
 /** what the place is called in the address, one parameter each */
 export const PLACE_KEYS = ['q', 'f', 'sort', 'unit', 'page', 'cols'] as const
 
