@@ -124,6 +124,45 @@ describe.runIf(postgresAvailable)('the audit writer', () => {
     }
   })
 
+  it('writes an event for each of many, and none where one of them is not sound', async () => {
+    const db = await createTestContext('audit-many')
+    try {
+      const exit = await run(
+        db.url,
+        Effect.gen(function* () {
+          const tenant = yield* seedTenant()
+          const audit = yield* Audit
+          const disabled = (n: number, to = 'disabled') => ({
+            tenantId: tenant,
+            actor: { kind: 'system' as const },
+            target: {
+              id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+              label: `P${n}`,
+            },
+            details: { from: 'active', to } as never,
+          })
+          yield* audit.recordAll(UserDisabled, [])
+          // more than one statement has room for
+          yield* audit.recordAll(
+            UserDisabled,
+            Array.from({ length: 2100 }, (_, n) => disabled(n)),
+          )
+          const unsound = yield* Effect.exit(
+            audit.recordAll(UserDisabled, [disabled(3000), disabled(3001, 'asleep')]),
+          )
+          const rows = yield* eventRows(tenant).pipe(Effect.orDie)
+          return { labels: rows.map((row) => row.targetLabel), unsound }
+        }),
+      )
+      const { labels, unsound } = ok(exit)
+      expect(new Set(labels).size).toBe(2100)
+      expect(labels).toHaveLength(2100)
+      expect(Exit.isFailure(unsound) && Cause.hasDies(unsound.cause)).toBe(true)
+    } finally {
+      await db.dispose()
+    }
+  })
+
   it('dies with the transaction it joined, and commits with it', async () => {
     const db = await createTestContext('audit-transaction')
     try {

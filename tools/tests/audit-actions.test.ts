@@ -105,7 +105,8 @@ describe('the audit action catalog', () => {
     const recorded = ({ name }: Declared): boolean =>
       sources.some(({ text }) =>
         localNames(text, name).some((local) =>
-          new RegExp(`record\\([^)]*\\b${local}\\b`).test(text),
+          // one event, or one for each of many
+          new RegExp(`record(?:All)?\\([^)]*\\b${local}\\b`).test(text),
         ),
       )
     const described = ({ code, name, declaredIn }: Declared) =>

@@ -65,6 +65,11 @@ export interface AuditShape {
     action: AuditAction<Details>,
     input: AuditRecordInput<Details['Type']>,
   ) => Effect.Effect<void>
+  /** the same for one act upon many: an event for each of them, written together */
+  readonly recordAll: <Details extends AuditDetailsSchema>(
+    action: AuditAction<Details>,
+    inputs: readonly AuditRecordInput<Details['Type']>[],
+  ) => Effect.Effect<void>
   /**
    * The part of the trail that is also the person's own: what was done to
    * them, that went through, of the actions whose plugin gave the person

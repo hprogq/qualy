@@ -63,6 +63,9 @@ const detailViolations = (details: unknown): string[] => {
 const snapshot = (value: string | undefined): string | null =>
   value === undefined ? null : value.length > 255 ? value.slice(0, 255) : value
 
+/** how many events one statement writes; every value of a row is a parameter, and those are limited */
+const ROWS_AT_ONCE = 1000
+
 // stringified before the cast so an encoded array cannot be mistaken for a
 // postgres array on the wire
 const jsonb = (value: unknown) => sql<Record<string, unknown>>`${JSON.stringify(value)}::jsonb`
@@ -79,25 +82,26 @@ export const make = Effect.fn('Audit.make')(function* () {
   // caller's connection
   const withDb = yield* withDatabase
 
-  const write = Effect.fn('Audit.record')(function* (
-    action: AuditAction,
-    input: AuditRecordInput<unknown>,
-  ) {
+  const declared = (action: AuditAction) => {
     const entry = registered.get(action.code)
     if (entry === undefined) {
-      return yield* Effect.die(
+      return Effect.die(
         new Error(`audit action ${action.code} is not declared by any plugin in this assembly`),
       )
     }
     if (entry.action.version !== action.version) {
-      return yield* Effect.die(
+      return Effect.die(
         new Error(
           `audit action ${action.code} v${action.version} does not match the declared v${entry.action.version}`,
         ),
       )
     }
+    return Effect.succeed(entry.action)
+  }
 
-    const details = yield* Schema.encodeUnknownEffect(entry.action.details)(input.details).pipe(
+  /** what an event says about itself, held to what its action declares */
+  const encoded = Effect.fnUntraced(function* (action: AuditAction, said: unknown) {
+    const details = yield* Schema.encodeUnknownEffect(action.details)(said).pipe(
       Effect.mapError(
         (error) => new Error(`audit ${action.code}: details rejected by schema: ${error.message}`),
       ),
@@ -107,36 +111,48 @@ export const make = Effect.fn('Audit.make')(function* () {
     if (violations.length > 0) {
       return yield* Effect.die(new Error(`audit ${action.code}: ${violations.join('; ')}`))
     }
+    return details
+  })
 
+  const write = Effect.fn('Audit.record')(function* (
+    asked: AuditAction,
+    inputs: readonly AuditRecordInput<unknown>[],
+  ) {
+    const action = yield* declared(asked)
     const context = Option.getOrUndefined(yield* currentRequestContext)
-    yield* db
-      .query((k) =>
-        k
-          .insertInto('AuditEvent')
-          .values({
-            tenantId: input.tenantId,
-            actionCode: action.code,
-            actionVersion: action.version,
-            actorKind: input.actor.kind,
-            actorUserId: input.actor.userId ?? null,
-            actorLabel: snapshot(input.actor.label),
-            targetKind: action.target ?? null,
-            targetId: input.target?.id ?? null,
-            targetLabel: snapshot(input.target?.label),
-            organizationId: input.organizationId ?? null,
-            outcome: input.outcome ?? 'success',
-            reasonCode: input.reasonCode ?? null,
-            details: jsonb(details),
-            source: input.source ?? (context === undefined ? 'system' : 'http'),
-            requestId: context?.requestId ?? null,
-            traceId: context?.traceId ?? null,
-            sessionId: context?.sessionId ?? null,
-            clientIp: context?.clientIp ?? null,
-            userAgent: context?.userAgent ?? null,
-          })
-          .execute(),
-      )
-      .pipe(Effect.orDie)
+    const rows = yield* Effect.forEach(inputs, (input) =>
+      Effect.map(encoded(action, input.details), (details) => ({
+        tenantId: input.tenantId,
+        actionCode: action.code,
+        actionVersion: action.version,
+        actorKind: input.actor.kind,
+        actorUserId: input.actor.userId ?? null,
+        actorLabel: snapshot(input.actor.label),
+        targetKind: action.target ?? null,
+        targetId: input.target?.id ?? null,
+        targetLabel: snapshot(input.target?.label),
+        organizationId: input.organizationId ?? null,
+        outcome: input.outcome ?? 'success',
+        reasonCode: input.reasonCode ?? null,
+        details: jsonb(details),
+        source: input.source ?? (context === undefined ? 'system' : 'http'),
+        requestId: context?.requestId ?? null,
+        traceId: context?.traceId ?? null,
+        sessionId: context?.sessionId ?? null,
+        clientIp: context?.clientIp ?? null,
+        userAgent: context?.userAgent ?? null,
+      })),
+    )
+    for (let at = 0; at < rows.length; at += ROWS_AT_ONCE) {
+      yield* db
+        .query((k) =>
+          k
+            .insertInto('AuditEvent')
+            .values(rows.slice(at, at + ROWS_AT_ONCE))
+            .execute(),
+        )
+        .pipe(Effect.orDie)
+    }
   })
 
   // the words each action gives the person it happened to, where it gives any
@@ -152,7 +168,11 @@ export const make = Effect.fn('Audit.make')(function* () {
     record: <Details extends AuditDetailsSchema>(
       action: AuditAction<Details>,
       input: AuditRecordInput<Details['Type']>,
-    ) => withDb(write(action as AuditAction, input as AuditRecordInput<unknown>)),
+    ) => withDb(write(action as AuditAction, [input])),
+    recordAll: <Details extends AuditDetailsSchema>(
+      action: AuditAction<Details>,
+      inputs: readonly AuditRecordInput<Details['Type']>[],
+    ) => withDb(write(action as AuditAction, inputs)),
     subjectEvents: (query) => withDb(subjectEvents(query, voices)).pipe(Effect.orDie),
   })
 })
