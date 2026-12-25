@@ -24,6 +24,7 @@ const ask = (instructions: string) => ({
   requestId: 'ask',
   instructions,
   requestedAt: '2026-03-05T00:00:00.000Z',
+  dueAt: null,
 })
 
 describe('the last thing that happened to a claim', () => {

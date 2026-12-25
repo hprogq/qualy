@@ -1,4 +1,4 @@
-import { Effect, Result } from 'effect'
+import { Clock, Effect, Result } from 'effect'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { type BadRequest, cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { QueryFailed } from '@qualy/plugin-database/server'
@@ -14,8 +14,10 @@ import {
   roundEffectOf,
 } from '../review/conclusion.ts'
 import { withdrawStandingsOf } from '../review/db.ts'
+import { responseRuleNow } from '../review/deadline.ts'
 import { readPolicy } from '../review/policy.ts'
 import { openSupplementsOfEntries, supplementsOfInstances } from '../review/supplement-db.ts'
+import { responseChoices } from '../review/terms.ts'
 import { unnamedUnlessOwn } from '../review/veil.ts'
 import { participantRowByUser } from '../scoring/db.ts'
 import { currentRecognitionsOfEntries, recognitionsOfEntry } from '../scoring/recognition-db.ts'
@@ -37,6 +39,7 @@ import { accountRefusalOf } from './limit.ts'
 import { type ParticipantAnchor, participantOf, staffReachesParticipant } from './participant-db.ts'
 import type { EntryPresenting } from './presenting.ts'
 import { questionFactsOf, submitRouteRefusal } from './question-facts.ts'
+import { gatesUnderTime, timeGiven } from './revising.ts'
 import { eventsOfRounds, latestRefusalOf, roundsOfEntry } from './round-db.ts'
 import type { EntryHistoryView, EntryRoundView, EntryView, ParticipantEntryView } from './views.ts'
 
@@ -64,14 +67,20 @@ export interface EntryReading {
    * ones they could get on with right now, for a line that offers to
    * continue only what would go through. Each asks what its own write asks:
    * a draft is finished by sending it, so the submit gate is enough; a claim
-   * sent back needs a new version sent, so both gates (`ownerMayRefile`).
-   * Asked by the owner themselves, whose gates these are.
+   * sent back needs a new version sent, so both gates (`ownerMayRefile`) -
+   * and neither while it was sent back with time that has not run out
+   * (`timed`, a subset of `toFix`). Asked by the owner themselves, whose
+   * gates these are.
    */
   readonly itemsOwnerMayContinue: (
     tenantId: string,
     batchId: string,
     participantId: string,
-    asked: { readonly draft: readonly string[]; readonly toFix: readonly string[] },
+    asked: {
+      readonly draft: readonly string[]
+      readonly toFix: readonly string[]
+      readonly timed: readonly string[]
+    },
     as: Principal,
   ) => Effect.Effect<{ readonly draft: ReadonlySet<string>; readonly toFix: ReadonlySet<string> }>
   readonly listMyEntries: (
@@ -183,7 +192,12 @@ export const makeEntryReading = (
           const question = questions.get(itemId)
           if (question === undefined || !questionTakesRefiling(question)) continue
           const gate = gates.get(itemId)
-          if (gate?.edit.allowed === true && gate.submit.allowed) toFix.add(itemId)
+          if (
+            asked.timed.includes(itemId) ||
+            (gate?.edit.allowed === true && gate.submit.allowed)
+          ) {
+            toFix.add(itemId)
+          }
         }
         return { draft, toFix }
       }),
@@ -317,6 +331,7 @@ export const makeEntryReading = (
             pageRows.map((one) => one.id),
           )
           const entries: EntryView[] = []
+          const now = yield* Clock.currentTimeMillis
           const veiled = yield* reviewersVeiled(tenantId, batchId, participant, as)
           for (const entry of pageRows) {
             entries.push(
@@ -326,7 +341,7 @@ export const makeEntryReading = (
                   yield* revisionView(tenantId, entry.currentRevisionId),
                   as,
                   participant,
-                  gatesByItem.get(entry.itemId),
+                  gatesUnderTime(gatesByItem.get(entry.itemId), timeGiven(entry, now)),
                   askedByEntry.get(entry.id) ?? null,
                   saidByEntry.get(entry.id) ?? null,
                   entry.currentReviewInstanceId === null
@@ -463,6 +478,11 @@ export const makeEntryReading = (
         batch.status !== 'archived' &&
         Result.isSuccess(yield* Effect.result(deps.requireRosterReach(as, tenantId, batch.id)))
       const refilable = new Map<string, boolean>()
+      // a round that sets deadlines hands a claim back with time to put it
+      // right, which answers for the phase - while there is any to give
+      const rule = administers ? yield* responseRuleNow(tenantId, batch.id) : null
+      const givesTime =
+        rule !== null && responseChoices(rule, yield* Clock.currentTimeMillis).days.length > 0
       if (administers) {
         for (const itemId of new Set(
           rows.filter((row) => row.status === 'approved').map((row) => row.itemId),
@@ -470,7 +490,8 @@ export const makeEntryReading = (
           const item = yield* itemOf(tenantId, itemId)
           refilable.set(
             itemId,
-            item !== null && (yield* ownerMayRefile(tenantId, batch.id, item, participant)),
+            item !== null &&
+              (yield* ownerMayRefile(tenantId, batch.id, item, participant, { timed: givesTime })),
           )
         }
       }
@@ -508,9 +529,11 @@ export const makeEntryReading = (
           returnForRevision:
             !administers || !filed || (entry.status !== 'in_review' && entry.status !== 'approved')
               ? hidden
-              : entry.status === 'approved' && refilable.get(entry.itemId) !== true
-                ? blocked('owner-cannot-refile')
-                : open,
+              : rule !== null && !givesTime
+                ? blocked('no-time-to-answer')
+                : entry.status === 'approved' && refilable.get(entry.itemId) !== true
+                  ? blocked('owner-cannot-refile')
+                  : open,
           // the escalation route again: a conclusion to contest, no round
           // already running, and a route to walk
           reopen:

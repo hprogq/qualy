@@ -466,6 +466,12 @@ export const ReviewSupplementRequest = defineEntity({
     instructions: p.text(),
     /** [{key, label, kind: 'text'|'file', required}] - text and file only */
     requirements: p.json<readonly Record<string, unknown>[]>(),
+    /**
+     * Until when it may be answered; nothing where the round set no
+     * deadlines as it was asked. Never moved afterwards, so it is also when
+     * an ask that ran out ended (`overdue`).
+     */
+    dueAt: p.datetime().nullable(),
     status: p.string().length(16).defaultRaw(`'open'`),
     answeredAt: p.datetime().nullable(),
     cancelledAt: p.datetime().nullable(),
@@ -475,7 +481,7 @@ export const ReviewSupplementRequest = defineEntity({
   checks: [
     {
       name: 'chk_review_supplement_requests_status',
-      expression: `status IN ('open', 'answered', 'cancelled', 'superseded')`,
+      expression: `status IN ('open', 'answered', 'cancelled', 'superseded', 'overdue')`,
     },
     { name: 'chk_review_supplement_requests_no_positive', expression: 'request_no >= 1' },
     {
@@ -486,7 +492,7 @@ export const ReviewSupplementRequest = defineEntity({
     // as full arms for the same reason the item void shape is
     {
       name: 'chk_review_supplement_requests_lifecycle_shape',
-      expression: `(status = 'open' AND answered_at IS NULL AND cancelled_at IS NULL AND cancelled_by IS NULL) OR (status = 'answered' AND answered_at IS NOT NULL AND cancelled_at IS NULL AND cancelled_by IS NULL) OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND answered_at IS NULL) OR (status = 'superseded' AND cancelled_at IS NOT NULL AND cancelled_by IS NULL AND answered_at IS NULL)`,
+      expression: `(status = 'open' AND answered_at IS NULL AND cancelled_at IS NULL AND cancelled_by IS NULL) OR (status = 'answered' AND answered_at IS NOT NULL AND cancelled_at IS NULL AND cancelled_by IS NULL) OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND answered_at IS NULL) OR (status = 'superseded' AND cancelled_at IS NOT NULL AND cancelled_by IS NULL AND answered_at IS NULL) OR (status = 'overdue' AND due_at IS NOT NULL AND answered_at IS NULL AND cancelled_at IS NULL AND cancelled_by IS NULL)`,
     },
   ],
   indexes: [
@@ -507,6 +513,11 @@ export const ReviewSupplementRequest = defineEntity({
     {
       name: 'uq_review_supplement_requests_open',
       expression: `create unique index uq_review_supplement_requests_open on review_supplement_requests (review_instance_id) where ((status)::text = 'open'::text)`,
+    },
+    // the open asks with a deadline, by when it is, for the sweep that ends them
+    {
+      name: 'idx_review_supplement_requests_due',
+      expression: `create index idx_review_supplement_requests_due on review_supplement_requests (due_at) where (((status)::text = 'open'::text) AND (due_at IS NOT NULL))`,
     },
   ],
 })

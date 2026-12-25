@@ -255,6 +255,7 @@ const open = async ({
               descriptionMd: null,
               manageable: true,
               reviewReasons: { reject: [], escalate: [] },
+              response: null,
               capabilities: {
                 personal: false,
                 review: false,

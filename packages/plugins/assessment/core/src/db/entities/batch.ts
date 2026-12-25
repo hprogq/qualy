@@ -35,6 +35,12 @@ export const AssessmentBatch = defineEntity({
     // not history - the one picked is copied onto the review event, identity
     // and words both, so editing these lists never rewrites what anybody said
     reviewReasons: p.json<Record<string, unknown>>().defaultRaw(`'{}'`),
+    // how many whole days somebody a claim comes back to may be given, and
+    // what a form starts on (review/terms.ts); all three or none, and none
+    // is a round that sets no deadlines
+    responseDaysMin: p.integer().nullable(),
+    responseDaysMax: p.integer().nullable(),
+    responseDaysPreset: p.integer().nullable(),
     createdAt: p.datetime().defaultRaw('now()'),
     updatedAt: p.datetime().defaultRaw('now()'),
   },
@@ -48,6 +54,10 @@ export const AssessmentBatch = defineEntity({
     {
       name: 'chk_assessment_batches_config_revision_non_negative',
       expression: 'config_revision >= 0',
+    },
+    {
+      name: 'chk_assessment_batches_response_days',
+      expression: `num_nulls(response_days_min, response_days_max, response_days_preset) = 3 OR (num_nulls(response_days_min, response_days_max, response_days_preset) = 0 AND response_days_min >= 1 AND response_days_min <= response_days_preset AND response_days_preset <= response_days_max)`,
     },
   ],
   indexes: [

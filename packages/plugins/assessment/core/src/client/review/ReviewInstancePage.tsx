@@ -706,6 +706,7 @@ function Workbench({ batch }: { batch: BatchDto }) {
                 review={review}
                 stage={actionStage.current}
                 reasons={batch.reviewReasons}
+                response={batch.response}
                 sitting={sitting}
                 caution={
                   unseen.length === 0 ? undefined : (

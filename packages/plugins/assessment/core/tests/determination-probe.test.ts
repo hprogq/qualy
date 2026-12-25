@@ -4,6 +4,7 @@ import {
   type StoredQuestion,
   determined,
   decideReviewAtCurrentStage,
+  THREE_DAYS,
 } from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit, Fiber } from 'effect'
@@ -683,7 +684,7 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
           yield* assessment.interveneOnEntry(
             f.t,
             second.entryId,
-            { kind: 'return-for-revision', reason: 'sent back by the office' },
+            { kind: 'return-for-revision', reason: 'sent back by the office', within: THREE_DAYS },
             admin,
           )
           release()

@@ -1,6 +1,8 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { db, epoch, msOf } from '../db/sql.ts'
+import { REVISION_OVERDUE } from '../review/conclusion.ts'
+import { OVERDUE_REASON } from '../review/reasons.ts'
 
 // What the settings page reads beside the round's own row: how often each
 // reason was used, and what was changed when and by whom.
@@ -43,6 +45,19 @@ export const reasonUsesOf = (tenantId: string, batchId: string) =>
                 .where('v.tenantId', '=', tenantId)
                 .where('e.batchId', '=', batchId)
                 .where('v.reasonId', 'is not', null),
+            )
+            // a claim sent back and not handed in again in time is refused
+            // outside any round, in its own log
+            .unionAll(
+              eb
+                .selectFrom('EntryEvent as ee')
+                .innerJoin('Entry as e', (join) =>
+                  join.onRef('e.tenantId', '=', 'ee.tenantId').onRef('e.id', '=', 'ee.entryId'),
+                )
+                .select(sql<string | null>`${OVERDUE_REASON.id}::text`.as('reasonId'))
+                .where('ee.tenantId', '=', tenantId)
+                .where('e.batchId', '=', batchId)
+                .where('ee.kind', '=', REVISION_OVERDUE),
             )
             .as('given'),
         )

@@ -13,6 +13,7 @@ import { type RosterMethods, makeRosterMethods } from '../roster/service.ts'
 import { type PlacementMethods, makePlacementMethods } from '../roster/placements.ts'
 import { type StandingMethods, makeStandingMethods } from '../standing/service.ts'
 import { type OversightMethods, makeOversightMethods } from '../review/oversight.ts'
+import { makeOverdueMethods, type OverdueMethods } from '../review/overdue.ts'
 import { type PatrolMethods, makePatrolMethods } from '../review/patrol.ts'
 import {
   type AdministrativeListing,
@@ -64,6 +65,7 @@ export interface AssessmentMethods
     RedetermineMethods,
     OversightMethods,
     PatrolMethods,
+    OverdueMethods,
     ScoringMethods,
     AttachmentMethods,
     AdministrativeRecordMethods,
@@ -164,6 +166,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
     ...makeRedetermineMethods({ withDb, authorize: authorizeAction, rosterReach, parseRange }),
     ...makeOversightMethods(context, authority, entryMethods),
     ...makePatrolMethods(context),
+    ...makeOverdueMethods(context),
     ...makeScoringMethods({
       withDb,
       requireBatchVisible,

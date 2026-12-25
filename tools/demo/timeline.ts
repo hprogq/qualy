@@ -85,6 +85,9 @@ export const COMPANION_COLUMNS: Readonly<Record<string, Readonly<Record<string, 
   batch_phases: { planned_entry_at: 'updated_at' },
   phase_events: { planned_at: 'created_at' },
   storage_upload_reservations: { grant_expires_at: 'created_at', cleanup_after: 'created_at' },
+  // the time somebody was given, counted from when they were asked
+  review_supplement_requests: { due_at: 'created_at' },
+  entries: { revise_by: 'updated_at' },
 }
 
 /**

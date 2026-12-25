@@ -394,7 +394,7 @@ export function NoteEditor({
         suppressContentEditableWarning
         data-slot="note-editor"
         onInput={(event) => {
-          if ((event.nativeEvent as InputEvent).data === ' ') beginList()
+          if (event.nativeEvent.data === ' ') beginList()
           read()
         }}
         onPaste={(event) => {

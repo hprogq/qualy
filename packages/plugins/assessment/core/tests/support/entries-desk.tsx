@@ -101,6 +101,7 @@ export const claim = (
     createdAt: new Date(Date.UTC(2026, 3, 1, 0, n)).toISOString(),
   },
   currentReviewInstanceId: null,
+  reviseBy: null,
   createdAt: new Date(Date.UTC(2026, 3, 1, 0, n)).toISOString(),
   supplement: null,
   refusal: null,
@@ -235,6 +236,7 @@ export const workspace = ({
               descriptionMd: null,
               manageable: false,
               reviewReasons: { reject: [], escalate: [] },
+              response: null,
               capabilities: {
                 personal: true,
                 review: false,

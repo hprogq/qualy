@@ -35,6 +35,13 @@ export const Entry = defineEntity({
     // "what was decided" does not stop being true while it is reconsidered
     currentRecognitionId: p.uuid().nullable(),
     status: p.string().length(16).defaultRaw(`'draft'`),
+    /**
+     * Until when a claim sent back may be revised, handed in again or given
+     * up, whatever stage the round is in (§32.120). It stands from the
+     * return until the claim is handed in again, given up, or refused for
+     * having run out - through the draft its owner makes of it in between.
+     */
+    reviseBy: p.datetime().nullable(),
     // how the claim came to exist - self-filed, proxied, recorded by staff -
     // always derived by the server, never accepted from a client
     source: p.string().length(16),
@@ -82,6 +89,13 @@ export const Entry = defineEntity({
       name: 'chk_entries_source',
       expression: `source IN ('self', 'proxy', 'record', 'import', 'system')`,
     },
+    // only a claim that is back with its owner runs out of time. Spelled
+    // without an IN-list, which the generator mangles when it adds a check
+    // to a table that is there already
+    {
+      name: 'chk_entries_revise_by',
+      expression: `revise_by IS NULL OR status = 'needs_revision' OR status = 'draft'`,
+    },
   ],
   indexes: [
     {
@@ -120,6 +134,13 @@ export const Entry = defineEntity({
       name: 'idx_entries_tenant_batch_item_status',
       expression:
         'create index idx_entries_tenant_batch_item_status on entries (tenant_id, batch_id, item_id, status)',
+    },
+    // the few claims with a deadline running, by when it is: the sweep that
+    // ends them looks here, across every round
+    {
+      name: 'idx_entries_revise_by',
+      expression:
+        'create index idx_entries_revise_by on entries (revise_by) where (revise_by IS NOT NULL)',
     },
   ],
 })

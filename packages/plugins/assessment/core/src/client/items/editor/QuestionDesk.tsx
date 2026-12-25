@@ -20,6 +20,7 @@ import { type ItemDto } from '../../entry/model.ts'
 import { useWidthOf } from '../../entry/workspace/layout.ts'
 import { useFinePointer } from '../../review/pointer.ts'
 import { ImpactDialog } from '../ImpactDialog.tsx'
+import { useResponseRule } from '../../deadline/use-response-rule.ts'
 import { ReasonDialog } from '../ReasonDialog.tsx'
 import { type Compositions } from '../compositions.ts'
 import { type ItemOptions } from '../options.ts'
@@ -203,6 +204,7 @@ export function QuestionDesk({
   /** told what is written in it by now, or null when nothing would be lost */
   onDelete?: ((written: string | null) => void) | undefined
 }) {
+  const rule = useResponseRule(batchId)
   const question = useQuestion({
     batchId,
     batchStatus,
@@ -517,6 +519,7 @@ export function QuestionDesk({
         <ImpactDialog
           open={saving.impact !== null}
           impact={impact}
+          rule={rule ?? null}
           busy={saving.saving}
           onConfirm={saving.onEffects}
           onClose={saving.onStop}

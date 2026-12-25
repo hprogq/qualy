@@ -1,4 +1,4 @@
-import { Data, Effect, Result } from 'effect'
+import { Clock, Data, Effect, Result } from 'effect'
 import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
@@ -14,6 +14,8 @@ import {
 } from '../errors.ts'
 import { announce } from '../live/events.ts'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../plugin.ts'
+import { responseRuleNow } from '../review/deadline.ts'
+import { deadlineOf } from '../review/terms.ts'
 import { normalizeScoringAuthoring } from '../scoring/authoring.ts'
 import {
   type ScoringTrial,
@@ -43,6 +45,7 @@ import {
   type ChangeImpact,
   decisionNeeded,
   missingDecisions,
+  sendsBack,
   unchangedScoring,
 } from './impact.ts'
 import { propagate } from './propagation.ts'
@@ -528,6 +531,24 @@ export const makeItemEditing = (
                 ) {
                   return yield* new ItemChangeDecisionRequired(counted.impact)
                 }
+                // claims sent back are given time to be put right in, as any
+                // other claim sent back is: a choice the round's terms do not
+                // take, or none where they ask for one, goes back to whoever
+                // is saving, with nothing done
+                let reviseBy: number | null = null
+                if (input.effects !== undefined && sendsBack(counted.impact, input.effects)) {
+                  const set = deadlineOf(
+                    yield* responseRuleNow(tenantId, item.batchId),
+                    input.effects.form?.within ?? null,
+                    yield* Clock.currentTimeMillis,
+                  )
+                  if ('refusal' in set) {
+                    return yield* new ItemConfigInvalid({
+                      issues: [{ path: 'effects.form.within', reason: set.refusal }],
+                    })
+                  }
+                  reviseBy = set.at
+                }
                 yield* applyFields
                 const appended = yield* appendRevision({
                   tenantId,
@@ -569,6 +590,7 @@ export const makeItemEditing = (
                       live: counted.live,
                       rounds: counted.rounds,
                       incompatible: counted.incompatible,
+                      reviseBy,
                       nextPolicy: config.reviewPolicy,
                       actorId: as.userId,
                       reason: input.reason ?? null,

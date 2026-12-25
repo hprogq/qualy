@@ -29,6 +29,7 @@ const batch = () => ({
   descriptionMd: null,
   manageable: false,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: true,
     review: false,
@@ -220,6 +221,7 @@ describe('filing typed evidence', () => {
             createdAt: '2026-03-02T00:00:00.000Z',
           },
           currentReviewInstanceId: null,
+          reviseBy: null,
           createdAt: '2026-03-02T00:00:00.000Z',
           supplement: null,
           refusal: null,

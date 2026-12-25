@@ -3,6 +3,7 @@ import { type ExpressionBuilder, sql } from 'kysely'
 import type { AuthorizationScope } from '@qualy/rbac-contract'
 import { db, epoch, instant, jsonb, msOrNull, type Schema } from '../db/sql.ts'
 import type { ReviewReasons } from '../review/reasons.ts'
+import type { ResponseTerms } from '../review/terms.ts'
 import { withinReach } from './visibility.ts'
 
 // The round itself: its row, its settings, the counter its configuration moves
@@ -77,6 +78,10 @@ export interface BatchRow {
   createdAt: number
   /** the reasons as configured on the batch, read through review/reasons.ts */
   reviewReasons: unknown
+  /** how long somebody may be given to answer, read through review/terms.ts */
+  responseDaysMin: number | null
+  responseDaysMax: number | null
+  responseDaysPreset: number | null
   /** whether the reader this row was selected for may administer it */
   manageable: boolean
 }
@@ -101,6 +106,9 @@ export const batchSelection = (k: Parameters<Parameters<typeof db.query>[0]>[0])
       'configRevision',
       'currentPhaseId',
       'reviewReasons',
+      'responseDaysMin',
+      'responseDaysMax',
+      'responseDaysPreset',
     ])
     .select((eb) => [
       eb.cast<string>('materialRange', 'text').as('materialRange'),
@@ -161,6 +169,12 @@ export const knownTimeZone = (zone: string) =>
     )
     .pipe(Effect.map((row) => row.known === true))
 
+const responseDays = (terms: ResponseTerms | null) => ({
+  responseDaysMin: terms?.min ?? null,
+  responseDaysMax: terms?.max ?? null,
+  responseDaysPreset: terms?.preset ?? null,
+})
+
 export const insertBatch = (input: {
   tenantId: string
   name: string
@@ -170,6 +184,7 @@ export const insertBatch = (input: {
   timezone?: string
   /** the reasons this batch opens with; its own to keep from here on */
   reviewReasons: ReviewReasons
+  responseTerms: ResponseTerms | null
 }) =>
   db.query((k) =>
     k
@@ -180,6 +195,7 @@ export const insertBatch = (input: {
         descriptionMd: input.descriptionMd,
         materialRange: sql`daterange(${input.materialStart}::date, ${input.materialEnd}::date)`,
         reviewReasons: sql`${JSON.stringify(input.reviewReasons)}::jsonb`,
+        ...responseDays(input.responseTerms),
         ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
       } as never)
       .returning('id')
@@ -252,6 +268,7 @@ export const updateBatchFields = (
     timezone?: string
     status?: string
     reviewReasons?: ReviewReasons
+    responseTerms?: ResponseTerms | null
   },
 ) =>
   db.query((k) =>
@@ -270,6 +287,7 @@ export const updateBatchFields = (
         ...(fields.reviewReasons !== undefined
           ? { reviewReasons: sql`${JSON.stringify(fields.reviewReasons)}::jsonb` }
           : {}),
+        ...(fields.responseTerms !== undefined ? responseDays(fields.responseTerms) : {}),
         updatedAt: sql`now()`,
       } as never)
       .where('tenantId', '=', tenantId)

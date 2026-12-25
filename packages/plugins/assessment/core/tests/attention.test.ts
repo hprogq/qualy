@@ -1,4 +1,8 @@
-import { decideReviewAtCurrentStage, requestSupplementAtCurrentStage } from './support/round.ts'
+import {
+  decideReviewAtCurrentStage,
+  requestSupplementAtCurrentStage,
+  THREE_DAYS,
+} from './support/round.ts'
 import { Deferred, Effect, Fiber } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from 'kysely'
@@ -504,7 +508,7 @@ describe.runIf(postgresAvailable)('the participant attention model', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             first.id,
-            { kind: 'return-for-revision', reason: '证书等级与填写不符' },
+            { kind: 'return-for-revision', reason: '证书等级与填写不符', within: THREE_DAYS },
             admin,
           )
           // read while the claim is still in the owner's hands: the return

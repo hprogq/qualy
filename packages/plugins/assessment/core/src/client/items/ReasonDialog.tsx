@@ -5,6 +5,9 @@ import { Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Textarea } from '@qualy/ui/textarea'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import type { ResponseRule, ResponseWithin } from '../../review/terms.ts'
+import { DeadlineChoice } from '../deadline/DeadlineChoice.tsx'
+import { deadlineSet, useDeadline, withinSent } from '../deadline/use-deadline.ts'
 import * as m from '#messages'
 
 // Why a running round changed.
@@ -28,6 +31,7 @@ export function ReasonDialog({
   description,
   confirmLabel,
   busy,
+  time,
   onConfirm,
   onClose,
 }: {
@@ -43,10 +47,18 @@ export function ReasonDialog({
    */
   confirmLabel?: string
   busy: boolean
-  onConfirm: (reason: string) => void
+  /** the act gives somebody time to do something: how much, and what if they do not */
+  time?: {
+    /** how the round gives it; null where it sets no deadlines */
+    readonly rule: ResponseRule | null
+    readonly overdue: string
+    readonly noTime: string
+  }
+  onConfirm: (reason: string, given: { readonly within?: ResponseWithin }) => void
   onClose: () => void
 }) {
   const [reason, setReason] = useState('')
+  const deadline = useDeadline(time?.rule ?? null)
 
   return (
     <FormDialog
@@ -59,7 +71,10 @@ export function ReasonDialog({
           <Button variant="outline" onClick={onClose}>
             {commonMessages.action_cancel()}
           </Button>
-          <Button disabled={busy || reason.trim() === ''} onClick={() => onConfirm(reason.trim())}>
+          <Button
+            disabled={busy || reason.trim() === '' || !deadlineSet(deadline)}
+            onClick={() => onConfirm(reason.trim(), withinSent(deadline))}
+          >
             {confirmLabel ?? m.entry_save()}
           </Button>
         </div>
@@ -77,6 +92,9 @@ export function ReasonDialog({
           />
         )}
       </Field>
+      {time !== undefined && deadline !== null && (
+        <DeadlineChoice deadline={deadline} overdue={time.overdue} noTime={time.noTime} />
+      )}
     </FormDialog>
   )
 }

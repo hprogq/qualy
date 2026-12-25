@@ -33,8 +33,10 @@ import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { permissions as assessmentPermissions } from '../../src/permissions.ts'
 import { Assessment, serviceLayer } from '../../src/server/index.ts'
 import type { PhaseSpecInput } from '../../src/phase/plan.ts'
+import type { BatchMethods } from '../../src/batch/service.ts'
 import type { ReviewDecisionInput } from '../../src/review/views.ts'
 import type { ReviewMethods } from '../../src/review/service.ts'
+import { DEFAULT_RESPONSE_TERMS, type ResponseWithin } from '../../src/review/terms.ts'
 import { catalogLayers, scoringAuthoringPolicyLayer, scoringRuntimeLayer } from './catalogs.ts'
 import {
   ScoringAuthoringPolicyCatalog,
@@ -226,12 +228,33 @@ export const requestSupplementAtCurrentStage = (
   assessment: Pick<ReviewMethods, 'requestSupplement'>,
   tenantId: string,
   instanceId: string,
-  input: Omit<Parameters<ReviewMethods['requestSupplement']>[2], 'expectedStage'>,
+  input: Omit<Parameters<ReviewMethods['requestSupplement']>[2], 'expectedStage' | 'within'> & {
+    readonly within?: ResponseWithin | null
+  },
   as: Principal,
 ) =>
   Effect.flatMap(currentReviewStage(tenantId, instanceId), (expectedStage) =>
-    assessment.requestSupplement(tenantId, instanceId, { ...input, expectedStage }, as),
+    assessment.requestSupplement(
+      tenantId,
+      instanceId,
+      { within: THREE_DAYS, ...input, expectedStage },
+      as,
+    ),
   )
+
+/**
+ * A round that sets no deadlines, as every round was before there were any:
+ * for what is about the stages and not about the time somebody is given.
+ */
+export const withoutDeadlines = (
+  assessment: Pick<BatchMethods, 'updateBatch'>,
+  tenantId: string,
+  batchId: string,
+  as: Principal,
+) => assessment.updateBatch(tenantId, batchId, { responseTerms: null }, as)
+
+/** what a suite about something else gives anybody to answer in: what a form starts on */
+export const THREE_DAYS: ResponseWithin = { kind: 'days', days: DEFAULT_RESPONSE_TERMS.preset }
 
 /** a question as the service hands it back, for what its scoring was stored as */
 export interface StoredQuestion {

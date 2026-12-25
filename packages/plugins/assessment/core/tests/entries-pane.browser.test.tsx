@@ -275,6 +275,7 @@ describe('reading one question’s claims', () => {
             requirements: [],
             requestedByName: null,
             requestedAt: '2026-04-03T00:00:00.000Z',
+            dueAt: null,
           },
         }),
         claim(3, itemId(1), 'approved'),
@@ -573,6 +574,7 @@ describe('where filing is shut', () => {
         descriptionMd: null,
         manageable: false,
         reviewReasons: { reject: [], escalate: [] },
+        response: null,
         capabilities: {
           personal: true,
           review: false,

@@ -5,7 +5,7 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { type BatchDetail, parseRange } from '../../batch/detail.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf, rawHandler } from './handler.ts'
-import { parseInstant, toBatchListDto } from './wire.ts'
+import { isoOf, parseInstant, toBatchListDto } from './wire.ts'
 import { watchBatch } from '../../live/watch.ts'
 
 const toBatchDto = (detail: BatchDetail) => ({
@@ -21,6 +21,8 @@ const toBatchDto = (detail: BatchDetail) => ({
   currentPhaseName: detail.currentPhaseName,
   participantCount: detail.participantCount,
   reviewReasons: detail.reviewReasons,
+  response:
+    detail.response === null ? null : { ...detail.response, until: isoOf(detail.response.until) },
   createdAt: new Date(detail.createdAt).toISOString(),
 })
 

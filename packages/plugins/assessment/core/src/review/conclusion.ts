@@ -7,9 +7,10 @@ import { db } from '../db/sql.ts'
 // A claim's conclusion is one of three facts. Usually the round it stands
 // on: a completed round that judged the claim's current filing. For a fact
 // the office recorded, or a determination staff re-made outside any round,
-// the determination itself. And for an approval staff re-determined as not
-// recognised, the entry event that records the revocation - it wrote no
-// determination to name.
+// the determination itself. And for a refusal no round made, the entry event
+// that records it: staff re-determining an approval as not recognised, which
+// wrote no determination to name, or the system refusing a claim that was
+// sent back and not handed in again in time (§32.120 ③).
 //
 // Every conclusion may be contested by its participant once. A conclusion a
 // participant appeal itself produced may not be contested again: the appeal
@@ -29,6 +30,15 @@ export const REDETERMINATION_KINDS = [
 ] as const
 
 export type RedeterminationKind = (typeof REDETERMINATION_KINDS)[number]
+
+/** a claim sent back ran out of the time given for it, and is refused for that */
+export const REVISION_OVERDUE = 'revision-overdue'
+
+/** the entry events that say where a claim stands */
+const CONCLUDING_KINDS = [...REDETERMINATION_KINDS, REVISION_OVERDUE]
+
+/** and the two of them that refuse it */
+const REFUSING_KINDS: readonly (string | null)[] = ['approval-revoked', REVISION_OVERDUE]
 
 /** the conclusion an appeal or a reopening contests */
 export type ConclusionTarget =
@@ -93,7 +103,7 @@ const conclusionOf = (row: ConclusionRow): Conclusion | null => {
       exhausted: row.recognitionAppealed,
     }
   }
-  if (row.status === 'rejected' && row.eventId !== null && row.eventKind === 'approval-revoked') {
+  if (row.status === 'rejected' && row.eventId !== null && REFUSING_KINDS.includes(row.eventKind)) {
     return {
       target: { kind: 'revocation', eventId: row.eventId },
       exhausted: row.eventAppealed,
@@ -120,8 +130,8 @@ export const conclusionsOf = (tenantId: string, entryIds: readonly string[]) =>
                 .onRef('rec.tenantId', '=', 'e.tenantId')
                 .onRef('rec.id', '=', 'e.currentRecognitionId'),
             )
-            // the latest re-determination, the only entry event that is a
-            // conclusion; any round opened after it moved the pointer on
+            // the latest entry event that is a conclusion; any round opened
+            // after it moved the pointer on
             .leftJoinLateral(
               (eb) =>
                 eb
@@ -129,7 +139,7 @@ export const conclusionsOf = (tenantId: string, entryIds: readonly string[]) =>
                   .select(['ee.id', 'ee.kind'])
                   .whereRef('ee.tenantId', '=', 'e.tenantId')
                   .whereRef('ee.entryId', '=', 'e.id')
-                  .where('ee.kind', 'in', [...REDETERMINATION_KINDS])
+                  .where('ee.kind', 'in', CONCLUDING_KINDS)
                   .orderBy('ee.createdAt', 'desc')
                   .orderBy('ee.id', 'desc')
                   .limit(1)

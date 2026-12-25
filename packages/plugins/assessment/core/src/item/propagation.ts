@@ -43,6 +43,8 @@ export const propagate = (input: {
   live: readonly { entryId: string; status: 'in_review' | 'approved' }[]
   rounds: readonly OpenRoundRow[]
   incompatible: readonly Incompatible[]
+  /** until when the owners may put right what is sent back; null for no deadline */
+  reviseBy: number | null
   nextPolicy: unknown
   actorId: string
   reason: string | null
@@ -86,6 +88,7 @@ export const propagate = (input: {
         from: ['in_review', 'approved'],
         to: 'needs_revision',
         currentReviewInstanceId: null,
+        reviseBy: input.reviseBy,
       })
       if (!moved) continue
       yield* insertEntryEvent({

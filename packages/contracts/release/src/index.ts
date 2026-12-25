@@ -84,6 +84,9 @@ export const CLIENT_UNSUPPORTED_REASONS = ['protocol', 'assembly', 'release'] as
 export const isClientUnsupportedReason = (value: unknown): value is ClientUnsupportedReason =>
   typeof value === 'string' && (CLIENT_UNSUPPORTED_REASONS as readonly string[]).includes(value)
 
+// Generation 8: a decision names its reason by identity rather than in words,
+// and whoever asks for more material or sends a claim back says how long there
+// is to answer. A page from before sends the words and nothing about time.
 // Generation 7: content URLs require an explicit business context and the
 // originating document identity. Bare-ID content and delivery-descriptor APIs
 // are removed; open clients must refresh before using the new contract.
@@ -93,9 +96,9 @@ export const isClientUnsupportedReason = (value: unknown): value is ClientUnsupp
 // and must reload, so the window holds no older generation.
 // Generation 4: assessment lists, review queues and formula histories return
 // numbered pages. Formula detail returns versionCount instead of all versions.
-export const CURRENT_CLIENT_PROTOCOL = 7
-export const SERVER_MIN_CLIENT_PROTOCOL = 7
-export const SERVER_MAX_CLIENT_PROTOCOL = 7
+export const CURRENT_CLIENT_PROTOCOL = 8
+export const SERVER_MIN_CLIENT_PROTOCOL = 8
+export const SERVER_MAX_CLIENT_PROTOCOL = 8
 
 export type ReleaseMode = 'development' | 'production'
 

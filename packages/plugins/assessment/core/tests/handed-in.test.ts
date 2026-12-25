@@ -1,5 +1,5 @@
 import { readFile } from './support/content.ts'
-import { determined, decideReviewAtCurrentStage } from './support/round.ts'
+import { determined, decideReviewAtCurrentStage, THREE_DAYS } from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -221,7 +221,7 @@ describe.runIf(postgresAvailable)('what staff read of the claims handed in', () 
           yield* assessment.interveneOnEntry(
             f.t,
             filed.id,
-            { kind: 'return-for-revision', reason: '请补充证明材料' },
+            { kind: 'return-for-revision', reason: '请补充证明材料', within: THREE_DAYS },
             f.principal(f.admin),
           )
           const second = yield* staged(f.t, f.s1)

@@ -25,7 +25,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { MAX_ENTRIES_PER_ITEM } from './limits.ts'
-import { configJson, decimalAmount } from './shared.ts'
+import { configJson, decimalAmount, responseWithin } from './shared.ts'
 
 // The questions of a round, the groups they count in, and trying them out.
 
@@ -101,6 +101,8 @@ const changeEffects = Schema.Struct({
     Schema.Struct({
       inReview: Schema.Literals(['keep', 'return']),
       approved: Schema.Literals(['keep', 'return']),
+      /** how long the owners have to put them right; required for a return while the round sets deadlines */
+      within: Schema.optional(responseWithin),
     }),
   ),
   review: Schema.optional(

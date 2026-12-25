@@ -32,7 +32,7 @@ import { entryRecognitionView } from './recognitions.ts'
 import { myResultView } from './results.ts'
 import { recognitionView } from './recognitions.ts'
 import { reviewDetailView } from './reviews.ts'
-import { actionAvailability, configJson, idListUpTo } from './shared.ts'
+import { actionAvailability, configJson, idListUpTo, responseWithin } from './shared.ts'
 import { reviewSupplementView, supplementRequirement } from './supplements.ts'
 
 // What was filed, and what whoever filed it may do about it.
@@ -91,6 +91,8 @@ const entryView = Schema.Struct({
   currentRevision: Schema.NullOr(entryRevisionView),
   currentReviewInstanceId: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
+  /** until when a claim sent back may be put right; null for any other */
+  reviseBy: Schema.NullOr(Schema.String),
   /**
    * The reviewer's open ask for more backing, when this claim's round is
    * waiting on one. The ask itself is the whole capability to answer -
@@ -105,6 +107,8 @@ const entryView = Schema.Struct({
       requirements: Schema.Array(supplementRequirement),
       requestedByName: Schema.NullOr(Schema.String),
       requestedAt: Schema.String,
+      /** until when it may be answered; null where no deadline was set */
+      dueAt: Schema.NullOr(Schema.String),
     }),
   ),
   /**
@@ -289,6 +293,8 @@ export const entryEndpoints = [
               at: Schema.String,
               who: Schema.NullOr(Schema.String),
               summary: Schema.NullOr(Schema.String),
+              /** until when it can be done; null where no deadline was set */
+              dueAt: Schema.NullOr(Schema.String),
             }),
           ),
         }),
@@ -641,9 +647,18 @@ export const entryEndpoints = [
       kind: Schema.Literals(['return-for-revision', 'void']),
       /** what the person filing it has to act on; never optional */
       reason: boundedText(500),
+      /** how long they have to put it right; required for a return while the round sets deadlines */
+      within: Schema.optional(responseWithin),
     }),
     success: Schema.Struct({ entry: entryView }),
-    error: [EntryNotFound, BatchReadOnly, EntryActionRefused, AccessDenied, BadRequest],
+    error: [
+      EntryNotFound,
+      BatchReadOnly,
+      EntryActionRefused,
+      EntryPayloadInvalid,
+      AccessDenied,
+      BadRequest,
+    ],
   }).middleware(Authenticated),
   // Contesting a decision, anchored on the decision itself. An entry can
   // carry several finished rounds, and "I disagree" has to say with what.

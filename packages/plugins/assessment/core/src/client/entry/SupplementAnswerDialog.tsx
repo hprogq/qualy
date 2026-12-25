@@ -8,6 +8,7 @@ import { Feedback, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { toast } from '@qualy/ui/toast'
 import { assessmentApi } from '../api.ts'
+import { useWhen } from '../batch/when.ts'
 
 import { EvidenceForm, type EvidenceFieldSpec, type EvidencePayload } from './EvidenceForm.tsx'
 import { entryRefusalMessage } from './refusals.ts'
@@ -38,6 +39,13 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: 1.625,
   },
+  due: {
+    margin: 0,
+    fontSize: 14,
+    fontWeight: 500,
+    color: tokens.warningForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
 })
 
 export function SupplementAnswerDialog({
@@ -56,6 +64,7 @@ export function SupplementAnswerDialog({
 }) {
   const api = useApi(assessmentApi)
   const run = useRunApi()
+  const { moment } = useWhen()
 
   const [payload, setPayload] = useState<EvidencePayload>({})
   const [problem, setProblem] = useState<string | null>(null)
@@ -151,6 +160,11 @@ export function SupplementAnswerDialog({
     >
       <div {...stylex.props(styles.body)}>
         <p {...stylex.props(styles.instructions)}>{supplement.instructions}</p>
+        {supplement.dueAt !== null && (
+          <p {...stylex.props(styles.due)}>
+            {m.deadline_at({ at: moment(Date.parse(supplement.dueAt)) })}
+          </p>
+        )}
         <EvidenceForm
           session={supplement.requestId}
           onValidityChange={setEvidenceValid}

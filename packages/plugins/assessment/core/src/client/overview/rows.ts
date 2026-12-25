@@ -62,7 +62,8 @@ export function claimRows(
         action.summary === null
           ? sentence
           : m.overview_actionDetail({ action: sentence, summary: action.summary }),
-      at: clock(action.at),
+      // when it has to be done says more than when it was asked
+      at: action.dueAt === null ? clock(action.at) : m.deadline_at({ at: clock(action.dueAt) }),
       verb: (asked ? m.overview_goSupplement : m.overview_goRevision)(),
       go: () => open(action.itemId, action.entryId, asked ? 'detail' : 'entry'),
     }

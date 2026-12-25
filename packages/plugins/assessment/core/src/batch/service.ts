@@ -40,7 +40,13 @@ import type { EpochMillis } from '../phase/engine/types.ts'
 import { freshPhaseKey, planTooLong, toSnapshots } from '../phase/plan.ts'
 import { ratifyPending } from '../phase/standing.ts'
 import { PRESET_REASONS } from '../review/reasons.ts'
-import { openRoundCountOfBatch } from '../review/reviewers-db.ts'
+import { unsettledCountOfBatch } from '../review/reviewers-db.ts'
+import {
+  DEFAULT_RESPONSE_TERMS,
+  type ResponseTerms,
+  sameTerms,
+  termsOfRow,
+} from '../review/terms.ts'
 import { recordAdmissions } from '../roster/admission.ts'
 import { importCandidates } from '../roster/candidates-db.ts'
 import { insertParticipants, insertRosterImport } from '../roster/db.ts'
@@ -130,6 +136,8 @@ export interface UpdateBatchInput {
   readonly descriptionMd?: string | null
   readonly materialRange?: MaterialRange
   readonly timezone?: string
+  /** how long somebody may be given to answer; null sets no deadlines any more */
+  readonly responseTerms?: ResponseTerms | null
   readonly reason?: string
 }
 
@@ -334,6 +342,7 @@ export const makeBatchMethods = (
               // the product's own, copied in and kept by the batch from here
               // on: what a later release adds changes no round under way
               reviewReasons: PRESET_REASONS,
+              responseTerms: DEFAULT_RESPONSE_TERMS,
               ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
             })
             const batchId = created.id
@@ -536,6 +545,12 @@ export const makeBatchMethods = (
               yield* requireKnownZone(input.timezone)
               diff.timezone = [before.timezone, input.timezone]
             }
+            if (input.responseTerms !== undefined) {
+              const terms = termsOfRow(before)
+              if (!sameTerms(terms, input.responseTerms)) {
+                diff.responseTerms = [terms, input.responseTerms]
+              }
+            }
             if (input.materialRange !== undefined) {
               const current = parseRange(before.materialRange)
               if (
@@ -625,6 +640,7 @@ export const makeBatchMethods = (
                   }
                 : {}),
               ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
+              ...(input.responseTerms !== undefined ? { responseTerms: input.responseTerms } : {}),
             })
 
             yield* recordConfigChange(
@@ -678,7 +694,7 @@ export const makeBatchMethods = (
                     refusal: 'last-phase-not-entered',
                   })
                 }
-                const openRounds = yield* openRoundCountOfBatch(tenantId, batchId)
+                const openRounds = yield* unsettledCountOfBatch(tenantId, batchId)
                 if (openRounds > 0) {
                   return yield* new BatchStatusInvalid({
                     from,

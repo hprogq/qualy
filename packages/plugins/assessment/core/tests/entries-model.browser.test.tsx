@@ -47,6 +47,7 @@ describe('the head of the structure against the filters under it', () => {
     requirements: [],
     requestedByName: null,
     requestedAt: '2026-04-02T00:00:00.000Z',
+    dueAt: null,
   }
   const claims = [
     claim('e1'),
@@ -222,6 +223,7 @@ describe('a claim’s identity line', () => {
       requirements: [],
       requestedByName: null,
       requestedAt: '2026-04-05T00:00:00.000Z',
+      dueAt: null,
     })
     const claims = [
       claim('given-up', { status: 'voided', currentRevision: filed }),

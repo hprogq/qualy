@@ -27,6 +27,7 @@ const batch = (capabilities: Record<string, boolean> = {}) => ({
   descriptionMd: null,
   manageable: true,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: false,
     review: false,
@@ -121,6 +122,7 @@ const claim = (n: number, item: string, status: string, over: Record<string, unk
       createdAt: new Date(Date.UTC(2026, 2, 1, 0, n)).toISOString(),
     },
     currentReviewInstanceId: null,
+    reviseBy: null,
     supplement: null,
     refusal: null,
     openRound: null,

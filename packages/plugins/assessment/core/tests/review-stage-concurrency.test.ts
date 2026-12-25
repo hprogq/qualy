@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { sql } from 'kysely'
 import { Assessment } from '../src/server/index.ts'
-import { errorOf, GATED, ok, run, runningBatch, seed } from './support/round.ts'
+import { errorOf, GATED, ok, run, runningBatch, seed, THREE_DAYS } from './support/round.ts'
 
 describe.runIf(postgresAvailable)('review stage concurrency', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
@@ -66,6 +66,7 @@ describe.runIf(postgresAvailable)('review stage concurrency', () => {
                 instructions: 'Clarify',
                 requirements: [{ label: 'Proof', kind: 'text', required: true }],
                 expectedStage: secondRead.chain,
+                within: THREE_DAYS,
               },
               colleague,
             ),

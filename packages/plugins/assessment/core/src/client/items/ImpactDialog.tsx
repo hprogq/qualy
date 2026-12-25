@@ -5,6 +5,9 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { FormDialog, RadioGroup } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import type { ResponseRule, ResponseWithin } from '../../review/terms.ts'
+import { DeadlineChoice } from '../deadline/DeadlineChoice.tsx'
+import { deadlineSet, useDeadline, withinSent } from '../deadline/use-deadline.ts'
 import * as m from '#messages'
 
 // What this save would do to work already under way, and the two questions
@@ -102,7 +105,7 @@ export interface ChangeImpact {
 
 export interface ChangeEffects {
   impactToken: string
-  form?: { inReview: 'keep' | 'return'; approved: 'keep' | 'return' }
+  form?: { inReview: 'keep' | 'return'; approved: 'keep' | 'return'; within?: ResponseWithin }
   review?: {
     open: 'keep' | 'reroute-blocked' | 'reroute-all'
     missingCurrentStage: 'refuse' | 'restart-route'
@@ -130,6 +133,7 @@ const asking = (impact: ChangeImpact) => ({
 export function ImpactDialog({
   open,
   impact,
+  rule,
   busy,
   onConfirm,
   onClose,
@@ -137,6 +141,8 @@ export function ImpactDialog({
   /** false while it animates shut; it keeps drawing what it was showing */
   open: boolean
   impact: ChangeImpact
+  /** how the round gives time to put right what is sent back; null where it sets no deadlines */
+  rule: ResponseRule | null
   busy: boolean
   onConfirm: (effects: ChangeEffects) => void
   onClose: () => void
@@ -155,6 +161,12 @@ export function ImpactDialog({
   // over on the new one
   const [orphans, setOrphans] = useState<'refuse' | 'restart-route'>('refuse')
   const asked = asking(impact)
+  const deadline = useDeadline(rule)
+  /** something goes back to its owner, who has to be given time with it */
+  const returning =
+    asked.form &&
+    ((inReview === 'return' && impact.form.inReview.incompatible > 0) ||
+      (approved === 'return' && impact.form.approved.incompatible > 0))
 
   return (
     <FormDialog
@@ -169,11 +181,15 @@ export function ImpactDialog({
             {commonMessages.action_cancel()}
           </Button>
           <Button
-            disabled={busy}
+            disabled={busy || (returning && !deadlineSet(deadline))}
             onClick={() =>
               onConfirm({
                 impactToken: impact.impactToken,
-                ...(asked.form ? { form: { inReview, approved } } : {}),
+                ...(asked.form
+                  ? {
+                      form: { inReview, approved, ...(returning ? withinSent(deadline) : {}) },
+                    }
+                  : {}),
                 ...(asked.review
                   ? {
                       review: {
@@ -260,6 +276,13 @@ export function ImpactDialog({
                   { value: 'keep', label: m.items_impactKeepApproved() },
                   { value: 'return', label: m.items_impactReturnEntries() },
                 ]}
+              />
+            )}
+            {returning && deadline !== null && (
+              <DeadlineChoice
+                deadline={deadline}
+                overdue={m.deadline_overdueReturn()}
+                noTime={m.deadline_noTimeToReturn({ min: deadline.rule.terms.min })}
               />
             )}
           </div>

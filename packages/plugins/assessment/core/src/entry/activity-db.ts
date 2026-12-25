@@ -23,6 +23,8 @@ export interface MyActionRow {
   /** whose act it is, so a veiled reader can be told it without the name (§32.85) */
   whoId: string | null
   summary: string | null
+  /** until when it can be done; null where no deadline was set */
+  dueAt: string | null
 }
 
 /** the open asks and the return-for-revision marks standing against this participant */
@@ -57,6 +59,7 @@ export const myActionRowsOf = (input: {
           'u.displayName as who',
           eb.ref('sr.requestedBy').$castTo<string | null>().as('whoId'),
           eb.ref('sr.instructions').$castTo<string | null>().as('summary'),
+          isoUtc(eb.ref('sr.dueAt')).$castTo<string | null>().as('dueIso'),
         ])
         .where('sr.tenantId', '=', input.tenantId)
         .where('e.batchId', '=', input.batchId)
@@ -98,11 +101,19 @@ export const myActionRowsOf = (input: {
               'u.displayName as who',
               'ev.actorId as whoId',
               'ev.reason as summary',
+              isoUtc(eb.ref('e.reviseBy')).$castTo<string | null>().as('dueIso'),
             ])
             .where('e.tenantId', '=', input.tenantId)
             .where('e.batchId', '=', input.batchId)
             .where('e.participantId', '=', input.participantId)
-            .where('e.status', '=', 'needs_revision'),
+            // sent back with time to put it right, it goes on waiting on them
+            // while they do: a draft of the revision is not one handed in
+            .where((eb) =>
+              eb.or([
+                eb('e.status', '=', 'needs_revision'),
+                eb.and([eb('e.status', '=', 'draft'), eb('e.reviseBy', 'is not', null)]),
+              ]),
+            ),
         )
         .orderBy('atMs', 'desc')
         .execute(),
@@ -119,6 +130,7 @@ export const myActionRowsOf = (input: {
           who: row.who,
           whoId: row.whoId,
           summary: row.summary,
+          dueAt: row.dueIso,
         })),
       ),
     )
@@ -366,6 +378,9 @@ export const userActivityPage = (input: {
               .then(said('approval-revoked'))
               .when('rejection-overturned')
               .then(said('rejection-overturned'))
+              // not handed in again in time: a refusal, told as any other
+              .when('revision-overdue')
+              .then(said('review-rejected'))
               .end()
               .as('kind'),
             'm.id as claimId',
@@ -389,6 +404,7 @@ export const userActivityPage = (input: {
             'recognition-corrected',
             'approval-revoked',
             'rejection-overturned',
+            'revision-overdue',
           ]),
         ownClaims()
           .innerJoin('ReviewInstance as ri', (join) =>

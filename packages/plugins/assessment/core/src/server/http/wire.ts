@@ -43,6 +43,7 @@ export const entryDto = (entry: EntryView) => ({
         },
   currentReviewInstanceId: entry.currentReviewInstanceId,
   createdAt: new Date(entry.createdAt).toISOString(),
+  reviseBy: isoOf(entry.reviseBy),
   openRound: entry.openRound === null ? null : { origin: entry.openRound.origin },
   recognition:
     entry.recognition === null
@@ -71,6 +72,7 @@ export const entryDto = (entry: EntryView) => ({
           requirements: entry.supplement.requirements,
           requestedByName: entry.supplement.requestedByName,
           requestedAt: new Date(entry.supplement.requestedAt).toISOString(),
+          dueAt: isoOf(entry.supplement.dueAt),
         },
   refusal:
     entry.refusal === null
@@ -188,6 +190,7 @@ export const supplementDto = (supplement: ReviewDetailView['supplements'][number
   requestedBy: supplement.requestedBy,
   requestedByName: supplement.requestedByName,
   requestedAt: new Date(supplement.requestedAt).toISOString(),
+  dueAt: isoOf(supplement.dueAt),
   answeredAt: supplement.answeredAt === null ? null : new Date(supplement.answeredAt).toISOString(),
   cancelledAt:
     supplement.cancelledAt === null ? null : new Date(supplement.cancelledAt).toISOString(),

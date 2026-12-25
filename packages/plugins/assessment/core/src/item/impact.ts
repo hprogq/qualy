@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import type { ResolvedPolicy, ReviewRoute } from '../review/chain.ts'
 import { readPolicy } from '../review/policy.ts'
+import type { ResponseWithin } from '../review/terms.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
 import type { LiveEntryRow, OpenRoundRow } from './standing-db.ts'
 
@@ -26,7 +27,12 @@ export type OrphanEffect = 'refuse' | 'restart-route'
 
 export interface ChangeEffects {
   readonly impactToken: string
-  readonly form?: { readonly inReview: FormEffect; readonly approved: FormEffect }
+  readonly form?: {
+    readonly inReview: FormEffect
+    readonly approved: FormEffect
+    /** how long the owners have to put right what is sent back to them (§32.120) */
+    readonly within?: ResponseWithin
+  }
   readonly review?: {
     readonly open: ReviewEffect
     readonly missingCurrentStage: OrphanEffect
@@ -320,6 +326,12 @@ export const decisionNeeded = (impact: ChangeImpact) => ({
       impact.scoring.approved.baselineFailed > 0 ||
       impact.scoring.derived?.baselineFailed === true),
 })
+
+/** whether the answer sends any claim back to its owner */
+export const sendsBack = (impact: ChangeImpact, effects: ChangeEffects): boolean =>
+  impact.form.changed &&
+  ((effects.form?.inReview === 'return' && impact.form.inReview.incompatible > 0) ||
+    (effects.form?.approved === 'return' && impact.form.approved.incompatible > 0))
 
 /** what an answer left unstated, if anything */
 export const missingDecisions = (

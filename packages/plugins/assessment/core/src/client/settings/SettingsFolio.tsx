@@ -32,13 +32,15 @@ import { standingOf } from '../batch/standing.ts'
 import { useWhen } from '../batch/when.ts'
 import { useBatchLive } from '../live.ts'
 import type { BatchDto } from '../phase/model.ts'
-import type { BasicField } from './basics.ts'
+import { type BasicField, partOf } from './basics.ts'
 import { BasicsPanel } from './BasicsPanel.tsx'
 import { ChangesPanel } from './ChangesPanel.tsx'
 import { AddReason } from './ReasonName.tsx'
 import { ReasonsPanel } from './ReasonsPanel.tsx'
 import { SECTIONS, type SettingsSection, sectionNamed, sectionTitle } from './sections.ts'
 import { StatePanel } from './StatePanel.tsx'
+import { termsFigure } from './terms.ts'
+import { OfferedTimes, TermsPanel } from './TermsPanel.tsx'
 import { type BasicsDraft, useBasics } from './use-basics.ts'
 import type { BatchSettingsDto } from './use-reasons.ts'
 import * as m from '#messages'
@@ -47,8 +49,9 @@ import * as m from '#messages'
 // and the one that is open on the sheet. On a phone the parts are the page
 // and the open one comes up over them.
 //
-// What a round is called and covers is saved together, from a bar that is
-// there whichever part is open; everything else takes effect as it is done.
+// What a round is called and covers, and how long it gives anybody to answer,
+// are saved together, from a bar that is there whichever part is open;
+// everything else takes effect as it is done.
 
 const styles = stylex.create({
   // something in this part is not saved yet
@@ -110,6 +113,7 @@ const FIELD: Readonly<Record<BasicField, () => string>> = {
   range: m.batch_materialRange,
   timezone: m.settings_timezone,
   note: m.settings_note,
+  terms: m.settings_terms,
 }
 
 const onOffer = (rows: BatchSettingsDto['reasons']['reject']): number =>
@@ -230,13 +234,16 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
   const held = settings.data
   const figure: Readonly<Record<SettingsSection, string | undefined>> = {
     basics: undefined,
+    terms: termsFigure(basics.shown.terms),
     reject: held && m.settings_reasonCount({ count: onOffer(held.reasons.reject) }),
     escalate: held && m.settings_reasonCount({ count: onOffer(held.reasons.escalate) }),
     state: STANDING[standingOf(batch.status, batch.currentPhaseId)](),
     changes: undefined,
   }
+  /** the parts with something changed and not saved yet */
+  const touched = new Set(basics.edits.map(partOf))
   const mark = (one: SettingsSection): ReactNode =>
-    one === 'basics' && basics.edits.length > 0 ? (
+    (one === 'basics' || one === 'terms') && touched.has(one) ? (
       <span role="img" aria-label={m.settings_unsavedMark()} {...stylex.props(styles.unsaved)} />
     ) : undefined
 
@@ -261,6 +268,16 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
     </AsyncSection>
   )
   const form = <BasicsPanel shown={basics.shown} editable={editable} onChange={basics.put} />
+  const terms = (
+    <TermsPanel
+      batch={batch}
+      saved={basics.saved.terms}
+      shown={basics.shown.terms}
+      editable={editable}
+      onChange={(next) => basics.put({ terms: next })}
+    />
+  )
+  const offered = basics.shown.terms !== null && <OfferedTimes terms={basics.shown.terms} />
   const reasons = (act: 'reject' | 'escalate') =>
     reading(({ reasons: lists }) => (
       <ReasonsPanel batchId={batch.id} act={act} rows={lists[act]} editable={editable} />
@@ -330,6 +347,13 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
                   <Facts batch={batch} settings={held} />
                 </FolioAside>
               </FolioSplit>
+            ) : here === 'terms' ? (
+              <FolioSplit>
+                <FolioBody inset>{terms}</FolioBody>
+                {offered !== false && (
+                  <FolioAside label={m.settings_termsOffered()}>{offered}</FolioAside>
+                )}
+              </FolioSplit>
             ) : here === 'state' ? (
               <FolioBody inset>{state}</FolioBody>
             ) : (
@@ -375,9 +399,9 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
           title={risen === null ? '' : sectionTitle(risen)}
           note={risen === null ? undefined : noted(risen)}
           onClose={shut}
-          footActing={risen === 'basics'}
+          footActing={risen === 'basics' || risen === 'terms'}
           foot={
-            risen === 'basics'
+            risen === 'basics' || risen === 'terms'
               ? basics.edits.length > 0 && <Unsaved basics={basics} wide />
               : risen !== null && adding(risen, true)
           }
@@ -388,6 +412,11 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
               <div {...stylex.props(styles.factsUnder)}>
                 <Facts batch={batch} settings={held} />
               </div>
+            </>
+          ) : risen === 'terms' ? (
+            <>
+              {terms}
+              {offered !== false && <div {...stylex.props(styles.factsUnder)}>{offered}</div>}
             </>
           ) : risen === 'state' ? (
             state

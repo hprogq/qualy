@@ -49,6 +49,7 @@ export const batch = (over: Record<string, unknown> = {}) => ({
   descriptionMd: null,
   manageable: true,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: false,
     review: false,

@@ -1,4 +1,4 @@
-import { carrying, determined, decideReviewAtCurrentStage } from './support/round.ts'
+import { carrying, determined, decideReviewAtCurrentStage, THREE_DAYS } from './support/round.ts'
 import { Duration, Effect, Fiber, Option } from 'effect'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
@@ -179,7 +179,7 @@ describe.runIf(postgresAvailable)('where the arithmetic runs', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             entry.id,
-            { kind: 'return-for-revision', reason: '退回' },
+            { kind: 'return-for-revision', reason: '退回', within: THREE_DAYS },
             admin,
           )
           // the returned claim stands no more, so the redraw tries nothing;

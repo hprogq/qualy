@@ -30,18 +30,40 @@ export const decideReviewAtCurrentStage = (
     ),
   )
 
+/**
+ * As long as the round lets anybody be given, or nothing where it sets no
+ * deadlines: what a scene leaves waiting is still waiting when the
+ * demonstration is opened, days after the story asked for it.
+ */
+export const longestTime = (
+  assessment: Service,
+  tenantId: string,
+  batchId: string,
+  as: Parameters<Service['getBatch']>[2],
+) =>
+  Effect.map(assessment.getBatch(tenantId, batchId, as), ({ response }) =>
+    response === null || response.over
+      ? null
+      : ({ kind: 'days', days: response.terms.max } as const),
+  )
+
 export const requestSupplementAtCurrentStage = (
   assessment: Service,
   tenantId: string,
   instanceId: string,
-  input: Omit<Parameters<Service['requestSupplement']>[2], 'expectedStage'>,
+  input: Omit<Parameters<Service['requestSupplement']>[2], 'expectedStage' | 'within'>,
   as: Parameters<Service['requestSupplement']>[3],
 ) =>
-  Effect.flatMap(assessment.getReviewInstance(tenantId, instanceId, as), (review) =>
-    assessment.requestSupplement(
+  Effect.gen(function* () {
+    const review = yield* assessment.getReviewInstance(tenantId, instanceId, as)
+    return yield* assessment.requestSupplement(
       tenantId,
       instanceId,
-      { ...input, expectedStage: review.chain },
+      {
+        ...input,
+        expectedStage: review.chain,
+        within: yield* longestTime(assessment, tenantId, review.batchId, as),
+      },
       as,
-    ),
-  )
+    )
+  })

@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { SCRIPTED_ASKS } from '../asks.ts'
 import { addMinutes, principalOf } from '../context.ts'
 import { CET4_REPORTS, PAPERS } from '../papers.ts'
+import { longestTime } from '../review-stage.ts'
 import type { Student } from '../world.ts'
 import type { Acts } from './acts.ts'
 import type { SelectionSetting } from './setting.ts'
@@ -20,7 +21,7 @@ const leadsOf = ({ world, t, personas }: SelectionSetting, persona: Student) => 
 }
 
 export const playPersona = (setting: SelectionSetting, acts: Acts) => {
-  const { random, assessment, t, lead, ago, items, persona } = setting
+  const { random, assessment, t, lead, ago, batch, items, persona } = setting
   const {
     desk,
     scene,
@@ -151,14 +152,17 @@ export const playPersona = (setting: SelectionSetting, acts: Acts) => {
   scene(ago(12, '16:00'), () => askAs(one('research-a'), desk, SCRIPTED_ASKS.provincialProject.ask))
   scene(ago(11, '20:30'), () => answerAs(one('research-a')))
   scene(ago(11, '16:00'), () =>
-    assessment.interveneOnEntry(
-      t,
-      one('research-b').entryId,
-      {
-        kind: 'return-for-revision',
-        reason: '成果名称与登记号和所附登记证书不一致，请按登记证书填写后重新提交',
-      },
-      lead,
+    Effect.flatMap(longestTime(assessment, t, batch.id, lead), (within) =>
+      assessment.interveneOnEntry(
+        t,
+        one('research-b').entryId,
+        {
+          kind: 'return-for-revision',
+          reason: '成果名称与登记号和所附登记证书不一致，请按登记证书填写后重新提交',
+          within,
+        },
+        lead,
+      ),
     ),
   )
   scene(ago(10, '21:00'), () =>

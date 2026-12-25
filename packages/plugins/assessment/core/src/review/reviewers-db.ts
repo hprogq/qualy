@@ -368,12 +368,8 @@ export const reviewersAt = (input: {
  */
 export const OPEN_REVIEW_STATES = ['active', 'blocked', 'awaiting_supplement'] as const
 
-/**
- * How many rounds of a batch are not over yet. Archiving asks this: once a
- * batch is read-only nobody can decide, answer or unblock a round, so one
- * left open would stay in review for good.
- */
-export const openRoundCountOfBatch = (tenantId: string, batchId: string) =>
+/** how many rounds of a batch are not over yet */
+const openRoundCountOfBatch = (tenantId: string, batchId: string) =>
   db
     .query((k) =>
       k
@@ -388,6 +384,27 @@ export const openRoundCountOfBatch = (tenantId: string, batchId: string) =>
         .executeTakeFirstOrThrow(),
     )
     .pipe(Effect.map((row) => Number(row.open)))
+
+/**
+ * How many claims of a batch are not settled yet. Ending it asks this: once a
+ * batch is read-only nobody can decide, answer or unblock a round, and nobody
+ * can put right what they were given time to, so either one left open would
+ * stay as it is for good.
+ */
+export const unsettledCountOfBatch = (tenantId: string, batchId: string) =>
+  Effect.zipWith(
+    openRoundCountOfBatch(tenantId, batchId),
+    db.query((k) =>
+      k
+        .selectFrom('Entry')
+        .select((eb) => eb.fn.countAll<string>().as('given'))
+        .where('tenantId', '=', tenantId)
+        .where('batchId', '=', batchId)
+        .where('reviseBy', 'is not', null)
+        .executeTakeFirstOrThrow(),
+    ),
+    (rounds, returned) => rounds + Number(returned.given),
+  )
 
 /** whether the state still has reviewers at all, for the read predicates */
 export const isOpenReviewState = (state: string): boolean =>

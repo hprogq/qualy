@@ -590,6 +590,7 @@ describe('filing a claim', () => {
                   ],
                   requestedByName: '王敏',
                   requestedAt: '2026-03-05T00:00:00.000Z',
+                  dueAt: null,
                 },
                 capabilities: {
                   edit: hidden,
@@ -1466,6 +1467,7 @@ describe('a round longer than one page', () => {
     requirements: [{ key: 'f1', label: '盖章页', kind: 'file' as const, required: true }],
     requestedByName: '王敏',
     requestedAt: '2026-03-05T00:00:00.000Z',
+    dueAt: null,
   }
   const hidden = { state: 'hidden' as const, reason: null }
   // the api serves a person's filings oldest first, a page at a time: the
@@ -1487,6 +1489,7 @@ describe('a round longer than one page', () => {
                 id: LATER_ID,
                 status: 'in_review',
                 currentReviewInstanceId: INSTANCE_ID,
+                reviseBy: null,
                 supplement: asked,
                 createdAt: '2026-03-04T00:00:00.000Z',
                 capabilities: {

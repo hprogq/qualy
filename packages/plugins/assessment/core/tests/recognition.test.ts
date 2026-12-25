@@ -17,6 +17,7 @@ import {
   saidOf,
   seed,
   type Seeded,
+  THREE_DAYS,
 } from './support/round.ts'
 
 // What a reviewer determines of a claim, and what is written down of it.
@@ -200,7 +201,11 @@ describe.runIf(postgresAvailable)('a determination made in review', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             entryId,
-            { kind: 'return-for-revision', reason: 'the certificate is unreadable' },
+            {
+              kind: 'return-for-revision',
+              reason: 'the certificate is unreadable',
+              within: THREE_DAYS,
+            },
             f.principal(f.admin),
           )
           yield* assessment.appendEntryRevision(f.t, entryId, { payload: {} }, f.principal(f.s1))
@@ -309,7 +314,7 @@ describe.runIf(postgresAvailable)('a determination made in review', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             entryId,
-            { kind: 'return-for-revision', reason: '请补交主办单位证明' },
+            { kind: 'return-for-revision', reason: '请补交主办单位证明', within: THREE_DAYS },
             f.principal(f.admin),
           )
           yield* assessment.appendEntryRevision(

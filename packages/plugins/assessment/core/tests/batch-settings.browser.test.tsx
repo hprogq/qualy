@@ -356,6 +356,87 @@ describe('leaving with changes', () => {
   })
 })
 
+describe('how long somebody is given to answer', () => {
+  const deadlines = {
+    terms: { min: 1, max: 7, preset: 3 },
+    until: '2026-08-10T01:00:00.000Z',
+    over: false,
+  }
+  const days = (name: string) => page.getByRole('spinbutton', { name })
+  const line = (id: string) => document.querySelector(`[data-line="${id}"]`)!
+  const offered = () =>
+    [...document.querySelectorAll('[data-offered]')].map((one) => one.getAttribute('data-offered'))
+
+  it('is counted in the contents, keeps its three numbers in order, and is saved with the rest', async () => {
+    const updateBatch = vi.fn((_request: Request) =>
+      Effect.succeed({ batch: batch({ status: 'active' }) }),
+    )
+    await screen({ ...running({ response: deadlines }), updateBatch }, at('terms'))
+    await expect.element(page.getByText('1 至 7 天', { exact: true })).toBeVisible()
+    expect((line('terms') as HTMLElement).innerText).toContain('1 至 7 天')
+    expect(offered()).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+    await expect.element(page.getByText(/^不晚于审核阶段的结束时间（.+）$/)).toBeVisible()
+
+    // the shortest past the usual one takes that along, and stops at the longest
+    await days('最短期限').fill('5')
+    await expect.element(days('默认期限')).toHaveValue('5')
+    expect(offered()).toEqual(['5', '6', '7'])
+    // more than stand side by side are said as a span
+    await days('最长期限').fill('14')
+    await expect
+      .element(page.getByText('5 至 14 天中的任意天数，默认 5 天', { exact: true }))
+      .toBeVisible()
+    // the mark is on this part alone
+    expect(line('terms').querySelector('[role="img"]')).not.toBeNull()
+    expect(line('basics').querySelector('[role="img"]')).toBeNull()
+
+    await saveKey().click()
+    await vi.waitFor(() => expect(updateBatch).toHaveBeenCalledTimes(1))
+    expect(updateBatch.mock.calls[0]![0].payload).toEqual({
+      responseTerms: { min: 5, max: 14, preset: 5 },
+    })
+  })
+
+  it('is switched off whole, and on again to what the round had', async () => {
+    const updateBatch = vi.fn((_request: Request) => Effect.succeed({ batch: batch() }))
+    await screen({ ...running({ response: deadlines }), updateBatch }, at('terms'))
+    const onOff = page.getByRole('switch', { name: '启用处理期限' })
+    await onOff.click()
+    await expect
+      .element(page.getByText('未启用时，要求补充材料或退回修改没有截止时间。'))
+      .toBeVisible()
+    expect(page.getByRole('spinbutton').elements()).toHaveLength(0)
+    expect(offered()).toEqual([])
+    await onOff.click()
+    await expect.element(days('最长期限')).toHaveValue('7')
+    // back where it was: there is nothing to save
+    expect(saveKey().elements()).toHaveLength(0)
+    await onOff.click()
+    await saveKey().click()
+    await vi.waitFor(() => expect(updateBatch).toHaveBeenCalledTimes(1))
+    expect(updateBatch.mock.calls[0]![0].payload).toEqual({ responseTerms: null })
+  })
+
+  it('starts on what a fresh round has where there was nothing', async () => {
+    await screen(running(), at('terms'))
+    await expect.element(page.getByText('未启用', { exact: true })).toBeVisible()
+    await page.getByRole('switch', { name: '启用处理期限' }).click()
+    await expect.element(days('默认期限')).toHaveValue('3')
+  })
+
+  it('is only read once the round is over', async () => {
+    await screen(
+      {
+        getBatch: () =>
+          Effect.succeed({ batch: batch({ status: 'archived', response: deadlines }) }),
+      },
+      at('terms'),
+    )
+    await expect.element(page.getByRole('switch', { name: '启用处理期限' })).toBeDisabled()
+    await expect.element(days('最短期限')).toBeDisabled()
+  })
+})
+
 describe('the reasons a reviewer picks from', () => {
   const rows = () =>
     page
@@ -659,7 +740,7 @@ describe('the settings in the hand', () => {
       [...document.querySelectorAll('[data-slot="folio-line"]')].map((line) =>
         line.getAttribute('data-line'),
       )
-    await expect.poll(lines).toEqual(['basics', 'reject', 'escalate', 'state', 'changes'])
+    await expect.poll(lines).toEqual(['basics', 'terms', 'reject', 'escalate', 'state', 'changes'])
     expect(page.getByRole('dialog').elements()).toHaveLength(0)
 
     await page.getByRole('button', { name: /^不通过原因/ }).click()
@@ -672,7 +753,7 @@ describe('the settings in the hand', () => {
     await sheet.getByRole('button', { name: '关闭' }).click()
     await expect.poll(() => page.getByRole('dialog').elements().length).toBe(0)
     expect(addressNow()).toBe(ROUTE)
-    expect(lines()).toHaveLength(5)
+    expect(lines()).toHaveLength(6)
   })
 
   it('keeps what is not saved while its sheet is shut, and saves it from there', async () => {

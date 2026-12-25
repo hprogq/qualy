@@ -3,8 +3,10 @@ import { type QueryFailed, transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { lockBatch } from '../batch/db.ts'
-import { BatchReadOnly, EntryActionRefused, EntryNotFound } from '../errors.ts'
+import { BatchReadOnly, EntryActionRefused, EntryNotFound, EntryPayloadInvalid } from '../errors.ts'
 import { announce } from '../live/events.ts'
+import { deadlineFor } from '../review/deadline.ts'
+import type { ResponseWithin } from '../review/terms.ts'
 import { voidAdministrativeEntryTx } from './administrative-write.ts'
 import { bumpParticipantAttention } from './attention-db.ts'
 import { entryOf, insertEntryEvent, setEntryState } from './db.ts'
@@ -38,9 +40,20 @@ export interface InterveneInput {
    */
   readonly kind: 'return-for-revision' | 'void'
   readonly reason: string
+  /**
+   * How long its owner has to put a claim sent back right (§32.120); absent
+   * where the round sets no deadlines, and for a withdrawal, which gives
+   * nothing back.
+   */
+  readonly within?: ResponseWithin | null
 }
 
-export type InterveneError = EntryNotFound | BatchReadOnly | EntryActionRefused | AccessDenied
+export type InterveneError =
+  | EntryNotFound
+  | BatchReadOnly
+  | EntryActionRefused
+  | EntryPayloadInvalid
+  | AccessDenied
 
 export interface InterventionMethods {
   readonly interveneOnEntry: (
@@ -172,15 +185,31 @@ export const makeInterventionMethods = (
           if (administrative) {
             return yield* refuse('return', 'entry-not-returnable')
           }
+          const reviseBy = yield* deadlineFor({
+            tenantId,
+            batchId: entry.batchId,
+            action: 'return',
+            within: input.within ?? null,
+          })
           // An approved claim handed back stops counting at once, and only
           // its owner can make it count again - by revising and sending it.
-          // So it goes back only while its owner could do both right now
-          // (`ownerMayRefile`). Otherwise it would sit handed back with
-          // nobody able to act, and the way to correct it is reopening or
-          // redetermining. A claim still under review keeps the rescue it
-          // has always had, whatever the phase.
+          // So it goes back only while its owner could do both
+          // (`ownerMayRefile`); time given answers for the phase, since they
+          // may do both until it runs out whatever stage the round is in.
+          // Otherwise it would sit handed back with nobody able to act, and
+          // the way to correct it is reopening or redetermining. A claim
+          // still under review keeps the rescue it has always had, whatever
+          // the phase.
           if (entry.status === 'approved') {
-            const refile = yield* ownerMayRefile(tenantId, entry.batchId, loaded.item, participant)
+            const refile = yield* ownerMayRefile(
+              tenantId,
+              entry.batchId,
+              loaded.item,
+              participant,
+              {
+                timed: reviseBy !== null,
+              },
+            )
             if (!refile) return yield* refuse('return', 'owner-cannot-refile')
           }
           if (entry.currentReviewInstanceId !== null) {
@@ -205,6 +234,7 @@ export const makeInterventionMethods = (
             from: ['in_review', 'approved'],
             to: 'needs_revision',
             currentReviewInstanceId: null,
+            reviseBy,
           })
           if (!moved) return yield* refuse('return', 'entry-not-returnable')
           // an approved claim sent back has no open round to record this in,

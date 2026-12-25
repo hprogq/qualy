@@ -1,5 +1,6 @@
 import { Schema } from 'effect'
 import { uuidInput } from '@qualy/api-kit/schema'
+import { MAX_RESPONSE_DAYS } from '../review/terms.ts'
 
 // Shapes more than one part of the contract speaks in.
 
@@ -46,6 +47,25 @@ export const actionAvailability = Schema.Struct({
   state: Schema.Literals(['available', 'blocked', 'hidden']),
   reason: Schema.NullOr(Schema.String),
 })
+
+/** a number of whole days somebody may be given */
+const responseDays = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 1, maximum: MAX_RESPONSE_DAYS }),
+)
+
+/** how long a round lets somebody be given, and what a form starts on (§32.120) */
+export const responseTerms = Schema.Struct({
+  min: responseDays,
+  max: responseDays,
+  preset: responseDays,
+})
+
+/** how long whoever asks gives: whole days, or as long as the round goes on reviewing */
+export const responseWithin = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal('days'), days: responseDays }),
+  Schema.Struct({ kind: Schema.Literal('review-end') }),
+])
 
 /**
  * A repeated query parameter, which is a list only when it repeats.

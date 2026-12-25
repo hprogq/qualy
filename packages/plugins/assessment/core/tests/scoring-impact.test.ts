@@ -3,6 +3,7 @@ import {
   type StoredQuestion,
   determined,
   decideReviewAtCurrentStage,
+  THREE_DAYS,
 } from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
@@ -314,7 +315,7 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           yield* assessment.interveneOnEntry(
             f.t,
             entryId,
-            { kind: 'return-for-revision', reason: '退回' },
+            { kind: 'return-for-revision', reason: '退回', within: THREE_DAYS },
             admin,
           )
           const moved = yield* Effect.exit(

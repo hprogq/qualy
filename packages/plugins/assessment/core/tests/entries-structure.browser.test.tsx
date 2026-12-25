@@ -450,6 +450,7 @@ describe('the head of the structure', () => {
               descriptionMd: null,
               manageable: false,
               reviewReasons: { reject: [], escalate: [] },
+              response: null,
               capabilities: {
                 personal: true,
                 review: false,
@@ -525,6 +526,7 @@ describe('the head of the structure', () => {
             requirements: [],
             requestedByName: null,
             requestedAt: '2026-04-02T00:00:00.000Z',
+            dueAt: null,
           },
         }),
       ],

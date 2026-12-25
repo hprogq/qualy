@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import type { Message } from '@qualy/i18n-contract'
 import { Badge } from '@qualy/ui/badge'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useWhen } from '../batch/when.ts'
 import { ReviewTracking } from '../review/ReviewTracking.tsx'
 import { useReviewTracking } from '../review/use-review-tracking.ts'
 import { sourceLabelOf } from './source.ts'
@@ -80,6 +81,14 @@ const styles = stylex.create({
   valueText: { margin: 0, fontSize: 13.5, fontWeight: 500, overflowWrap: 'anywhere' },
   quiet: { margin: 0, fontSize: 13, color: tokens.mutedForeground },
   stale: { margin: 0, fontSize: 12, color: tokens.warningForeground },
+  due: {
+    margin: 0,
+    fontSize: 13.5,
+    lineHeight: '20px',
+    fontWeight: 500,
+    color: tokens.warningForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
 })
 
 /** what a claim stands determined as, in a shape both of its readers can supply */
@@ -282,6 +291,9 @@ export function EntryStatusCard({
   children?: ReactNode
 }) {
   const status = entryStatusOf(entry, item, determination, worth)
+  const { moment } = useWhen()
+  // until when its owner may act on it, and what follows if they do not
+  const due = entry.supplement?.dueAt ?? entry.reviseBy
   const running = entry.openRound !== null
   const tracking = useReviewTracking(entry.id, running)
   const shown =
@@ -310,6 +322,14 @@ export function EntryStatusCard({
         {status.detail !== null && (
           <p {...stylex.props(styles.detail)} data-testid="entry-status-detail">
             {status.detail}
+          </p>
+        )}
+        {due !== null && (
+          <p {...stylex.props(styles.due)} data-testid="entry-due" data-due={due}>
+            {m.deadline_mine({
+              at: moment(Date.parse(due)),
+              ends: contested(entry) ? 'upheld' : 'refused',
+            })}
           </p>
         )}
       </div>

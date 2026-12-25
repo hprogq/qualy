@@ -525,6 +525,7 @@ describe('the account of a claim', () => {
     const returned = entry({
       status: 'needs_revision',
       currentReviewInstanceId: INSTANCE_ID,
+      reviseBy: null,
       refusal: {
         kind: 'returned',
         reason: '申报信息不完整',
@@ -724,6 +725,7 @@ describe('the account of a claim', () => {
     const appealed = entry({
       status: 'approved',
       currentReviewInstanceId: 'ri-2',
+      reviseBy: null,
       openRound: { origin: 'appeal' },
       capabilities: {
         edit: { state: 'hidden' as const, reason: null },
@@ -1107,6 +1109,7 @@ describe('the account of a claim', () => {
       ],
       requestedByName: '王敏',
       requestedAt: '2026-03-05T00:00:00.000Z',
+      dueAt: null,
     }
     await screen(
       {
@@ -1118,6 +1121,7 @@ describe('the account of a claim', () => {
               entry({
                 status: 'in_review',
                 currentReviewInstanceId: INSTANCE_ID,
+                reviseBy: null,
                 supplement: asked,
                 capabilities: {
                   edit: { state: 'hidden' as const, reason: null },
@@ -1169,6 +1173,7 @@ describe('the account of a claim', () => {
                     requestedBy: PARTICIPANT_ID,
                     requestedByName: '王敏',
                     requestedAt: asked.requestedAt,
+                    dueAt: null,
                     answeredAt: '2026-03-06T00:00:00.000Z',
                     cancelledAt: null,
                     response: {
@@ -1325,6 +1330,7 @@ describe('what giving up a contested claim says', () => {
     const running = entry({
       status: 'approved',
       currentReviewInstanceId: 'ri-2',
+      reviseBy: null,
       openRound: { origin },
       capabilities: {
         edit: { state: 'hidden' as const, reason: null },

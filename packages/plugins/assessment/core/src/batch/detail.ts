@@ -1,9 +1,11 @@
 import { Clock, Effect } from 'effect'
 import { listPhaseRows } from '../phase/db.ts'
-import type { EpochMillis } from '../phase/engine/types.ts'
+import type { EpochMillis, PhasePlan } from '../phase/engine/types.ts'
 import { toSnapshots } from '../phase/plan.ts'
+import { reviewEndOf } from '../phase/review-end.ts'
 import { effectivePhaseIndex } from '../phase/standing.ts'
 import { offeredReasons, type PickedReason, readReasons } from '../review/reasons.ts'
+import { type ResponseRule, termsOfRow } from '../review/terms.ts'
 import { type BatchRow, bumpConfigRevision, insertConfigEvent } from './db.ts'
 
 // One round as its readers receive it.
@@ -31,6 +33,8 @@ export interface BatchDetail {
     readonly reject: readonly PickedReason[]
     readonly escalate: readonly PickedReason[]
   }
+  /** how long somebody a claim comes back to may be given; null where the round sets no deadlines */
+  readonly response: ResponseRule | null
 }
 
 const RANGE = /^\[(\d{4}-\d{2}-\d{2}),(\d{4}-\d{2}-\d{2})\)$/
@@ -40,6 +44,18 @@ export const parseRange = (text: string): MaterialRange => {
   const match = RANGE.exec(text)
   if (!match) throw new Error(`unreadable material range: ${text}`)
   return { start: match[1]!, end: match[2]! }
+}
+
+/** how the round gives time from the stage it is in; null where it sets no deadlines */
+export const responseRuleOf = (
+  batch: BatchRow,
+  plan: PhasePlan,
+  here: number | null,
+): ResponseRule | null => {
+  const terms = termsOfRow(batch)
+  if (terms === null) return null
+  const end = reviewEndOf(plan, here)
+  return { terms, until: end.over ? null : end.at, over: end.over }
 }
 
 /**
@@ -76,6 +92,7 @@ export const readDetail = (tenantId: string, batch: BatchRow) =>
         reject: offeredReasons(reasons, 'reject'),
         escalate: offeredReasons(reasons, 'escalate'),
       },
+      response: responseRuleOf(batch, plan, here),
     } satisfies BatchDetail
   })
 

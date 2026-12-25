@@ -41,6 +41,7 @@ const batch = (over: Partial<BatchDto> = {}): BatchDto => ({
   descriptionMd: null,
   manageable: true,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: false,
     review: false,

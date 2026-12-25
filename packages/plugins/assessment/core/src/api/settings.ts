@@ -12,7 +12,7 @@ import { Authenticated } from '@qualy/auth-contract/session'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, BatchReadOnly, ReviewReasonInvalid } from '../errors.ts'
 import { REASON_ACTS, REASON_MOST } from '../review/reasons.ts'
-import { materialRange } from './shared.ts'
+import { materialRange, responseTerms } from './shared.ts'
 
 // The settings of a round, for whoever runs it: what its own page shows
 // beside the round itself, and the reasons a reviewer picks from.
@@ -39,6 +39,11 @@ const settingsEdit = Schema.Union([
   Schema.Struct({ of: Schema.Literal('range'), from: materialRange, to: materialRange }),
   Schema.Struct({ of: Schema.Literal('timezone'), from: Schema.String, to: Schema.String }),
   Schema.Struct({ of: Schema.Literal('description') }),
+  Schema.Struct({
+    of: Schema.Literal('terms'),
+    from: Schema.NullOr(responseTerms),
+    to: Schema.NullOr(responseTerms),
+  }),
   Schema.Struct({
     of: Schema.Literal('reason'),
     act: Schema.Literals(REASON_ACTS),

@@ -45,6 +45,7 @@ const entry = (over: Record<string, unknown> = {}) => ({
     createdAt: '2026-03-01T00:00:00.000Z',
   },
   currentReviewInstanceId: null,
+  reviseBy: null,
   supplement: null,
   refusal: null,
   createdAt: '2026-03-01T00:00:00.000Z',
@@ -343,6 +344,35 @@ describe('the participant results screen', () => {
     const sent = interveneOnEntry.mock.calls[0]![0]
     expect(sent.params?.['entryId']).toBe(ENTRY_ID)
     expect(sent.payload).toEqual({ kind: 'return-for-revision', reason: '证书与本人不符' })
+  })
+
+  it('gives the owner time to put it right, where the round sets deadlines', async () => {
+    const interveneOnEntry = vi.fn((_request: Request) =>
+      Effect.succeed({ entry: entry({ status: 'needs_revision' }) }),
+    )
+    await screen(
+      {
+        interveneOnEntry,
+        getBatch: () =>
+          Effect.succeed({
+            batch: {
+              ...batch,
+              response: { terms: { min: 1, max: 7, preset: 3 }, until: null, over: false },
+            },
+          }),
+      },
+      `/assessment/batches/${BATCH_ID}/results?participant=${PARTICIPANT_ID}&view=entries&entry=${ENTRY_ID}`,
+    )
+    await page.getByRole('button', { name: '退回修改' }).click()
+    await userEvent.fill(page.getByRole('textbox'), '证书与本人不符')
+    await expect.element(page.getByText('逾期未重新提交的，按未通过处理。')).toBeVisible()
+    await page.getByRole('radio', { name: '5 天', exact: true }).click()
+    await page.getByRole('button', { name: '退回修改' }).last().click()
+    expect(interveneOnEntry.mock.calls[0]![0].payload).toEqual({
+      kind: 'return-for-revision',
+      reason: '证书与本人不符',
+      within: { kind: 'days', days: 5 },
+    })
   })
 
   it('says why a send-back was refused, in the refusal’s own words', async () => {

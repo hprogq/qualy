@@ -101,6 +101,10 @@ export const readRefusal = (error: QuestionFailure): Refusal => {
       if (says('item-revision-conflict')) return notice({ kind: 'conflict' })
       if (says('item-voided')) return notice({ kind: 'voided' })
       if (says('too-many-items')) return notice({ kind: 'full' })
+      // the time given with what goes back is no longer one the round gives
+      if (error.issues.some((one) => one.path === 'effects.form.within')) {
+        return notice({ kind: 'other', words: m.deadline_gone() })
+      }
       return { kind: 'issues', issues: error.issues }
     }
   }

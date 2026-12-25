@@ -44,6 +44,8 @@ export interface EntrySupplementView {
   readonly requirements: readonly SupplementRequirement[]
   readonly requestedByName: string | null
   readonly requestedAt: number
+  /** until when it may be answered; null where no deadline was set */
+  readonly dueAt: number | null
 }
 
 export interface EntryView {
@@ -56,6 +58,11 @@ export interface EntryView {
   readonly currentRevision: EntryRevisionView | null
   readonly currentReviewInstanceId: string | null
   readonly createdAt: number
+  /**
+   * Until when a claim sent back may be revised, handed in again or given
+   * up; null for any other, and where no deadline was set.
+   */
+  readonly reviseBy: number | null
   /**
    * The reviewer's open ask for more backing, when the current round is
    * waiting on one. Discovery only - answering re-checks everything - and

@@ -18,6 +18,7 @@ import {
   saidOf,
   seed,
   type Seeded,
+  THREE_DAYS,
 } from './support/round.ts'
 
 // A determination contested, and what a new round starts from.
@@ -364,7 +365,7 @@ describe.runIf(postgresAvailable)('a determination under appeal', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             entryId,
-            { kind: 'return-for-revision', reason: '请补交原件' },
+            { kind: 'return-for-revision', reason: '请补交原件', within: THREE_DAYS },
             f.principal(f.admin),
           )
           yield* assessment.appendEntryRevision(

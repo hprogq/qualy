@@ -12,6 +12,8 @@ import { assessmentApi } from '../api.ts'
 import { useBatchZone } from '../batch/zone.ts'
 import { EntryDetail } from './EntryDetail.tsx'
 import type { DeterminationView } from './EntryStatusCard.tsx'
+import type { ResponseWithin } from '../../review/terms.ts'
+import { useResponseRule } from '../deadline/use-response-rule.ts'
 import { ReasonDialog } from '../items/ReasonDialog.tsx'
 import { entryRefusalReason } from './refusals.ts'
 import { RedetermineDialog, type RedetermineInput } from './RedetermineDialog.tsx'
@@ -101,8 +103,16 @@ export function ManagedEntrySheet({
    */
   may: { readonly returnForRevision: boolean; readonly withdraw: boolean }
   onClose: () => void
-  /** both acts take a reason, and the api refuses an empty one */
-  onIntervene: (kind: Intervention, reason: string) => void
+  /**
+   * Both acts take a reason, and the api refuses an empty one; handing a
+   * claim back also says how long its owner has, where the round sets
+   * deadlines.
+   */
+  onIntervene: (
+    kind: Intervention,
+    reason: string,
+    given: { readonly within?: ResponseWithin },
+  ) => void
   /** where the claim came from, as a way to go there: the import it arrived in */
   provenance?: ReactNode
   /** how the claim reads in its list, heading the drawer */
@@ -118,6 +128,7 @@ export function ManagedEntrySheet({
   // Close the panel without changing its copy or clearing the reason during its exit.
   const closeIntervention = () => setIntervention((current) => ({ ...current, open: false }))
   const determination = useDetermination(recognition, entry, item.id)
+  const rule = useResponseRule(entry.batchId)
   const withdrawing = intervention.kind === 'void'
   const [correcting, setCorrecting] = useState<'reopen' | 'redetermine' | null>(null)
   // a correction offered but not open now carries the server's reason; the
@@ -233,11 +244,20 @@ export function ManagedEntrySheet({
         title={(withdrawing ? m.staff_voidTitle : m.staff_returnTitle)()}
         description={(withdrawing ? m.staff_voidHint : m.staff_returnHint)()}
         confirmLabel={(withdrawing ? m.staff_voidEntry : m.staff_returnEntry)()}
-        busy={busy}
-        onConfirm={(reason) => {
+        busy={busy || (!withdrawing && rule === undefined)}
+        {...(withdrawing || rule === undefined
+          ? {}
+          : {
+              time: {
+                rule,
+                overdue: m.deadline_overdueReturn(),
+                noTime: m.deadline_noTimeToReturn({ min: rule?.terms.min ?? 0 }),
+              },
+            })}
+        onConfirm={(reason, given) => {
           if (!intervention.open) return
           closeIntervention()
-          onIntervene(intervention.kind, reason)
+          onIntervene(intervention.kind, reason, given)
         }}
         onClose={closeIntervention}
       />

@@ -1,4 +1,4 @@
-import { Effect, Result } from 'effect'
+import { Clock, Effect, Result } from 'effect'
 import { type QueryFailed, transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { lockBatch, lockTenant } from '../batch/db.ts'
@@ -17,6 +17,7 @@ import { announce } from '../live/events.ts'
 import { activeParticipantByUser } from '../roster/db.ts'
 import { isPanelStage, stageArrival, stageById } from './chain.ts'
 import { instanceOf, setInstanceState } from './db.ts'
+import { deadlineFor } from './deadline.ts'
 import { refuse, type ReviewDeps } from './deps.ts'
 import type { ReviewDetail } from './detail.ts'
 import { createPanel, openPanelOf, supersedeOpenPanels, votesOfPanel } from './panel-db.ts'
@@ -32,6 +33,7 @@ import {
   supplementRequestOf,
   type SupplementRequirement,
 } from './supplement-db.ts'
+import type { ResponseWithin } from './terms.ts'
 import { reviewersVeiled } from './veil.ts'
 import type { ReviewDetailView } from './views.ts'
 
@@ -45,6 +47,8 @@ export interface SupplementMethods {
       instructions: string
       expectedStage: { readonly route: 'normal' | 'escalation'; readonly stageId: string }
       requirements: readonly { label: string; kind: 'text' | 'file'; required: boolean }[]
+      /** how long whoever filed has to answer (§32.120); null where the round sets no deadlines */
+      within: ResponseWithin | null
     },
     as: Principal,
   ) => Effect.Effect<
@@ -225,6 +229,12 @@ export const makeSupplementMethods = (
             }
           }
           if (issues.length > 0) return yield* new EntryPayloadInvalid({ issues })
+          const dueAt = yield* deadlineFor({
+            tenantId,
+            batchId: row.batchId,
+            action: 'supplement-request',
+            within: input.within,
+          })
           // the state flip is the race gate: only one ask can pause the round
           const paused = yield* setInstanceSupplementState({
             tenantId,
@@ -241,6 +251,7 @@ export const makeSupplementMethods = (
             requestedBy: as.userId,
             instructions,
             requirements,
+            dueAt,
           })
           yield* insertReviewEvent({
             tenantId,
@@ -393,6 +404,11 @@ export const makeSupplementMethods = (
           if (request === null || row === null) return yield* new ReviewNotFound()
           if (request.status !== 'open' || row.state !== 'awaiting_supplement') {
             return yield* refuse('supplement-answer', 'request-not-open')
+          }
+          // too late, whether or not the sweep has written that down yet
+          const now = yield* Clock.currentTimeMillis
+          if (request.dueAt !== null && now >= request.dueAt) {
+            return yield* refuse('supplement-answer', 'request-overdue')
           }
           // no phase gate, but still a participant's act: somebody taken off
           // the roster answers nothing, read under the same lock that orders

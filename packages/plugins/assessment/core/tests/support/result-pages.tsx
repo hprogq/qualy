@@ -23,6 +23,7 @@ export const batch = {
   descriptionMd: null,
   manageable: false,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: true,
     review: false,
@@ -159,6 +160,7 @@ export const entry = (
     createdAt: '2026-03-02T00:00:00.000Z',
   },
   currentReviewInstanceId: null,
+  reviseBy: null,
   createdAt: '2026-03-02T00:00:00.000Z',
   supplement:
     over.supplement === true
@@ -170,6 +172,7 @@ export const entry = (
           requirements: [],
           requestedByName: null,
           requestedAt: '2026-03-03T00:00:00.000Z',
+          dueAt: null,
         }
       : null,
   refusal: over.refusal ?? null,

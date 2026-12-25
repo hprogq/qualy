@@ -128,6 +128,8 @@ export interface MyOverview {
       at: string
       who: string | null
       summary: string | null
+      /** until when it can be done; null where no deadline was set */
+      dueAt: string | null
     }[]
   } | null
   readonly reviewer: {
@@ -384,13 +386,21 @@ export const makeStandingMethods = (
         )).map((row) => [`${row.batchId}:${row.status}`, Number(row.total)]),
       )
       // the questions each round's drafts and claims sent back stand on
-      const unfinished = new Map<string, { draft: Set<string>; toFix: Set<string> }>()
+      const unfinished = new Map<
+        string,
+        { draft: Set<string>; toFix: Set<string>; timed: Set<string> }
+      >()
       for (const row of yield* dieQuery(
         withDb(unfinishedItemsByBatchOf({ tenantId, userId: as.userId, batchIds })),
       )) {
-        const held = unfinished.get(row.batchId) ?? { draft: new Set(), toFix: new Set() }
+        const held = unfinished.get(row.batchId) ?? {
+          draft: new Set(),
+          toFix: new Set(),
+          timed: new Set(),
+        }
         if (row.status === 'draft') held.draft.add(row.itemId)
         else held.toFix.add(row.itemId)
+        if (row.timed) held.timed.add(row.itemId)
         unfinished.set(row.batchId, held)
       }
       type Counts = Omit<MyFilings, 'filing' | 'continuable'>
@@ -459,7 +469,7 @@ export const makeStandingMethods = (
                 tenantId,
                 batchId,
                 participant.id,
-                { draft: [...held.draft], toFix: [...held.toFix] },
+                { draft: [...held.draft], toFix: [...held.toFix], timed: [...held.timed] },
                 as,
               )
         return {

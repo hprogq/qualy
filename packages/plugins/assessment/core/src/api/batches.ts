@@ -22,7 +22,8 @@ import {
 } from '../errors.ts'
 import { permissionProfileInput } from './phases.ts'
 import { importSelection } from './shared.ts'
-import { isoInstant, materialRange } from './shared.ts'
+import { isoInstant, materialRange, responseTerms } from './shared.ts'
+import { termsInOrder } from '../review/terms.ts'
 
 // A round: its settings, its state, and the lists it stands in.
 
@@ -172,6 +173,16 @@ const userBatchView = Schema.Struct({
 const batchView = Schema.Struct({
   ...batchFields,
   reviewReasons: Schema.Struct({ reject: offeredReasons, escalate: offeredReasons }),
+  /** how the round gives somebody time to answer, now; null where it sets no deadlines */
+  response: Schema.NullOr(
+    Schema.Struct({
+      terms: responseTerms,
+      /** until when it goes on reviewing, and so the latest anybody may be given */
+      until: Schema.NullOr(Schema.String),
+      /** no stage from here on reviews: nobody can be given any time */
+      over: Schema.Boolean,
+    }),
+  ),
   capabilities: Schema.Struct({
     personal: Schema.Boolean,
     review: Schema.Boolean,
@@ -267,9 +278,20 @@ export const batchEndpoints = [
         descriptionMd: Schema.optional(Schema.NullOr(boundedText(65536))),
         materialRange: Schema.optional(materialRange),
         timezone: Schema.optional(timeZoneName),
+        /** null sets no deadlines any more; those already given stand */
+        responseTerms: Schema.optional(
+          Schema.NullOr(
+            responseTerms.check(
+              Schema.makeFilter(
+                (terms) =>
+                  termsInOrder(terms) || 'the shortest, the usual and the longest in order',
+              ),
+            ),
+          ),
+        ),
         reason: Schema.optional(boundedText(500)),
       },
-      ['name', 'descriptionMd', 'materialRange', 'timezone'],
+      ['name', 'descriptionMd', 'materialRange', 'timezone', 'responseTerms'],
     ),
     success: Schema.Struct({ batch: batchView }),
     error: [

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { db, epoch, jsonb, msOf } from '../db/sql.ts'
+import { db, epoch, instant, jsonb, msOf, msOrNull } from '../db/sql.ts'
 
 // The entry rows, their revisions, the material they cite and the record of
 // what happened to them. Same conventions as the neighbouring modules: epoch
@@ -28,6 +28,8 @@ export interface EntryRow {
   /** what it currently stands recognised as, which is what an appeal contests */
   currentRecognitionId: string | null
   status: EntryStatus
+  /** until when a claim sent back may be revised and handed in again; null for any other */
+  reviseBy: number | null
   source: EntrySource
   createdAt: number
 }
@@ -59,6 +61,7 @@ const toEntry = (row: Record<string, unknown>): EntryRow => ({
     row['currentRecognitionId'] == null ? null : String(row['currentRecognitionId']),
   status: String(row['status']) as EntryStatus,
   source: String(row['source']) as EntrySource,
+  reviseBy: msOrNull(row['reviseMs']),
   createdAt: msOf(row['createdMs']),
 })
 
@@ -68,7 +71,7 @@ export const entryOf = (tenantId: string, entryId: string) =>
       k
         .selectFrom('Entry')
         .select(entryColumns)
-        .select([epoch('created_at').as('createdMs')])
+        .select([epoch('created_at').as('createdMs'), epoch('revise_by').as('reviseMs')])
         .where('tenantId', '=', tenantId)
         .where('id', '=', entryId)
         .executeTakeFirst(),
@@ -422,6 +425,13 @@ export const setEntryState = (input: {
    * they were handed exactly where it was.
    */
   handedIn?: true
+  /**
+   * When the time its owner has with it runs out, for a claim sent back.
+   *
+   * A draft made of one keeps the deadline it was given; every other move
+   * ends it, because the claim is no longer with its owner.
+   */
+  reviseBy?: number | null
 }) =>
   db
     .query((k) =>
@@ -441,6 +451,11 @@ export const setEntryState = (input: {
                   input.currentRevisionId ?? sql<string>`current_revision_id`,
               }
             : {}),
+          ...(input.reviseBy !== undefined && input.reviseBy !== null
+            ? { reviseBy: instant(input.reviseBy) }
+            : input.reviseBy === null || input.to !== 'draft'
+              ? { reviseBy: null }
+              : {}),
           ...(input.currentReviewInstanceId !== undefined
             ? { currentReviewInstanceId: input.currentReviewInstanceId }
             : {}),
@@ -567,7 +582,7 @@ export const entriesOfParticipantPage = (input: {
       let query = k
         .selectFrom('Entry')
         .select(entryColumns)
-        .select([epoch('created_at').as('createdMs')])
+        .select([epoch('created_at').as('createdMs'), epoch('revise_by').as('reviseMs')])
         .where('tenantId', '=', input.tenantId)
         .where('batchId', '=', input.batchId)
         .where('participantId', '=', input.participantId)

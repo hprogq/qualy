@@ -88,6 +88,10 @@ export const setUpTerm = (input: TermInput) =>
       ),
       120,
     )
+    // the terms that are over were run before a round set any deadlines
+    if (!active) {
+      yield* story.step(assessment.updateBatch(t, batch.id, { responseTerms: null }, lead), 60)
+    }
     yield* story.step(
       assessment.replacePlan(t, batch.id, { specs: staging.stages.map(specOf) }, lead),
       300,

@@ -6,7 +6,7 @@ import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-data
 import { Assessment } from '../src/server/index.ts'
 import { rewritableHistory } from './support/history.ts'
 import { draftBatch, recordedConfig, seed, studentConfig, tagOf } from './support/item-saves.ts'
-import { errorOf, ok, one, run } from './support/round.ts'
+import { errorOf, ok, one, run, withoutDeadlines } from './support/round.ts'
 
 // What a save of the configuration does to claims already filed.
 
@@ -30,6 +30,7 @@ describe.runIf(postgresAvailable)('what a save disturbs', () => {
           const f = yield* seed('item-compat')
           const assessment = yield* Assessment
           const { batch, groupId } = yield* draftBatch(f, 'Round')
+          yield* withoutDeadlines(assessment, f.tenant, batch.id, f.principal)
           const item = yield* assessment.createItem(
             f.tenant,
             batch.id,
@@ -150,6 +151,7 @@ describe.runIf(postgresAvailable)('what a save disturbs', () => {
           const f = yield* seed('item-compat-record')
           const assessment = yield* Assessment
           const { batch, groupId } = yield* draftBatch(f, 'Round')
+          yield* withoutDeadlines(assessment, f.tenant, batch.id, f.principal)
           // recorded facts are appealed along an escalation step
           const { reviewPolicy } = recordedConfig()
           const item = yield* assessment.createItem(

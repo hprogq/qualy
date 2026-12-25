@@ -1,4 +1,4 @@
-import { Effect, Result } from 'effect'
+import { Clock, Effect, Result } from 'effect'
 import { type QueryFailed, transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { boundedCounter } from '@qualy/telemetry/metrics'
@@ -28,6 +28,7 @@ import { type EntryDeps, refuse } from './deps.ts'
 import { standingPlace } from './participant-db.ts'
 import type { EntryPresenting } from './presenting.ts'
 import type { EntryQuestion } from './question.ts'
+import { timeGiven, underTime } from './revising.ts'
 import {
   cancelReviewInstance,
   hasOpenRound,
@@ -127,12 +128,20 @@ export const makeStatusMethods = (
                   : to === 'voided'
                     ? 'assessment.entry.abandon'
                     : 'assessment.entry.withdraw'
-              const decision = yield* deps
-                .authorize(as, code, entry.batchId, {
-                  itemId: item.id,
-                  participantId: participant.id,
-                })
-                .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)))
+              // - except on a claim sent back with time to put it right in,
+              // which its owner may hand in or give up until that runs out
+              // (§32.120 ②)
+              const decision = underTime(
+                yield* deps
+                  .authorize(as, code, entry.batchId, {
+                    itemId: item.id,
+                    participantId: participant.id,
+                  })
+                  .pipe(
+                    Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)),
+                  ),
+                timeGiven(entry, yield* Clock.currentTimeMillis),
+              )
               if (!decision.allowed) return yield* refuse(action, decision.reason)
 
               if (to === 'in_review') {

@@ -1,4 +1,4 @@
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { decideReviewAtCurrentStage, THREE_DAYS } from './support/round.ts'
 import { Effect, Fiber, Stream } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
@@ -128,7 +128,7 @@ describe.runIf(postgresAvailable)('the live announcement channel', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             entry.id,
-            { kind: 'return-for-revision', reason: '证书需要重新上传' },
+            { kind: 'return-for-revision', reason: '证书需要重新上传', within: THREE_DAYS },
             f.principal(f.admin),
           )
           yield* Effect.sleep('500 millis')

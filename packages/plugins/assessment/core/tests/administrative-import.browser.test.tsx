@@ -39,6 +39,7 @@ const batch = () => ({
   descriptionMd: null,
   manageable: false,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: false,
     review: false,
@@ -146,6 +147,7 @@ const entry = {
     createdAt: '2026-09-16T10:22:00.000Z',
   },
   currentReviewInstanceId: null,
+  reviseBy: null,
   supplement: null,
   refusal: null,
   createdAt: '2026-09-16T10:22:00.000Z',

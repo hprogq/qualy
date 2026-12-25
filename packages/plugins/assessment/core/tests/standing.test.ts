@@ -1,4 +1,9 @@
-import { decideReviewAtCurrentStage, requestSupplementAtCurrentStage } from './support/round.ts'
+import {
+  decideReviewAtCurrentStage,
+  requestSupplementAtCurrentStage,
+  THREE_DAYS,
+  withoutDeadlines,
+} from './support/round.ts'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -76,7 +81,7 @@ describe.runIf(postgresAvailable)('the standing of a reader across the rounds un
           yield* assessment.interveneOnEntry(
             f.t,
             entry.id,
-            { kind: 'return-for-revision', reason: '证书等级与填写不符' },
+            { kind: 'return-for-revision', reason: '证书等级与填写不符', within: THREE_DAYS },
             admin,
           )
           const returned = yield* assessment.listMyStanding(f.t, s1)
@@ -490,6 +495,8 @@ describe.runIf(postgresAvailable)('the standing of a reader across the rounds un
           const assessment = yield* Assessment
           const admin = f.principal(f.admin)
           const g = yield* runningBatch(f, { profile: PROFILE })
+          // the stage alone answers: with time given it is not asked at all
+          yield* withoutDeadlines(assessment, f.t, g.batch.id, admin)
           // one student with a draft, the other with a claim sent back
           yield* assessment.createEntry(
             f.t,

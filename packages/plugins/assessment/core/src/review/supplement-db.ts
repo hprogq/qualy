@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { db, epoch, msOf } from '../db/sql.ts'
+import { db, epoch, instant, msOf, msOrNull } from '../db/sql.ts'
 
 // Asking for more material, and what came of the asking.
 
@@ -51,16 +51,24 @@ export const requirementsOf = (value: unknown): readonly SupplementRequirement[]
   return readable
 }
 
+/**
+ * What became of an ask. `superseded` is the round being ended over the
+ * asker's head, `overdue` its deadline running out unanswered.
+ */
+export type SupplementStatus = 'open' | 'answered' | 'cancelled' | 'superseded' | 'overdue'
+
 export interface SupplementRow {
   id: string
   requestNo: number
-  status: 'open' | 'answered' | 'cancelled' | 'superseded'
+  status: SupplementStatus
   instructions: string
   /** what this build can read of the ask; the write path refuses the rest */
   requirements: readonly SupplementRequirement[]
   requestedBy: string
   requestedByName: string | null
   requestedAt: number
+  /** until when it could be answered; null where no deadline was set */
+  dueAt: number | null
   answeredAt: number | null
   cancelledAt: number | null
   response: {
@@ -103,6 +111,7 @@ export const supplementsOfInstances = (tenantId: string, instanceIds: readonly s
         ])
         .select([
           epoch('sr.created_at').as('requestedMs'),
+          epoch('sr.due_at').as('dueMs'),
           epoch('sr.answered_at').as('answeredMs'),
           epoch('sr.cancelled_at').as('cancelledMs'),
           epoch('re.created_at').as('respondedMs'),
@@ -136,6 +145,7 @@ export const supplementsOfInstances = (tenantId: string, instanceIds: readonly s
         requestedBy: row.requestedBy,
         requestedByName: row.requestedByName,
         requestedAt: msOf(row.requestedMs),
+        dueAt: msOrNull(row.dueMs),
         answeredAt: row.answeredMs == null ? null : msOf(row.answeredMs),
         cancelledAt: row.cancelledMs == null ? null : msOf(row.cancelledMs),
         response:
@@ -165,11 +175,13 @@ export interface SupplementRequestRow {
   id: string
   reviewInstanceId: string
   requestNo: number
-  status: 'open' | 'answered' | 'cancelled' | 'superseded'
+  status: SupplementStatus
   instructions: string
   /** null when this build cannot read the stored contract; answering refuses */
   requirements: readonly SupplementRequirement[] | null
   requestedBy: string
+  /** until when it may be answered; null where no deadline was set */
+  dueAt: number | null
 }
 
 export const supplementRequestOf = (tenantId: string, requestId: string) =>
@@ -186,6 +198,7 @@ export const supplementRequestOf = (tenantId: string, requestId: string) =>
           'requirements',
           'requestedBy',
         ])
+        .select([epoch('due_at').as('dueMs')])
         .where('tenantId', '=', tenantId)
         .where('id', '=', requestId)
         .executeTakeFirst(),
@@ -202,6 +215,7 @@ export const supplementRequestOf = (tenantId: string, requestId: string) =>
               instructions: row.instructions,
               requirements: requirementsOf(row.requirements),
               requestedBy: row.requestedBy,
+              dueAt: msOrNull(row.dueMs),
             } satisfies SupplementRequestRow),
       ),
     )
@@ -239,15 +253,19 @@ export const insertSupplementRequest = (input: {
   requestedBy: string
   instructions: string
   requirements: readonly SupplementRequirement[]
+  /** until when it may be answered; null for as long as the round goes on */
+  dueAt: number | null
 }) =>
   db
     .query((k) =>
       sql<{ id: string }>`
         insert into review_supplement_requests
-          (tenant_id, review_instance_id, request_no, requested_by, instructions, requirements)
+          (tenant_id, review_instance_id, request_no, requested_by, instructions, requirements,
+           due_at)
         values (${input.tenantId}, ${input.reviewInstanceId}, ${input.requestNo},
                 ${input.requestedBy}, ${input.instructions},
-                ${sql.val(JSON.stringify(input.requirements))}::jsonb)
+                ${sql.val(JSON.stringify(input.requirements))}::jsonb,
+                ${input.dueAt === null ? null : instant(input.dueAt)})
         returning id
       `.execute(k),
     )
@@ -281,7 +299,7 @@ export const setInstanceSupplementState = (input: {
 export const closeSupplementRequest = (input: {
   tenantId: string
   requestId: string
-  outcome: 'answered' | 'cancelled'
+  outcome: 'answered' | 'cancelled' | 'overdue'
   cancelledBy?: string
 }) =>
   db
@@ -291,11 +309,14 @@ export const closeSupplementRequest = (input: {
         .set(
           input.outcome === 'answered'
             ? { status: 'answered', answeredAt: sql`now()` }
-            : {
-                status: 'cancelled',
-                cancelledAt: sql`now()`,
-                cancelledBy: input.cancelledBy ?? null,
-              },
+            : input.outcome === 'overdue'
+              ? // when it ran out is its deadline, which it already says
+                { status: 'overdue' }
+              : {
+                  status: 'cancelled',
+                  cancelledAt: sql`now()`,
+                  cancelledBy: input.cancelledBy ?? null,
+                },
         )
         .where('tenantId', '=', input.tenantId)
         .where('id', '=', input.requestId)
@@ -384,6 +405,8 @@ export interface OpenSupplementRow {
   /** who asked, by name: the card says whose request this is */
   requestedByName: string | null
   requestedAt: number
+  /** until when it may be answered; null where no deadline was set */
+  dueAt: number | null
 }
 
 export const openSupplementsOfEntries = (tenantId: string, entryIds: readonly string[]) =>
@@ -410,7 +433,7 @@ export const openSupplementsOfEntries = (tenantId: string, entryIds: readonly st
               'sr.requirements',
               'u.displayName as requestedByName',
             ])
-            .select([epoch('sr.created_at').as('requestedMs')])
+            .select([epoch('sr.created_at').as('requestedMs'), epoch('sr.due_at').as('dueMs')])
             .where('sr.tenantId', '=', tenantId)
             .where('sr.status', '=', 'open')
             .where('ri.state', '=', 'awaiting_supplement')
@@ -428,6 +451,7 @@ export const openSupplementsOfEntries = (tenantId: string, entryIds: readonly st
               requirements: requirementsOf(row.requirements) ?? [],
               requestedByName: row.requestedByName,
               requestedAt: msOf(row.requestedMs),
+              dueAt: msOrNull(row.dueMs),
             })),
           ),
         )

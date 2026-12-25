@@ -24,6 +24,7 @@ import { useLingering } from '@qualy/ui/use-lingering'
 import { type LiveLine } from '@qualy/ui/live-mark'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import type { ResponseWithin } from '../../review/terms.ts'
 import { assessmentApi } from '../api.ts'
 
 import { ManagedEntrySheet } from '../entry/ManagedEntrySheet.tsx'
@@ -211,11 +212,12 @@ export function ParticipantEntries({
       entryId: string
       kind: 'return-for-revision' | 'void'
       reason: string
+      given: { readonly within?: ResponseWithin }
     }) =>
       api.assessment
         .interveneOnEntry({
           params: { entryId: input.entryId },
-          payload: { kind: input.kind, reason: input.reason },
+          payload: { kind: input.kind, reason: input.reason, ...input.given },
         })
         .pipe(Effect.map(() => input.kind)),
     onSuccess: (kind) => {
@@ -436,8 +438,8 @@ export function ParticipantEntries({
               </Button>
             ) : undefined
           }
-          onIntervene={(kind, reason) =>
-            intervene.mutate({ entryId: lingering.entry.id, kind, reason })
+          onIntervene={(kind, reason, given) =>
+            intervene.mutate({ entryId: lingering.entry.id, kind, reason, given })
           }
           summary={entryLineOf(
             lingering.entry,

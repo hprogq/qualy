@@ -59,6 +59,9 @@ const SENTENCES: Record<string, Message> = {
   'item-not-fileable': m.entry_refuseNotFileable,
   'entry-not-returnable': m.entry_refuseNotReturnable,
   'owner-cannot-refile': m.entry_refuseOwnerCannotRefile,
+  'request-overdue': m.entry_refuseRequestOverdue,
+  'revision-overdue': m.entry_refuseRevisionOverdue,
+  'no-time-to-answer': m.entry_refuseNoTimeToAnswer,
   'reason-required': m.entry_refuseReasonRequired,
   'item-not-administrative': m.entry_refuseNotAdministrative,
   'attachment-required': m.entry_refuseAttachmentRequired,
@@ -274,5 +277,15 @@ export const sayEntryFailure = (
   },
 ): string => {
   const refusal = entryRefusalMessage(error)
-  return refusal === null ? words.formatError(error) : refusal()
+  if (refusal !== null) return refusal()
+  return deadlineRefused(error) ? m.deadline_gone() : words.formatError(error)
+}
+
+/** the deadline chosen was no longer one the round gives: its stages or its terms moved meanwhile */
+const deadlineRefused = (error: unknown): boolean => {
+  const refusal = error as { _tag?: string; issues?: readonly { field?: unknown }[] } | null
+  return (
+    refusal?._tag === 'ASSESSMENT_ENTRY_PAYLOAD_INVALID' &&
+    refusal.issues?.some((issue) => issue.field === 'within') === true
+  )
 }

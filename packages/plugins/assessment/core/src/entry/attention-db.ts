@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
-import { sql } from 'kysely'
-import { db, uuids } from '../db/sql.ts'
+import { type ExpressionBuilder, sql } from 'kysely'
+import { db, type Schema, uuids } from '../db/sql.ts'
 import { type EntryChannel, readEntryChannels } from '../item/channels.ts'
 
 // What waits for whoever filed, and what they have not looked at yet.
@@ -126,6 +126,18 @@ export const markMyEntryRead = (input: {
   )
 
 /**
+ * What a claim reads as where only its status is said: a draft of the
+ * revision somebody was given time for is still a claim sent back to them
+ * until they hand it in.
+ */
+const readsAs = (row: { readonly status: string; readonly timed: boolean }) =>
+  row.timed && row.status === 'draft' ? 'needs_revision' : row.status
+
+/** whether it was sent back with time that is still running */
+const timed = (eb: ExpressionBuilder<{ e: Schema['Entry'] }, 'e'>) =>
+  eb('e.reviseBy', 'is not', null).$castTo<boolean>()
+
+/**
  * What this reader has filed in each of these rounds, counted by status.
  *
  * By the person rather than by a membership id: the caller is asking about
@@ -140,21 +152,35 @@ export const entryCountsByBatchOf = (input: {
   batchIds: readonly string[]
 }) =>
   input.batchIds.length === 0
-    ? Effect.succeed([] as { batchId: string; status: string; total: string }[])
-    : db.query((k) =>
-        k
-          .selectFrom('Entry as e')
-          .innerJoin('BatchParticipant as bp', (join) =>
-            join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
-          )
-          .select(['e.batchId', 'e.status'])
-          .select(({ fn }) => fn.countAll<string>().as('total'))
-          .where('e.tenantId', '=', input.tenantId)
-          .where('e.batchId', 'in', [...input.batchIds])
-          .where('bp.userId', '=', input.userId)
-          .groupBy(['e.batchId', 'e.status'])
-          .execute(),
-      )
+    ? Effect.succeed([] as { batchId: string; status: string; total: number }[])
+    : db
+        .query((k) =>
+          k
+            .selectFrom('Entry as e')
+            .innerJoin('BatchParticipant as bp', (join) =>
+              join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
+            )
+            .select((eb) => ['e.batchId', 'e.status', timed(eb).as('timed')])
+            .select(({ fn }) => fn.countAll<string>().as('total'))
+            .where('e.tenantId', '=', input.tenantId)
+            .where('e.batchId', 'in', [...input.batchIds])
+            .where('bp.userId', '=', input.userId)
+            .groupBy((eb) => ['e.batchId', 'e.status', timed(eb)])
+            .execute(),
+        )
+        .pipe(
+          Effect.map((rows) => {
+            const counted = new Map<string, { batchId: string; status: string; total: number }>()
+            for (const row of rows) {
+              const status = readsAs(row)
+              const key = `${row.batchId}:${status}`
+              const held = counted.get(key) ?? { batchId: row.batchId, status, total: 0 }
+              held.total += Number(row.total)
+              counted.set(key, held)
+            }
+            return [...counted.values()]
+          }),
+        )
 
 /**
  * How many of this user's filings per round a reviewer has paused to ask
@@ -236,7 +262,8 @@ export const reconsideredCountsByBatchOf = (input: {
 /**
  * The questions this user holds a draft or a claim sent back on, per round
  * and status: whether they can get on with them is a question asked item by
- * item, since a phase may open editing to some questions and not others.
+ * item, since a phase may open editing to some questions and not others -
+ * unless one of them was sent back with time to put it right (`timed`).
  */
 export const unfinishedItemsByBatchOf = (input: {
   tenantId: string
@@ -244,21 +271,32 @@ export const unfinishedItemsByBatchOf = (input: {
   batchIds: readonly string[]
 }) =>
   input.batchIds.length === 0
-    ? Effect.succeed([] as { batchId: string; itemId: string; status: string }[])
-    : db.query((k) =>
-        k
-          .selectFrom('Entry as e')
-          .innerJoin('BatchParticipant as bp', (join) =>
-            join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
-          )
-          .select(['e.batchId', 'e.itemId', 'e.status'])
-          .distinct()
-          .where('e.tenantId', '=', input.tenantId)
-          .where('e.batchId', 'in', [...input.batchIds])
-          .where('bp.userId', '=', input.userId)
-          .where('e.status', 'in', ['draft', 'needs_revision'])
-          .execute(),
-      )
+    ? Effect.succeed([] as { batchId: string; itemId: string; status: string; timed: boolean }[])
+    : db
+        .query((k) =>
+          k
+            .selectFrom('Entry as e')
+            .innerJoin('BatchParticipant as bp', (join) =>
+              join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
+            )
+            .select((eb) => ['e.batchId', 'e.itemId', 'e.status', timed(eb).as('timed')])
+            .distinct()
+            .where('e.tenantId', '=', input.tenantId)
+            .where('e.batchId', 'in', [...input.batchIds])
+            .where('bp.userId', '=', input.userId)
+            .where('e.status', 'in', ['draft', 'needs_revision'])
+            .execute(),
+        )
+        .pipe(
+          Effect.map((rows) =>
+            rows.map((row) => ({
+              batchId: row.batchId,
+              itemId: row.itemId,
+              status: readsAs(row),
+              timed: row.timed,
+            })),
+          ),
+        )
 
 /**
  * Which of these rounds this user takes part in at all.

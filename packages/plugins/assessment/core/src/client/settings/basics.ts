@@ -1,10 +1,12 @@
 import type { DateRange } from '@qualy/ui/date-range-picker'
 import { parseNote, writeNote } from '../batch/note-markdown.ts'
 import { dayAfter, lastDay } from '../entry/model.ts'
+import { type ResponseTerms, sameTerms } from '../../review/terms.ts'
 import type { BatchDto } from '../phase/model.ts'
 
-// What a round is called and covers, as its settings page edits it: what is
-// saved, what stands on the page until it is, and what of it a save sends.
+// What a round is called and covers, and how long it gives anybody to answer,
+// as its settings page edits them: what is saved, what stands on the page
+// until it is, and what of it a save sends.
 
 export interface Basics {
   readonly name: string
@@ -13,11 +15,17 @@ export interface Basics {
   readonly timezone: string
   /** the round's note, in its own markup (batch/note-markdown.ts) */
   readonly note: string
+  /** how long somebody may be given to answer; null while the round sets no deadlines */
+  readonly terms: ResponseTerms | null
 }
 
 export type BasicField = keyof Basics
 
-const FIELDS: readonly BasicField[] = ['name', 'range', 'timezone', 'note']
+const FIELDS: readonly BasicField[] = ['name', 'range', 'timezone', 'note', 'terms']
+
+/** the part of the settings a field is in */
+export const partOf = (field: BasicField): 'basics' | 'terms' =>
+  field === 'terms' ? 'terms' : 'basics'
 
 /** a note as the editor would have written it, so one stored otherwise is not a change of its own */
 const noteAsWritten = (text: string): string => writeNote(parseNote(text))
@@ -28,6 +36,7 @@ export const basicsOf = (batch: BatchDto): Basics => ({
   range: { start: batch.materialRange.start, end: lastDay(batch.materialRange.end) },
   timezone: batch.timezone,
   note: batch.descriptionMd ?? '',
+  terms: batch.response?.terms ?? null,
 })
 
 const same = (field: BasicField, saved: Basics, shown: Basics): boolean => {
@@ -35,6 +44,7 @@ const same = (field: BasicField, saved: Basics, shown: Basics): boolean => {
     return saved.range.start === shown.range.start && saved.range.end === shown.range.end
   }
   if (field === 'note') return noteAsWritten(saved.note) === noteAsWritten(shown.note)
+  if (field === 'terms') return sameTerms(saved.terms, shown.terms)
   return saved[field].trim() === shown[field].trim()
 }
 
@@ -56,6 +66,7 @@ export const basicsPayload = (fields: readonly BasicField[], shown: Basics) => (
   ...(fields.includes('note')
     ? { descriptionMd: shown.note.trim() === '' ? null : shown.note }
     : {}),
+  ...(fields.includes('terms') ? { responseTerms: shown.terms } : {}),
 })
 
 /** how many days a range takes in, its two ends counted; null while one is missing */

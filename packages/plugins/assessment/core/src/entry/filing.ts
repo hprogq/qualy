@@ -1,4 +1,4 @@
-import { Effect, Result } from 'effect'
+import { Clock, Effect, Result } from 'effect'
 import { type QueryFailed, transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
@@ -40,6 +40,7 @@ import { entryRefusalOf } from './limit.ts'
 import { participantOf, staffReachesParticipant } from './participant-db.ts'
 import type { EntryPresenting } from './presenting.ts'
 import type { EntryQuestion } from './question.ts'
+import { timeGiven, underTime } from './revising.ts'
 import { hasOpenRound } from './round-db.ts'
 import type { EntryView } from './views.ts'
 
@@ -454,12 +455,15 @@ export const makeFilingMethods = (
           if (revision === null || !opensTo(revision.entryChannels, 'participant')) {
             return yield* refuse('edit', 'entry-not-editable')
           }
-          const decision = yield* deps
-            .authorize(as, 'assessment.entry.edit', entry.batchId, {
-              itemId: item.id,
-              participantId: participant.id,
-            })
-            .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)))
+          const decision = underTime(
+            yield* deps
+              .authorize(as, 'assessment.entry.edit', entry.batchId, {
+                itemId: item.id,
+                participantId: participant.id,
+              })
+              .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error))),
+            timeGiven(entry, yield* Clock.currentTimeMillis),
+          )
           if (!decision.allowed) return yield* refuse('edit', decision.reason)
 
           const batch = yield* oneBatch(tenantId, entry.batchId)

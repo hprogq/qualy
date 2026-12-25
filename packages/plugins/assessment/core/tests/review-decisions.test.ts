@@ -16,6 +16,7 @@ import {
   runningBatch,
   seed,
   staged,
+  withoutDeadlines,
 } from './support/round.ts'
 
 // What a word said of a round does, and when it is refused.
@@ -76,6 +77,7 @@ describe.runIf(postgresAvailable)('deciding a round', () => {
           const assessment = yield* Assessment
           const admin = f.principal(f.admin)
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
+          yield* withoutDeadlines(assessment, f.t, g.batch.id, admin)
           const { entryId } = yield* submitted(f, g, g.p1, f.s1)
           const plan = yield* assessment.getPlan(f.t, g.batch.id, admin)
           yield* assessment.advancePhase(

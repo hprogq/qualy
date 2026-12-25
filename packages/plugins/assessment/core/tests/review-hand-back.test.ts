@@ -14,6 +14,8 @@ import {
   run,
   runningBatch,
   seed,
+  THREE_DAYS,
+  withoutDeadlines,
 } from './support/round.ts'
 
 // A claim handed back to whoever filed it, by somebody who does not judge it.
@@ -51,7 +53,7 @@ describe.runIf(postgresAvailable)('handing a claim back', () => {
             assessment.interveneOnEntry(
               f.t,
               blocked.entryId,
-              { kind: 'return-for-revision', reason: '不该由我说了算' },
+              { kind: 'return-for-revision', reason: '不该由我说了算', within: THREE_DAYS },
               f.principal(f.s2),
             ),
           )
@@ -59,14 +61,18 @@ describe.runIf(postgresAvailable)('handing a claim back', () => {
             assessment.interveneOnEntry(
               f.t,
               blocked.entryId,
-              { kind: 'return-for-revision', reason: '   ' },
+              { kind: 'return-for-revision', reason: '   ', within: THREE_DAYS },
               admin,
             ),
           )
           const returned = yield* assessment.interveneOnEntry(
             f.t,
             blocked.entryId,
-            { kind: 'return-for-revision', reason: '本级暂无审核人，请补充后重新提交' },
+            {
+              kind: 'return-for-revision',
+              reason: '本级暂无审核人，请补充后重新提交',
+              within: THREE_DAYS,
+            },
             admin,
           )
           const round = one<{ state: string; outcome: string }>(
@@ -100,7 +106,7 @@ describe.runIf(postgresAvailable)('handing a claim back', () => {
           const afterApproval = yield* assessment.interveneOnEntry(
             f.t,
             stuck.entryId,
-            { kind: 'return-for-revision', reason: '证书需要重新上传' },
+            { kind: 'return-for-revision', reason: '证书需要重新上传', within: THREE_DAYS },
             admin,
           )
 
@@ -156,6 +162,8 @@ describe.runIf(postgresAvailable)('handing a claim back', () => {
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
           const admin = f.principal(f.admin)
           const reviewer = f.principal(f.reviewer)
+          // the stages alone answer for it: with time given they are not asked
+          yield* withoutDeadlines(assessment, f.t, g.batch.id, admin)
           const giveBack = (entryId: string) =>
             Effect.exit(
               assessment.interveneOnEntry(
@@ -276,7 +284,7 @@ describe.runIf(postgresAvailable)('handing a claim back', () => {
             assessment.interveneOnEntry(
               f.t,
               sent.entryId,
-              { kind: 'return-for-revision', reason: '证书需要重新上传' },
+              { kind: 'return-for-revision', reason: '证书需要重新上传', within: THREE_DAYS },
               admin,
             ),
           )

@@ -82,6 +82,7 @@ export function useBasics(batch: BatchDto, editable: boolean) {
   })
 
   return {
+    saved,
     shown,
     edits,
     ready,

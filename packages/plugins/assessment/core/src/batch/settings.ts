@@ -22,7 +22,7 @@ import {
   type ReviewReason,
   type ReviewReasons,
 } from '../review/reasons.ts'
-import { openRoundCountOfBatch } from '../review/reviewers-db.ts'
+import { unsettledCountOfBatch } from '../review/reviewers-db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 import type { BatchAuthority } from './authority.ts'
 import { type SettingsChange, settingsChange } from './changes.ts'
@@ -260,7 +260,7 @@ export const makeSettingsMethods = (
                         at: began(last),
                         entered: effectiveState(plan, now).index === plan.length - 1,
                       },
-                unsettled: yield* openRoundCountOfBatch(tenantId, batchId),
+                unsettled: yield* unsettledCountOfBatch(tenantId, batchId),
               },
             } satisfies BatchSettings
           }),

@@ -48,6 +48,7 @@ const batch = (capabilities: { personal: boolean; manage: boolean }) => ({
   descriptionMd: null,
   manageable: capabilities.manage,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     review: false,
     record: false,

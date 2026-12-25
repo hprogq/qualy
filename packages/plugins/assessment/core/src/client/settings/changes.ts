@@ -3,6 +3,7 @@ import type { ApiResult } from '@qualy/web-runtime/api'
 import type { assessmentApi } from '../api.ts'
 import { zoneLabelOf } from '../batch/zone-label.ts'
 import { lastDay } from '../entry/model.ts'
+import { termsWords } from './terms.ts'
 import * as m from '#messages'
 
 // What was changed about the round's settings, in words: what somebody did,
@@ -50,6 +51,8 @@ const lineOf = (edit: Edit, locale: Locale): ChangeLine => {
       }
     case 'description':
       return { name: m.settings_note() }
+    case 'terms':
+      return { name: m.settings_terms(), from: termsWords(edit.from), to: termsWords(edit.to) }
     case 'reason':
       return edit.was === null
         ? { name: quoted(edit.label) }
@@ -62,9 +65,11 @@ const editedTitle = (edits: readonly Edit[]): string => {
   const reasons = edits.filter((edit) => edit.of === 'reason')
   const [first, ...more] = reasons
   if (first === undefined) {
-    return edits.every((edit) => edit.of === 'description')
-      ? m.settings_changeNote()
-      : m.settings_changeBasics()
+    if (edits.every((edit) => edit.of === 'description')) return m.settings_changeNote()
+    if (edits.every((edit) => edit.of === 'terms')) return m.settings_changeTerms()
+    return (
+      edits.some((edit) => edit.of === 'terms') ? m.settings_changeAny : m.settings_changeBasics
+    )()
   }
   // one list alone, or more than one part of the settings at once
   if (reasons.length < edits.length || more.some((edit) => edit.act !== first.act)) {

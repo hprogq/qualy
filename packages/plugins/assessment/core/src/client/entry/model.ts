@@ -38,6 +38,8 @@ export interface EntrySupplementDto {
   requirements: readonly SupplementRequirementDto[]
   requestedByName: string | null
   requestedAt: string
+  /** until when it may be answered; null where no deadline was set */
+  dueAt: string | null
 }
 
 export interface EntryDto {
@@ -51,6 +53,8 @@ export interface EntryDto {
   currentRevision: EntryRevisionDto | null
   currentReviewInstanceId: string | null
   createdAt: string
+  /** until when a claim sent back may be put right; null for any other */
+  reviseBy: string | null
   supplement: EntrySupplementDto | null
   /** why it came back, while it is waiting on its owner */
   refusal: {

@@ -1,5 +1,9 @@
 import { readFile } from './support/content.ts'
-import { decideReviewAtCurrentStage, requestSupplementAtCurrentStage } from './support/round.ts'
+import {
+  decideReviewAtCurrentStage,
+  requestSupplementAtCurrentStage,
+  THREE_DAYS,
+} from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -241,7 +245,7 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
           yield* assessment.interveneOnEntry(
             f.t,
             entry.id,
-            { kind: 'return-for-revision', reason: '需要补充材料' },
+            { kind: 'return-for-revision', reason: '需要补充材料', within: THREE_DAYS },
             f.principal(f.admin),
           )
           const revisited = yield* assessment.getEntry(f.t, entry.id, s1)
@@ -392,7 +396,7 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
             yield* assessment.interveneOnEntry(
               f.t,
               entry.id,
-              { kind: 'return-for-revision', reason: '证书等级与填写不符' },
+              { kind: 'return-for-revision', reason: '证书等级与填写不符', within: THREE_DAYS },
               admin,
             )
             const returned = (yield* assessment.getMyOverview(f.t, g.batch.id, s1)).participant!

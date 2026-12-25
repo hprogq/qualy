@@ -14,6 +14,9 @@ import { Label } from '@qualy/ui/label'
 import { Textarea } from '@qualy/ui/textarea'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
+import type { ResponseRule, ResponseWithin } from '../../review/terms.ts'
+import { DeadlineChoice } from '../deadline/DeadlineChoice.tsx'
+import { deadlineSet, useDeadline, withinSent } from '../deadline/use-deadline.ts'
 import { DecisionSheet } from './decide/DecisionSheet.tsx'
 import { useFinePointer } from './pointer.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -108,6 +111,8 @@ interface Piece {
 export interface WordedSupplement {
   readonly instructions: string
   readonly requirements: readonly Piece[]
+  /** how long whoever filed has to answer; absent where the round sets no deadlines */
+  readonly within?: ResponseWithin
 }
 
 /** the longest the request endpoint takes: the instructions, and each piece's name */
@@ -118,6 +123,8 @@ export function SupplementDialog({
   open,
   instanceId,
   stage,
+  rule,
+  revisits,
   initial,
   onClose,
   onConfirm,
@@ -127,6 +134,10 @@ export function SupplementDialog({
   /** the round the ask belongs to, which is what an unsent draft hangs on */
   instanceId: string
   stage: { route: string; stageId: string }
+  /** how the round gives time to answer; null where it sets no deadlines */
+  rule: ResponseRule | null
+  /** the round reconsiders a decision already made, which stands if nothing comes back */
+  revisits: boolean
   /** what the last attempt asked, when it came back unsent */
   initial?: WordedSupplement
   onClose: () => void
@@ -139,6 +150,8 @@ export function SupplementDialog({
       ? [{ label: '', kind: 'file', required: true }]
       : initial.requirements.map((piece) => ({ ...piece })),
   )
+
+  const deadline = useDeadline(rule, initial?.within)
 
   const blankPieces: readonly Piece[] = [{ label: '', kind: 'file', required: true }]
   const draft = useLocalDraft<{ instructions: string; pieces: readonly Piece[] }>({
@@ -207,6 +220,7 @@ export function SupplementDialog({
   })
 
   const ready =
+    deadlineSet(deadline) &&
     instructions.trim() !== '' &&
     pieces.length > 0 &&
     pieces.every((piece) => piece.label.trim() !== '')
@@ -221,6 +235,7 @@ export function SupplementDialog({
           kind: piece.kind,
           required: piece.required,
         })),
+        ...withinSent(deadline),
       },
       receipt,
     )
@@ -319,6 +334,14 @@ export function SupplementDialog({
           </Button>
         </div>
       </div>
+
+      {deadline !== null && (
+        <DeadlineChoice
+          deadline={deadline}
+          overdue={(revisits ? m.deadline_overdueRevisit : m.deadline_overdueAsk)()}
+          noTime={m.deadline_noTimeToAsk({ min: deadline.rule.terms.min })}
+        />
+      )}
     </div>
   )
 

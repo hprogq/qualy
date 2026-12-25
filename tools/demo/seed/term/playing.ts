@@ -6,7 +6,7 @@ import { SCRIPTED_ASKS } from '../asks.ts'
 import type { Claim } from '../claims.ts'
 import { addMinutes } from '../context.ts'
 import { type Episode, EPISODE_DOORS, TRIAL_ITEM } from '../episodes.ts'
-import { decideReviewAtCurrentStage } from '../review-stage.ts'
+import { decideReviewAtCurrentStage, longestTime } from '../review-stage.ts'
 import { voidedDescription } from '../stages.ts'
 import type { Deciding } from './deciding.ts'
 import type { Filing } from './filing.ts'
@@ -179,6 +179,7 @@ export const playEpisodes = (
               {
                 kind: 'return-for-revision',
                 reason: '证书为团体奖项，请补充赛事成绩册中本队所在页，证明本人为参赛队员',
+                within: yield* longestTime(assessment, t, batch.id, lead),
               },
               lead,
             )

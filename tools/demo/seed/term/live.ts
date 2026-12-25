@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { askFor } from '../asks.ts'
 import { addMinutes, awake } from '../context.ts'
 import { randomStream } from '../random-stream.ts'
-import { decideReviewAtCurrentStage } from '../review-stage.ts'
+import { decideReviewAtCurrentStage, longestTime } from '../review-stage.ts'
 import { LIVE_SERVICE, type LiveTermScene } from '../term-scenes.ts'
 import type { Deciding } from './deciding.ts'
 import type { Filing } from './filing.ts'
@@ -165,6 +165,7 @@ export const playLiveScenes = (
             {
               kind: 'return-for-revision',
               reason: '现有参与证明未说明活动安排，请补充活动通知和本人参与情况后重新提交',
+              within: yield* longestTime(assessment, t, term.batch.id, lead),
             },
             lead,
           )

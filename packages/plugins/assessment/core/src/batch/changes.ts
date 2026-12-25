@@ -1,4 +1,5 @@
 import { REASON_ACTS, type ReasonAct } from '../review/reasons.ts'
+import { type ResponseTerms, sameTerms } from '../review/terms.ts'
 
 // What somebody changed about the settings of a round, told from what the
 // database noted before and after (db/baseline/0001_state_changes.sql).
@@ -18,6 +19,12 @@ export type SettingsEdit =
   | { readonly of: 'timezone'; readonly from: string; readonly to: string }
   /** the words of a description are not repeated: they can be pages long */
   | { readonly of: 'description' }
+  /** how long somebody may be given to answer; null is a round that sets no deadlines */
+  | {
+      readonly of: 'terms'
+      readonly from: ResponseTerms | null
+      readonly to: ResponseTerms | null
+    }
   | {
       readonly of: 'reason'
       readonly act: ReasonAct
@@ -51,6 +58,10 @@ const rangeOf = (noted: Noted) => {
   const match = RANGE.exec(String(noted['range'] ?? ''))
   return match === null ? null : { start: match[1]!, end: match[2]! }
 }
+
+/** null for a round without deadlines, and for one noted before there were any */
+const termsOf = (noted: Noted): ResponseTerms | null =>
+  (noted['terms'] as ResponseTerms | null | undefined) ?? null
 
 interface NotedReason {
   readonly id: string
@@ -119,6 +130,9 @@ export const settingsChange = (before: Noted | null, after: Noted): SettingsChan
   }
   if ((before['description'] ?? '') !== (after['description'] ?? '')) {
     edits.push({ of: 'description' })
+  }
+  if (!sameTerms(termsOf(before), termsOf(after))) {
+    edits.push({ of: 'terms', from: termsOf(before), to: termsOf(after) })
   }
   edits.push(...reasonEdits(before, after))
   const act = actOf(before, after)

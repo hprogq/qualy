@@ -88,6 +88,8 @@ export interface RecognitionRow {
   readonly supersedesId: string | null
   /** the filing this determination judged: what keeps a seed on its own material */
   readonly entryRevisionId: string
+  /** the question version it was judged under, which names its own fields */
+  readonly itemRevisionId: string
 }
 
 /** the determination an entry currently stands on, if it has one */
@@ -99,7 +101,7 @@ export const currentRecognitionOf = (tenantId: string, entryId: string) =>
         .innerJoin('Entry as e', (join) =>
           join.onRef('e.tenantId', '=', 'r.tenantId').onRef('e.currentRecognitionId', '=', 'r.id'),
         )
-        .select(['r.id', 'r.values', 'r.supersedesId', 'r.entryRevisionId'])
+        .select(['r.id', 'r.values', 'r.supersedesId', 'r.entryRevisionId', 'r.itemRevisionId'])
         .where('r.tenantId', '=', tenantId)
         .where('r.entryId', '=', entryId)
         .executeTakeFirst(),
@@ -113,6 +115,7 @@ export const currentRecognitionOf = (tenantId: string, entryId: string) =>
               values: (row as { values: Record<string, unknown> }).values ?? {},
               supersedesId: (row as { supersedesId: string | null }).supersedesId ?? null,
               entryRevisionId: String((row as { entryRevisionId: string }).entryRevisionId),
+              itemRevisionId: String((row as { itemRevisionId: string }).itemRevisionId),
             } satisfies RecognitionRow),
       ),
     )
@@ -128,7 +131,7 @@ export const recognitionById = (tenantId: string, entryId: string, recognitionId
     .query((k) =>
       k
         .selectFrom('EntryRecognition')
-        .select(['id', 'values', 'supersedesId', 'entryRevisionId'])
+        .select(['id', 'values', 'supersedesId', 'entryRevisionId', 'itemRevisionId'])
         .where('tenantId', '=', tenantId)
         .where('entryId', '=', entryId)
         .where('id', '=', recognitionId)
@@ -143,6 +146,7 @@ export const recognitionById = (tenantId: string, entryId: string, recognitionId
               values: (row as { values: Record<string, unknown> }).values ?? {},
               supersedesId: (row as { supersedesId: string | null }).supersedesId ?? null,
               entryRevisionId: String((row as { entryRevisionId: string }).entryRevisionId),
+              itemRevisionId: String((row as { itemRevisionId: string }).itemRevisionId),
             } satisfies RecognitionRow),
       ),
     )
@@ -160,8 +164,6 @@ export const recognitionById = (tenantId: string, entryId: string, recognitionId
  */
 export interface RecognitionDetail extends RecognitionRow {
   readonly entryId: string
-  /** the question version it was judged under, which names its own fields */
-  readonly itemRevisionId: string
   readonly source: 'review' | 'record' | 'import' | 'system' | 'redetermination'
   readonly createdAt: number
   readonly createdBy: string | null

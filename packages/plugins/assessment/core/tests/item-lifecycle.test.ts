@@ -1,5 +1,5 @@
 import { readFile } from './support/content.ts'
-import { decideReviewAtCurrentStage } from './support/round.ts'
+import { decideReviewAtCurrentStage, THREE_DAYS } from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -433,7 +433,7 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
           yield* assessment.interveneOnEntry(
             f.t,
             handedBack.id,
-            { kind: 'return-for-revision', reason: '证书需要重新上传' },
+            { kind: 'return-for-revision', reason: '证书需要重新上传', within: THREE_DAYS },
             admin,
           )
           const older = yield* file(g.p3, f.principal(f.s3))

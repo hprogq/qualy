@@ -20,12 +20,14 @@ export const supplementRequirement = Schema.Struct({
 export const reviewSupplementView = Schema.Struct({
   id: Schema.String,
   requestNo: Schema.Number,
-  status: Schema.Literals(['open', 'answered', 'cancelled', 'superseded']),
+  status: Schema.Literals(['open', 'answered', 'cancelled', 'superseded', 'overdue']),
   instructions: Schema.String,
   requirements: Schema.Array(supplementRequirement),
   requestedBy: Schema.String,
   requestedByName: Schema.NullOr(Schema.String),
   requestedAt: Schema.String,
+  /** until when it could be answered; null where no deadline was set */
+  dueAt: Schema.NullOr(Schema.String),
   answeredAt: Schema.NullOr(Schema.String),
   cancelledAt: Schema.NullOr(Schema.String),
   response: Schema.NullOr(

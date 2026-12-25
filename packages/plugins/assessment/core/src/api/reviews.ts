@@ -26,7 +26,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { entryRecognitionView } from './recognitions.ts'
-import { configJson, idList, idListUpTo, isoDate, materialRange } from './shared.ts'
+import { configJson, idList, idListUpTo, isoDate, materialRange, responseWithin } from './shared.ts'
 import { recognitionSnapshotView } from './recognitions.ts'
 import { reviewSupplementView } from './supplements.ts'
 
@@ -659,6 +659,8 @@ export const reviewEndpoints = [
             required: Schema.Boolean,
           }),
         ).check(Schema.isMaxLength(32)),
+        /** how long whoever filed has to answer; required while the round sets deadlines */
+        within: Schema.optional(responseWithin),
       }),
       success: Schema.Struct({ review: reviewDetailView }),
       error: [

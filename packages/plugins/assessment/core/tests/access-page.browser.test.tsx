@@ -68,6 +68,7 @@ const batch = {
   descriptionMd: null,
   manageable: true,
   reviewReasons: { reject: [], escalate: [] },
+  response: null,
   capabilities: {
     personal: false,
     review: false,

@@ -1,4 +1,8 @@
-import { decideReviewAtCurrentStage, requestSupplementAtCurrentStage } from './support/round.ts'
+import {
+  decideReviewAtCurrentStage,
+  requestSupplementAtCurrentStage,
+  THREE_DAYS,
+} from './support/round.ts'
 import { sql } from 'kysely'
 import { Effect, Exit, Fiber, Schedule } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -193,7 +197,7 @@ describe.runIf(postgresAvailable)('the roster, as the results page reads it', ()
           yield* assessment.interveneOnEntry(
             f.t,
             returned.id,
-            { kind: 'return-for-revision', reason: '证书需要重新上传' },
+            { kind: 'return-for-revision', reason: '证书需要重新上传', within: THREE_DAYS },
             f.principal(f.admin),
           )
           const waiting = one<{ state: string }>(

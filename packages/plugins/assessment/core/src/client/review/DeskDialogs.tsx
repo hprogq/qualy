@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLingering } from '@qualy/ui/use-lingering'
+import { responseRuleOf } from '../deadline/rule.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { ApproveDialog } from './decide/ApproveDialog.tsx'
 import { EscalateDialog } from './decide/EscalateDialog.tsx'
@@ -24,6 +25,7 @@ export function DeskDialogs({
   review,
   stage,
   reasons,
+  response,
   sitting,
   caution,
   onClose,
@@ -35,6 +37,8 @@ export function DeskDialogs({
   /** where the round stood when the act was opened */
   stage: { readonly route: 'normal' | 'escalation'; readonly stageId: string } | null
   reasons: BatchDto['reviewReasons']
+  /** how the round gives time to answer, as the round says it now */
+  response: BatchDto['response']
   sitting: Sitting
   /** a last quiet word above the act */
   caution: ReactNode
@@ -60,6 +64,10 @@ export function DeskDialogs({
         open={act === 'supplement'}
         instanceId={review.id}
         stage={draftStage}
+        rule={responseRuleOf({ response })}
+        revisits={review.events.some(
+          (event) => event.kind === 'appealed' || event.kind === 'reopened',
+        )}
         {...(held === undefined ? {} : { initial: held })}
         onClose={onClose}
         onConfirm={onAsk}

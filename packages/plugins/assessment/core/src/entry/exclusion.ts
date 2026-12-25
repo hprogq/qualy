@@ -39,6 +39,24 @@ const openRoundsOfParticipant = (tenantId: string, participantId: string) =>
   )
 
 /**
+ * The time this person was given for claims sent back to them, ended.
+ *
+ * They can do nothing with it from here on, and it must not run out while
+ * they cannot: readmitted, they find the claim still sent back, and the
+ * stage of the round says what they may do about it.
+ */
+const endTimeGiven = (tenantId: string, participantId: string) =>
+  db.query((k) =>
+    k
+      .updateTable('Entry')
+      .set({ reviseBy: null })
+      .where('tenantId', '=', tenantId)
+      .where('participantId', '=', participantId)
+      .where('reviseBy', 'is not', null)
+      .execute(),
+  )
+
+/**
  * Ends every open round on an excluded person's claims, inside the
  * transaction that excludes them.
  *
@@ -100,5 +118,6 @@ export const endRoundsOfExcluded = (input: {
       yield* bumpParticipantAttention(tenantId, round.entryId)
       touched.push(round.entryId)
     }
+    yield* endTimeGiven(tenantId, input.participantId)
     return touched
   })

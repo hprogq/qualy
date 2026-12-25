@@ -107,7 +107,11 @@ export const latestRefusalOf = (tenantId: string, entryIds: readonly string[]) =
                     ])
                     .where('ee.tenantId', '=', tenantId)
                     .where((eb) => eb('ee.entryId', '=', eb.fn.any(uuids(entryIds))))
-                    .where('ee.kind', 'in', ['revision-required', 'returned-for-revision']),
+                    .where('ee.kind', 'in', [
+                      'revision-required',
+                      'returned-for-revision',
+                      'revision-overdue',
+                    ]),
                 ),
             )
             .selectFrom('said')

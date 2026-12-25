@@ -83,6 +83,12 @@ export const phasePause = (nextDueAt: number | null, now: number): Duration.Dura
   return Duration.millis(Math.min(until + WAKE_MARGIN, FALLBACK_MILLIS))
 }
 
+/** the first of these instants, or null when none of them is set */
+export const soonestOf = (at: readonly (number | null)[]): number | null => {
+  const set = at.filter((one) => one !== null)
+  return set.length === 0 ? null : Math.min(...set)
+}
+
 /**
  * The patrol's cadence: the grid `Schedule.fixed` draws, without its
  * catch-up.
@@ -119,15 +125,15 @@ export const patrolSchedule = Schedule.fixed(PATROL_INTERVAL).pipe(
 /** every run measured, every death counted, one bounded label: which loop */
 const runDuration = boundedDurationHistogram(
   'qualy.scheduler.run.duration',
-  { job: ['phase-sweep', 'review-patrol'] },
+  { job: ['phase-sweep', 'deadline-sweep', 'review-patrol'] },
   DURATION_BOUNDARIES,
 )
 const runFailure = boundedCounter('qualy.scheduler.run.failure', {
-  job: ['phase-sweep', 'review-patrol'],
+  job: ['phase-sweep', 'deadline-sweep', 'review-patrol'],
 })
 
 const timedRun =
-  (job: 'phase-sweep' | 'review-patrol') =>
+  (job: 'phase-sweep' | 'deadline-sweep' | 'review-patrol') =>
   <A, E, R>(run: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     Effect.suspend(() => {
       const started = performance.now()
@@ -153,6 +159,26 @@ const sweepPhases = Effect.gen(function* () {
   ),
 )
 
+/** the same, for the claims somebody was given time for and did not act on */
+const sweepDeadlines = Effect.gen(function* () {
+  const assessment = yield* Assessment
+  const report = yield* assessment.sweepOverdue
+  if (report.asks > 0 || report.claims > 0) {
+    yield* Effect.logInfo(
+      `ran out of time: ${report.asks} request(s) for more material, ${report.claims} claim(s) sent back`,
+    )
+  }
+}).pipe(
+  timedRun('deadline-sweep'),
+  Effect.catchCause((cause) =>
+    runFailure({ job: 'deadline-sweep' }).pipe(
+      Effect.andThen(
+        Effect.logError('deadline sweep failed; retrying after the next pause', cause),
+      ),
+    ),
+  ),
+)
+
 const patrol = Effect.gen(function* () {
   const assessment = yield* Assessment
   const report = yield* assessment.patrolReviewRounds
@@ -173,6 +199,10 @@ const patrol = Effect.gen(function* () {
 /**
  * The phase loop: sweep, aim at the next boundary, sleep until it or until
  * somebody edits the diary - whichever comes first.
+ *
+ * The deadlines participants were given are instants of the same kind, so
+ * they are swept and aimed at here too. Setting one wakes nobody: the
+ * shortest is a day, and the net looks again long before that.
  *
  * The wake-up queue is sliding with room for one: signals carry no data, so
  * a burst of edits collapses into one extra sweep, and a signal arriving
@@ -196,7 +226,9 @@ const phaseLoop = Effect.gen(function* () {
   return yield* Effect.forever(
     Effect.gen(function* () {
       yield* sweepPhases
-      const next = yield* assessment.nextDueBoundary.pipe(
+      yield* sweepDeadlines
+      const next = yield* Effect.all([assessment.nextDueBoundary, assessment.nextDeadline]).pipe(
+        Effect.map(soonestOf),
         Effect.catchCause((cause) =>
           Effect.logWarning(
             'could not read the next boundary; using the fallback pause',

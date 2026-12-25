@@ -34,6 +34,7 @@ export interface AttentionMethods {
         at: string
         who: string | null
         summary: string | null
+        dueAt: string | null
       }[]
     },
     BatchNotFound | ParticipantNotFound | AccessDenied
@@ -109,6 +110,7 @@ export const makeAttentionMethods = (deps: EntryDeps): AttentionMethods => {
             who: unnamedUnlessOwn(veiled, as.userId, { actorId: row.whoId, actorName: row.who })
               .actorName,
             summary: row.summary,
+            dueAt: row.dueAt,
           })),
         }
       }).pipe(Effect.catchTag('QueryFailed', (error: QueryFailed) => Effect.die(error))),

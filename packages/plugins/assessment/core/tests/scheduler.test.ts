@@ -13,7 +13,7 @@ import type { Orm } from '@qualy/plugin-database/server'
 import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
 import { catalogLayers } from './support/catalogs.ts'
 import { ok, one, servicesFor } from './support/round.ts'
-import { patrolSchedule, phasePause, schedulerLayer } from '../src/phase/scheduler.ts'
+import { patrolSchedule, phasePause, schedulerLayer, soonestOf } from '../src/phase/scheduler.ts'
 import { AssessmentLive } from '../src/live/service.ts'
 import { Assessment, serviceLayer } from '../src/server/index.ts'
 import type { PhaseSpecInput } from '../src/phase/plan.ts'
@@ -746,9 +746,73 @@ describe.runIf(postgresAvailable)('an edit to a running plan, on the live channe
   })
 })
 
+// The loop aims at the deadlines participants were given as it does at the
+// stages, whichever comes first. What the sweeps themselves do is tested where
+// a round has claims in it (deadlines.test.ts); here they only say when they
+// were asked.
+describe('the loop and the time somebody was given', () => {
+  it('sweeps at the second it runs out, and goes on when that sweep fails', async () => {
+    const swept = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const start = Date.parse('2026-09-01T00:00:00Z')
+          yield* TestClock.setTime(start)
+          const asked: number[] = []
+          let next: number | null = start + 90_000
+          const assessment = Layer.succeed(
+            Assessment,
+            Assessment.of({
+              sweepDueBoundaries: Effect.succeed({ scanned: 0, ratified: 0 }),
+              // a stage far behind the deadline: the nearer of the two is aimed at
+              nextDueBoundary: Effect.succeed(start + 4 * MINUTE),
+              nextDeadline: Effect.sync(() => next),
+              sweepOverdue: Effect.gen(function* () {
+                const now = yield* Clock.currentTimeMillis
+                asked.push(now - start)
+                if (next === null || now < next) return { asks: 0, claims: 0 }
+                // the first of the two that ran out comes with a database that is away
+                next = next === start + 90_000 ? start + 150_000 : null
+                if (next !== null) return yield* Effect.die('the database is away')
+                return { asks: 0, claims: 1 }
+              }),
+              patrolReviewRounds: Effect.succeed({ blocked: 0, released: 0 }),
+            } as unknown as (typeof Assessment)['Service']),
+          )
+          const live = Layer.succeed(
+            AssessmentLive,
+            AssessmentLive.of({
+              events: Stream.never,
+            } as unknown as (typeof AssessmentLive)['Service']),
+          )
+          yield* Effect.gen(function* () {
+            yield* runBootHooks
+            for (let step = 0; step < 20; step += 1) yield* TestClock.adjust('10 seconds')
+          }).pipe(
+            Effect.provide(
+              schedulerLayer.pipe(
+                Layer.provide(Layer.mergeAll(assessment, live)),
+                Layer.provideMerge(assembledLayer),
+              ),
+            ),
+          )
+          return asked
+        }).pipe(Effect.provide(TestClock.layer())),
+      ),
+    )
+    // on the way up, then a second past each of the two deadlines
+    expect(swept).toEqual([0, 91_000, 151_000])
+  })
+})
+
 // The pause on its own: the one decision the phase loop makes.
 describe('the phase pause', () => {
   const at = (value: Duration.Duration) => Duration.toMillis(value)
+
+  it('aims at the first of what there is to wait for', () => {
+    expect(soonestOf([null, null])).toBeNull()
+    expect(soonestOf([null, 5])).toBe(5)
+    expect(soonestOf([7, 5])).toBe(5)
+  })
 
   it('waits out the fallback when the diary names nothing', () => {
     expect(at(phasePause(null, 1_000_000))).toBe(5 * MINUTE)

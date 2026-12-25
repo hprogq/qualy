@@ -39,6 +39,7 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
     revision: EntryRevisionView | null,
     as: Principal,
     participant: ParticipantAnchor | null,
+    /** the gates of the question, already counted with the time the claim was given */
     gates?: EntryGates,
     supplement?: OpenSupplementRow | null,
     refusal?: EntryRefusalView | null,
@@ -115,6 +116,7 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
       currentRevision: revision,
       currentReviewInstanceId: entry.currentReviewInstanceId,
       createdAt: entry.createdAt,
+      reviseBy: entry.reviseBy,
       // only where it is being acted on: an approved claim's history is read
       // in its own account, not pinned to the card
       refusal:
@@ -143,6 +145,7 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
               requirements: supplement.requirements,
               requestedByName: supplement.requestedByName,
               requestedAt: supplement.requestedAt,
+              dueAt: supplement.dueAt,
             },
       // discovery, not authorization - the gate is asked again at the act -
       // but the same gate, so a button that renders enabled is a call that
@@ -430,12 +433,16 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
    * claim may be handed back (ruling of 2026-09-25 #13) - otherwise it would
    * stop counting with nobody able to make it count again. The hand-back and
    * the offer of it on a staff screen ask this one question.
+   *
+   * `timed` is a hand-back that gives them time: until it runs out they may
+   * do both in any phase, so the phase is not asked (§32.120 ②).
    */
   const ownerMayRefile = (
     tenantId: string,
     batchId: string,
     item: ItemRow,
     participant: ParticipantAnchor,
+    { timed }: { readonly timed: boolean },
   ) =>
     Effect.gen(function* () {
       if (participant.status !== 'active' || item.status !== 'active') return false
@@ -447,6 +454,7 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
         entryChannels: revision === null ? null : revision.entryChannels,
       }
       if (!questionTakesRefiling(question)) return false
+      if (timed) return true
       const ctx = { itemId: item.id, participantId: participant.id }
       const edit = yield* deps.subjectGate(tenantId, batchId, 'assessment.entry.edit', ctx)
       if (!edit.allowed) return false
