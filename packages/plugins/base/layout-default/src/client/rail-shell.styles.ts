@@ -175,7 +175,12 @@ export const styles = stylex.create({
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
         ICON_RAIL,
     },
-    borderRightWidth: 1,
+    // a page that keeps contents of its own beside the rail is one ground
+    // with it: what is cut off there is the sheet, by its own edge
+    borderRightWidth: {
+      default: 1,
+      [stylex.when.ancestor(':has([data-slot="folio"])', shellRoot)]: 0,
+    },
     borderRightStyle: 'solid',
     borderRightColor: tokens.border,
     transitionProperty: 'width',

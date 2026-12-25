@@ -1,0 +1,165 @@
+'use client'
+
+import type { ReactNode, Ref } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import type { StyleXStyles } from '@stylexjs/stylex'
+
+import { breakpoints } from '../../theme/breakpoints.stylex.ts'
+import { layout } from '../../theme/layout.stylex.ts'
+import { tokens } from '../../theme/tokens.stylex.ts'
+
+// What stands between the head of a sheet and the bar at its foot.
+//
+// The body is what scrolls; head and foot stay. On a phone the window
+// scrolls instead, and the foot stands over the end of the page where a
+// thumb reaches it - see `FolioFoot`.
+
+const styles = stylex.create({
+  body: {
+    position: 'relative',
+    minHeight: 0,
+    minWidth: 0,
+    flexGrow: 1,
+    flexShrink: { default: 1, [breakpoints.phone]: 0 },
+    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
+    overflow: { default: 'auto', [breakpoints.phone]: 'visible' },
+    overscrollBehaviorY: 'contain',
+    scrollbarWidth: 'thin',
+    scrollbarColor: `${tokens.border} transparent`,
+  },
+  inset: {
+    paddingBlockStart: { default: 22, [breakpoints.phone]: 16 },
+    paddingBlockEnd: { default: 32, [breakpoints.phone]: 24 },
+    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+  },
+  // two columns, the second one about the first: facts, a list of effects
+  split: {
+    display: 'flex',
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: { default: 1, [breakpoints.phone]: 0 },
+    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
+    flexDirection: { default: 'row', [breakpoints.phone]: 'column' },
+  },
+  aside: {
+    boxSizing: 'border-box',
+    flexShrink: 0,
+    width: { default: 296, [breakpoints.phone]: 'auto' },
+    minHeight: 0,
+    overflowY: { default: 'auto', [breakpoints.phone]: 'visible' },
+    paddingBlockStart: { default: 22, [breakpoints.phone]: 16 },
+    paddingBlockEnd: 28,
+    paddingInline: { default: 24, [breakpoints.phone]: layout.pageGutter },
+    borderInlineStartWidth: { default: 1, [breakpoints.phone]: 0 },
+    borderInlineStartStyle: 'solid',
+    borderInlineStartColor: tokens.divider,
+    borderBlockStartWidth: { default: 0, [breakpoints.phone]: 1 },
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
+  },
+  // ---- the foot ----
+  foot: {
+    position: { default: 'relative', [breakpoints.phone]: 'sticky' },
+    zIndex: 4,
+    insetBlockEnd: { default: 'auto', [breakpoints.phone]: 0 },
+    display: 'flex',
+    flexShrink: 0,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 6,
+    boxSizing: 'border-box',
+    minHeight: 52,
+    paddingBlock: 7,
+    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.border,
+    fontSize: 14,
+    color: tokens.surfaceMutedForeground,
+    backgroundColor: { default: tokens.surface, [breakpoints.phone]: tokens.background },
+  },
+  // something is chosen or changed: the bar is about that, and says so by its ground
+  footActing: { backgroundColor: tokens.surfaceInset, color: tokens.foreground },
+  grow: { flexGrow: 1, minWidth: 0 },
+})
+
+/** the part of a sheet that scrolls */
+export function FolioBody({
+  inset = false,
+  children,
+  xstyle,
+  ref,
+  ...rest
+}: {
+  /** keep the sheet's own margins: for words and fields, not for a table */
+  inset?: boolean
+  children: ReactNode
+  xstyle?: StyleXStyles
+  ref?: Ref<HTMLDivElement>
+  'data-testid'?: string
+}) {
+  return (
+    <div
+      ref={ref}
+      data-slot="folio-body"
+      {...rest}
+      {...stylex.props(styles.body, inset && styles.inset, xstyle)}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** a body with a column about it at its side; under it on a phone */
+export function FolioSplit({ children }: { children: ReactNode }) {
+  return <div {...stylex.props(styles.split)}>{children}</div>
+}
+
+export function FolioAside({
+  children,
+  label,
+  xstyle,
+}: {
+  children: ReactNode
+  label: string
+  xstyle?: StyleXStyles
+}) {
+  return (
+    <aside aria-label={label} data-slot="folio-aside" {...stylex.props(styles.aside, xstyle)}>
+      {children}
+    </aside>
+  )
+}
+
+/**
+ * The bar at the foot: how much there is, or what may be done with what is
+ * chosen, or that something is not saved yet. One bar for all three, in one
+ * place, so choosing a row never moves the rows.
+ */
+export function FolioFoot({
+  acting = false,
+  children,
+  label,
+}: {
+  /** the bar is about what somebody chose or changed */
+  acting?: boolean
+  children: ReactNode
+  label?: string
+}) {
+  return (
+    <footer
+      data-slot="folio-foot"
+      data-acting={acting || undefined}
+      {...(label === undefined ? {} : { 'aria-label': label })}
+      {...stylex.props(styles.foot, acting && styles.footActing)}
+    >
+      {children}
+    </footer>
+  )
+}
+
+/** what takes the room left in the bar */
+export function FootSpace({ children }: { children?: ReactNode }) {
+  return <span {...stylex.props(styles.grow)}>{children}</span>
+}

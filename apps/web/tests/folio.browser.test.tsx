@@ -1,0 +1,243 @@
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import {
+  ContentsHead,
+  ContentsLine,
+  ContentsList,
+  Folio,
+  FolioBody,
+  FolioFoot,
+  FolioHead,
+  FolioRise,
+  FolioSheet,
+  RiseLine,
+  RiseLines,
+} from '@qualy/ui/folio'
+import { UiProvider } from '@qualy/ui/provider'
+import '../src/app.css'
+
+// A page with its contents beside it: which of its two halves stands where in
+// how much room, what scrolls and what stays, and the same page in the hand.
+
+const LINES = ['general', 'reasons', 'history'] as const
+
+function Harness({
+  width,
+  height,
+  long = false,
+}: {
+  width?: number
+  height: number
+  long?: boolean
+}) {
+  const [chosen, setChosen] = useState<string>('general')
+  return (
+    <UiProvider scheme="light">
+      <div data-testid="room" style={{ display: 'flex', flexDirection: 'column', width, height }}>
+        <Folio
+          opened={chosen}
+          label="sections"
+          contents={
+            <>
+              <ContentsHead title="settings" note="counts" />
+              <ContentsList label="settings">
+                {LINES.map((line) => (
+                  <ContentsLine
+                    key={line}
+                    id={line}
+                    name={line}
+                    figure={4}
+                    chosen={line === chosen}
+                    onPick={() => setChosen(line)}
+                  />
+                ))}
+              </ContentsList>
+            </>
+          }
+        >
+          <FolioSheet label="open section">
+            <FolioHead
+              page="settings"
+              title={chosen}
+              contentsLabel="show sections"
+              onChoose={() => {}}
+              chooseLabel={`${chosen}, choose a section`}
+              ruled
+            />
+            <FolioBody inset data-testid="body">
+              <p style={{ height: long ? 2400 : 40 }}>words</p>
+            </FolioBody>
+            <FolioFoot label="what may be done">three rows</FolioFoot>
+          </FolioSheet>
+        </Folio>
+      </div>
+    </UiProvider>
+  )
+}
+
+const slot = (name: string) => document.querySelector<HTMLElement>(`[data-slot="${name}"]`)!
+const box = (name: string) => slot(name).getBoundingClientRect()
+const line = (id: string) => document.querySelector<HTMLElement>(`[data-line="${id}"]`)!
+
+afterEach(async () => {
+  await page.viewport(1280, 800)
+})
+
+describe('the contents beside the page', () => {
+  it('lays the chosen line over the edge of the sheet, and says which it is', async () => {
+    await page.viewport(1280, 800)
+    await render(<Harness height={600} />)
+    const sheet = box('folio-sheet')
+    // the chosen line reaches a step over the sheet; the others stop short of it
+    expect(line('general').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
+    expect(line('reasons').getBoundingClientRect().right).toBeLessThanOrEqual(sheet.left)
+    await expect
+      .element(page.getByRole('button', { name: 'general', exact: true }))
+      .toHaveAttribute('aria-current', 'page')
+
+    await page.getByRole('button', { name: 'reasons', exact: true }).click()
+    await expect.element(page.getByRole('heading', { level: 2, name: 'reasons' })).toBeVisible()
+    expect(line('reasons').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
+    expect(line('general').querySelector('[aria-current]')).toBeNull()
+  })
+
+  it('scrolls what the sheet holds and leaves its head and foot where they are', async () => {
+    await page.viewport(1280, 800)
+    await render(<Harness height={600} long />)
+    const before = { head: box('folio-head').top, foot: box('folio-foot').bottom }
+    const body = slot('folio-body')
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+    body.scrollTop = 900
+    await vi.waitFor(() => expect(body.scrollTop).toBe(900))
+    expect(box('folio-head').top).toBe(before.head)
+    expect(box('folio-foot').bottom).toBe(before.foot)
+    expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight)
+  })
+})
+
+describe('the contents where there is no room beside the page', () => {
+  it('goes by the room it is given rather than the window', async () => {
+    await page.viewport(1280, 800)
+    await render(<Harness width={820} height={600} />)
+    expect(getComputedStyle(slot('folio-contents')).display).toBe('none')
+    const room = page.getByTestId('room').element().getBoundingClientRect()
+    // the sheet keeps the same margin on the side they left
+    expect(box('folio-sheet').left - room.left).toBe(16)
+    expect(room.right - box('folio-sheet').right).toBe(16)
+  })
+
+  it('brings them back over the page, and puts them away once one is chosen', async () => {
+    await page.viewport(1280, 800)
+    await render(<Harness width={820} height={600} />)
+    const key = page.getByRole('button', { name: 'show sections' })
+    await expect.element(key).toHaveAttribute('aria-expanded', 'false')
+    await key.click()
+    await expect.element(key).toHaveAttribute('aria-expanded', 'true')
+    await expect.element(page.getByRole('navigation', { name: 'settings' })).toBeVisible()
+    expect(slot('folio-contents').contains(document.activeElement)).toBe(true)
+    // they stand over the sheet, which keeps its place
+    expect(box('folio-contents').right).toBeGreaterThan(box('folio-sheet').left)
+
+    await page.getByRole('button', { name: 'history', exact: true }).click()
+    await expect.element(page.getByRole('heading', { level: 2, name: 'history' })).toBeVisible()
+    expect(getComputedStyle(slot('folio-contents')).display).toBe('none')
+    await vi.waitFor(() => expect(document.activeElement).toBe(key.element()))
+  })
+
+  it('puts them away on Escape and on a press beside them, back at the key', async () => {
+    await page.viewport(1280, 800)
+    await render(<Harness width={820} height={600} />)
+    const key = page.getByRole('button', { name: 'show sections' })
+    await key.click()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(key).toHaveAttribute('aria-expanded', 'false')
+    await vi.waitFor(() => expect(document.activeElement).toBe(key.element()))
+
+    await key.click()
+    await vi.waitFor(() => expect(slot('folio-veil')).not.toBeNull())
+    const veil = box('folio-veil')
+    await page.elementLocator(slot('folio-veil')).click({
+      position: { x: veil.width - 20, y: veil.height / 2 },
+    })
+    await expect.element(key).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('stands them beside the page again when the room grows', async () => {
+    await page.viewport(1280, 800)
+    const view = await render(<Harness width={820} height={600} />)
+    await page.getByRole('button', { name: 'show sections' }).click()
+    await view.rerender(<Harness width={1100} height={600} />)
+    expect(getComputedStyle(slot('folio-contents')).position).toBe('static')
+    expect(box('folio-contents').right).toBeLessThanOrEqual(box('folio-sheet').left)
+  })
+})
+
+describe('the page in the hand', () => {
+  it('is the page: it says its own name, flows in the window and keeps the foot in reach', async () => {
+    await page.viewport(390, 760)
+    await render(<Harness height={0} long />)
+    await expect.element(page.getByRole('heading', { level: 1, name: 'settings' })).toBeVisible()
+    await expect
+      .element(page.getByRole('button', { name: 'general, choose a section' }))
+      .toBeVisible()
+    expect(page.getByRole('button', { name: 'show sections' }).elements()).toHaveLength(0)
+    expect(getComputedStyle(slot('folio-body')).overflowY).toBe('visible')
+    expect(box('folio-sheet').left).toBe(0)
+    expect(box('folio-sheet').width).toBe(390)
+    expect(document.documentElement.scrollWidth).toBe(390)
+  })
+
+  it('opens a line from below, most of the way up, and goes back three ways', async () => {
+    await page.viewport(390, 760)
+    function Hand() {
+      const [open, setOpen] = useState<string | null>(null)
+      return (
+        <UiProvider scheme="light">
+          <RiseLines label="settings">
+            {LINES.map((name) => (
+              <RiseLine key={name} name={name} figure="4" onPick={() => setOpen(name)} />
+            ))}
+          </RiseLines>
+          <FolioRise
+            open={open !== null}
+            title={open ?? ''}
+            onClose={() => setOpen(null)}
+            foot={<span>what may be done</span>}
+            footActing
+          >
+            <p style={{ height: 1600 }}>words</p>
+          </FolioRise>
+        </UiProvider>
+      )
+    }
+    await render(<Hand />)
+    const open = async (name: string) => {
+      await page.getByRole('button', { name: `${name} 4` }).click()
+      await expect.element(page.getByRole('dialog', { name })).toBeVisible()
+    }
+    const gone = () => vi.waitFor(() => expect(page.getByRole('dialog').elements()).toHaveLength(0))
+
+    await open('reasons')
+    const panel = box('folio-rise')
+    // a strip of the page stays in sight behind it, which is one way back
+    expect(panel.top).toBeGreaterThan(40)
+    expect(panel.top).toBeLessThan(100)
+    expect(Math.round(panel.bottom)).toBe(760)
+    const body = slot('folio-rise-body')
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+    expect(Math.round(box('folio-rise-foot').bottom)).toBe(760)
+    expect(slot('folio-rise-foot').dataset['acting']).toBe('true')
+    await page.getByRole('dialog').getByRole('button').first().click()
+    await gone()
+
+    await open('history')
+    await userEvent.keyboard('{Escape}')
+    await gone()
+
+    await open('general')
+    await page.elementLocator(document.body).click({ position: { x: 200, y: 20 }, force: true })
+    await gone()
+  })
+})
