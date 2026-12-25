@@ -135,7 +135,11 @@ export const desiredTree = (
       parentKey = key
     })
   }
-  return [...nodes.values()].sort((a, b) => a.depth - b.depth || a.key.localeCompare(b.key))
+  // by code point rather than by the machine's language: the same file makes
+  // the same plan wherever it is read
+  return [...nodes.values()].sort(
+    (a, b) => a.depth - b.depth || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+  )
 }
 
 /** the key of the unit a complete row stands at, or null at the anchor itself */
