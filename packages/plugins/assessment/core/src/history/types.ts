@@ -117,6 +117,22 @@ export interface ClaimVersion {
   readonly createdAt: Instant
 }
 
+/** how many of what a round had at a moment */
+export interface RoundCounts {
+  readonly people: number
+  /** decided for, and so in somebody's account */
+  readonly counted: number
+  readonly reviewing: number
+  /** written and not handed in, or handed back and not handed in again */
+  readonly unsent: number
+}
+
+/** what a claim was last concluded by: the review of what was filed, its owner's appeal, or another look at it */
+export interface Conclusion {
+  readonly by: 'review' | 'appeal' | 'reopen'
+  readonly at: Instant
+}
+
 /** one claim of a person that is not what it was */
 export interface ClaimChange {
   readonly entryId: string
@@ -127,4 +143,6 @@ export interface ClaimChange {
   readonly is: string
   /** its status is the same and what it was determined as is not */
   readonly redetermined: boolean
+  /** it is out again since: its owner contested the conclusion, or the office looks at it once more */
+  readonly round: 'appeal' | 'reopen' | null
 }

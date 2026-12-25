@@ -41,6 +41,7 @@ import {
   roundAt,
   settle,
 } from './db.ts'
+import { conclusionsBetween, contestedBetween, countsAt, reviewingAt } from './counts-db.ts'
 import type { ItemAsOf, PersonAsOf, StageWindow } from './types.ts'
 
 // The round as it stood at any moment since it began, for whoever has to say
@@ -327,6 +328,22 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
         return yield* withDb(personClaimsSince(tenantId, batchId, participantId, position))
       },
     ),
+
+    reviewing: Effect.fn('Assessment.reviewingAt')(function* (tenantId, batchId, moments) {
+      return yield* withDb(reviewingAt(tenantId, batchId, moments))
+    }),
+
+    counts: Effect.fn('Assessment.roundCounts')(function* (tenantId, batchId, position) {
+      return yield* withDb(countsAt(tenantId, batchId, position))
+    }),
+
+    conclusions: Effect.fn('Assessment.conclusions')(function* (tenantId, claims, period) {
+      return yield* withDb(conclusionsBetween(tenantId, claims, period.after, period.until))
+    }),
+
+    contested: Effect.fn('Assessment.contested')(function* (tenantId, participantId, period) {
+      return yield* withDb(contestedBetween(tenantId, participantId, period.after, period.until))
+    }),
   })
 })
 

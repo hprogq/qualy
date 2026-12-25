@@ -8,7 +8,8 @@ import type * as M from '#messages'
 const m = messageRefs<typeof M>(import.meta.url)
 
 // Everything decided about a publication is kept with it. What leaves no
-// other trace is a draft being thrown away, since its record goes with it.
+// other trace is a draft being thrown away, since its record goes with it,
+// and a copy of the results leaving the system.
 
 export const PublicationDeleted = AuditAction.define({
   code: 'assessment.publication.delete',
@@ -18,4 +19,19 @@ export const PublicationDeleted = AuditAction.define({
   details: Schema.Struct({ batchId: Schema.String, name: Schema.String, asOf: Schema.String }),
 })
 
-export const publicationActions = [PublicationDeleted] as const
+export const PublicationExported = AuditAction.define({
+  code: 'assessment.publication.export',
+  target: 'assessment.publication',
+  version: 1,
+  name: text(m.audit_export),
+  details: Schema.Struct({
+    batchId: Schema.String,
+    /** how many people are in it, and what is said of each beside their total */
+    people: Schema.Number,
+    items: Schema.Boolean,
+    claims: Schema.Boolean,
+    seen: Schema.Boolean,
+  }),
+})
+
+export const publicationActions = [PublicationDeleted, PublicationExported] as const

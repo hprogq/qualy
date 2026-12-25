@@ -14,7 +14,7 @@ export default function EndingAdvice({ context }: { context: EndingAdviceContext
   const query = useApiQuery(publicationApi)
   const { moment } = useWhen()
   const list = useQuery({
-    ...query.assessmentPublication.listPublications.queryOptions(listRead(context.batchId, 1)),
+    ...query.assessmentPublication.listPublications.queryOptions(listRead(context.batchId)),
     staleTime: 60_000,
   })
   // until it is known there is nothing to advise

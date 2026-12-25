@@ -1,30 +1,36 @@
 import { Effect } from 'effect'
+import { HttpServerResponse } from 'effect/http'
 import { HttpApiBuilder } from 'effect/http-api'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { Api } from '@qualy/api-kit/local'
 import { cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { requestLocale } from '@qualy/api-kit/locale'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import type { StageWindow } from '@qualy/plugin-assessment/plugin'
+import { amountOf } from '../amounts.ts'
 import { publicationApiGroup } from '../api.ts'
 import type { FrozenRound } from '../content.ts'
-import { mainGroups } from '../paper.ts'
-import { type Standing, timingFrom, timingSaid } from '../standing.ts'
-import type { AccountRow, PublicationRow } from './db.ts'
+import { PublicationRefused } from '../errors.ts'
+import { itemsInOrder, mainGroups } from '../paper.ts'
+import { type Standing, timingFrom, type TimingSaid, timingSaid } from '../standing.ts'
+import type { PublicationRow } from './db.ts'
 import { Publications } from './publications.ts'
 import type { AccountRead, PublicationDetail } from './reading.ts'
-import { rankOf } from './showing.ts'
+import type { PublicationSeen, Reader } from './showing.ts'
 
 /** how many people an answer to a check names; it says how many there are */
 const MOST_NAMED = 100
 
 const said = (at: number) => new Date(at).toISOString()
 const saidOrNull = (at: number | null) => (at === null ? null : said(at))
+const amountOrNull = (cents: number | null) => (cents === null ? null : amountOf(cents))
 
-const stageDto = ({ id, name, startsAt, endsAt }: StageWindow) => ({
+const stageDto = ({ id, name, startsAt, endsAt, appeals }: StageWindow) => ({
   id,
   name,
   startsAt: saidOrNull(startsAt),
   endsAt: saidOrNull(endsAt),
+  appeals,
 })
 
 const summaryDto = (publication: PublicationRow, standing: Standing) => ({
@@ -42,10 +48,9 @@ const summaryDto = (publication: PublicationRow, standing: Standing) => ({
   confirmedAt: saidOrNull(publication.confirmedAt),
 })
 
-const roundDto = ({ figures: _figures, items, ...round }: FrozenRound) => ({
-  ...round,
-  items: items.map(({ planHash: _planHash, calculator: _calculator, ...item }) => item),
-})
+/** what units of a kind are called; null for everybody */
+const kindIn = ({ unitTypes }: Pick<FrozenRound, 'unitTypes'>, level: string) =>
+  unitTypes.find(({ id }) => id === level)?.name ?? null
 
 const detailDto = ({
   publication,
@@ -53,36 +58,48 @@ const detailDto = ({
   names,
   appeals,
   replaces,
+  previous,
   timezone,
-}: PublicationDetail) => ({
-  ...summaryDto(publication, standing),
-  notes: publication.notes,
-  revision: publication.revision,
-  contentHash: publication.contentHash,
-  madeAt: said(publication.madeAt),
-  madeBy: names.get(publication.madeBy) ?? null,
-  confirmedBy:
-    publication.confirmedBy === null ? null : (names.get(publication.confirmedBy) ?? null),
-  endReason: publication.endReason,
-  timezone,
-  round: roundDto(publication.round),
-  figures: publication.round.figures,
-  appeals,
-  replaces,
-})
-
-const accountDto = (
-  row: Omit<AccountRow, 'namesake'>,
-  groups: readonly { readonly id: string }[],
-) => ({
-  participantId: row.participantId,
-  displayName: row.displayName,
-  businessNo: row.businessNo,
-  units: row.units,
-  total: row.total,
-  rank: rankOf(row),
-  groups: groups.map(({ id }) => ({ id, value: row.groups[id] ?? '0.00' })),
-})
+  levels,
+  seen,
+}: PublicationDetail) => {
+  const { round } = publication
+  const groups = new Map(round.groups.map((group) => [group.id, group.name]))
+  return {
+    ...summaryDto(publication, standing),
+    notes: publication.notes,
+    revision: publication.revision,
+    contentHash: publication.contentHash,
+    madeAt: said(publication.madeAt),
+    madeBy: names.get(publication.madeBy) ?? null,
+    confirmedBy:
+      publication.confirmedBy === null ? null : (names.get(publication.confirmedBy) ?? null),
+    endReason: publication.endReason,
+    timezone,
+    groups: mainGroups(round.groups).map(({ id, name }) => ({ id, name })),
+    items: itemsInOrder(round.groups, round.items)
+      .filter(({ status }) => status === 'active')
+      .map(({ id, title, groupId, channels }) => ({
+        id,
+        title,
+        groupId,
+        group: groups.get(groupId) ?? null,
+        channels,
+      })),
+    levels: levels.map(({ id, units, least, most, same }) => ({
+      id,
+      name: kindIn(round, id),
+      units: Math.max(1, units.length),
+      least,
+      most,
+      same: same.flatMap((level) => kindIn(round, level) ?? []),
+    })),
+    appeals,
+    replaces,
+    previous,
+    seen,
+  }
+}
 
 const ledgerDto = ({ account, round, versions }: AccountRead) => ({
   account: account.account,
@@ -121,11 +138,79 @@ const ledgerDto = ({ account, round, versions }: AccountRead) => ({
       recognition:
         claim.recognitionId === null || claim.decidedAt === null
           ? null
-          : { id: claim.recognitionId, createdAt: said(claim.decidedAt) },
+          : {
+              id: claim.recognitionId,
+              createdAt: said(claim.decidedAt),
+              values: claim.recognition ?? {},
+            },
       worth: claim.worth,
     }
   }),
 })
+
+const seenDto = ({
+  publication,
+  standing,
+  timezone,
+  appeals,
+  seenAt,
+  listOver,
+  list,
+  mine,
+}: PublicationSeen) => ({
+  id: publication.id,
+  batchId: publication.batchId,
+  name: publication.name,
+  notes: publication.notes,
+  state: standing.state,
+  timezone,
+  asOf: said(publication.asOf),
+  opensAt: saidOrNull(standing.opensAt),
+  closesAt: saidOrNull(standing.closesAt),
+  closedBy: standing.closedBy,
+  endReason: publication.endReason,
+  people: publication.people,
+  appeals: { open: appeals.open, until: saidOrNull(appeals.until) },
+  seenAt: saidOrNull(seenAt),
+  list: list === null ? null : { ...list, within: list.within?.name ?? null },
+  listOver,
+  mine:
+    mine === null
+      ? null
+      : {
+          displayName: mine.account.displayName,
+          businessNo: mine.account.businessNo,
+          units: mine.account.units.map(({ id, name }) => ({ id, name })),
+          places: mine.places.map((place) => ({
+            ...place,
+            kind: kindIn(publication.round, place.level),
+          })),
+          previous:
+            mine.previous === null
+              ? null
+              : {
+                  name: mine.previous.name,
+                  total: mine.previous.total,
+                  moves: mine.previous.moves,
+                },
+          ...ledgerDto(mine),
+          since: mine.since,
+        },
+})
+
+/** as many rows of what there is to look over as one page of it holds */
+const CHECKED = 20
+
+const OWN: Reader = { kind: 'own' }
+
+/** a reader of their own hands over no settings that could be refused */
+const asIs = <A, E, R>(read: Effect.Effect<A, E | PublicationRefused, R>) =>
+  Effect.catchIf(
+    read,
+    (error): error is Extract<E | PublicationRefused, PublicationRefused> =>
+      error instanceof PublicationRefused,
+    (refused) => Effect.die(refused),
+  )
 
 /** a page of events goes on after the last one read */
 const eventsOf = (id: string) => `assessment-publication-events:${id}`
@@ -190,6 +275,7 @@ export const publicationApiHandlers = HttpApiBuilder.group(
           {
             name: payload.name,
             asOf: payload.asOf === null ? null : Date.parse(payload.asOf),
+            like: payload.like,
           },
           principal,
         )
@@ -288,59 +374,268 @@ export const publicationApiHandlers = HttpApiBuilder.group(
         }
       }),
 
+      getMoments: Effect.fn('assessmentPublication.moments.handler')(function* ({ params }) {
+        const { choosing } = yield* Publications
+        const principal = yield* CurrentUser
+        const span = yield* choosing.span(principal.tenantId, params.batchId, principal)
+        return {
+          span:
+            span === null
+              ? null
+              : {
+                  from: said(span.from),
+                  to: said(span.to),
+                  timezone: span.timezone,
+                  stages: span.stages.map(stageDto),
+                  steps: span.steps.map(({ at, reviewing }) => ({ at: said(at), reviewing })),
+                },
+        }
+      }),
+
+      getMomentCounts: Effect.fn('assessmentPublication.momentCounts.handler')(function* ({
+        params,
+        query,
+      }) {
+        const { choosing } = yield* Publications
+        const principal = yield* CurrentUser
+        return yield* choosing.counts(
+          principal.tenantId,
+          params.batchId,
+          query.at === undefined ? null : Date.parse(query.at),
+          principal,
+        )
+      }),
+
+      getMomentMoves: Effect.fn('assessmentPublication.momentMoves.handler')(function* ({
+        params,
+        query,
+      }) {
+        const { choosing } = yield* Publications
+        const principal = yield* CurrentUser
+        return {
+          people: yield* choosing.moved(
+            principal.tenantId,
+            params.batchId,
+            Date.parse(query.at),
+            principal,
+          ),
+        }
+      }),
+
+      listPublicationUnits: Effect.fn('assessmentPublication.units.handler')(function* ({
+        params,
+        query,
+      }) {
+        const { reading } = yield* Publications
+        const principal = yield* CurrentUser
+        const { units, ...found } = yield* reading.units(
+          principal.tenantId,
+          params.publicationId,
+          query.q,
+          principal,
+        )
+        return { ...found, units: units.map((unit) => ({ ...unit, mean: amountOf(unit.mean) })) }
+      }),
+
+      getPublicationResults: Effect.fn('assessmentPublication.results.handler')(function* ({
+        params,
+        query,
+      }) {
+        const { reading } = yield* Publications
+        const principal = yield* CurrentUser
+        const { round, unit, holds, rows, ...found } = yield* reading.lies(
+          principal.tenantId,
+          params.publicationId,
+          query.unitId,
+          principal,
+        )
+        return {
+          ...found,
+          unit:
+            unit === null
+              ? null
+              : { id: unit.id, name: unit.name, kind: kindIn(round, unit.level) },
+          holds: holds.flatMap(({ level, units }) => {
+            const kind = kindIn(round, level)
+            return kind === null ? [] : [{ kind, units }]
+          }),
+          rows: rows.map(({ id, name, bins, at, beside, ...lie }) => ({
+            id,
+            name,
+            bins,
+            at,
+            beside,
+            mean: amountOf(lie.mean),
+            median: amountOf(lie.median),
+            deviation: amountOf(lie.deviation),
+            lowest: amountOf(lie.lowest),
+            highest: amountOf(lie.highest),
+          })),
+        }
+      }),
+
       listPublicationAccounts: Effect.fn('assessmentPublication.accounts.handler')(function* ({
         params,
         query,
       }) {
         const { reading } = yield* Publications
         const principal = yield* CurrentUser
-        const { round, items, ...page } = yield* reading.accounts(
+        const { round, levels, items, ...page } = yield* reading.accounts(
           principal.tenantId,
           params.publicationId,
           {
             page: pageNumber(query.page),
             limit: pageSize(query.limit, DEFAULT_PAGE_SIZE),
-            sort: query.sort ?? 'rank',
-            ...(query.q === undefined ? {} : { q: query.q }),
-            ...(query.unitId === undefined ? {} : { unitId: query.unitId }),
+            sort: query.sort,
+            q: query.q,
+            unitId: query.unitId,
+            moved: query.only === 'moved',
+            unseen: query.only === 'unseen',
           },
           principal,
         )
-        const groups = mainGroups(round.groups)
-        return { ...page, items: items.map((row) => accountDto(row, groups)) }
+        return {
+          ...page,
+          levels: levels.map((id) => ({ id, name: kindIn(round, id) })),
+          items: items.map(({ total, parts, change, seenAt, ...row }) => ({
+            ...row,
+            total: amountOf(total),
+            groups: parts.map(amountOf),
+            change: amountOrNull(change),
+            seenAt: saidOrNull(seenAt),
+          })),
+        }
       }),
 
-      getPublicationAccount: Effect.fn('assessmentPublication.account.handler')(function* ({
+      getPublicationAppeals: Effect.fn('assessmentPublication.appeals.handler')(function* ({
         params,
       }) {
         const { reading } = yield* Publications
         const principal = yield* CurrentUser
-        const read = yield* reading.account(
+        return {
+          appeals: yield* reading.contested(
+            principal.tenantId,
+            params.publicationId,
+            params.participantId,
+            principal,
+          ),
+        }
+      }),
+
+      getPublicationChecks: Effect.fn('assessmentPublication.checks.handler')(function* ({
+        params,
+      }) {
+        const { checking } = yield* Publications
+        const principal = yield* CurrentUser
+        const { checked, ...found } = yield* checking.checks(
           principal.tenantId,
           params.publicationId,
-          params.participantId,
           principal,
         )
         return {
-          ...accountDto(read.account, mainGroups(read.round.groups)),
-          ...ledgerDto(read),
+          ...found,
+          checked: checked === null ? null : { at: said(checked.at), fine: checked.fine },
         }
+      }),
+
+      getPublicationSince: Effect.fn('assessmentPublication.since.handler')(function* ({ params }) {
+        const { checking } = yield* Publications
+        const principal = yield* CurrentUser
+        const { at, ...found } = yield* checking.since(
+          principal.tenantId,
+          params.publicationId,
+          principal,
+        )
+        return { ...found, at: said(at) }
+      }),
+
+      listPublicationUncounted: Effect.fn('assessmentPublication.uncounted.handler')(function* ({
+        params,
+        query,
+      }) {
+        const { checking } = yield* Publications
+        const principal = yield* CurrentUser
+        const { items, ...page } = yield* checking.uncounted(
+          principal.tenantId,
+          params.publicationId,
+          { page: pageNumber(query.page), limit: pageSize(query.limit, CHECKED) },
+          principal,
+        )
+        return {
+          ...page,
+          items: items.map(({ entryId, displayName, unit, itemTitle, status, savedAt }) => ({
+            entryId,
+            displayName,
+            unit,
+            itemTitle,
+            status,
+            savedAt: saidOrNull(savedAt),
+          })),
+        }
+      }),
+
+      listPublicationTies: Effect.fn('assessmentPublication.ties.handler')(function* ({
+        params,
+        query,
+      }) {
+        const { checking } = yield* Publications
+        const principal = yield* CurrentUser
+        const { items, ...page } = yield* checking.ties(
+          principal.tenantId,
+          params.publicationId,
+          { page: pageNumber(query.page), limit: pageSize(query.limit, CHECKED) },
+          principal,
+        )
+        return { ...page, items: items.map((tie) => ({ ...tie, total: amountOf(tie.total) })) }
       }),
 
       listPublicationDifferences: Effect.fn('assessmentPublication.differences.handler')(
         function* ({ params, query }) {
-          const { reading } = yield* Publications
+          const { checking } = yield* Publications
           const principal = yield* CurrentUser
-          const { at, ...page } = yield* reading.differences(
+          const { items, titles, ...page } = yield* checking.differences(
             principal.tenantId,
             params.publicationId,
-            query.against ?? null,
-            { page: pageNumber(query.page), limit: pageSize(query.limit, DEFAULT_PAGE_SIZE) },
+            query.against,
+            { page: pageNumber(query.page), limit: pageSize(query.limit, CHECKED) },
             principal,
           )
-          return { ...page, at: said(at) }
+          return {
+            ...page,
+            items: items.map(({ name, number, from, to, items: moved, ...row }) => ({
+              ...row,
+              displayName: name,
+              businessNo: number,
+              from: amountOrNull(from),
+              to: amountOrNull(to),
+              items: moved.map((item) => ({
+                title: titles.get(item.itemId) ?? '',
+                from: item.from,
+                to: item.to,
+              })),
+            })),
+          }
         },
       ),
+
+      exportPublication: Effect.fn('assessmentPublication.export.handler')(function* ({
+        params,
+        payload,
+      }) {
+        const { exporting } = yield* Publications
+        const principal = yield* CurrentUser
+        const bytes = yield* exporting.write(
+          principal.tenantId,
+          params.publicationId,
+          payload,
+          yield* requestLocale,
+          principal,
+        )
+        return HttpServerResponse.uint8Array(bytes, {
+          contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          headers: { 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' },
+        })
+      }),
 
       listPublicationEvents: Effect.fn('assessmentPublication.events.handler')(function* ({
         params,
@@ -371,6 +666,8 @@ export const publicationApiHandlers = HttpApiBuilder.group(
             occurredAt: at,
             changes: kind === 'changed' ? details : {},
             asOf: kind === 'made' || kind === 'remade' ? String(details['asOf']) : null,
+            people: kind === 'made' || kind === 'remade' ? Number(details['people']) : null,
+            timing: kind === 'confirmed' ? (details['timing'] as TimingSaid) : null,
             reason: kind === 'ended' ? String(details['reason']) : null,
             check:
               kind === 'checked'
@@ -398,60 +695,45 @@ export const publicationApiHandlers = HttpApiBuilder.group(
         )
         return {
           timezone,
-          publications: publications.map(({ publication: { id, name }, standing }) => ({
-            id,
-            name,
-            state: standing.state as Exclude<Standing['state'], 'draft'>,
-            opensAt: saidOrNull(standing.opensAt),
-            closesAt: saidOrNull(standing.closesAt),
-          })),
+          publications: publications.map(
+            ({ publication: { id, name }, standing, total, seenAt }) => ({
+              id,
+              name,
+              state: standing.state as Exclude<Standing['state'], 'draft'>,
+              opensAt: saidOrNull(standing.opensAt),
+              closesAt: saidOrNull(standing.closesAt),
+              total,
+              seenAt: saidOrNull(seenAt),
+            }),
+          ),
         }
       }),
 
-      getMyPublication: Effect.fn('assessmentPublication.read.handler')(function* ({
+      getMyPublication: Effect.fn('assessmentPublication.read.handler')(function* ({ params }) {
+        const { showing } = yield* Publications
+        const principal = yield* CurrentUser
+        return seenDto(
+          yield* asIs(showing.read(principal.tenantId, params.publicationId, OWN, principal)),
+        )
+      }),
+
+      seePublication: Effect.fn('assessmentPublication.see.handler')(function* ({ params }) {
+        const { showing } = yield* Publications
+        const principal = yield* CurrentUser
+        return {
+          seenAt: said(yield* showing.see(principal.tenantId, params.publicationId, principal)),
+        }
+      }),
+
+      getMyStanding: Effect.fn('assessmentPublication.standing.handler')(function* ({
         params,
         query,
       }) {
         const { showing } = yield* Publications
         const principal = yield* CurrentUser
-        const { publication, standing, timezone, appeals, others, mine } = yield* showing.read(
-          principal.tenantId,
-          params.publicationId,
-          { as: query.as ?? null },
-          principal,
+        return yield* asIs(
+          showing.standing(principal.tenantId, params.publicationId, OWN, query.level, principal),
         )
-        return {
-          id: publication.id,
-          batchId: publication.batchId,
-          name: publication.name,
-          notes: publication.notes,
-          state: standing.state,
-          timezone,
-          asOf: said(publication.asOf),
-          opensAt: saidOrNull(standing.opensAt),
-          closesAt: saidOrNull(standing.closesAt),
-          closedBy: standing.closedBy,
-          endReason: publication.endReason,
-          people: publication.people,
-          appeals,
-          others,
-          mine:
-            mine === null
-              ? null
-              : {
-                  displayName: mine.account.displayName,
-                  businessNo: mine.account.businessNo,
-                  units: mine.account.units,
-                  rank: mine.rank,
-                  rankWithin:
-                    mine.rankWithin === null
-                      ? null
-                      : { id: mine.rankWithin.id, name: mine.rankWithin.name },
-                  previous: mine.previous,
-                  ...ledgerDto(mine),
-                  since: mine.since,
-                },
-        }
       }),
 
       listPublicationPeople: Effect.fn('assessmentPublication.people.handler')(function* ({
@@ -460,15 +742,72 @@ export const publicationApiHandlers = HttpApiBuilder.group(
       }) {
         const { showing } = yield* Publications
         const principal = yield* CurrentUser
+        return yield* asIs(
+          showing.people(
+            principal.tenantId,
+            params.publicationId,
+            OWN,
+            {
+              level: query.level,
+              q: query.q,
+              unitId: query.unitId,
+              order: query.order,
+              page: pageNumber(query.page),
+              limit: pageSize(query.limit, DEFAULT_PAGE_SIZE),
+            },
+            principal,
+          ),
+        )
+      }),
+
+      previewPublication: Effect.fn('assessmentPublication.preview.handler')(function* ({
+        params,
+        payload: { participantId, audience },
+      }) {
+        const { showing } = yield* Publications
+        const principal = yield* CurrentUser
+        return seenDto(
+          yield* showing.read(
+            principal.tenantId,
+            params.publicationId,
+            { kind: 'as', participantId, audience },
+            principal,
+          ),
+        )
+      }),
+
+      previewStanding: Effect.fn('assessmentPublication.previewStanding.handler')(function* ({
+        params,
+        payload: { participantId, audience, level },
+      }) {
+        const { showing } = yield* Publications
+        const principal = yield* CurrentUser
+        return yield* showing.standing(
+          principal.tenantId,
+          params.publicationId,
+          { kind: 'as', participantId, audience },
+          level,
+          principal,
+        )
+      }),
+
+      previewPeople: Effect.fn('assessmentPublication.previewPeople.handler')(function* ({
+        params,
+        payload: { participantId, audience, level, q, unitId, order, page, limit },
+      }) {
+        const { showing } = yield* Publications
+        const principal = yield* CurrentUser
         return yield* showing.people(
           principal.tenantId,
           params.publicationId,
+          { kind: 'as', participantId, audience },
           {
-            as: query.as ?? null,
-            q: query.q,
-            unitId: query.unitId,
-            page: pageNumber(query.page),
-            limit: pageSize(query.limit, DEFAULT_PAGE_SIZE),
+            level,
+            q,
+            unitId,
+            order,
+            page: pageNumber(page === undefined ? undefined : String(page)),
+            limit: pageSize(limit === undefined ? undefined : String(limit), DEFAULT_PAGE_SIZE),
           },
           principal,
         )

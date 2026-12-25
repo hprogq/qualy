@@ -90,6 +90,51 @@ export const startedBatchFor = async (scratch: Scratch): Promise<string> => {
   return batch
 }
 
+/** What a round comes to as of now, on show with everybody's place and results. */
+export const publishedIn = async (batch: string): Promise<string> => {
+  const cookie = await signIn('admin')
+  const write = async (method: string, path: string, input: object) => {
+    const response = await fetch(`${site}/api/assessment${path}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    if (!response.ok) {
+      throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    }
+    return (
+      (await response.json()) as {
+        publication: {
+          id: string
+          revision: number
+          contentHash: string
+          audience: object
+          levels: { id: string }[]
+        }
+      }
+    ).publication
+  }
+  const made = await write('POST', `/batches/${batch}/publications`, {
+    name: 'RSC publication',
+    asOf: null,
+    like: null,
+  })
+  const decided = await write('PATCH', `/publications/${made.id}`, {
+    revision: made.revision,
+    audience: {
+      ...made.audience,
+      others: 'groups',
+      order: 'rank',
+      ranks: made.levels.map(({ id }) => id),
+    },
+  })
+  await write('POST', `/publications/${made.id}/confirmation`, {
+    contentHash: decided.contentHash,
+    revision: decided.revision,
+  })
+  return made.id
+}
+
 /**
  * The student made a reviewer in a batch, through the business api: a role
  * that processes reviews, granted to them over their own unit there.

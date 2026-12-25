@@ -17,23 +17,25 @@ describe('a round published', () => {
     await signIn(page, 'lead')
     await page.goto(`/assessment/batches/${stack.round}/publications`)
     const name = page.getByRole('textbox', { name: '公示名称' })
-    await press(page.getByTestId('publication-new'), name)
+    await press(page.getByTestId('publication-to-make'), name)
     await name.fill(NAME)
     await page.getByTestId('publication-make').click()
 
     // a draft: how the results lie, and nobody but its lead sees it
-    await page.getByTestId('publication-facts').waitFor({ timeout: 60_000 })
+    await page.getByTestId('results-tab').waitFor({ timeout: 60_000 })
     await page.getByRole('heading', { name: NAME }).waitFor()
     // read once the dialog is gone, with what it laid over the page
     await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
     expect(await graveViolations(page, 'a draft publication')).toEqual([])
 
     // what it says of the student, as whoever publishes reads it
-    await page.getByRole('tab', { name: '公示名单' }).click()
-    await page.getByRole('searchbox').fill(stack.student.businessNo)
-    const row = page.getByTestId('publication-result')
+    await page.getByRole('searchbox', { name: '搜索人员' }).fill(stack.student.businessNo)
+    const row = page.getByTestId('account-row')
     await expect.poll(() => row.count(), { timeout: 20_000 }).toBe(1)
-    const total = /\d+\.\d\d/.exec((await row.textContent()) ?? '')?.[0]
+    // the last figure of the line that is no difference from the time before
+    const total = [...((await row.textContent()) ?? '').matchAll(/(?<![+−\d.])\d+\.\d\d/g)].at(
+      -1,
+    )?.[0]
     expect(total).toBeDefined()
 
     // what is still to be decided about it
@@ -41,7 +43,7 @@ describe('a round published', () => {
     await page.getByTestId('publication-settings').waitFor()
     expect(await graveViolations(page, 'the settings of a publication')).toEqual([])
 
-    await page.getByTestId('publication-ask-confirm').click()
+    await page.getByTestId('publication-to-confirm').click()
     await page.getByTestId('publication-confirm').click()
     await expect
       .poll(() => page.getByTestId('publication-state').getAttribute('data-state'), {

@@ -414,6 +414,11 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-assessment/api/limits': 'how much one request of the contract may hold',
   '@qualy/plugin-assessment/api/results': 'an account as it goes over the wire, line by line',
   '@qualy/plugin-assessment/client/note': 'the small markup a round is written about in, drawn',
+  '@qualy/plugin-assessment/client/kept-claim':
+    'a claim of an account somebody kept, in the drawer every page opens a claim in',
+  '@qualy/plugin-assessment/client/seats': 'where moments fall along a strip of the round',
+  '@qualy/plugin-assessment/identity': 'what a claim is called, by the fields that tell it apart',
+  '@qualy/plugin-assessment/sheets': 'the workbook every export of a round is written in',
   '@qualy/plugin-assessment/client/round':
     'what a page about a round is built from: its frame, its clock and an account',
   '@qualy/plugin-assessment/surfaces': 'the slot tokens assessment publishes',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PersonAsOf, RoundAsOf } from '@qualy/plugin-assessment/plugin'
-import { audienceFits, audienceOver, defaultAudience } from '../src/audience.ts'
+import { audienceFits, audienceOver, defaultAudience, WHOLE } from '../src/audience.ts'
 import { differencesOf, freeze, heldOf, isWhole, sameFrame } from '../src/content.ts'
 import { itemsInOrder, mainGroups } from '../src/paper.ts'
 
@@ -258,8 +258,9 @@ describe('what is shown of whom', () => {
       others: 'none',
       items: ['filed'],
       within: null,
-      ranks: false,
-      rankWithin: null,
+      order: 'name',
+      numbers: false,
+      ranks: [],
       ties: [],
     })
   })
@@ -269,15 +270,25 @@ describe('what is shown of whom', () => {
       others: 'items' as const,
       items: ['filed', 'gone'],
       within: 'school',
-      ranks: true,
-      rankWithin: 'class',
+      order: 'rank' as const,
+      numbers: false,
+      ranks: ['school', 'class', WHOLE],
       ties: ['g', 'gone'],
     }
     expect(audienceFits(audience, frame)).toBe(false)
     const over = audienceOver(audience, frame)
-    expect(over).toEqual({ ...audience, items: ['filed'], within: null, ties: ['g'] })
+    expect(over).toEqual({
+      ...audience,
+      items: ['filed'],
+      within: null,
+      ranks: ['class', WHOLE],
+      ties: ['g'],
+    })
     expect(audienceFits(over, frame)).toBe(true)
     expect(audienceFits({ ...over, ties: ['g', 'g'] }, frame)).toBe(false)
+    // with nothing left to be ranked by, a list goes by names
+    expect(audienceOver({ ...audience, ranks: ['school'] }, frame).order).toBe('name')
+    expect(audienceOver({ ...audience, ranks: [], numbers: true }, frame).order).toBe('number')
   })
 })
 

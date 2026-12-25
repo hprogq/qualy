@@ -5,14 +5,24 @@ import { renderScreen as render, withDocumentContext } from '@qualy/testkit/brow
 import '../../../../../../apps/web/src/app.css'
 import { emptyManifest, fakeClient } from '@qualy/testkit/browser'
 import type {
+  OwnPublication,
+  PublicationAccounts,
   PublicationAudience,
+  PublicationChecks,
   PublicationDetail,
-  PublicationShown,
+  PublicationResults,
+  PublicationStage,
   PublicationSummary,
+  PublicationUnit,
+  Seen,
+  SeenMine,
+  SeenPeople,
+  SeenPerson,
+  SeenStanding,
 } from '../../src/client/api.ts'
 
-// A round with one paper in two groups, and its publications, for the pages
-// that show them.
+// A round with one paper in two groups, three people in it, and its
+// publications, for the pages that show them.
 
 export { addressNow, apiError } from '@qualy/testkit/browser'
 
@@ -21,6 +31,7 @@ export const FIRST = '01920000-0000-7000-8000-000000000001'
 export const SECOND = '01920000-0000-7000-8000-000000000002'
 export const LI = '01920000-0000-7000-8000-0000000000a1'
 export const ZHANG = '01920000-0000-7000-8000-0000000000a2'
+export const WANG = '01920000-0000-7000-8000-0000000000a3'
 const id = (last: string) => `01920000-0000-7000-8000-0000000001${last}`
 export const SHEET = id('00')
 export const CONDUCT = id('01')
@@ -30,14 +41,18 @@ export const OFFENCE = id('12')
 export const RACE = id('13')
 export const CLASS = id('21')
 export const COLLEGE = id('22')
+export const ONE = id('23')
+export const TWO = id('24')
 export const FILLING = id('31')
 export const SHOWING = id('32')
+export const APPEALING = id('33')
+export const CLAIM_RACE = id('41')
+export const CLAIM_SERVICE = id('42')
 
 export const PAGES = [
   { id: 'assessment/batch', path: '/assessment/batches/:batchId' },
   { id: 'assessment/batch-my-entries', path: '/assessment/batches/:batchId/my-entries' },
   { id: 'assessment/batch-my-result', path: '/assessment/batches/:batchId/my-result' },
-  { id: 'assessment/batch-results', path: '/assessment/batches/:batchId/results' },
   { id: 'assessment-publication/round', path: '/assessment/batches/:batchId/published' },
   { id: 'assessment-publication/manage', path: '/assessment/batches/:batchId/publications' },
 ].map((entry) => ({ ...entry, layout: 'admin' }))
@@ -70,19 +85,28 @@ export const audience: PublicationAudience = {
   others: 'none',
   items: [SERVICE, RACE],
   within: null,
-  ranks: false,
-  rankWithin: null,
+  order: 'name',
+  numbers: false,
+  ranks: [],
   ties: [],
 }
 
-export const stages = [
+export const stages: readonly PublicationStage[] = [
   {
     id: FILLING,
     name: '填报',
     startsAt: '2026-03-01T00:00:00.000Z',
     endsAt: '2026-03-10T16:00:00.000Z',
+    appeals: false,
   },
-  { id: SHOWING, name: '结果公示', startsAt: null, endsAt: null },
+  {
+    id: APPEALING,
+    name: '结果申诉',
+    startsAt: '2026-03-10T16:00:00.000Z',
+    endsAt: '2026-03-20T16:00:00.000Z',
+    appeals: true,
+  },
+  { id: SHOWING, name: '结果公示', startsAt: null, endsAt: null, appeals: false },
 ]
 
 export const summary = (over: Partial<PublicationSummary> = {}): PublicationSummary => ({
@@ -111,70 +135,147 @@ export const detail = (over: Partial<PublicationDetail> = {}): PublicationDetail
   confirmedBy: null,
   endReason: null,
   timezone: 'Asia/Shanghai',
-  round: {
-    name: '2026 春季综测',
-    timezone: 'Asia/Shanghai',
-    materialRange: '[2026-03-01,2026-09-01)',
-    groups: [
-      { id: SHEET, parentId: null, name: '综合测评', cap: '100.00', floor: null, order: 0 },
-      { id: CONDUCT, parentId: SHEET, name: '品德', cap: '5.00', floor: null, order: 1 },
-      { id: SPORTS, parentId: SHEET, name: '文体', cap: '10.00', floor: null, order: 2 },
-    ],
-    items: (
-      [
-        [SERVICE, '志愿服务', CONDUCT, 'participant'],
-        [OFFENCE, '违纪扣分', CONDUCT, 'administrative'],
-        [RACE, '体育竞赛', SPORTS, 'participant'],
-      ] as const
-    ).map(([one, title, groupId, channel], order) => ({
-      id: one,
-      title,
-      type: 'evidence',
-      status: 'active' as const,
-      groupId,
-      order,
-      revisionId: `${one}-1`,
-      revisionNo: 1,
-      channels: [channel],
-    })),
-    unitTypes: [
-      { id: CLASS, name: '班级' },
-      { id: COLLEGE, name: '学院' },
-    ],
-  },
-  figures: {
-    people: 3,
-    highest: '7.00',
-    lowest: '-0.50',
-    mean: '3.17',
-    median: '3.00',
-    zero: 0,
-    capped: 1,
-    claims: { counted: 4, uncounted: 1, undecided: 2, unsent: 0 },
-    spread: [
-      { from: '-0.50', to: '3.25', people: 2 },
-      { from: '3.26', to: '7.01', people: 1 },
-    ],
-  },
+  groups: [
+    { id: CONDUCT, name: '品德' },
+    { id: SPORTS, name: '文体' },
+  ],
+  items: (
+    [
+      [SERVICE, '志愿服务', CONDUCT, '品德', 'participant'],
+      [OFFENCE, '违纪扣分', CONDUCT, '品德', 'administrative'],
+      [RACE, '体育竞赛', SPORTS, '文体', 'participant'],
+    ] as const
+  ).map(([one, title, groupId, group, channel]) => ({
+    id: one,
+    title,
+    groupId,
+    group,
+    channels: [channel],
+  })),
+  levels: [
+    { id: CLASS, name: '班级', units: 2, least: 1, most: 2, same: [] },
+    { id: COLLEGE, name: '学院', units: 1, least: 3, most: 3, same: ['学校'] },
+  ],
   appeals: true,
   replaces: null,
+  previous: null,
+  seen: null,
   ...over,
 })
 
-const unit = (name: string) => [
-  { id: `${name}-id`, typeId: CLASS, name },
-  { id: 'college-id', typeId: COLLEGE, name: '软件学院' },
+export const units: readonly PublicationUnit[] = [
+  {
+    id: ONE,
+    parentId: null,
+    level: CLASS,
+    name: '软件一班',
+    people: 2,
+    mean: '4.50',
+    unseen: null,
+  },
+  {
+    id: TWO,
+    parentId: null,
+    level: CLASS,
+    name: '软件二班',
+    people: 1,
+    mean: '0.50',
+    unseen: null,
+  },
 ]
+
+const lie = (one: string | null, name: string, mean: string) => ({
+  id: one,
+  name,
+  mean,
+  median: mean,
+  deviation: '1.00',
+  lowest: '-0.50',
+  highest: '7.00',
+  bins: Array.from({ length: 56 }, (_, at) => (at % 28 === 0 ? 1 : 0)),
+  at: { lower: 0, median: 28, upper: 40 },
+  beside: null,
+})
+
+export const results = (over: Partial<PublicationResults> = {}): PublicationResults => ({
+  unit: null,
+  people: 3,
+  holds: [{ kind: '班级', units: 2 }],
+  rows: [lie(null, '', '3.17'), lie(CONDUCT, '品德', '1.50'), lie(SPORTS, '文体', '1.67')],
+  seen: null,
+  ...over,
+})
+
+type AccountRow = PublicationAccounts['items'][number]
+
+export const accountRow = (over: Partial<AccountRow> = {}): AccountRow => ({
+  participantId: LI,
+  displayName: '李四',
+  businessNo: '20260003',
+  unit: '软件一班',
+  places: [2, 2],
+  total: '2.00',
+  groups: ['0.00', '2.00'],
+  change: null,
+  seenAt: null,
+  ...over,
+})
+
+export const accounts = (over: Partial<PublicationAccounts> = {}): PublicationAccounts => {
+  const items = over.items ?? [
+    accountRow({
+      participantId: ZHANG,
+      displayName: '张三',
+      businessNo: '20260001',
+      places: [1, 1],
+      total: '7.00',
+      groups: ['5.00', '2.00'],
+    }),
+    accountRow(),
+    accountRow({
+      participantId: WANG,
+      displayName: '王五',
+      businessNo: '20260005',
+      unit: '软件二班',
+      places: [3, 1],
+      total: '-0.50',
+      groups: ['-0.50', '0.00'],
+    }),
+  ]
+  return {
+    total: items.length,
+    page: 1,
+    pageSize: 50,
+    levels: [
+      { id: COLLEGE, name: '学院' },
+      { id: CLASS, name: '班级' },
+    ],
+    moved: null,
+    unseen: null,
+    ...over,
+    items,
+  }
+}
+
+export const checks = (over: Partial<PublicationChecks> = {}): PublicationChecks => ({
+  uncounted: { reviewing: 0, unsent: 0 },
+  ties: { people: 0, groups: 0 },
+  previous: null,
+  checked: null,
+  ...over,
+})
 
 /** 李四's account: a race that counted, and a claim of service that did not */
 const ledger = {
   account: {
     total: '2.00',
-    groups: [
-      [SHEET, null, 0, '综合测评', '2.00', '100.00'] as const,
-      [CONDUCT, SHEET, 1, '品德', '0.00', '5.00'] as const,
-      [SPORTS, SHEET, 1, '文体', '2.00', '10.00'] as const,
-    ].map(([groupId, parentGroupId, depth, name, final, cap]) => ({
+    groups: (
+      [
+        [SHEET, null, 0, '综合测评', '2.00', '100.00'],
+        [CONDUCT, SHEET, 1, '品德', '0.00', '5.00'],
+        [SPORTS, SHEET, 1, '文体', '2.00', '10.00'],
+      ] as const
+    ).map(([groupId, parentGroupId, depth, name, final, cap]) => ({
       groupId,
       parentGroupId,
       depth,
@@ -193,7 +294,7 @@ const ledger = {
         label: '体育竞赛',
         value: '2.00',
         itemId: RACE,
-        provenance: { entryId: 'claim-race' },
+        provenance: { entryId: CLAIM_RACE },
       },
       {
         lineId: 'line-2',
@@ -201,29 +302,40 @@ const ledger = {
         label: '志愿服务',
         value: '0.00',
         itemId: SERVICE,
-        provenance: { entryId: 'claim-service' },
+        provenance: { entryId: CLAIM_SERVICE },
       },
     ],
   },
-  items: detail().round.items.map((item) => ({
-    id: item.id,
-    title: item.title,
-    itemType: item.type,
-    status: item.status,
-    scoreGroupId: item.groupId,
-    sortOrder: item.order,
+  items: (
+    [
+      [SERVICE, '志愿服务', CONDUCT, 'participant'],
+      [OFFENCE, '违纪扣分', CONDUCT, 'administrative'],
+      [RACE, '体育竞赛', SPORTS, 'participant'],
+    ] as const
+  ).map(([one, title, scoreGroupId, channel], sortOrder) => ({
+    id: one,
+    title,
+    itemType: 'evidence',
+    status: 'active' as const,
+    scoreGroupId,
+    sortOrder,
     currentRevision: {
-      id: item.revisionId,
-      entryChannels: item.channels,
-      formConfig: { fields: [{ id: 'name', key: 'name', type: 'text', label: '名称' }] },
+      id: `${one}-1`,
+      entryChannels: [channel],
+      formConfig: {
+        fields: [
+          { id: 'name', key: 'name', type: 'text', label: '名称' },
+          { id: 'place', key: 'place', type: 'text', label: '地点' },
+        ],
+      },
       displayConfig: null,
       scoringConfig: null,
     },
   })),
   claims: (
     [
-      ['claim-race', RACE, 'approved', '校运会百米'],
-      ['claim-service', SERVICE, 'rejected', '图书馆志愿服务'],
+      [CLAIM_RACE, RACE, 'approved', '校运会百米'],
+      [CLAIM_SERVICE, SERVICE, 'rejected', '图书馆志愿服务'],
     ] as const
   ).map(([one, itemId, status, name]) => ({
     id: one,
@@ -233,31 +345,37 @@ const ledger = {
     createdAt: '2026-03-02T00:00:00.000Z',
     currentRevision: {
       id: `${one}-1`,
-      payload: { name },
+      payload: { name, place: '东操场' },
       createdAt: '2026-03-02T00:00:00.000Z',
     },
     recognition:
-      status === 'approved' ? { id: `${one}-r`, createdAt: '2026-03-05T00:00:00.000Z' } : null,
+      status === 'approved'
+        ? { id: `${one}-r`, createdAt: '2026-03-05T00:00:00.000Z', values: {} }
+        : null,
     worth: status === 'approved' ? '2.00' : null,
   })),
 }
 
-export const accountRow = (over: Record<string, unknown> = {}) => ({
-  participantId: LI,
+export const mine = (over: Partial<SeenMine> = {}): SeenMine => ({
   displayName: '李四',
   businessNo: '20260003',
-  units: unit('软件一班'),
-  total: '2.00',
-  rank: { place: 2, of: 3 },
-  groups: [
-    { id: CONDUCT, value: '0.00' },
-    { id: SPORTS, value: '2.00' },
+  units: [
+    { id: ONE, name: '软件一班' },
+    { id: id('25'), name: '软件学院' },
   ],
+  places: [],
+  previous: null,
+  ...ledger,
+  since: [],
   ...over,
 })
-export const account = { ...accountRow(), ...ledger }
 
-export const shown = (over: Partial<PublicationShown> = {}): PublicationShown => ({
+export const places: SeenMine['places'] = [
+  { level: CLASS, unit: { id: ONE, name: '软件一班' }, kind: '班级', place: 2, of: 12 },
+  { level: COLLEGE, unit: { id: id('25'), name: '软件学院' }, kind: '学院', place: 40, of: 300 },
+]
+
+export const seen = (over: Partial<Seen> = {}): Seen => ({
   id: FIRST,
   batchId: BATCH_ID,
   name: '第一次公示',
@@ -270,30 +388,92 @@ export const shown = (over: Partial<PublicationShown> = {}): PublicationShown =>
   closedBy: null,
   endReason: null,
   people: 3,
-  appeals: false,
-  others: { shown: 'none', within: null },
-  mine: {
-    displayName: '李四',
-    businessNo: '20260003',
-    units: unit('软件一班'),
-    rank: null,
-    rankWithin: null,
-    previous: null,
-    ...ledger,
-    since: [],
-  },
+  appeals: { open: false, until: null },
+  seenAt: '2026-03-11T01:02:03.000Z',
+  list: null,
+  listOver: false,
+  mine: mine(),
   ...over,
 })
 
-export const person = (over: Record<string, unknown> = {}) => ({
+export const list = (over: Partial<NonNullable<Seen['list']>> = {}): NonNullable<Seen['list']> => ({
+  shows: 'groups',
+  numbers: false,
+  order: 'rank',
+  orders: ['rank', 'name'],
+  within: null,
+  columns: [
+    { id: CONDUCT, name: '品德' },
+    { id: SPORTS, name: '文体' },
+  ],
+  ...over,
+})
+
+export const standing = (over: Partial<SeenStanding> = {}): SeenStanding => ({
+  people: 12,
+  rows: [
+    [null, '', '2.00', '1.25'],
+    [CONDUCT, '品德', '0.00', '0.75'],
+    [SPORTS, '文体', '2.00', '0.50'],
+  ].map(([one, name, own, mean]) => ({
+    id: one ?? null,
+    name: name!,
+    own: own!,
+    mean: mean!,
+    bins: Array.from({ length: 56 }, (_, at) => (at < 12 ? 1 : 0)),
+    at: 11,
+  })),
+  ...over,
+})
+
+export const person = (over: Partial<SeenPerson> = {}): SeenPerson => ({
   id: 'row-1',
   displayName: '李四',
+  businessNo: null,
   tag: null,
-  units: ['软件一班', '软件学院'],
+  unit: '软件一班',
   self: true,
   total: '2.00',
-  rank: { place: 2, of: 3 },
+  place: 2,
   values: ['0.00', '2.00'],
+  ...over,
+})
+
+export const people = (over: Partial<SeenPeople> = {}): SeenPeople => {
+  const items = over.items ?? [
+    person({
+      id: 'row-0',
+      displayName: '张三',
+      tag: '0001',
+      self: false,
+      total: '7.00',
+      place: 1,
+      values: ['5.00', '2.00'],
+    }),
+    person(),
+  ]
+  return {
+    total: items.length,
+    page: 1,
+    pageSize: 50,
+    own: null,
+    ownPage: 1,
+    parts: [],
+    partsOf: null,
+    unitsOf: null,
+    ...over,
+    items,
+  }
+}
+
+export const owned = (over: Partial<OwnPublication> = {}): OwnPublication => ({
+  id: FIRST,
+  name: '第一次公示',
+  state: 'open',
+  opensAt: '2026-03-11T00:00:00.000Z',
+  closesAt: null,
+  total: '2.00',
+  seenAt: null,
   ...over,
 })
 
@@ -301,18 +481,61 @@ export const pageOf = <T,>(items: readonly T[], over: Record<string, unknown> = 
   items,
   total: items.length,
   page: 1,
-  pageSize: 50,
+  pageSize: 20,
   ...over,
 })
 
+/** what a case does not play is asked for and never answers */
+const silent = Object.fromEntries(
+  [
+    'getMyPublication',
+    'getMyStanding',
+    'listPublicationPeople',
+    'previewPublication',
+    'previewStanding',
+    'previewPeople',
+    'getPublication',
+    'getPublicationAppeals',
+    'getPublicationChecks',
+    'getPublicationResults',
+    'getPublicationSince',
+    'getMoments',
+    'getMomentCounts',
+    'getMomentMoves',
+    'listPublicationAccounts',
+    'listPublicationDifferences',
+    'listPublicationEvents',
+    'listPublicationTies',
+    'listPublicationUncounted',
+    'listPublicationUnits',
+  ].map((name) => [name, () => Effect.never]),
+)
+
+/** a moment as the pages write it: with its year in any year but that one */
+export const moment = (said: string) => new RegExp(`(2026年)?${said.replaceAll('+', '\\+')}`)
+
+/** the room the shell of the product gives a page: a window's height at a desk, as much as it takes on a phone */
+const Room = ({ children }: { children: React.ReactNode }) => (
+  <div
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      ...(window.innerWidth < 768 ? { minHeight: '100dvh' } : { height: '100dvh' }),
+    }}
+  >
+    {children}
+  </div>
+)
+
 /** one of the round's pages, over whatever of the plugin's endpoints the case plays */
 export const renderPage = (
-  element: React.ReactNode,
+  page: React.ReactNode,
   route: string,
   endpoints: Record<string, unknown>,
-  as: { personal?: boolean; manage?: boolean } = {},
-) =>
-  render({
+  as: { personal?: boolean; manage?: boolean; assessment?: Record<string, unknown> } = {},
+) => {
+  const element = <Room>{page}</Room>
+  return render({
     client: withDocumentContext(
       fakeClient({
         app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
@@ -322,8 +545,9 @@ export const renderPage = (
               batch: batch({ personal: as.personal ?? true, manage: as.manage ?? false }),
             }),
           getReviewTracking: () => Effect.succeed({ available: false }),
+          ...as.assessment,
         },
-        assessmentPublication: endpoints,
+        assessmentPublication: { ...silent, ...endpoints },
       }),
       { 'settings/terms': { 'auth/business-number': '学工号' } },
     ),
@@ -333,7 +557,7 @@ export const renderPage = (
       { path: '/assessment/batches/:batchId', element },
       { path: '/assessment/batches/:batchId/my-entries', element: <div>claims</div> },
       { path: '/assessment/batches/:batchId/my-result', element: <div>current</div> },
-      { path: '/assessment/batches/:batchId/results', element: <div>roster</div> },
     ] as never,
     route,
   })
+}

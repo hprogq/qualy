@@ -6,6 +6,7 @@ import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import { PublicationDeleted } from '../actions.ts'
 import { type Audience, audienceFits } from '../audience.ts'
 import { PublicationChanged, type PublicationNotFound, PublicationRefused } from '../errors.ts'
+import { frameOf } from '../paper.ts'
 import { type Standing, type Timing, timingRefusal, timingSaid } from '../standing.ts'
 import type { Services } from './common.ts'
 import {
@@ -93,7 +94,10 @@ export const decidingOf = ({ withDb, audit, holdPublication, standings }: Servic
       holding(tenantId, id, as, (publication) =>
         Effect.gen(function* () {
           if (publication.revision !== revision) return yield* new PublicationChanged()
-          if (wanted.audience !== undefined && !audienceFits(wanted.audience, publication.round)) {
+          if (
+            wanted.audience !== undefined &&
+            !audienceFits(wanted.audience, frameOf(publication.round))
+          ) {
             return yield* new PublicationRefused({ reason: 'audience-unknown' })
           }
           const decided: Change = {

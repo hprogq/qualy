@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { sql } from 'kysely'
+import { type RawBuilder, sql } from 'kysely'
 import { db, epoch, msOf, msOrNull, uuids } from '../db/sql.ts'
 import type {
   AcceptedCode,
@@ -21,11 +21,11 @@ const act = (at: unknown, by: unknown): Act | null => {
 }
 
 /** when a grant's role stopped carrying a capability after a moment: the first time, which is when it was lost */
-const withdrawnAfter = (code: string, moment: string) => sql`(
+const withdrawnAfter = (code: RawBuilder<unknown>, moment: RawBuilder<unknown>) => sql`(
   select jsonb_build_object('at', extract(epoch from w.withdrawn_at) * 1000, 'by', w.withdrawn_by)
     from role_permission_withdrawals w
    where w.tenant_id = rg.tenant_id and w.role_id = rg.role_id
-     and w.permission_code = ${sql.ref(code)} and w.withdrawn_at >= ${sql.ref(moment)}
+     and w.permission_code = ${code} and w.withdrawn_at >= ${moment}
    order by w.withdrawn_at limit 1)`
 
 interface SourceRow {
@@ -81,7 +81,7 @@ const acceptedOf = (tenantId: string, batchId: string, userIds?: readonly string
                          'code', p.permission_code, 'at', extract(epoch from p.created_at) * 1000,
                          'by', p.accepted_by, 'later', p.offered_later,
                          'readAt', extract(epoch from p.read_at) * 1000, 'readBy', p.read_by,
-                         'withdrawn', ${withdrawnAfter('p.permission_code', 'p.created_at')})
+                         'withdrawn', ${withdrawnAfter(sql`p.permission_code`, sql`p.created_at`)})
                          order by p.permission_code) codes
                   from batch_access_source_permissions p
                  where p.tenant_id = s.tenant_id and p.source_id = s.id) held on true
@@ -173,7 +173,7 @@ export const refusalsOf = (tenantId: string, batchId: string, userIds?: readonly
       }>`
         select f.role_assignment_id assignment_id, f.permission_code code, f.reason,
                ${epoch('f.created_at')} at, f.created_by "by",
-               ${withdrawnAfter('f.permission_code', 'f.created_at')} withdrawn
+               ${withdrawnAfter(sql`f.permission_code`, sql`f.created_at`)} withdrawn
           from batch_access_refusals f
           left join role_grants rg on rg.tenant_id = f.tenant_id and rg.id = f.role_assignment_id
          where f.tenant_id = ${tenantId} and f.batch_id = ${batchId}

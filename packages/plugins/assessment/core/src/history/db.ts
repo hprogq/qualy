@@ -331,6 +331,18 @@ export const personClaimsSince = (
               .as('was'),
           (join) => join.onTrue(),
         )
+        // a conclusion under appeal, or looked at again, stands until that ends
+        .leftJoin('ReviewInstance as r', (join) =>
+          join
+            .onRef('r.tenantId', '=', 'e.tenantId')
+            .onRef('r.id', '=', 'e.currentReviewInstanceId')
+            .on('r.state', '!=', 'completed')
+            .on('r.origin', 'in', ['appeal', 'reopen'])
+            .on(
+              sql<boolean>`r.created_at > (select n.recorded_at from batch_state_changes n
+                where n.id = ${position}::bigint)`,
+            ),
+        )
         .select([
           'e.id as entryId',
           'e.itemId as itemId',
@@ -338,6 +350,7 @@ export const personClaimsSince = (
           'was.status as was',
           'e.status as is',
           sql<boolean>`was.recognition is distinct from e.current_recognition_id::text`.as('moved'),
+          sql<'appeal' | 'reopen' | null>`r.origin`.as('round'),
         ])
         .where('e.tenantId', '=', tenantId)
         .where('e.batchId', '=', batchId)
@@ -346,6 +359,7 @@ export const personClaimsSince = (
           eb.or([
             sql<boolean>`was.status is distinct from e.status`,
             sql<boolean>`was.recognition is distinct from e.current_recognition_id::text`,
+            eb('r.id', 'is not', null),
           ]),
         )
         .orderBy('i.title')

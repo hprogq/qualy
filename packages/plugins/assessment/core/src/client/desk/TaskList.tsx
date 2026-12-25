@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -8,9 +8,8 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../batch/when.ts'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
-import { spanWord } from '../claims/words.ts'
+import { TaskKey, TaskRow, TaskTelling } from './TaskRow.tsx'
 import type { Task } from './tasks.ts'
 import { type AskAgain, Unreadable } from './Unreadable.tsx'
 import * as m from '#messages'
@@ -19,7 +18,6 @@ import * as m from '#messages'
 // end, and the others at a press.
 
 const FEW = 5
-const DAY = 86_400_000
 
 const styles = stylex.create({
   part: {
@@ -51,85 +49,17 @@ const styles = stylex.create({
     color: tokens.foreground,
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 22%, transparent)`,
   },
-  row: {
-    boxSizing: 'border-box',
-    display: 'flex',
-    minHeight: 66,
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 16,
-    rowGap: { default: 8, [breakpoints.phone]: 10 },
-    marginInline: -12,
-    paddingBlock: { default: 10, [breakpoints.phone]: 11 },
-    paddingInline: 12,
-    borderRadius: 10,
-    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
-  },
-  open: {
-    display: 'flex',
-    minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: { default: 300, [breakpoints.phone]: '100%' },
-    alignItems: 'flex-start',
-    gap: { default: 14, [breakpoints.phone]: 12 },
-    // a line of its own under a thumb is taller than its words
-    marginBlock: { default: 0, [breakpoints.phone]: -10 },
-    paddingBlock: { default: 0, [breakpoints.phone]: 10 },
-    paddingInline: 0,
-    borderRadius: tokens.radiusSm,
-    textAlign: 'start',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
-  words: { minWidth: 0 },
-  names: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10 },
-  name: {
-    minWidth: 0,
-    fontSize: { default: 15, [breakpoints.phone]: 16 },
-    lineHeight: '23px',
-    fontWeight: 600,
-    overflowWrap: 'anywhere',
-  },
-  where: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground },
-  note: {
-    display: '-webkit-box',
-    WebkitBoxOrient: 'vertical',
-    WebkitLineClamp: 3,
-    overflow: 'hidden',
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
-    lineHeight: '22px',
-    color: tokens.surfaceMutedForeground,
-    overflowWrap: 'anywhere',
-    textWrap: 'pretty',
-  },
-  left: {
-    flexShrink: 0,
-    width: { default: 150, [breakpoints.phone]: 'auto' },
-    marginInlineStart: { default: 0, [breakpoints.phone]: 36 },
-    textAlign: { default: 'end', [breakpoints.phone]: 'start' },
-    fontVariantNumeric: 'tabular-nums',
-  },
-  leftTop: { display: 'block', fontSize: 14, lineHeight: '21px', fontWeight: 500 },
-  soon: { fontWeight: 600, color: tokens.warningForeground },
-  leftBy: { display: 'block', fontSize: 12.5, lineHeight: '18px', color: tokens.mutedForeground },
-  keys: {
-    display: 'flex',
-    flexShrink: 0,
-    width: { default: 180, [breakpoints.phone]: 'auto' },
-    marginInlineStart: 'auto',
-    justifyContent: 'flex-end',
-    gap: 4,
-  },
-  key: { height: { default: 36, [breakpoints.phone]: 44 }, minWidth: 92 },
   drop: {
     height: { default: 36, [breakpoints.phone]: 44 },
     color: tokens.surfaceMutedForeground,
   },
   rest: { marginBlockStart: 6, marginInlineStart: 26, color: tokens.surfaceMutedForeground },
+  // with a row of another part of the product in the list there is something to do
   clear: {
-    display: 'flex',
+    display: {
+      default: 'flex',
+      [stylex.when.siblingBefore(':has([data-task])')]: 'none',
+    },
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 16,
@@ -190,8 +120,10 @@ export function TaskList({
   /** what other parts of the product have to tell first */
   before?: ReactNode
 }) {
-  const when = useWhen()
   const [whole, setWhole] = useState(false)
+  const [told, setTold] = useState(0)
+  const tell = useCallback((by: 1 | -1) => setTold((was) => was + by), [])
+  const count = tasks.length + told
   const many = tasks.length > FEW + 1
   const shown = many && !whole ? tasks.slice(0, FEW) : tasks
   return (
@@ -203,9 +135,13 @@ export function TaskList({
     >
       <div {...stylex.props(styles.head)}>
         <h2 {...stylex.props(styles.title)}>{m.desk_todo()}</h2>
-        {tasks.length > 0 && <span {...stylex.props(styles.many)}>{tasks.length}</span>}
+        {count > 0 && <span {...stylex.props(styles.many)}>{count}</span>}
       </div>
-      {before}
+      {before !== undefined && (
+        <div {...stylex.props(stylex.defaultMarker())}>
+          <TaskTelling value={tell}>{before}</TaskTelling>
+        </div>
+      )}
       {pending ? (
         <div {...stylex.props(styles.bones)}>
           <Skeleton height={18} width="52%" />
@@ -214,67 +150,43 @@ export function TaskList({
       ) : (
         <>
           {shown.map((task) => {
-            const left = task.dueAt === null ? null : task.dueAt - now
             return (
-              <div
+              <TaskRow
                 key={task.key}
-                data-task={task.key}
+                task={task.key}
                 data-kind={task.kind}
                 data-count={task.count}
                 {...(task.items === undefined ? {} : { 'data-items': task.items.join(' ') })}
-                onMouseEnter={() => onNear(task)}
-                onMouseLeave={() => onNear(null)}
-                onFocus={() => onNear(task)}
-                onBlur={() => onNear(null)}
-                {...stylex.props(styles.row)}
-              >
-                <button type="button" onClick={() => onOpen(task)} {...stylex.props(styles.open)}>
-                  <TaskMark task={task} />
-                  <span {...stylex.props(styles.words)}>
-                    <span {...stylex.props(styles.names)}>
-                      <span {...stylex.props(styles.name)}>{task.title}</span>
-                      {task.where !== task.title && (
-                        <span {...stylex.props(styles.where)}>{task.where}</span>
-                      )}
-                    </span>
-                    {task.note !== null && task.note !== '' && (
-                      <span {...stylex.props(styles.note)}>{task.note}</span>
+                mark={<TaskMark task={task} />}
+                title={task.title}
+                where={task.where}
+                note={task.note}
+                dueAt={task.dueAt}
+                now={now}
+                onOpen={() => onOpen(task)}
+                onNear={(near) => onNear(near ? task : null)}
+                keys={
+                  <>
+                    {task.droppable && (
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => onDrop(task)}
+                        className={stylex.props(styles.drop).className}
+                      >
+                        {m.claims_drop()}
+                      </Button>
                     )}
-                  </span>
-                </button>
-                <span {...stylex.props(styles.left)}>
-                  {left !== null && task.dueAt !== null && (
-                    <>
-                      <span {...stylex.props(styles.leftTop, left < DAY && styles.soon)}>
-                        {m.claims_timeLeft({ left: spanWord(left) })}
-                      </span>
-                      <span {...stylex.props(styles.leftBy)}>
-                        {m.deadline_at({ at: when.until(task.dueAt) })}
-                      </span>
-                    </>
-                  )}
-                </span>
-                <span {...stylex.props(styles.keys)}>
-                  {task.droppable && (
-                    <Button
-                      variant="ghost"
+                    <TaskKey
+                      strong={task.dueAt !== null && task.kind !== 'draft'}
                       disabled={busy}
-                      onClick={() => onDrop(task)}
-                      className={stylex.props(styles.drop).className}
+                      onPress={() => onAct(task)}
                     >
-                      {m.claims_drop()}
-                    </Button>
-                  )}
-                  <Button
-                    variant={task.dueAt !== null && task.kind !== 'draft' ? 'default' : 'outline'}
-                    disabled={busy}
-                    onClick={() => onAct(task)}
-                    className={stylex.props(styles.key).className}
-                  >
-                    {task.act}
-                  </Button>
-                </span>
-              </div>
+                      {task.act}
+                    </TaskKey>
+                  </>
+                }
+              />
             )
           })}
           {many && (

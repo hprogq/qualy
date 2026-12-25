@@ -13,8 +13,10 @@ import type {
 import type {
   ClaimChange,
   ClaimVersion,
+  Conclusion,
   ItemVersion,
   RoundAsOf,
+  RoundCounts,
   RoundFrame,
   RoundMoment,
 } from './history/types.ts'
@@ -35,11 +37,13 @@ export type {
   ClaimAsOf,
   ClaimChange,
   ClaimVersion,
+  Conclusion,
   GroupAsOf,
   ItemAsOf,
   ItemVersion,
   PersonAsOf,
   RoundAsOf,
+  RoundCounts,
   RoundFrame,
   RoundMoment,
   StageWindow,
@@ -833,6 +837,30 @@ export class AssessmentRoundHistory extends Context.Service<
       participantId: string,
       position: RoundMoment['position'],
     ) => Effect.Effect<readonly ClaimChange[]>
+    /** how many claims were being reviewed at each of these moments, given in order */
+    readonly reviewing: (
+      tenantId: string,
+      batchId: string,
+      moments: readonly number[],
+    ) => Effect.Effect<readonly number[]>
+    /** what the round had at a moment, without anybody's account being added up */
+    readonly counts: (
+      tenantId: string,
+      batchId: string,
+      position: RoundMoment['position'],
+    ) => Effect.Effect<RoundCounts>
+    /** how each of these claims was last concluded in a period, where it was; by its id */
+    readonly conclusions: (
+      tenantId: string,
+      claims: readonly string[],
+      period: { readonly after: number; readonly until: number },
+    ) => Effect.Effect<ReadonlyMap<string, Conclusion>>
+    /** how many conclusions somebody contested in a period */
+    readonly contested: (
+      tenantId: string,
+      participantId: string,
+      period: { readonly after: number; readonly until: number },
+    ) => Effect.Effect<number>
   }
 >()('@qualy/plugin-assessment/RoundHistory') {}
 

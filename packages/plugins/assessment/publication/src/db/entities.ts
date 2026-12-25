@@ -9,7 +9,8 @@ import type { FrozenAccount, FrozenRound } from '../content.ts'
 // database refuses to change either (db/baseline/0001_publication_kept.sql).
 // What an administrator may still decide - its name and notes, when it closes
 // and who sees what of whom - stands on the publication beside it, and every
-// one of those decisions is kept in the third.
+// one of those decisions is kept with it. When each person first saw theirs is
+// kept too, and is as little to be changed (0002_publication_views.sql).
 
 const p = defineEntity.properties
 
@@ -130,6 +131,30 @@ export const AssessmentPublicationAccount = defineEntity({
   ],
 })
 
+/**
+ * When somebody first had their own result of a publication before them. Kept
+ * once and never moved (§32.123): it is what a dispute is settled by, and
+ * says nothing of how often they came back.
+ */
+export const AssessmentPublicationView = defineEntity({
+  name: 'AssessmentPublicationView',
+  tableName: 'assessment_publication_views',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: tenantOf('assessment_publication_views_tenant_id_tenants_id_fkey'),
+    publicationId: p.uuid(),
+    participantId: p.uuid(),
+    seenAt: p.datetime(),
+  },
+  indexes: [
+    {
+      name: 'uq_assessment_publication_views_participant',
+      expression:
+        'create unique index uq_assessment_publication_views_participant on assessment_publication_views (tenant_id, publication_id, participant_id)',
+    },
+  ],
+})
+
 /** who decided what about a publication, in the order it was decided */
 export const AssessmentPublicationEvent = defineEntity({
   name: 'AssessmentPublicationEvent',
@@ -164,6 +189,9 @@ export const compositeForeignKeys = [
      foreign key (tenant_id, batch_id) references assessment_batches (tenant_id, id) on delete cascade`,
   `alter table assessment_publication_accounts add constraint fk_assessment_publication_accounts_publication
      foreign key (tenant_id, publication_id) references assessment_publications (tenant_id, id) on delete cascade`,
+  `alter table assessment_publication_views add constraint fk_assessment_publication_views_account
+     foreign key (tenant_id, publication_id, participant_id)
+     references assessment_publication_accounts (tenant_id, publication_id, participant_id) on delete cascade`,
   `alter table assessment_publication_events add constraint fk_assessment_publication_events_publication
      foreign key (tenant_id, publication_id) references assessment_publications (tenant_id, id) on delete cascade`,
 ]
@@ -171,5 +199,6 @@ export const compositeForeignKeys = [
 export const entities = [
   AssessmentPublication,
   AssessmentPublicationAccount,
+  AssessmentPublicationView,
   AssessmentPublicationEvent,
 ] as const

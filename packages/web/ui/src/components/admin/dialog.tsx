@@ -80,6 +80,8 @@ const styles = stylex.create({
   },
 })
 
+const SIZES = { default: '32rem', medium: '35rem', large: '48rem', wide: '56rem' } as const
+
 // A centred modal for a short task - creating something, answering a
 // question with a form. Content and buttons arrive as children/footer so the
 // dialog itself stays text-free.
@@ -104,12 +106,13 @@ export function FormDialog({
   description?: ReactNode
   /**
    * How much room the task needs. `medium` is for a grid of choices that
-   * wants three across. `wide` is for a form that has something to
+   * wants three across. `large` is for one with something drawn in it that
+   * is read from side to side. `wide` is for a form that has something to
    * say beside it - the terms it is answering, what was already answered -
    * which at the default width would sit under the form instead of next to
    * it and stop being context.
    */
-  size?: 'default' | 'medium' | 'wide'
+  size?: 'default' | 'medium' | 'large' | 'wide'
   /**
    * Open with the focus resting on the dialog itself rather than on its
    * first control. For a dialog whose first control is a choice made by
@@ -163,7 +166,7 @@ export function FormDialog({
           bottom, where the button that saves it could not be reached. */}
       <DialogContent
         restfulFocus={restfulFocus}
-        size={size === 'wide' ? '56rem' : size === 'medium' ? '35rem' : '32rem'}
+        size={SIZES[size]}
         className={stylex.props(styles.formShell).className}
       >
         <DialogHeader>

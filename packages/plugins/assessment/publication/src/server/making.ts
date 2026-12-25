@@ -9,13 +9,23 @@ import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { type Audience, audienceOver, defaultAudience } from '../audience.ts'
-import { type Difference, differencesOf, freeze, heldOf, isWhole, sameFrame } from '../content.ts'
+import { hashCanonicalJson } from '@qualy/value-schema/hash'
+import {
+  type Difference,
+  differencesOf,
+  freeze,
+  type FrozenRound,
+  heldOf,
+  isWhole,
+  sameFrame,
+} from '../content.ts'
 import {
   PublicationChanged,
-  type PublicationNotFound,
+  PublicationNotFound,
   PublicationRefused,
   PublicationUnscored,
 } from '../errors.ts'
+import { frameOf } from '../paper.ts'
 import { type Timing, timingRefusal, timingSaid } from '../standing.ts'
 import type { Services } from './common.ts'
 import {
@@ -51,11 +61,17 @@ export interface Making {
   readonly make: (
     tenantId: string,
     batchId: string,
-    input: { readonly name: string; readonly asOf: number | null },
+    input: {
+      readonly name: string
+      readonly asOf: number | null
+      /** another publication of the round, whose settings it begins with */
+      readonly like: string | null
+    },
     as: Principal,
   ) => Effect.Effect<
     string,
     | BatchNotFound
+    | PublicationNotFound
     | AccessDenied
     | MomentRefused
     | PublicationRefused
@@ -163,9 +179,11 @@ export const makingOf = ({
   })
 
   return {
-    make: Effect.fn('Publications.make')(function* (tenantId, batchId, { name, asOf }, as) {
+    make: Effect.fn('Publications.make')(function* (tenantId, batchId, { name, asOf, like }, as) {
       yield* requireRound(tenantId, batchId, as)
       yield* requireRunning(tenantId, batchId)
+      const model = like === null ? null : yield* find(tenantId, like)
+      if (model !== null && model.batchId !== batchId) return yield* new PublicationNotFound()
       const content = yield* take(tenantId, batchId, asOf)
       return yield* withDb(
         transaction(
@@ -176,7 +194,10 @@ export const makingOf = ({
             const id = yield* insertPublication(tenantId, batchId, {
               name,
               content,
-              audience: defaultAudience(content.round),
+              audience:
+                model === null
+                  ? defaultAudience(content.round)
+                  : carriedOver(model.audience, model.round, content.round),
               madeBy: as.userId,
             })
             yield* insertAccounts(tenantId, id, content.accounts)
@@ -313,20 +334,10 @@ const madeOf = (content: {
 })
 
 /** what was decided about one copy, over the next: never touched, it starts afresh */
-const carriedOver = (
-  audience: Audience,
-  before: Parameters<typeof defaultAudience>[0],
-  after: Parameters<typeof defaultAudience>[0],
-): Audience =>
-  JSON.stringify(sorted(audience)) === JSON.stringify(sorted(defaultAudience(before)))
+const carriedOver = (audience: Audience, before: FrozenRound, after: FrozenRound): Audience =>
+  hashCanonicalJson(inOneOrder(audience)) === hashCanonicalJson(inOneOrder(defaultAudience(before)))
     ? defaultAudience(after)
-    : audienceOver(audience, after)
+    : audienceOver(audience, frameOf(after))
 
-const sorted = ({ others, items, within, ranks, rankWithin, ties }: Audience) => [
-  others,
-  [...items].sort(),
-  within,
-  ranks,
-  rankWithin,
-  ties,
-]
+/** which questions are shown is a set, whatever order they were ticked in */
+const inOneOrder = (audience: Audience) => ({ ...audience, items: audience.items.toSorted() })

@@ -1,13 +1,16 @@
+import { sql } from 'kysely'
 import { Effect } from 'effect'
-import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Audience } from '../src/audience.ts'
+import type { PeopleQuery, PersonSeen, Reader } from '../src/server/showing.ts'
 import {
   at,
   confirmed,
   decided,
   detailOf,
   drafted,
-  HOUR,
+  keptByDatabase,
   ok,
   refused,
   run,
@@ -17,19 +20,34 @@ import {
 
 // Who sees a publication, from when, and how much of whom.
 
-const SELF = { as: null }
-const page = { ...SELF, page: 1, limit: 50 }
+const OWN: Reader = { kind: 'own' }
+type Who = keyof World['users']
 
-const reads = (w: World, id: string, who: keyof World['users']) =>
-  w.publications.showing.read(w.t, id, SELF, w.principal(w.users[who]))
-const lists = (w: World, id: string, who: keyof World['users'], q?: string) =>
-  w.publications.showing.people(w.t, id, { ...page, q }, w.principal(w.users[who]))
-const told = (w: World, who: keyof World['users']) =>
+const reads = (w: World, id: string, who: Who) =>
+  w.publications.showing.read(w.t, id, OWN, w.principal(w.users[who]))
+const lists = (w: World, id: string, who: Who, query: Partial<PeopleQuery> = {}) =>
+  w.publications.showing.people(
+    w.t,
+    id,
+    OWN,
+    { page: 1, limit: 50, ...query },
+    w.principal(w.users[who]),
+  )
+const told = (w: World, who: Who) =>
   Effect.map(
     w.publications.showing.mine(w.t, w.batchId, w.principal(w.users[who])),
-    ({ publications }) =>
-      publications.map(({ publication, standing }) => [publication.name, standing.state]),
+    ({ publications }) => publications,
   )
+/** the settings as they stand, with some of them otherwise */
+const with_ = (w: World, id: string, change: Partial<Audience>) =>
+  Effect.flatMap(detailOf(w, id), ({ publication }) =>
+    decided(w, id, { audience: { ...publication.audience, ...change } }),
+  )
+/** a line of the list, as far as it says anything */
+const line = ({ displayName, businessNo, tag, total, place, values, self }: PersonSeen) =>
+  [businessNo, displayName, tag, total, place, ...values, self ? 'self' : null]
+    .map((value) => value ?? '-')
+    .join(' ')
 
 describe.runIf(postgresAvailable)('what people see of a publication', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
@@ -50,18 +68,18 @@ describe.runIf(postgresAvailable)('what people see of a publication', () => {
           yield* w.schedule(w.stages.show, w.showAt)
           yield* w.schedule(w.stages.close, w.closeAt)
           const id = yield* drafted(w)
-          const { publication } = yield* detailOf(w, id)
-          yield* decided(w, id, {
-            timing: { kind: 'stage', stageId: w.stages.show },
-            audience: { ...publication.audience, others: 'total' },
-          })
-          const look = (who: keyof World['users']) =>
+          yield* decided(w, id, { timing: { kind: 'stage', stageId: w.stages.show } })
+          yield* with_(w, id, { others: 'total' })
+          const look = (who: Who) =>
             Effect.gen(function* () {
               const own = yield* Effect.exit(reads(w, id, who))
               const others = yield* Effect.exit(lists(w, id, who))
               return [
-                (yield* told(w, who)).map(([, state]) => state).join(),
+                (yield* told(w, who))
+                  .map(({ standing, total }) => `${standing.state} ${total}`)
+                  .join(),
                 own._tag === 'Success' ? (own.value.mine?.account.total ?? 'not in it') : null,
+                own._tag === 'Success' && own.value.list !== null,
                 others._tag === 'Success' ? others.value.total : null,
               ]
             })
@@ -89,58 +107,94 @@ describe.runIf(postgresAvailable)('what people see of a publication', () => {
       ),
     )
     expect(seen).toEqual({
-      draft: ['', null, null],
+      draft: ['', null, false, null],
       days: {
-        'the second before': ['scheduled', null, null],
-        'as the stage begins': ['open', '3.00', 5],
-        'the second before it ends': ['open', '3.00', 5],
-        'as it ends': ['ended', '3.00', null],
+        'the second before': ['scheduled null', null, false, null],
+        'as the stage begins': ['open 3.00', '3.00', true, 5],
+        'the second before it ends': ['open 3.00', '3.00', true, 5],
+        'as it ends': ['ended 3.00', '3.00', false, null],
       },
-      gone: ['open', 'not in it', null],
+      gone: ['open null', 'not in it', false, null],
       stranger: 'ASSESSMENT_PUBLICATION_NOT_FOUND',
       unlisted: 'ACCESS_DENIED',
     })
   })
 
+  it('is noted the first time somebody has their result before them, and never again', async () => {
+    const seen = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const w = yield* world('show-seen')
+          const id = yield* drafted(w)
+          const see = (who: Who) => w.publications.showing.see(w.t, id, w.principal(w.users[who]))
+          const early = yield* refused(see('li'))
+          yield* confirmed(w, id)
+          const before = (yield* reads(w, id, 'li')).seenAt
+          const first = yield* see('li')
+          yield* Effect.sleep(20)
+          const again = yield* see('li')
+          const gone = yield* refused(see('gone'))
+          return {
+            early,
+            before,
+            again: again - first,
+            read: (yield* reads(w, id, 'li')).seenAt === first,
+            listed: (yield* told(w, 'li')).map(({ seenAt }) => seenAt === first),
+            others: (yield* reads(w, id, 'wang')).seenAt,
+            gone,
+            kept: [
+              yield* keptByDatabase(sql`
+                update assessment_publication_views set seen_at = now() where publication_id = ${id}`),
+              yield* keptByDatabase(sql`
+                delete from assessment_publication_views where publication_id = ${id}`),
+            ],
+            many: (yield* detailOf(w, id)).seen,
+          }
+        }),
+      ),
+    )
+    expect(seen).toEqual({
+      early: 'ASSESSMENT_PUBLICATION_NOT_FOUND',
+      before: null,
+      again: 0,
+      read: true,
+      listed: [true],
+      others: null,
+      gone: 'ASSESSMENT_PUBLICATION_NOT_FOUND',
+      kept: [true, true],
+      many: 1,
+    })
+  })
+
   it('goes as far as was decided, to whom it was decided, and no further', async () => {
-    const { levels, narrowed, alone, searched, beyond, columns } = ok(
+    const { levels, narrowed, alone, searched, beyond, columns, orders } = ok(
       await run(
         db.url,
         Effect.gen(function* () {
           const w = yield* world('show-levels')
           const id = yield* drafted(w)
-          const { publication } = yield* detailOf(w, id)
-          const { audience } = publication
-          yield* decided(w, id, { audience: { ...audience, others: 'total' } })
+          yield* with_(w, id, { others: 'total' })
           yield* confirmed(w, id)
-          const rows = (who: keyof World['users'], q?: string) =>
-            Effect.map(lists(w, id, who, q), ({ items }) =>
-              items.map(({ displayName, tag, total, rank, values, self }) =>
-                [displayName, tag, total, rank?.place ?? null, ...values, self ? 'self' : null]
-                  .map((value) => value ?? '-')
-                  .join(' '),
-              ),
-            )
+          const rows = (who: Who, query: Partial<PeopleQuery> = {}) =>
+            Effect.map(lists(w, id, who, query), ({ items }) => items.map(line))
+          const list = () => Effect.map(reads(w, id, 'li'), (seen) => seen.list!)
           const levels: Record<string, readonly string[]> = {}
           levels['total'] = yield* rows('li')
-          yield* decided(w, id, { audience: { ...audience, others: 'groups', ranks: true } })
+          const orders = [(yield* list()).orders]
+          yield* with_(w, id, { others: 'groups', numbers: true, order: 'number' })
           levels['groups'] = yield* rows('li')
-          yield* decided(w, id, {
-            audience: { ...audience, others: 'items', items: [w.items.race, w.items.service] },
+          orders.push((yield* list()).orders)
+          yield* with_(w, id, {
+            others: 'items',
+            items: [w.items.race, w.items.service],
+            numbers: false,
+            order: 'name',
           })
           levels['items'] = yield* rows('li')
-          const columns = (yield* lists(w, id, 'li')).columns.map(({ name }) => name)
+          const columns = (yield* list()).columns.map(({ name }) => name)
           // their own class, or their own college
-          const within = (typeId: string) =>
-            decided(w, id, {
-              audience: {
-                ...audience,
-                others: 'total',
-                within: typeId,
-                ranks: true,
-                rankWithin: typeId,
-              },
-            })
+          const within = (typeId: string) => with_(w, id, { others: 'total', within: typeId })
           yield* within(w.types.clazz)
           const narrowed = {
             'their class': yield* rows('li'),
@@ -150,135 +204,250 @@ describe.runIf(postgresAvailable)('what people see of a publication', () => {
           return {
             levels,
             columns,
+            orders,
             narrowed: { ...narrowed, 'their college': yield* rows('wang') },
-            searched: yield* rows('wang', '四'),
+            searched: [
+              yield* rows('wang', { q: '四' }),
+              // a number is looked for only where numbers are told
+              yield* rows('wang', { q: '20260003' }),
+            ],
             // a unit named in the asking narrows what may be seen, and opens nothing
-            beyond: yield* Effect.map(
-              w.publications.showing.people(
-                w.t,
-                id,
-                { ...page, unitId: w.units.classB1 },
-                w.principal(w.users.wang),
-              ),
-              ({ total }) => total,
-            ),
+            beyond: (yield* lists(w, id, 'wang', { unitId: w.units.classB1 })).total,
             alone: yield* Effect.gen(function* () {
-              yield* decided(w, id, { audience: { ...audience, others: 'none' } })
-              return yield* refused(lists(w, id, 'li'))
+              yield* with_(w, id, { others: 'none' })
+              return [yield* refused(lists(w, id, 'li')), (yield* reads(w, id, 'li')).list]
             }),
           }
         }),
       ),
     )
-    // in the order of their units and names where no ranking was decided: a
-    // list in the order of its results is a ranking
+    // in the order of their names where no places are told: a list in the
+    // order of its results is a ranking
     expect(levels).toEqual({
       total: [
-        '张三 0001 7.00 -',
-        '张三 0002 3.00 -',
-        '李四 - 3.00 - self',
-        '王五 - 1.00 -',
-        '赵六 - -0.50 -',
-      ].map((row) => (row.endsWith('self') ? row : `${row} -`)),
+        '- 李四 - 3.00 - self',
+        '- 王五 - 1.00 - -',
+        '- 张三 0001 7.00 - -',
+        '- 张三 0002 3.00 - -',
+        '- 赵六 - -0.50 - -',
+      ],
       groups: [
-        '张三 0001 7.00 1 5.00 2.00 -',
-        '张三 0002 3.00 2 1.00 2.00 -',
-        '李四 - 3.00 2 1.00 2.00 self',
-        '王五 - 1.00 4 1.00 0.00 -',
-        '赵六 - -0.50 5 -0.50 0.00 -',
+        '20260001 张三 - 7.00 - 5.00 2.00 -',
+        '20260002 张三 - 3.00 - 1.00 2.00 -',
+        '20260003 李四 - 3.00 - 1.00 2.00 self',
+        '20260004 王五 - 1.00 - 1.00 0.00 -',
+        '20260005 赵六 - -0.50 - -0.50 0.00 -',
       ],
       items: [
-        '张三 0001 7.00 - 6.00 2.00 -',
-        '张三 0002 3.00 - - 2.00 -',
-        '李四 - 3.00 - - 2.00 self',
-        '王五 - 1.00 - 0.00 - -',
-        '赵六 - -0.50 - - - -',
+        '- 李四 - 3.00 - - 2.00 self',
+        '- 王五 - 1.00 - 0.00 - -',
+        '- 张三 0001 7.00 - 6.00 2.00 -',
+        '- 张三 0002 3.00 - - 2.00 -',
+        '- 赵六 - -0.50 - - - -',
       ],
     })
     expect(columns).toEqual(['Service', 'Race'])
+    expect(orders).toEqual([['name'], ['number', 'name']])
     expect(narrowed).toEqual({
-      'their class': ['张三 0001 7.00 1 -', '张三 0002 3.00 2 -', '李四 - 3.00 2 self'],
-      'the class beside it': ['王五 - 1.00 1 self'],
+      'their class': ['- 李四 - 3.00 - self', '- 张三 0001 7.00 - -', '- 张三 0002 3.00 - -'],
+      'the class beside it': ['- 王五 - 1.00 - self'],
       'their college': [
-        '张三 0001 7.00 1 -',
-        '张三 0002 3.00 2 -',
-        '李四 - 3.00 2 -',
-        '王五 - 1.00 4 self',
+        '- 李四 - 3.00 - -',
+        '- 王五 - 1.00 - self',
+        '- 张三 0001 7.00 - -',
+        '- 张三 0002 3.00 - -',
       ],
     })
-    expect(searched).toEqual(['李四 - 3.00 2 -'])
+    expect(searched).toEqual([['- 李四 - 3.00 - -'], []])
     expect(beyond).toBe(0)
-    expect(alone).toBe('ACCESS_DENIED')
+    expect(alone).toEqual(['ACCESS_DENIED', null])
   })
 
-  it('gives a person the place on their own page that the list gives them', async () => {
-    const { listed, own } = ok(
+  it('tells people their place in as many of their units as was decided, and lists each', async () => {
+    const seen = ok(
       await run(
         db.url,
         Effect.gen(function* () {
           const w = yield* world('show-places')
           const id = yield* drafted(w)
-          const { publication } = yield* detailOf(w, id)
-          const people = ['zhang', 'namesake', 'li', 'wang', 'zhao'] as const
-          const listed: unknown[] = []
-          const own: unknown[] = []
-          // across the round and within units, with and without a group that
-          // tells two equal totals apart
-          for (const rankWithin of [null, w.types.clazz, w.types.college, w.types.school]) {
-            for (const ties of [[], [w.groups.sports], [w.groups.conduct, w.groups.sports]]) {
-              yield* decided(w, id, {
-                audience: { ...publication.audience, ranks: true, rankWithin, ties },
-              })
-              const { items } = yield* w.publications.reading.accounts(
+          const { levels } = yield* detailOf(w, id)
+          yield* with_(w, id, {
+            others: 'total',
+            ranks: [w.types.clazz, w.types.college, w.types.school],
+            order: 'rank',
+          })
+          yield* confirmed(w, id)
+          const places = (who: Who) =>
+            Effect.map(reads(w, id, who), ({ mine }) =>
+              mine!.places.map(({ unit, place, of }) => [unit?.name, place, of]),
+            )
+          const list = (who: Who, level: string, query: Partial<PeopleQuery> = {}) =>
+            Effect.map(
+              lists(w, id, who, { level, ...query }),
+              ({ items, own, parts, unitsOf }) => ({
+                items: items.map(line),
+                own: own === null ? null : line(own),
+                parts: parts.map(({ name }) => name),
+                unitsOf,
+              }),
+            )
+          const answers = {
+            levels: levels.map(({ id: level, units, least, most }) => [
+              Object.entries(w.types).find(([, type]) => type === level)?.[0],
+              units.length,
+              least,
+              most,
+            ]),
+            li: yield* places('li'),
+            // the only one of their class and of their college: one place, told once
+            zhao: yield* places('zhao'),
+            college: yield* list('wang', w.types.college),
+            // the page they are not on still says where they are
+            pinned: yield* list('wang', w.types.school, { limit: 2 }),
+            unknown: yield* refused(
+              w.publications.showing.standing(
                 w.t,
                 id,
-                { page: 1, limit: 50, sort: 'rank' },
-                w.admin,
-              )
-              for (const who of people) {
-                const participantId = w.participant(who)
-                const row = items.find((one) => one.participantId === participantId)!
-                listed.push([who, row.place, row.of])
-                const { account } = yield* w.publications.reading.account(
-                  w.t,
-                  id,
-                  participantId,
-                  w.admin,
-                )
-                own.push([who, account.place, account.of])
-              }
-            }
+                OWN,
+                w.units.classA1,
+                w.principal(w.users.li),
+              ),
+            ),
+            // five people are too few to say how they did
+            standing: yield* w.publications.showing.standing(
+              w.t,
+              id,
+              OWN,
+              w.types.school,
+              w.principal(w.users.li),
+            ),
           }
-          return { listed, own }
+          yield* with_(w, id, { ties: [w.groups.sports] })
+          const broken = yield* places('namesake')
+          // where the list stops at the class, a place in the college is still
+          // counted among the college
+          yield* with_(w, id, { within: w.types.clazz })
+          return { ...answers, broken, stopped: yield* list('li', w.types.college) }
         }),
       ),
     )
-    expect(own).toEqual(listed)
-    // and they were not all the same place
-    expect(new Set(listed.map((one) => JSON.stringify(one))).size).toBeGreaterThan(8)
+    expect(seen.levels).toEqual([
+      ['clazz', 3, 1, 3],
+      ['college', 2, 1, 4],
+      ['school', 1, 5, 5],
+    ])
+    expect(seen.li).toEqual([
+      ['Class A1', 2, 3],
+      ['College A', 2, 4],
+      ['Root', 2, 5],
+    ])
+    expect(seen.zhao).toEqual([
+      ['Class B1', 1, 1],
+      ['Root', 5, 5],
+    ])
+    expect(seen.college).toEqual({
+      items: [
+        '- 张三 0001 7.00 1 -',
+        '- 李四 - 3.00 2 -',
+        '- 张三 0002 3.00 2 -',
+        '- 王五 - 1.00 4 self',
+      ],
+      own: null,
+      parts: ['Class A1', 'Class A2'],
+      unitsOf: 'Class',
+    })
+    expect(seen.pinned).toMatchObject({
+      items: ['- 张三 0001 7.00 1 -', '- 李四 - 3.00 2 -'],
+      own: '- 王五 - 1.00 4 self',
+      parts: ['Class A1', 'Class A2', 'Class B1'],
+    })
+    expect(seen.unknown).toBe('ACCESS_DENIED')
+    expect(seen.standing).toEqual({ people: 5, rows: null })
+    expect(seen.broken[0]).toEqual(['Class A1', 2, 3])
+    expect(seen.stopped).toMatchObject({
+      items: ['- 张三 0001 7.00 1 -', '- 李四 - 3.00 2 self', '- 张三 0002 3.00 2 -'],
+      parts: [],
+    })
   })
 
-  it('shows them their own claims as they were, and which are not that any more', async () => {
-    const { mine, since, preview, peeked, previous } = ok(
+  it('says how somebody did among the others of a unit that is large enough', async () => {
+    const { rows, people } = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const w = yield* world('show-standing')
+          for (let n = 0; n < 6; n += 1) {
+            yield* runSql(sql`
+              insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
+              select tenant_id, ${`Extra ${n}`}, user_type_id, primary_org_node_id
+                from users where id = ${w.users.li}`)
+          }
+          const { rows: kinds } = yield* runSql<{ id: string }>(
+            sql`select user_type_id as id from users where id = ${w.users.li}`,
+          )
+          yield* w.assessment.addParticipants(
+            w.t,
+            w.batchId,
+            {
+              units: [{ unitId: w.units.classA1, whole: true }],
+              userTypeIds: [kinds[0]!.id],
+            },
+            w.admin,
+          )
+          const id = yield* drafted(w)
+          yield* with_(w, id, { ranks: [w.types.college] })
+          yield* confirmed(w, id)
+          return yield* w.publications.showing.standing(
+            w.t,
+            id,
+            OWN,
+            w.types.college,
+            w.principal(w.users.zhang),
+          )
+        }),
+      ),
+    )
+    expect(people).toBe(10)
+    // seven, three twice, one for wang and for each of the six who only have what everybody is granted
+    expect(rows!.map(({ name, own, mean }) => [name, own, mean])).toEqual([
+      ['', '7.00', '2.00'],
+      ['Conduct', '5.00', '1.40'],
+      ['Sports', '2.00', '0.60'],
+    ])
+    const [total] = rows!
+    expect(total!.at).toBe(total!.bins.length - 1)
+    expect([total!.bins[0], total!.bins.at(-1)]).toEqual([7, 1])
+    expect(total!.bins.reduce((sum, many) => sum + many, 0)).toBe(10)
+  })
+
+  it('shows them their own claims as they were, and what has become of them since', async () => {
+    const seen = ok(
       await run(
         db.url,
         Effect.gen(function* () {
           const w = yield* world('show-own')
           const id = yield* drafted(w)
           // whoever publishes can read it as one of them before it opens
-          const preview = yield* w.publications.showing.read(
+          const as = (who: Who, audience: Audience | null = null): Reader => ({
+            kind: 'as',
+            participantId: w.participant(who),
+            audience,
+          })
+          const { showing } = w.publications
+          const preview = yield* showing.read(w.t, id, as('wang'), w.admin)
+          const { audience } = preview.publication
+          // and with settings nobody has saved
+          const tried = yield* showing.read(
             w.t,
             id,
-            { as: w.participant('wang') },
+            as('wang', { ...audience, others: 'total', ranks: [w.types.school], order: 'rank' }),
             w.admin,
           )
+          const unknown = yield* refused(
+            showing.read(w.t, id, as('wang', { ...audience, ranks: [w.batchId] }), w.admin),
+          )
           const peeked = yield* refused(
-            w.publications.showing.read(
-              w.t,
-              id,
-              { as: w.participant('zhang') },
-              w.principal(w.users.wang),
-            ),
+            showing.read(w.t, id, as('zhang'), w.principal(w.users.wang)),
           )
           yield* confirmed(w, id)
           yield* w.judge(w.entries.waiting, { decision: 'approve' })
@@ -287,254 +456,50 @@ describe.runIf(postgresAvailable)('what people see of a publication', () => {
           yield* confirmed(w, next)
           const { mine: later } = yield* reads(w, next, 'wang')
           return {
-            previous: [mine?.previous, later?.previous, later?.account.total],
+            preview: [preview.standing.state, preview.mine?.account.total, preview.list],
+            tried: [tried.list?.orders, tried.mine?.places.map(({ place, of }) => [place, of])],
+            unknown,
             peeked,
-            preview: [preview.standing.state, preview.mine?.account.total],
             mine: [
               mine?.account.total,
               mine?.account.claims.map(({ status }) => status).sort(),
-              mine?.rank,
+              mine?.places,
+              mine?.previous,
             ],
-            since: mine?.since.map(({ itemTitle, was, is }) => [itemTitle, was, is]),
+            since: mine?.since.map(({ itemTitle, was, is, round }) => [itemTitle, was, is, round]),
+            later: [later?.account.total, later?.previous],
+            race: w.items.race,
+            waiting: w.entries.waiting.id,
           }
         }),
       ),
     )
-    expect(preview).toEqual(['draft', '1.00'])
-    expect(peeked).toBe('ACCESS_DENIED')
-    expect(mine).toEqual(['1.00', ['in_review', 'rejected'], null])
-    expect(since).toEqual([['Race', 'in_review', 'approved']])
+    expect(seen.preview).toEqual(['draft', '1.00', null])
+    expect(seen.tried).toEqual([['rank', 'name'], [[4, 5]]])
+    expect(seen.unknown).toBe('audience-unknown')
+    expect(seen.peeked).toBe('ACCESS_DENIED')
+    expect(seen.mine).toEqual(['1.00', ['in_review', 'rejected'], [], null])
+    expect(seen.since).toEqual([['Race', 'in_review', 'approved', null]])
     // and the one after it, beside what they came to before
-    expect(previous).toEqual([null, { name: 'First', total: '1.00' }, '3.00'])
-  })
-})
-
-describe.runIf(postgresAvailable)('what is decided about a publication', () => {
-  let db: Awaited<ReturnType<typeof createTestContext>>
-
-  beforeAll(async () => {
-    db = await createTestContext('publication-deciding')
-  })
-  afterAll(async () => {
-    await db?.dispose()
-  })
-
-  it('is decided by whoever administers the whole round and may publish it', async () => {
-    const answers = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const w = yield* world('decide-who')
-          const id = yield* drafted(w)
-          const { making, deciding, reading } = w.publications
-          const answers: Record<string, unknown> = {}
-          for (const who of ['keeper', 'dean', 'office', 'zhang'] as const) {
-            const as = w.principal(w.users[who])
-            const list = { page: 1, limit: 50 }
-            answers[who] = yield* Effect.forEach(
-              [
-                making.make(w.t, w.batchId, { name: 'Mine', asOf: null }, as),
-                making.remake(w.t, id, { asOf: null, contentHash: '' }, as),
-                making.check(w.t, id, as),
-                making.confirm(w.t, id, { contentHash: '', revision: 1 }, as),
-                deciding.change(w.t, id, 1, { name: 'Mine' }, as),
-                deciding.withdraw(w.t, id, as),
-                deciding.end(w.t, id, 'why', as),
-                deciding.remove(w.t, id, as),
-                reading.list(w.t, w.batchId, list, as),
-                reading.detail(w.t, id, as),
-                reading.accounts(w.t, id, { ...list, sort: 'rank' }, as),
-                reading.account(w.t, id, w.participant('zhang'), as),
-                reading.differences(w.t, id, null, list, as),
-                reading.events(w.t, id, { limit: 10 }, as),
-                w.publications.showing.read(w.t, id, { as: w.participant('zhang') }, as),
-              ],
-              (asked) => refused(asked as Effect.Effect<unknown, unknown, never>),
-            )
-          }
-          return answers
-        }),
-      ),
-    )
-    const none = Array.from({ length: 15 }, () => 'ACCESS_DENIED')
-    expect(answers).toEqual({ keeper: none, dean: none, office: none, zhang: none })
-  })
-
-  it('may change for as long as it matters, and is kept with what it was', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const w = yield* world('decide-what')
-          const { deciding, reading } = w.publications
-          const id = yield* drafted(w)
-          const now = Date.now()
-          const timing = (opensAt: number | null, closesAt: number | null) => ({
-            timing: { kind: 'times' as const, opensAt, closesAt },
-          })
-          const stale = yield* refused(deciding.change(w.t, id, 7, { name: 'Late' }, w.admin))
-          const unknown = yield* refused(
-            decided(w, id, {
-              audience: {
-                others: 'items',
-                items: [w.stages.show],
-                within: null,
-                ranks: false,
-                rankWithin: null,
-                ties: [],
-              },
-            }),
-          )
-          yield* decided(w, id, timing(now + HOUR, now + 2 * HOUR))
-          yield* confirmed(w, id)
-          // nobody has seen it: it may go back, and be decided anew
-          yield* deciding.withdraw(w.t, id, w.admin)
-          yield* deciding.withdraw(w.t, id, w.admin)
-          const back = (yield* detailOf(w, id)).standing.state
-          yield* confirmed(w, id)
-
-          const open = <A, E, R>(effect: Effect.Effect<A, E, R>) => at(now + HOUR, effect)
-          const opened = {
-            withdrawn: yield* open(refused(deciding.withdraw(w.t, id, w.admin))),
-            followed: yield* open(
-              refused(decided(w, id, { timing: { kind: 'stage', stageId: w.stages.close } })),
-            ),
-          }
-          // the opening it had stays, whatever is said about it now
-          yield* open(decided(w, id, timing(now, now + 3 * HOUR)))
-          const { standing } = yield* open(detailOf(w, id))
-          yield* open(deciding.end(w.t, id, 'a mistake in the rules', w.admin))
-          const over = (yield* open(detailOf(w, id))).standing
-          const after = {
-            again: yield* open(refused(deciding.end(w.t, id, 'once more', w.admin))),
-            timed: yield* open(refused(decided(w, id, timing(now, null)))),
-          }
-          // what people are told may still be put right
-          yield* open(decided(w, id, { notes: 'see the next one' }))
-          const events = yield* reading.events(w.t, id, { limit: 50 }, w.admin)
-          return {
-            stale,
-            unknown,
-            back,
-            opened,
-            times: [standing.opensAt === now + HOUR, standing.closesAt === now + 3 * HOUR],
-            over: [over.state, over.closedBy],
-            after,
-            kinds: events.map(({ kind }) => kind).reverse(),
-            by: new Set(events.map(({ actorName }) => actorName)),
-            last: events[0]!.details,
-          }
-        }),
-      ),
-    )
-    expect(result).toEqual({
-      stale: 'ASSESSMENT_PUBLICATION_CHANGED',
-      unknown: 'audience-unknown',
-      back: 'draft',
-      opened: { withdrawn: 'opened', followed: 'opened' },
-      times: [true, true],
-      over: ['ended', 'hand'],
-      after: { again: 'ended', timed: 'ended' },
-      kinds: [
-        'made',
-        'changed',
-        'confirmed',
-        'withdrawn',
-        'confirmed',
-        'changed',
-        'ended',
-        'changed',
-      ],
-      by: new Set(['Admin']),
-      last: { notes: { from: '', to: 'see the next one' } },
-    })
-  })
-
-  it('lets the next one take the place of the one that is open', async () => {
-    const { before, after, replaces } = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const w = yield* world('decide-next')
-          const first = yield* drafted(w, 'First')
-          yield* confirmed(w, first)
-          const second = yield* drafted(w, 'Second')
-          const states = (names: readonly string[]) =>
-            Effect.forEach(names, (id) =>
-              Effect.map(detailOf(w, id), ({ standing }) => [standing.state, standing.closedBy]),
-            )
-          const before = yield* states([first, second])
-          const { replaces } = yield* detailOf(w, second)
-          yield* confirmed(w, second)
-          const after = yield* states([first, second])
-          return { before, after, replaces }
-        }),
-      ),
-    )
-    expect(before).toEqual([
-      ['open', null],
-      ['draft', null],
+    expect(seen.later).toEqual([
+      '3.00',
+      {
+        id: expect.any(String),
+        name: 'First',
+        total: '1.00',
+        moves: [
+          {
+            entryId: seen.waiting,
+            itemId: seen.race,
+            from: null,
+            to: '2.00',
+            redetermined: true,
+            status: 'approved',
+            source: 'self',
+            by: 'review',
+          },
+        ],
+      },
     ])
-    expect(replaces).toMatchObject({ name: 'First' })
-    expect(after).toEqual([
-      ['ended', 'next'],
-      ['open', null],
-    ])
-  })
-
-  it('is over with the round: nothing new is made of an archived one, and what is shown stays', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const w = yield* world('decide-archived')
-          const { making } = w.publications
-          const draft = yield* drafted(w, 'Draft')
-          const open = yield* drafted(w, 'Open')
-          yield* confirmed(w, open)
-          yield* w.judge(w.entries.waiting, { decision: 'approve' })
-          for (const to of [w.stages.show, w.stages.close]) {
-            yield* w.schedule(to, Date.now() + HOUR)
-            yield* w.assessment.advancePhase(
-              w.t,
-              w.batchId,
-              { to, force: true, reason: 'the suite moves on' },
-              w.admin,
-            )
-          }
-          yield* w.assessment.setBatchStatus(w.t, w.batchId, { status: 'archived' }, w.admin)
-          const { publication } = yield* detailOf(w, draft)
-          const { canMake } = yield* w.publications.reading.list(
-            w.t,
-            w.batchId,
-            { page: 1, limit: 10 },
-            w.admin,
-          )
-          return {
-            canMake,
-            made: yield* refused(drafted(w, 'Late')),
-            remade: yield* refused(
-              making.remake(
-                w.t,
-                draft,
-                { asOf: null, contentHash: publication.contentHash },
-                w.admin,
-              ),
-            ),
-            confirmed: yield* refused(confirmed(w, draft)),
-            shown: (yield* reads(w, open, 'li')).mine?.account.total,
-            others: yield* told(w, 'li'),
-          }
-        }),
-      ),
-    )
-    expect(result).toEqual({
-      canMake: false,
-      made: 'round-archived',
-      remade: 'round-archived',
-      confirmed: 'round-archived',
-      shown: '3.00',
-      others: [['Open', 'open']],
-    })
   })
 })

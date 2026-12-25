@@ -108,19 +108,28 @@ export const publishStory = ({
             opensAt: minuteOf(closed - 30 * MINUTE).getTime(),
             closesAt: minuteOf(closed + 7 * DAY).getTime(),
           },
-          audience: (round, start) => sideBySide(round.unitTypes, start, '班级'),
+          audience: (round, start) =>
+            sideBySide(round.unitTypes, start, '年级', ['班级', '专业', '年级']),
         })
       }
     }
     return made
   })
 
-/** everybody's totals and groups, with places within one kind of unit */
+/** everybody's totals and groups, with everybody's place in each of their units of these kinds */
 const sideBySide = (
   kinds: readonly { readonly id: string; readonly name: string }[],
   start: Audience,
   within: string,
+  ranks: readonly string[] = [within],
 ): Audience => {
-  const kind = kinds.find(({ name }) => name === within)?.id ?? null
-  return { ...start, others: 'groups', within: kind, ranks: true, rankWithin: kind }
+  const idOf = (name: string) => kinds.find((kind) => kind.name === name)?.id
+  const told = ranks.flatMap((name) => idOf(name) ?? [])
+  return {
+    ...start,
+    others: 'groups',
+    within: idOf(within) ?? null,
+    ranks: told,
+    order: told.length === 0 ? 'name' : 'rank',
+  }
 }

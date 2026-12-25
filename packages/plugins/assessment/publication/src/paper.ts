@@ -31,3 +31,31 @@ export const itemsInOrder = <I extends { id: string; groupId: string; order: num
   ]
   return inside(groups, null).flatMap(of)
 }
+
+/** what decisions about a publication may name of it */
+export const frameOf = <
+  G extends Group,
+  Round extends {
+    readonly groups: readonly G[]
+    readonly items: unknown
+    readonly unitTypes: unknown
+  },
+>(
+  round: Round,
+) =>
+  ({ groups: mainGroups(round.groups), items: round.items, unitTypes: round.unitTypes }) as Pick<
+    Round,
+    'groups' | 'items' | 'unitTypes'
+  >
+
+/** the main groups named to break a tie, by where they stand among them all */
+export const tiesIn = (
+  round: { readonly groups: readonly Group[] },
+  { ties }: { readonly ties: readonly string[] },
+): readonly number[] => {
+  const groups = mainGroups(round.groups)
+  return ties.flatMap((id) => {
+    const at = groups.findIndex((group) => group.id === id)
+    return at < 0 ? [] : [at]
+  })
+}

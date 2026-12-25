@@ -1,23 +1,41 @@
-import { Clock, Effect } from 'effect'
+import { Cache, Clock, Effect, Option } from 'effect'
 import { Audit } from '@qualy/audit-contract/effect'
+import { authTerms } from '@qualy/auth-contract/terms'
+import type { SupportedLocale } from '@qualy/i18n-contract'
 import { type Orm, withDatabase } from '@qualy/plugin-database/server'
 import {
   AssessmentConfigurationAccess,
   AssessmentRoundHistory,
 } from '@qualy/plugin-assessment/plugin'
 import type { Principal } from '@qualy/rbac-contract'
+import { TenantSettings } from '@qualy/settings-contract/effect'
+import { centsOf } from '../amounts.ts'
 import { PublicationNotFound } from '../errors.ts'
 import { MANAGE } from '../permissions.ts'
+import { mainGroups } from '../paper.ts'
+import { type Sheet, sheetOf } from '../sheet.ts'
 import { type Decided, type Standing, standingsOf } from '../standing.ts'
-import { publicationOf, publicationsOf } from './db.ts'
+import { publicationOf, type PublicationRow, publicationsOf, sheetRowsOf } from './db.ts'
+import { sideAt } from './sides.ts'
 
 // What every part of this service stands on.
+
+/** as many publications as are held side by side in the process at a time */
+const HELD = 8
+/** how long the round is taken to be what it was when somebody last looked */
+const NOW_STANDS = '20 seconds'
 
 export const servicesOf = Effect.gen(function* () {
   const provided = yield* withDatabase
   const access = yield* AssessmentConfigurationAccess
   const history = yield* AssessmentRoundHistory
   const audit = yield* Audit
+  // what the institution calls a person's number: the settings plugin's to say
+  const terms = yield* Effect.serviceOption(TenantSettings)
+  const numberWord = (tenantId: string, locale: SupportedLocale) =>
+    Option.isSome(terms)
+      ? terms.value.resolveTerm(tenantId, authTerms.businessNumber, locale)
+      : Effect.succeed(authTerms.businessNumber.id)
 
   /** a query that fails is a fault of ours, and nothing a caller could act on */
   const withDb = <A, E>(effect: Effect.Effect<A, E, Orm>) =>
@@ -48,6 +66,67 @@ export const servicesOf = Effect.gen(function* () {
     const publication = yield* withDb(publicationOf(tenantId, id))
     return publication ?? (yield* new PublicationNotFound())
   })
+
+  /**
+   * Everybody of a publication side by side. A making of it never changes, so
+   * once it was put together it stands for everybody who asks - who are all
+   * of them, the moment it opens - until it is made again.
+   */
+  const sheets = yield* Cache.make({
+    capacity: HELD,
+    timeToLive: '30 minutes',
+    lookup: (key: string) => {
+      const [tenantId, id, hash] = key.split(' ') as [string, string, string]
+      return withDb(sheetRowsOf(tenantId, id, hash)).pipe(
+        Effect.map((found): Sheet | null => {
+          if (found === null) return null
+          const groups = mainGroups(found.groups)
+          return sheetOf(
+            found.rows.map(({ amount, groups: came, ...person }) => ({
+              ...person,
+              total: centsOf(amount),
+              parts: groups.map((group) => centsOf(came[group.id] ?? '0.00')),
+            })),
+          )
+        }),
+      )
+    },
+  })
+  const sheetFor = Effect.fn('Publications.sheet')(function* (
+    tenantId: string,
+    { id, contentHash }: Pick<PublicationRow, 'id' | 'contentHash'>,
+  ) {
+    const made = (hash: string) => Cache.get(sheets, [tenantId, id, hash].join(' '))
+    const sheet = yield* made(contentHash)
+    if (sheet !== null) return sheet
+    // it was made again between being found and its people being read
+    const { contentHash: since } = yield* find(tenantId, id)
+    return (yield* made(since)) ?? (yield* new PublicationNotFound())
+  })
+
+  /**
+   * The round as it is now, side by side. Reading all of it takes a while,
+   * and whoever turns the pages of a comparison is not to wait for each.
+   */
+  const rounds = yield* Cache.make({
+    capacity: 4,
+    timeToLive: NOW_STANDS,
+    lookup: Effect.fnUntraced(function* (key: string) {
+      const [tenantId, batchId] = key.split(' ') as [string, string]
+      const moment = yield* history.moment(tenantId, batchId, null).pipe(
+        Effect.catchTags({
+          ASSESSMENT_BATCH_NOT_FOUND: Effect.die,
+          // it was taken back to being written: there is nothing now to compare with
+          ASSESSMENT_MOMENT_REFUSED: () => Effect.succeed(null),
+        }),
+      )
+      if (moment === null) return null
+      const round = yield* history.read(tenantId, batchId, moment.position)
+      return { at: moment.at, round, side: sideAt(round) }
+    }),
+  })
+  const roundNow = (tenantId: string, batchId: string) =>
+    Cache.get(rounds, `${tenantId} ${batchId}`)
 
   /**
    * The same asked by whoever goes on to write, inside their transaction. The
@@ -95,13 +174,36 @@ export const servicesOf = Effect.gen(function* () {
     withDb,
     history,
     audit,
+    numberWord,
     requireRound,
     requirePublisher,
     holdRound,
     holdPublication,
     find,
     standings,
+    sheetFor,
+    roundNow,
   }
 })
+
+/** the last publication people could see before this one is, or will be, on show */
+export const previousOf = (
+  publications: readonly PublicationRow[],
+  of: (id: string) => Standing,
+  id: string,
+): PublicationRow | undefined => {
+  const opens = of(id).opensAt ?? Infinity
+  return publications
+    .map((one) => ({ one, at: of(one.id) }))
+    .filter(
+      ({ one, at }) =>
+        one.id !== id &&
+        (at.state === 'open' || at.state === 'ended') &&
+        at.opensAt !== null &&
+        at.opensAt < opens,
+    )
+    .sort((a, b) => b.at.opensAt! - a.at.opensAt!)
+    .at(0)?.one
+}
 
 export type Services = Effect.Success<typeof servicesOf>

@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:18b1c46fd57dd703cf57a3f05fb8c1bf6674b707c9701092700fd041f82a8eb2",
-  "resolutionHash": "sha256:36ee474c9fc7ef0b3ca378a76317a1d46a83acbfd2252b0018871d770446f695",
+  "resolutionHash": "sha256:c8f237f262753b7ccc0e0738913b0a697d47e1fade37b914492d04ab9d8ab02e",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -118,7 +118,8 @@
           "entities": [
             "AssessmentPublication",
             "AssessmentPublicationAccount",
-            "AssessmentPublicationEvent"
+            "AssessmentPublicationEvent",
+            "AssessmentPublicationView"
           ],
           "baselineDir": "db/baseline",
           "dependsOn": [

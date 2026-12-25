@@ -118,7 +118,11 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
   it('makes one, decides about it, shows it and tells what was done', async () => {
     const { ask } = server
     const rounds = `/assessment/batches/${w.batchId}/publications`
-    const made = await ask('admin', 'POST', rounds, { name: ' 第一次公示 ', asOf: null })
+    const made = await ask('admin', 'POST', rounds, {
+      name: ' 第一次公示 ',
+      asOf: null,
+      like: null,
+    })
     expect(made.status, made.text).toBe(200)
     const { publication } = made.body
     expect(publication).toMatchObject({
@@ -141,7 +145,12 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
     const changed = await ask('admin', 'PATCH', at, {
       revision: publication.revision,
       notes: '有异议请在公示期内提出申诉',
-      audience: { ...publication.audience, others: 'items', ranks: true },
+      audience: {
+        ...publication.audience,
+        others: 'items',
+        ranks: [w.types.school],
+        order: 'rank',
+      },
     })
     expect(changed.body['publication'].revision).toBe(publication.revision + 1)
     // nobody but its administrator until it is confirmed
@@ -158,14 +167,23 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
       name: '第一次公示',
       state: 'open',
       notes: '有异议请在公示期内提出申诉',
-      others: { shown: 'items', within: null },
+      seenAt: null,
+      list: { shows: 'items', within: null, order: 'rank', orders: ['rank', 'name'] },
       mine: {
         displayName: '李四',
-        rank: { place: 2, of: 5 },
+        places: [{ level: w.types.school, kind: 'School', place: 2, of: 5 }],
+        previous: null,
         account: { total: '3.00' },
         since: [],
       },
     })
+
+    const first = await ask('li', 'POST', `${at}/views`)
+    expect(first.status, first.text).toBe(200)
+    expect((await ask('li', 'GET', `${at}/mine`)).body).toMatchObject(first.body)
+    expect((await ask('li', 'GET', `${rounds}/mine`)).body['publications']).toMatchObject([
+      { name: '第一次公示', state: 'open', total: '3.00', ...first.body },
+    ])
 
     const checked = await ask('admin', 'POST', `${at}/check`)
     expect(checked.body).toEqual({ intact: true, frame: true, differences: 0, people: [] })
@@ -187,7 +205,7 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
         kind: 'changed',
         changes: {
           notes: { from: '', to: '有异议请在公示期内提出申诉' },
-          audience: { from: { others: 'none' }, to: { others: 'items', ranks: true } },
+          audience: { from: { others: 'none' }, to: { others: 'items', order: 'rank' } },
         },
       },
     ])
@@ -197,11 +215,18 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
   it('says of others what was decided, and nothing that was not', async () => {
     const { ask } = server
     const rounds = `/assessment/batches/${w.batchId}/publications`
-    const { publication } = (await ask('admin', 'POST', rounds, { name: 'Open', asOf: null })).body
+    const { publication } = (
+      await ask('admin', 'POST', rounds, { name: 'Open', asOf: null, like: null })
+    ).body
     const at = `/assessment/publications/${publication.id}`
     await ask('admin', 'PATCH', at, {
       revision: 1,
-      audience: { ...publication.audience, others: 'items', ranks: true },
+      audience: {
+        ...publication.audience,
+        others: 'items',
+        ranks: [w.types.school],
+        order: 'rank',
+      },
     })
     const { body } = await ask('admin', 'GET', at)
     await ask('admin', 'POST', `${at}/confirmation`, {
@@ -209,22 +234,24 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
       revision: body['publication'].revision,
     })
 
-    const others = await ask('li', 'GET', `${at}/people`)
+    const others = await ask('li', 'GET', `${at}/people?level=${w.types.school}`)
     expect(others.status, others.text).toBe(200)
     expect(others.body['items']).toHaveLength(5)
     // the fields of a row are these and no others, so one added to the copy
     // later does not slip out with it
     for (const row of others.body['items']) {
       expect(Object.keys(row).sort()).toEqual([
+        'businessNo',
         'displayName',
         'id',
-        'rank',
+        'place',
         'self',
         'tag',
         'total',
-        'units',
+        'unit',
         'values',
       ])
+      expect(row.businessNo).toBeNull()
     }
     // everything about the others that is on record and was not opened
     const { rows } = ok(
@@ -263,7 +290,7 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
       scoringConfig: { calculator: { ref: expect.any(String) } },
     })
     // the offence the office recorded is in the sums, and not among what is shown
-    expect(others.body['columns'].map(({ name }: { name: string }) => name)).toEqual([
+    expect(own.body['list'].columns.map(({ name }: { name: string }) => name)).toEqual([
       'Service',
       'Race',
     ])
@@ -275,7 +302,8 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
     const rounds = `/assessment/batches/${w.batchId}/publications`
     const { stages } = (await ask('admin', 'GET', rounds)).body
     const make = async (name: string, timing: unknown) => {
-      const { publication } = (await ask('admin', 'POST', rounds, { name, asOf: null })).body
+      const { publication } = (await ask('admin', 'POST', rounds, { name, asOf: null, like: null }))
+        .body
       const put = await ask('admin', 'PATCH', `/assessment/publications/${publication.id}`, {
         revision: publication.revision,
         timing,
@@ -304,11 +332,13 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
     const rounds = `/assessment/batches/${w.batchId}/publications`
     const status = async (method: string, path: string, payload: unknown) =>
       (await ask('admin', method, path, payload)).status
-    expect(await status('POST', rounds, { name: '', asOf: null })).toBe(400)
+    expect(await status('POST', rounds, { name: '', asOf: null, like: null })).toBe(400)
     // without an offset it is not one moment but one per reader
-    expect(await status('POST', rounds, { name: 'One', asOf: '2026-12-24T00:00:00' })).toBe(400)
-    expect(await status('POST', rounds, { name: 'One', asOf: '2099-01-01T00:00:00+08:00' })).toBe(
-      422,
-    )
+    expect(
+      await status('POST', rounds, { name: 'One', asOf: '2026-12-24T00:00:00', like: null }),
+    ).toBe(400)
+    expect(
+      await status('POST', rounds, { name: 'One', asOf: '2099-01-01T00:00:00+08:00', like: null }),
+    ).toBe(422)
   })
 })

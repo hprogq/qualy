@@ -1,4 +1,3 @@
-import { likeContains, pageWindow } from '@qualy/api-kit/schema'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { Db, type ScopedKysely } from '@qualy/plugin-database/plugin'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
@@ -34,13 +33,14 @@ export interface PublicationRow extends Decided {
   readonly asOf: number
   readonly people: number
   readonly audience: Audience
+  /** which making of it this is */
+  readonly contentHash: string
 }
 
 export interface PublicationContentRow extends PublicationRow {
   readonly notes: string
   readonly revision: number
   readonly position: string
-  readonly contentHash: string
   readonly round: FrozenRound
   readonly madeAt: number
   readonly madeBy: string
@@ -48,7 +48,7 @@ export interface PublicationContentRow extends PublicationRow {
   readonly endReason: string | null
 }
 
-const DECIDED = ['id', 'batchId', 'name', 'people', 'audience', 'stageId'] as const
+const DECIDED = ['id', 'batchId', 'name', 'people', 'audience', 'stageId', 'contentHash'] as const
 /** when it is of, and when it was decided it opens, closes and was ended */
 const decidedTimes = (eb: ExpressionBuilder<Tables, 'AssessmentPublication'>) => [
   ms(eb.ref('asOf')).as('asOfMs'),
@@ -64,6 +64,7 @@ const decidedOf = (row: {
   name: string
   people: number
   audience: Audience
+  contentHash: string
   stageId: string | null
   asOfMs: number
   opensMs: number | null
@@ -76,6 +77,7 @@ const decidedOf = (row: {
   name: row.name,
   people: row.people,
   audience: row.audience,
+  contentHash: row.contentHash,
   asOf: Math.round(row.asOfMs),
   confirmedAt: row.confirmedMs,
   endedAt: row.endedMs,
@@ -108,7 +110,7 @@ export const publicationOf = (tenantId: string, id: string) =>
         .selectFrom('AssessmentPublication')
         .select(DECIDED)
         .select(decidedTimes)
-        .select(['notes', 'revision', 'contentHash', 'round', 'madeBy', 'confirmedBy', 'endReason'])
+        .select(['notes', 'revision', 'round', 'madeBy', 'confirmedBy', 'endReason'])
         .select((eb) => [
           sql<string>`position::text`.as('positionText'),
           ms(eb.ref('madeAt')).as('madeMs'),
@@ -125,7 +127,6 @@ export const publicationOf = (tenantId: string, id: string) =>
               ...decidedOf(row),
               notes: row.notes,
               revision: row.revision,
-              contentHash: row.contentHash,
               round: row.round,
               madeBy: row.madeBy,
               confirmedBy: row.confirmedBy,
@@ -356,191 +357,60 @@ export const wholeAccountsOf = (tenantId: string, publicationId: string) =>
       ),
     )
 
-/** what somebody came to in a publication; null where they are not in it */
-export const totalOf = (tenantId: string, publicationId: string, userId: string) =>
-  db
-    .query((k) =>
+/**
+ * Everybody of one making of a publication as far as putting them beside one
+ * another needs, with the groups it is told by. Nobody where it was made
+ * again meanwhile: the hash names the making.
+ */
+export const sheetRowsOf = (tenantId: string, publicationId: string, contentHash: string) =>
+  Effect.gen(function* () {
+    const made = yield* db.query((k) =>
       k
-        .selectFrom('AssessmentPublicationAccount')
-        .select(sql<string>`total::text`.as('amount'))
+        .selectFrom('AssessmentPublication')
+        .select(sql<FrozenRound['groups']>`round->'groups'`.as('groups'))
         .where('tenantId', '=', tenantId)
-        .where('publicationId', '=', publicationId)
-        .where('userId', '=', userId)
+        .where('id', '=', publicationId)
+        .where('contentHash', '=', contentHash)
         .executeTakeFirst(),
     )
-    .pipe(Effect.map((row) => row?.amount ?? null))
-
-/** the unit of this kind somebody stands in, their own or one above it */
-const unitOfKind = (typeId: string, said: 'id' | 'name' = 'id') =>
-  sql<string | null>`(select u.value->>${said} from jsonb_array_elements(units) u
-    where u.value->>'typeId' = ${typeId} limit 1)`
-
-/** whether that unit is this one, as people are counted and shown together */
-const sameUnit = ({ typeId, id }: { readonly typeId: string; readonly id: string }) =>
-  sql<SqlBool>`${unitOfKind(typeId)} = ${id}`
-
-/** what somebody came to in a group, nothing where it was not one of theirs */
-const cameTo = (groupId: string) => sql`coalesce((groups->>${groupId})::numeric, 0)`
-
-/** whether they stand in a unit, or under it */
-const inUnit = (unitId: string) => sql<SqlBool>`units @> ${JSON.stringify([{ id: unitId }])}::jsonb`
-
-export interface AccountRow {
-  readonly id: string
-  readonly participantId: string
-  readonly userId: string
-  readonly displayName: string
-  readonly businessNo: string | null
-  readonly units: FrozenAccount['units']
-  readonly total: string
-  readonly groups: FrozenAccount['groups']
-  readonly items: FrozenAccount['items']
-  /** null for somebody outside every unit ranks are counted within */
-  readonly place: number | null
-  readonly of: number
-  /** somebody else of the same unit goes by the same name */
-  readonly namesake: boolean
-}
-
-/**
- * Everybody in a publication with their place in it. Counted over all of it
- * and narrowed afterwards, so a place is the same on every page and under
- * every search. Those who are equal in the total, and in every group named
- * to break it, share one.
- */
-const ranked =
-  (tenantId: string, publicationId: string, audience: Pick<Audience, 'rankWithin' | 'ties'>) =>
-  (k: Pick<ScopedKysely<typeof closure>, 'selectFrom'>) => {
-    const unit =
-      audience.rankWithin === null ? sql<string | null>`'round'` : unitOfKind(audience.rankWithin)
-    const order = sql.join([sql`total desc`, ...audience.ties.map((id) => sql`${cameTo(id)} desc`)])
-    return k
-      .selectFrom('AssessmentPublicationAccount')
-      .select([
-        'id',
-        'participantId',
-        'userId',
-        'displayName',
-        'businessNo',
-        'units',
-        'groups',
-        'items',
-        sql<string>`total::text`.as('amount'),
-        sql<number | null>`case when ${unit} is not null
-          then (rank() over (partition by ${unit} order by ${order}))::int end`.as('place'),
-        sql<number>`(count(*) over (partition by ${unit}))::int`.as('of'),
-        sql<boolean>`count(*) over (partition by display_name, units->0->>'id') > 1`.as('namesake'),
-        // a list by place keeps those who are counted together, together
-        (audience.rankWithin === null
-          ? sql<string | null>`null`
-          : unitOfKind(audience.rankWithin, 'name')
-        ).as('ranking'),
-      ])
-      .where('tenantId', '=', tenantId)
-      .where('publicationId', '=', publicationId)
-  }
-
-const rowOf = ({ amount, ...row }: Omit<AccountRow, 'total'> & { amount: string }): AccountRow => ({
-  ...row,
-  total: amount,
-})
-
-export interface AccountsFilter {
-  /** a name, or the unit somebody stands in */
-  readonly q?: string
-  /** whether it looks at people's numbers too, which only their administrator reads */
-  readonly numbers?: boolean
-  /** a unit they stand in or under */
-  readonly unitId?: string
-  /** only those who share this unit with somebody, being of its kind */
-  readonly within?: { readonly typeId: string; readonly id: string }
-  /** only this person: whoever has no unit to share sees nobody else */
-  readonly only?: string
-  readonly sort: 'rank' | 'name'
-  readonly page: number
-  readonly limit: number
-}
-
-export const accountsPage = (
-  tenantId: string,
-  publicationId: string,
-  audience: Pick<Audience, 'rankWithin' | 'ties'>,
-  filter: AccountsFilter,
-) =>
-  Effect.gen(function* () {
-    const matching: Expression<SqlBool>[] = []
-    if (filter.q !== undefined && filter.q !== '') {
-      const like = likeContains(filter.q)
-      matching.push(
-        filter.numbers === true
-          ? sql`(display_name ilike ${like} or units->0->>'name' ilike ${like} or business_no ilike ${like})`
-          : sql`(display_name ilike ${like} or units->0->>'name' ilike ${like})`,
-      )
-    }
-    if (filter.unitId !== undefined) matching.push(inUnit(filter.unitId))
-    if (filter.within !== undefined) matching.push(sameUnit(filter.within))
-    if (filter.only !== undefined) matching.push(sql`participant_id = ${filter.only}::uuid`)
-    const total = yield* db.query((k) => {
-      let query = k
-        .selectFrom('AssessmentPublicationAccount')
-        .select((eb) => eb.fn.countAll<string>().as('count'))
-        .where('tenantId', '=', tenantId)
-        .where('publicationId', '=', publicationId)
-      for (const one of matching) query = query.where(one)
-      return query.executeTakeFirstOrThrow()
-    })
-    const count = Number(total.count)
-    const { page, offset } = pageWindow(filter.page, filter.limit, count)
-    const rows = yield* db.query((k) => {
-      let query = k
-        .with('placed', ranked(tenantId, publicationId, audience))
-        .selectFrom('placed')
-        .selectAll()
-      for (const one of matching) query = query.where(one)
-      if (filter.sort === 'rank') {
-        query = query
-          .orderBy('placed.ranking', (order) => order.asc().nullsLast())
-          .orderBy('placed.place', (order) => order.asc().nullsLast())
-      }
-      return query
-        .orderBy(sql`units->0->>'name'`)
-        .orderBy('placed.displayName')
-        .orderBy('placed.id')
-        .limit(filter.limit)
-        .offset(offset)
-        .execute()
-    })
-    return {
-      items: rows.map((row) => rowOf(row as never)),
-      total: count,
-      page,
-      pageSize: filter.limit,
-    }
+    if (made === undefined) return null
+    const rows = yield* db.query((k) =>
+      k
+        .selectFrom('AssessmentPublicationAccount as a')
+        .innerJoin('AssessmentPublication as p', (join) =>
+          join.onRef('p.tenantId', '=', 'a.tenantId').onRef('p.id', '=', 'a.publicationId'),
+        )
+        .select([
+          'a.id',
+          'a.participantId',
+          'a.userId',
+          'a.displayName as name',
+          'a.businessNo as number',
+          'a.units',
+          'a.groups',
+        ])
+        .select(sql<string>`a.total::text`.as('amount'))
+        .where('a.tenantId', '=', tenantId)
+        .where('a.publicationId', '=', publicationId)
+        .where('p.contentHash', '=', contentHash)
+        .execute(),
+    )
+    return rows.length === 0 ? null : { groups: made.groups, rows }
   })
 
-/** an account as it was taken, with the place it takes among the others */
+/** one person of a publication, whole, as it was taken */
 export interface AccountWhole extends FrozenAccount {
   readonly id: string
-  readonly place: number | null
-  readonly of: number
 }
 
-/**
- * One person of a publication, whole, by who they are in the round or who
- * they sign in as.
- *
- * Their place is one more than how many came to more, by the comparison the
- * list is ordered by. Counted for this one person: the moment a publication
- * opens everybody asks, and ordering everybody for each of them would not do.
- */
+/** by who they are in the round, or who they sign in as */
 export const accountOf = (
   tenantId: string,
   publicationId: string,
-  audience: Pick<Audience, 'rankWithin' | 'ties'>,
   who: { readonly participantId: string } | { readonly userId: string },
 ) =>
-  Effect.gen(function* () {
-    const row = yield* db.query((k) => {
+  db
+    .query((k) => {
       const query = k
         .selectFrom('AssessmentPublicationAccount')
         .select([...WHOLE, 'id', sql<string>`total::text`.as('amount')])
@@ -552,60 +422,152 @@ export const accountOf = (
           : query.where('userId', '=', who.userId)
       ).executeTakeFirst()
     })
-    if (row === undefined) return null
-    const { amount, ...person } = row
-    const { rankWithin, ties } = audience
-    const unit =
-      rankWithin === null ? null : person.units.find(({ typeId }) => typeId === rankWithin)
-    const whole = { ...person, total: amount }
-    if (unit === undefined) return { ...whole, place: null, of: 0 } satisfies AccountWhole
-    const others = sql.join([sql`total`, ...ties.map(cameTo)])
-    const theirs = sql.join([
-      sql`${amount}::numeric`,
-      ...ties.map((id) => sql`${person.groups[id] ?? '0'}::numeric`),
-    ])
-    const { place, of } = yield* db.query((k) => {
-      const query = k
+    .pipe(
+      Effect.map((row): AccountWhole | null => {
+        if (row === undefined) return null
+        const { amount, ...person } = row
+        return { ...person, total: amount }
+      }),
+    )
+
+/** what these rows of a publication came to, question by question */
+export const itemAmountsOf = (tenantId: string, publicationId: string, ids: readonly string[]) =>
+  db
+    .query((k) =>
+      k
         .selectFrom('AssessmentPublicationAccount')
-        .select([
-          sql<number>`(1 + count(*) filter (where (${others}) > (${theirs})))::int`.as('place'),
-          sql<number>`count(*)::int`.as('of'),
-        ])
+        .select(['id', 'items'])
         .where('tenantId', '=', tenantId)
         .where('publicationId', '=', publicationId)
-      return (
-        rankWithin === null || unit === null
-          ? query
-          : query.where(sameUnit({ typeId: rankWithin, id: unit.id }))
-      ).executeTakeFirstOrThrow()
-    })
-    return { ...whole, place, of } satisfies AccountWhole
-  })
+        .where('id', '=', sql<string>`any(${[...ids]}::uuid[])`)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.items]))))
 
-/** the units people of a publication stand in, with how many of them */
-export const unitsOf = (tenantId: string, publicationId: string) =>
+/** every claim of these rows of a publication, as it was taken */
+export const claimsOf = (tenantId: string, publicationId: string, ids: readonly string[]) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublicationAccount')
+        .select(['id', 'claims'])
+        .where('tenantId', '=', tenantId)
+        .where('publicationId', '=', publicationId)
+        .where('id', '=', sql<string>`any(${[...ids]}::uuid[])`)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.claims]))))
+
+/** the publications of a round somebody is in, and what they came to in each */
+export const totalsOf = (tenantId: string, batchId: string, userId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublicationAccount as a')
+        .innerJoin('AssessmentPublication as p', (join) =>
+          join.onRef('p.tenantId', '=', 'a.tenantId').onRef('p.id', '=', 'a.publicationId'),
+        )
+        .select(['a.publicationId', sql<string>`a.total::text`.as('amount')])
+        .where('a.tenantId', '=', tenantId)
+        .where('a.userId', '=', userId)
+        .where('p.batchId', '=', batchId)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.publicationId, row.amount]))))
+
+/** claims of a publication that count for nothing because nobody had decided them */
+export const UNDECIDED = ['in_review', 'needs_revision', 'draft'] as const
+
+/** one of them, in order of how near it was to being decided */
+export interface Uncounted {
+  readonly participantId: string
+  readonly entryId: string
+  readonly itemId: string
+  readonly status: (typeof UNDECIDED)[number]
+  readonly revisionId: string | null
+}
+
+export const uncountedPage = (
+  tenantId: string,
+  publicationId: string,
+  window: { readonly offset: number; readonly limit: number },
+) =>
+  db
+    .query((k) =>
+      sql<Uncounted>`
+        select a.participant_id as "participantId", c.claim->>'entryId' as "entryId",
+               c.claim->>'itemId' as "itemId", c.claim->>'status' as status,
+               c.claim->>'revisionId' as "revisionId"
+          from assessment_publication_accounts a
+         cross join lateral jsonb_array_elements(a.claims) as c (claim)
+         where a.tenant_id = ${tenantId} and a.publication_id = ${publicationId}
+           and c.claim->>'status' = any(${[...UNDECIDED]}::text[])
+         order by array_position(${[...UNDECIDED]}::text[], c.claim->>'status'),
+                  a.units->0->>'name', a.display_name, 1, 2
+         offset ${window.offset} limit ${window.limit}`.execute(k),
+    )
+    .pipe(Effect.map(({ rows }) => rows))
+
+/** when each person who has seen it saw it first, by who they are in the round */
+export const viewsOf = (tenantId: string, publicationId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublicationView')
+        .select(['participantId', ms(sql<Date>`seen_at`).as('at')])
+        .where('tenantId', '=', tenantId)
+        .where('publicationId', '=', publicationId)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.participantId, row.at]))))
+
+export const viewOf = (tenantId: string, publicationId: string, participantId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublicationView')
+        .select(ms(sql<Date>`seen_at`).as('at'))
+        .where('tenantId', '=', tenantId)
+        .where('publicationId', '=', publicationId)
+        .where('participantId', '=', participantId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row?.at ?? null))
+
+/** somebody has their result before them; when they already had, that stands */
+export const noteView = (tenantId: string, publicationId: string, participantId: string) =>
   db.query((k) =>
     k
-      .selectFrom('AssessmentPublicationAccount')
-      .innerJoin(
-        sql<{
-          unit: { id: string; typeId: string; name: string }
-        }>`jsonb_array_elements(units)`.as<'step'>(sql`step(unit)`),
-        (join) => join.onTrue(),
+      .insertInto('AssessmentPublicationView')
+      .values({ tenantId, publicationId, participantId, seenAt: sql`clock_timestamp()` } as never)
+      .onConflict((conflict) =>
+        conflict.columns(['tenantId', 'publicationId', 'participantId']).doNothing(),
       )
-      .select([
-        sql<string>`step.unit->>'id'`.as('unitId'),
-        sql<string>`step.unit->>'typeId'`.as('typeId'),
-        sql<string>`step.unit->>'name'`.as('unitName'),
-        sql<number>`count(*)::int`.as('people'),
-      ])
-      .where('tenantId', '=', tenantId)
-      .where('publicationId', '=', publicationId)
-      .groupBy([sql`1`, sql`2`, sql`3`])
-      .orderBy(sql`3`)
-      .orderBy(sql`1`)
       .execute(),
   )
+
+/** the publications of a round somebody has seen */
+export const seenBy = (tenantId: string, batchId: string, userId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublicationView as v')
+        .innerJoin('AssessmentPublicationAccount as a', (join) =>
+          join
+            .onRef('a.tenantId', '=', 'v.tenantId')
+            .onRef('a.publicationId', '=', 'v.publicationId')
+            .onRef('a.participantId', '=', 'v.participantId'),
+        )
+        .innerJoin('AssessmentPublication as p', (join) =>
+          join.onRef('p.tenantId', '=', 'v.tenantId').onRef('p.id', '=', 'v.publicationId'),
+        )
+        .select(['v.publicationId', ms(sql<Date>`v.seen_at`).as('at')])
+        .where('v.tenantId', '=', tenantId)
+        .where('p.batchId', '=', batchId)
+        .where('a.userId', '=', userId)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.publicationId, row.at]))))
 
 export const insertEvent = (
   tenantId: string,
@@ -629,6 +591,39 @@ export const insertEvent = (
       })
       .execute(),
   )
+
+/** the last time it was held against the record of the round, by itself or as it was confirmed */
+export const lastCheckOf = (tenantId: string, publicationId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublicationEvent')
+        .select(['kind', 'details', ms(sql<Date>`occurred_at`).as('at')])
+        .where('tenantId', '=', tenantId)
+        .where('publicationId', '=', publicationId)
+        // one that was made again since is another copy, and was held against nothing yet
+        .where('kind', 'in', ['checked', 'confirmed', 'made', 'remade'])
+        .orderBy('occurredAt', 'desc')
+        .orderBy('id', 'desc')
+        .limit(1)
+        .executeTakeFirst(),
+    )
+    .pipe(
+      Effect.map((row) => {
+        if (row === undefined || row.kind === 'made' || row.kind === 'remade') return null
+        const { intact, frame, differences } = row.details as {
+          intact?: boolean
+          frame?: boolean
+          differences?: number
+        }
+        return {
+          at: row.at,
+          // it is confirmed only once it has come out again as it is
+          fine:
+            row.kind === 'confirmed' || (intact === true && frame === true && differences === 0),
+        }
+      }),
+    )
 
 export const eventsPage = (
   tenantId: string,

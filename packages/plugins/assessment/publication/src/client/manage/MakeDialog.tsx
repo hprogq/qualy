@@ -1,62 +1,104 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import type { Effect } from 'effect'
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
-import type { Effect } from 'effect'
-import { useLocale } from '@qualy/web-i18n'
 import { useBatchZone, useWhen, ZoneNote } from '@qualy/plugin-assessment/client/round'
-import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
+import { useLocale } from '@qualy/web-i18n'
+import * as commonMessages from '@qualy/web-i18n/messages'
+import { useApi, useApiMutation, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import type { ApiError } from '@qualy/web-runtime/api'
-import { Field, FormDialog, RadioGroup } from '@qualy/ui/admin'
+import { useQuery } from '@qualy/web-runtime/query'
+import { AsyncSection, Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { DateTimePicker } from '@qualy/ui/date-time-picker'
 import { Input } from '@qualy/ui/input'
+import { Skeleton } from '@qualy/ui/skeleton'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
-import * as commonMessages from '@qualy/web-i18n/messages'
-import * as m from '#messages'
-import { publicationApi, type PublicationDetail, type PublicationStage } from '../api.ts'
+import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { publicationApi, type PublicationDetail, type PublicationSummary } from '../api.ts'
 import { sayFailure } from '../refusals.ts'
+import { MomentSlide } from './MomentSlide.tsx'
+import * as m from '#messages'
 
-// Making a publication: what it is called, and the moment it shows the round
-// as of. The same window makes one again for a draft, over what it held.
+// Making a publication, or a draft's copy again: as of which moment, chosen
+// along the round, and what of it would be counted then and what left out.
 
 const styles = stylex.create({
-  form: { display: 'flex', flexDirection: 'column', gap: 20 },
-  moment: { display: 'flex', flexDirection: 'column', gap: 12 },
-  quick: { display: 'flex', flexWrap: 'wrap', gap: 6 },
-  quickKey: {
+  form: { display: 'flex', flexDirection: 'column', gap: 18 },
+  picks: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  picksName: { marginInlineEnd: 8, fontWeight: 500 },
+  pick: {
+    minHeight: { default: 30, [breakpoints.phone]: 40 },
+    paddingInline: 11,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: { default: tokens.border, ':hover': tokens.selectedBorder },
-    borderRadius: 9999,
-    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
-    paddingInline: 10,
-    paddingBlock: 4,
-    fontSize: 12.5,
-    color: tokens.surfaceMutedForeground,
+    borderColor: tokens.border,
+    borderRadius: 8,
+    fontSize: 13,
+    backgroundColor: { default: tokens.surface, ':hover': tokens.surfaceInset },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  quickOn: { borderColor: tokens.selectedBorder, color: tokens.foreground },
-  failed: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    borderRadius: tokens.radiusMd,
-    backgroundColor: tokens.dangerSurface,
-    paddingInline: 14,
-    paddingBlock: 12,
-    fontSize: 13,
-    lineHeight: 1.6,
+  pickOn: {
+    borderColor: tokens.foreground,
+    backgroundColor: { default: tokens.surfaceMuted, ':hover': tokens.surfaceMuted },
   },
-  failedTitle: { margin: 0, fontWeight: 600, color: tokens.danger },
-  failedList: {
-    maxHeight: 180,
-    overflowY: 'auto',
+  moment: {
+    marginBlockStart: -6,
+    paddingBlock: '14px 12px',
+    paddingInline: 18,
+    borderRadius: 12,
+    backgroundColor: tokens.surfaceMuted,
+  },
+  line: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 },
+  picker: { width: 248, maxWidth: '100%' },
+  about: { marginInlineStart: 'auto', fontSize: 13, color: tokens.mutedForeground },
+  facts: {
+    display: 'grid',
+    gridTemplateColumns: {
+      default: 'repeat(5, minmax(0, 1fr))',
+      [breakpoints.phone]: 'repeat(2, minmax(0, 1fr))',
+    },
+    gap: 12,
     margin: 0,
-    padding: 0,
-    listStyleType: 'none',
   },
-  failedRow: { display: 'flex', flexWrap: 'wrap', columnGap: 10 },
+  factName: { fontSize: 13, color: tokens.mutedForeground },
+  factSays: {
+    margin: 0,
+    fontSize: 18,
+    lineHeight: '28px',
+    fontWeight: 600,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  stale: { opacity: 0.55 },
+  due: { color: tokens.warningForeground },
+  like: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 12,
+    paddingBlockStart: 16,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
+  },
+  likeName: { flexGrow: 1, fontWeight: 500 },
+  foot: { display: 'flex', width: '100%', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  warn: { minWidth: 0, flexGrow: 1, flexBasis: 160, fontSize: 13, color: tokens.warningForeground },
+  // ---- some of them could not be added up ----
+  failed: {
+    paddingBlock: 12,
+    paddingInline: 14,
+    borderRadius: tokens.radiusMd,
+    fontSize: 13.5,
+    backgroundColor: `color-mix(in oklab, ${tokens.danger} 8%, transparent)`,
+  },
+  failedTitle: { margin: 0, fontWeight: 500, color: tokens.danger },
+  failedList: { maxHeight: 176, margin: 0, marginBlockStart: 8, padding: 0, overflowY: 'auto' },
+  failedRow: { display: 'flex', flexWrap: 'wrap', columnGap: 12, paddingBlock: 3 },
   failedWho: { fontWeight: 500 },
   failedWhat: { color: tokens.surfaceMutedForeground },
 })
@@ -69,57 +111,90 @@ type MakeFailure = ApiError<
   'assessmentPublication',
   'makePublication' | 'remakePublication'
 >
+type Unscored = Extract<MakeFailure, { readonly _tag: 'ASSESSMENT_PUBLICATION_UNSCORED' }>
 
-interface Unscored {
-  readonly total: number
-  readonly people: readonly {
-    readonly displayName: string
-    readonly businessNo: string | null
-    readonly items: readonly string[]
-  }[]
+/** what is asked for follows the knob once it rests */
+function useRested<T>(value: T, ms: number): T {
+  const [rested, setRested] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setRested(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return rested
 }
+
+/** as many of the stages before this one as there is room to name */
+const PICKS = 3
 
 export function MakeDialog({
   open,
   batchId,
   again,
-  count,
-  from,
-  stages,
+  all,
   onClose,
   onMade,
 }: {
   open: boolean
   batchId: string
   /** the draft that is made again, when it is not a new one */
-  again?: PublicationDetail
-  /** how many the round has already, which names the next one */
-  count: number
-  /** the earliest moment it can show */
-  from: string | null
-  stages: readonly PublicationStage[]
+  again?: PublicationDetail | undefined
+  /** the ones there are, which name the next and may lend it their settings */
+  all: readonly PublicationSummary[]
   onClose: () => void
   onMade: (publication: PublicationDetail) => void
 }) {
   const id = useId()
   const api = useApi(publicationApi)
-  const query = useApiQuery(publicationApi)
+  const query = useApiQuery(publicationApi).assessmentPublication
   const queryClient = useQueryClient()
+  const failures = useLoadFailure()
   const locale = useLocale()
   const zone = useBatchZone()
   const { moment } = useWhen()
-  const [name, setName] = useState(() => m.make_nameDefault({ count: count + 1 }))
-  const [when, setWhen] = useState<'now' | 'then'>('now')
-  const [at, setAt] = useState<string | null>(null)
+  const [name, setName] = useState(() => m.make_nameDefault({ count: all.length + 1 }))
+  // a draft is made again as of the moment it was of, until another is chosen
+  const [at, setAt] = useState<number | null>(again === undefined ? null : Date.parse(again.asOf))
+  const last = all[0]
+  const [like, setLike] = useState<'last' | 'usual'>('last')
   const [unscored, setUnscored] = useState<Unscored | null>(null)
+
+  const moments = useQuery({
+    ...query.getMoments.queryOptions({ params: { batchId } }),
+    staleTime: 60_000,
+  })
+  const span = moments.data?.span ?? null
+  const asked = useRested(at === null ? null : new Date(at).toISOString(), 220)
+  const counts = useQuery({
+    ...query.getMomentCounts.queryOptions({
+      params: { batchId },
+      query: asked === null ? {} : { at: asked },
+    }),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+    enabled: span !== null,
+  })
+  const moves = useQuery({
+    ...query.getMomentMoves.queryOptions({ params: { batchId }, query: { at: asked ?? '' } }),
+    staleTime: 30_000,
+    enabled: span !== null && asked !== null,
+  })
+  const settled =
+    !counts.isPlaceholderData &&
+    (at === null) === (asked === null) &&
+    (at === null || new Date(at).toISOString() === asked)
+  const count = counts.data
 
   const make = useApiMutation({
     mutationFn: (): Effect.Effect<Made, MakeFailure> => {
-      const asOf = when === 'now' ? null : at
+      const asOf = at === null ? null : new Date(at).toISOString()
       return again === undefined
         ? api.assessmentPublication.makePublication({
             params: { batchId },
-            payload: { name: name.trim(), asOf },
+            payload: {
+              name: name.trim(),
+              asOf,
+              like: last !== undefined && like === 'last' ? last.id : null,
+            },
           })
         : api.assessmentPublication.remakePublication({
             params: { publicationId: again.id },
@@ -128,8 +203,8 @@ export function MakeDialog({
     },
     onMutate: () => setUnscored(null),
     onSuccess: ({ publication }) => {
-      toast.success(m.make_done())
-      void queryClient.invalidateQueries({ queryKey: query.assessmentPublication.key() })
+      toast.success(again === undefined ? m.make_done() : m.make_againDone())
+      void queryClient.invalidateQueries({ queryKey: query.key() })
       onMade(publication)
     },
     onError: (error) => {
@@ -138,35 +213,60 @@ export function MakeDialog({
     },
   })
 
-  // the moments people reach for: where a stage began or ended, exactly
-  const now = Date.now()
-  const quick = [
-    ...new Map(
-      stages
-        .flatMap(({ name: stage, startsAt, endsAt }) => [
-          { at: startsAt, label: m.make_stageBegan({ stage }) },
-          { at: endsAt, label: m.make_stageEnded({ stage }) },
-        ])
-        .flatMap(({ at: one, label }) =>
-          one === null ||
-          Date.parse(one) > now ||
-          (from !== null && Date.parse(one) < Date.parse(from))
-            ? []
-            : [[one, label] as const],
-        )
-        .reverse(),
-    ),
-  ].slice(0, 6)
-  const ready = (again !== undefined || name.trim() !== '') && (when === 'now' || at !== null)
+  const from = span === null ? 0 : Date.parse(span.from)
+  const to = span === null ? 0 : Date.parse(span.to)
+  // the moments people reach for: where a stage began, exactly
+  const picks = (span?.stages ?? [])
+    .flatMap(({ name: stage, startsAt }) => {
+      const began = startsAt === null ? NaN : Date.parse(startsAt)
+      return began > from && began < to ? [{ at: began, name: m.make_stageBegan({ stage }) }] : []
+    })
+    .slice(-PICKS)
+    .toReversed()
+  const pick = (value: number | null, says: string) => (
+    <button
+      key={String(value)}
+      type="button"
+      aria-pressed={at === value}
+      title={value === null ? undefined : moment(value)}
+      onClick={() => setAt(value)}
+      {...stylex.props(styles.pick, at === value && styles.pickOn)}
+    >
+      {says}
+    </button>
+  )
+  const claims = (many: number) => m.check_claims({ count: many })
+  const moved = at === null ? 0 : moves.data?.people
+  const facts =
+    count === undefined
+      ? []
+      : [
+          { name: m.ring_people(), says: m.units_people({ count: count.people }), due: false },
+          { name: m.make_counted(), says: claims(count.counted), due: false },
+          { name: m.claim_reviewing(), says: claims(count.reviewing), due: count.reviewing > 0 },
+          { name: m.claim_draft(), says: claims(count.unsent), due: false },
+          {
+            name: m.make_moved(),
+            says: moved === undefined ? m.make_counting() : m.units_people({ count: moved }),
+            due: (moved ?? 0) > 0,
+          },
+        ]
+  const ready = span !== null && (again !== undefined || name.trim() !== '')
 
   return (
     <FormDialog
       open={open}
+      size="large"
       title={again === undefined ? m.make_title() : m.make_againTitle()}
-      description={m.make_hint()}
+      restfulFocus
       onClose={make.isPending ? () => {} : onClose}
       footer={
-        <>
+        <div {...stylex.props(styles.foot)}>
+          <span role="status" {...stylex.props(styles.warn)}>
+            {count !== undefined && settled && count.reviewing > 0
+              ? m.make_reviewing({ count: count.reviewing })
+              : ''}
+          </span>
           <Button variant="outline" disabled={make.isPending} onClick={onClose}>
             {commonMessages.action_cancel()}
           </Button>
@@ -181,7 +281,7 @@ export function MakeDialog({
                 ? m.make_action()
                 : m.act_remake()}
           </Button>
-        </>
+        </div>
       }
     >
       <div {...stylex.props(styles.form)}>
@@ -198,57 +298,84 @@ export function MakeDialog({
             )}
           </Field>
         )}
-        <RadioGroup
-          variant="cards"
-          paired
-          legend={m.fact_asOf()}
-          name={`${id}-when`}
-          selected={when}
-          onChange={(next) => setWhen(next as 'now' | 'then')}
-          options={[
-            { value: 'now', label: m.make_now(), hint: m.make_nowHint() },
-            {
-              value: 'then',
-              label: m.make_then(),
-              ...(from === null
-                ? {}
-                : { hint: m.make_thenHint({ from: moment(Date.parse(from)) }) }),
-            },
-          ]}
-        />
-        {when === 'then' && (
-          <div {...stylex.props(styles.moment)}>
-            <DateTimePicker
-              value={at}
-              onChange={setAt}
-              {...(zone === undefined ? {} : { timeZone: zone })}
-              placeholder={m.make_pick()}
-              clearLabel={commonMessages.action_clear()}
-              closeLabel={commonMessages.action_close()}
-              hourLabel={commonMessages.clock_hour()}
-              minuteLabel={commonMessages.clock_minute()}
-              secondLabel={commonMessages.clock_second()}
-              monthLabel={commonMessages.calendar_month()}
-              yearLabel={commonMessages.calendar_year()}
-              localeTag={locale}
-            />
-            {quick.length > 0 && (
-              <div {...stylex.props(styles.quick)}>
-                {quick.map(([one, label]) => (
-                  <button
-                    key={one}
-                    type="button"
-                    aria-pressed={at === one}
-                    title={moment(Date.parse(one))}
-                    onClick={() => setAt(one)}
-                    {...stylex.props(styles.quickKey, at === one && styles.quickOn)}
-                  >
-                    {label}
-                  </button>
-                ))}
+        <AsyncSection
+          pending={moments.isPending}
+          error={moments.isError ? failures.of(moments.error) : null}
+          retrying={moments.isFetching}
+          loadingLabel={commonMessages.state_loading()}
+          retryLabel={commonMessages.action_retry()}
+          onRetry={() => void moments.refetch()}
+          skeleton={<Skeleton height={248} radius={12} />}
+        >
+          {span === null ? (
+            <p {...stylex.props(styles.warn)}>{m.error_moment({ reason: 'roundNotBegun' })}</p>
+          ) : (
+            <>
+              <div role="group" aria-labelledby={`${id}-when`} {...stylex.props(styles.picks)}>
+                <span id={`${id}-when`} {...stylex.props(styles.picksName)}>
+                  {m.fact_asOf()}
+                </span>
+                {pick(null, m.make_now())}
+                {picks.map((one) => pick(one.at, one.name))}
               </div>
-            )}
-            <ZoneNote at={at} />
+              <div {...stylex.props(styles.moment)}>
+                <div {...stylex.props(styles.line)}>
+                  <div {...stylex.props(styles.picker)}>
+                    <DateTimePicker
+                      id={`${id}-at`}
+                      value={new Date(at ?? to).toISOString()}
+                      onChange={(next) => {
+                        const chosen = next === null ? to : Date.parse(next)
+                        setAt(chosen >= to ? null : Math.max(from, chosen))
+                      }}
+                      placeholder={m.make_pick()}
+                      {...(zone === undefined ? {} : { timeZone: zone })}
+                      clearLabel={commonMessages.action_clear()}
+                      closeLabel={commonMessages.action_close()}
+                      hourLabel={commonMessages.clock_hour()}
+                      minuteLabel={commonMessages.clock_minute()}
+                      secondLabel={commonMessages.clock_second()}
+                      monthLabel={commonMessages.calendar_month()}
+                      yearLabel={commonMessages.calendar_year()}
+                      localeTag={locale}
+                    />
+                  </div>
+                  <span {...stylex.props(styles.about)}>{m.moment_about()}</span>
+                </div>
+                <MomentSlide
+                  from={from}
+                  to={to}
+                  steps={span.steps}
+                  stages={span.stages}
+                  at={at ?? to}
+                  reviewing={settled && count !== undefined ? count.reviewing : null}
+                  onMove={setAt}
+                />
+                <ZoneNote purpose="enter" at={at === null ? null : new Date(at).toISOString()} />
+              </div>
+              <dl aria-busy={!settled} {...stylex.props(styles.facts, !settled && styles.stale)}>
+                {facts.map(({ name: what, says, due }) => (
+                  <div key={what}>
+                    <dt {...stylex.props(styles.factName)}>{what}</dt>
+                    <dd {...stylex.props(styles.factSays, due && styles.due)}>{says}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+        </AsyncSection>
+        {again === undefined && last !== undefined && (
+          <div {...stylex.props(styles.like)}>
+            <span {...stylex.props(styles.likeName)}>{m.tab_settings()}</span>
+            <ToggleGroup
+              aria-label={m.tab_settings()}
+              size="sm"
+              value={like}
+              onValueChange={(next) => setLike(next === 'last' ? 'last' : 'usual')}
+            >
+              <ToggleGroupItem value="last">{m.make_like({ name: last.name })}</ToggleGroupItem>
+              <ToggleGroupItem value="usual">{m.make_usual()}</ToggleGroupItem>
+            </ToggleGroup>
           </div>
         )}
         {unscored !== null && (
@@ -257,8 +384,8 @@ export function MakeDialog({
               {m.error_unscored({ total: unscored.total })}
             </p>
             <ul {...stylex.props(styles.failedList)}>
-              {unscored.people.map((person, at) => (
-                <li key={at} {...stylex.props(styles.failedRow)}>
+              {unscored.people.map((person, index) => (
+                <li key={index} {...stylex.props(styles.failedRow)}>
                   <span {...stylex.props(styles.failedWho)}>{person.displayName}</span>
                   <span {...stylex.props(styles.failedWhat)}>
                     {person.items.join(commonMessages.list_separator())}

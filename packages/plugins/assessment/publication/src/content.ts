@@ -97,7 +97,7 @@ const divide = (value: bigint, by: bigint): bigint => {
 }
 
 /** what somebody's account came to per question, and that its lines make up its total */
-const itemsOf = (person: string, account: Account): Record<string, string> => {
+export const itemsOf = (person: string, account: Account): Record<string, string> => {
   const sums = new Map<string, bigint>()
   let all = 0n
   for (const line of account.lines) {

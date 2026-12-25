@@ -235,8 +235,9 @@ export interface QuestionReviewContext {
  * What somebody opening a round is told before anything else on its overview.
  *
  * For what is happening to the round as a whole and is another plugin's to
- * know - its results are on show, say. A contributor draws one card or none,
- * for this reader; the page puts it over the things that wait for them.
+ * know - its results are on show, say. A contributor draws one row or none,
+ * for this reader (`TaskRow` of `client/round`); it heads the things that
+ * wait for them, and is one of them.
  */
 export const roundNoticeSlot = defineUiSlot({
   key: 'assessment/round-notice',

@@ -46,6 +46,7 @@ const plugin = Plugin.define(
       '@qualy/plugin-database',
       '@qualy/plugin-org',
       '@qualy/plugin-rbac',
+      '@qualy/plugin-settings',
       '@qualy/plugin-ui-registry',
     ],
   },

@@ -4,6 +4,7 @@ import { transaction } from '@qualy/plugin-database/server'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  asSomebody,
   confirmed,
   decided,
   detailOf,
@@ -28,7 +29,7 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
   })
 
   it('holds what everybody was reading then, whatever becomes of the round', async () => {
-    const { live, first, later, names, figures, again, differences } = ok(
+    const { live, first, later, names, figures, again, differences, rules } = ok(
       await run(
         db.url,
         Effect.gen(function* () {
@@ -51,13 +52,8 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
             Effect.gen(function* () {
               const held: Record<string, unknown> = {}
               for (const who of people) {
-                const { account } = yield* w.publications.reading.account(
-                  w.t,
-                  id,
-                  w.participant(who),
-                  w.admin,
-                )
-                held[who] = account.account
+                const { mine } = yield* asSomebody(w, id, who)
+                held[who] = mine!.account.account
               }
               return held
             })
@@ -93,13 +89,14 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
           yield* runSql(sql`update users set display_name = '张叁' where id = ${w.users.zhang}`)
           const later = yield* accounts()
           const checked = yield* w.publications.making.check(w.t, id, w.admin)
-          const now = yield* w.publications.reading.differences(
+          const now = yield* w.publications.checking.differences(
             w.t,
             id,
-            null,
+            'now',
             { page: 1, limit: 50 },
             w.admin,
           )
+          const since = yield* w.publications.checking.since(w.t, id, w.admin)
           const names = yield* w.publications.reading.accounts(
             w.t,
             id,
@@ -110,15 +107,11 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
             live,
             first,
             later,
-            names: names.items.map((row) => [row.displayName, row.total, row.place, row.of]),
+            names: names.items.map((row) => [row.displayName, row.total, row.places[0]]),
             figures: publication.round.figures,
             again: checked,
-            differences: now.items.map(({ displayName, kind, from, to }) => [
-              displayName,
-              kind,
-              from,
-              to,
-            ]),
+            differences: now.items.map(({ name, kind, from, to }) => [name, kind, from, to]),
+            rules: since.rules.map(({ kind, name }) => `${kind} ${name}`),
           }
         }),
       ),
@@ -128,11 +121,11 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
     // worked out again from the record, it is still the same
     expect(again).toEqual({ intact: true, frame: true, differences: [] })
     expect(names).toEqual([
-      ['张三', '7.00', 1, 5],
-      ['张三', '3.00', 2, 5],
-      ['李四', '3.00', 2, 5],
-      ['王五', '1.00', 4, 5],
-      ['赵六', '-0.50', 5, 5],
+      ['张三', 700, 1],
+      ['李四', 300, 2],
+      ['张三', 300, 2],
+      ['王五', 100, 4],
+      ['赵六', -50, 5],
     ])
     expect(figures).toMatchObject({
       people: 5,
@@ -146,10 +139,12 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
     })
     expect(figures.spread.reduce((sum, step) => sum + step.people, 0)).toBe(5)
     expect(differences).toEqual([
-      ['张三', 'changed', '7.00', '2.00'],
-      ['李四', 'changed', '3.00', '1.00'],
-      ['张三', 'changed', '3.00', '1.00'],
+      // called what they are called now
+      ['张叁', 'changed', 700, 200],
+      ['李四', 'changed', 300, 100],
+      ['张三', 'changed', 300, 100],
     ])
+    expect(rules).toEqual(['item-removed Race', 'group-limited Conduct'])
   })
 
   it('can be taken as of any moment since the round began, and not twice differently', async () => {
@@ -164,10 +159,7 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
           const then = yield* drafted(w, 'Then', before)
           const again = yield* drafted(w, 'Then again', before)
           const totals = yield* Effect.forEach([now, then], (id) =>
-            Effect.map(
-              w.publications.reading.account(w.t, id, w.participant('li'), w.admin),
-              ({ account }) => account.total,
-            ),
+            Effect.map(asSomebody(w, id, 'li'), ({ mine }) => mine!.account.total),
           )
           const hashes = yield* Effect.forEach([now, then, again], (id) =>
             Effect.map(detailOf(w, id), ({ publication }) => publication.contentHash),
@@ -191,7 +183,7 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
                 return yield* w.publications.making.make(
                   w.t,
                   later.id,
-                  { name: 'None', asOf: null },
+                  { name: 'None', asOf: null, like: null },
                   w.admin,
                 )
               }),
@@ -227,12 +219,7 @@ describe.runIf(postgresAvailable)('the copy a publication is', () => {
             }),
           )
           const read = (who: 'li' | 'wang') =>
-            Effect.map(
-              Effect.exit(
-                w.publications.showing.read(w.t, id, { as: w.participant(who) }, w.admin),
-              ),
-              ({ _tag }) => _tag,
-            )
+            Effect.map(Effect.exit(asSomebody(w, id, who)), ({ _tag }) => _tag)
           return {
             checked: yield* w.publications.making.check(w.t, id, w.admin),
             confirming: yield* refused(confirmed(w, id)),

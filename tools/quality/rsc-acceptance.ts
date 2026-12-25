@@ -34,7 +34,7 @@ import {
   pluginEntries,
   underPolicy,
 } from './rsc/surfaces.ts'
-import { batchFor, reviewerIn, seedInto, startedBatchFor } from './rsc/world.ts'
+import { batchFor, publishedIn, reviewerIn, seedInto, startedBatchFor } from './rsc/world.ts'
 
 // The server-rendered document, accepted end to end on data of its own
 // (docs/adr/0012-rsc-data-mode.md).
@@ -232,6 +232,26 @@ const checks = async () => {
     address: `/assessment/batches/${started}/phases`,
     content: 'stages-body',
     reads: [/\/phases(?:\?|$)/, /\/items(?:\?|$)/, /\/score-groups(?:\?|$)/],
+  })
+  await publishedIn(started)
+  await pageFirstScreen(browser, {
+    name: 'a publication as its people read it',
+    who: 'student',
+    address: `/assessment/batches/${started}/published`,
+    content: 'publication',
+    // that they have it before them is the one thing the page says itself
+    reads: [/\/publications(?:\/[^?]*)?\/mine(?:\/|\?|$)/, /\/publications\/[0-9a-f-]+\/people\?/],
+  })
+  await pageFirstScreen(browser, {
+    name: 'the publications of a round, for whoever runs it',
+    who: 'admin',
+    address: `/assessment/batches/${started}/publications`,
+    content: 'results-tab',
+    reads: [
+      /\/publications\?/,
+      /\/publications\/[0-9a-f-]+(?:\?|$)/,
+      /\/publications\/[0-9a-f-]+\/(?:units|results|accounts)(?:\?|$)/,
+    ],
   })
   await pageFirstScreen(browser, {
     name: 'what the office records in a round',

@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react'
 import { Effect, Queue, Stream } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { TaskList } from '../src/client/desk/TaskList.tsx'
+import { TaskKey, TaskRow } from '../src/client/desk/TaskRow.tsx'
 import type { OverviewDto } from '../src/client/desk/tasks.ts'
 import { clearsTheBar } from './support/bar.tsx'
 import {
@@ -20,7 +23,7 @@ import {
   STAGES,
   until,
 } from './support/own-round.tsx'
-import { addressNow, apiError } from './support/screen.tsx'
+import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // The round's front page: where it is, all that waits on the reader whatever
 // they are in it, and what happened lately.
@@ -170,6 +173,60 @@ describe('what waits on the reader', () => {
     await expect.element(page.getByText('当前阶段可以新建申报。')).toBeVisible()
     await page.getByRole('button', { name: '新建申报' }).click()
     await until(() => expect(addressNow()).toContain('/my-entries'))
+  })
+
+  it('counts what another part of the product has to say first, and then something waits', async () => {
+    const pressed: string[] = []
+    const now = Date.now()
+    const list = (before: ReactNode) => (
+      <TaskList
+        tasks={[]}
+        now={now}
+        pending={false}
+        busy={false}
+        clear={{ says: null, act: null }}
+        failed={null}
+        onOpen={() => undefined}
+        onAct={() => undefined}
+        onDrop={() => undefined}
+        onNear={() => undefined}
+        before={before}
+      />
+    )
+    await renderScreen({
+      client: fakeClient({ app: { getManifest: () => Effect.succeed(emptyManifest()) } }),
+      routes: [
+        {
+          path: '/',
+          element: list(
+            <TaskRow
+              task="publication"
+              mark={null}
+              title="结果公示"
+              where="公示"
+              note={null}
+              dueAt={now + 3 * 86_400_000}
+              now={now}
+              onOpen={() => pressed.push('open')}
+              keys={
+                <TaskKey strong onPress={() => pressed.push('act')}>
+                  查看公示
+                </TaskKey>
+              }
+            />,
+          ),
+        },
+      ],
+      route: '/',
+    } as never)
+    await expect
+      .element(page.getByTestId('desk-tasks').getByRole('heading', { name: '待办' }))
+      .toBeVisible()
+    await expect.element(page.getByText('1', { exact: true })).toBeVisible()
+    await expect.element(page.getByTestId('desk-clear')).not.toBeVisible()
+    await task('publication').getByRole('button', { name: '查看公示' }).click()
+    await page.getByText('结果公示').click()
+    expect(pressed).toEqual(['act', 'open'])
   })
 
   it('says from when what is written early can be handed in', async () => {

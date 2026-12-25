@@ -11,15 +11,15 @@ import { compositeForeignKeys, entities } from '../src/db/entities.ts'
 const TABLES = [
   'assessment_publication_accounts',
   'assessment_publication_events',
+  'assessment_publication_views',
   'assessment_publications',
 ]
 
 /** org keeps its own, which these only point at */
 const DEPENDENCY_TABLES = ['org_nodes', 'org_type_rules', 'org_types', 'tenants']
 
-const baseline = readFileSync(
-  new URL('../db/baseline/0001_publication_kept.sql', import.meta.url),
-  'utf8',
+const baseline = ['0001_publication_kept', '0002_publication_views'].map((name) =>
+  readFileSync(new URL(`../db/baseline/${name}.sql`, import.meta.url), 'utf8'),
 )
 
 describe.runIf(postgresAvailable)('a schema built from publication entities', () => {
@@ -29,7 +29,7 @@ describe.runIf(postgresAvailable)('a schema built from publication entities', ()
       tables: TABLES,
       entities,
       dependencies: { entities: [...orgEntities], tables: DEPENDENCY_TABLES },
-      afterCreate: [...compositeForeignKeys, baseline],
+      afterCreate: [...compositeForeignKeys, ...baseline],
     })
     for (const what of ['columns', 'constraints', 'indexes', 'triggers'] as const) {
       expect(parity[what].lineage.length, `no ${what} were compared`).toBeGreaterThan(0)

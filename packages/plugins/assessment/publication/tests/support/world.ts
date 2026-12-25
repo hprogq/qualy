@@ -464,11 +464,24 @@ export const world = (slug: string) =>
 export type World = Effect.Success<ReturnType<typeof world>>
 
 /** a copy of the round as it is now, as a draft */
-export const drafted = (w: World, name = 'First', asOf: number | null = null) =>
-  w.publications.making.make(w.t, w.batchId, { name, asOf }, w.admin)
+export const drafted = (
+  w: World,
+  name = 'First',
+  asOf: number | null = null,
+  like: string | null = null,
+) => w.publications.making.make(w.t, w.batchId, { name, asOf, like }, w.admin)
 
 /** a publication as it is held, read by whoever publishes */
 export const detailOf = (w: World, id: string) => w.publications.reading.detail(w.t, id, w.admin)
+
+/** a publication as one of its people has it, read by whoever publishes */
+export const asSomebody = (w: World, id: string, who: keyof World['users']) =>
+  w.publications.showing.read(
+    w.t,
+    id,
+    { kind: 'as', participantId: w.participant(who), audience: null },
+    w.admin,
+  )
 
 export const confirmed = (w: World, id: string) =>
   Effect.gen(function* () {
