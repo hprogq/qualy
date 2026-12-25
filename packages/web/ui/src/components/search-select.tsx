@@ -63,6 +63,7 @@ export function SearchSelect({
   onOpen,
   onSearch,
   onValueChange,
+  xstyle,
 }: {
   id: string
   'aria-label'?: string
@@ -79,6 +80,8 @@ export function SearchSelect({
    */
   onSearch?: (text: string) => void
   onValueChange: (value: string) => void
+  /** the field itself, where a page needs it taller than the rest */
+  xstyle?: stylex.StyleXStyles
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [opened, setOpened] = useState(false)
@@ -126,6 +129,7 @@ export function SearchSelect({
           })}
       maxDropdownHeight={280}
       classNames={{
+        input: stylex.props(xstyle).className ?? '',
         dropdown: stylex.props(panel.material).className ?? '',
         option: stylex.props(styles.option).className ?? '',
       }}

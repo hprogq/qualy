@@ -194,7 +194,114 @@ const styles = stylex.create({
     transitionDuration: '160ms',
   },
   shut: { transform: 'rotate(-90deg)' },
+  // ---- a part of the contents with a heading of its own ----
+  group: { paddingBlockStart: 16 },
+  // it stays in sight while its lines go by under it
+  groupHead: {
+    position: 'sticky',
+    zIndex: 3,
+    insetBlockStart: -1,
+    boxSizing: 'border-box',
+    display: 'block',
+    width: 'calc(100% - 1px)',
+    minHeight: { default: null, [breakpoints.phone]: 48 },
+    paddingBlockStart: 4,
+    paddingBlockEnd: 6,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 14,
+    textAlign: 'start',
+    outline: 'none',
+    backgroundColor: tokens.background,
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+  },
+  groupWords: { display: 'flex', alignItems: 'center', gap: 4 },
+  groupName: {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: { default: 13, [breakpoints.phone]: 15 },
+    lineHeight: '22px',
+    fontWeight: 600,
+  },
+  groupGlyph: { width: 13, height: 13, flexShrink: 0, color: tokens.mutedForeground },
+  groupFigure: {
+    flexShrink: 0,
+    marginInlineStart: 'auto',
+    paddingInlineStart: 8,
+    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  gauge: {
+    display: 'block',
+    height: 3,
+    marginBlockStart: 7,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 9%, transparent)`,
+  },
+  gaugeFull: { display: 'block', height: '100%', backgroundColor: tokens.foreground },
+  // ---- a heading among the lines, as deep as they are ----
+  part: {
+    boxSizing: 'border-box',
+    display: 'flex',
+    minHeight: { default: 34, [breakpoints.phone]: 44 },
+    alignItems: 'stretch',
+    paddingInlineStart: 12,
+    paddingInlineEnd: 14,
+    fontSize: 12.5,
+    lineHeight: '17px',
+    color: tokens.mutedForeground,
+  },
+  partWords: {
+    display: 'flex',
+    minWidth: 0,
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: 8,
+    paddingBlock: 4,
+  },
+  partName: { minWidth: 0, fontWeight: 500, color: tokens.surfaceMutedForeground },
+  tag: {
+    flexShrink: 0,
+    paddingInline: 6,
+    borderRadius: 5,
+    fontSize: 12,
+    lineHeight: '18px',
+    color: tokens.foreground,
+    backgroundColor: tokens.surfaceMuted,
+  },
+  // ---- what is put away until it is asked for ----
+  away: {
+    display: 'flex',
+    width: '100%',
+    minHeight: { default: 34, [breakpoints.phone]: 44 },
+    alignItems: 'center',
+    gap: 6,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 14,
+    borderRadius: 9,
+    fontSize: 13,
+    textAlign: 'start',
+    color: tokens.mutedForeground,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+  },
+  awayGlyph: {
+    width: 14,
+    height: 14,
+    transitionProperty: { default: 'transform', '@media (prefers-reduced-motion: reduce)': 'none' },
+    transitionDuration: '160ms',
+  },
+  turned: { transform: 'rotate(180deg)' },
 })
+
+/** the rules down the left of a line, one for each level it stands under */
+const rules = (depth: number) =>
+  Array.from({ length: depth }, (_, level) => (
+    <span key={level} aria-hidden {...stylex.props(styles.rule, depth > 3 && styles.ruleTight)} />
+  ))
 
 /** the name over the contents, and what their figures count */
 export function ContentsHead({
@@ -284,13 +391,7 @@ export function ContentsLine({
       data-chosen={chosen || undefined}
       {...stylex.props(styles.line, tall && styles.tall, chosen && styles.chosen)}
     >
-      {Array.from({ length: depth }, (_, level) => (
-        <span
-          key={level}
-          aria-hidden
-          {...stylex.props(styles.rule, depth > 3 && styles.ruleTight)}
-        />
-      ))}
+      {rules(depth)}
       <span {...stylex.props(styles.words)}>
         <button
           type="button"
@@ -322,5 +423,106 @@ export function ContentsLine({
       </span>
       {figure !== undefined && <span {...stylex.props(styles.figure)}>{figure}</span>}
     </div>
+  )
+}
+
+/**
+ * Some of the lines under a heading that folds them away, with what they come
+ * to: the heading stays at the top while its lines are read.
+ */
+export function ContentsGroup({
+  name,
+  figure,
+  share,
+  mark,
+  open,
+  onToggle,
+  children,
+}: {
+  name: ReactNode
+  /** what its lines come to, and out of how much */
+  figure?: ReactNode
+  /** how full that is, from 0 to 1; none where there is no measure to fill */
+  share?: number | undefined
+  /** something under a folded heading that must not be missed */
+  mark?: ReactNode
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <section data-slot="folio-group" {...stylex.props(styles.group)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        {...stylex.props(styles.groupHead)}
+      >
+        <span {...stylex.props(styles.groupWords)}>
+          <span {...stylex.props(styles.groupName)}>{name}</span>
+          <ChevronDownIcon
+            aria-hidden
+            {...stylex.props(styles.foldGlyph, styles.groupGlyph, !open && styles.shut)}
+          />
+          {mark}
+          {figure !== undefined && <span {...stylex.props(styles.groupFigure)}>{figure}</span>}
+        </span>
+        {share !== undefined && (
+          <span aria-hidden {...stylex.props(styles.gauge)}>
+            <span
+              {...stylex.props(styles.gaugeFull)}
+              style={{ width: `${String(Math.max(0, Math.min(1, share)) * 100)}%` }}
+            />
+          </span>
+        )}
+      </button>
+      {open && <div {...stylex.props(styles.list)}>{children}</div>}
+    </section>
+  )
+}
+
+/** a heading among the lines, as deep as the lines under it: what they belong to, and what it holds */
+export function ContentsPart({
+  name,
+  tag,
+  figure,
+  depth = 0,
+}: {
+  name: ReactNode
+  /** a word that says how it stands */
+  tag?: ReactNode
+  figure?: ReactNode
+  depth?: number
+}) {
+  return (
+    <div data-slot="folio-part" {...stylex.props(styles.part)}>
+      {rules(depth)}
+      <span {...stylex.props(styles.partWords)}>
+        <span {...stylex.props(styles.partName)}>{name}</span>
+        {tag !== undefined && <span {...stylex.props(styles.tag)}>{tag}</span>}
+        {figure !== undefined && <span {...stylex.props(styles.groupFigure)}>{figure}</span>}
+      </span>
+    </div>
+  )
+}
+
+/** lines nobody comes for, put away under a word and how many there are */
+export function ContentsAway({
+  name,
+  count,
+  open,
+  onToggle,
+}: {
+  name: ReactNode
+  count: number
+  open: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button type="button" aria-expanded={open} onClick={onToggle} {...stylex.props(styles.away)}>
+      {name}
+      <span>{count}</span>
+      <ChevronDownIcon aria-hidden {...stylex.props(styles.awayGlyph, open && styles.turned)} />
+    </button>
   )
 }

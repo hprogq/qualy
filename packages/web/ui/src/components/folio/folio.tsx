@@ -66,6 +66,8 @@ const styles = stylex.create({
     minHeight: 0,
     flexDirection: 'column',
   },
+  // names, figures and marks on one line want more room than names alone
+  contentsWide: { width: 296 },
   // brought back, and only where they were folded away: the room may grow
   // while they stand over the page, and then they stand beside it again
   contentsOver: {
@@ -111,6 +113,7 @@ const styles = stylex.create({
     backgroundColor: { default: tokens.surface, [breakpoints.phone]: 'transparent' },
     boxShadow: { default: tokens.elevation1, [breakpoints.phone]: 'none' },
   },
+  sheetAlone: { marginInlineStart: 'var(--folio-gutter)' },
 })
 
 interface FolioState {
@@ -137,12 +140,15 @@ export const useFolio = (): FolioState => useContext(FolioCtx)
  */
 export function Folio({
   contents,
+  wide = false,
   opened,
   label,
   children,
 }: {
   /** the list on the left; a page with nothing to choose from has none */
   contents?: ReactNode
+  /** its lines carry figures and marks beside their names */
+  wide?: boolean
   opened?: string
   /** what the contents are a list of, for a reader who cannot see them */
   label?: string
@@ -196,7 +202,11 @@ export function Folio({
               aria-label={label}
               data-slot="folio-contents"
               data-over={over || undefined}
-              {...stylex.props(styles.contents, over && styles.contentsOver)}
+              {...stylex.props(
+                styles.contents,
+                wide && styles.contentsWide,
+                over && styles.contentsOver,
+              )}
             >
               {contents}
             </section>
@@ -211,11 +221,14 @@ export function Folio({
 /** the sheet of paper what is chosen stands on */
 export function FolioSheet({
   label,
+  alone = false,
   children,
   xstyle,
 }: {
   /** what the sheet is about, where its heading does not already say so */
   label?: string
+  /** the page has nothing to choose from, and no contents beside the sheet */
+  alone?: boolean
   children: ReactNode
   xstyle?: StyleXStyles
 }) {
@@ -223,7 +236,7 @@ export function FolioSheet({
     <section
       data-slot="folio-sheet"
       {...(label === undefined ? {} : { 'aria-label': label })}
-      {...stylex.props(styles.sheet, xstyle)}
+      {...stylex.props(styles.sheet, alone && styles.sheetAlone, xstyle)}
     >
       {children}
     </section>

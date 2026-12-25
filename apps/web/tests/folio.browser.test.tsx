@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import {
+  ContentsAway,
+  ContentsGroup,
   ContentsHead,
   ContentsLine,
   ContentsList,
+  ContentsPart,
   Folio,
   FolioBody,
   FolioFoot,
@@ -239,5 +242,75 @@ describe('the page in the hand', () => {
     await open('general')
     await page.elementLocator(document.body).click({ position: { x: 200, y: 20 }, force: true })
     await gone()
+  })
+})
+
+describe('contents that go several levels down', () => {
+  function Deep() {
+    const [open, setOpen] = useState(true)
+    const [away, setAway] = useState(false)
+    const line = (name: string, depth: number) => (
+      <ContentsLine
+        key={name}
+        id={name}
+        name={name}
+        depth={depth}
+        chosen={false}
+        onPick={() => {}}
+      />
+    )
+    return (
+      <UiProvider scheme="light">
+        <div style={{ width: 296, height: 260, display: 'flex', flexDirection: 'column' }}>
+          <ContentsList label="questions">
+            <ContentsGroup
+              name="study"
+              figure="3 of 5"
+              share={0.6}
+              open={open}
+              onToggle={() => setOpen(!open)}
+              {...(open ? {} : { mark: <span data-testid="waits" /> })}
+            >
+              <ContentsPart name="papers" depth={0} tag="full" figure="5" />
+              {line('journals', 1)}
+              {Array.from({ length: 12 }, (_, n) => line(`paper ${String(n)}`, 2))}
+              <ContentsAway
+                name="not filed"
+                count={2}
+                open={away}
+                onToggle={() => setAway(!away)}
+              />
+              {away && line('grades', 0)}
+            </ContentsGroup>
+          </ContentsList>
+        </div>
+      </UiProvider>
+    )
+  }
+
+  it('step each level in, and keep the heading in sight while its lines are read', async () => {
+    await render(<Deep />)
+    const left = (name: string) =>
+      page.getByRole('button', { name, exact: true }).element().getBoundingClientRect().left
+    expect(left('paper 0')).toBeGreaterThan(left('journals'))
+    const head = page.getByRole('button', { name: /^study/ })
+    const lines = slot('folio-lines')
+    lines.scrollTop = lines.scrollHeight
+    await expect.poll(() => lines.scrollTop).toBeGreaterThan(100)
+    const [seen, room] = [head.element(), lines].map((one) => one.getBoundingClientRect())
+    expect(seen!.top).toBeGreaterThanOrEqual(room!.top - 1)
+    expect(seen!.bottom).toBeLessThan(room!.top + 72)
+  })
+
+  it('fold a heading, which says what waits under it, and bring out what was put away', async () => {
+    await render(<Deep />)
+    await page.getByRole('button', { name: /^not filed/ }).click()
+    await expect.element(page.getByRole('button', { name: 'grades', exact: true })).toBeVisible()
+    const head = page.getByRole('button', { name: /^study/ })
+    await expect.element(head).toHaveAttribute('aria-expanded', 'true')
+    await head.click()
+    await expect.element(head).toHaveAttribute('aria-expanded', 'false')
+    await expect.element(page.getByRole('button', { name: 'journals' })).not.toBeInTheDocument()
+    await expect.element(page.getByTestId('waits')).toBeInTheDocument()
   })
 })

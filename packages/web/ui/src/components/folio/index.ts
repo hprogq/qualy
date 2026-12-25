@@ -7,11 +7,14 @@
 // in rise.tsx.
 export { Folio, FolioSheet, useFolio } from './folio.tsx'
 export {
+  ContentsAway,
   ContentsGap,
+  ContentsGroup,
   ContentsHead,
   ContentsHeading,
   ContentsLine,
   ContentsList,
+  ContentsPart,
 } from './contents.tsx'
 export { FolioHead, FolioLine, FolioNotice, FolioTabs } from './head.tsx'
 export { FolioAside, FolioBody, FolioFoot, FolioSplit, FootSpace } from './body.tsx'

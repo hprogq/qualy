@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { SegmentedControl } from '@mantine/core'
 
+import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { seatOf } from '../lib/xstyle.ts'
 
@@ -34,6 +35,13 @@ const styles = stylex.create({
   option: {
     fontFamily: 'inherit',
     color: { default: tokens.mutedForeground, ':is([data-active])': tokens.foreground },
+  },
+  // the run is 4px taller than its options at either edge
+  touch: {
+    display: 'grid',
+    minHeight: { default: null, [breakpoints.phone]: 36 },
+    placeItems: 'center',
+    paddingBlock: { default: null, [breakpoints.phone]: 0 },
   },
   // the control is the input's containing block, so each hit area covers
   // its own option rather than the whole run
@@ -90,8 +98,8 @@ function ToggleGroup({
   value: string
   onValueChange: (value: string) => void
   orientation?: 'horizontal' | 'vertical'
-  /** `xs` for a control that sits in a line of a table */
-  size?: 'xs' | 'sm'
+  /** `xs` for a control that sits in a line of a table; `touch` is as tall as a thumb needs on a phone */
+  size?: 'xs' | 'sm' | 'touch'
   /** stretch across the row instead of hugging the options */
   fill?: boolean
   disabled?: boolean
@@ -122,7 +130,7 @@ function ToggleGroup({
       orientation={orientation}
       fullWidth={fill}
       disabled={disabled}
-      size={size}
+      size={size === 'touch' ? 'sm' : size}
       radius="xl"
       withItemsBorders={false}
       // The selected label's server-painted thumb uses these same variables
@@ -134,7 +142,7 @@ function ToggleGroup({
         root: stylex.props(styles.ground).className,
         indicator: stylex.props(styles.thumb).className,
         control: stylex.props(styles.seat).className,
-        label: stylex.props(styles.option).className,
+        label: stylex.props(styles.option, size === 'touch' && styles.touch).className,
         input: stylex.props(styles.hit).className,
       }}
       {...rest}

@@ -26,6 +26,7 @@
     "./pager": "./src/components/pager.tsx",
     "./stepper": "./src/components/stepper.tsx",
     "./strip": "./src/components/strip.tsx",
+    "./ring": "./src/components/ring.tsx",
     "./ticker": "./src/components/ticker.tsx",
     "./live-mark": "./src/components/live-mark.tsx",
     "./refresh-button": "./src/components/refresh-button.tsx",
