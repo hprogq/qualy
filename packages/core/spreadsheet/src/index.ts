@@ -2,7 +2,8 @@ import ExcelJS from 'exceljs'
 import { ArchiveRefused, inspectArchive, type ArchiveLimits } from './archive.ts'
 import { IGNORED_NODES, type ContentLimits } from './contents.ts'
 
-// Bytes in, cell text out - and nothing about what any of it means.
+// Bytes in, cell text out - and nothing about what any of it means. (The way
+// back, rows into a workbook, is writing.ts.)
 //
 // The one spreadsheet engine every importer shares: the archive guard, the
 // resource ceilings, the reader that refuses a formula, and the letters a
@@ -27,6 +28,15 @@ import { IGNORED_NODES, type ContentLimits } from './contents.ts'
 export { ArchiveRefused, ARCHIVE_LIMITS, inspectArchive, type ArchiveLimits } from './archive.ts'
 export { type ContentLimits } from './contents.ts'
 export { readWorkbook } from './gate.ts'
+export {
+  type CellKind,
+  type CellValue,
+  makeWorkbook,
+  type SheetColumn,
+  sheetNameOf,
+  type SheetWriter,
+  type WorkbookWriter,
+} from './writing.ts'
 
 /** what a single workbook may cost before it is refused outright */
 export interface SpreadsheetLimits {
