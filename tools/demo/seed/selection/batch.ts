@@ -34,6 +34,13 @@ export const setUpBatch = (base: SelectionBase, { policy, conductPolicy }: Selec
       ),
       300,
     )
+    // The one round told by how long ago it was, and so the one that shows
+    // deadlines: long enough that what its scenes leave waiting, two weeks
+    // back at the most, is still waiting for a week after it was seeded.
+    yield* story.step(
+      assessment.updateBatch(t, batch.id, { responseTerms: { min: 3, max: 21, preset: 7 } }, lead),
+      60,
+    )
     yield* story.step(
       assessment.replacePlan(
         t,

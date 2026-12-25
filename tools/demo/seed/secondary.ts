@@ -57,6 +57,8 @@ export const runSecondaryCollege = (world: World, story: Story) =>
           as,
         ),
       )
+      // on dates of its own, as the terms are: nothing it leaves waiting may run out
+      yield* story.step(assessment.updateBatch(t, batch.id, { responseTerms: null }, as))
       yield* story.step(
         assessment.replacePlan(
           t,
