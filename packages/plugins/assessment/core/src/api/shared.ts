@@ -48,6 +48,22 @@ export const actionAvailability = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
 })
 
+/** what a review step is called: the administrator's name for it, or who holds it where */
+export const stepName = Schema.Struct({
+  label: Schema.NullOr(Schema.String),
+  nodeName: Schema.NullOr(Schema.String),
+  roleNames: Schema.Array(Schema.String),
+})
+
+/**
+ * What a claim is called in a list (§32.74): the answers that tell it from
+ * its neighbours, words first, each figure with the name of its field.
+ * Empty where the claim says nothing by which to name it yet.
+ */
+export const claimName = Schema.Array(
+  Schema.Struct({ label: Schema.NullOr(Schema.String), value: Schema.String }),
+)
+
 /** a number of whole days somebody may be given */
 const responseDays = Schema.Number.check(
   Schema.isInt(),

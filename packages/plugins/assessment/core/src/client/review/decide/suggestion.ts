@@ -1,5 +1,5 @@
 import { parseDecimal } from '@qualy/value-schema'
-import type { EvidenceFieldSpec } from '../../entry/EvidenceForm.tsx'
+import type { EvidenceFieldSpec } from '../../entry/evidence-spec.ts'
 import { answerOf } from '../../entry/model.ts'
 
 // What a reviewer suggests a claim should say, field by field.

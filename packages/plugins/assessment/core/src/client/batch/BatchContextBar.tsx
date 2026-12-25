@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
@@ -22,7 +22,6 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@qualy/
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
 
-import { BatchFlow } from './BatchFlow.tsx'
 import { onBatchFlowRequest } from './flow-request.ts'
 import { BatchZone } from './BatchZone.tsx'
 import { useBatchZoneNotice } from './use-batch-zone-notice.tsx'
@@ -32,6 +31,11 @@ import { BatchSwitcher } from './BatchSwitcher.tsx'
 import { useBatchAbsence } from './absence.ts'
 import { batchWorkspaceCapabilities } from './capabilities.ts'
 import * as m from '#messages'
+
+/** the whole timeline is behind a key on every page of the batch: it is fetched when somebody asks for it */
+const BatchFlow = lazy(() =>
+  import('./BatchFlow.tsx').then((module) => ({ default: module.BatchFlow })),
+)
 
 /** where the band stops being one line and becomes the window's own head */
 const HEAD_BREAKPOINT = 768 as const
@@ -430,7 +434,9 @@ export default function BatchContextBar() {
           </SheetHeader>
           <SheetBody>
             <BatchZone zone={batch?.timezone}>
-              <BatchFlow timeline={stages} />
+              <Suspense fallback={<Skeleton height={220} />}>
+                <BatchFlow timeline={stages} />
+              </Suspense>
             </BatchZone>
           </SheetBody>
         </SheetContent>

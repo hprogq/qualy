@@ -244,6 +244,9 @@ describe('an account the arithmetic cannot compute', () => {
               attention: { unreadEntryIds: [] },
             }),
           getMyResult: result,
+          listMyCourses: () => Effect.succeed({ courses: [] }),
+          getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
+          listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
         },
       }),
       routes: [

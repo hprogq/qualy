@@ -1,5 +1,4 @@
 import { Effect } from 'effect'
-import { bumpParticipantAttention } from '../entry/attention-db.ts'
 import { insertEntryEvent, setEntryState } from '../entry/db.ts'
 import { nodePathOf, participantOf } from '../entry/participant-db.ts'
 import {
@@ -99,7 +98,6 @@ export const propagate = (input: {
         reason: input.reason,
         causeRevisionId: input.newRevisionId,
       })
-      yield* bumpParticipantAttention(input.tenantId, row.entryId)
       if (row.status === 'in_review') returnedInReview += 1
       else returnedApproved += 1
     }

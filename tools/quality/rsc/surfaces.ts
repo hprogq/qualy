@@ -305,7 +305,7 @@ export const guardedNavigation = async (browser: Browser, batch: string) => {
     await hydrated(page)
     await page.locator(`[data-testid="workspace-rail"] a[href="${settings}"]`).click()
     await page.waitForURL(site + settings)
-    const name = page.getByRole('textbox', { name: /^(名称|Name)$/ })
+    const name = page.getByRole('textbox', { name: /^(批次名称|Batch name)$/ })
     await name.waitFor()
     await navigate(address)
     await overviewLanded()

@@ -1,4 +1,6 @@
+import { wallClockOf } from '@qualy/ui/instant'
 import { formatDateTime, useLocale } from '@qualy/web-i18n'
+import * as m from '#messages'
 import { dayKeyOf, readableZone, useBatchZone, yearOf } from './zone.ts'
 
 // When a stage runs, said as shortly as it can be said without becoming
@@ -20,6 +22,8 @@ export interface When {
   time: (at: number) => string
   /** a day and a minute, as short as it can be */
   moment: (at: number) => string
+  /** the same for an end: midnight belongs to the day it ends, not the one it begins */
+  until: (at: number) => string
   /** both edges of a span, with everything repeated between them dropped */
   span: (from: number | null, to: number | null) => string | null
 }
@@ -39,12 +43,17 @@ export const useWhen = (zone?: string): When => {
     )
   const time = (at: number) => formatDateTime(new Date(at), locale, 'clock-local', clock)
   const moment = (at: number) => `${day(at)} ${time(at)}`
+  const midnight = (at: number) => {
+    const { hour, minute, second } = wallClockOf(at, clock)
+    return hour === 0 && minute === 0 && second === 0
+  }
   const sameDay = (a: number, b: number) => dayKeyOf(a, clock) === dayKeyOf(b, clock)
 
   return {
     day,
     time,
     moment,
+    until: (at) => (midnight(at) ? m.when_endOf({ day: day(at - 1) }) : moment(at)),
     // both edges or nothing: a span with one end is a sentence, and the
     // caller is the one that knows how to say it
     span: (from, to) =>

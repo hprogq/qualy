@@ -117,7 +117,8 @@ describe.runIf(postgresAvailable)('where withdraw ends and abandon does not', ()
       ),
     )
 
-    expect(result.kinds).toEqual(['entry-withdrawn', 'entry-submitted', 'entry-created'])
+    // written and handed in in one go is one act too
+    expect(result.kinds).toEqual(['entry-withdrawn', 'entry-submitted'])
   })
 
   it('an appeal round is never withdrawable back to draft', async () => {

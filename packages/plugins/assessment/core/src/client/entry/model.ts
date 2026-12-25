@@ -1,6 +1,6 @@
 import type { ContentDescriptor } from '@qualy/plugin-storage/content'
 import type { Message } from '@qualy/i18n-contract'
-import type { EvidenceChoiceOptionSpec, EvidenceFieldSpec } from './EvidenceForm.tsx'
+import type { EvidenceChoiceOptionSpec, EvidenceFieldSpec } from './evidence-spec.ts'
 
 import * as m from '#messages'
 
@@ -166,9 +166,7 @@ export const entryStatusVariant: Record<
 }
 
 /** the evidence field list out of a form configuration, defensively */
-export const fieldsOf = (
-  formConfig: unknown,
-): readonly import('./EvidenceForm.tsx').EvidenceFieldSpec[] =>
+export const fieldsOf = (formConfig: unknown): readonly EvidenceFieldSpec[] =>
   Array.isArray((formConfig as { fields?: unknown[] } | null)?.fields)
     ? ((formConfig as { fields: unknown[] }).fields as never)
     : []
@@ -191,7 +189,7 @@ export const answerOf = <T>(record: Readonly<Record<string, T>>, key: string): T
  * applies, said once for the screens that read payloads directly.
  */
 export const displayValueOf = (
-  field: import('./EvidenceForm.tsx').EvidenceFieldSpec,
+  field: EvidenceFieldSpec,
   raw: unknown,
   /** the words for a yes and a no; a boolean prints as nothing without them */
   words?: { readonly yes: string; readonly no: string },

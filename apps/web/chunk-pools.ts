@@ -107,12 +107,12 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       includeDependenciesRecursively: false,
     },
     // What stands over every page of a round and beside it: where the round
-    // is in its timeline and what that allows, how long is left, and the word
-    // that something changed. The drawer and its action descriptions can still
-    // load separately.
+    // is in its timeline, how long is left, and the word that something
+    // changed. The whole timeline and what each stage allows open from there,
+    // and are fetched then.
     {
       name: 'round-frame',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|absence|capabilities|deadline-clock)|phase[\\/]operation-words|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words|entry[\\/]workspace[\\/]unread-dot)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|absence|capabilities|deadline-clock)|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words|entry[\\/]workspace[\\/]unread-dot)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -133,13 +133,21 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // entry form.
     {
       name: 'entry-shape',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/](?:entry[\\/]summary|item[\\/]display|client[\\/]entry[\\/](?:model|identity))\.ts$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/](?:entry[\\/](?:summary|identity|required)|item[\\/]display|client[\\/]entry[\\/]model)\.ts$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
     {
       name: 'entry-parts',
       test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:entry[\\/](?:issues|refusals|source|recognition-values|attachment-files|upload|AttachmentScope|RecognitionValues)|items[\\/]Choice)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // A claim as every list of claims shows it: its state, its ring, its name
+    // and what it waits for. What opens one is fetched when one is opened.
+    {
+      name: 'claim-shape',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]claims[\\/](?:model|words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

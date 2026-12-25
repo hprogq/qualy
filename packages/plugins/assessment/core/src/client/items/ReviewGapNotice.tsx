@@ -21,6 +21,7 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 
 import { Tag } from './editor/Rows.tsx'
 import type { PageNotice } from '@qualy/ui/page-notices'
+import type { ReviewGap } from '../batch/admin-alert-reads.ts'
 import { BatchNotices } from '../batch/BatchNotices.tsx'
 import { BatchNoticeViewport } from '../batch/BatchNoticeViewport.tsx'
 import { UnreachableDialog } from '../roster/UnreachableDialog.tsx'
@@ -84,17 +85,6 @@ const styles = stylex.create({
     gridRow: { default: null, [breakpoints.phone]: 1 },
   },
 })
-
-export interface ReviewGap {
-  readonly nodeId: string | null
-  readonly nodeName: string | null
-  /** the unit from the root down; what tells two units of one name apart */
-  readonly unitPath?: readonly string[]
-  readonly roleIds?: readonly string[]
-  readonly roleNames: readonly string[]
-  readonly reason: 'no-assignee' | 'no-independent-reviewer' | 'panel-seat-unfilled'
-  readonly waiting: number
-}
 
 /**
  * Where a unit sits, without the root every unit shares: the root only says

@@ -246,7 +246,7 @@ export function BatchScreen({
   fixedNotices?: boolean
   /** The screen's bottom dock provides its own clearance. */
   flushFoot?: boolean
-  /** Keep an internally scrolling workbench within the shell's available height. */
+  /** hold a workbench that scrolls inside itself to the room there is, on a phone as well */
   fill?: boolean
   /**
    * Which heading the band is showing. A section that opens one of its own

@@ -20,18 +20,23 @@ import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
 import { check, site } from './run.ts'
 import { ownReads } from './sessions.ts'
 
-// The overview's first screen, fast, slow and restored.
+// The round's front page as it is first drawn: fast, slow and restored. Read
+// by somebody who manages the round and reviews in it, so what waits, what
+// was decided lately and the note of its managers are all there.
+
+/** what the reader decided lately: still on its way, or here */
+const judged = (reading: boolean) =>
+  `[data-testid=desk-judged]${reading ? '[aria-busy=true]' : ':not([aria-busy])'}`
 
 /** the batch overview's first screen, as the server draws it and the page takes it over */
 export const overviewFirstScreen = async (browser: Browser, batch: string) => {
   const address = `/assessment/batches/${batch}`
-  const filtered = `${address}?activityLane=participant&activityPage=2`
   const missing = '/assessment/batches/01a1b345-0000-7000-8000-000000000000'
   const firstReads = [`/assessment/batches/${batch}`, '/timeline', '/me/overview', '/me/activity']
 
-  // Read the exact two activity views and the overview through the real API as
-  // this user first. Their captured answers remove database timing from the
-  // fast SSR assertion, without replacing the authorization check.
+  // Read the desk and what was decided lately through the real API as this
+  // user first. Their captured answers remove database timing from the fast
+  // SSR assertion, without replacing the authorization check.
   const still = await signedInContext(browser, 'admin', { javaScriptEnabled: false })
   const cookie = browserSessions.get('admin')
   if (cookie === undefined) throw new Error('the overview fixture has no session')
@@ -40,8 +45,7 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
   const release = await pageOf()
   const apiPaths = [
     `/api/assessment/batches/${batch}/me/overview`,
-    `/api/assessment/batches/${batch}/me/activity?page=1`,
-    `/api/assessment/batches/${batch}/me/activity?page=2&perspective=participant`,
+    `/api/assessment/batches/${batch}/me/activity?perspective=reviewer&about=own&limit=5`,
   ]
   overviewFixtures.clear()
   overviewFixtureHits.clear()
@@ -65,18 +69,12 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
   // the screen is in the html's own elements, scripts or none
   await still.addCookies([{ name: 'acceptance_fixture', value: 'overview-fast', url: site }])
   const html = await still.newPage()
-  for (const [at, which] of [
-    [address, 'default'],
-    [filtered, 'filtered and paged'],
-  ] as const) {
-    await html.goto(`${site}${at}`)
-    const shown = await Promise.all(
-      ['batch-note', 'overview-clear', 'overview-activity-empty'].map((id) =>
-        painted(html.getByTestId(id)),
-      ),
-    )
-    check(`draws the overview's first screen in the html (${which})`, shown.every(Boolean), shown)
-  }
+  await html.goto(`${site}${address}`)
+  const drawn = await Promise.all([
+    ...['batch-note', 'stage-head', 'desk-clear'].map((id) => painted(html.getByTestId(id))),
+    painted(html.locator(judged(false))),
+  ])
+  check("draws the overview's first screen in the html", drawn.every(Boolean), drawn)
   check(
     'uses each authenticated fast overview fixture during SSR',
     apiPaths.every(
@@ -132,15 +130,15 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
     const releaseStatic = holdActivity()
     const response = await staticPage.goto(`${site}${address}`, { waitUntil: 'commit' })
     await staticPage
-      .getByTestId('activity-bones')
+      .locator(judged(true))
       .waitFor({ state: 'visible', timeout: 10000 })
       .finally(releaseStatic)
     await staticPage.waitForLoadState('load')
     const shown = await Promise.all([
       painted(staticPage.getByTestId('batch-note')),
-      painted(staticPage.getByTestId('overview-clear')),
-      painted(staticPage.getByTestId('activity-bones')),
-      painted(staticPage.getByTestId('overview-activity-empty')),
+      painted(staticPage.getByTestId('desk-clear')),
+      painted(staticPage.locator(judged(true))),
+      painted(staticPage.locator(judged(false))),
       painted(staticPage.locator('.qualy-scripts-off')),
     ])
     check(
@@ -168,7 +166,7 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
     const releaseClient = holdActivity()
     const navigation = await page.goto(`${site}${address}`, { waitUntil: 'commit' })
     const bones = await page
-      .getByTestId('activity-bones')
+      .locator(judged(true))
       .waitFor({ state: 'visible', timeout: 10000 })
       .then(
         () => true,
@@ -176,7 +174,7 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
       )
       .finally(releaseClient)
     const settled = await page
-      .getByTestId('overview-activity-empty')
+      .locator(judged(false))
       .waitFor({ state: 'visible', timeout: 15000 })
       .then(
         () => true,
@@ -205,7 +203,7 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
   // live channel sets off is the channel's, after it has spoken
   for (const [at, which, width, timezoneId] of [
     [address, '1400px', 1400, undefined],
-    [filtered, '390px, America/New_York, filtered', 390, 'America/New_York'],
+    [address, '390px, America/New_York', 390, 'America/New_York'],
     [missing, 'a batch not there', 1400, undefined],
   ] as const) {
     const context = await signedInContext(browser, 'admin', {
@@ -244,10 +242,11 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
         phases: [{ phaseKey: 'acceptance-submission', displayName: 'Acceptance submission' }],
       }),
     })
-    const arrived = await page
-      .getByText('Acceptance submission')
-      .first()
-      .waitFor({ timeout: 10_000 })
+    // the plan is behind its key, which only a round with stages has
+    const plan = page.getByTestId('stage-head').getByRole('button', { name: '全部阶段' })
+    const arrived = await plan
+      .click({ timeout: 10_000 })
+      .then(() => page.getByText('Acceptance submission').first().waitFor({ timeout: 5_000 }))
       .then(
         () => true,
         () => false,

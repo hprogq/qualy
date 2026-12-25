@@ -1,10 +1,5 @@
 import { useApiMutation, useApi, useApiQuery } from '@qualy/web-runtime'
-import {
-  formatPlatformFailure as formatError,
-  useLocale,
-  useList,
-  assertNever,
-} from '@qualy/web-i18n'
+import { formatPlatformFailure as formatError, useLocale, useList } from '@qualy/web-i18n'
 
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,7 +17,7 @@ import * as m from '#messages'
 // back, giving it up - for every page that shows the claim's drawer. Each is
 // said out loud when it lands, and a refusal over the claim's fields names
 // those fields and what is wrong with each, since no form is open to show
-// them. Beside them, the read that marks a claim's news as seen.
+// them.
 
 export type OwnStatus = 'in_review' | 'draft' | 'voided'
 
@@ -132,59 +127,4 @@ export function useOwnClaimActs({ items, entries, materialRange }: OwnClaims) {
   })
 
   return setStatus
-}
-
-/**
- * The owner has read one of their claims: opened its drawer or its form.
- *
- * Reading is not a business change, so the cached list is corrected in
- * place - everything else it says about what needs attention kept - and
- * nothing is announced. The mark goes the moment the claim opens: a read of
- * the list already on its way was asked before this one, so it is called off
- * rather than let bring the mark back, and asked again once the server has
- * heard. The batch's front page is never on screen beside a claim, and reads
- * its desk afresh whenever it opens.
- */
-export function useMarkEntryRead(batchId: string) {
-  const api = useApi(assessmentApi)
-  const query = useApiQuery(assessmentApi)
-  const queryClient = useQueryClient()
-  const listKey = query.assessment.listMyEntries.key({ params: { batchId }, query: {} })
-  return useApiMutation({
-    mutationFn: (entryId: string) =>
-      api.assessment.markMyEntryRead({ params: { batchId, entryId } }),
-    onMutate: async (entryId: string) => {
-      const interrupted = queryClient.isFetching({ queryKey: listKey }) > 0
-      await queryClient.cancelQueries({ queryKey: listKey })
-      queryClient.setQueryData(
-        listKey,
-        (old: { attention: { unreadEntryIds: readonly string[] } } | undefined) =>
-          old === undefined
-            ? old
-            : {
-                ...old,
-                attention: {
-                  ...old.attention,
-                  unreadEntryIds: old.attention.unreadEntryIds.filter((id) => id !== entryId),
-                },
-              },
-      )
-      return { interrupted }
-    },
-    onError: (error) => {
-      switch (error._tag) {
-        case 'ASSESSMENT_BATCH_NOT_FOUND':
-        case 'ASSESSMENT_PARTICIPANT_NOT_FOUND':
-          void queryClient.invalidateQueries({ queryKey: query.assessment.key() })
-          return
-        default:
-          assertNever(error)
-      }
-    },
-    onSettled: (_result, _error, _entryId, context) => {
-      if (context?.interrupted === true) {
-        void queryClient.invalidateQueries({ queryKey: listKey })
-      }
-    },
-  })
 }

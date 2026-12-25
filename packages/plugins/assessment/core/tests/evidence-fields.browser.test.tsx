@@ -99,9 +99,18 @@ const open = (stubs: Record<string, unknown>) =>
             participantId: PARTICIPANT_ID,
             entries: [],
             nextCursor: null,
+            filing: [
+              {
+                itemId: ITEM_ID,
+                create: { state: 'available', reason: null },
+                submit: { state: 'available', reason: null },
+              },
+            ],
             attention: { unreadEntryIds: [] },
           }),
         listAwaitingSupplements: () => Effect.succeed({ items: [], nextCursor: null }),
+        getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
+        listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
         listScoreGroups: () =>
           Effect.succeed({
             groups: [
@@ -118,6 +127,8 @@ const open = (stubs: Record<string, unknown>) =>
             version: 1,
             capabilities: { canManage: false },
           }),
+        listMyCourses: () => Effect.succeed({ courses: [] }),
+        getTimeline: () => Effect.succeed({ timeline: [] }),
         getMyResult: () =>
           Effect.succeed({ mode: 'provisional' as const, total: '0.00', groups: [], lines: [] }),
         ...stubs,
@@ -126,7 +137,7 @@ const open = (stubs: Record<string, unknown>) =>
     routes: [
       { path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> },
     ] as never,
-    route: `/assessment/batches/${BATCH_ID}/my-entries`,
+    route: `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
   })
 
 const startFiling = async () => {

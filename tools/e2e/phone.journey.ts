@@ -15,13 +15,12 @@ describe('a round on a phone', () => {
   it('scrolls its last question clear of the bar at the foot', async () => {
     const page = session.page()
     await signIn(page, 'student')
-    await page.goto(`/assessment/batches/${BATCH}/my-entries`)
-    const rail = page.getByTestId('structure-rail')
-    await rail.locator('li').last().waitFor()
+    await page.goto(`/assessment/batches/${BATCH}/my-entries?face=items`)
+    await page.locator('nav [data-line]').last().waitFor()
 
     const at = await page.evaluate(async () => {
       const bar = document.querySelector('[data-testid="bottom-bar"]')!
-      const rows = document.querySelectorAll('[data-testid="structure-rail"] li')
+      const rows = document.querySelectorAll('nav [data-line]')
       const last = rows[rows.length - 1]!
       // as far down as the reader can scroll, whichever box it is that scrolls
       for (let node: Element | null = last; node !== null; node = node.parentElement) {

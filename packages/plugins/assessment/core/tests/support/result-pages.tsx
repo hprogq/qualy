@@ -379,6 +379,9 @@ export const screen = (
       assessment: {
         getBatch: () => Effect.succeed({ batch }),
         getMyResult: () => Effect.succeed(paper.result),
+        listMyCourses: () => Effect.succeed({ courses: [] }),
+        getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
+        listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
         // what a claim's drawer reads beside it
         getEntryHistory: () => Effect.succeed({ revisions: [], events: [], rounds: [] }),
         listItems: () => Effect.succeed({ items: paper.items, capabilities: { canManage: false } }),

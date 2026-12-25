@@ -1,6 +1,6 @@
 import { Clock, Effect } from 'effect'
-import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
-import { BadRequest, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
+import { BadRequest, cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { AccessReading } from '../access/reading.ts'
@@ -9,19 +9,22 @@ import type { BatchAuthority } from '../batch/authority.ts'
 import type { BatchCardRow, BatchCards } from '../batch/cards.ts'
 import { type BatchRow, oneBatch } from '../batch/db.ts'
 import { activeBatchesVisibleByIds, runningBatchesVisibleTo } from '../batch/listing-db.ts'
-import { userActivityPage } from '../entry/activity-db.ts'
+import { userActivityRows } from '../entry/activity-db.ts'
+import { resubmissionsOf, suppliedBy, type SuppliedPiece } from '../entry/activity-detail-db.ts'
+import type { ActivityAbout, ActivityKind, Perspective } from '../entry/activity-kinds.ts'
+import type { OwnerTasks } from '../entry/attention.ts'
 import {
   entryCountsByBatchOf,
-  entrySummaryRowsOf,
   openAskCountsByBatchOf,
   participatingBatchIdsOf,
   reconsideredCountsByBatchOf,
   unfinishedItemsByBatchOf,
 } from '../entry/attention-db.ts'
+import { claimNamesOf } from '../entry/naming-db.ts'
 import { participantOf } from '../entry/participant-db.ts'
 import { questionFactsOf, submitRouteRefusal } from '../entry/question-facts.ts'
+import type { LinePart } from '../entry/identity.ts'
 import type { EntryMethods } from '../entry/service.ts'
-import { projectEntrySummary } from '../entry/summary.ts'
 import { BatchNotFound } from '../errors.ts'
 import { opensTo } from '../item/channels.ts'
 import { activeItemChannelsOf } from '../item/db.ts'
@@ -32,39 +35,13 @@ import { gateAllows } from '../phase/gate.ts'
 import type { PhaseGates } from '../phase/gates.ts'
 import { toSnapshots } from '../phase/plan.ts'
 import { effectivePhaseIndex } from '../phase/standing.ts'
-import { reviewerDeskOf, reviewsWaitingByBatchOf } from '../review/inbox-db.ts'
-import { reviewersVeiled, unnamedUnlessOwn } from '../review/veil.ts'
+import { judgedToday, reviewerDeskOf } from '../review/desk-db.ts'
+import { reviewsWaitingByBatchOf } from '../review/inbox-db.ts'
 import { activeParticipantByUser } from '../roster/db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 
 // One person's own view of their rounds: what is open to them, what waits for
 // them, and what has happened.
-
-export type UserActivityKind =
-  | 'entry-created'
-  | 'entry-revised'
-  | 'entry-submitted'
-  | 'entry-withdrawn'
-  | 'entry-abandoned'
-  | 'entry-voided'
-  | 'entry-voided-with-item'
-  | 'review-approved'
-  | 'review-rejected'
-  | 'review-escalated'
-  | 'appeal-filed'
-  | 'review-reopened'
-  | 'recognition-corrected'
-  | 'approval-revoked'
-  | 'rejection-overturned'
-  | 'supplement-requested'
-  | 'supplement-submitted'
-  | 'supplement-cancelled'
-  | 'revision-required'
-  | 'review-stage-approved'
-  | 'review-opinion-rejected'
-  | 'supplement-answered'
-  | 'review-vote-approved'
-  | 'review-vote-rejected'
 
 /**
  * What one reader has to do in each round under way.
@@ -117,49 +94,76 @@ export interface MyFilings {
   readonly continuable: { readonly draft: boolean; readonly toFix: boolean }
 }
 
+/** what a step is called: the administrator's name for it, or who holds it where */
+interface StepName {
+  readonly label: string | null
+  readonly nodeName: string | null
+  readonly roleNames: readonly string[]
+}
+
 export interface MyOverview {
-  readonly participant: {
-    readonly unreadEntryIds: readonly string[]
-    readonly actions: readonly {
-      kind: 'supplement' | 'revision'
-      entryId: string
-      itemId: string
-      itemTitle: string
-      at: string
-      who: string | null
-      summary: string | null
-      /** until when it can be done; null where no deadline was set */
-      dueAt: string | null
-    }[]
-  } | null
+  readonly participant: OwnerTasks | null
   readonly reviewer: {
+    /** claims standing in this reviewer's queue right now, over every step */
     readonly pendingCount: number
-    readonly answeredAskCount: number
-    readonly queueGroups: readonly { name: string; count: number }[]
-    readonly answeredAsks: readonly { who: string | null; itemTitle: string }[]
+    /** the queue, one line for each step it is held at, the longest waiting first */
+    readonly steps: readonly {
+      readonly step: StepName
+      readonly count: number
+      /** the questions with most waiting, and how many questions there are */
+      readonly items: readonly { readonly title: string; readonly count: number }[]
+      readonly itemCount: number
+      readonly waitingSince: number
+    }[]
+    /** the asks of theirs that have come back answered */
+    readonly answered: readonly {
+      readonly step: StepName
+      readonly count: number
+      readonly claims: readonly {
+        readonly who: string | null
+        readonly itemTitle: string
+        readonly name: readonly LinePart[]
+      }[]
+    }[]
+    /** decisions and asks they have made since the round's midnight */
+    readonly judgedToday: number
   } | null
 }
 
-export interface MyActivityPage {
-  readonly items: readonly {
-    id: string
-    perspective: 'participant' | 'reviewer'
-    kind: UserActivityKind
-    entryId: string
-    itemId: string
-    itemTitle: string
-    subjectName: string | null
-    instanceId: string | null
-    actorName: string | null
-    reason: string | null
-    comment: string | null
-    summary: readonly { label: string; value: string }[]
-    at: string
-  }[]
-  readonly total: number
-  readonly page: number
-  readonly pageSize: number
-  readonly version: string
+export interface ActivityItem {
+  readonly id: string
+  readonly perspective: Perspective
+  readonly kind: ActivityKind
+  readonly entryId: string
+  readonly itemId: string
+  readonly itemTitle: string
+  /** whose claim it is, on rows about somebody else's */
+  readonly subjectName: string | null
+  readonly instanceId: string | null
+  readonly name: readonly LinePart[]
+  readonly reason: string | null
+  readonly comment: string | null
+  readonly dueAt: string | null
+  /** a claim handed in again: the fields it now answers differently; null for its first time */
+  readonly changed: readonly string[] | null
+  /** what came back for an ask, in the order it was asked for */
+  readonly answer: readonly SuppliedPiece[]
+  readonly at: string
+}
+
+export interface ActivityPage {
+  readonly items: readonly ActivityItem[]
+  readonly nextCursor: string | null
+}
+
+export interface ActivityQuery {
+  readonly cursor?: string
+  readonly limit?: string
+  readonly perspective?: Perspective
+  readonly about?: ActivityAbout
+  readonly itemId?: string
+  readonly since?: number
+  readonly latest?: 'claim'
 }
 
 export interface StandingMethods {
@@ -181,20 +185,20 @@ export interface StandingMethods {
     as: Principal,
     pageBatchIds?: readonly string[],
   ) => Effect.Effect<MyStanding>
-  /** the user's own recent story across their standings, newest first */
+  /** the user's own story in the round, newest first, or the part of it asked for */
   readonly listMyActivity: (
     tenantId: string,
     batchId: string,
-    page: { page?: string; limit?: string; perspective?: 'participant' | 'reviewer' },
+    asked: ActivityQuery,
     as: Principal,
-  ) => Effect.Effect<MyActivityPage, BatchNotFound | BadRequest>
+  ) => Effect.Effect<ActivityPage, BatchNotFound | BadRequest>
 }
 
 export const makeStandingMethods = (
   { withDb, itemTypes }: ServiceContext,
   { batchAuthority }: AccessReading,
   { viewerOf, deskStandingOf }: BatchAuthority,
-  { phaseOpens, reviewGate }: PhaseGates,
+  { reviewGate }: PhaseGates,
   { batchesWithStanding }: BatchCards,
   entryMethods: EntryMethods,
 ): StandingMethods => {
@@ -279,6 +283,53 @@ export const makeStandingMethods = (
       return 'closed' as const
     })
 
+  /**
+   * The reviewer's half of the desk.
+   *
+   * What waits in the queue is what the queue shows: while the phase keeps
+   * judging closed the queue is empty, and so are the steps. The answered
+   * asks stay, because reading them is not judging.
+   */
+  const reviewerOf = Effect.fn('Assessment.reviewerOverview')(function* (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) {
+    const mine = { tenantId, batchId, userId: as.userId }
+    const now = yield* Clock.currentTimeMillis
+    const open = (yield* reviewGate(tenantId, batchId)).allowed
+    return yield* dieQuery(
+      withDb(
+        Effect.gen(function* () {
+          const desk = yield* reviewerDeskOf(mine)
+          const batch = (yield* oneBatch(tenantId, batchId))!
+          const steps = open ? desk.steps : []
+          const names = new Map(
+            (yield* claimNamesOf(
+              tenantId,
+              desk.answered.flatMap((group) => group.claims.map((claim) => claim.entryId)),
+              'submitted',
+            )).map((row) => [row.entryId, row]),
+          )
+          return {
+            pendingCount: steps.reduce((sum, step) => sum + step.count, 0),
+            steps,
+            answered: desk.answered.map((group) => ({
+              ...group,
+              claims: group.claims.flatMap(({ who, entryId }) => {
+                const claim = names.get(entryId)
+                return claim === undefined
+                  ? []
+                  : [{ who, itemTitle: claim.itemTitle, name: claim.name }]
+              }),
+            })),
+            judgedToday: yield* judgedToday({ ...mine, now, zone: batch.timezone }),
+          }
+        }),
+      ),
+    )
+  })
+
   return {
     getMyOverview: Effect.fn('Assessment.getMyOverview')(function* (
       tenantId: string,
@@ -292,19 +343,12 @@ export const makeStandingMethods = (
         standing.membership === null
           ? null
           : yield* entryMethods
-              .getMyEntrySummary(tenantId, batchId, as)
+              .getMyTasks(tenantId, batchId, as)
               .pipe(Effect.catchTag('ASSESSMENT_PARTICIPANT_NOT_FOUND', (e) => Effect.die(e)))
-      const desk = standing.review
-        ? yield* dieQuery(withDb(reviewerDeskOf({ tenantId, batchId, userId: as.userId })))
-        : null
-      // What waits in the queue is what the queue shows: while the phase
-      // keeps judging closed, the queue is empty and so is this count. The
-      // answered asks stay, because reading them is not judging.
-      const reviewer =
-        desk === null || (yield* reviewGate(tenantId, batchId)).allowed
-          ? desk
-          : { ...desk, pendingCount: 0, queueGroups: [] }
-      return { participant, reviewer }
+      return {
+        participant,
+        reviewer: standing.review ? yield* reviewerOf(tenantId, batchId, as) : null,
+      }
     }),
 
     listMyStanding: Effect.fn('Assessment.listMyStanding')(function* (
@@ -505,89 +549,93 @@ export const makeStandingMethods = (
     listMyActivity: Effect.fn('Assessment.listMyActivity')(function* (
       tenantId: string,
       batchId: string,
-      page: { page?: string; limit?: string; perspective?: 'participant' | 'reviewer' },
+      asked: ActivityQuery,
       as: Principal,
     ) {
-      const limit = pageSize(page.limit, DEFAULT_PAGE_SIZE)
+      const { cursor, limit: size, latest, ...filter } = asked
+      const fingerprint = `my-activity:${batchId}:${as.userId}:${JSON.stringify([
+        filter.perspective,
+        filter.about,
+        filter.itemId,
+        filter.since,
+        latest,
+      ])}`
+      const after = readQueryCursor(cursor, fingerprint, ['timestamp', 'text', 'uuid'])
+      if (after === null) return yield* cursorUnusable()
+      const limit = pageSize(size, DEFAULT_PAGE_SIZE)
       const standing = yield* deskStandingOf(tenantId, batchId, as)
       const perspectives = (['participant', 'reviewer'] as const).filter(
         (one) =>
-          (page.perspective === undefined || page.perspective === one) &&
+          (filter.perspective === undefined || filter.perspective === one) &&
           (one === 'participant' ? standing.membership !== null : standing.review),
       )
-      const rows = yield* dieQuery(
+      return yield* dieQuery(
         withDb(
-          userActivityPage({
-            tenantId,
-            batchId,
-            userId: as.userId,
-            participantId: standing.membership?.id ?? null,
-            perspectives,
-            page: pageNumber(page.page),
-            limit,
+          Effect.gen(function* () {
+            // one more than the page holds says whether there is another
+            const read = yield* userActivityRows({
+              tenantId,
+              batchId,
+              userId: as.userId,
+              participantId: standing.membership?.id ?? null,
+              perspectives,
+              about: filter.about,
+              itemId: filter.itemId,
+              since: filter.since,
+              latestOfClaim: latest === 'claim',
+              ...(after === undefined ? {} : { after: [after[0]!, after[1]!, after[2]!] }),
+              limit: limit + 1,
+            })
+            const rows = read.slice(0, limit)
+            // the participant's own rows are named by their current work; the
+            // reviewer's concern other people, and may only show what was
+            // handed in
+            const names = new Map<string, readonly LinePart[]>()
+            for (const perspective of perspectives) {
+              const claims = yield* claimNamesOf(
+                tenantId,
+                [
+                  ...new Set(
+                    rows.filter((row) => row.perspective === perspective).map((row) => row.entryId),
+                  ),
+                ],
+                perspective === 'participant' ? 'current' : 'submitted',
+              )
+              for (const claim of claims) names.set(`${perspective}:${claim.entryId}`, claim.name)
+            }
+            const of = (kind: ActivityKind) =>
+              rows.flatMap((row) =>
+                row.perspective === 'participant' && row.kind === kind ? [row.id] : [],
+              )
+            const changes = yield* resubmissionsOf(tenantId, of('entry-submitted'))
+            const answers = yield* suppliedBy(tenantId, of('supplement-submitted'))
+            const last = rows.at(-1)
+            return {
+              items: rows.map((row): ActivityItem => ({
+                id: row.id,
+                perspective: row.perspective,
+                kind: row.kind,
+                entryId: row.entryId,
+                itemId: row.itemId,
+                itemTitle: row.itemTitle,
+                subjectName: row.subjectName,
+                instanceId: row.instanceId,
+                name: names.get(`${row.perspective}:${row.entryId}`) ?? [],
+                reason: row.reason,
+                comment: row.comment,
+                dueAt: row.dueAt,
+                changed: changes.get(row.id) ?? null,
+                answer: answers.get(row.id) ?? [],
+                at: row.at,
+              })),
+              nextCursor:
+                read.length > limit && last !== undefined
+                  ? encodeQueryCursor(fingerprint, [...last.key])
+                  : null,
+            }
           }),
         ),
       )
-      const pageRows = rows.items
-      // the participant rows are all about the reader's own claims, and the
-      // people who acted on them are kept from the reader as on every other
-      // door (§32.85); the reviewer rows are the reader's own acts
-      const veiled =
-        standing.membership !== null &&
-        (yield* reviewersVeiled(phaseOpens, {
-          tenantId,
-          batchId,
-          subjectUserId: as.userId,
-          readerUserId: as.userId,
-        }))
-      // The participant's own rows use their current work; the reviewer
-      // rows concern other people and may only show what was handed in.
-      const identityOf = new Map<string, ReturnType<typeof projectEntrySummary>>()
-      for (const perspective of ['participant', 'reviewer'] as const) {
-        const entryIds = [
-          ...new Set(
-            pageRows.filter((row) => row.perspective === perspective).map((row) => row.entryId),
-          ),
-        ]
-        const summaried = yield* dieQuery(
-          withDb(
-            entrySummaryRowsOf(
-              tenantId,
-              entryIds,
-              perspective === 'participant' ? 'current' : 'submitted',
-            ),
-          ),
-        )
-        for (const row of summaried)
-          identityOf.set(`${perspective}:${row.entryId}`, projectEntrySummary(row))
-      }
-      return {
-        items: pageRows.map((row) => ({
-          id: row.id,
-          perspective: row.perspective,
-          // the union is enforced by the mapping CASEs in the query; rows
-          // whose kind fell out of them were filtered before the page
-          kind: row.kind as UserActivityKind,
-          entryId: row.entryId,
-          itemId: row.itemId,
-          itemTitle: row.itemTitle,
-          subjectName: row.subjectName,
-          instanceId: row.instanceId,
-          actorName: unnamedUnlessOwn(veiled && row.perspective === 'participant', as.userId, row)
-            .actorName,
-          reason: row.reason,
-          comment: row.comment,
-          summary: (identityOf.get(`${row.perspective}:${row.entryId}`) ?? []).map((part) => ({
-            label: part.label,
-            value: part.value,
-          })),
-          at: row.at,
-        })),
-        total: rows.total,
-        page: rows.page,
-        pageSize: rows.pageSize,
-        version: rows.version,
-      }
     }),
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browsing, openQuestion, openStudentInQueue, signIn } from './support.ts'
+import { browsing, claims, openQuestion, openStudentInQueue, signIn } from './support.ts'
 
 // A reviewer asks for more, the person answers with a file, and the reviewer
 // reads the answer - the loop a claim goes round when it is not yet enough.
@@ -26,8 +26,7 @@ describe('a claim sent back for more', () => {
 
     // the transcript, waiting on the student
     await openQuestion(page, '成绩单')
-    await page.getByTestId('claim-row').first().click()
-    await page.getByRole('button', { name: '补充材料', exact: true }).click()
+    await claims(page).first().getByRole('button', { name: '补充材料', exact: true }).click()
 
     const form = page.getByRole('dialog').last()
     await form.locator('input[type=file]').first().setInputFiles({

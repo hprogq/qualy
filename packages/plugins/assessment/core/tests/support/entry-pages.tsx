@@ -126,6 +126,29 @@ export const entry = (over: Partial<EntryDto> = {}): EntryDto => ({
   ...over,
 })
 
+/** a round in the stage that takes claims, with nothing scheduled after it */
+export const FILING = [
+  {
+    phaseId: 'a0000000-0000-4000-8000-000000000001',
+    displayName: '填报期',
+    description: '',
+    entryNote: '',
+    status: 'current' as const,
+    entry: { kind: 'entered' as const, at: '2026-03-01T00:00:00.000Z' },
+    reviewing: false,
+    submitting: true,
+    recording: false,
+    operations: [
+      'assessment.entry.create',
+      'assessment.entry.edit',
+      'assessment.entry.submit',
+      'assessment.entry.withdraw',
+      'assessment.entry.abandon',
+    ] as const,
+    scope: { items: null, participantsLimited: false, includesReader: null },
+  },
+]
+
 /** the reads every batch screen makes before it draws anything */
 const ambient = {
   getBatch: () => Effect.succeed({ batch: batch() }),
@@ -138,6 +161,13 @@ const ambient = {
       nextCursor: null,
       attention: { unreadEntryIds: [] },
     }),
+  // how far each claim's review has got; none held unless a case says otherwise
+  listMyCourses: () => Effect.succeed({ courses: [] }),
+  // what the front page reads, which an act here marks as out of date
+  getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
+  listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
+  listItems: () => Effect.succeed({ items: [], capabilities: { canManage: false } }),
+  getTimeline: () => Effect.succeed({ timeline: FILING }),
   // the queue's other half; empty unless a case says otherwise
   listAwaitingSupplements: () => Effect.succeed({ items: [], nextCursor: null }),
   getEntryHistory: () => Effect.succeed({ entry: entry(), revisions: [], events: [], rounds: [] }),
@@ -166,6 +196,30 @@ const ambient = {
     }),
 }
 
+type Asked = (input: never) => Effect.Effect<Record<string, unknown>>
+
+/** the wire carries the gate's word on every question: open, unless a case says otherwise */
+const gated = (stubs: Stubs): Stubs => {
+  const { listMyEntries, listItems } = { ...ambient, ...stubs } as unknown as Record<
+    'listMyEntries' | 'listItems',
+    Asked
+  >
+  const available = { state: 'available', reason: null }
+  return {
+    ...ambient,
+    ...stubs,
+    listMyEntries: (input: never) =>
+      Effect.gen(function* () {
+        const entries = yield* listMyEntries(input)
+        const { items } = (yield* listItems(input)) as { items: readonly { id: string }[] }
+        return {
+          filing: items.map((one) => ({ itemId: one.id, create: available, submit: available })),
+          ...entries,
+        }
+      }),
+  }
+}
+
 export const screen = (
   stubs: Stubs,
   route: string,
@@ -182,7 +236,7 @@ export const screen = (
             pages: PAGES,
           }),
       },
-      assessment: { ...ambient, ...stubs },
+      assessment: gated(stubs),
     }),
     routes: elements as never,
     route,

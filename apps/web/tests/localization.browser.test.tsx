@@ -89,6 +89,9 @@ const entry = () => ({
   createdAt: '2026-03-02T00:00:00.000Z',
   supplement: null,
   refusal: null,
+  reviseBy: null,
+  openRound: null,
+  recognition: null,
   capabilities: {
     edit: { state: 'hidden', reason: null },
     submit: { state: 'hidden', reason: null },
@@ -121,7 +124,20 @@ const ambient = {
   getMyResult: () => Effect.succeed({ mode: 'provisional', total: '0.00', groups: [], lines: [] }),
   getEntryHistory: () => Effect.succeed({ revisions: [], events: [], rounds: [] }),
   getReviewTracking: () => Effect.succeed({ available: false }),
+  getTimeline: () => Effect.succeed({ timeline: [] }),
+  listMyCourses: () => Effect.succeed({ courses: [] }),
+  getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
+  listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
 }
+
+const claims = (entries: readonly unknown[]) => () =>
+  Effect.succeed({
+    participantId: PARTICIPANT_ID,
+    entries,
+    nextCursor: null,
+    filing: [],
+    attention: { unreadEntryIds: [] },
+  })
 
 const screen = (
   stubs: Record<string, unknown>,
@@ -144,8 +160,7 @@ describe('the words themselves', () => {
   it('agrees the plural and lands the numbers it is given', async () => {
     await screen(
       {
-        listMyEntries: () =>
-          Effect.succeed({ participantId: PARTICIPANT_ID, entries: [entry()], nextCursor: null }),
+        listMyEntries: claims([entry()]),
         getMyResult: () =>
           Effect.succeed({
             mode: 'provisional',
@@ -180,13 +195,13 @@ describe('the words themselves', () => {
     await expect.element(page.getByText('1 条申报审核中，通过后计入成绩')).toBeVisible()
   })
 
-  it('speaks the reader’s own acts to them, and names everybody else', async () => {
+  it('leaves the reader’s own acts unnamed, and names whoever decided', async () => {
     await screen(
       {
-        listMyEntries: () =>
-          Effect.succeed({ participantId: PARTICIPANT_ID, entries: [entry()], nextCursor: null }),
+        listMyEntries: claims([entry()]),
         getEntryHistory: () =>
           Effect.succeed({
+            reviewersShown: true,
             entry: entry(),
             revisions: [entry().currentRevision],
             events: [],
@@ -194,23 +209,49 @@ describe('the words themselves', () => {
               {
                 id: '55555555-5555-4555-8555-555555555555',
                 roundNo: 1,
+                origin: 'initial',
+                effect: null,
                 state: 'active',
                 outcome: null,
                 revisionId: REVISION_ID,
                 submittedAt: '2026-03-03T00:00:00.000Z',
                 completedAt: null,
+                waitingSince: null,
+                expectedAt: null,
+                steps: [
+                  {
+                    route: 'normal',
+                    stageId: 's1',
+                    label: '班级审核',
+                    nodeName: null,
+                    roleNames: [],
+                    state: 'done',
+                    at: '2026-03-04T00:00:00.000Z',
+                  },
+                ],
                 events: [
                   {
+                    id: 'e1',
                     kind: 'submitted',
+                    route: null,
+                    stageId: null,
                     actorId: PARTICIPANT_ID,
+                    actorName: '李同学',
+                    byRound: false,
+                    reason: null,
                     comment: null,
                     suggestedPayload: null,
                     at: '2026-03-03T00:00:00.000Z',
                   },
                   {
+                    id: 'e2',
                     kind: 'approved',
+                    route: 'normal',
+                    stageId: 's1',
                     actorId: null,
                     actorName: '王老师',
+                    byRound: false,
+                    reason: null,
                     comment: null,
                     suggestedPayload: null,
                     at: '2026-03-04T00:00:00.000Z',
@@ -226,23 +267,23 @@ describe('the words themselves', () => {
       `/assessment/batches/${BATCH_ID}/my-entries`,
     )
 
-    await page.getByRole('button', { name: /2024 年入伍/ }).click()
-    await page.getByRole('button', { name: /审核记录/ }).click()
-
-    // one's own account speaks to its reader; a reviewer keeps their name in
-    // every reading. Both halves are copy, and both are the subject here -
-    // the submission names the version it carried, and the version node
-    // states its outcome rather than reading as its object.
-    await expect.element(page.getByText('你提交了第 1 版材料，发起审核')).toBeVisible()
-    await expect.element(page.getByText('你填写了申报，生成第 1 版材料')).toBeVisible()
-    await expect.element(page.getByText(/王老师/)).toBeVisible()
+    await page
+      .getByTestId('mine-body')
+      .getByRole('button', { name: /2024 年入伍/ })
+      .click()
+    // one's own account does not tell its reader who they are; whoever
+    // decided is named where the round lets them be
+    const told = page.getByRole('dialog').getByRole('complementary', { name: '审核过程' })
+    await expect.element(told.getByText('提交', { exact: true })).toBeVisible()
+    await expect.element(told.getByText(/^班级审核/)).toBeVisible()
+    await expect.element(told.getByText('王老师')).toBeVisible()
+    await expect.element(page.getByText(/李同学/)).not.toBeInTheDocument()
   })
 
   it('renders the same screen in the other locale', async () => {
     await screen(
       {
-        listMyEntries: () =>
-          Effect.succeed({ participantId: PARTICIPANT_ID, entries: [], nextCursor: null }),
+        listMyEntries: claims([]),
         // a line held at zero for a claim this reader was not handed
         getMyResult: () =>
           Effect.succeed({
@@ -278,29 +319,58 @@ describe('the words themselves', () => {
     expect(page.getByText(/excluded/i).elements()).toHaveLength(0)
   })
 
-  it('counts one field and one version in the singular, in English', async () => {
+  it('counts one field in the singular, and more than one in the plural, in English', async () => {
+    const draft = (id: string, payload: object) => ({
+      ...entry(),
+      id,
+      status: 'draft',
+      currentRevision: { ...entry().currentRevision, payload },
+    })
+    const asked = {
+      ...item(),
+      currentRevision: {
+        ...item().currentRevision,
+        formConfig: {
+          fields: ['summary', 'unit'].map((key) => ({
+            key,
+            type: 'text',
+            label: key,
+            required: true,
+          })),
+        },
+      },
+    }
     await screen(
       {
-        listMyEntries: () =>
-          Effect.succeed({ participantId: PARTICIPANT_ID, entries: [entry()], nextCursor: null }),
-        getEntryHistory: () =>
+        listItems: () => Effect.succeed({ items: [asked], capabilities: { canManage: false } }),
+        listMyEntries: claims([
+          draft(ENTRY_ID, { summary: '2024 年入伍' }),
+          draft('88888888-8888-4888-8888-888888888889', {}),
+        ]),
+        getTimeline: () =>
           Effect.succeed({
-            entry: entry(),
-            revisions: [entry().currentRevision],
-            events: [],
-            rounds: [],
+            timeline: [
+              {
+                phaseId: 'p',
+                displayName: 'Filing',
+                description: '',
+                entryNote: '',
+                status: 'current',
+                submitting: true,
+                reviewing: false,
+                entry: { kind: 'entered', at: '2026-03-01T00:00:00.000Z' },
+                scope: { items: null, participantsLimited: false, includesReader: null },
+              },
+            ],
           }),
       },
       <MyEntriesPage />,
       '/assessment/batches/:batchId/my-entries',
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}&detail=${ENTRY_ID}`,
+      `/assessment/batches/${BATCH_ID}/my-entries`,
       'en-US',
     )
-
-    const drawer = page.getByRole('dialog')
-    await expect.element(drawer.getByText('1 field', { exact: true })).toBeVisible()
-    await expect.element(drawer.getByText('1 version', { exact: true })).toBeVisible()
-    expect(drawer.getByText(/1 fields|1 versions/).elements()).toHaveLength(0)
+    await expect.element(page.getByText('1 required field left', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('2 required fields left', { exact: true })).toBeVisible()
   })
 })
 
@@ -318,12 +388,7 @@ describe('one claim in one word', () => {
     const GIVEN_UP = '88888888-8888-4888-8888-888888888888'
     await screen(
       {
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [claim(GIVEN_UP, 'voided'), claim(ENTRY_ID, 'rejected')],
-            nextCursor: null,
-          }),
+        listMyEntries: claims([claim(GIVEN_UP, 'voided'), claim(ENTRY_ID, 'rejected')]),
         getMyResult: () =>
           Effect.succeed({
             mode: 'provisional',

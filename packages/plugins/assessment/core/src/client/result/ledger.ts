@@ -1,4 +1,4 @@
-import { identityPartsOf, type LinePart } from '../entry/identity.ts'
+import { identityPartsOf, type LinePart } from '../../entry/identity.ts'
 import {
   claimActOf,
   claimAsked,

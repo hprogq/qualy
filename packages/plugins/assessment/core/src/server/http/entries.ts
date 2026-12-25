@@ -8,13 +8,7 @@ import { entryFileIds, historyFileIds } from '../../attachment/citations.ts'
 import type { EntryView } from '../../entry/views.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
-import {
-  entriesWithFiles,
-  entryDto,
-  reviewWithFiles,
-  supplementDto,
-  toBatchListDto,
-} from './wire.ts'
+import { entriesWithFiles, entryDto, isoOf, reviewWithFiles, supplementDto } from './wire.ts'
 
 const entryWithFiles = (entry: EntryView, principal: Principal) =>
   entriesWithFiles([entry], principal).pipe(Effect.map((entries) => entries[0]!))
@@ -184,11 +178,16 @@ export const entryHandlers = handlersOf({
         appealedRecognitionId: round.appealedRecognitionId,
         effect: round.effect,
         submittedAt: new Date(round.submittedAt).toISOString(),
-        completedAt: round.completedAt === null ? null : new Date(round.completedAt).toISOString(),
+        completedAt: isoOf(round.completedAt),
+        steps: round.steps.map((step) => ({ ...step, at: isoOf(step.at) })),
+        waitingSince: isoOf(round.waitingSince),
+        expectedAt: isoOf(round.expectedAt),
         supplements: round.supplements.map(supplementDto),
         events: round.events.map((event) => ({
           id: event.id,
           kind: event.kind,
+          route: event.route,
+          stageId: event.stageId,
           actorId: event.actorId,
           actorName: event.actorName,
           byRound: event.byRound,
@@ -251,57 +250,6 @@ export const entryHandlers = handlersOf({
       principal,
     )
     return { entry: yield* entryWithFiles(entry, principal) }
-  }),
-
-  markMyEntryRead: Effect.fn('assessment.markMyEntryRead.handler')(function* ({ params }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    return yield* assessment.markMyEntryRead(
-      principal.tenantId,
-      params.batchId,
-      params.entryId,
-      principal,
-    )
-  }),
-
-  listMyStanding: Effect.fn('assessment.listMyStanding.handler')(function* ({ query }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const batchIds =
-      query.batchIds === undefined
-        ? []
-        : typeof query.batchIds === 'string'
-          ? [query.batchIds]
-          : query.batchIds
-    const standing = yield* assessment.listMyStanding(principal.tenantId, principal, batchIds)
-    return {
-      ...standing,
-      running: {
-        ...standing.running,
-        items: standing.running.items.map(toBatchListDto),
-      },
-    }
-  }),
-
-  getMyOverview: Effect.fn('assessment.getMyOverview.handler')(function* ({ params }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    return yield* assessment.getMyOverview(principal.tenantId, params.batchId, principal)
-  }),
-
-  listMyActivity: Effect.fn('assessment.listMyActivity.handler')(function* ({ params, query }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    return yield* assessment.listMyActivity(
-      principal.tenantId,
-      params.batchId,
-      {
-        ...(query.page !== undefined ? { page: query.page } : {}),
-        ...(query.limit !== undefined ? { limit: query.limit } : {}),
-        ...(query.perspective !== undefined ? { perspective: query.perspective } : {}),
-      },
-      principal,
-    )
   }),
 
   setEntryStatus: Effect.fn('assessment.setEntryStatus.handler')(function* ({ params, payload }) {

@@ -12,7 +12,7 @@ import {
   type FieldDraft as ValueDraft,
 } from '@qualy/web-value-form/model'
 
-import { type EvidenceFieldSpec, type EvidencePayload } from '../../../entry/EvidenceForm.tsx'
+import type { EvidenceFieldSpec, EvidencePayload } from '../../../entry/evidence-spec.ts'
 import { answerOf, offeredOptions } from '../../../entry/model.ts'
 import { admittedSchemaOf, fieldSchemaOf, parameterSchemaOf } from '../draft/schema.ts'
 import { areaOf, type EditorProblem } from '../draft/problem.ts'

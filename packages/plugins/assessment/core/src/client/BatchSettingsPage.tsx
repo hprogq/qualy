@@ -9,7 +9,7 @@ export default function BatchSettingsPage() {
   return (
     <>
       <ScreenFill from="tablet" />
-      <BatchScreen title={m.settings_tab()} requires="manage" chrome="none" fill>
+      <BatchScreen title={m.settings_tab()} requires="manage" chrome="none">
         {/* one page per round: what is typed for one is never laid over another */}
         {(batch) => <SettingsFolio key={batch.id} batch={batch} />}
       </BatchScreen>

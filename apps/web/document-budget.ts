@@ -22,6 +22,8 @@ const RAIL_SLOTS = [
   'slot:app-shell/drawer-sign-out:auth/drawer-sign-out',
 ]
 const BATCH_CONTEXT = 'slot:workspace-shell/context:assessment/batch-context'
+/** how much waits on the reader, beside the round's front page in the rail */
+const DESK_COUNT = 'slot:workspace-shell/navigation-badge:assessment/desk-waiting'
 const STAFF_BADGES = [
   'slot:workspace-shell/navigation-badge:assessment/batch-admin-alerts',
   'slot:workspace-shell/navigation-badge:assessment/reviews-waiting',
@@ -55,7 +57,7 @@ export const documentBudgets: readonly ScreenBudget[] = [
   {
     name: 'batch-overview',
     surfaces: ['page:assessment/batch', 'layout:workspace-shell/v1'],
-    slots: [BATCH_CONTEXT, ...STAFF_BADGES, ...RAIL_SLOTS],
+    slots: [BATCH_CONTEXT, DESK_COUNT, ...STAFF_BADGES, ...RAIL_SLOTS],
     requests: 88,
     brotli: 470 * 1024,
     small1: 29,
@@ -64,7 +66,7 @@ export const documentBudgets: readonly ScreenBudget[] = [
   {
     name: 'my-entries',
     surfaces: ['page:assessment/batch-my-entries', 'layout:workspace-shell/v1'],
-    slots: [BATCH_CONTEXT, ...RAIL_SLOTS],
+    slots: [BATCH_CONTEXT, DESK_COUNT, ...RAIL_SLOTS],
     requests: 119,
     brotli: 570 * 1024,
     small1: 39,

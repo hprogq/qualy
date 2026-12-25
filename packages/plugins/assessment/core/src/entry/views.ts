@@ -1,5 +1,6 @@
 import type { RoundEffect } from '../review/conclusion.ts'
 import type { SupplementRequirement, SupplementRow } from '../review/supplement-db.ts'
+import type { Course } from './course.ts'
 import type { EntryRow } from './db.ts'
 import type { ActionAvailability } from './deps.ts'
 
@@ -126,10 +127,19 @@ export interface EntryRoundView {
   readonly effect: RoundEffect | null
   readonly submittedAt: number
   readonly completedAt: number | null
+  /** every step of its way, whether it has been taken or not */
+  readonly steps: Course['steps']
+  /** since when the step it stands at has been the one to act */
+  readonly waitingSince: number | null
+  /** when it is likely to be done with; null where too little is known to say */
+  readonly expectedAt: number | null
   readonly events: readonly {
     /** what a determination names as the word that made it */
     readonly id: string
     readonly kind: string
+    /** the step it was said at; null for what belongs to the round itself */
+    readonly route: 'normal' | 'escalation' | null
+    readonly stageId: string | null
     readonly actorId: string | null
     readonly actorName: string | null
     /** the round itself reached this, rather than a person */

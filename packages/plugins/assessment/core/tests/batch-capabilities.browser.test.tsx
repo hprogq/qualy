@@ -1,0 +1,82 @@
+import { Effect } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
+import { useWorkspaceCapabilities, WorkspaceCapabilityScope } from '@qualy/web-runtime'
+import {
+  assessmentStubs,
+  batch,
+  BATCH_ID,
+  BatchContextBar,
+  type BatchDto,
+  PAGES,
+} from './support/batch-pages.tsx'
+import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+
+// What the open round offers the rail, by what its reader may do in it.
+
+describe('what the open round offers the rail', () => {
+  function Published() {
+    const capabilities = useWorkspaceCapabilities()
+    return (
+      <output
+        data-testid="published"
+        data-values={
+          capabilities.status === 'ready' ? [...capabilities.values].sort().join(' ') : 'loading'
+        }
+      />
+    )
+  }
+  const open = (capabilities: BatchDto['capabilities']) =>
+    renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
+        assessment: assessmentStubs({
+          getBatch: () => Effect.succeed({ batch: batch({ manageable: false, capabilities }) }),
+        }),
+      }),
+      routes: [
+        {
+          path: '/assessment/batches/:batchId',
+          element: (
+            <WorkspaceCapabilityScope>
+              <BatchContextBar />
+              <Published />
+            </WorkspaceCapabilityScope>
+          ),
+        },
+      ],
+      route: `/assessment/batches/${BATCH_ID}`,
+    })
+  const none = {
+    personal: false,
+    review: false,
+    record: false,
+    manage: false,
+    redetermine: false,
+    readAll: false,
+  }
+
+  // re-determining reads the accounts it covers (ruling of 2026-09-25 #33),
+  // so the results section is offered without the roster's own doors
+  it('offers the results to whoever re-determines here, and no administration with them', async () => {
+    await open({ ...none, redetermine: true, readAll: false })
+    await expect
+      .element(page.getByTestId('published'))
+      .toHaveAttribute('data-values', 'assessment/results')
+  })
+
+  // recording reads the accounts it covers too (assessment-design §30 #12)
+  it('offers the results to whoever records here, beside the record page', async () => {
+    await open({ ...none, record: true })
+    await expect
+      .element(page.getByTestId('published'))
+      .toHaveAttribute('data-values', 'assessment/record assessment/results')
+  })
+
+  it('offers nothing of the results to a reviewer', async () => {
+    await open({ ...none, review: true })
+    await expect
+      .element(page.getByTestId('published'))
+      .toHaveAttribute('data-values', 'assessment/review')
+  })
+})

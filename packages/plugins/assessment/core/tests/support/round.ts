@@ -490,6 +490,8 @@ export const runningBatch = (
     scoring?: unknown
     /** what the question says about itself */
     display?: unknown
+    /** what the question asks for; a file field no payload has to fill, unless a test says */
+    form?: unknown
   },
 ) =>
   Effect.gen(function* () {
@@ -533,7 +535,7 @@ export const runningBatch = (
         maxEntries: 1,
         config: {
           entryChannels: ['participant'],
-          formConfig: { files: {} },
+          formConfig: over?.form ?? { files: {} },
           scoringConfig: over?.scoring ?? fixedScoring('3.00'),
           reviewPolicy: {
             normal: {

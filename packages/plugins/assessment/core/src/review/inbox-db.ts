@@ -1,6 +1,5 @@
 import { Effect } from 'effect'
 import { type Expression, expressionBuilder } from 'kysely'
-import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import { db, epoch, type Schema, uuids } from '../db/sql.ts'
 import { atHeldNode, mayActOn, roundActor } from './reviewers-db.ts'
 
@@ -228,74 +227,6 @@ export interface AwaitingRow {
  * a step is held by whoever holds the role there, so a colleague's ask is
  * this reviewer's business too.
  */
-/**
- * The reviewer branch of the overview (§32.73): the queue by score group,
- * and the reviewer's own answered asks with who answered - enough for the
- * desk to say a second line under each row, not a list endpoint.
- */
-export const reviewerDeskOf = (input: { tenantId: string; batchId: string; userId: string }) =>
-  db
-    .query((k) => {
-      const myRounds = () =>
-        k
-          .selectFrom('ReviewInstance as ri')
-          .innerJoin('Entry as e', (join) =>
-            join.onRef('e.tenantId', '=', 'ri.tenantId').onRef('e.id', '=', 'ri.entryId'),
-          )
-          .innerJoin('AssessmentItem as i', (join) =>
-            join.onRef('i.tenantId', '=', 'e.tenantId').onRef('i.id', '=', 'e.itemId'),
-          )
-          .innerJoin('BatchParticipant as bp', (join) =>
-            join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
-          )
-          .innerJoin('EntryRevision as er', (join) =>
-            join.onRef('er.tenantId', '=', 'ri.tenantId').onRef('er.id', '=', 'ri.revisionId'),
-          )
-          .where('ri.tenantId', '=', input.tenantId)
-          .where('e.batchId', '=', input.batchId)
-          .where((eb) => atHeldNode(input.tenantId, input.userId, eb.ref('ri.currentNodeId')))
-          .where((eb) => mayActOn(roundActor(eb, input.tenantId, input.userId)))
-      return k
-        .selectNoFrom(() => [
-          jsonArrayFrom(
-            myRounds()
-              .innerJoin('ScoreGroup as sg', (join) =>
-                join.onRef('sg.tenantId', '=', 'i.tenantId').onRef('sg.id', '=', 'i.scoreGroupId'),
-              )
-              .select((eb) => ['sg.name', eb.cast<number>(eb.fn.countAll(), 'integer').as('count')])
-              .where('ri.state', '=', 'active')
-              .groupBy('sg.name')
-              .orderBy('count', 'desc')
-              .orderBy('sg.name'),
-          ).as('queueGroups'),
-          jsonArrayFrom(
-            myRounds()
-              .innerJoin('ReviewSupplementRequest as sr', (join) =>
-                join
-                  .onRef('sr.tenantId', '=', 'ri.tenantId')
-                  .onRef('sr.reviewInstanceId', '=', 'ri.id'),
-              )
-              .innerJoin('User as su', (join) =>
-                join.onRef('su.tenantId', '=', 'bp.tenantId').onRef('su.id', '=', 'bp.userId'),
-              )
-              .select(['su.displayName as who', 'i.title as itemTitle', 'sr.answeredAt'])
-              .where('sr.requestedBy', '=', input.userId)
-              .where('sr.status', '=', 'answered')
-              .where('ri.state', 'in', ['active', 'blocked'])
-              .orderBy('sr.answeredAt', 'desc'),
-          ).as('answeredAsks'),
-        ])
-        .executeTakeFirstOrThrow()
-    })
-    .pipe(
-      Effect.map((row) => ({
-        pendingCount: row.queueGroups.reduce((sum, group) => sum + group.count, 0),
-        answeredAskCount: row.answeredAsks.length,
-        queueGroups: row.queueGroups.map((group) => ({ name: group.name, count: group.count })),
-        answeredAsks: row.answeredAsks.map((ask) => ({ who: ask.who, itemTitle: ask.itemTitle })),
-      })),
-    )
-
 export const awaitingQuery = (
   k: Parameters<Parameters<typeof db.query>[0]>[0],
   input: {

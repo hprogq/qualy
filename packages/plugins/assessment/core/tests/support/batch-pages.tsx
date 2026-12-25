@@ -222,7 +222,19 @@ export const assessmentStubs = (over: Stubs = {}): Stubs => {
     // the participant's desk on the overview: this harness plays an
     // administrator, whose desk is empty by design
     getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
-    listMyActivity: () => Effect.succeed({ items: [], total: 0, page: 1, pageSize: 50 }),
+    listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
+    // and what a participant's page is made of, asked of nobody who is not one
+    listMyEntries: () =>
+      Effect.succeed({
+        participantId: PARTICIPANT_ID,
+        entries: [],
+        nextCursor: null,
+        filing: [],
+        attention: { unreadEntryIds: [] },
+      }),
+    listMyCourses: () => Effect.succeed({ courses: [] }),
+    getMyResult: () =>
+      Effect.succeed({ mode: 'provisional' as const, total: '0.00', groups: [], lines: [] }),
     listTemplates: templates,
     // the paper a stage's item allowance is chosen from
     listItems: () => Effect.succeed({ items: [], capabilities: { canManage: true } }),

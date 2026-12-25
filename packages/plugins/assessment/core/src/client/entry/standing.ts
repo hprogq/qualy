@@ -1,5 +1,5 @@
 import { MAX_ENTRIES_PER_ITEM } from '../../api/limits.ts'
-import type { EvidencePayload } from './EvidenceForm.tsx'
+import type { EvidencePayload } from './evidence-spec.ts'
 import {
   amountOf,
   answerOf,

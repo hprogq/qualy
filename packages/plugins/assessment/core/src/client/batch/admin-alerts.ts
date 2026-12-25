@@ -1,8 +1,12 @@
 import { useQuery } from '@qualy/web-runtime/query'
 import { useApiQuery } from '@qualy/web-runtime'
 import { assessmentApi } from '../api.ts'
-import type { ReviewGap } from '../items/ReviewGapNotice.tsx'
-import { ADMIN_ALERTS_FRESH_MS, adminAlertReads } from './admin-alert-reads.ts'
+import {
+  ADMIN_ALERTS_FRESH_MS,
+  adminAlertReads,
+  type AdminAlerts,
+  type AlertedQuestion,
+} from './admin-alert-reads.ts'
 
 export { owesAdministration } from './admin-alert-reads.ts'
 
@@ -17,48 +21,6 @@ export { owesAdministration } from './admin-alert-reads.ts'
 
 /** how long a count stands before another look, on every screen of the batch */
 const FRESH_FOR = ADMIN_ALERTS_FRESH_MS
-
-/** one question a route misses somebody on, named */
-export interface AlertedQuestion {
-  readonly id: string
-  readonly title: string
-}
-
-export interface AdminAlerts {
-  /** review stopped for want of a reviewer, unit by unit */
-  readonly gaps: readonly ReviewGap[]
-  readonly blocked: {
-    readonly groupTotal: number
-    readonly waiting: number
-    readonly units: number
-  }
-  /**
-   * People some question's route finds nowhere to be reviewed, told apart
-   * by the route: an ordinary route that misses somebody stops them filing
-   * into that question, an escalation route only stops them appealing what
-   * it concluded. The same question can stand in both.
-   */
-  readonly unreachable: {
-    readonly cannotSubmit: number
-    readonly cannotAppeal: number
-    /** the questions whose ordinary route misses somebody, in the order the server lists them */
-    readonly submitItems: readonly AlertedQuestion[]
-    /** the questions whose escalation route misses somebody */
-    readonly appealItems: readonly AlertedQuestion[]
-  }
-  /** people the organization now places somewhere the roster does not */
-  readonly placements: { readonly changed: number; readonly unavailable: number }
-  /** changes to the organization's appointments this batch has yet to take */
-  readonly accessPending: number
-  /** withdrawals that already took effect; information, never a decision to approve */
-  readonly accessLapsed: number
-  /** some count has not arrived yet */
-  readonly pending: boolean
-  /** some count could not be read, and none of what follows is known for it */
-  readonly failed: boolean
-  readonly retry: () => void
-  readonly retrying: boolean
-}
 
 /** which rail entries have something waiting behind them, by what the desk says */
 export const ALERTED_ENTRIES = {

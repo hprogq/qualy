@@ -6,6 +6,7 @@ import { page, userEvent } from 'vitest/browser'
 import WorkspaceShell from '@qualy/plugin-layout-default/client/WorkspaceShell'
 import { leave_save } from '@qualy/web-i18n/messages'
 import BatchSettingsPage from '../src/client/BatchSettingsPage.tsx'
+import { clearsTheBar } from './support/bar.tsx'
 import {
   assessmentStubs,
   batch,
@@ -772,7 +773,7 @@ describe('the settings in the hand', () => {
 })
 
 describe('the settings inside the workspace shell', () => {
-  const shell = async () => {
+  const shell = async (route = at('reject')) => {
     await renderScreen({
       client: fakeClient({
         app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
@@ -800,7 +801,7 @@ describe('the settings inside the workspace shell', () => {
           },
         },
       },
-      route: at('reject'),
+      route,
       children: (
         <Routes>
           <Route element={<WorkspaceShell />}>
@@ -809,8 +810,17 @@ describe('the settings inside the workspace shell', () => {
         </Routes>
       ),
     })
-    await expect.poll(() => document.querySelectorAll('[data-reason]').length).toBe(30)
+    if (route !== ROUTE)
+      await expect.poll(() => document.querySelectorAll('[data-reason]').length).toBe(30)
   }
+
+  it('lets its last part scroll clear of the bar at the foot of a short phone', async () => {
+    await page.viewport(390, 420)
+    await shell(ROUTE)
+    const last = () => document.querySelector('[data-slot="folio-line"][data-line="changes"]')!
+    await expect.poll(last).not.toBeNull()
+    await clearsTheBar(document.querySelector('main')!, last)
+  })
 
   it('scrolls the open part in its own place and never grows the page behind it', async () => {
     await shell()

@@ -1,5 +1,5 @@
-// What a batch's administrators owe it is read with (admin-alerts.ts), and
-// whether it is read at all.
+// What a batch's administrators owe it: what it says, what it is read with
+// (admin-alerts.ts), and whether it is read at all.
 //
 // One module for the screens that read it and for the server that reads it
 // first on the overview's behalf (BatchOverviewPage.server.tsx): the inputs
@@ -34,4 +34,58 @@ export const adminAlertReads = (batchId: string) => {
     placements: { params, query: { limit: '1' } },
     access: { params, query: { limit: '1' } },
   }
+}
+
+/** review stopped at one unit for want of a reviewer */
+export interface ReviewGap {
+  readonly nodeId: string | null
+  readonly nodeName: string | null
+  /** the unit from the root down; what tells two units of one name apart */
+  readonly unitPath?: readonly string[]
+  readonly roleIds?: readonly string[]
+  readonly roleNames: readonly string[]
+  readonly reason: 'no-assignee' | 'no-independent-reviewer' | 'panel-seat-unfilled'
+  readonly waiting: number
+}
+
+/** one question a route misses somebody on, named */
+export interface AlertedQuestion {
+  readonly id: string
+  readonly title: string
+}
+
+export interface AdminAlerts {
+  /** review stopped for want of a reviewer, unit by unit */
+  readonly gaps: readonly ReviewGap[]
+  readonly blocked: {
+    readonly groupTotal: number
+    readonly waiting: number
+    readonly units: number
+  }
+  /**
+   * People some question's route finds nowhere to be reviewed, told apart
+   * by the route: an ordinary route that misses somebody stops them filing
+   * into that question, an escalation route only stops them appealing what
+   * it concluded. The same question can stand in both.
+   */
+  readonly unreachable: {
+    readonly cannotSubmit: number
+    readonly cannotAppeal: number
+    /** the questions whose ordinary route misses somebody, in the order the server lists them */
+    readonly submitItems: readonly AlertedQuestion[]
+    /** the questions whose escalation route misses somebody */
+    readonly appealItems: readonly AlertedQuestion[]
+  }
+  /** people the organization now places somewhere the roster does not */
+  readonly placements: { readonly changed: number; readonly unavailable: number }
+  /** changes to the organization's appointments this batch has yet to take */
+  readonly accessPending: number
+  /** withdrawals that already took effect; information, never a decision to approve */
+  readonly accessLapsed: number
+  /** some count has not arrived yet */
+  readonly pending: boolean
+  /** some count could not be read, and none of what follows is known for it */
+  readonly failed: boolean
+  readonly retry: () => void
+  readonly retrying: boolean
 }

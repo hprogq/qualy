@@ -24,9 +24,9 @@ const shown = <E extends Element = Element>(selector: string): E[] =>
   )
 
 // The workspace around one batch, when the batch is not there for the reader
-// and when a screen of it is not theirs (§32.96); and the overview's lane for
-// whoever administers it, with the dots beside the rail entries it points at
-// (§32.97). Mounted inside the real workspace shell wherever what is being
+// and when a screen of it is not theirs (§32.96); and what the front page asks
+// of whoever administers it, with the dots beside the rail entries it points
+// at (§32.97). Mounted inside the real workspace shell wherever what is being
 // asserted is the shell folding or the rail, because half of it lives there.
 
 type BatchDto = ApiResult<typeof assessmentApi, 'assessment', 'getBatch'>['batch']
@@ -119,13 +119,20 @@ const stubs = (over: Record<string, Stub> = {}): Record<string, Stub> => ({
   getBatchSettings: () => Effect.succeed(settings()),
   getTimeline: () => Effect.succeed({ timeline: [] }),
   getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
-  listMyActivity: () => Effect.succeed({ items: [], total: 0, page: 1, pageSize: 50 }),
+  listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
   reviewAlerts: () => Effect.succeed(quiet),
   listParticipantPlacements: () =>
     Effect.succeed({ items: [], nextCursor: null, changedTotal: 0, unavailableTotal: 0 }),
   previewAccessSync: () =>
     Effect.succeed({ items: [], nextCursor: null, pendingTotal: 0, lapsedTotal: 0 }),
-  listMyEntries: () => Effect.succeed({ items: [], nextCursor: null }),
+  // what a participant's page is made of; asked of nobody who is not one
+  listMyEntries: () =>
+    Effect.succeed({ entries: [], attention: {}, nextCursor: null, filing: {}, capabilities: {} }),
+  listMyCourses: () => Effect.succeed({ courses: [] }),
+  getMyResult: () => Effect.succeed({ total: '0', groups: [], lines: [] }),
+  listItems: () => Effect.succeed({ items: [], capabilities: { canManage: false } }),
+  listScoreGroups: () =>
+    Effect.succeed({ groups: [], version: 1, capabilities: { canManage: false } }),
   // the switch in the bar above the rail, which reads the list only when opened
   listBatches: () =>
     Effect.succeed({ items: [], nextCursor: null, total: 0, capabilities: { create: false } }),
@@ -287,7 +294,7 @@ it('shows the clock notice outside the layout once per batch visit', async () =>
   expect(field.element().getBoundingClientRect().top).toBe(top)
 
   await page.getByRole('link', { name: 'First batch overview' }).click()
-  await expect.element(page.getByTestId('overview-clear')).toBeVisible()
+  await expect.element(page.getByTestId('desk-clear')).toBeVisible()
   // Observe past the short opening delay to catch a duplicate on a lateral move.
   await new Promise((resolve) => setTimeout(resolve, 300))
   expect(notice.elements()).toHaveLength(0)
@@ -356,7 +363,7 @@ describe('a batch that is not there for the reader', () => {
     expect(stateIn(absence().element())).toBe('unavailable')
     reachable = true
     await absence().getByRole('button', { name: '重试' }).click()
-    await expect.element(page.getByTestId('batch-band')).toBeVisible()
+    await expect.element(page.getByTestId('desk-clear')).toBeVisible()
     expect(page.getByTestId('subject-absence').elements()).toHaveLength(0)
     await expect.element(page.getByTestId('workspace-rail')).toBeInTheDocument()
   })
@@ -436,11 +443,42 @@ describe('a screen of the batch that is not for the reader', () => {
   })
 })
 
-describe('the administration lane of the overview', () => {
-  const lane = () => document.querySelectorAll('[data-testid="overview-lane"][data-lane="manage"]')
-  const row = (action: string) =>
-    page.getByTestId('overview-actions').element().querySelector(`[data-action="${action}"]`)
+/** what waits on the reader, and one line of it */
+const desk = () => page.getByTestId('desk-tasks')
+const row = (task: string) => desk().element().querySelector<HTMLElement>(`[data-task="${task}"]`)
+const waiting = (many: number) => expect.element(desk()).toHaveAttribute('data-count', String(many))
+/** a reviewer with two claims waiting at one step */
+const queued = {
+  participant: null,
+  reviewer: {
+    pendingCount: 2,
+    steps: [
+      {
+        step: { label: '班级审核', nodeName: null, roleNames: [] },
+        count: 2,
+        items: [{ title: '学业成绩', count: 2 }],
+        itemCount: 1,
+        waitingSince: '2026-03-01T00:00:00.000Z',
+      },
+    ],
+    answered: [],
+    judgedToday: 0,
+  },
+}
+const reviewing = () =>
+  batch({
+    manageable: false,
+    capabilities: {
+      personal: false,
+      review: true,
+      record: false,
+      manage: false,
+      redetermine: false,
+      readAll: false,
+    },
+  })
 
+describe('what a round asks of whoever administers it', () => {
   it('lists what stops the round, one line each with the way to mend it', async () => {
     await page.viewport(1280, 800)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
@@ -450,12 +488,7 @@ describe('the administration lane of the overview', () => {
       previewAccessSync: () =>
         Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
-    const strip = page
-      .getByTestId('overview-actions')
-      .element()
-      .querySelector('[data-testid="overview-lane"][data-lane="manage"]')
-    expect(strip?.getAttribute('data-count')).toBe('5')
+    await waiting(5)
     expect(row('admin-review-gap')?.getAttribute('data-count')).toBe('5')
     // who cannot submit and who cannot appeal, each on a line of their own
     expect(row('admin-unreachable')?.getAttribute('data-count')).toBe('1')
@@ -463,21 +496,20 @@ describe('the administration lane of the overview', () => {
     expect(row('admin-placements')?.getAttribute('data-count')).toBe('2')
     expect(row('admin-access')?.getAttribute('data-count')).toBe('3')
     // an administrator with nothing of their own here has no story to follow
-    expect(page.getByTestId('overview-activity').elements()).toHaveLength(0)
-    expect(page.getByTestId('activity-bones').elements()).toHaveLength(0)
+    expect(page.getByTestId('desk-news').elements()).toHaveLength(0)
+    expect(page.getByTestId('desk-judged').elements()).toHaveLength(0)
     // each row goes to the page that mends it
-    const verb = row('admin-access')!.querySelector('button')!
-    verb.click()
+    row('admin-access')!.querySelectorAll('button')[1]!.click()
     await vi.waitFor(() => expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}/access`))
   })
 
-  // A row is as tall as what it says: a name with nothing under it is one
-  // line, its verb level with the name, and on a phone the verb sits at the
-  // end of the row rather than on a line of its own under it.
+  // On a wide page a line has its key at the end of it, level with its words;
+  // in the hand the key has a line of its own under them, wide enough for a
+  // finger. Either way what is said is never pushed into the key.
   it.each([
     [1280, 800],
     [390, 844],
-  ] as const)('keeps every verb beside its words at %i px', async (width, height) => {
+  ] as const)('keeps every key by its words at %i px', async (width, height) => {
     await page.viewport(width, height)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
       reviewAlerts: () => Effect.succeed(stopped),
@@ -486,29 +518,23 @@ describe('the administration lane of the overview', () => {
       previewAccessSync: () =>
         Effect.succeed({ items: [], nextCursor: null, pendingTotal: 3, lapsedTotal: 0 }),
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
-    for (const action of ['admin-unreachable', 'admin-placements', 'admin-access']) {
-      const line = row(action) as HTMLElement
+    await waiting(5)
+    for (const task of ['admin-unreachable', 'admin-placements', 'admin-access']) {
+      const line = row(task)!
       const bounds = line.getBoundingClientRect()
-      const words = line.firstElementChild!.getBoundingClientRect()
-      const verb = line.querySelector('button')!.getBoundingClientRect()
-      expect(verb.left, action).toBeGreaterThanOrEqual(words.right)
-      expect(verb.top, action).toBeLessThan(words.bottom)
-      expect(
-        Math.abs(words.top - bounds.top - (bounds.bottom - words.bottom)),
-        action,
-      ).toBeLessThanOrEqual(1)
-      expect(
-        Math.abs(words.top + words.height / 2 - (verb.top + verb.height / 2)),
-        action,
-      ).toBeLessThan(1)
+      const [open, key] = [...line.querySelectorAll('button')].map((one) =>
+        one.getBoundingClientRect(),
+      )
+      expect(key!.right, task).toBeLessThanOrEqual(bounds.right + 0.5)
+      if (width >= 768) {
+        expect(key!.left, task).toBeGreaterThanOrEqual(open!.right)
+        const middle = (box: DOMRect) => box.top + box.height / 2
+        expect(Math.abs(middle(open!) - middle(key!)), task).toBeLessThan(2)
+      } else {
+        expect(key!.top, task).toBeGreaterThanOrEqual(open!.bottom - 0.5)
+        expect(key!.height, task).toBeGreaterThanOrEqual(44)
+      }
     }
-    // nothing under the name: no empty line, the verb centred on the name
-    const alone = row('admin-access') as HTMLElement
-    expect(alone.querySelector('[data-part="detail"]')).toBeNull()
-    const name = alone.firstElementChild!.getBoundingClientRect()
-    const verb = alone.querySelector('button')!.getBoundingClientRect()
-    expect(Math.abs((verb.top + verb.bottom) / 2 - (name.top + name.bottom) / 2)).toBeLessThan(3)
   })
 
   // An ordinary route that misses somebody stops them filing; an escalation
@@ -545,7 +571,7 @@ describe('the administration lane of the overview', () => {
           },
         }),
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
+    await waiting(2)
     const itemsOf = (action: string) => row(action)?.getAttribute('data-items')?.split(' ')
     expect(row('admin-unreachable')?.getAttribute('data-count')).toBe('2')
     expect(itemsOf('admin-unreachable')).toEqual(['item-a', 'item-c'])
@@ -553,9 +579,8 @@ describe('the administration lane of the overview', () => {
     expect(itemsOf('admin-unappealable')).toEqual(['item-b', 'item-c'])
   })
 
-  // Past three names a row says how many there are, and says it first: at
-  // the end of a line cut short at two, the count was the part cut off.
-  it('keeps how many there are in sight when the names run past two lines', async () => {
+  // Past three names a line says how many there are, where a reader sees it.
+  it('names three of many and says how many there are', async () => {
     await page.viewport(1024, 768)
     const units = ['一', '二', '三', '四', '五', '六', '七', '九'].map((at) => `软件工程${at}班`)
     const titles = [
@@ -599,25 +624,20 @@ describe('the administration lane of the overview', () => {
           },
         }),
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
-    await expect.element(page.getByTestId('workspace-rail')).toBeVisible()
-    /** where the count stands against the box its line is cut to */
-    const countInSight = (action: string, total: number) => {
-      const detail = row(action)!.querySelector<HTMLElement>('[data-part="detail"]')!
-      const words = detail.firstChild!
-      const at = words.textContent!.indexOf(String(total))
-      expect(at).toBeGreaterThanOrEqual(0)
-      const range = document.createRange()
-      range.setStart(words, at)
-      range.setEnd(words, at + String(total).length)
-      const seen = range.getBoundingClientRect()
-      return seen.height > 0 && seen.bottom <= detail.getBoundingClientRect().bottom + 0.5
+    await waiting(2)
+    // what the line says is all in sight, the count at its end included
+    const whole = (task: string) => {
+      const line = row(task)!
+      const words = line.querySelector('button')!
+      expect(words.scrollWidth, task).toBeLessThanOrEqual(words.clientWidth + 1)
+      expect(words.scrollHeight, task).toBeLessThanOrEqual(words.clientHeight + 1)
+      return words.textContent
     }
-    // the lines really are cut: otherwise the count is in sight wherever it stands
-    const gap = row('admin-review-gap')!.querySelector<HTMLElement>('[data-part="detail"]')!
-    expect(gap.scrollHeight).toBeGreaterThan(gap.clientHeight)
-    expect(countInSight('admin-review-gap', units.length)).toBe(true)
-    expect(countInSight('admin-unreachable', titles.length)).toBe(true)
+    expect(whole('admin-review-gap')).toContain(String(units.length))
+    expect(whole('admin-review-gap')).toContain('软件工程三班')
+    expect(whole('admin-review-gap')).not.toContain('软件工程四班')
+    expect(whole('admin-unreachable')).toContain(String(titles.length))
+    expect(whole('admin-unreachable')).not.toContain('学生干部任职')
   })
 
   it('says only the appeals when every question can still be filed into', async () => {
@@ -634,13 +654,13 @@ describe('the administration lane of the overview', () => {
           },
         }),
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
+    await waiting(1)
     expect(row('admin-unreachable')).toBeNull()
     expect(row('admin-unappealable')?.getAttribute('data-items')).toBe('item-b')
   })
 
   // An archived batch takes no appointment, no roster change and no change
-  // to its questions, so nothing the lane would list could be mended there:
+  // to its questions, so nothing that would be listed could be mended there:
   // the staff page counts none of it for the same reason (§32.97).
   it('lists nothing on an archived batch, and lights no dot beside its rail', async () => {
     await page.viewport(1280, 800)
@@ -659,12 +679,11 @@ describe('the administration lane of the overview', () => {
     })
     // the desk is still there for a manager with nothing else here, and
     // says there is nothing to do
-    await expect.element(page.getByTestId('overview-clear')).toBeVisible()
+    await expect.element(page.getByTestId('desk-clear')).toBeVisible()
     await expect.element(page.getByTestId('workspace-rail')).toBeInTheDocument()
     // The access badge is a lazy rail slot, independent of the overview.
     await vi.waitFor(() => expect(previewAccessSync).toHaveBeenCalled())
-    expect(lane()).toHaveLength(0)
-    expect(page.getByTestId('overview-actions').elements()).toHaveLength(0)
+    await waiting(0)
     expect(shown('[data-testid="rail-alert"]')).toHaveLength(0)
     expect(reviewAlerts).not.toHaveBeenCalled()
     expect(listParticipantPlacements).not.toHaveBeenCalled()
@@ -766,18 +785,18 @@ describe('the administration lane of the overview', () => {
       await vi.waitFor(() => expect(dot()?.getAttribute('data-tone')).toBe('info'))
       expect(dot()?.getAttribute('aria-label')).toBeTruthy()
       // Information about an effective withdrawal is never listed as authority to accept.
-      expect(document.querySelector('[data-action="admin-access"]')).toBeNull()
+      expect(document.querySelector('[data-task="admin-access"]')).toBeNull()
     })
   }
 
-  it('keeps the desk for a pure administrator on a phone, where the plan is not shown', async () => {
+  it('says to a pure administrator on a phone that nothing waits', async () => {
     await page.viewport(390, 844)
     await shelled(`/assessment/batches/${BATCH_ID}`)
     // nothing stopped: the desk says so rather than the page standing empty
     const heading = page.getByRole('heading', { name: '待办' })
     await expect.element(heading).toBeVisible()
     expect(heading.element().getBoundingClientRect().height).toBeGreaterThan(0)
-    expect(page.getByTestId('overview-lane').elements()).toHaveLength(0)
+    await expect.element(page.getByTestId('desk-clear')).toBeVisible()
   })
 
   it('asks for none of it on behalf of somebody who does not administer the round', async () => {
@@ -790,32 +809,14 @@ describe('the administration lane of the overview', () => {
       Effect.succeed({ items: [], nextCursor: null, pendingTotal: 2, lapsedTotal: 0 }),
     )
     await shelled(`/assessment/batches/${BATCH_ID}`, {
-      getBatch: () =>
-        Effect.succeed({
-          batch: batch({
-            manageable: false,
-            capabilities: {
-              personal: false,
-              review: true,
-              record: false,
-              manage: false,
-              redetermine: false,
-              readAll: false,
-            },
-          }),
-        }),
-      getMyOverview: () =>
-        Effect.succeed({
-          participant: null,
-          reviewer: { pendingCount: 2, answeredAskCount: 0, queueGroups: [], answeredAsks: [] },
-        }),
+      getBatch: () => Effect.succeed({ batch: reviewing() }),
+      getMyOverview: () => Effect.succeed(queued),
       reviewAlerts,
       listParticipantPlacements,
       previewAccessSync,
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
-    expect(row('review-pending')).not.toBeNull()
-    expect(lane()).toHaveLength(0)
+    await waiting(1)
+    expect(row('review:0')?.getAttribute('data-count')).toBe('2')
     expect(shown('[data-testid="rail-alert"]')).toHaveLength(0)
     expect(reviewAlerts).not.toHaveBeenCalled()
     expect(listParticipantPlacements).not.toHaveBeenCalled()
@@ -839,22 +840,22 @@ describe('the administration lane of the overview', () => {
             : Effect.fail(apiError('SERVICE_UNAVAILABLE'))
         }),
     })
-    await vi.waitFor(() => expect(row('admin-unreadable')).not.toBeNull(), { timeout: 8_000 })
-    // a reading that failed is not one more thing waiting on the reader
-    const actions = page.getByTestId('overview-actions').element()
-    expect(actions.closest('section')?.getAttribute('data-count')).toBe('0')
-    expect(lane()[0]?.getAttribute('data-count')).toBe('0')
+    const unread = desk().getByRole('status')
+    await expect.element(unread, { timeout: 8_000 }).toBeVisible()
+    // a reading that failed is not one more thing waiting on the reader, and
+    // nothing says that nothing waits
+    await waiting(0)
+    await expect.element(page.getByTestId('desk-clear')).not.toBeInTheDocument()
     reachable = true
     const before = asked
-    const retry = row('admin-unreadable')!.querySelector('button')!
+    const retry = unread.getByRole('button').element() as HTMLButtonElement
     retry.click()
-    // asking again, it takes no second press
+    // asking again, a second press asks nothing more
     await vi.waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'))
-    expect(retry.disabled).toBe(true)
+    retry.click()
     answer()
     await vi.waitFor(() => expect(row('admin-review-gap')).not.toBeNull())
-    expect(row('admin-unreadable')).toBeNull()
-    // the handle inside the row is the row's own door: one press, one read
+    await expect.element(unread).not.toBeInTheDocument()
     expect(asked - before).toBe(1)
   })
 })
@@ -870,34 +871,19 @@ describe('a row on the desk', () => {
     )
   }
 
-  // The row is the door and its verb is the handle on it: pressed, the
-  // handle must not also open the door, or the move is made twice and one
-  // press of back leaves the reader where they were.
-  it('goes once for a press of its verb, so one step back returns to the overview', async () => {
+  // A line and the key at its end lead to the same place: a press of either
+  // must go there once, or one press of back leaves the reader where they were.
+  it.each([
+    ['the line', 0],
+    ['its key', 1],
+  ] as const)('goes once for a press of %s, so one step back returns', async (_, pressed) => {
     await page.viewport(1280, 800)
     await renderScreen({
       client: fakeClient({
         app: { getManifest: () => Effect.succeed(manifest()) },
         assessment: stubs({
-          getBatch: () =>
-            Effect.succeed({
-              batch: batch({
-                manageable: false,
-                capabilities: {
-                  personal: false,
-                  review: true,
-                  record: false,
-                  manage: false,
-                  redetermine: false,
-                  readAll: false,
-                },
-              }),
-            }),
-          getMyOverview: () =>
-            Effect.succeed({
-              participant: null,
-              reviewer: { pendingCount: 2, answeredAskCount: 0, queueGroups: [], answeredAsks: [] },
-            }),
+          getBatch: () => Effect.succeed({ batch: reviewing() }),
+          getMyOverview: () => Effect.succeed(queued),
         }),
       }),
       route: `/assessment/batches/${BATCH_ID}`,
@@ -906,12 +892,8 @@ describe('a row on the desk', () => {
         { path: '/assessment/batches/:batchId/reviews', element: <Reviews /> },
       ],
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
-    page
-      .getByTestId('overview-actions')
-      .element()
-      .querySelector<HTMLButtonElement>('[data-action="review-pending"] button')!
-      .click()
+    await waiting(1)
+    row('review:0')!.querySelectorAll('button')[pressed]!.click()
     await vi.waitFor(() => expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}/reviews`))
     await page.getByRole('button', { name: 'back' }).click()
     await vi.waitFor(() => expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}`))
@@ -924,30 +906,12 @@ describe('the overview when its own reads fail', () => {
     let reachable = false
     // a reviewer, whose desk is the overview's own read and nothing else
     await shelled(`/assessment/batches/${BATCH_ID}`, {
-      getBatch: () =>
-        Effect.succeed({
-          batch: batch({
-            manageable: false,
-            capabilities: {
-              personal: false,
-              review: true,
-              record: false,
-              manage: false,
-              redetermine: false,
-              readAll: false,
-            },
-          }),
-        }),
+      getBatch: () => Effect.succeed({ batch: reviewing() }),
       getMyOverview: () =>
-        reachable
-          ? Effect.succeed({
-              participant: null,
-              reviewer: { pendingCount: 2, answeredAskCount: 0, queueGroups: [], answeredAsks: [] },
-            })
-          : Effect.fail(apiError('ASSESSMENT_INTERNAL')),
+        reachable ? Effect.succeed(queued) : Effect.fail(apiError('ASSESSMENT_INTERNAL')),
       listMyActivity: () =>
         reachable
-          ? Effect.succeed({ items: [], total: 0, page: 1, pageSize: 50 })
+          ? Effect.succeed({ items: [], nextCursor: null })
           : Effect.fail(apiError('SERVICE_UNAVAILABLE')),
     })
     const failed = () =>
@@ -958,45 +922,37 @@ describe('the overview when its own reads fail', () => {
     await vi.waitFor(() => expect(failed()).not.toBeNull())
     reachable = true
     await page.getByRole('main').getByRole('button', { name: '重试' }).click()
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
+    await waiting(1)
     expect(failed()).toBeNull()
   })
 
-  it('says the feed could not be read, and not that nothing has happened', async () => {
+  it('says what was decided could not be read, and not that nothing was', async () => {
     await page.viewport(1280, 800)
     await shelled(`/assessment/batches/${BATCH_ID}`, {
-      getBatch: () =>
-        Effect.succeed({
-          batch: batch({
-            manageable: false,
-            capabilities: {
-              personal: false,
-              review: true,
-              record: false,
-              manage: false,
-              redetermine: false,
-              readAll: false,
-            },
-          }),
-        }),
-      getMyOverview: () =>
-        Effect.succeed({
-          participant: null,
-          reviewer: { pendingCount: 2, answeredAskCount: 0, queueGroups: [], answeredAsks: [] },
-        }),
-      listMyActivity: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+      getBatch: () => Effect.succeed({ batch: reviewing() }),
+      getMyOverview: () => Effect.succeed(queued),
+      listMyActivity: () => Effect.fail(apiError('ASSESSMENT_INTERNAL')),
     })
-    await expect.element(page.getByTestId('overview-actions')).toBeVisible()
-    await vi.waitFor(
-      () =>
-        expect(
-          page
-            .getByRole('main')
-            .element()
-            .querySelector('[data-slot="resource-state"][data-state="unavailable"]'),
-        ).not.toBeNull(),
-      { timeout: 8_000 },
-    )
-    expect(page.getByTestId('overview-activity').elements()).toHaveLength(0)
+    await waiting(1)
+    const judged = page.getByTestId('desk-judged')
+    await expect.element(judged.getByRole('status')).toBeVisible()
+    await expect.element(judged.getByRole('button', { name: '重试' })).toBeVisible()
+    await expect.element(judged.getByText('尚无审核记录')).not.toBeInTheDocument()
+  })
+
+  it('says nothing of where the round is until its timetable has been read', async () => {
+    await page.viewport(1280, 800)
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((done) => {
+      answer = done
+    })
+    await shelled(`/assessment/batches/${BATCH_ID}`, {
+      getTimeline: () =>
+        Effect.promise(() => answered).pipe(Effect.as({ timeline: [] as readonly never[] })),
+    })
+    await expect.element(page.getByTestId('desk-clear')).toBeVisible()
+    await expect.element(page.getByText('当前没有进行中的阶段')).not.toBeInTheDocument()
+    answer()
+    await expect.element(page.getByText('当前没有进行中的阶段')).toBeVisible()
   })
 })

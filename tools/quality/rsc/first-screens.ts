@@ -347,7 +347,9 @@ export const hydrationPositions = async (browser: Browser, batch: string) => {
             )
           )
         })
-        check(`keeps the ${label} in place through hydration`, gutter > 0 && close, {
+        // the front page fills its room from the html on, so no gutter is kept for it
+        const guttered = isList ? gutter > 0 : gutter === 0
+        check(`keeps the ${label} in place through hydration`, guttered && close, {
           gutter,
           before,
           after,

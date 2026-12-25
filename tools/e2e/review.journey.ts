@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browsing, openQuestion, openStudentInQueue, signIn } from './support.ts'
+import { browsing, claims, openQuestion, openStudentInQueue, signIn } from './support.ts'
 
 // A reviewer passes a claim, and the person who filed it sees it passed.
 //
@@ -48,7 +48,11 @@ describe('a claim passed in review', () => {
     await page.context().clearCookies()
     await signIn(page, 'student')
     await openQuestion(page, '学科竞赛')
-    const claim = page.getByTestId('claim-row').filter({ hasText: CONTEST })
-    await expect.poll(() => claim.textContent(), { timeout: 20_000 }).toContain('已通过')
+    const claim = claims(page).filter({ hasText: CONTEST })
+    await expect.poll(() => claim.getAttribute('data-state'), { timeout: 20_000 }).toBe('settled')
+    await claim.click()
+    const sheet = page.getByTestId('claim-sheet')
+    await expect.poll(() => sheet.textContent(), { timeout: 20_000 }).toContain('材料齐全，同意')
+    expect(await sheet.getByTestId('claim-state').textContent()).toBe('已通过')
   })
 })

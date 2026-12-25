@@ -770,23 +770,6 @@ describe('filing a claim', () => {
     await expect.element(page.getByLabelText('获奖名次', { exact: false })).toHaveValue('')
   })
 
-  it('asks the server again on the refresh key', async () => {
-    // the refresh key is a desk affordance; the phone flow refreshes live
-    await page.viewport(1280, 800)
-    const listed = vi.fn(() =>
-      Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-    )
-    await screen({ listItems: listed }, `/assessment/batches/${BATCH_ID}/my-entries`, [
-      { path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> },
-    ])
-    await expect.element(page.getByRole('heading', { name: '退役复学' })).toBeVisible()
-
-    // however many reads mounting took, the press adds one more of each
-    const before = listed.mock.calls.length
-    await page.getByRole('button', { name: '刷新' }).click()
-    await vi.waitFor(() => expect(listed.mock.calls.length).toBeGreaterThan(before))
-  })
-
   it('keeps every layer in the address, and takes it back out on close', async () => {
     // the layered addresses belong to the desk's two-pane layout
     await page.viewport(1280, 800)
@@ -825,7 +808,7 @@ describe('filing a claim', () => {
     expect(addressNow()).toContain(`open=${ITEM_ID}`)
 
     await page.getByRole('button', { name: /2024 年入伍/ }).click()
-    await page.getByRole('button', { name: '修改' }).click()
+    await page.getByTestId('claim-acts').getByRole('button', { name: /修改/ }).click()
     await vi.waitFor(() => expect(addressNow()).toContain(`entry=${ENTRY_ID}`))
     await page
       .getByRole('dialog')
@@ -899,103 +882,6 @@ describe('filing a claim', () => {
     await vi.waitFor(() => expect(revised).toHaveBeenCalledTimes(2))
     expect(seen).toEqual([REVISION_ID, LATER])
   })
-
-  it('opens the form for the question that was clicked, wherever the address was', async () => {
-    // the regression: opening a question AND starting a claim is one click
-    // but two address layers, and two separate writes raced on the router's
-    // snapshot - the second dropped the first, and with a group in ?open=
-    // the dialog never opened at all. At a desk an address naming the
-    // paper's root lands on its first question, and filing there writes both.
-    await page.viewport(1280, 800)
-    await screen(
-      {
-        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [],
-            nextCursor: null,
-            attention: { unreadEntryIds: [] },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${GROUP_ID}`,
-      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-    )
-
-    await clickVisible('file-claim')
-    // both layers landed in one write: the question and the fresh claim
-    await vi.waitFor(() => expect(addressNow()).toContain(`open=${ITEM_ID}`))
-    expect(addressNow()).toContain('entry=new')
-    // and the form is the clicked question's own
-    await expect.element(page.getByLabelText('事项说明', { exact: false })).toBeVisible()
-  })
-
-  it('says the places are used up where the way in stood', async () => {
-    await screen(
-      {
-        listItems: () =>
-          Effect.succeed({
-            items: [
-              item({
-                maxEntries: 1,
-                currentRevision: {
-                  ...item().currentRevision!,
-                  formConfig: {
-                    fields: [
-                      { key: 'summary', type: 'text', label: '事项说明', required: true },
-                      { key: 'proof', type: 'attachment', label: '证明材料', maxCount: 2 },
-                    ],
-                  },
-                },
-              }),
-            ],
-            capabilities: { canManage: false },
-          }),
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [
-              entry({
-                status: 'approved',
-                files: [
-                  {
-                    id: '88888888-8888-4888-8888-888888888888',
-                    filename: '退役证明.pdf',
-                    declaredMime: 'application/pdf',
-                    size: '204800',
-                    status: 'bound' as const,
-                  },
-                ],
-                currentRevision: {
-                  ...entry().currentRevision!,
-                  payload: {
-                    summary: '2024 年入伍，2026 年退役复学',
-                    proof: ['88888888-8888-4888-8888-888888888888'],
-                  },
-                },
-                capabilities: {
-                  edit: { state: 'hidden' as const, reason: null },
-                  submit: { state: 'hidden' as const, reason: null },
-                  withdraw: { state: 'hidden' as const, reason: null },
-                  appeal: { state: 'available' as const, reason: null },
-                  abandon: { state: 'hidden' as const, reason: null },
-                },
-              }),
-            ],
-            nextCursor: null,
-            attention: { unreadEntryIds: [] },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
-      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-    )
-
-    // the paper says the places are used, in a badge where the button stood
-    // no way in left on this question
-    expect(page.getByTestId('file-claim').elements()).toHaveLength(0)
-    // the row counts the files; the files themselves are in the drawer
-    await expect.element(page.getByTestId('claim-row').first()).toHaveAttribute('data-files', '1')
-  })
 })
 
 describe('the phase gate on the paper', () => {
@@ -1012,37 +898,6 @@ describe('the phase gate on the paper', () => {
         abandon: { state: 'hidden' as const, reason: null },
       },
     })
-
-  it('renders a shut create as its reason, never as a trap', async () => {
-    await screen(
-      {
-        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [],
-            filing: [{ itemId: ITEM_ID, create: shut, submit: shut }],
-            nextCursor: null,
-            attention: { unreadEntryIds: [] },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
-      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-    )
-
-    await expect.element(page.getByRole('heading', { name: '退役复学' })).toBeVisible()
-    // the empty question says why in place of its key, and no key to start
-    // a claim is left anywhere on screen, greyed or not
-    await expect
-      .element(page.getByTestId('entries-tray'))
-      .toHaveAttribute('data-reason', 'phase-closed')
-    expect(page.getByTestId('file-claim').elements()).toHaveLength(0)
-    await page.viewport(1280, 800)
-    await expect
-      .element(page.getByTestId('entries-tray'))
-      .toHaveAttribute('data-reason', 'phase-closed')
-    expect(page.getByTestId('file-claim').elements()).toHaveLength(0)
-  })
 
   it('shuts the handing-on half of the dialog while drafts stay open', async () => {
     await screen(
@@ -1076,156 +931,8 @@ describe('the phase gate on the paper', () => {
     await expect.element(held).toMatchTextContent(batch().currentPhaseName!)
   })
 
-  it('asks the one-way withdraw in the destructive register', async () => {
-    await screen(
-      {
-        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [withdrawable()],
-            filing: [{ itemId: ITEM_ID, create: shut, submit: shut }],
-            nextCursor: null,
-            attention: { unreadEntryIds: [] },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
-      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-    )
-
-    await page.getByRole('button', { name: /2024 年入伍/ }).click()
-    const drawer = page.getByRole('dialog')
-    await expect.element(drawer).toBeVisible()
-    await drawer.getByRole('button', { name: '撤回提交' }).click()
-    await expect.element(page.getByRole('alertdialog')).toBeVisible()
-    await expect
-      .element(page.getByTestId('confirm-accept'))
-      .toHaveAttribute('data-tone', 'destructive')
-  })
-
-  // Editing and handing in are two gates. A claim sent back is rewritten and
-  // handed in from the form - but with editing shut and handing in open the
-  // form is no way in, and the one press the server would take needs a key.
-  it.each([
-    ['shut', shut, 1],
-    ['open', openGate, 0],
-  ] as const)(
-    'hands a sent-back claim in from the drawer only while editing is %s',
-    async (_editing, edit, keys) => {
-      const submitted = vi.fn(() => Effect.succeed({ entry: entry({ status: 'in_review' }) }))
-      const returned = entry({
-        status: 'needs_revision',
-        capabilities: {
-          edit,
-          submit: openGate,
-          withdraw: { state: 'hidden' as const, reason: null },
-          appeal: { state: 'hidden' as const, reason: null },
-          abandon: { state: 'available' as const, reason: null },
-        },
-      })
-      await screen(
-        {
-          listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-          listMyEntries: () =>
-            Effect.succeed({
-              participantId: PARTICIPANT_ID,
-              entries: [returned],
-              filing: [{ itemId: ITEM_ID, create: openGate, submit: openGate }],
-              nextCursor: null,
-              attention: { unreadEntryIds: [] },
-            }),
-          setEntryStatus: submitted,
-        },
-        `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
-        [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-      )
-
-      await page.getByRole('button', { name: /2024 年入伍/ }).click()
-      const drawer = page.getByRole('dialog')
-      await expect.element(drawer.getByRole('button', { name: '修改' })).toBeInTheDocument()
-      expect(drawer.getByRole('button', { name: '重新提交' }).elements()).toHaveLength(keys)
-      if (keys === 0) return
-      await drawer.getByRole('button', { name: '重新提交' }).click()
-      await page.getByTestId('confirm-accept').click()
-      await vi.waitFor(() => expect(submitted).toHaveBeenCalledOnce())
-      expect(
-        (submitted.mock.calls[0] as unknown as [{ payload: { status: string } }])[0].payload.status,
-      ).toBe('in_review')
-    },
-  )
-
-  it('keeps the ordinary withdraw in the ordinary register', async () => {
-    await screen(
-      {
-        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [withdrawable()],
-            filing: [{ itemId: ITEM_ID, create: openGate, submit: openGate }],
-            nextCursor: null,
-            attention: { unreadEntryIds: [] },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}`,
-      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-    )
-
-    await page.getByRole('button', { name: /2024 年入伍/ }).click()
-    const drawer = page.getByRole('dialog')
-    await expect.element(drawer).toBeVisible()
-    await drawer.getByRole('button', { name: '撤回提交' }).click()
-    await expect.element(page.getByRole('alertdialog')).toBeVisible()
-    await expect.element(page.getByTestId('confirm-accept')).toHaveAttribute('data-tone', 'default')
-  })
-
-  // A key the stage has greyed says which act it holds and in which stage:
-  // on the key for a pointer, and above the keys where a phone can read it.
-  // One stage holding several acts is said once, naming them all.
   const hidden = { state: 'hidden' as const, reason: null }
   const phase = batch().currentPhaseName!
-
-  it('names the acts a stage holds on a claim, and the stage', async () => {
-    await screen(
-      {
-        listItems: () => Effect.succeed({ items: [item()], capabilities: { canManage: false } }),
-        listMyEntries: () =>
-          Effect.succeed({
-            participantId: PARTICIPANT_ID,
-            entries: [
-              entry({
-                capabilities: {
-                  edit: shut,
-                  submit: shut,
-                  withdraw: hidden,
-                  appeal: hidden,
-                  abandon: shut,
-                },
-              }),
-            ],
-            filing: [{ itemId: ITEM_ID, create: shut, submit: shut }],
-            nextCursor: null,
-            attention: { unreadEntryIds: [] },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/my-entries?open=${ITEM_ID}&detail=${ENTRY_ID}`,
-      [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
-    )
-
-    const drawer = page.getByRole('dialog')
-    const held = drawer.getByTestId('entry-held')
-    await expect.element(held).toBeVisible()
-    expect(drawer.getByTestId('entry-held').elements()).toHaveLength(1)
-    await expect.element(held).toHaveAttribute('data-acts', 'edit submit abandon')
-    await expect.element(held).toHaveAttribute('data-why', 'phase')
-    await expect.element(held).toMatchTextContent(phase)
-    // and on the shut key itself, said about that key's own act
-    const key = drawer.getByRole('button', { name: '提交审核' })
-    await expect.element(key).toBeDisabled()
-    await expect.element(key).toHaveAttribute('data-act', 'submit')
-    await userEvent.hover(document.querySelector('[data-blocked="submit"]')!)
-    await expect.element(page.getByRole('tooltip')).toMatchTextContent(phase)
-  })
 
   it('says which act a stage refused after the press, and the stage', async () => {
     const refused = vi.fn(() =>
@@ -1328,13 +1035,27 @@ describe('the paper while the score is out of reach', () => {
     })
 
   it('keeps filing open and draws no score at all, then asks again', async () => {
+    // wide, so what each group holds stands beside the question
+    await page.viewport(1280, 800)
     let computable = false
     const standing = vi.fn(() =>
       computable
         ? Effect.succeed({
             mode: 'provisional' as const,
             total: '2.00',
-            groups: [],
+            groups: [
+              {
+                groupId: INNER_ID,
+                parentGroupId: GROUP_ID,
+                name: '竞赛',
+                itemsTotal: '2.00',
+                childrenTotal: '0.00',
+                raw: '2.00',
+                final: '2.00',
+                cap: '6.00',
+                floor: null,
+              },
+            ],
             lines: [],
           })
         : Effect.fail(apiError('ASSESSMENT_SCORING_UNAVAILABLE')),
@@ -1359,18 +1080,17 @@ describe('the paper while the score is out of reach', () => {
     await expect
       .element(page.getByTestId('standing-unavailable'))
       .toHaveAttribute('data-standing', 'unavailable')
-    // and no ledger claims a figure it never read
-    const ledgers = () =>
-      [...document.querySelectorAll('[data-scored]')].map((one) => one.getAttribute('data-scored'))
-    expect(ledgers().length).toBeGreaterThan(0)
-    expect(new Set(ledgers())).toEqual(new Set(['false']))
+    // and no group claims a figure it never read
+    const figures = () =>
+      page.getByRole('navigation', { name: '申报目录' }).element().textContent?.includes('/ 6.00')
+    expect(figures()).toBe(false)
 
     computable = true
     await page.getByTestId('standing-unavailable').getByRole('button').click()
     await vi.waitFor(() =>
       expect(page.getByTestId('standing-unavailable').elements()).toHaveLength(0),
     )
-    expect(new Set(ledgers())).toEqual(new Set(['true']))
+    await vi.waitFor(() => expect(figures()).toBe(true))
   })
 
   it('says the score may be behind when a later read of it fails', async () => {
@@ -1523,7 +1243,7 @@ describe('a round longer than one page', () => {
     )
 
     // the drawer the address names is open, on the claim the reviewer asked about
-    await expect.element(page.getByTestId('supplement-ask')).toBeVisible()
+    await expect.element(page.getByTestId('claim-notice')).toHaveAttribute('data-kind', 'asked')
     expect(seen).toContain('second-page')
   })
 
@@ -1568,7 +1288,7 @@ describe('a round longer than a phone', () => {
             attention: { unreadEntryIds: [] },
           }),
       },
-      `/assessment/batches/${BATCH_ID}/my-entries`,
+      `/assessment/batches/${BATCH_ID}/my-entries?face=items`,
       [
         {
           path: '/assessment/batches/:batchId/my-entries',
@@ -1592,13 +1312,13 @@ describe('a round longer than a phone', () => {
         },
       ],
     )
-    const rail = page.getByTestId('structure-rail')
-    await expect.element(rail.getByText('事项 30')).toBeInTheDocument()
+    const list = page.getByRole('navigation', { name: '申报目录' })
+    await expect.element(list.getByRole('button', { name: '事项 30' })).toBeInTheDocument()
     const scroller = page.getByTestId('page-scroller').element()
     scroller.scrollTop = scroller.scrollHeight
     await new Promise((resolve) => requestAnimationFrame(resolve))
 
-    const rows = [...rail.element().querySelectorAll('li')]
+    const rows = [...list.element().querySelectorAll('[data-line]')]
     const lastBottom = rows.at(-1)!.getBoundingClientRect().bottom
     const clearOfBar = scroller.getBoundingClientRect().bottom - 56
     expect(lastBottom).toBeLessThanOrEqual(clearOfBar + 1)

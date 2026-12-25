@@ -72,6 +72,10 @@
       "react-server": "./src/client/result/ParticipantResultsPage.server.tsx",
       "default": "./src/client/result/ParticipantResultsPage.tsx"
     },
+    "./client/desk/DeskBadge": {
+      "react-server": "./src/client/desk/DeskBadge.server.tsx",
+      "default": "./src/client/desk/DeskBadge.tsx"
+    },
     "./client/review/QueueBadge": {
       "react-server": "./src/client/review/QueueBadge.server.tsx",
       "default": "./src/client/review/QueueBadge.tsx"

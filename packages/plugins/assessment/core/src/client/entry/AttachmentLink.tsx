@@ -215,6 +215,50 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
+  // a file among the answers of a form: a small picture of it, its name and
+  // what it weighs, the whole line the way in
+  row: {
+    display: 'flex',
+    minWidth: 0,
+    maxWidth: '100%',
+    alignItems: 'center',
+    gap: 12,
+    padding: 0,
+    borderRadius: tokens.radiusSm,
+    textAlign: 'start',
+    color: 'inherit',
+    textDecorationLine: 'none',
+    cursor: 'pointer',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+  },
+  rowPicture: {
+    display: 'grid',
+    placeItems: 'center',
+    width: 56,
+    height: 42,
+    flexShrink: 0,
+    overflow: 'hidden',
+    borderRadius: tokens.radiusSm,
+    backgroundColor: tokens.surfaceInset,
+    boxShadow: `0 0 0 1px ${tokens.border}`,
+    color: tokens.mutedForeground,
+  },
+  rowWords: { display: 'block', minWidth: 0 },
+  rowName: {
+    display: 'block',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontWeight: 500,
+  },
+  rowSize: {
+    display: 'block',
+    fontSize: 12.5,
+    lineHeight: '18px',
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
   previewFigure: {
     display: 'flex',
     width: 224,
@@ -333,7 +377,7 @@ export function AttachmentLink({
   mark,
 }: {
   attachmentId: string
-  variant?: 'line' | 'tile' | 'preview' | 'card'
+  variant?: 'line' | 'tile' | 'preview' | 'card' | 'row'
   /**
    * Its number among the materials of this filing, which is also the key
    * that opens it. Only the ones still filed have one - a file that was
@@ -426,6 +470,65 @@ export function AttachmentLink({
             </a>
           )}
         </span>
+      </Shown>
+    )
+  }
+
+  if (variant === 'row') {
+    const words = (
+      <span {...stylex.props(styles.rowWords)}>
+        <span {...stylex.props(styles.rowName)}>{name}</span>
+        <span {...stylex.props(styles.rowSize)}>
+          {data === undefined ? '' : sizeLabel(Number(data.size))}
+        </span>
+      </span>
+    )
+    const picture = (inside: ReactNode) => (
+      <span aria-hidden {...stylex.props(styles.rowPicture)}>
+        {inside}
+      </span>
+    )
+    const paper = picture(
+      <FileTextIcon aria-hidden className={stylex.props(styles.docIconTile).className} />,
+    )
+    return (
+      <Shown photo={isImage} href={previewHref} renew={descriptor.renew}>
+        {isImage ? (
+          <PhotoView src={previewHref}>
+            <button
+              type="button"
+              onClickCapture={descriptor.beginPreview}
+              className={stylex.props(styles.row, styles.zoomIn).className}
+            >
+              {picture(
+                <ArrivingImg
+                  src={href}
+                  renew={descriptor.renewThumbnail}
+                  alt=""
+                  className={stylex.props(styles.imgFill).className}
+                />,
+              )}
+              {words}
+            </button>
+          </PhotoView>
+        ) : isDocument ? (
+          <button type="button" onClick={openDocument} {...stylex.props(styles.row)}>
+            {paper}
+            {words}
+          </button>
+        ) : (
+          <a
+            href={descriptor.contentUrl || undefined}
+            download={data?.filename}
+            target="_blank"
+            rel="noreferrer"
+            {...stylex.props(styles.row)}
+          >
+            {paper}
+            {words}
+          </a>
+        )}
+        {lightbox}
       </Shown>
     )
   }

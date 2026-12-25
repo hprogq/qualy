@@ -8,7 +8,6 @@ import { announce } from '../live/events.ts'
 import { deadlineFor } from '../review/deadline.ts'
 import type { ResponseWithin } from '../review/terms.ts'
 import { voidAdministrativeEntryTx } from './administrative-write.ts'
-import { bumpParticipantAttention } from './attention-db.ts'
 import { entryOf, insertEntryEvent, setEntryState } from './db.ts'
 import { type EntryDeps, refuse } from './deps.ts'
 import { staffReachesParticipant } from './participant-db.ts'
@@ -247,7 +246,6 @@ export const makeInterventionMethods = (
             actorId: as.userId,
             reason,
           })
-          yield* bumpParticipantAttention(tenantId, entryId)
           // the paper too: a claim sent back from `approved` stops counting
           // the moment it moves, and the points it was carrying are gone
           yield* announce(tenantId, entry.batchId, [

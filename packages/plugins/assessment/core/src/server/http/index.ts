@@ -5,6 +5,7 @@ import { batchHandlers, watchBatchHandler } from './batches.ts'
 import { entryHandlers } from './entries.ts'
 import { local } from './handler.ts'
 import { itemHandlers } from './items.ts'
+import { myHandlers } from './mine.ts'
 import { phaseHandlers } from './phases.ts'
 import { reviewHandlers } from './reviews.ts'
 import { rosterHandlers } from './roster.ts'
@@ -20,6 +21,7 @@ export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (
       ...rosterHandlers,
       ...itemHandlers,
       ...entryHandlers,
+      ...myHandlers,
       ...reviewHandlers,
       ...administrativeHandlers,
     })

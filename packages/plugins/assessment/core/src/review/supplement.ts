@@ -2,7 +2,6 @@ import { Clock, Effect, Result } from 'effect'
 import { type QueryFailed, transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { lockBatch, lockTenant } from '../batch/db.ts'
-import { bumpParticipantAttention } from '../entry/attention-db.ts'
 import { entryAttachmentHistory, lockAttachments } from '../entry/db.ts'
 import { insertReviewEvent } from '../entry/round-db.ts'
 import {
@@ -262,7 +261,6 @@ export const makeSupplementMethods = (
             stageId: row.currentStageId,
             comment: instructions,
           })
-          yield* bumpParticipantAttention(tenantId, row.entryId)
           yield* announce(tenantId, row.batchId, [
             { kind: 'review-instance-changed' },
             { kind: 'review-inbox-changed' },
@@ -335,7 +333,6 @@ export const makeSupplementMethods = (
             route: row.currentRoute,
             stageId: row.currentStageId,
           })
-          yield* bumpParticipantAttention(tenantId, row.entryId)
           yield* announce(tenantId, row.batchId, [
             { kind: 'review-instance-changed' },
             { kind: 'review-inbox-changed' },

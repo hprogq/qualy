@@ -13,7 +13,13 @@ const SCREENS: readonly {
 }[] = [
   { name: 'sign-in', route: '/login' },
   { name: 'batches', who: 'student', route: '/assessment/batches' },
+  { name: 'my overview', who: 'student', route: `/assessment/batches/${BATCH}` },
   { name: 'my entries', who: 'student', route: `/assessment/batches/${BATCH}/my-entries` },
+  {
+    name: 'what was done to my entries',
+    who: 'student',
+    route: `/assessment/batches/${BATCH}/my-entries?open=log`,
+  },
   { name: 'my result', who: 'student', route: `/assessment/batches/${BATCH}/my-result` },
   { name: 'batch overview', who: 'counsellor', route: `/assessment/batches/${BATCH}` },
   { name: 'review queue', who: 'counsellor', route: `/assessment/batches/${BATCH}/reviews` },

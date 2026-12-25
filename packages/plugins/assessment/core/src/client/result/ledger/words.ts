@@ -1,6 +1,6 @@
 import { formatDateTime } from '@qualy/web-i18n'
 import * as m from '#messages'
-import type { LinePart } from '../../entry/identity.ts'
+import type { LinePart } from '../../../entry/identity.ts'
 import {
   type FilingShut,
   type LedgerGroupView,

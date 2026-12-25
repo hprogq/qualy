@@ -6,7 +6,7 @@ import { useSettled } from '@qualy/ui/use-settled'
 import type { FieldDraft as ValueDraft } from '@qualy/web-value-form/model'
 
 import { assessmentApi } from '../../../api.ts'
-import type { EvidencePayload } from '../../../entry/EvidenceForm.tsx'
+import type { EvidencePayload } from '../../../entry/evidence-spec.ts'
 import { fieldsOf } from '../../../entry/model.ts'
 import type { EditorProblem } from '../draft/problem.ts'
 import { trialRead } from '../reads.ts'

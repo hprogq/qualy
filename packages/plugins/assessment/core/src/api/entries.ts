@@ -27,12 +27,11 @@ import {
   ScoringAccountTooLarge,
   ScoringUnavailable,
 } from '../errors.ts'
-import { batchListView, MAX_RUNNING_BATCH_CARDS } from './batches.ts'
 import { entryRecognitionView } from './recognitions.ts'
 import { myResultView } from './results.ts'
 import { recognitionView } from './recognitions.ts'
 import { reviewDetailView } from './reviews.ts'
-import { actionAvailability, configJson, idListUpTo, responseWithin } from './shared.ts'
+import { actionAvailability, configJson, responseWithin, stepName } from './shared.ts'
 import { reviewSupplementView, supplementRequirement } from './supplements.ts'
 
 // What was filed, and what whoever filed it may do about it.
@@ -258,204 +257,6 @@ export const entryEndpoints = [
     }),
     error: [BatchNotFound, ParticipantNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  /**
-   * The owner has read one of their claims: opened its drawer or its
-   * form. Idempotent, gate-free (reading is not a business act), archived
-   * batches included; touching only the caller's own claim is the whole
-   * authorization, and an id that is not one of theirs changes nothing.
-   */
-  HttpApiEndpoint.put('markMyEntryRead', '/assessment/batches/:batchId/me/entries/:entryId/read', {
-    params: Schema.Struct({ batchId: uuidInput, entryId: uuidInput }),
-    success: Schema.Struct({ ok: Schema.Literal(true) }),
-    error: [BatchNotFound, ParticipantNotFound, AccessDenied],
-  }).middleware(Authenticated),
-  /**
-   * The reader's desk on this batch, one branch per standing they hold
-   * (§32.73). A branch the reader does not have is null - "not a
-   * participant" and "a participant with nothing to do" are different
-   * facts, and neither is an error. Draft work is deliberately absent
-   * from the participant branch: drafts are the owner's own doing, not
-   * something the round asked of them.
-   */
-  HttpApiEndpoint.get('getMyOverview', '/assessment/batches/:batchId/me/overview', {
-    params: Schema.Struct({ batchId: uuidInput }),
-    success: Schema.Struct({
-      participant: Schema.NullOr(
-        Schema.Struct({
-          /** the claims with changes their owner has not read */
-          unreadEntryIds: Schema.Array(Schema.String),
-          actions: Schema.Array(
-            Schema.Struct({
-              kind: Schema.Literals(['supplement', 'revision']),
-              entryId: Schema.String,
-              itemId: Schema.String,
-              itemTitle: Schema.String,
-              at: Schema.String,
-              who: Schema.NullOr(Schema.String),
-              summary: Schema.NullOr(Schema.String),
-              /** until when it can be done; null where no deadline was set */
-              dueAt: Schema.NullOr(Schema.String),
-            }),
-          ),
-        }),
-      ),
-      reviewer: Schema.NullOr(
-        Schema.Struct({
-          /** claims standing in this reviewer's queue right now */
-          pendingCount: Schema.Number,
-          /** asks this reviewer sent that have come back answered */
-          answeredAskCount: Schema.Number,
-          /** the queue split by score group, for the row's second line */
-          queueGroups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Number })),
-          /** who answered which question, newest first */
-          answeredAsks: Schema.Array(
-            Schema.Struct({ who: Schema.NullOr(Schema.String), itemTitle: Schema.String }),
-          ),
-        }),
-      ),
-    }),
-    error: [BatchNotFound, AccessDenied],
-  }).middleware(Authenticated),
-  /**
-   * What this reader has to do in the bounded home-card rounds and the
-   * current batch-list page, one row each.
-   *
-   * Its own endpoint rather than a column on the batch list: that list is
-   * paged and filtered, and a reader's standing is not a fact about the
-   * batch - computing it for every row of every page would make a list of
-   * rounds pay for a question only the card above it asks.
-   *
-   * Both halves are null for a reader the half is not about, and present
-   * - nought included - for one it is: "not your job" and "your job,
-   * nothing pending" are different answers, and only the first means
-   * there is no line to draw. So `reviewsWaiting` is null for somebody
-   * who does not judge in that round, and `myEntries` is null for
-   * somebody who is not on its roster; a participant who has filed
-   * nothing yet gets all noughts, which is a line worth drawing. The
-   * query may name only the current paged-list batch ids; the server still
-   * intersects them with this reader's visibility, and no user id is
-   * accepted, so there is no way to ask on somebody else's behalf.
-   */
-  HttpApiEndpoint.get('listMyStanding', '/assessment/standing', {
-    query: Schema.Struct({
-      batchIds: Schema.optional(idListUpTo(MAX_RUNNING_BATCH_CARDS)),
-    }),
-    success: Schema.Struct({
-      items: Schema.Array(
-        Schema.Struct({
-          batchId: Schema.String,
-          /**
-           * this reader's own filings, each counted once under what it is
-           * waiting for, and whether a new one can be started now, at a
-           * later stage, or not again - or, `unreachable`, whether the
-           * stage opens questions to them whose every ordinary route
-           * finds them nowhere, so there is nothing they could start
-           * (§32.93③)
-           */
-          myEntries: Schema.NullOr(
-            Schema.Struct({
-              toAnswer: Schema.Number,
-              toFix: Schema.Number,
-              draft: Schema.Number,
-              rejected: Schema.Number,
-              submitted: Schema.Number,
-              approved: Schema.Number,
-              filing: Schema.Literals(['open', 'upcoming', 'closed', 'unreachable']),
-              /**
-               * whether at least one draft, and at least one claim sent
-               * back, can be edited and submitted by this reader now: the
-               * question the write path asks, so a line offers to continue
-               * only what would go through
-               */
-              continuable: Schema.Struct({ draft: Schema.Boolean, toFix: Schema.Boolean }),
-            }),
-          ),
-          reviewsWaiting: Schema.NullOr(Schema.Number),
-        }),
-      ).check(Schema.isMaxLength(MAX_RUNNING_BATCH_CARDS * 2)),
-      /**
-       * The batches truly under way, derived by the server against the same
-       * clock as a batch page. The card deliberately caps its switcher; the
-       * flag says the answer was shortened instead of silently truncating it.
-       */
-      running: Schema.Struct({
-        items: Schema.Array(batchListView).check(Schema.isMaxLength(MAX_RUNNING_BATCH_CARDS)),
-        hasMore: Schema.Boolean,
-      }),
-    }),
-  }).middleware(Authenticated),
-  /**
-   * What happened around this user in the batch lately, newest first and
-   * in business words: their own claims' story as a participant, their
-   * own review acts as a reviewer - never raw event kinds, and never the
-   * shared queue's traffic. One claim's or one round's full history
-   * stays on that object's own page.
-   */
-  HttpApiEndpoint.get('listMyActivity', '/assessment/batches/:batchId/me/activity', {
-    params: Schema.Struct({ batchId: uuidInput }),
-    query: Schema.Struct({
-      ...numberedPageQuery,
-      perspective: Schema.optional(Schema.Literals(['participant', 'reviewer'])),
-    }),
-    success: Schema.Struct({
-      items: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          /** which of the reader's standings this row spoke to */
-          perspective: Schema.Literals(['participant', 'reviewer']),
-          kind: Schema.Literals([
-            'entry-created',
-            'entry-revised',
-            'entry-submitted',
-            'entry-withdrawn',
-            'entry-abandoned',
-            'entry-voided',
-            'entry-voided-with-item',
-            'review-approved',
-            'review-rejected',
-            'review-escalated',
-            'appeal-filed',
-            'review-reopened',
-            'recognition-corrected',
-            'approval-revoked',
-            'rejection-overturned',
-            'supplement-requested',
-            'supplement-submitted',
-            'supplement-cancelled',
-            'revision-required',
-            'review-stage-approved',
-            'review-opinion-rejected',
-            'supplement-answered',
-            'review-vote-approved',
-            'review-vote-rejected',
-          ]),
-          entryId: Schema.String,
-          itemId: Schema.String,
-          itemTitle: Schema.String,
-          /** whose claim it is, on rows about somebody else's work */
-          subjectName: Schema.NullOr(Schema.String),
-          /**
-           * The way back into the round, only while this reader may
-           * still open it - the server judges by the same rule the
-           * queue reads with, so a link here never lands on a refusal.
-           */
-          instanceId: Schema.NullOr(Schema.String),
-          /** the claim's identity line, in the shared projection (§32.74) */
-          summary: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String })),
-          actorName: Schema.NullOr(Schema.String),
-          reason: Schema.NullOr(Schema.String),
-          comment: Schema.NullOr(Schema.String),
-          at: Schema.String,
-        }),
-      ),
-      total: Schema.Number,
-      page: Schema.Number,
-      pageSize: Schema.Number,
-      /** an opaque version of this reader's filtered activity, shared across pages */
-      version: Schema.String,
-    }),
-    error: [BatchNotFound, BadRequest],
-  }).middleware(Authenticated),
   // the whole account of one claim: every revision as written, every
   // round it went through, every word said in them
   HttpApiEndpoint.get('getEntryHistory', '/assessment/entries/:entryId/revisions', {
@@ -513,11 +314,27 @@ export const entryEndpoints = [
           effect: Schema.NullOr(Schema.Literals(['upheld', 'corrected', 'revoked', 'overturned'])),
           submittedAt: Schema.String,
           completedAt: Schema.NullOr(Schema.String),
+          /** every step of its way, whether it has been taken or not */
+          steps: Schema.Array(
+            Schema.Struct({
+              ...stepName.fields,
+              route: Schema.Literals(['normal', 'escalation']),
+              stageId: Schema.String,
+              /** done with, where the round stands or stopped, or still to come */
+              state: Schema.Literals(['done', 'current', 'ahead']),
+              at: Schema.NullOr(Schema.String),
+            }),
+          ),
+          waitingSince: Schema.NullOr(Schema.String),
+          expectedAt: Schema.NullOr(Schema.String),
           events: Schema.Array(
             Schema.Struct({
               /** what a determination's `reviewEventId` points at */
               id: Schema.String,
               kind: Schema.String,
+              /** the step it was said at; null for what belongs to the round itself */
+              route: Schema.NullOr(Schema.Literals(['normal', 'escalation'])),
+              stageId: Schema.NullOr(Schema.String),
               actorId: Schema.NullOr(Schema.String),
               actorName: Schema.NullOr(Schema.String),
               /**

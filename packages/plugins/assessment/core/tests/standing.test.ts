@@ -328,7 +328,7 @@ describe.runIf(postgresAvailable)('the standing of a reader across the rounds un
             return {
               card: card.items.find((item) => item.batchId === g.batch.id)!.reviewsWaiting,
               desk: desk.reviewer!.pendingCount,
-              groups: desk.reviewer!.queueGroups.length,
+              steps: desk.reviewer!.steps.length,
               queue: queue.items.length,
               judging: queue.judging,
             }
@@ -346,9 +346,9 @@ describe.runIf(postgresAvailable)('the standing of a reader across the rounds un
         }),
       ),
     )
-    expect(result.open).toEqual({ card: 1, desk: 1, groups: 1, queue: 1, judging: true })
+    expect(result.open).toEqual({ card: 1, desk: 1, steps: 1, queue: 1, judging: true })
     // the queue says why it is empty: the phase keeps judging shut
-    expect(result.closed).toEqual({ card: 0, desk: 0, groups: 0, queue: 0, judging: false })
+    expect(result.closed).toEqual({ card: 0, desk: 0, steps: 0, queue: 0, judging: false })
   }, 120_000)
 
   // An appeal leaves the claim approved while its round runs, and an ask on

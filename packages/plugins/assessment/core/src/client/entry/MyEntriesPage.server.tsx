@@ -4,11 +4,12 @@ import { batchIdOf, keyed } from '../batch/batch-reads.server.ts'
 import { readMyEntries } from './my-entries.server.ts'
 import MyEntriesPage from './MyEntriesPage.tsx'
 
-// The reader's filings as a server draws them (docs/adr/0012-rsc-data-mode.md):
-// the questions and how they group, what the round has already granted, and
-// every claim the reader filed - read as the reader and handed to the page,
-// which goes on keeping them current. What a claim's drawer or the filing
-// form opens reads for itself when the reader opens it.
+// The reader's claims as a server draws them (docs/adr/0012-rsc-data-mode.md):
+// the questions and how they group, what the round has already granted, every
+// claim the reader filed and how far its review has got - read as the reader
+// and handed to the page, which goes on keeping them current. A claim's
+// drawer, the form and the record of what was done read for themselves when
+// they are opened.
 
 export default async function MyEntries({
   params = {},
@@ -23,6 +24,7 @@ export default async function MyEntries({
     keyed('listItems', batch, (client) => client.assessment.listItems(batch)),
     keyed('listScoreGroups', batch, (client) => client.assessment.listScoreGroups(batch)),
     keyed('getMyResult', batch, (client) => client.assessment.getMyResult(batch)),
+    keyed('listMyCourses', batch, (client) => client.assessment.listMyCourses(batch)),
     readMyEntries(batchId),
   ])
   return (

@@ -519,6 +519,14 @@ const plugin = Plugin.define(
         visibility: AUTHENTICATED,
       },
       {
+        // how many things wait on the reader, beside the page that lists
+        // them all, whatever they are in the round
+        key: workspaceNavigationBadge.key,
+        id: 'assessment/desk-waiting',
+        component: Ui.react('./client/desk/DeskBadge'),
+        visibility: AUTHENTICATED,
+      },
+      {
         // how many are waiting, beside the rail entry that opens them: a
         // number the manifest cannot carry, because it changes while the
         // reviewer works

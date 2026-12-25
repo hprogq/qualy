@@ -1,4 +1,5 @@
 import { type AttentionMethods, makeAttentionMethods } from './attention.ts'
+import { type CourseMethods, makeCourseMethods } from './course.ts'
 import type { EntryDeps } from './deps.ts'
 import { type FilingMethods, makeFilingMethods } from './filing.ts'
 import { type InterventionMethods, makeInterventionMethods } from './intervention.ts'
@@ -21,7 +22,13 @@ import { makeStatusMethods, type StatusMethods } from './status.ts'
 // one fact, or neither is.
 
 export interface EntryMethods
-  extends FilingMethods, StatusMethods, EntryReading, InterventionMethods, AttentionMethods {}
+  extends
+    FilingMethods,
+    StatusMethods,
+    EntryReading,
+    CourseMethods,
+    InterventionMethods,
+    AttentionMethods {}
 
 export const makeEntryMethods = (deps: EntryDeps): EntryMethods => {
   const presenting = makeEntryPresenting(deps)
@@ -32,5 +39,6 @@ export const makeEntryMethods = (deps: EntryDeps): EntryMethods => {
     ...makeEntryReading(deps, presenting),
     ...makeInterventionMethods(deps, presenting),
     ...makeAttentionMethods(deps),
+    ...makeCourseMethods(deps),
   }
 }

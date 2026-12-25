@@ -447,13 +447,8 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
                 ),
               },
               trail: others(history.events, judges),
-              activity: activity.items
-                .filter((row) => row.kind !== 'entry-created' && row.kind !== 'entry-submitted')
-                .map((row) => [row.kind, row.actorName]),
-              // the participant's own acts keep their name in every reading
-              ownActivity: activity.items
-                .filter((row) => row.kind === 'entry-submitted')
-                .map((row) => row.actorName),
+              // the story says what was done, and never by whom
+              activity: JSON.stringify(activity),
             }
           }),
         ),
@@ -472,9 +467,8 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
     expect(shut.answered.askedBy).toHaveLength(1)
     expect(shut.secondRound.previous).toBeNull()
     expect(shut.trail).toEqual([null])
-    expect(shut.activity.length).toBeGreaterThanOrEqual(4)
-    expect(shut.activity.every(([, name]) => name === null)).toBe(true)
-    expect(shut.ownActivity).toEqual(['Zhang San', 'Zhang San'])
+    expect(shut.activity).toContain('review-rejected')
+    for (const name of ['Reviewer', 'Admin']) expect(shut.activity).not.toContain(name)
     // staff read the same door with the names on it
     expect(shut.staff.previous).toBe('Reviewer')
     expect(shut.staff.reviewers).toContainEqual(['Reviewer'])
@@ -495,13 +489,7 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
     expect(open.secondRound.reviewers).toContainEqual(['Reviewer'])
     expect(open.secondRound.previous).toBe('Reviewer')
     expect(open.trail).toEqual(['Admin'])
-    expect(open.activity).toEqual(
-      expect.arrayContaining([
-        ['revision-required', 'Admin'],
-        ['review-rejected', 'Reviewer'],
-        ['supplement-requested', 'Reviewer'],
-      ]),
-    )
+    for (const name of ['Reviewer', 'Admin']) expect(open.activity).not.toContain(name)
   })
 
   // The veil takes judges' names off, never the filer's own: a round the

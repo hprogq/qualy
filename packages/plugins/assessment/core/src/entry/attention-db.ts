@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { type ExpressionBuilder, sql } from 'kysely'
-import { db, type Schema, uuids } from '../db/sql.ts'
+import { db, type Schema } from '../db/sql.ts'
 import { type EntryChannel, readEntryChannels } from '../item/channels.ts'
 
 // What waits for whoever filed, and what they have not looked at yet.
@@ -70,9 +70,11 @@ export const activeItemIdsOf = (tenantId: string, batchId: string) =>
     .pipe(Effect.map((rows) => rows.map((row) => row.id)))
 
 /**
- * One more external fact its owner has not seen (§32.72). Called in the
- * same transaction as the change it announces, and only for changes made
- * TO the participant - their own acts never ring their own bell.
+ * One more result its owner has not seen (§32.72, §32.120 ④). Called in the
+ * same transaction as the change it announces, and only for what became of
+ * the claim by somebody else's doing: their own acts never ring their own
+ * bell, and what they are asked to do is told by the claim waiting for it,
+ * which no look at it ends.
  */
 export const bumpParticipantAttention = (tenantId: string, entryId: string) =>
   db.query((k) =>
@@ -122,6 +124,28 @@ export const markMyEntryRead = (input: {
       .where('batchId', '=', input.batchId)
       .where('id', '=', input.entryId)
       .where('participantId', '=', input.participantId)
+      .execute(),
+  )
+
+/** the same for every claim of theirs at once, by the same rule: what has come by now is seen */
+export const markMyEntriesRead = (input: {
+  tenantId: string
+  batchId: string
+  participantId: string
+}) =>
+  db.query((k) =>
+    k
+      .updateTable('Entry')
+      .set((eb) => ({
+        participantSeenRevision: eb
+          .selectFrom('Entry as snapshot')
+          .select('snapshot.participantAttentionRevision')
+          .whereRef('snapshot.id', '=', 'Entry.id'),
+      }))
+      .where('tenantId', '=', input.tenantId)
+      .where('batchId', '=', input.batchId)
+      .where('participantId', '=', input.participantId)
+      .where(sql<boolean>`participant_attention_revision > participant_seen_revision`)
       .execute(),
   )
 
@@ -346,63 +370,3 @@ export const unreadEntryIdsOf = (input: {
         .execute(),
     )
     .pipe(Effect.map((rows) => rows.map((row) => row.id)))
-
-/**
- * What happened around one user in one batch, newest first, in business
- * words (§32.73). Two perspectives, both the user's own: the story of
- * their claims as a participant, and the acts they personally performed
- * as a reviewer - never the shared queue's traffic, and never raw event
- * kinds. Terminal verdicts come from the rounds themselves on the
- * participant side; on the reviewer side an approval is terminal only if
- * it completed its round. Rows about the user's own claims never appear
- * on the reviewer side, so one act is never told twice. Keyset over
- * (at, source, id): a timestamp alone drops rows sharing an instant.
- */
-/** what a page of activity rows needs to say which claim each one is */
-export const entrySummaryRowsOf = (
-  tenantId: string,
-  entryIds: readonly string[],
-  version: 'current' | 'submitted',
-) =>
-  entryIds.length === 0
-    ? Effect.succeed(
-        [] as readonly {
-          entryId: string
-          formConfig: unknown
-          displayConfig: unknown
-          payload: unknown
-        }[],
-      )
-    : db
-        .query((k) =>
-          k
-            .selectFrom('Entry as e')
-            .innerJoin('EntryRevision as er', (join) =>
-              join
-                .onRef('er.tenantId', '=', 'e.tenantId')
-                .onRef(
-                  'er.id',
-                  '=',
-                  version === 'current' ? 'e.currentRevisionId' : 'e.lastSubmittedRevisionId',
-                ),
-            )
-            .innerJoin('AssessmentItemRevision as ir', (join) =>
-              join
-                .onRef('ir.tenantId', '=', 'er.tenantId')
-                .onRef('ir.id', '=', 'er.itemRevisionId'),
-            )
-            .select(['e.id as entryId', 'ir.formConfig', 'ir.displayConfig', 'er.payload'])
-            .where('e.tenantId', '=', tenantId)
-            .where((eb) => eb('e.id', '=', eb.fn.any(uuids(entryIds))))
-            .execute(),
-        )
-        .pipe(
-          Effect.map((rows) =>
-            rows.map((row) => ({
-              entryId: String(row.entryId),
-              formConfig: row.formConfig as unknown,
-              displayConfig: row.displayConfig as unknown,
-              payload: row.payload as unknown,
-            })),
-          ),
-        )

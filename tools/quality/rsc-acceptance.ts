@@ -115,13 +115,27 @@ const checks = async () => {
     name: "the participant's filings",
     who: 'student',
     address: `/assessment/batches/${started}/my-entries`,
-    // a round with no question yet open to filing says so
-    content: 'entries-empty',
+    // a round nothing was filed in yet says so
+    content: 'claims-none',
     reads: [
       /\/me\/result(?:\?|$)/,
       /\/items(?:\?|$)/,
       /\/me\/entries(?:\?|$)/,
+      /\/me\/courses(?:\?|$)/,
       /\/score-groups(?:\?|$)/,
+      /\/timeline(?:\?|$)/,
+    ],
+  })
+  await pageFirstScreen(browser, {
+    name: "the participant's front page",
+    who: 'student',
+    address: `/assessment/batches/${started}`,
+    content: 'desk-clear',
+    reads: [
+      /\/me\/overview(?:\?|$)/,
+      /\/me\/activity\?/,
+      /\/me\/result(?:\?|$)/,
+      /\/timeline(?:\?|$)/,
     ],
   })
   await pageFirstScreen(browser, {

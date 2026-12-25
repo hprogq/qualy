@@ -119,12 +119,16 @@ export const openQuestion = async (page: Page, title: string) => {
   await page.goto(`/assessment/batches/${stack.round}/my-entries`)
   await press(
     page
-      .getByTestId('structure-rail')
-      .getByRole('button', { name: new RegExp(`^${title}`) })
-      .last(),
-    page.getByTestId('item-pane').getByRole('heading', { name: title, exact: true }),
+      .getByRole('navigation', { name: '申报目录' })
+      .getByRole('button', { name: title, exact: true }),
+    page
+      .getByRole('region', { name: title, exact: true })
+      .getByRole('heading', { name: title, exact: true }),
   )
 }
+
+/** the claims listed on the page they are filed on */
+export const claims = (page: Page) => page.getByTestId('mine-body').locator('[data-claim]')
 
 /** opens the demonstration's student in the reviewer's list of people, found by their number */
 export const openStudentInQueue = async (page: Page) => {

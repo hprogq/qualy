@@ -24,6 +24,7 @@ import { currentRecognitionsOfEntries, recognitionsOfEntry } from '../scoring/re
 import { recognitionViewOf } from '../scoring/recognition-view.ts'
 import { recognitionHash } from '../scoring/recognition.ts'
 import { activeItemIdsOf, ownerWorkFactsOf, unreadEntryIdsOf } from './attention-db.ts'
+import { coursesOf } from './course.ts'
 import {
   attachmentsOfRevisions,
   entriesOfParticipantPage,
@@ -745,6 +746,22 @@ export const makeEntryReading = (
             tenantId,
             rounds.map((round) => round.id),
           )
+          const courses = yield* coursesOf({
+            tenantId,
+            batchId: entry.batchId,
+            rounds: rounds.map((round) => ({
+              ...round,
+              entryId,
+              itemId: entry.itemId,
+              startedAt: round.createdAt,
+            })),
+            events: new Map(
+              [...events].map(([id, said]) => [
+                id,
+                said.map((event) => ({ ...event, at: event.createdAt })),
+              ]),
+            ),
+          })
           const ownEvents = yield* entryEventsOf(tenantId, entryId)
           const asked = yield* openSupplementsOfEntries(tenantId, [entryId])
           const said = yield* latestRefusalOf(tenantId, [entryId])
@@ -815,9 +832,12 @@ export const makeEntryReading = (
               effect: roundEffectOf(round, rounds, determinations),
               submittedAt: round.createdAt,
               completedAt: round.completedAt,
+              ...courses.get(round.id)!,
               events: (events.get(round.id) ?? []).map((event) => ({
                 id: event.id,
                 kind: event.kind,
+                route: event.route,
+                stageId: event.stageId,
                 ...actor(event),
                 reason: event.reason,
                 comment: event.comment,

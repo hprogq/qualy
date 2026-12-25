@@ -4,6 +4,7 @@ import { administrativeEndpoints } from './api/administrative.ts'
 import { batchEndpoints } from './api/batches.ts'
 import { entryEndpoints } from './api/entries.ts'
 import { itemEndpoints } from './api/items.ts'
+import { myEndpoints } from './api/mine.ts'
 import { phaseEndpoints } from './api/phases.ts'
 import { reviewEndpoints } from './api/reviews.ts'
 import { rosterEndpoints } from './api/roster.ts'
@@ -20,6 +21,7 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment').add(
   ...rosterEndpoints,
   ...itemEndpoints,
   ...entryEndpoints,
+  ...myEndpoints,
   ...reviewEndpoints,
   ...administrativeEndpoints,
 )

@@ -1,7 +1,7 @@
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { formatDateTime } from '@qualy/web-i18n'
 import type { Message } from '@qualy/i18n-contract'
-import { identityPartsOf, type LinePart } from '../identity.ts'
+import { identityPartsOf, type LinePart } from '../../../entry/identity.ts'
 
 import { recordedOnly, unitsOf, type EntryDto, type FilingGateDto, type ItemDto } from '../model.ts'
 import { eachWorth, mayFile, roomLeft, type Standing, type StructureRow } from '../standing.ts'
@@ -239,7 +239,7 @@ export const voidedWithItem = (entry: EntryDto, item: Pick<ItemDto, 'status'>): 
 export const standingOf = (entry: EntryDto): string =>
   entry.supplement !== null ? 'awaiting_supplement' : contested(entry) ? 'contested' : entry.status
 
-export type { LinePart } from '../identity.ts'
+export type { LinePart } from '../../../entry/identity.ts'
 
 /** how one claim reads in a list */
 export interface EntryLine {

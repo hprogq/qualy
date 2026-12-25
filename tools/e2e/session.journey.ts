@@ -1,6 +1,6 @@
 import type { Page } from 'playwright'
 import { describe, expect, it } from 'vitest'
-import { browsing, openQuestion, signIn, stack, submitSignIn } from './support.ts'
+import { browsing, claims, signIn, stack, submitSignIn } from './support.ts'
 
 // A session that ends while somebody is reading: the next load sends them to
 // sign in, and signing in brings them back to the page they were on - not to
@@ -54,11 +54,9 @@ describe('a session that ends under an open page', () => {
     const page = session.page()
     await signIn(page, 'student')
     const where = `/assessment/batches/${BATCH}/my-entries`
-    await openQuestion(page, '成绩单')
-    await page.getByTestId('claim-row').first().waitFor()
-    // a narrow pane keeps the search behind a button
-    const search = page.getByRole('searchbox', { name: '搜索' })
-    if (!(await search.isVisible())) await page.getByRole('button', { name: '搜索' }).click()
+    await page.goto(where)
+    await claims(page).first().waitFor()
+    const search = page.getByRole('searchbox', { name: '搜索申报内容或项目' })
     await search.fill('成绩')
 
     const answers: { url: string; status: number }[] = []
@@ -72,7 +70,7 @@ describe('a session that ends under an open page', () => {
     // page for as they come back to it is refused
     await page.context().clearCookies()
     const lost = page.getByTestId('session-recovery')
-    await page.getByRole('button', { name: '刷新', exact: true }).click()
+    await comesBackTo(page, async () => (await lost.count()) > 0)
     await expect.poll(() => lost.getAttribute('data-state'), { timeout: 20_000 }).toBe('expired')
     expect(new URL(page.url()).pathname).toBe(where)
     const refused = answers.filter((answer) => answer.status === 401).map((answer) => answer.url)

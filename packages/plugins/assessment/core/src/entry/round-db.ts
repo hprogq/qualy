@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { db, epoch, jsonb, ltree, msOf, uuids } from '../db/sql.ts'
+import type { ResolvedPolicy, ReviewRoute } from '../review/chain.ts'
 import type { PickedReason } from '../review/reasons.ts'
 
 // The review rounds of an entry, as filing opens, moves and ends them.
@@ -421,6 +422,10 @@ export interface EntryRoundRow {
   appealedRecognitionId: string | null
   /** the revocation contested, where the conclusion was one */
   appealedEventId: string | null
+  /** what it froze when it opened, and where it stands or stopped */
+  policy: ResolvedPolicy
+  route: ReviewRoute
+  stageId: string
   createdAt: number
   completedAt: number | null
 }
@@ -442,6 +447,9 @@ export const roundsOfEntry = (tenantId: string, entryId: string) =>
           'appealedInstanceId',
           'appealedRecognitionId',
           'appealedEventId',
+          'effectivePolicy',
+          'currentRoute',
+          'currentStageId',
         ])
         .select([epoch('created_at').as('createdMs'), epoch('completed_at').as('completedMs')])
         .where('tenantId', '=', tenantId)
@@ -462,30 +470,34 @@ export const roundsOfEntry = (tenantId: string, entryId: string) =>
           appealedInstanceId: row.appealedInstanceId,
           appealedRecognitionId: row.appealedRecognitionId,
           appealedEventId: row.appealedEventId,
+          policy: row.effectivePolicy,
+          route: row.currentRoute as ReviewRoute,
+          stageId: row.currentStageId,
           createdAt: msOf(row.createdMs),
           completedAt: row.completedMs == null ? null : msOf(row.completedMs),
         })),
       ),
     )
 
+/** one thing said or done in a round */
+export interface RoundEvent {
+  id: string
+  kind: string
+  /** where the round stood as it was said; null for what belongs to the round itself */
+  route: ReviewRoute | null
+  stageId: string | null
+  actorId: string | null
+  actorName: string | null
+  reason: string | null
+  comment: string | null
+  suggestedPayload: unknown
+  createdAt: number
+}
+
 /** the events of many rounds at once, grouped by round, oldest first */
 export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[]) =>
   instanceIds.length === 0
-    ? Effect.succeed(
-        new Map<
-          string,
-          {
-            id: string
-            kind: string
-            actorId: string | null
-            actorName: string | null
-            reason: string | null
-            comment: string | null
-            suggestedPayload: unknown
-            createdAt: number
-          }[]
-        >(),
-      )
+    ? Effect.succeed(new Map<string, RoundEvent[]>())
     : db
         .query((k) =>
           k
@@ -497,6 +509,8 @@ export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[])
               're.id',
               're.reviewInstanceId',
               're.kind',
+              're.route',
+              're.stageId',
               're.actorId',
               're.reason',
               're.comment',
@@ -512,23 +526,13 @@ export const eventsOfRounds = (tenantId: string, instanceIds: readonly string[])
         )
         .pipe(
           Effect.map((rows) => {
-            const grouped = new Map<
-              string,
-              {
-                id: string
-                kind: string
-                actorId: string | null
-                actorName: string | null
-                reason: string | null
-                comment: string | null
-                suggestedPayload: unknown
-                createdAt: number
-              }[]
-            >()
+            const grouped = new Map<string, RoundEvent[]>()
             for (const row of rows) {
-              const event = {
+              const event: RoundEvent = {
                 id: row.id,
                 kind: row.kind,
+                route: row.route as ReviewRoute | null,
+                stageId: row.stageId,
                 actorId: row.actorId,
                 actorName: row.actorName,
                 reason: row.reason,
