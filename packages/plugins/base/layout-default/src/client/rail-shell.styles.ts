@@ -31,10 +31,25 @@ export const styles = stylex.create({
     transitionDuration: '200ms',
     transitionTimingFunction: 'linear',
   },
-  workspaceTop: { display: { default: 'block', [breakpoints.phone]: 'none' } },
+  // a screen that takes the whole window says so in its html (ScreenFill
+  // `cover`): the bars and the rail stand down, still mounted, so leaving
+  // it finds them as they were
+  workspaceTop: {
+    display: {
+      default: 'block',
+      [breakpoints.phone]: 'none',
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
+        default: 'none',
+        [breakpoints.phone]: 'none',
+      },
+    },
+  },
   contextBar: {
     position: 'relative',
-    display: 'flex',
+    display: {
+      default: 'flex',
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 'none',
+    },
     flexShrink: 0,
     alignItems: 'center',
     borderBottomWidth: 1,
@@ -162,6 +177,10 @@ export const styles = stylex.create({
       default: 'none',
       [breakpoints.desktop]: 'block',
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
+        default: 'none',
+        [breakpoints.desktop]: 'none',
+      },
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
         default: 'none',
         [breakpoints.desktop]: 'none',
       },

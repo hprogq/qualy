@@ -1451,6 +1451,51 @@ describe('a screen that fills the room', () => {
     await expect.poll(gutterOf).toBeGreaterThan(0)
   })
 
+  // A task gone through from end to end has the window to itself, at every
+  // width, and brings its own way back; the shell stands down without being
+  // taken apart, so leaving it finds the rail as it was.
+  it.each([1280, 900, 390])(
+    'gives the whole window to a screen that asks for it, at %i px',
+    async (width) => {
+      function Covering() {
+        const [covering, setCovering] = useState(true)
+        return (
+          <div data-testid="covering" style={{ flexGrow: 1 }}>
+            <ScreenFill cover={covering} />
+            {covering && <ScreenFoot holding />}
+            <button type="button" onClick={() => setCovering(false)}>
+              let go
+            </button>
+          </div>
+        )
+      }
+      await page.viewport(width, 800)
+      try {
+        await renderScreen({
+          client: fakeClient({ app: { getManifest: () => Effect.succeed(settledManifest()) } }),
+          route: `/assessment/batches/${BATCH_ID}/phases`,
+          children: (
+            <Routes>
+              <Route element={<WorkspaceShell />}>
+                <Route path="/assessment/batches/:batchId/phases" element={<Covering />} />
+              </Route>
+            </Routes>
+          ),
+        })
+        const screen = page.getByTestId('covering')
+        await expect.element(screen).toBeVisible()
+        const box = () => screen.element().getBoundingClientRect()
+        await expect
+          .poll(() => [box().left, box().top, box().width, box().height])
+          .toEqual([0, 0, width, 800])
+        await page.getByRole('button', { name: 'let go' }).click()
+        await expect.poll(() => box().height).toBeLessThan(800)
+      } finally {
+        await page.viewport(1280, 800)
+      }
+    },
+  )
+
   it('does the same in the application shell', async () => {
     await page.viewport(1280, 800)
     await filling(<AppShell />, '/organization/users', '/organization/users', manifest())
