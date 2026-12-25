@@ -96,15 +96,16 @@ export function useHandedQueryState<T>(key: QueryKey) {
 }
 
 /** the page's own asking, for a read the server could not answer for it */
-const askedBy = (client: QueryClient, query: Query, signal: AbortSignal) => {
+const askedBy = async (client: QueryClient, query: Query, signal: AbortSignal) => {
   const ask = query.options.queryFn
   if (typeof ask !== 'function') throw new Error('no reader on the page asks for a handed read')
-  return ask({
-    client,
-    queryKey: query.queryKey,
-    meta: query.meta,
-    signal,
-  })
+  const asking = { client, queryKey: query.queryKey, meta: query.meta, signal }
+  const paged = query.options as { readonly initialPageParam?: unknown }
+  if (!('initialPageParam' in paged)) return ask(asking)
+  // a list read a page at a time is asked for its first, and held as pages
+  const pageParam = paged.initialPageParam
+  const first = await ask({ ...asking, pageParam, direction: 'forward' })
+  return { pages: [first], pageParams: [pageParam] }
 }
 
 /**

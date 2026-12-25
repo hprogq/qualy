@@ -2,6 +2,7 @@
 import { useContext, useCallback, type ContextType } from 'react'
 import {
   hashKey,
+  useInfiniteQuery as observeInfiniteQuery,
   useQueryClient,
   useQuery as observeQuery,
   useQueries as observeQueries,
@@ -22,6 +23,23 @@ export const useQuery: typeof observeQuery = ((options: UseQueryOptions, client?
   const result = observeQuery(handedOptions(options, reads, cache), client)
   return responseResult(result, options, reads, hydrating)
 }) as typeof observeQuery
+
+/** the same for a list read a page at a time, whose first page a server may have handed over */
+export const useInfiniteQuery: typeof observeInfiniteQuery = ((
+  options: Parameters<typeof observeInfiniteQuery>[0],
+  client?: QueryClient,
+) => {
+  const cache = useQueryClient(client)
+  const reads = useContext(HandedReads)
+  const hydrating = useHydrating()
+  const result = observeInfiniteQuery(handedOptions(options, reads, cache), client)
+  return responseResult(
+    result as unknown as UseQueryResult,
+    options as UseQueryOptions,
+    reads,
+    hydrating,
+  )
+}) as typeof observeInfiniteQuery
 
 export const useQueries: typeof observeQueries = ((
   options: {

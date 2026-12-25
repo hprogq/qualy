@@ -5,7 +5,7 @@ import {
   type QueryFunction,
   type QueryKey,
 } from '@tanstack/react-query'
-import { useQuery, useQueries } from '@qualy/web-runtime/query'
+import { useInfiniteQuery, useQuery, useQueries } from '@qualy/web-runtime/query'
 import { StrictMode, Suspense, lazy, useLayoutEffect, useState, type ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
@@ -954,6 +954,77 @@ describe('a read that follows the html', () => {
     } finally {
       root.unmount()
       host.remove()
+    }
+  })
+})
+
+// A list read a page at a time is handed over as its first page, held the way
+// the list keeps its pages, and goes on from there.
+describe('a list whose first page came with the html', () => {
+  const LIST: QueryKey = ['assessment', 'listMyScoreMoves', 'pages']
+  const pageOf = (cursor: number) => ({ rows: [`row ${String(cursor)}`], next: cursor + 1 })
+
+  function List({ ask }: { ask: (cursor: number) => Promise<ReturnType<typeof pageOf>> }) {
+    const list = useInfiniteQuery({
+      queryKey: LIST,
+      initialPageParam: 0,
+      queryFn: ({ pageParam }) => ask(pageParam),
+      getNextPageParam: (last) => last.next,
+    })
+    return (
+      <>
+        <p data-testid="rows">
+          {list.data?.pages.flatMap(({ rows }) => rows).join(', ') ?? 'on its way'}
+        </p>
+        <button type="button" onClick={() => void list.fetchNextPage()}>
+          more
+        </button>
+      </>
+    )
+  }
+  const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const around = (hydration: ReactNode) =>
+    render(<QueryClientProvider client={client()}>{hydration}</QueryClientProvider>)
+  const rows = page.getByTestId('rows')
+
+  it('is not asked for again, and goes on to the second', async () => {
+    const server = new QueryClient()
+    server.setQueryData(LIST, { pages: [pageOf(0)], pageParams: [0] })
+    const ask = vi.fn((cursor: number) => Promise.resolve(pageOf(cursor)))
+    await around(
+      <QueryHydration state={dehydrate(server)}>
+        <List ask={ask} />
+      </QueryHydration>,
+    )
+    await expect.element(rows).toHaveTextContent('row 0')
+    expect(ask).not.toHaveBeenCalled()
+    await page.getByRole('button', { name: 'more' }).click()
+    await expect.element(rows).toHaveTextContent('row 0, row 1')
+    expect(ask).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('lands as pages when it follows the html, whoever answers for it', async () => {
+    for (const [arrival, asked] of [
+      [{ kind: 'answer', value: { pages: [pageOf(0)], pageParams: [0] } }, []],
+      [{ kind: 'ask' }, [0]],
+    ] as const) {
+      const { arrival: coming, land } = held()
+      const ask = vi.fn((cursor: number) => Promise.resolve(pageOf(cursor)))
+      const { unmount } = await around(
+        <QueryHydration
+          state={{ queries: [], mutations: [] }}
+          coming={[{ queryKey: LIST, arrival: coming }]}
+        >
+          <List ask={ask} />
+        </QueryHydration>,
+      )
+      await expect.element(rows).toHaveTextContent('on its way')
+      land(arrival)
+      await expect.element(rows).toHaveTextContent('row 0')
+      expect(ask.mock.calls.map(([cursor]) => cursor)).toEqual(asked)
+      await page.getByRole('button', { name: 'more' }).click()
+      await expect.element(rows).toHaveTextContent('row 0, row 1')
+      await unmount()
     }
   })
 })
