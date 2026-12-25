@@ -326,11 +326,12 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               where review_instance_id = ${w.instanceId} and state = 'open'`),
           )
           const queueOf = (who: string) =>
-            Effect.map(
-              assessment.listReviewInbox(f.t, { batchId: w.batchId }, f.principal(who)),
-              (page) => ({
+            Effect.zipWith(
+              assessment.listReviewQueue(f.t, w.batchId, {}, f.principal(who)),
+              assessment.getReviewDesk(f.t, w.batchId, f.principal(who)),
+              (page, desk) => ({
                 ids: page.items.map((row) => row.instanceId),
-                handledToday: page.handledToday,
+                judgedToday: desk.judgedToday,
               }),
             )
           const b1Before = yield* queueOf(w.b1)
@@ -366,7 +367,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
     expect(result.b3After.ids).toContain(result.asB3.id)
     expect(result.still.state).toBe('active')
     // and the day counted it, though no event exists yet
-    expect(result.b2After.handledToday).toBe(1)
+    expect(result.b2After.judgedToday).toBe(1)
     // the sealed ballot: no opinion on the chain, no event in the trail
     const g1 = result.asB3.chain.escalation.find((stage) => stage.id === 'g1')
     expect(g1?.label).toBe('合议复核')
@@ -625,9 +626,10 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               f.principal(w.b3),
             ),
           )
-          const queued = (yield* assessment.listReviewInbox(
+          const queued = (yield* assessment.listReviewQueue(
             f.t,
-            { batchId: w.batchId },
+            w.batchId,
+            {},
             f.principal(w.b3),
           )).items.map((row) => row.instanceId)
           return { round, panels, votes, late, queued }
@@ -682,11 +684,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               f.principal(w.b2),
             ),
           )
-          const queue = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: w.batchId },
-            f.principal(w.b2),
-          )
+          const queue = yield* assessment.listReviewQueue(f.t, w.batchId, {}, f.principal(w.b2))
           const panel = one<{ state: string }>(
             yield* runSql(
               sql`select state from review_panels where review_instance_id = ${w.instanceId}`,
@@ -802,17 +800,19 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               insert into review_panel_assignments (tenant_id, panel_id, seat_no, user_id)
               values (${f.t}, ${panelId}, 1, ${reviewer}) returning id`),
           ).id
-          const before = yield* assessment.listReviewInbox(
+          const before = yield* assessment.listReviewQueue(
             f.t,
-            { batchId: g.batch.id },
+            g.batch.id,
+            {},
             f.principal(f.reviewer),
           )
           yield* runSql(sql`
             insert into review_votes (tenant_id, panel_id, assignment_id, voter_user_id, decision)
             values (${f.t}, ${panelId}, ${assignmentId}, ${reviewer}, 'approve')`)
-          const after = yield* assessment.listReviewInbox(
+          const after = yield* assessment.listReviewQueue(
             f.t,
-            { batchId: g.batch.id },
+            g.batch.id,
+            {},
             f.principal(f.reviewer),
           )
           return {
@@ -866,7 +866,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               select state, blocked_reason from review_instances where id = ${w.instanceId}`),
           )
           const b4Queue = yield* Effect.map(
-            assessment.listReviewInbox(f.t, { batchId: w.batchId }, f.principal(b4.who)),
+            assessment.listReviewQueue(f.t, w.batchId, {}, f.principal(b4.who)),
             (page) => page.items.map((row) => row.instanceId),
           )
           const settled = yield* decideReviewAtCurrentStage(
@@ -929,7 +929,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
           const w = yield* panelWorld(f)
           const b4 = yield* w.appoint('B4')
           const b4Queue = yield* Effect.map(
-            assessment.listReviewInbox(f.t, { batchId: w.batchId }, f.principal(b4.who)),
+            assessment.listReviewQueue(f.t, w.batchId, {}, f.principal(b4.who)),
             (page) => page.items.map((row) => row.instanceId),
           )
           const b4Tried = yield* Effect.exit(
@@ -993,7 +993,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
               where review_instance_id = ${w.instanceId} and state = 'open'`),
           ).id
           const b2StillSpent = yield* Effect.map(
-            assessment.listReviewInbox(f.t, { batchId: w.batchId }, f.principal(w.b2)),
+            assessment.listReviewQueue(f.t, w.batchId, {}, f.principal(w.b2)),
             (page) => page.items.map((row) => row.instanceId),
           )
           // an ask answered changes the evidence: the sitting dissolves and
@@ -1024,7 +1024,7 @@ describe.runIf(postgresAvailable)('the sitting', () => {
             select id, state, seat_count from review_panels
             where review_instance_id = ${w.instanceId} order by created_at`)
           const b2Again = yield* Effect.map(
-            assessment.listReviewInbox(f.t, { batchId: w.batchId }, f.principal(w.b2)),
+            assessment.listReviewQueue(f.t, w.batchId, {}, f.principal(w.b2)),
             (page) => page.items.map((row) => row.instanceId),
           )
           yield* decideReviewAtCurrentStage(

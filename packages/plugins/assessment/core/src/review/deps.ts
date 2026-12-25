@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { AttachmentMeta } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
+import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, EntryActionRefused } from '../errors.ts'
 import type { ActionDecision, GateDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
@@ -16,11 +17,17 @@ export interface ReviewDeps {
   readonly escalateGate: (tenantId: string, batchId: string) => Effect.Effect<GateDecision>
   /** whether the batch's phase of the moment opens a gated code */
   readonly phaseOpens: (tenantId: string, batchId: string, code: string) => Effect.Effect<boolean>
+  /** refuses whoever the batch is not there for */
+  readonly requireBatchVisible: (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) => Effect.Effect<void, AccessDenied>
   /** administrative reach over the batch, the same door getEntry uses */
   readonly rosterReach: (as: Principal, tenantId: string, batchId: string) => Effect.Effect<boolean>
   readonly parseRange: (text: string) => { start: string; end: string }
   readonly itemTypes: ReadonlyMap<string, ItemTypeDriver>
-  /** the two storage doors a supplement answer walks, typed to what it uses */
+  /** the storage doors a supplement answer walks, and what tells two files are one */
   readonly storage: {
     readonly metadata: (input: {
       readonly tenantId: string
@@ -31,6 +38,10 @@ export interface ReviewDeps {
       readonly attachmentId: string
       readonly ownerUserId: string
     }) => Effect.Effect<AttachmentMeta, unknown>
+    readonly metadataMany: (input: {
+      readonly tenantId: string
+      readonly attachmentIds: readonly string[]
+    }) => Effect.Effect<readonly AttachmentMeta[]>
   }
   /** the participant-action door, for the one act a participant does here */
   readonly authorize: (

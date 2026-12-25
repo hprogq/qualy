@@ -426,7 +426,7 @@ describe.runIf(postgresAvailable)('contesting a conclusion', () => {
           // rejecter re-examining their own call is re-examination, not
           // self-review. Their queue holds it.
           const rejecterQueue = yield* Effect.map(
-            assessment.listReviewInbox(f.t, {}, reviewer),
+            assessment.listReviewQueue(f.t, g.batch.id, {}, reviewer),
             (page) => page.items.map((one) => one.instanceId),
           )
           const midway = yield* assessment.getReviewInstance(f.t, second_, reviewer)

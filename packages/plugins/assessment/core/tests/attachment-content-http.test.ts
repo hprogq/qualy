@@ -2,7 +2,6 @@ import { identityKeyOf } from '@qualy/auth-contract/identity-key'
 import { contentApiHandlersForTest, contentReadForTest } from '@qualy/plugin-storage/testkit'
 import { storageContentApiGroup } from '@qualy/plugin-storage/api'
 import { Storage } from '@qualy/plugin-storage/server'
-import { withDatabase } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
 import { assessmentContentRead } from '../src/attachment/read-context.ts'
 import { StagedFiles } from '../src/attachment/contexts.ts'
@@ -85,8 +84,7 @@ describe.runIf(postgresAvailable)('attachment content HTTP delivery', () => {
             Effect.gen(function* () {
               const assessment = yield* Assessment
               const storage = yield* Storage
-              const withDb = yield* withDatabase
-              const read = assessmentContentRead({ assessment, storage, withDb })
+              const read = assessmentContentRead({ assessment, storage })
               return {
                 authorize: (input) =>
                   input.key === 'assessment/staged'

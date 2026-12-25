@@ -324,13 +324,15 @@ describe.runIf(postgresAvailable)('the standing of a reader across the rounds un
           const reading = Effect.gen(function* () {
             const card = yield* assessment.listMyStanding(f.t, judge)
             const desk = yield* assessment.getMyOverview(f.t, g.batch.id, judge)
-            const queue = yield* assessment.listReviewInbox(f.t, { batchId: g.batch.id }, judge)
+            const queue = yield* assessment.listReviewQueue(f.t, g.batch.id, {}, judge)
+            const reviews = yield* assessment.getReviewDesk(f.t, g.batch.id, judge)
             return {
               card: card.items.find((item) => item.batchId === g.batch.id)!.reviewsWaiting,
               desk: desk.reviewer!.pendingCount,
               steps: desk.reviewer!.steps.length,
               queue: queue.items.length,
-              judging: queue.judging,
+              waiting: reviews.waiting,
+              judging: reviews.judging,
             }
           })
           const open = yield* reading
@@ -346,9 +348,16 @@ describe.runIf(postgresAvailable)('the standing of a reader across the rounds un
         }),
       ),
     )
-    expect(result.open).toEqual({ card: 1, desk: 1, steps: 1, queue: 1, judging: true })
+    expect(result.open).toEqual({ card: 1, desk: 1, steps: 1, queue: 1, waiting: 1, judging: true })
     // the queue says why it is empty: the phase keeps judging shut
-    expect(result.closed).toEqual({ card: 0, desk: 0, steps: 0, queue: 0, judging: false })
+    expect(result.closed).toEqual({
+      card: 0,
+      desk: 0,
+      steps: 0,
+      queue: 0,
+      waiting: 0,
+      judging: false,
+    })
   }, 120_000)
 
   // An appeal leaves the claim approved while its round runs, and an ask on

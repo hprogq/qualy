@@ -1,6 +1,6 @@
 import type { Message } from '@qualy/i18n-contract'
 import * as m from '#messages'
-import type { WordedSupplement } from './SupplementDialog.tsx'
+import type { WordedSupplement } from './bench/AskWindow.tsx'
 import type { WordedDecision } from './decide/worded.ts'
 import type { StagedDecision } from './useDeferredDecision.ts'
 

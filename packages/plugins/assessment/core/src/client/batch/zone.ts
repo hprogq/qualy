@@ -1,5 +1,8 @@
 import { createContext, useContext } from 'react'
-import { offsetMinutesAt, wallClockOf } from '@qualy/ui/instant'
+import { offsetMinutesAt } from '@qualy/ui/instant'
+import { pad } from './calendar.ts'
+
+export { calendarDaysBetween, dayKeyOf, readableZone, yearOf } from './calendar.ts'
 
 // Whose clock a batch's times are read on.
 //
@@ -14,22 +17,6 @@ import { offsetMinutesAt, wallClockOf } from '@qualy/ui/instant'
 // outside any batch leaves it unset and reads on the device's clock, as
 // before.
 
-/**
- * The zone as the batch stored it, or nothing when this browser cannot read
- * it. Zones are checked against the database's own list when they are
- * written; one this browser's tz data does not know must not take the page
- * down, and the device's clock is the fallback.
- */
-export const readableZone = (zone: string | null | undefined): string | undefined => {
-  if (zone === null || zone === undefined || zone === '') return undefined
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: zone })
-    return zone
-  } catch {
-    return undefined
-  }
-}
-
 export const BatchZoneContext = createContext<string | undefined>(undefined)
 export const BatchZoneUnavailableContext = createContext(false)
 
@@ -37,30 +24,6 @@ export const BatchZoneUnavailableContext = createContext(false)
 export const useBatchZone = (): string | undefined => useContext(BatchZoneContext)
 /** True when a batch names a zone this device cannot interpret. */
 export const useBatchZoneUnavailable = (): boolean => useContext(BatchZoneUnavailableContext)
-
-const pad = (part: number) => String(part).padStart(2, '0')
-
-/** the calendar day a moment falls on in the zone, as YYYY-MM-DD */
-export const dayKeyOf = (at: number, zone: string | undefined): string => {
-  const wall = wallClockOf(at, zone)
-  return `${String(wall.year)}-${pad(wall.month)}-${pad(wall.day)}`
-}
-
-/** the year a moment falls in, in the zone */
-export const yearOf = (at: number, zone: string | undefined): number => wallClockOf(at, zone).year
-
-/**
- * Whole calendar days from `from` to `to`, counted on the zone's calendar:
- * 23:50 and 00:10 the next morning are a day apart, though twenty minutes
- * separate them.
- */
-export const calendarDaysBetween = (from: number, to: number, zone: string | undefined): number => {
-  const dayOf = (at: number) => {
-    const wall = wallClockOf(at, zone)
-    return Date.UTC(wall.year, wall.month - 1, wall.day)
-  }
-  return Math.round((dayOf(to) - dayOf(from)) / 86_400_000)
-}
 
 /**
  * Whether the device reads the moment `at` differently from the batch, now

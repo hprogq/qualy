@@ -53,10 +53,10 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand, as served', () 
     expect(neither.body['_tag']).toBe('BAD_REQUEST')
   })
 
-  it('serves numbered reviewer pages with authorized counts and accepts repeated exclusions', async () => {
+  it('serves the reader’s own queue by numbered pages, less what was dealt with a moment ago', async () => {
     const answer = await web.ask(
       token,
-      `/assessment/review/inbox?batchId=${fixture.batchId}&view=person&page=99&limit=1&exclude=${fixture.itemId}&exclude=${fixture.classType}`,
+      `/assessment/batches/${fixture.batchId}/review/queue?page=99&limit=1&exclude=${fixture.itemId}&exclude=${fixture.classType}`,
     )
     expect(answer.status).toBe(200)
     expect(answer.body).toMatchObject({
@@ -64,11 +64,10 @@ describe.runIf(postgresAvailable)('routes with nowhere to stand, as served', () 
       total: 0,
       page: 1,
       pageSize: 1,
-      queueTotal: 0,
-      groups: [],
-      groupTotal: 0,
-      previousId: null,
-      nextId: null,
+      people: 0,
+      units: [],
+      firstId: null,
+      at: null,
     })
   })
 

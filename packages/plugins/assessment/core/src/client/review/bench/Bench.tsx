@@ -1,0 +1,401 @@
+import { type ReactNode, useEffect, useState } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import { AtWidth } from '@qualy/ui/at-width'
+import { Button } from '@qualy/ui/button'
+import { toast } from '@qualy/ui/toast'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { EntryFiles, ReviewFiles } from '../../../attachment/contexts.ts'
+import { titleOf } from '../../claims/words.ts'
+import { responseRuleOf } from '../../deadline/rule.ts'
+import { AttachmentScope } from '../../entry/AttachmentScope.tsx'
+import type { BatchDto } from '../../phase/model.ts'
+import type { WordedDecision } from '../decide/worded.ts'
+import type { ReviewDto } from '../dto.ts'
+import type { ReviewWindow } from '../review-window.ts'
+import type { Sitting } from '../use-sitting.ts'
+import type { DraftReceipt } from '../use-draft.ts'
+import { whyNot } from './acts.ts'
+import { AskWindow, type WordedSupplement } from './AskWindow.tsx'
+import { BasisTab } from './BasisTab.tsx'
+import { ActFoot, SaidFoot } from './BenchFoot.tsx'
+import type { Decided } from './decided.ts'
+import { ClaimHead } from './ClaimHead.tsx'
+import { CourseTab } from './CourseTab.tsx'
+import { FiledTable, Notices, OldFiles } from './FiledColumn.tsx'
+import { Hand } from './Hand.tsx'
+import { type PaperLook, Middle } from './Middle.tsx'
+import { OthersTab } from './OthersTab.tsx'
+import { PaperKey } from './PaperPane.tsx'
+import { PassWindow } from './PassWindow.tsx'
+import { RaiseWindow } from './RaiseWindow.tsx'
+import { RefuseWindow } from './RefuseWindow.tsx'
+import { showPaper } from './show-paper.ts'
+import { SIDE_FACES } from './side.ts'
+import { SideColumn } from './SideColumn.tsx'
+import { type OpenClaim, useClaim } from './use-claim.ts'
+import { useBenchKeys } from './use-bench-keys.ts'
+import { useStandingWords } from './use-standing.ts'
+import type { WindowSpot } from './use-spot.ts'
+import type { BenchRow } from './rows.ts'
+import * as m from '#messages'
+
+// The bench itself, with one claim on it: what was filed and what it is
+// determined as on the left, its papers in the middle, what it is read
+// against on the right, and the four ways it may leave at the foot. In the
+// hand the same things take turns (Hand.tsx).
+
+const styles = stylex.create({
+  body: {
+    position: 'relative',
+    display: 'flex',
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+  },
+  filed: {
+    boxSizing: 'border-box',
+    width: 'clamp(440px, 35%, 560px)',
+    minWidth: 0,
+    flexShrink: 0,
+    paddingBlockStart: 4,
+    paddingInlineStart: 28,
+    paddingInlineEnd: 20,
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    scrollbarWidth: 'thin',
+    scrollbarColor: `${tokens.border} transparent`,
+  },
+  // nothing came with it: the claim has the room of its papers as well
+  filedAlone: { width: 'auto', flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
+  measure: { maxWidth: 780 },
+  shared: {
+    display: 'block',
+    marginBlockStart: 2,
+    padding: 0,
+    fontSize: 12.5,
+    lineHeight: '18px',
+    textAlign: 'start',
+    color: tokens.warningForeground,
+    textDecorationLine: 'underline',
+    textDecorationColor: `color-mix(in oklab, ${tokens.warningForeground} 35%, transparent)`,
+    textUnderlineOffset: 3,
+    cursor: 'pointer',
+  },
+})
+
+/** the key that brings the rules out where they have no place of their own */
+export interface BenchSide {
+  readonly name: string
+  readonly open: boolean
+  readonly turn: () => void
+}
+
+/** the way through the run the claim stands in */
+export interface BenchRun {
+  readonly at: number
+  readonly total: number
+  readonly before: boolean
+  readonly after: boolean
+}
+
+export interface BenchProps {
+  readonly batch: BatchDto
+  readonly review: ReviewDto
+  readonly window: ReviewWindow
+  /** what is not passed can be put right and handed in again now */
+  readonly resubmits: boolean
+  readonly now: number
+  /** what was decided in this sitting, in the order it was */
+  readonly handled: readonly Decided[]
+  readonly sitting: Sitting
+  readonly look: PaperLook
+  readonly onLook: (look: PaperLook) => void
+  readonly spot: WindowSpot
+  /** nothing may be decided any more: it was dealt with here, or was lost */
+  readonly shut: boolean
+  /** what stands over the claim while something has happened to it */
+  readonly notice: ReactNode
+  /** which list of the head hangs open, and the claims of the run in it */
+  readonly listed: 'queue' | 'keys' | null
+  readonly onListed: (listed: 'queue' | 'keys' | null) => void
+  readonly onMove: (step: 1 | -1) => void
+  readonly onUndo: () => boolean
+  readonly onWithdraw: (requestId: string) => void
+  readonly onDecide: (
+    decision: 'approve' | 'reject' | 'escalate',
+    worded: WordedDecision,
+    receipt?: Promise<DraftReceipt | null>,
+  ) => void
+  readonly onAsk: (worded: WordedSupplement, receipt?: Promise<DraftReceipt | null>) => void
+  /** draws the bar over the claim; without a side it is the one for the hand */
+  readonly head: (side: BenchSide | null) => ReactNode
+}
+
+/** the window of the act that is open */
+function ActWindow({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
+  const { batch, review, sitting, spot, resubmits, onDecide, onAsk } = props
+  const { reject, escalate } = batch.reviewReasons
+  const shared = {
+    review,
+    spot,
+    about: m.bench_about({
+      who: review.participantName,
+      title: titleOf(review.name, review.itemTitle),
+    }),
+    onClose: () => claim.openAct(null),
+  }
+  switch (claim.act) {
+    case 'approve':
+      return (
+        <PassWindow
+          {...shared}
+          passing={claim.passing}
+          onConfirm={() => {
+            const { decision, receipt } = claim.passing.worded()
+            onDecide('approve', decision, receipt)
+          }}
+        />
+      )
+    case 'reject':
+      return (
+        <RefuseWindow
+          key={claim.refusal === null ? 'own' : 'filled'}
+          {...shared}
+          reasons={reject}
+          held={claim.refusal ?? sitting.heldDecision(review.id, 'reject')}
+          resubmits={resubmits}
+          onConfirm={(decision, receipt) => onDecide('reject', decision, receipt)}
+        />
+      )
+    case 'escalate':
+      return (
+        <RaiseWindow
+          {...shared}
+          reasons={escalate}
+          held={sitting.heldDecision(review.id, 'escalate')}
+          onConfirm={(decision) => onDecide('escalate', decision)}
+        />
+      )
+    case 'supplement':
+      return (
+        <AskWindow
+          {...shared}
+          rule={responseRuleOf(batch)}
+          held={sitting.heldAsk(review.id)}
+          onConfirm={onAsk}
+        />
+      )
+    default:
+      return null
+  }
+}
+
+/** the foot: the four ways it may go, or why none of them is the reader's */
+function Foot({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
+  const { review, window, shut, onWithdraw } = props
+  const standing = useStandingWords(review, window)
+  if (!shut && review.capabilities.canDecide)
+    return <ActFoot review={review} open={claim.act} onAct={claim.toggleAct} />
+  const open = review.supplements.find((ask) => ask.status === 'open')
+  return (
+    <SaidFoot says={standing}>
+      {review.capabilities.canCancelSupplement && open !== undefined && !shut ? (
+        <Button variant="outline" onClick={() => onWithdraw(open.id)}>
+          {m.supplement_withdraw()}
+        </Button>
+      ) : undefined}
+    </SaidFoot>
+  )
+}
+
+function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
+  const { batch, review, shut, look, onLook, head, window, now, notice } = props
+  const { papers, others, passing } = claim
+  /** the rules brought out over the papers, where they have no place of their own */
+  const [out, setOut] = useState(false)
+  const tabs = SIDE_FACES.filter((face) => review.context !== null || face === 'course').map(
+    (face) => ({
+      face,
+      ...(face === 'basis'
+        ? { name: m.bench_basis() }
+        : face === 'course'
+          ? {
+              name: m.bench_course(),
+              ...(review.roundNo > 1 ? { many: m.bench_rounds({ count: review.roundNo }) } : {}),
+            }
+          : {
+              name: m.bench_others(),
+              ...(others.all === 0 ? {} : { many: String(others.all) }),
+              ...(others.shared.size === 0 ? {} : { dot: m.bench_sameFile() }),
+            }),
+    }),
+  )
+  const middle = papers.length > 0 || claim.other !== null
+  const showCourse = () => {
+    claim.setFace('course')
+    setOut(true)
+  }
+  const openOther = (entryId: string) => {
+    claim.openOther(entryId)
+    setOut(false)
+  }
+  useBenchKeys({
+    listed: props.listed,
+    undo: props.onUndo,
+    act: (act) => {
+      if (shut || !review.capabilities.canDecide) return
+      const why = whyNot(review, act)
+      if (why === undefined) claim.toggleAct(act)
+      else toast.info(why)
+    },
+    move: props.onMove,
+    queue: () => props.onListed(props.listed === 'queue' ? null : 'queue'),
+    keys: () => props.onListed(props.listed === 'keys' ? null : 'keys'),
+    paper: (n) => {
+      if (n > papers.length) return
+      claim.setReading('papers')
+      showPaper(n)
+    },
+    wide: () => middle && onLook({ ...look, wide: !look.wide }),
+    turn: () => {
+      const at = tabs.findIndex((tab) => tab.face === claim.face)
+      claim.setFace(tabs[(at + 1) % tabs.length]!.face)
+      setOut(true)
+    },
+    compare: claim.compare,
+    close: () => {
+      if (claim.act !== null) claim.openAct(null)
+      else if (out) setOut(false)
+      else if (look.wide && middle) onLook({ ...look, wide: false })
+      else if (claim.other !== null && claim.reading === 'other') claim.setReading('papers')
+      else return false
+      return true
+    },
+  })
+  const paperOf = (paper: (typeof papers)[number]) => (
+    <PaperKey
+      key={paper.id}
+      id={paper.id}
+      n={paper.n}
+      onPick={() => {
+        claim.setReading('papers')
+        showPaper(paper.n)
+      }}
+    />
+  )
+  const sharedNote = (row: BenchRow) => {
+    const entryId = claim.sharedWith(row)
+    return entryId === undefined ? null : (
+      <button type="button" onClick={() => openOther(entryId)} {...stylex.props(styles.shared)}>
+        {m.bench_fileUsed()}
+      </button>
+    )
+  }
+  const side = tabs.find((tab) => tab.face === claim.face)
+  return (
+    <>
+      {head({ name: side?.name ?? '', open: out, turn: () => setOut(!out) })}
+      <ClaimHead
+        review={review}
+        history={claim.history}
+        window={window}
+        now={now}
+        onCourse={showCourse}
+      />
+      {notice}
+      <div {...stylex.props(styles.body)}>
+        <div
+          role="region"
+          aria-label={m.review_payloadTitle()}
+          tabIndex={-1}
+          {...stylex.props(styles.filed, !middle && styles.filedAlone)}
+        >
+          <div {...stylex.props(!middle && styles.measure)}>
+            <Notices notices={claim.notices} comparison={claim.comparison} />
+            <FiledTable
+              rows={claim.rows}
+              versus={claim.comparison?.versus ?? null}
+              passing={passing}
+              decides={!shut && review.capabilities.canDecide}
+              paperOf={paperOf}
+              oldFiles={(ids) => <OldFiles ids={ids} />}
+              sharedNote={sharedNote}
+            />
+          </div>
+        </div>
+        {middle && (
+          <Middle
+            papers={papers}
+            other={
+              claim.other === null
+                ? null
+                : { entryId: claim.other.claim.entryId, name: claim.other.name }
+            }
+            showing={claim.reading}
+            look={look}
+            instanceId={review.id}
+            batchName={batch.name}
+            onShow={claim.setReading}
+            onShut={claim.shutOther}
+            onLook={onLook}
+            onSameAgain={shut ? undefined : claim.refuseAsDuplicate}
+          />
+        )}
+        <SideColumn tabs={tabs} face={claim.face} out={out} onFace={claim.setFace}>
+          {claim.face === 'basis' ? (
+            <BasisTab review={review} />
+          ) : claim.face === 'others' ? (
+            <OthersTab
+              others={others}
+              openId={claim.reading === 'other' ? (claim.other?.claim.entryId ?? null) : null}
+              onOpen={openOther}
+            />
+          ) : (
+            claim.history !== undefined && <CourseTab review={review} history={claim.history} />
+          )}
+        </SideColumn>
+      </div>
+      <Foot claim={claim} {...props} />
+      <ActWindow claim={claim} {...props} />
+    </>
+  )
+}
+
+export function Bench(props: BenchProps) {
+  const { batch, review, sitting, shut } = props
+  const claim = useClaim({
+    review,
+    batchName: batch.name,
+    held: sitting.heldDecision(review.id, 'approve'),
+    offersDuplicate: batch.reviewReasons.reject.some((reason) => reason.id === 'duplicate'),
+  })
+  // once it is no longer the reader's to decide, no window may say otherwise
+  const { openAct } = claim
+  const deciding = !shut && review.capabilities.canDecide
+  useEffect(() => {
+    if (!deciding) openAct(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deciding])
+  return (
+    // what came with it before is opened by its story, what is judged by the round
+    <AttachmentScope
+      files={claim.history?.files}
+      context={EntryFiles.at({ entryId: review.entryId })}
+    >
+      <AttachmentScope files={review.files} context={ReviewFiles.at({ instanceId: review.id })}>
+        <AtWidth from={768}>
+          <Desk claim={claim} {...props} />
+        </AtWidth>
+        <AtWidth below={768}>
+          <Hand
+            claim={claim}
+            {...props}
+            foot={<Foot claim={claim} {...props} />}
+            act={<ActWindow claim={claim} {...props} />}
+          />
+        </AtWidth>
+      </AttachmentScope>
+    </AttachmentScope>
+  )
+}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useApiQuery } from '@qualy/web-runtime'
 import { assessmentApi } from '../../api.ts'
 import { useBatchLive } from '../../live.ts'
-import { useQueueRefresh } from '../../review/queue.ts'
+import { useDeskRefresh } from '../../review/desk/use-desk.ts'
 import { ROSTER_MAX_WAIT, ROSTER_SETTLE, settler, SYNC_FRESH } from '../../roster/live-settle.ts'
 
 /**
@@ -27,7 +27,7 @@ export const useAccountLine = ({
   const queryClient = useQueryClient()
   // what waits on this reader's own review is marked in the claims half; the
   // queue behind it moves with the same wake-ups the review pages hear
-  const refreshQueue = useQueueRefresh(batchId)
+  const refreshQueue = useDeskRefresh(batchId)
 
   // What somebody's claims wait on moves with every claim and round in the
   // round, and the list beside the account says it on each row: it is read

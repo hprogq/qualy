@@ -134,22 +134,27 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           )
           const sent = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
 
-          const before = yield* assessment.listReviewInbox(
+          const before = yield* assessment.listReviewQueue(
             f.t,
-            { batchId: g.batch.id },
+            g.batch.id,
+            {},
             f.principal(f.reviewer),
           )
           const row = before.items.find((one) => one.itemId === item.id)!
-          const searched = yield* assessment.listReviewInbox(
+          const searched = yield* assessment.listReviewQueue(
             f.t,
-            { batchId: g.batch.id, search: '机器人大赛', view: 'item' },
+            g.batch.id,
+            { search: '机器人大赛' },
             f.principal(f.reviewer),
           )
-          const unprojected = yield* assessment.listReviewInbox(
+          const byAnyAnswer = yield* assessment.listReviewQueue(
             f.t,
-            { batchId: g.batch.id, search: '证书原件备案' },
+            g.batch.id,
+            { search: '证书原件备案' },
             f.principal(f.reviewer),
           )
+          const deskOf = () => assessment.getReviewDesk(f.t, g.batch.id, f.principal(f.reviewer))
+          const deskBefore = yield* deskOf()
           yield* decideReviewAtCurrentStage(
             assessment,
             f.t,
@@ -157,32 +162,24 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             { decision: 'approve' },
             f.principal(f.reviewer),
           )
-          const after = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id },
-            f.principal(f.reviewer),
-          )
-          return { before, row, after, searched, unprojected }
+          return { row, searched, byAnyAnswer, deskBefore, deskAfter: yield* deskOf() }
         }),
       ),
     )
     // the row carries the claim's identity line (§32.74): elected fields,
     // or the first identifying ones - attachments and blanks never held
     // a place a name could have
-    expect(result.row.values).toEqual([
-      { label: '竞赛名称', value: '中国机器人大赛', files: null },
-      { label: '等级与名次', value: '市级 一等奖', files: null },
-      { label: '获奖日期', value: '2026-05-09', files: null },
+    expect(result.row.name).toEqual([
+      { label: null, value: '中国机器人大赛' },
+      { label: null, value: '市级 一等奖' },
+      { label: null, value: '2026-05-09' },
     ])
-    expect(result.searched).toMatchObject({ total: 1, queueTotal: 1, groupTotal: 1 })
     expect(result.searched.items.map((row) => row.instanceId)).toEqual([result.row.instanceId])
-    expect(result.unprojected).toMatchObject({ total: 0, queueTotal: 1 })
-    expect(result.row.unitName).toBe('Class A1')
-    expect(result.row.route).toBe('normal')
-    expect(result.row.roundNo).toBe(1)
-    expect(result.row.attachmentCount).toBe(0)
-    expect(result.before.handledToday).toBe(0)
-    expect(result.after.handledToday).toBe(1)
+    // found by anything somebody filed, not only by what the line says
+    expect(result.byAnyAnswer.items.map((row) => row.instanceId)).toEqual([result.row.instanceId])
+    expect(result.row).toMatchObject({ unitName: 'Class A1', roundNo: 1, sort: 'first', done: 0 })
+    expect(result.deskBefore.judgedToday).toBe(0)
+    expect(result.deskAfter.judgedToday).toBe(1)
   })
 
   it('holds reject and escalate to the configured reasons, and resolves the context', async () => {
@@ -254,7 +251,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             resent.currentReviewInstanceId!,
             reviewer,
           )
-          return { blurry, configured, refused, rejected, round2 }
+          const story = yield* assessment.getEntryHistory(f.t, entry.id, reviewer)
+          return { blurry, configured, refused, rejected, round2, story }
         }),
       ),
     )
@@ -281,35 +279,31 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
     // pays for them
     expect(result.rejected.context).toBeNull()
     const context = result.round2.context!
-    expect(context.previous).toMatchObject({
+    // how the round before ended, and the version it judged, are the claim's
+    // own story, which its reviewer reads beside the round
+    expect(result.story.rounds[0]!.events.at(-1)).toMatchObject({
       kind: 'rejected',
       reason: '材料不清晰',
       comment: '证书照片缺少落款',
     })
-    // the version before the judged one travels with the page read, so the
-    // workbench's default comparison never waits on a second request
-    expect(context.previousRevision).toMatchObject({ revisionNo: 1 })
+    expect(
+      result.story.revisions.map(({ revisionNo }) => revisionNo).toSorted((a, b) => a - b),
+    ).toEqual([1, 2])
     expect(context.worth).toMatchObject({
-      each: '3.00',
       maxEntries: 1,
-      groupName: '文体',
-      groupCap: expect.stringMatching(/^10\.0000$|^10\.00$/) as string,
+      approved: 0,
+      groups: [{ name: '文体', cap: expect.stringMatching(/^10\.0000$|^10\.00$/) as string }],
     })
     expect(context.worth.materialRange).toEqual({ start: '2026-03-01', end: '2026-09-01' })
     // the clause the question scores by, as the judged revision words it
     expect(context.basis).toBe('第十二条 按级别计分')
-    expect(context.siblings).toHaveLength(1)
-    expect(context.siblings[0]!.current).toBe(true)
-    // a sibling carries its own answers, so a duplicate can be read against
-    // this one without a second endpoint the reviewer has no standing for
-    expect(Array.isArray(context.siblings[0]!.values)).toBe(true)
     // identity travels with the round for the header that names the person
     expect(result.round2.unitName).toBe('Class A1')
     // and where that unit stands, from the root down, for the chain it opens
     expect(result.round2.unitPath).toEqual(['Root', 'College A', 'Class A1'])
   })
 
-  it('shows a reviewer only what was handed in, never a sibling still on the desk', async () => {
+  it('shows a reviewer only what was handed in, never a claim still on the desk', async () => {
     const result = ok(
       await run(
         db.url,
@@ -364,27 +358,27 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             s1,
           )
           const sent = yield* assessment.setEntryStatus(f.t, submitted.id, 'in_review', s1)
-          // the second claim never leaves the participant's desk
-          yield* assessment.createEntry(
+          // the second claim has not left the participant's desk
+          const second = yield* assessment.createEntry(
             f.t,
             { itemId: contest.id, participantId: g.p1, payload: {} },
             s1,
           )
-
-          const page = yield* assessment.getReviewInstance(
-            f.t,
-            sent.currentReviewInstanceId!,
-            reviewer,
-          )
-          return { entryId: submitted.id, page }
+          const others = () =>
+            Effect.map(
+              assessment.listOtherClaims(f.t, sent.currentReviewInstanceId!, {}, reviewer),
+              (page) => ({ all: page.all, ids: page.items.map(({ entryId }) => entryId) }),
+            )
+          const kept = yield* others()
+          yield* assessment.setEntryStatus(f.t, second.id, 'in_review', s1)
+          return { kept, handedIn: yield* others(), secondId: second.id }
         }),
       ),
     )
     // A draft has never been submitted: to its writer it is a work surface,
-    // to a reviewer it does not exist. The submitted claim alone is the
-    // whole sibling list.
-    const siblings = result.page.context!.siblings
-    expect(siblings.map((one) => one.entryId)).toEqual([result.entryId])
+    // to a reviewer it does not exist.
+    expect(result.kept).toEqual({ all: 0, ids: [] })
+    expect(result.handedIn).toEqual({ all: 1, ids: [result.secondId] })
   })
 
   it('opens the claim\u2019s whole story to whoever is judging it, and to nobody else', async () => {
@@ -461,13 +455,14 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             { decision: 'reject', comment: 'no' },
             reviewer,
           )
+          const { revisions } = yield* assessment.getEntryHistory(f.t, entry.id, s1)
           const abandoned = yield* assessment.setEntryStatus(f.t, entry.id, 'voided', s1)
           const again = yield* assessment.createEntry(
             f.t,
             { itemId: g.item.id, participantId: g.p1, payload: {} },
             s1,
           )
-          return { rejected, resent, round2, abandoned, again }
+          return { rejected, resent, round2, revisions, abandoned, again }
         }),
       ),
     )
@@ -479,7 +474,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
     expect(result.round2.revision.revisionNo).toBe(1)
     // and nothing before it: resent as it stood, there is no earlier
     // version for a comparison to read
-    expect(result.round2.context!.previousRevision).toBeNull()
+    expect(result.revisions).toHaveLength(1)
     expect(result.abandoned.status).toBe('voided')
     // maxEntries is 1 on this question, and the abandoned claim freed it
     expect(result.again.id).not.toBe(result.abandoned.id)
@@ -595,9 +590,10 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           )
           const sent = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
           const standing = yield* assessment.getMyResult(f.t, g.batch.id, s1)
-          const queue = yield* assessment.listReviewInbox(
+          const queue = yield* assessment.listReviewQueue(
             f.t,
-            { batchId: g.batch.id },
+            g.batch.id,
+            {},
             f.principal(f.reviewer),
           )
           return { emptyRoute, sent, standing, queue }
@@ -827,11 +823,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             reviewer,
           )
           // out of everybody's queue while it waits, and undecidable
-          const queueWhileWaiting = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id },
-            reviewer,
-          )
+          const queueWhileWaiting = yield* assessment.listReviewQueue(f.t, g.batch.id, {}, reviewer)
           const decideWhileWaiting = yield* Effect.exit(
             decideReviewAtCurrentStage(
               assessment,
@@ -862,11 +854,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             { payload: { f1: '证书原件已交学院备案，照片随此说明。' } },
             s1,
           )
-          const queueAfter = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id },
-            reviewer,
-          )
+          const queueAfter = yield* assessment.listReviewQueue(f.t, g.batch.id, {}, reviewer)
           const decided = yield* decideReviewAtCurrentStage(
             assessment,
             f.t,
@@ -1062,11 +1050,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           const sent = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
           const instanceId = sent.currentReviewInstanceId!
 
-          const before = yield* assessment.listAwaitingSupplements(
-            f.t,
-            { batchId: g.batch.id },
-            reviewer,
-          )
+          const before = yield* assessment.listAwaitingSupplements(f.t, g.batch.id, {}, reviewer)
           yield* requestSupplementAtCurrentStage(
             assessment,
             f.t,
@@ -1077,18 +1061,10 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             },
             reviewer,
           )
-          const waiting = yield* assessment.listAwaitingSupplements(
-            f.t,
-            { batchId: g.batch.id },
-            reviewer,
-          )
+          const waiting = yield* assessment.listAwaitingSupplements(f.t, g.batch.id, {}, reviewer)
           // the person it is waiting on is not a reviewer here, and learns
           // nothing about the step's own list
-          const forSubject = yield* assessment.listAwaitingSupplements(
-            f.t,
-            { batchId: g.batch.id },
-            s1,
-          )
+          const forSubject = yield* assessment.listAwaitingSupplements(f.t, g.batch.id, {}, s1)
 
           const mine = yield* assessment.getEntry(f.t, entry.id, s1)
           yield* assessment.answerSupplement(
@@ -1097,40 +1073,24 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             { payload: { f1: '市中心血站城东采血点' } },
             s1,
           )
-          const answered = yield* assessment.listAwaitingSupplements(
-            f.t,
-            { batchId: g.batch.id },
-            reviewer,
-          )
-          // judged, and it leaves the list with the round it belonged to
-          yield* decideReviewAtCurrentStage(
-            assessment,
-            f.t,
-            instanceId,
-            { decision: 'approve' },
-            reviewer,
-          )
-          const after = yield* assessment.listAwaitingSupplements(
-            f.t,
-            { batchId: g.batch.id },
-            reviewer,
-          )
-          return { before, waiting, forSubject, answered, after }
+          const answered = yield* assessment.listAwaitingSupplements(f.t, g.batch.id, {}, reviewer)
+          const back = yield* assessment.listReviewQueue(f.t, g.batch.id, {}, reviewer)
+          return { before, waiting, forSubject, answered, back }
         }),
       ),
     )
     expect(result.before.items).toHaveLength(0)
     expect(result.waiting.items).toHaveLength(1)
     expect(result.waiting.items[0]).toMatchObject({
-      status: 'open',
       itemTitle: expect.any(String) as string,
-      asks: ['机构全称'],
+      wants: [{ label: '机构全称' }],
+      dueAt: expect.any(Number) as number,
     })
     expect(result.forSubject.items).toHaveLength(0)
-    // answered, and still listed - back in the queue, but the reviewer who
-    // asked has to be able to find it as the answer to their own question
-    expect(result.answered.items[0]?.status).toBe('answered')
-    expect(result.after.items).toHaveLength(0)
+    // answered, it is nobody's to wait for any more: it is back among the
+    // claims to judge, told apart there as the answer to a question
+    expect(result.answered.items).toHaveLength(0)
+    expect(result.back.items.map(({ sort }) => sort)).toEqual(['added'])
   })
 
   it('holds an open ask with its sender, and returns the answer to the pool', async () => {
@@ -1165,8 +1125,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           const instanceId = sent.currentReviewInstanceId!
           // both stand in the shared pool before anybody asks
           const poolBefore = yield* Effect.all({
-            asker: assessment.listReviewInbox(f.t, { batchId: g.batch.id }, asker),
-            peer: assessment.listReviewInbox(f.t, { batchId: g.batch.id }, peer),
+            asker: assessment.listReviewQueue(f.t, g.batch.id, {}, asker),
+            peer: assessment.listReviewQueue(f.t, g.batch.id, {}, peer),
           })
 
           yield* requestSupplementAtCurrentStage(
@@ -1183,8 +1143,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           // the wait is the sender's alone: their list has it, the peer's
           // does not, and the peer cannot read the round as its reviewer
           const waiting = yield* Effect.all({
-            asker: assessment.listAwaitingSupplements(f.t, { batchId: g.batch.id }, asker),
-            peer: assessment.listAwaitingSupplements(f.t, { batchId: g.batch.id }, peer),
+            asker: assessment.listAwaitingSupplements(f.t, g.batch.id, {}, asker),
+            peer: assessment.listAwaitingSupplements(f.t, g.batch.id, {}, peer),
           })
           const peerRead = yield* Effect.exit(assessment.getReviewInstance(f.t, instanceId, peer))
           // nor unsay it: the ask is not the stage's to cancel
@@ -1208,8 +1168,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             s1,
           )
           const poolAfter = yield* Effect.all({
-            asker: assessment.listReviewInbox(f.t, { batchId: g.batch.id }, asker),
-            peer: assessment.listReviewInbox(f.t, { batchId: g.batch.id }, peer),
+            asker: assessment.listReviewQueue(f.t, g.batch.id, {}, asker),
+            peer: assessment.listReviewQueue(f.t, g.batch.id, {}, peer),
           })
           return { poolBefore, waiting, peerRead, peerCancel, adminSeen, poolAfter, instanceId }
         }),

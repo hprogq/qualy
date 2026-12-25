@@ -386,6 +386,14 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
             const secondRound = yield* assessment.getReviewInstance(f.t, second, s1)
             const staffFirst = yield* assessment.getReviewInstance(f.t, first, admin)
             const staffSecond = yield* assessment.getReviewInstance(f.t, second, admin)
+            // who said the word the first round ended with, in the claim's own story
+            const endedBy = (as: typeof s1) =>
+              Effect.map(
+                assessment.getEntryHistory(f.t, entry.id, as),
+                ({ rounds }) =>
+                  rounds.find((round) => round.id === first)?.events.at(-1)?.actorName ?? null,
+              )
+            const previous = { own: yield* endedBy(s1), staff: yield* endedBy(admin) }
             yield* decideReviewAtCurrentStage(
               assessment,
               f.t,
@@ -431,12 +439,12 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
               firstRound: namesIn(firstRound),
               secondRound: {
                 ...namesIn(secondRound),
-                previous: secondRound.context?.previous?.actorName ?? null,
+                previous: previous.own,
               },
               staff: {
                 events: namesIn(staffFirst).events,
                 reviewers: namesIn(staffSecond).reviewers,
-                previous: staffSecond.context?.previous?.actorName ?? null,
+                previous: previous.staff,
                 // every step by its name, the ones still to come included
                 steps: [...staffSecond.chain.normal, ...staffSecond.chain.escalation].map(
                   (stage) => ({
@@ -517,7 +525,9 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
             yield* assessment.setEntryStatus(f.t, entry.id, 'draft', s1)
             const again = (yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1))
               .currentReviewInstanceId!
-            const round = yield* assessment.getReviewInstance(f.t, again, s1)
+            const taken = (yield* assessment.getEntryHistory(f.t, entry.id, s1)).rounds
+              .find((round) => round.roundNo === 1)!
+              .events.at(-1)!
             yield* decideReviewAtCurrentStage(
               assessment,
               f.t,
@@ -568,7 +578,7 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
               .entries
             const rowOf = (id: string) => rows.find((one) => one.entry.id === id)!
             return {
-              previous: [round.context?.previous?.kind, round.context?.previous?.actorName],
+              previous: [taken.kind, taken.actorName],
               ownRow: rowOf(entry.id).entry.refusal?.actorName ?? null,
               askedBy: rowOf(asked.id).entry.supplement?.requestedByName ?? null,
               askOpen: rowOf(asked.id).entry.supplement !== null,
@@ -814,26 +824,26 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
             { itemId: g.item.id, participantId: g.p1, payload: {} },
             s1,
           )
-          const other = yield* assessment.createEntry(
+          const theirs = yield* assessment.createEntry(
             f.t,
             { itemId: g.item.id, participantId: g.p2, payload: {} },
             f.principal(f.s2),
           )
-          yield* assessment.setEntryStatus(f.t, other.id, 'in_review', f.principal(f.s2))
+          yield* assessment.setEntryStatus(f.t, theirs.id, 'in_review', f.principal(f.s2))
 
-          const sibling = (entryId: string, who: string) =>
-            Effect.exit(assessment.getReviewSibling(f.t, round, entryId, f.principal(who)))
-          const read = yield* assessment.getReviewSibling(f.t, round, earlier.id, reviewer)
+          const other = (entryId: string, who: string) =>
+            Effect.exit(assessment.getOtherClaim(f.t, round, entryId, f.principal(who)))
+          const read = yield* assessment.getOtherClaim(f.t, round, earlier.id, reviewer)
           const during = {
-            earlier: answerOf(yield* sibling(earlier.id, f.reviewer)),
-            draft: answerOf(yield* sibling(draft.id, f.reviewer)),
-            other: answerOf(yield* sibling(other.id, f.reviewer)),
-            stranger: answerOf(yield* sibling(earlier.id, f.s2)),
+            earlier: answerOf(yield* other(earlier.id, f.reviewer)),
+            draft: answerOf(yield* other(draft.id, f.reviewer)),
+            other: answerOf(yield* other(theirs.id, f.reviewer)),
+            stranger: answerOf(yield* other(earlier.id, f.s2)),
             file: answerOf(
               yield* Effect.exit(
                 readFile(
                   assessment,
-                  { kind: 'sibling', instanceId: round, entryId: earlier.id },
+                  { kind: 'other-claim', instanceId: round, entryId: earlier.id },
                   file,
                   reviewer,
                 ),
@@ -843,7 +853,7 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
               yield* Effect.exit(
                 readFile(
                   assessment,
-                  { kind: 'sibling', instanceId: round, entryId: earlier.id },
+                  { kind: 'other-claim', instanceId: round, entryId: earlier.id },
                   file,
                   f.principal(f.s2),
                 ),
@@ -860,12 +870,12 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
             reviewer,
           )
           const after = {
-            earlier: answerOf(yield* sibling(earlier.id, f.reviewer)),
+            earlier: answerOf(yield* other(earlier.id, f.reviewer)),
             file: answerOf(
               yield* Effect.exit(
                 readFile(
                   assessment,
-                  { kind: 'sibling', instanceId: round, entryId: earlier.id },
+                  { kind: 'other-claim', instanceId: round, entryId: earlier.id },
                   file,
                   reviewer,
                 ),
@@ -877,8 +887,9 @@ describe.runIf(postgresAvailable)('the review read boundary', () => {
       ),
     )
     expect(result.fileBefore).toBe('ASSESSMENT_ATTACHMENT_NOT_FOUND')
-    expect(result.read.status).toBe('approved')
-    expect(result.read.revision.payload).toEqual({ files: [result.file] })
+    expect(result.read.state).toBe('settled')
+    expect(result.read.payload).toEqual({ files: [result.file] })
+    expect(result.read.files).toEqual([{ attachmentId: result.file, added: false, same: false }])
     expect(result.during).toEqual({
       earlier: 'ok',
       draft: 'ASSESSMENT_REVIEW_NOT_FOUND',

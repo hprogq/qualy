@@ -5,6 +5,7 @@ import {
   boundedText,
   numberedPageOf,
   numberedPageQuery,
+  pageQuery,
   trimmedName,
   uuidInput,
 } from '@qualy/api-kit/schema'
@@ -25,8 +26,20 @@ import {
   ReviewNotFound,
   ScoringUnavailable,
 } from '../errors.ts'
-import { entryRecognitionView } from './recognitions.ts'
-import { configJson, idList, idListUpTo, isoDate, materialRange, responseWithin } from './shared.ts'
+import { ASK_STATES, REVIEW_ACTS } from '../review/act-kinds.ts'
+import { OTHER_ORDERS, OTHER_STATES } from '../review/other-states.ts'
+import { ROUND_SORTS } from '../review/round-sorts.ts'
+import { tableFrame, tableQuery } from './claims-table.ts'
+import {
+  claimName,
+  configJson,
+  idList,
+  idListUpTo,
+  isoInstant,
+  materialRange,
+  responseWithin,
+  stepName,
+} from './shared.ts'
 import { recognitionSnapshotView } from './recognitions.ts'
 import { reviewSupplementView } from './supplements.ts'
 
@@ -42,38 +55,100 @@ const unreachableParticipantView = Schema.Struct({
   unitPath: Schema.Array(Schema.NullOr(Schema.String)),
 })
 
-const reviewInboxItem = Schema.Struct({
+/** one claim that waits for the reader, as a line of their table */
+const waitingClaim = Schema.Struct({
   instanceId: Schema.String,
   entryId: Schema.String,
-  batchId: Schema.String,
-  batchName: Schema.String,
   itemId: Schema.String,
   itemTitle: Schema.String,
   participantId: Schema.String,
   participantName: Schema.String,
   businessNo: Schema.NullOr(Schema.String),
-  /** the unit the participant stands in, for grouping and the unit filter */
-  unitId: Schema.NullOr(Schema.String),
   unitName: Schema.NullOr(Schema.String),
+  name: claimName,
+  /** what sort of round it is here in: contested, handed on, answered, filed again, or new */
+  sort: Schema.Literals(ROUND_SORTS),
   roundNo: Schema.Number,
+  /** the steps behind it and all there are, and the one it stands at */
+  done: Schema.Number,
+  total: Schema.Number,
+  step: Schema.NullOr(stepName),
+  /** since when that step has been the one to act */
+  waitingSince: Schema.NullOr(Schema.String),
+  submittedAt: Schema.String,
+  /** what it says in the columns of its question's fields, by their keys */
+  cells: Schema.Record(Schema.String, Schema.String),
+})
+
+/** an ask that is out, as whoever sent it follows it up */
+const askedClaim = Schema.Struct({
+  requestId: Schema.String,
+  instanceId: Schema.String,
+  entryId: Schema.String,
+  itemId: Schema.String,
+  itemTitle: Schema.String,
+  participantName: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  unitName: Schema.NullOr(Schema.String),
+  name: claimName,
+  instructions: Schema.String,
+  wants: Schema.Array(
+    Schema.Struct({ label: Schema.String, kind: Schema.Literals(['text', 'file']) }),
+  ),
+  requestedAt: Schema.String,
+  /** null where the round set no deadline as it was asked */
+  dueAt: Schema.NullOr(Schema.String),
+})
+
+/** another claim of the person whose claim is being judged */
+const otherClaim = Schema.Struct({
+  entryId: Schema.String,
+  itemId: Schema.String,
+  itemTitle: Schema.String,
+  /** the round it was handed in in; null for the one the judged claim is in */
+  batch: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  name: claimName,
+  /** what tells it from another of the same name: a level, a place, a day */
+  telling: claimName,
+  state: Schema.Literals(OTHER_STATES),
+  /** what it counts for by itself; null where it counts for nothing, or nobody can say now */
+  worth: Schema.NullOr(Schema.String),
+  done: Schema.Number,
+  total: Schema.Number,
+  submittedAt: Schema.String,
+  sameFile: Schema.Boolean,
+})
+
+/** one thing a reviewer did with a claim, and what became of it */
+const reviewAct = Schema.Struct({
+  id: Schema.String,
+  act: Schema.Literals(REVIEW_ACTS),
+  at: Schema.String,
+  instanceId: Schema.String,
+  entryId: Schema.String,
+  itemId: Schema.String,
+  itemTitle: Schema.String,
+  participantName: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  unitName: Schema.NullOr(Schema.String),
+  name: claimName,
+  reason: Schema.NullOr(Schema.String),
+  comment: Schema.NullOr(Schema.String),
+  /** a passing judgment that determined something else than was put to it: why */
+  adjusted: Schema.NullOr(Schema.String),
+  /** what a claim passed counts for today; null where it counts for nothing, or nobody can say now */
+  worth: Schema.NullOr(Schema.String),
+  /** how its round ended; null while it is still under way, and on which route */
+  outcome: Schema.NullOr(Schema.String),
   route: Schema.Literals(['normal', 'escalation']),
-  /**
-   * The filing itself, projected: the judged revision's own answers under
-   * the question's real field labels, never a written summary. A field that
-   * asks for files keeps its place and carries how many were filed under it
-   * (`files`) rather than being folded into one count at the end of the row.
-   */
-  values: Schema.Array(
+  ask: Schema.NullOr(
     Schema.Struct({
-      label: Schema.String,
-      value: Schema.String,
-      files: Schema.NullOr(Schema.Number),
+      state: Schema.Literals(ASK_STATES),
+      dueAt: Schema.NullOr(Schema.String),
     }),
   ),
-  attachmentCount: Schema.Number,
-  /** whether the person who filed answered an ask for more from this round */
-  supplemented: Schema.Boolean,
-  submittedAt: Schema.String,
+  /** whether the caller may open its round from here */
+  opens: Schema.Boolean,
 })
 
 /** one step of a route, named by the id it keeps across policy edits */
@@ -141,6 +216,8 @@ export const reviewDetailView = Schema.Struct({
   batchId: Schema.String,
   itemId: Schema.String,
   itemTitle: Schema.String,
+  /** what it is called, in the words of the version being judged */
+  name: claimName,
   participantName: Schema.String,
   businessNo: Schema.NullOr(Schema.String),
   unitName: Schema.NullOr(Schema.String),
@@ -163,80 +240,27 @@ export const reviewDetailView = Schema.Struct({
   }),
   form: Schema.Struct({ itemType: Schema.String, formConfig: configJson }),
   /**
-   * What stands around the judged filing: the question's own numbers, the
-   * participant's other claims on it, and the previous round's conclusion
-   * when there was one. Loaded for a page read; a decision response leaves
-   * it null rather than paying for it inside the batch lock.
+   * What the question is judged by: the rule it states, and the limits a
+   * claim on it stands under. Loaded for a page read; a decision response
+   * leaves it null rather than paying for it inside the batch lock.
    */
   context: Schema.NullOr(
     Schema.Struct({
       /** the clause of the rules the question scores by, where it names one */
       basis: Schema.NullOr(Schema.String),
       worth: Schema.Struct({
-        /** what one approved entry counts, when the question is a fixed amount */
-        each: Schema.NullOr(Schema.String),
         maxEntries: Schema.NullOr(Schema.Number),
-        groupName: Schema.NullOr(Schema.String),
-        groupCap: Schema.NullOr(Schema.String),
+        /** how many of the person's claims on it have been approved, this one left out */
+        approved: Schema.Number,
+        /**
+         * The groups the question counts into, the outermost first, each
+         * with the most it may count for.
+         */
+        groups: Schema.Array(
+          Schema.Struct({ name: Schema.String, cap: Schema.NullOr(Schema.String) }),
+        ),
         materialRange,
       }),
-      /** every claim this participant has on this question, this one included */
-      siblings: Schema.Array(
-        Schema.Struct({
-          entryId: Schema.String,
-          /** its own answers, for reading one against another */
-          values: Schema.Array(
-            Schema.Struct({
-              label: Schema.String,
-              value: Schema.String,
-              files: Schema.NullOr(Schema.Number),
-            }),
-          ),
-          status: Schema.String,
-          current: Schema.Boolean,
-        }),
-      ),
-      /** how the previous round ended, shown so a resubmission is read against it */
-      previous: Schema.NullOr(
-        Schema.Struct({
-          roundNo: Schema.Number,
-          kind: Schema.String,
-          reason: Schema.NullOr(Schema.String),
-          comment: Schema.NullOr(Schema.String),
-          actorName: Schema.NullOr(Schema.String),
-          at: Schema.String,
-        }),
-      ),
-      /** the version just before the judged one, for the default comparison */
-      previousRevision: Schema.NullOr(
-        Schema.Struct({
-          id: Schema.String,
-          revisionNo: Schema.Number,
-          formConfig: configJson,
-          payload: configJson,
-          attachments: Schema.optional(
-            Schema.Array(Schema.Struct({ attachmentId: Schema.String, position: Schema.Number })),
-          ),
-        }),
-      ),
-      /** the rounds before that, one line each */
-      earlier: Schema.Array(
-        Schema.Struct({
-          roundNo: Schema.Number,
-          kind: Schema.String,
-          reason: Schema.NullOr(Schema.String),
-          actorName: Schema.NullOr(Schema.String),
-          at: Schema.String,
-        }),
-      ),
-      /** what the claim was determined as before this round, newest first */
-      recognitions: Schema.Array(
-        Schema.Struct({
-          ...entryRecognitionView.fields,
-          /** the round that made it; null for the office's or an administrator's */
-          roundNo: Schema.NullOr(Schema.Number),
-        }),
-      ),
     }),
   ),
   /** where the round stands, and what both routes are */
@@ -439,145 +463,125 @@ export const reviewEndpoints = [
       error: [BatchNotFound, ItemNotFound, AccessDenied, BadRequest],
     },
   ).middleware(Authenticated),
-  // the caller's own queue; there is nothing here to name or filter by
-  // another person, so the path carries no batch and no user
-  HttpApiEndpoint.get('listReviewInbox', '/assessment/review/inbox', {
+  // How much there is for the caller to do in a round, before any of it is
+  // looked at: a page of a round draws its count from here.
+  HttpApiEndpoint.get('getReviewDesk', '/assessment/batches/:batchId/review', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    success: Schema.Struct({
+      /** whether the phase opens judging now; while it does not, nothing waits */
+      judging: Schema.Boolean,
+      waiting: Schema.Number,
+      /** the asks the caller sent that are still out */
+      asked: Schema.Number,
+      /** the claims the caller judged today, on the batch's own calendar */
+      judgedToday: Schema.Number,
+      /** the questions that come to this desk, with what waits on each */
+      items: Schema.Array(Schema.Struct({ itemId: Schema.String, waiting: Schema.Number })),
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // The claims the caller may judge now, as a table. There is nothing here to
+  // name another person by: it is always the caller's own.
+  HttpApiEndpoint.get('listReviewQueue', '/assessment/batches/:batchId/review/queue', {
+    params: Schema.Struct({ batchId: uuidInput }),
     query: Schema.Struct({
-      ...numberedPageQuery,
-      /** narrow the queue to one batch; the workbench always asks this way */
-      batchId: Schema.optional(uuidInput),
-      view: Schema.optional(Schema.Literals(['item', 'person', 'time'])),
-      itemId: Schema.optional(uuidInput),
-      person: Schema.optional(uuidInput),
-      unitId: Schema.optional(uuidInput),
-      search: Schema.optional(boundedText(200)),
-      groupPage: Schema.optional(Schema.String),
-      groupOrder: Schema.optional(Schema.Literal('largest')),
-      /** only the groups called this, on whichever page of them they are */
-      groupSearch: Schema.optional(boundedText(200)),
-      /**
-       * With no item or person named, each group on the page brings its
-       * oldest few filings instead of the first group bringing all of its.
-       */
-      layout: Schema.optional(Schema.Literal('overview')),
-      /** by time, the calendar day picked, on the batch's clock */
-      day: Schema.optional(isoDate),
-      /** only rounds that are more than waiting: escalated, filed again, or answered an ask */
-      mark: Schema.optional(Schema.Literals(['escalated', 'resubmitted', 'supplemented'])),
-      focus: Schema.optional(uuidInput),
+      ...tableQuery,
+      /** the rounds dealt with a moment ago, which are not to come back */
       exclude: Schema.optional(idListUpTo(100)),
     }),
-    success: Schema.Struct({
-      items: Schema.Array(reviewInboxItem),
-      total: Schema.Number,
-      page: Schema.Number,
-      pageSize: Schema.Number,
-      queueTotal: Schema.Number,
-      filteredTotal: Schema.Number,
-      /** how many rounds of each mark the narrowed queue holds, the mark aside */
-      marks: Schema.Struct({
-        /** the narrowed queue before any mark: what the key for all of it says */
-        all: Schema.Number,
-        escalated: Schema.Number,
-        resubmitted: Schema.Number,
-        supplemented: Schema.Number,
-      }),
-      groups: Schema.Array(
-        Schema.Struct({
-          key: Schema.String,
-          name: Schema.String,
-          businessNo: Schema.NullOr(Schema.String),
-          unitName: Schema.NullOr(Schema.String),
-          count: Schema.Number,
-          oldest: Schema.String,
-          firstInstanceId: Schema.String,
-        }),
-      ),
-      groupTotal: Schema.Number,
-      groupPage: Schema.Number,
-      selected: Schema.NullOr(Schema.String),
-      itemOptions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-      unitOptions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-      queueFirstId: Schema.NullOr(Schema.String),
-      filteredFirstId: Schema.NullOr(Schema.String),
-      firstId: Schema.NullOr(Schema.String),
-      previousId: Schema.NullOr(Schema.String),
-      nextId: Schema.NullOr(Schema.String),
-      /**
-       * Decisions this reader recorded today, on the batch's own calendar.
-       * Zero when the queue was asked for without a batch - a day belongs
-       * to a timezone, and only a batch has one.
-       */
-      handledToday: Schema.Number,
-      /**
-       * Whether the phase of the moment opens judging in the batch asked
-       * about. While it does not, the queue is empty however much is
-       * waiting, and says so instead of promising work. Always true when
-       * the queue was asked for across batches.
-       */
-      judging: Schema.Boolean,
-    }),
-    error: [BadRequest],
+    success: Schema.Struct({ items: Schema.Array(waitingClaim), ...tableFrame }),
+    error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  // What this reviewer's step is waiting on somebody else for: its own
-  // list, because the queue is what can be decided now and a round paused
-  // for material cannot (§32.65 ⑤).
-  HttpApiEndpoint.get('listAwaitingSupplements', '/assessment/review/supplement-requests', {
-    query: Schema.Struct({ ...numberedPageQuery, batchId: uuidInput }),
+  // What the caller has asked for and not been given: its own list, because
+  // the queue is what can be judged now and a round paused for material
+  // cannot (§32.65 ⑤, §32.70).
+  HttpApiEndpoint.get('listAwaitingSupplements', '/assessment/batches/:batchId/review/asked', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      search: Schema.optional(boundedText(200)),
+    }),
+    success: numberedPageOf(askedClaim),
+    error: [BatchNotFound, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  // what the caller has done with the claims of a round, the latest first
+  HttpApiEndpoint.get('listReviewActs', '/assessment/batches/:batchId/review/acts', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({
+      ...pageQuery,
+      act: Schema.optional(Schema.Literals(REVIEW_ACTS)),
+      itemId: Schema.optional(uuidInput),
+      /** from this instant on */
+      since: Schema.optional(isoInstant),
+      search: Schema.optional(boundedText(200)),
+    }),
     success: Schema.Struct({
-      items: Schema.Array(
+      items: Schema.Array(reviewAct),
+      nextCursor: Schema.NullOr(Schema.String),
+      /** what each day the page shows came to, whether or not all of it is on the page */
+      days: Schema.Array(
         Schema.Struct({
-          requestId: Schema.String,
-          instanceId: Schema.String,
-          entryId: Schema.String,
-          requestNo: Schema.Number,
-          /** open: still with the person who filed. answered: back here. */
-          status: Schema.Literals(['open', 'answered']),
-          participantName: Schema.String,
-          businessNo: Schema.NullOr(Schema.String),
-          itemTitle: Schema.String,
-          /** what was asked for, by label, for the one line that says it */
-          asks: Schema.Array(Schema.String),
-          requestedAt: Schema.String,
-          answeredAt: Schema.NullOr(Schema.String),
+          /** a day of the batch's own calendar, as YYYY-MM-DD */
+          day: Schema.String,
+          counts: Schema.Struct({
+            pass: Schema.Number,
+            refuse: Schema.Number,
+            ask: Schema.Number,
+            raise: Schema.Number,
+          }),
         }),
       ),
-      total: Schema.Number,
-      page: Schema.Number,
-      pageSize: Schema.Number,
-      answered: Schema.Number,
+      /** the questions the caller has acted on, with the first page only */
+      itemIds: Schema.NullOr(Schema.Array(Schema.String)),
     }),
-    error: [BadRequest],
+    error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('getReviewInstance', '/assessment/review/instances/:instanceId', {
     params: Schema.Struct({ instanceId: uuidInput }),
     success: Schema.Struct({ review: reviewDetailView }),
     error: [ReviewNotFound, AccessDenied],
   }).middleware(Authenticated),
-  // another claim by the same participant on the same question, whole:
-  // read on demand when the reviewer opens it from the sibling strip
-  HttpApiEndpoint.get(
-    'getReviewSibling',
-    '/assessment/review/instances/:instanceId/siblings/:entryId',
-    {
-      params: Schema.Struct({ instanceId: uuidInput, entryId: uuidInput }),
-      success: Schema.Struct({
-        sibling: Schema.Struct({
-          files: Schema.optional(Schema.Array(contentDescriptor)),
-          entryId: Schema.String,
-          status: Schema.String,
-          submittedAt: Schema.String,
-          revision: Schema.Struct({
-            revisionNo: Schema.Number,
-            payload: configJson,
-            note: Schema.NullOr(Schema.String),
+  // everything else this person has handed in, under any question and in the
+  // rounds before this one, for whoever is judging the claim
+  HttpApiEndpoint.get('listOtherClaims', '/assessment/review/instances/:instanceId/others', {
+    params: Schema.Struct({ instanceId: uuidInput }),
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      search: Schema.optional(boundedText(200)),
+      /** the ones standing closest to the claim first, which is what an absent one says, or the latest */
+      order: Schema.optional(Schema.Literals(OTHER_ORDERS)),
+    }),
+    success: Schema.Struct({
+      ...numberedPageOf(otherClaim).fields,
+      /** how many there are in all, whatever was searched for */
+      all: Schema.Number,
+      /** the files of this claim that were handed in with another one, too, and with which */
+      shared: Schema.Array(Schema.Struct({ attachmentId: Schema.String, entryId: Schema.String })),
+    }),
+    error: [ReviewNotFound],
+  }).middleware(Authenticated),
+  // one of them whole: what was filed and what was handed in with it
+  HttpApiEndpoint.get('getOtherClaim', '/assessment/review/instances/:instanceId/others/:entryId', {
+    params: Schema.Struct({ instanceId: uuidInput, entryId: uuidInput }),
+    success: Schema.Struct({
+      claim: Schema.Struct({
+        ...otherClaim.fields,
+        form: Schema.Struct({ itemType: Schema.String, formConfig: configJson }),
+        payload: configJson,
+        note: Schema.NullOr(Schema.String),
+        files: Schema.Array(
+          Schema.Struct({
+            ...contentDescriptor.fields,
+            /** handed in later, when more was asked for */
+            added: Schema.Boolean,
+            /** the claim being judged came with the same file */
+            same: Schema.Boolean,
           }),
-          form: Schema.Struct({ itemType: Schema.String, formConfig: configJson }),
-        }),
+        ),
       }),
-      error: [ReviewNotFound],
-    },
-  ).middleware(Authenticated),
+    }),
+    error: [ReviewNotFound],
+  }).middleware(Authenticated),
   // what a determination would come to, asked while it is being written:
   // the same judge and the same arithmetic the decision runs, so a screen
   // can say "3.50" or "the rule refuses this" before anything is staged

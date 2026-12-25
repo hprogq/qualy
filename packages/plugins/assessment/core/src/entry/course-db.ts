@@ -21,12 +21,16 @@ export interface CourseRound {
   readonly startedAt: number
 }
 
-/** the latest round of each of this participant's live claims; a claim never sent has none */
-export const latestRoundsOf = (input: {
-  tenantId: string
-  batchId: string
-  participantId: string
-}) =>
+/**
+ * The latest round of each live claim, of one participant or among those
+ * named; a claim never sent has none.
+ */
+export const latestRoundsOf = (
+  input: { readonly tenantId: string } & (
+    | { readonly batchId: string; readonly participantId: string }
+    | { readonly entryIds: readonly string[] }
+  ),
+) =>
   db
     .query((k) =>
       k
@@ -49,8 +53,14 @@ export const latestRoundsOf = (input: {
         ])
         .select([epoch('ri.created_at').as('startedMs')])
         .where('e.tenantId', '=', input.tenantId)
-        .where('e.batchId', '=', input.batchId)
-        .where('e.participantId', '=', input.participantId)
+        .where((eb) =>
+          'entryIds' in input
+            ? eb('e.id', '=', eb.fn.any(uuids(input.entryIds)))
+            : eb.and([
+                eb('e.batchId', '=', input.batchId),
+                eb('e.participantId', '=', input.participantId),
+              ]),
+        )
         .where('e.status', '<>', 'voided')
         .orderBy('ri.entryId')
         .orderBy('ri.roundNo', 'desc')

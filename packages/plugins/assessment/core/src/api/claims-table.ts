@@ -1,0 +1,84 @@
+import { Schema } from 'effect'
+import { boundedText, numberedPageQuery, uuidInput } from '@qualy/api-kit/schema'
+import { COLUMN_KINDS } from '../claims-table/columns.ts'
+
+// How a table of claims is asked for and told, whichever claims it is of.
+
+export const tableQuery = {
+  ...numberedPageQuery,
+  /** the claims on one question, whose own fields are then columns */
+  itemId: Schema.optional(uuidInput),
+  /** the people of a unit, and of every unit below it */
+  unitId: Schema.optional(uuidInput),
+  search: Schema.optional(boundedText(200)),
+  /** the columns narrowed, as a json object by their keys (claims-table/columns.ts) */
+  filter: Schema.optional(boundedText(4000)),
+  /** the column the claims are put in order by, the largest first where it begins with a minus */
+  sort: Schema.optional(boundedText(128)),
+  /** the page this claim is on, and what stands before and after it */
+  focus: Schema.optional(uuidInput),
+}
+
+/** a field of the question's form as a column */
+export const tableField = Schema.Struct({
+  key: Schema.String,
+  name: Schema.String,
+  kind: Schema.Literals(COLUMN_KINDS),
+  /** a number that is counted rather than measured */
+  whole: Schema.Boolean,
+  options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
+})
+
+export const columnFacts = Schema.Struct({
+  column: Schema.String,
+  /** the claims that say something here, and those that do not */
+  filled: Schema.Number,
+  blank: Schema.Number,
+  /** how many different things are said */
+  kinds: Schema.Number,
+  /** the most frequent first; not all of them where there are very many */
+  values: Schema.Array(Schema.Struct({ key: Schema.String, many: Schema.Number })),
+  /** for what has a scale: how the values lie on it, in equal stretches */
+  scale: Schema.NullOr(
+    Schema.Struct({
+      least: Schema.Number,
+      quarter: Schema.Number,
+      middle: Schema.Number,
+      threeQuarters: Schema.Number,
+      most: Schema.Number,
+      bins: Schema.Array(Schema.Number),
+    }),
+  ),
+})
+
+/** what every table says beside its rows */
+export const tableFrame = {
+  total: Schema.Number,
+  page: Schema.Number,
+  pageSize: Schema.Number,
+  fields: Schema.Array(tableField),
+  facts: Schema.Array(columnFacts),
+  /** how many people the claims are of */
+  people: Schema.Number,
+  /**
+   * The units the claims' people stand in and those above them, each with
+   * the claims of the people who stand in it itself.
+   */
+  units: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      parentId: Schema.NullOr(Schema.String),
+      many: Schema.Number,
+    }),
+  ),
+  firstId: Schema.NullOr(Schema.String),
+  /** where the claim asked for stands; null where it is not one of them */
+  at: Schema.NullOr(
+    Schema.Struct({
+      place: Schema.Number,
+      previousId: Schema.NullOr(Schema.String),
+      nextId: Schema.NullOr(Schema.String),
+    }),
+  ),
+}

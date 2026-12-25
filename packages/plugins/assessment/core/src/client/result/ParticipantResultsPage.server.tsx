@@ -3,8 +3,8 @@ import { answersOf, settle, within } from '@qualy/web-rsc/queries'
 import { batchIdOf, keyed, namesRecord, readBatch } from '../batch/batch-reads.server.ts'
 import { adminAlertReads, owesAdministration } from '../batch/admin-alert-reads.ts'
 import { holdsStanding } from '../batch/capabilities.ts'
-import { queueReadOf } from '../review/inbox-reads.ts'
 import { rosterQueryOf, rosterViewOf, type RosterView } from '../roster/roster-place.ts'
+import { awaitingRead } from './awaiting-read.ts'
 import { readParticipantEntries } from './participant-entries.server.ts'
 import { ParticipantResultsReady, ParticipantResultsStream } from './ParticipantResultsPage.tsx'
 
@@ -125,13 +125,6 @@ async function accountReads(
     keyed('listRosterUnits', tree, (client) => client.assessment.listRosterUnits(tree)),
     keyed('listUserTypeOptions', {}, (client) => client.assessment.listUserTypeOptions({})),
     pageOfRoster(batchId, view),
-    ...(reviews
-      ? [
-          keyed('listReviewInbox', queueReadOf(batchId, {}), (client) =>
-            client.assessment.listReviewInbox(queueReadOf(batchId, {})),
-          ),
-        ]
-      : []),
   ]
   // an address that cannot name anybody names nobody, and is not asked about
   if (!namesRecord(participantId)) return answersOf(around)
@@ -144,9 +137,20 @@ async function accountReads(
   // a person who misses the html leaves the claims to the page
   const known = await within(who.exit)
   const read = known === undefined ? undefined : settle(known)
-  const claims =
-    read?.kind === 'answer' && read.value.claims
-      ? [readParticipantEntries(batchId, participantId)]
-      : []
-  return answersOf([who, account, ...around, ...claims])
+  const opens = read?.kind === 'answer' && read.value.claims ? read.value.participant : undefined
+  if (opens === undefined) return answersOf([who, account, ...around])
+  const awaiting = awaitingRead(batchId, opens)
+  return answersOf([
+    who,
+    account,
+    ...around,
+    readParticipantEntries(batchId, participantId),
+    ...(reviews
+      ? [
+          keyed('listReviewQueue', awaiting, (client) =>
+            client.assessment.listReviewQueue(awaiting),
+          ),
+        ]
+      : []),
+  ])
 }

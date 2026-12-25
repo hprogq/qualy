@@ -1,8 +1,7 @@
 import { Effect } from 'effect'
 import type { assessmentApi } from '@qualy/plugin-assessment/client/api'
 import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
-import { reviewClient } from './review-client.tsx'
-import { emptyManifest, renderScreen } from './screen.tsx'
+import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 
 // The entry workflow as a person drives it: filing a claim on a question,
 // following what a reviewer did to it, judging one from the queue, and
@@ -227,7 +226,7 @@ export const screen = (
   elements: { path: string; element: unknown }[],
 ) =>
   renderScreen({
-    client: reviewClient({
+    client: fakeClient({
       app: {
         getManifest: () =>
           Effect.succeed({

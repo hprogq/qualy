@@ -16,7 +16,6 @@ export const historyFileIds = (history: EntryHistoryView): readonly string[] => 
 ]
 
 export const reviewFileIds = (review: ReviewDetailView): readonly string[] => [
-  ...(review.context?.previousRevision?.attachments ?? []).map((file) => file.attachmentId),
   ...review.revision.attachments.map((file) => file.attachmentId),
   ...review.supplements.flatMap((supplement) =>
     (supplement.response?.attachments ?? []).map((file) => file.attachmentId),

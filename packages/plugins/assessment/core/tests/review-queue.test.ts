@@ -76,7 +76,10 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
           yield* accept(f.t, g.batch.id, near, nearGrant)
 
           const queueOf = (who: string) =>
-            Effect.map(assessment.listReviewInbox(f.t, {}, f.principal(who)), (page) => page.items)
+            Effect.map(
+              assessment.listReviewQueue(f.t, g.batch.id, {}, f.principal(who)),
+              (page) => page.items,
+            )
           const forReviewer = yield* queueOf(f.reviewer)
           const forWide = yield* queueOf(wide)
           const forNear = yield* queueOf(near)
@@ -111,7 +114,6 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
     expect(result.forReviewer).toHaveLength(1)
     expect(result.forReviewer[0]).toMatchObject({
       instanceId: result.instanceId,
-      batchName: 'Round',
       itemTitle: '退役复学',
       participantName: 'Zhang San',
       roundNo: 1,
@@ -168,7 +170,7 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
           ).id
           const queueOf = () =>
             Effect.map(
-              assessment.listReviewInbox(f.t, {}, f.principal(inspector)),
+              assessment.listReviewQueue(f.t, g.batch.id, {}, f.principal(inspector)),
               (page) => page.items,
             )
           const borrowed = yield* queueOf()
@@ -214,7 +216,7 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
           yield* accept(f.t, g.batch.id, f.s2, peerGrant)
           const own = yield* submitted(f, g, g.p2, f.s2)
 
-          const s2Queue = yield* assessment.listReviewInbox(f.t, {}, f.principal(f.s2))
+          const s2Queue = yield* assessment.listReviewQueue(f.t, g.batch.id, {}, f.principal(f.s2))
           const selfJudged = yield* Effect.exit(
             decideReviewAtCurrentStage(
               assessment,
@@ -288,7 +290,7 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
     expect(result.settled.outcome).toBe('approved')
   })
 
-  it('pages the queue oldest first and clamps out-of-range pages', async () => {
+  it('pages the queue whoever waited longest first, and clamps out-of-range pages', async () => {
     const result = ok(
       await run(
         db.url,
@@ -298,375 +300,241 @@ describe.runIf(postgresAvailable)('the queue of a reviewer', () => {
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
           const first = yield* submitted(f, g, g.p1, f.s1)
           const second = yield* submitted(f, g, g.p2, f.s2)
-          const reviewer = f.principal(f.reviewer)
-          const page1 = yield* assessment.listReviewInbox(f.t, { limit: '1' }, reviewer)
-          const page2 = yield* assessment.listReviewInbox(f.t, { limit: '1', page: '2' }, reviewer)
-          const tampered = yield* assessment.listReviewInbox(
-            f.t,
-            { limit: '1', page: '99' },
-            reviewer,
-          )
-          return { first, second, page1, page2, tampered }
+          const of = (request: { limit: string; page?: string }) =>
+            assessment.listReviewQueue(f.t, g.batch.id, request, f.principal(f.reviewer))
+          return {
+            first,
+            second,
+            page1: yield* of({ limit: '1' }),
+            page2: yield* of({ limit: '1', page: '2' }),
+            tampered: yield* of({ limit: '1', page: '99' }),
+          }
         }),
       ),
     )
 
     expect(result.page1.items.map((item) => item.instanceId)).toEqual([result.first.instanceId])
-    expect(result.page1.total).toBe(2)
-    expect(result.page1.page).toBe(1)
+    expect(result.page1).toMatchObject({ total: 2, page: 1, people: 2 })
     expect(result.page2.items.map((item) => item.instanceId)).toEqual([result.second.instanceId])
     expect(result.page2.page).toBe(2)
     expect(result.tampered.page).toBe(2)
-    expect(result.tampered.items).toEqual(result.page2.items)
+    expect(result.tampered.items.map((item) => item.instanceId)).toEqual([result.second.instanceId])
   })
 
-  it('recommends the largest group even when it falls beyond the first group page', async () => {
+  it('finds a claim’s page and its neighbours, leaving out what was dealt with a moment ago', async () => {
     const result = ok(
       await run(
         db.url,
         Effect.gen(function* () {
-          const f = yield* seed('rv-largest-group')
+          const f = yield* seed('rv-neighbours')
           const assessment = yield* Assessment
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          yield* submitted(f, g, g.p1, f.s1)
-          const admin = f.principal(f.admin)
-          const groups = yield* assessment.listScoreGroups(f.t, g.batch.id, admin)
-          let largestId = ''
-          let firstInstanceId = ''
-          for (let index = 1; index <= 20; index += 1) {
-            const item = yield* assessment.createItem(
-              f.t,
-              g.batch.id,
-              {
-                itemType: 'evidence',
-                title: `Question ${index}`,
-                scoreGroupId: groups.groups[0]!.id,
-                maxEntries: 3,
-                config: g.item.currentRevision!,
-              },
-              admin,
-            )
-            yield* assessment.setItemStatus(f.t, item.id, { status: 'active' }, admin)
-            const first = yield* submitted(f, { item }, g.p1, f.s1)
-            if (index === 20) {
-              largestId = item.id
-              firstInstanceId = first.instanceId
-              yield* submitted(f, { item }, g.p1, f.s1)
-              yield* submitted(f, { item }, g.p1, f.s1)
-            }
-          }
-          const reviewer = f.principal(f.reviewer)
-          const firstPage = yield* assessment.listReviewInbox(
-            f.t,
-            {
-              batchId: g.batch.id,
-              view: 'item',
-              limit: '1',
-            },
-            reviewer,
-          )
-          const largest = yield* assessment.listReviewInbox(
-            f.t,
-            {
-              batchId: g.batch.id,
-              view: 'item',
-              groupOrder: 'largest',
-              limit: '1',
-            },
-            reviewer,
-          )
-          // found by its title from any page of them, which narrows the
-          // groups and says nothing else of what the queue holds
-          const found = yield* assessment.listReviewInbox(
-            f.t,
-            {
-              batchId: g.batch.id,
-              view: 'item',
-              layout: 'overview',
-              groupSearch: ' question 20 ',
-              limit: '1',
-            },
-            reviewer,
-          )
-          const byNumber = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, view: 'person', groupSearch: 'zhang', limit: '1' },
-            reviewer,
-          )
-          const nobody = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, view: 'person', groupSearch: '100%', limit: '1' },
-            reviewer,
-          )
-          return { firstPage, largest, largestId, firstInstanceId, found, byNumber, nobody }
-        }),
-      ),
-    )
-    expect(result.found.groups.map(({ key, count }) => ({ key, count }))).toEqual([
-      { key: result.largestId, count: 3 },
-    ])
-    expect(result.found).toMatchObject({ groupTotal: 1, filteredTotal: 23, queueTotal: 23 })
-    expect(result.byNumber.groups).toHaveLength(1)
-    expect(result.nobody).toMatchObject({ groups: [], groupTotal: 0, filteredTotal: 23 })
-    expect(result.firstPage.groupTotal).toBe(21)
-    expect(result.firstPage.groups).toHaveLength(20)
-    expect(result.firstPage.groups.some((group) => group.key === result.largestId)).toBe(false)
-    expect(result.largest.groups[0]).toMatchObject({
-      key: result.largestId,
-      count: 3,
-      firstInstanceId: result.firstInstanceId,
-    })
-    expect(result.largest.items).toHaveLength(1)
-  })
-
-  it('counts groups in SQL and locates neighbors across page boundaries without returning the whole queue', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('rv-numbered-groups')
-          const assessment = yield* Assessment
-          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          yield* runSql(
-            sql`update assessment_items set max_entries = 30 where tenant_id = ${f.t} and id = ${g.item.id}`,
-          )
-          const created: { entryId: string; instanceId: string }[] = []
-          for (let index = 0; index < 23; index += 1)
-            created.push(yield* submitted(f, g, g.p1, f.s1))
-          const other = yield* submitted(f, g, g.p2, f.s2)
-          const reviewer = f.principal(f.reviewer)
-          const second = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, page: '2', limit: '7' },
-            reviewer,
-          )
-          const people = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, view: 'person', person: g.p2, limit: '7' },
-            reviewer,
-          )
-          const focused = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, focus: created[7]!.instanceId, limit: '7' },
-            reviewer,
-          )
-          const narrowed = yield* assessment.listReviewInbox(
-            f.t,
-            {
-              batchId: g.batch.id,
-              person: g.p1,
-              page: '9',
-              limit: '7',
-              exclude: [created[22]!.instanceId],
-            },
-            reviewer,
-          )
-          const small = yield* assessment.listReviewInbox(
-            f.t,
-            {
-              batchId: g.batch.id,
-              view: 'person',
-              person: g.p2,
-              exclude: created.slice(1).map((row) => row.instanceId),
-            },
-            reviewer,
-          )
-          const unrelated = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, view: 'person', limit: '7' },
-            f.principal(f.s3),
-          )
-          return {
-            created,
-            other,
-            second,
-            people,
-            focused,
-            narrowed,
-            small,
-            unrelated,
-            p1: g.p1,
-            p2: g.p2,
-          }
-        }),
-      ),
-    )
-    expect(result.second).toMatchObject({ total: 24, page: 2, pageSize: 7, queueTotal: 24 })
-    expect(result.second.items.map((item) => item.instanceId)).toEqual(
-      result.created.slice(7, 14).map((item) => item.instanceId),
-    )
-    expect(result.people).toMatchObject({ total: 1, queueTotal: 24, groupTotal: 2 })
-    expect(result.people.groups.map(({ key, count }) => ({ key, count }))).toEqual(
-      expect.arrayContaining([
-        { key: result.p1, count: 23 },
-        { key: result.p2, count: 1 },
-      ]),
-    )
-    expect(result.people.items.map((item) => item.instanceId)).toEqual([result.other.instanceId])
-    expect(result.focused).toMatchObject({
-      page: 2,
-      previousId: result.created[6]!.instanceId,
-      nextId: result.created[8]!.instanceId,
-    })
-    expect(result.narrowed).toMatchObject({ total: 22, page: 4 })
-    expect(result.narrowed.items.map((item) => item.instanceId)).toEqual([
-      result.created[21]!.instanceId,
-    ])
-    expect(result.small).toMatchObject({ total: 1, filteredTotal: 2, selected: result.p2 })
-    expect(result.small.items.map((item) => item.instanceId)).toEqual([result.other.instanceId])
-    expect(result.unrelated).toMatchObject({
-      total: 0,
-      queueTotal: 0,
-      groupTotal: 0,
-      items: [],
-      groups: [],
-      itemOptions: [],
-      unitOptions: [],
-    })
-  })
-
-  it('keeps a filtered group and its workbench run on the same rows', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('rv-filtered-run')
-          const assessment = yield* Assessment
-          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          const first = yield* submitted(f, g, g.p1, f.s1)
-          const second = yield* submitted(f, g, g.p2, f.s2)
-          // Fixture the visible resubmitted mark without changing who may review.
-          yield* runSql(
-            sql`update review_instances set round_no = 2 where tenant_id = ${f.t} and id = ${second.instanceId}`,
-          )
-          const filters = {
-            batchId: g.batch.id,
-            unitId: f.classA,
-            search: 'Li Si',
-            mark: 'resubmitted' as const,
-          }
-          const reviewer = f.principal(f.reviewer)
-          const overview = yield* assessment.listReviewInbox(
-            f.t,
-            { ...filters, view: 'item', layout: 'overview' },
-            reviewer,
-          )
-          const run = yield* assessment.listReviewInbox(
-            f.t,
-            { ...filters, itemId: g.item.id, focus: second.instanceId },
-            reviewer,
-          )
-          return { first, second, overview, run }
-        }),
-      ),
-    )
-    expect(result.overview.queueTotal).toBe(2)
-    expect(result.overview.filteredTotal).toBe(1)
-    expect(result.overview.filteredFirstId).toBe(result.second.instanceId)
-    expect(result.overview.groups[0]).toMatchObject({
-      count: 1,
-      firstInstanceId: result.second.instanceId,
-    })
-    expect(result.run.items.map((item) => item.instanceId)).toEqual([result.second.instanceId])
-    expect(result.run.previousId).toBeNull()
-    expect(result.run.nextId).toBeNull()
-  })
-
-  it('reads a grouped queue as an overview of each group\u2019s oldest filings', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('rv-overview')
-          const assessment = yield* Assessment
-          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          yield* runSql(
-            sql`update assessment_items set max_entries = 30 where tenant_id = ${f.t} and id = ${g.item.id}`,
-          )
-          const many: { instanceId: string }[] = []
-          for (let index = 0; index < 5; index += 1) many.push(yield* submitted(f, g, g.p1, f.s1))
-          const other = yield* submitted(f, g, g.p2, f.s2)
-          const reviewer = f.principal(f.reviewer)
-          const overview = yield* assessment.listReviewInbox(
-            f.t,
-            { batchId: g.batch.id, view: 'person', layout: 'overview', limit: '10' },
-            reviewer,
-          )
-          const named = yield* assessment.listReviewInbox(
-            f.t,
-            {
-              batchId: g.batch.id,
-              view: 'person',
-              layout: 'overview',
-              person: g.p1,
-              limit: '10',
-            },
-            reviewer,
-          )
-          return { many, other, overview, named, p1: g.p1 }
-        }),
-      ),
-    )
-    // nothing named: no group is open, and every group brings its oldest three
-    expect(result.overview).toMatchObject({ selected: null, filteredTotal: 6, groupTotal: 2 })
-    expect(result.overview.items.map((item) => item.instanceId).sort()).toEqual(
-      [...result.many.slice(0, 3), result.other].map((item) => item.instanceId).sort(),
-    )
-    // a group named is read whole, as without the overview
-    expect(result.named.selected).toBe(result.p1)
-    expect(result.named.items.map((item) => item.instanceId)).toEqual(
-      result.many.map((item) => item.instanceId),
-    )
-  })
-
-  it('groups review filings on the batch calendar without changing cross-batch dates', async () => {
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('rv-calendar')
-          const assessment = yield* Assessment
-          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          yield* runSql(
-            sql`update assessment_batches set timezone = ${'America/New_York'} where tenant_id = ${f.t} and id = ${g.batch.id}`,
-          )
           yield* runSql(
             sql`update assessment_items set max_entries = 30 where tenant_id = ${f.t} and id = ${g.item.id}`,
           )
           const ids: string[] = []
-          for (const time of ['04:50', '04:52', '05:10', '05:20', '05:30']) {
-            const { instanceId } = yield* submitted(f, g, g.p1, f.s1)
-            ids.push(instanceId)
-            yield* runSql(
-              sql`update review_instances set created_at = ${`2026-03-04T${time}:00Z`}::timestamptz
-                where tenant_id = ${f.t} and id = ${instanceId}`,
+          for (let index = 0; index < 9; index += 1)
+            ids.push((yield* submitted(f, g, g.p1, f.s1)).instanceId)
+          const of = (request: { focus: string; exclude?: readonly string[] }) =>
+            assessment.listReviewQueue(
+              f.t,
+              g.batch.id,
+              { limit: '4', ...request },
+              f.principal(f.reviewer),
             )
+          return {
+            ids,
+            middle: yield* of({ focus: ids[4]! }),
+            first: yield* of({ focus: ids[0]! }),
+            after: yield* of({ focus: ids[4]!, exclude: [ids[3]!, ids[5]!] }),
+            gone: yield* of({ focus: ids[4]!, exclude: [ids[4]!] }),
           }
-          const reviewer = f.principal(f.reviewer)
-          const calendar = { view: 'time', layout: 'overview', limit: '10' } as const
-          const local = yield* assessment.listReviewInbox(
-            f.t,
-            { ...calendar, batchId: g.batch.id },
-            reviewer,
-          )
-          const day = yield* assessment.listReviewInbox(
-            f.t,
-            { ...calendar, batchId: g.batch.id, day: '2026-03-03' },
-            reviewer,
-          )
-          const acrossBatches = yield* assessment.listReviewInbox(f.t, calendar, reviewer)
-          return { ids, local, day, acrossBatches }
         }),
       ),
     )
-    expect(result.local.groups.map(({ key, count }) => [key, count])).toEqual([
-      ['2026-03-04', 3],
-      ['2026-03-03', 2],
+    const { ids } = result
+    expect(result.middle).toMatchObject({
+      page: 2,
+      total: 9,
+      firstId: ids[0],
+      at: { place: 5, previousId: ids[3], nextId: ids[5] },
+    })
+    expect(result.middle.items.map((item) => item.instanceId)).toEqual(ids.slice(4, 8))
+    expect(result.first.at).toEqual({ place: 1, previousId: null, nextId: ids[1] })
+    expect(result.after).toMatchObject({
+      total: 7,
+      at: { place: 4, previousId: ids[2], nextId: ids[6] },
+    })
+    // no longer in it: the run goes on from its beginning
+    expect(result.gone).toMatchObject({ total: 8, at: null, firstId: ids[0] })
+  })
+
+  it('tells each claim by the sort of round it is here in, and narrows to one', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('rv-sorts')
+          const assessment = yield* Assessment
+          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
+          yield* runSql(
+            sql`update assessment_items set max_entries = 30 where tenant_id = ${f.t} and id = ${g.item.id}`,
+          )
+          const made: string[] = []
+          for (let index = 0; index < 4; index += 1)
+            made.push(
+              (yield* submitted(f, g, index === 3 ? g.p2 : g.p1, index === 3 ? f.s2 : f.s1))
+                .instanceId,
+            )
+          // the marks are the round's own columns: set, without walking there
+          yield* runSql(
+            sql`update review_instances set round_no = 2 where tenant_id = ${f.t} and id = ${made[1]!}`,
+          )
+          yield* runSql(sql`
+            insert into review_supplement_requests
+              (tenant_id, review_instance_id, request_no, requested_by, instructions, requirements, status, answered_at)
+            values (${f.t}, ${made[2]!}, 1, ${f.reviewer}, 'more', '[]', 'answered', now())`)
+          const of = (request: { filter?: string; unitId?: string; search?: string }) =>
+            assessment.listReviewQueue(f.t, g.batch.id, request, f.principal(f.reviewer))
+          return {
+            made,
+            all: yield* of({}),
+            again: yield* of({ filter: JSON.stringify({ round: ['again', 'added'] }) }),
+            // of the other narrowings as well as the sort of round
+            theirs: yield* of({
+              filter: JSON.stringify({ round: ['first'] }),
+              unitId: f.classA,
+              search: 'Li Si',
+            }),
+          }
+        }),
+      ),
+    )
+    expect(result.all.items.map((item) => item.sort)).toEqual(['first', 'again', 'added', 'first'])
+    expect(result.again.items.map((item) => item.instanceId)).toEqual(result.made.slice(1, 3))
+    // what else might be chosen is counted as if none of them were
+    const rounds = (page: typeof result.all) =>
+      page.facts.find((one) => one.column === 'round')!.values.map(({ key, many }) => [key, many])
+    expect(rounds(result.again)).toEqual([
+      ['first', 2],
+      ['added', 1],
+      ['again', 1],
     ])
-    expect(result.day.selected).toBe('2026-03-03')
-    expect(result.day.items.map(({ instanceId }) => instanceId)).toEqual(result.ids.slice(0, 2))
-    expect(result.acrossBatches.groups.map(({ key, count }) => [key, count])).toEqual([
-      ['2026-03-04', 5],
-    ])
+    expect(result.theirs.items.map((item) => item.instanceId)).toEqual([result.made[3]])
+  })
+
+  it('says how much waits on each question, and keeps the ones judged here before', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('rv-desk')
+          const assessment = yield* Assessment
+          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
+          const admin = f.principal(f.admin)
+          const reviewer = f.principal(f.reviewer)
+          const { groups } = yield* assessment.listScoreGroups(f.t, g.batch.id, admin)
+          const other = yield* assessment.createItem(
+            f.t,
+            g.batch.id,
+            {
+              itemType: 'evidence',
+              title: 'Another question',
+              scoreGroupId: groups[0]!.id,
+              maxEntries: 3,
+              config: g.item.currentRevision!,
+            },
+            admin,
+          )
+          yield* assessment.setItemStatus(f.t, other.id, { status: 'active' }, admin)
+          const judged = yield* submitted(f, g, g.p1, f.s1)
+          yield* submitted(f, { item: other }, g.p1, f.s1)
+          yield* submitted(f, { item: other }, g.p2, f.s2)
+          const before = yield* assessment.getReviewDesk(f.t, g.batch.id, reviewer)
+          yield* decideReviewAtCurrentStage(
+            assessment,
+            f.t,
+            judged.instanceId,
+            { decision: 'approve' },
+            reviewer,
+          )
+          const after = yield* assessment.getReviewDesk(f.t, g.batch.id, reviewer)
+          const shut = yield* Effect.gen(function* () {
+            const plan = yield* assessment.getPlan(f.t, g.batch.id, admin)
+            yield* assessment.advancePhase(
+              f.t,
+              g.batch.id,
+              { to: plan[1]!.id, force: true, reason: 'nothing is judged from here on' },
+              admin,
+            )
+            return {
+              desk: yield* assessment.getReviewDesk(f.t, g.batch.id, reviewer),
+              queue: yield* assessment.listReviewQueue(f.t, g.batch.id, {}, reviewer),
+            }
+          })
+          return { before, after, shut, item: g.item.id, other: other.id }
+        }),
+      ),
+    )
+    const onEach = ({ items }: typeof result.before) =>
+      Object.fromEntries(items.map(({ itemId, waiting }) => [itemId, waiting]))
+    expect(result.before).toMatchObject({ judging: true, waiting: 3, asked: 0, judgedToday: 0 })
+    expect(onEach(result.before)).toEqual({ [result.item]: 1, [result.other]: 2 })
+    expect(result.after).toMatchObject({ waiting: 2, judgedToday: 1 })
+    expect(onEach(result.after)).toEqual({ [result.item]: 0, [result.other]: 2 })
+    // while the phase keeps judging shut nothing waits, whatever is out
+    expect(result.shut.desk).toMatchObject({ judging: false, waiting: 0 })
+    expect(result.shut.queue).toMatchObject({ total: 0, items: [], facts: [] })
+  })
+
+  it('has nothing to say to whoever the round is not there for, nor to a filter that is none', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('rv-strangers')
+          const other = yield* seed('rv-strangers-2')
+          const assessment = yield* Assessment
+          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
+          yield* submitted(f, g, g.p1, f.s1)
+          const stranger = other.principal(other.reviewer)
+          const filter = (text: string) =>
+            Effect.exit(
+              assessment.listReviewQueue(
+                f.t,
+                g.batch.id,
+                { filter: text },
+                f.principal(f.reviewer),
+              ),
+            )
+          return {
+            desk: yield* Effect.exit(assessment.getReviewDesk(other.t, g.batch.id, stranger)),
+            queue: yield* Effect.exit(
+              assessment.listReviewQueue(other.t, g.batch.id, {}, stranger),
+            ),
+            // in the round, and judging nothing in it
+            participant: yield* assessment.listReviewQueue(f.t, g.batch.id, {}, f.principal(f.s2)),
+            broken: yield* Effect.forEach(
+              ['{', '[]', '"x"', '{"round":"first"}', '{"waited":{"from":"now"}}'],
+              filter,
+            ),
+            unknown: yield* assessment.listReviewQueue(
+              f.t,
+              g.batch.id,
+              { filter: '{"field:long-gone":["x"]}', sort: '-nothing' },
+              f.principal(f.reviewer),
+            ),
+          }
+        }),
+      ),
+    )
+    expect(refusalOf(result.desk)?._tag).toBe('ASSESSMENT_BATCH_NOT_FOUND')
+    expect(refusalOf(result.queue)?._tag).toBe('ASSESSMENT_BATCH_NOT_FOUND')
+    expect(result.participant).toMatchObject({ total: 0, items: [], units: [], firstId: null })
+    expect(result.broken.map((exit) => refusalOf(exit)?._tag)).toEqual(
+      Array.from({ length: 5 }, () => 'BAD_REQUEST'),
+    )
+    // a column that is gone narrows nothing, and puts nothing in order
+    expect(result.unknown.total).toBe(1)
   })
 })

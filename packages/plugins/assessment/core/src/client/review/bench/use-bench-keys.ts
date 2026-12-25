@@ -1,0 +1,116 @@
+import { useEffect, useRef } from 'react'
+import type { BenchAct } from './acts.ts'
+
+/** what the keys of the bench do */
+export interface BenchKeys {
+  /** the run's list or the list of keys is open, which only their own keys and Escape answer */
+  readonly listed: 'queue' | 'keys' | null
+  readonly undo: () => boolean
+  readonly act: (act: BenchAct) => void
+  readonly move: (step: 1 | -1) => void
+  readonly queue: () => void
+  readonly keys: () => void
+  readonly paper: (n: number) => void
+  readonly wide: () => void
+  readonly turn: () => void
+  readonly compare: () => void
+  /** takes away whatever lies on top; false where nothing does */
+  readonly close: () => boolean
+}
+
+const LETTERS: Readonly<Record<string, (bench: BenchKeys) => void>> = {
+  a: ({ act }) => act('approve'),
+  r: ({ act }) => act('reject'),
+  s: ({ act }) => act('supplement'),
+  e: ({ act }) => act('escalate'),
+  j: ({ move }) => move(1),
+  k: ({ move }) => move(-1),
+  q: ({ queue }) => queue(),
+  '?': ({ keys }) => keys(),
+  f: ({ wide }) => wide(),
+  b: ({ turn }) => turn(),
+  d: ({ compare }) => compare(),
+}
+
+/** a list, a dialog or a picture over the bench, which has the keyboard to itself */
+const LAYERS = [
+  'select-content',
+  'dropdown-menu-content',
+  'popover-content',
+  'dialog-content',
+  'alert-dialog-content',
+  'sheet-content',
+]
+  .map((slot) => `[data-slot="${slot}"]`)
+  .concat('.PhotoView-Portal')
+  .join(', ')
+
+const boxOf = (target: EventTarget | null) =>
+  target instanceof HTMLElement
+    ? target.closest<HTMLInputElement | HTMLTextAreaElement>(
+        'input:not([type="radio"]):not([type="checkbox"]), textarea, [contenteditable]',
+      )
+    : null
+
+/**
+ * The letters open a window or show something, and never decide: only ⌘↵ in
+ * a window does. While something is being written they belong to the words.
+ */
+export const useBenchKeys = (bench: BenchKeys) => {
+  const now = useRef(bench)
+  now.current = bench
+  useEffect(() => {
+    // An on-screen keyboard fires letters too, and none of them is a decision.
+    if (!window.matchMedia('(pointer: fine)').matches) return
+    // Whether a layer had the keyboard as the key came down: asked before the
+    // layer hears it, because one that closes on Escape is gone by the time
+    // the bench does.
+    let covered = false
+    const before = () => {
+      covered = document.querySelector(LAYERS) !== null
+    }
+    const down = (event: KeyboardEvent) => {
+      const { listed, undo, close } = now.current
+      const letter = LETTERS[event.key.toLowerCase()]
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey
+      if (covered) {
+        if (!plain || listed === null) return
+        const own = listed === 'queue' ? 'q' : '?'
+        if (event.key.toLowerCase() === own) {
+          event.preventDefault()
+          letter?.(now.current)
+        }
+        return
+      }
+      if (event.defaultPrevented || event.isComposing) return
+      const box = boxOf(event.target)
+      if (event.key === 'Escape') {
+        box?.blur()
+        if (close()) event.preventDefault()
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        // words being written have a step back of their own
+        if ((box?.value ?? '') === '' && undo()) event.preventDefault()
+        return
+      }
+      if (!plain || box !== null) return
+      if (letter !== undefined) {
+        // swallowed first, or it lands in the box it is about to open
+        event.preventDefault()
+        letter(now.current)
+        return
+      }
+      if (/^[1-9]$/.test(event.key)) {
+        event.preventDefault()
+        now.current.paper(Number(event.key))
+      }
+    }
+    window.addEventListener('keydown', before, true)
+    window.addEventListener('keydown', down)
+    return () => {
+      window.removeEventListener('keydown', before, true)
+      window.removeEventListener('keydown', down)
+    }
+  }, [])
+}

@@ -36,7 +36,7 @@ import type { PhaseGates } from '../phase/gates.ts'
 import { toSnapshots } from '../phase/plan.ts'
 import { effectivePhaseIndex } from '../phase/standing.ts'
 import { judgedToday, reviewerDeskOf } from '../review/desk-db.ts'
-import { reviewsWaitingByBatchOf } from '../review/inbox-db.ts'
+import { reviewsWaitingByBatchOf } from '../review/waiting-db.ts'
 import { activeParticipantByUser } from '../roster/db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 

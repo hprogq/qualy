@@ -1,7 +1,10 @@
+import { type ActMethods, makeActMethods } from './acts.ts'
 import { type ContestMethods, makeContestMethods } from './contest.ts'
 import { type DecisionMethods, makeDecisionMethods } from './decision.ts'
 import type { ReviewDeps } from './deps.ts'
 import { makeReviewDetail } from './detail.ts'
+import { makeOpeningMethods, type OpeningMethods } from './opening.ts'
+import { makeOtherMethods, type OtherMethods } from './others.ts'
 import { makeQueueMethods, type QueueMethods } from './queue.ts'
 import { makeReviewStanding } from './standing.ts'
 import { makeSupplementMethods, type SupplementMethods } from './supplement.ts'
@@ -16,13 +19,23 @@ import { makeSupplementMethods, type SupplementMethods } from './supplement.ts'
 // is the round still open at all.
 
 export interface ReviewMethods
-  extends QueueMethods, DecisionMethods, ContestMethods, SupplementMethods {}
+  extends
+    QueueMethods,
+    ActMethods,
+    OpeningMethods,
+    DecisionMethods,
+    ContestMethods,
+    OtherMethods,
+    SupplementMethods {}
 
 export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
   const detail = makeReviewDetail(deps)
   const standing = makeReviewStanding(deps)
   return {
-    ...makeQueueMethods(deps, detail, standing),
+    ...makeQueueMethods(deps),
+    ...makeActMethods(deps),
+    ...makeOpeningMethods(deps, detail, standing),
+    ...makeOtherMethods(deps, standing),
     ...makeDecisionMethods(deps, detail, standing),
     ...makeContestMethods(deps, detail),
     ...makeSupplementMethods(deps, detail, standing),

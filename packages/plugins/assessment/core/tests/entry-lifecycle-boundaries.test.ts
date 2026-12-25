@@ -329,14 +329,20 @@ describe.runIf(postgresAvailable)('where withdraw ends and abandon does not', ()
             },
             reviewer,
           )
-          const queuedBefore = (yield* assessment.listReviewInbox(f.t, {}, reviewer)).items.map(
-            (row) => row.instanceId,
-          )
+          const queuedBefore = (yield* assessment.listReviewQueue(
+            f.t,
+            g.batch.id,
+            {},
+            reviewer,
+          )).items.map((row) => row.instanceId)
           const gaveUp = yield* assessment.setEntryStatus(f.t, kept.entryId, 'voided', kept.owner)
           yield* assessment.setEntryStatus(f.t, asked.entryId, 'voided', asked.owner)
-          const queuedAfter = (yield* assessment.listReviewInbox(f.t, {}, reviewer)).items.map(
-            (row) => row.instanceId,
-          )
+          const queuedAfter = (yield* assessment.listReviewQueue(
+            f.t,
+            g.batch.id,
+            {},
+            reviewer,
+          )).items.map((row) => row.instanceId)
           const rounds = (yield* runSql(sql`
             select ri.id, ri.state, ri.outcome,
               exists (

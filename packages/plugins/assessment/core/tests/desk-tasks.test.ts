@@ -111,7 +111,12 @@ describe('what waits on somebody', () => {
       where: '班级审核',
       note: '竞赛 4 条，志愿服务 2 条，其他 2 个项目 3 条，最久已等待 1 天 12 小时',
     })
-    expect(answered).toMatchObject({ where: '一班 / 班长', note: '孙宇的数学建模' })
+    expect(answered).toMatchObject({
+      where: '一班 / 班长',
+      note: '孙宇的数学建模',
+      // back among what waits, narrowed to those something was added to
+      to: { page: 'assessment/batch-reviews', search: { f: '{"round":["added"]}' } },
+    })
     // somebody who is only a participant is not told whose claims theirs are
     expect(read({ desk: { ...DESK, reviewer: null } })[1]!.where).toBe('竞赛')
   })

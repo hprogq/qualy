@@ -307,7 +307,7 @@ export function ParticipantResultDetail({
           </div>
         ) : (
           <Swap swapKey={view} className={stylex.props(filled && styles.swapFilled).className}>
-            {view === 'entries' && claimsOpen !== true ? (
+            {view === 'entries' && (claimsOpen !== true || participant === undefined) ? (
               // whether the claims open is said with the person: until then
               // the claims are not asked for, since a reader who reads the
               // account alone would only be refused them
@@ -316,6 +316,7 @@ export function ParticipantResultDetail({
               <ParticipantEntries
                 batchId={batchId}
                 participantId={participantId}
+                person={participant!}
                 entryId={entryId}
                 may={{
                   returnForRevision: writable && manageable,

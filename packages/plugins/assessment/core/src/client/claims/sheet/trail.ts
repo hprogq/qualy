@@ -42,6 +42,13 @@ export interface TrailRow {
   readonly says: readonly string[]
   /** who acted, where this reader is told */
   readonly who: string | null
+  /** the judgment it tells of, and the step it was made at */
+  readonly judged: {
+    readonly at: string
+    readonly kind: string
+    readonly route: 'normal' | 'escalation' | null
+    readonly stageId: string | null
+  } | null
   readonly pieces: readonly TrailPiece[]
 }
 
@@ -196,9 +203,16 @@ const rowsOf = (
         ...(corrections.find((one) => one.event === event.id)?.says ?? []),
       ),
       pieces: [] as readonly TrailPiece[],
+      judged: null,
     }
     if (judged !== undefined) {
-      rows.push({ ...row, mark: judged, title: nameAt(event) })
+      const { kind, route, stageId, at } = event
+      rows.push({
+        ...row,
+        mark: judged,
+        title: nameAt(event),
+        judged: { kind, route, stageId, at },
+      })
       continue
     }
     if (event.kind === 'supplement-requested') {
@@ -282,7 +296,7 @@ const rowsOf = (
   return rows
 }
 
-const EMPTY = { says: [], who: null, pieces: [] } as const
+const EMPTY = { says: [], who: null, pieces: [], judged: null } as const
 
 /** what was done to a claim outside any round, by its kind */
 const LOOSE: Readonly<Record<string, { mark: TrailMark; title: () => string }>> = {

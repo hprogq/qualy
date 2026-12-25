@@ -154,6 +154,7 @@ const styles = stylex.create({
   },
   block: { display: 'block' },
   strong: { fontWeight: 600 },
+  quiet: { color: tokens.mutedForeground },
   under: {
     display: 'block',
     overflow: 'hidden',
@@ -360,6 +361,7 @@ export function ContentsLine({
   chosen,
   strong = false,
   tall = false,
+  quiet = false,
   depth = 0,
   fold,
   onPick,
@@ -377,6 +379,8 @@ export function ContentsLine({
   strong?: boolean
   /** a line about the whole */
   tall?: boolean
+  /** there is nothing to be found under it at the moment */
+  quiet?: boolean
   /** how many levels down it stands */
   depth?: number
   fold?: { readonly open: boolean; readonly label: string; readonly onToggle: () => void }
@@ -400,7 +404,14 @@ export function ContentsLine({
           onClick={onPick}
           {...stylex.props(styles.key)}
         >
-          <span {...stylex.props(styles.name, styles.block, (strong || chosen) && styles.strong)}>
+          <span
+            {...stylex.props(
+              styles.name,
+              styles.block,
+              (strong || chosen) && styles.strong,
+              quiet && !chosen && styles.quiet,
+            )}
+          >
             {name}
           </span>
           {under !== undefined && <span {...stylex.props(styles.under)}>{under}</span>}

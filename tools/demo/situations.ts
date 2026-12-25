@@ -359,9 +359,10 @@ export const personaSituations = Effect.fnUntraced(function* (accounts: DemoAcco
   const inbox = (userId: string) =>
     Effect.map(
       everyPage((page) =>
-        assessment.listReviewInbox(
+        assessment.listReviewQueue(
           tenantId,
-          { batchId: current, limit: '50', page: String(page) },
+          current,
+          { limit: '50', page: String(page) },
           principalOf(tenantId, userId),
         ),
       ),
@@ -381,11 +382,12 @@ export const personaSituations = Effect.fnUntraced(function* (accounts: DemoAcco
       everyPage((page) =>
         assessment.listAwaitingSupplements(
           tenantId,
-          { batchId: current, limit: '50', page: String(page) },
+          current,
+          { limit: '50', page: String(page) },
           principalOf(tenantId, userId),
         ),
       ),
-      (items) => items.filter((item) => item.status === 'open').length,
+      (items) => items.length,
     )
   const acted = (userId: string, kinds: readonly string[]) =>
     count(sql`

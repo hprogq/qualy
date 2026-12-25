@@ -1,5 +1,4 @@
 import { Effect } from 'effect'
-import { withDatabase } from '@qualy/plugin-database/server'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { Assessment } from '../../src/server/index.ts'
@@ -19,8 +18,7 @@ export const readFile = (
 ) =>
   Effect.gen(function* () {
     const storage = yield* Storage
-    const withDb = yield* withDatabase
-    const ids = yield* assessmentContentRead({ assessment, storage, withDb })({
+    const ids = yield* assessmentContentRead({ assessment, storage })({
       principal,
       context,
       attachmentIds: [attachmentId],

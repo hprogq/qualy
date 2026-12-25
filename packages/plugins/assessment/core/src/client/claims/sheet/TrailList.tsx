@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 import { useList, useLocale } from '@qualy/web-i18n'
@@ -127,7 +127,10 @@ const SAID: Readonly<Partial<Record<TrailMark, () => string>>> = {
   raised: m.claims_actRaised,
 }
 
-function Row({ row, last }: { row: TrailRow; last: boolean }) {
+/** what a reader who may know more is told under a row */
+type MoreOf = ((row: TrailRow) => ReactNode) | undefined
+
+function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }) {
   const { moment } = useWhen()
   const word = SAID[row.mark]?.()
   return (
@@ -177,18 +180,19 @@ function Row({ row, last }: { row: TrailRow; last: boolean }) {
           )}
         </div>
       ))}
+      {more?.(row)}
     </li>
   )
 }
 
-function Rows({ rows }: { rows: readonly TrailRow[] }) {
+function Rows({ rows, more }: { rows: readonly TrailRow[]; more: MoreOf }) {
   const [whole, setWhole] = useState(false)
   const shown = whole ? rows.map((row) => ({ kind: 'row', row }) as const) : foldedOf(rows)
   return (
     <ol {...stylex.props(styles.list)}>
       {shown.map((one, index) =>
         one.kind === 'row' ? (
-          <Row key={one.row.key} row={one.row} last={index === shown.length - 1} />
+          <Row key={one.row.key} row={one.row} last={index === shown.length - 1} more={more} />
         ) : (
           <li key={one.key} data-fold={one.side} {...stylex.props(styles.row)}>
             {index < shown.length - 1 && <span aria-hidden {...stylex.props(styles.rule)} />}
@@ -205,13 +209,23 @@ function Rows({ rows }: { rows: readonly TrailRow[] }) {
   )
 }
 
-function Part({ part, alone }: { part: TrailPart; alone: boolean }) {
-  const [open, setOpen] = useState(part.round?.open ?? true)
+function Part({
+  part,
+  alone,
+  whole,
+  more,
+}: {
+  part: TrailPart
+  alone: boolean
+  whole: boolean
+  more: MoreOf
+}) {
+  const [open, setOpen] = useState(whole || (part.round?.open ?? true))
   const { round } = part
   if (round === null || alone)
     return (
       <section {...stylex.props(styles.part)}>
-        <Rows rows={part.rows} />
+        <Rows rows={part.rows} more={more} />
       </section>
     )
   return (
@@ -227,7 +241,7 @@ function Part({ part, alone }: { part: TrailPart; alone: boolean }) {
         <span {...stylex.props(styles.ending)}>{round.ending}</span>
         <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, open && styles.turned)} />
       </button>
-      {open && <Rows rows={part.rows} />}
+      {open && <Rows rows={part.rows} more={more} />}
     </section>
   )
 }
@@ -235,8 +249,13 @@ function Part({ part, alone }: { part: TrailPart; alone: boolean }) {
 export function TrailList({
   history,
   office,
+  whole = false,
+  more,
 }: {
   history: HistoryDto
+  /** every time it was handed in stands open, not only the last */
+  whole?: boolean
+  more?: MoreOf
   /** the office recorded it, so there was never a review to tell of */
   office: { readonly at: string; readonly batch: boolean; readonly basis: string | null } | null
 }) {
@@ -258,6 +277,7 @@ export function TrailList({
               says: office.basis === null ? [] : [office.basis],
               who: null,
               pieces: [],
+              judged: null,
             },
           ],
         }
@@ -272,7 +292,9 @@ export function TrailList({
       {told.length === 0 ? (
         <p {...stylex.props(styles.none)}>{m.claims_notSent()}</p>
       ) : (
-        told.map((part) => <Part key={part.key} part={part} alone={rounds <= 1} />)
+        told.map((part) => (
+          <Part key={part.key} part={part} alone={rounds <= 1} whole={whole} more={more} />
+        ))
       )}
     </div>
   )

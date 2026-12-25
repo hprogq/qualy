@@ -125,8 +125,7 @@ const screen = (
             ],
           }),
         // the reader's own review queue, which marks what waits on them
-        listReviewInbox: () =>
-          Effect.succeed({ items: [], nextCursor: null, handledToday: 0, judging: true }),
+        listReviewQueue: () => Effect.succeed({ items: [] }),
         listUserTypeOptions: () =>
           Effect.succeed({
             userTypes: [
@@ -1032,8 +1031,7 @@ describe('one account beside its person', () => {
                 { id: '99999999-9999-4999-8999-999999999999', code: 'student', name: '学生' },
               ],
             }),
-          listReviewInbox: () =>
-            Effect.succeed({ items: [], nextCursor: null, handledToday: 0, judging: false }),
+          listReviewQueue: () => Effect.succeed({ items: [] }),
           listParticipantEntries: () =>
             Effect.succeed({ participantId: PARTICIPANT_ID, entries: [], nextCursor: null }),
           listItems: () => Effect.succeed({ items: [item], version: 1 }),

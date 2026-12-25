@@ -1,17 +1,12 @@
 import { Effect } from 'effect'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import { entryRevisionOf, revisionAttachmentsOf } from '../entry/db.ts'
-import { roundsOfEntry } from '../entry/round-db.ts'
+import { identityPartsOf, lineOf } from '../entry/identity.ts'
 import { itemOf, revisionOf } from '../item/db.ts'
 import { basisOf } from '../item/display.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
-import {
-  currentRecognitionOf,
-  recognitionById,
-  recognitionsOfEntry,
-} from '../scoring/recognition-db.ts'
-import { recognitionViewOf } from '../scoring/recognition-view.ts'
+import { currentRecognitionOf, recognitionById } from '../scoring/recognition-db.ts'
 import {
   recognitionFormFields,
   type RecognitionValues,
@@ -19,13 +14,7 @@ import {
 } from '../scoring/recognition.ts'
 import { chainNames, holderNamesAt } from './chain-db.ts'
 import { escalationOpen, type ResolvedStage, stageById } from './chain.ts'
-import {
-  earlierConclusions,
-  previousConclusion,
-  revisionBefore,
-  scoreGroupOf,
-  siblingEntries,
-} from './context-db.ts'
+import { approvedBeside, groupsAbove } from './context-db.ts'
 import {
   instanceLineageOf,
   lastRecognitionOf,
@@ -39,7 +28,6 @@ import { decisionsAt, wordEnds } from './words.ts'
 import type { ReviewDeps } from './deps.ts'
 import { admittedToday } from './form-bounds.ts'
 import { type PanelVoteRow, resolvedPanelOpinions } from './panel-db.ts'
-import { summaryValues } from './queue.ts'
 import { supplementsOf } from './supplement-db.ts'
 import { unnamedUnlessOwn } from './veil.ts'
 import type {
@@ -183,79 +171,25 @@ export const makeReviewDetail = (deps: ReviewDeps) => {
       // inside the batch lock, where every extra query is somebody waiting
       let context: ReviewContextView | null = null
       if (view.resolveReviewers) {
-        const group = yield* scoreGroupOf(tenantId, row.scoreGroupId)
-        const each = (
-          itemRevision?.scoringConfig as
-            | { calculator?: { config?: { value?: unknown } } }
-            | undefined
-        )?.calculator?.config?.value
-        const others = yield* siblingEntries(tenantId, row.itemId, row.participantId)
-        const previous = yield* previousConclusion(tenantId, row.entryId, row.roundNo)
-        const before = yield* revisionBefore(tenantId, row.entryId, revision.revisionNo)
-        const older = yield* earlierConclusions(tenantId, row.entryId, row.roundNo)
-        const roundNoOf = new Map(
-          (yield* roundsOfEntry(tenantId, row.entryId)).map((one) => [one.id, one.roundNo]),
-        )
-        const determinations = yield* Effect.forEach(
-          (yield* recognitionsOfEntry(tenantId, row.entryId))
-            .filter((one) => one.reviewInstanceId !== row.id)
-            .toReversed(),
-          (one) =>
-            recognitionViewOf(one, veiled).pipe(
-              Effect.map((shown) => ({
-                ...shown,
-                roundNo:
-                  one.reviewInstanceId === null
-                    ? null
-                    : (roundNoOf.get(one.reviewInstanceId) ?? null),
-              })),
-            ),
-        )
+        const groups = yield* groupsAbove({
+          tenantId,
+          batchId: row.batchId,
+          groupId: row.scoreGroupId,
+        })
+        const approved = yield* approvedBeside({
+          tenantId,
+          itemId: row.itemId,
+          participantId: row.participantId,
+          besides: row.entryId,
+        })
         context = {
           basis: basisOf(itemRevision?.displayConfig),
           worth: {
-            each: typeof each === 'string' ? each : null,
             maxEntries: row.maxEntries,
-            groupName: group?.name ?? null,
-            groupCap: group?.cap ?? null,
+            approved,
+            groups,
             materialRange: deps.parseRange(row.batchMaterialRange),
           },
-          siblings: others.map((one) => ({
-            entryId: one.entryId,
-            values: summaryValues(one.formConfig, one.payload, one.displayConfig),
-            status: one.status,
-            current: one.entryId === row.entryId,
-          })),
-          previous:
-            previous === null
-              ? null
-              : {
-                  roundNo: previous.roundNo,
-                  kind: previous.kind,
-                  reason: previous.reason,
-                  comment: previous.comment,
-                  // the filer's own acts keep their name (§32.85)
-                  actorName:
-                    veiled && previous.actorId !== row.subjectUserId ? null : previous.actorName,
-                  at: previous.createdAt,
-                },
-          previousRevision:
-            before === undefined
-              ? null
-              : {
-                  id: before.id,
-                  revisionNo: before.revisionNo,
-                  formConfig: before.formConfig,
-                  payload: before.payload,
-                  attachments: yield* revisionAttachmentsOf(tenantId, before.id),
-                },
-          // everything before the one shown in full, most recent first
-          earlier: older
-            .filter((one) => one.roundNo !== previous?.roundNo)
-            .map(({ actorId, ...one }) =>
-              veiled && actorId !== row.subjectUserId ? { ...one, actorName: null } : one,
-            ),
-          recognitions: determinations,
         }
       }
       const standingAt = [...policy.normal, ...policy.escalation].find(
@@ -306,6 +240,13 @@ export const makeReviewDetail = (deps: ReviewDeps) => {
         batchId: row.batchId,
         itemId: row.itemId,
         itemTitle: row.itemTitle,
+        name: lineOf(
+          identityPartsOf({
+            formConfig: itemRevision?.formConfig,
+            displayConfig: itemRevision?.displayConfig,
+            payload: revision.payload,
+          }),
+        ),
         participantName: row.subjectName,
         businessNo: row.subjectBusinessNo,
         unitName: row.unitName,

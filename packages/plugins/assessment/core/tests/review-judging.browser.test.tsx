@@ -1,822 +1,640 @@
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import ReviewInboxPage from '../src/client/review/ReviewInboxPage.tsx'
-import ReviewInstancePage from '../src/client/review/ReviewInstancePage.tsx'
 import {
-  batch,
-  BATCH_ID,
-  ENTRY_ID,
-  INSTANCE_ID,
-  ITEM2_ID,
-  ITEM3_ID,
-  ITEM_ID,
-  PARTICIPANT_ID,
-  REQUEST_ID,
-  screen,
-} from './support/entry-pages.tsx'
+  available,
+  batchOf,
+  DEFAULT_VIEWPORT,
+  HOUR,
+  openScene,
+  queueOf,
+  REASONS,
+  reviewOf,
+  roundId,
+  type Scene,
+  stage,
+  waitingOf,
+} from './support/bench.tsx'
 import { addressNow, apiError } from './support/screen.tsx'
 
-// A submission judged at the review desk.
+// Deciding on a claim: the four windows it is said in, the five seconds it
+// can be taken back in, and the run going on to the next.
 
-// whatever a case did to the window, the next one starts on the phone
-afterEach(() => page.viewport(414, 896))
+afterEach(async () => {
+  localStorage.removeItem('qualy.review-window')
+  await page.viewport(DEFAULT_VIEWPORT.width, DEFAULT_VIEWPORT.height)
+})
 
-describe('judging a submission', () => {
-  const review = {
-    id: INSTANCE_ID,
-    state: 'active' as const,
-    outcome: null,
-    roundNo: 1,
-    entryId: ENTRY_ID,
-    batchId: BATCH_ID,
-    itemId: ITEM_ID,
-    itemTitle: '退役复学',
-    participantName: '张三',
-    businessNo: '2023011042',
-    unitName: '软件2023级2班',
-    unitPath: ['示例大学', '软件学院', '软件2023级2班'],
-    submittedAt: '2026-03-03T00:00:00.000Z',
-    completedAt: null,
-    revision: {
-      revisionNo: 1,
-      payload: { summary: '入伍经历与退役时间' },
-      note: null,
-      attachments: [],
-    },
-    form: {
-      itemType: 'evidence',
-      formConfig: { fields: [{ key: 'summary', type: 'text', label: '事项说明' }] },
-    },
-    chain: {
-      route: 'normal' as const,
-      stageId: 'class',
-      normal: [
-        {
-          id: 'class',
-          index: 0,
-          label: null,
-          nodeName: '软件2023级2班',
-          roleNames: ['审核员'],
-          reviewers: ['张老师'],
-          skipped: null,
-          opinions: null,
-        },
-      ],
-      escalation: [],
-    },
-    context: {
-      basis: null,
-      worth: {
-        each: '2.00',
-        maxEntries: 1,
-        groupName: '文体',
-        groupCap: '10.00',
-        materialRange: { start: '2026-03-01', end: '2026-09-01' },
-      },
-      siblings: [
-        {
-          entryId: ENTRY_ID,
-          values: [{ label: '事项说明', value: '入伍经历与退役时间' }],
-          status: 'in_review',
-          current: true,
-        },
-      ],
-      previous: null,
-    },
-    events: [
-      {
-        kind: 'submitted',
-        actorId: PARTICIPANT_ID,
-        actorName: '张三',
-        reason: null,
-        comment: null,
-        suggestedPayload: null,
-        at: '2026-03-03T00:00:00.000Z',
-      },
-    ],
-    supplements: [],
-    actions: {
-      approve: { state: 'available' as const, reason: null },
-      reject: { state: 'available' as const, reason: null },
-      escalate: { state: 'blocked' as const, reason: 'no-route' },
-      supplement: { state: 'available' as const, reason: null },
-      // a normal-route round: a rejection here goes back to whoever filed
-      rejectionReturns: true,
-      approvalConcludes: true,
-    },
-    recognitionForm: null,
-    capabilities: {
-      canDecide: true,
-      canCancelSupplement: false,
-      canAnswerSupplement: false,
-    },
-  }
+const title = () => page.getByRole('heading', { level: 1 })
+const act = (name: string) =>
+  page.getByTestId('bench-acts').getByRole('button', { name: new RegExp(`^${name}`) })
+const said = (name: string) => page.getByRole('dialog', { name })
+const opinion = () => page.getByRole('textbox', { name: '审核意见' })
+const decide = () => page.getByTestId('decide')
+/** the five seconds, and a little for the page to hear the answer */
+const OUT = { timeout: 9_000 }
 
-  const inboxRow = (over: Partial<Record<string, unknown>> = {}) => ({
-    instanceId: INSTANCE_ID,
-    entryId: ENTRY_ID,
-    batchId: BATCH_ID,
-    batchName: '2026 春季综测',
-    itemId: ITEM_ID,
-    itemTitle: '退役复学',
-    participantName: '张三',
-    businessNo: '2023011042',
-    unitId: null,
-    unitName: '软件2023级2班',
-    roundNo: 1,
-    route: 'normal' as const,
-    values: [{ label: '事项说明', value: '入伍经历与退役时间', files: null }],
-    attachmentCount: 0,
-    submittedAt: '2026-03-03T00:00:00.000Z',
-    ...over,
-  })
+const answered = (outcome: string) =>
+  vi.fn((_input: { params: { instanceId: string }; payload: Record<string, unknown> }) =>
+    Effect.succeed({ review: reviewOf({ state: 'completed', outcome }) }),
+  )
+const refusedBy = (reason: string) =>
+  vi.fn(() =>
+    Effect.fail(apiError('ASSESSMENT_ENTRY_ACTION_REFUSED', { action: 'decide', reason })),
+  )
+const sentTo = (spy: ReturnType<typeof answered>, nth = 0) => spy.mock.calls[nth]![0]
 
-  // What the reader's step has asked for, back or still out: the same key on
-  // every row, named for what there is to do behind it - review what came
-  // back, look at an ask still with the person who filed
-  it('offers one key per ask, named for what waits behind it', async () => {
-    const asked = (over: Record<string, unknown>) => ({
-      requestId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
-      instanceId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
-      entryId: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1',
-      requestNo: 1,
-      status: 'open' as const,
-      participantName: '张三',
-      businessNo: '2023100001',
-      itemTitle: '退役复学',
-      asks: ['退役证明'],
-      requestedAt: '2026-03-03T00:00:00.000Z',
-      dueAt: null,
-      answeredAt: null,
-      ...over,
+const open = async (scene: Scene = {}, width = 1440, height = 900) => {
+  await page.viewport(width, height)
+  const rendered = await openScene(scene)
+  await expect.element(title()).toBeVisible()
+  return rendered
+}
+
+describe('passing a claim', () => {
+  it('goes from the list through the run, and sends nothing before its time', async () => {
+    const decided = answered('approved')
+    await page.viewport(1440, 900)
+    await openScene({
+      rows: [waitingOf(1), waitingOf(2)],
+      stubs: { decideReview: decided },
+      at: '/reviews?q=数学',
     })
-    await screen(
-      {
-        // the queue itself is empty; the asks are what this view reads
-        listReviewInbox: () => Effect.succeed({ items: [], nextCursor: null, handledToday: 0 }),
-        listAwaitingSupplements: () =>
-          Effect.succeed({
-            items: [
-              asked({}),
-              asked({
-                requestId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
-                instanceId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2',
-                status: 'answered' as const,
-                participantName: '李四',
-                answeredAt: '2026-03-04T00:00:00.000Z',
-              }),
-            ],
-            nextCursor: null,
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/reviews?view=asked`,
-      [{ path: '/assessment/batches/:batchId/reviews', element: <ReviewInboxPage /> }],
-    )
-    const keys = page.getByTestId('awaiting-open')
-    await expect.poll(() => keys.elements().length).toBe(2)
-    const out = keys.elements().find((key) => key.dataset['answered'] === 'false')!
-    const back = keys.elements().find((key) => key.dataset['answered'] === 'true')!
-    // one key, whichever way the ask stands
-    expect(out.className).toBe(back.className)
-    // and each found by the name a reader finds it by
-    await expect.element(page.getByRole('button', { name: '查看' })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: '审核' })).toBeVisible()
-    expect(page.getByRole('button', { name: '查看' }).element()).toBe(out)
-    expect(page.getByRole('button', { name: '审核' }).element()).toBe(back)
-  })
-
-  it('walks from the queue to one submission and approves it', async () => {
-    let refreshes = 0
-    let releaseRefresh: () => void = () => undefined
-    const refreshing = new Promise<void>((resolve) => {
-      releaseRefresh = resolve
-    })
-    const decided = vi.fn(() =>
-      Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'approved' } }),
-    )
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.promise(async () => {
-            if (decided.mock.calls.length > 0) {
-              refreshes += 1
-              await refreshing
-            }
-            return {
-              items: [
-                inboxRow(),
-                inboxRow({
-                  instanceId: '88888888-8888-4888-8888-888888888888',
-                  batchId: '99999999-9999-4999-8999-999999999999',
-                  batchName: '别的批次',
-                  itemTitle: '不该出现',
-                  participantName: '李四',
-                }),
-              ],
-              nextCursor: null,
-              handledToday: 0,
-            }
-          }),
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews`,
-      [
-        { path: '/assessment/batches/:batchId/reviews', element: <ReviewInboxPage /> },
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    // the queue shows this batch's work and nobody else's, and one filing
-    // is laid out whole under its question, with no list to step through
-    await expect.element(page.getByRole('heading', { name: '退役复学' })).toBeVisible()
-    expect(page.getByText('不该出现').elements()).toHaveLength(0)
-
-    // the row itself opens the workbench; the filed answer stands under its
-    // own label in the reading pane
-    await page.getByRole('button', { name: /张三/ }).click()
-    await expect.element(page.getByText('入伍经历与退役时间').first()).toBeVisible()
-    // choosing is not submitting: 通过 opens the act's own panel, where the
-    // opinion is optional, and only the panel's confirm stages anything -
-    // then for five seconds the pill offers the way back
-    await page.getByRole('button', { name: /^通过/ }).click()
-    expect(decided).not.toHaveBeenCalled()
-    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
+    await page.getByTestId('begin-run').click()
+    await expect.element(title()).toMatchTextContent('全国大学生数学竞赛')
+    // the letter opens the window, where a word is not owed; only the key in
+    // the window decides
+    await userEvent.keyboard('a')
+    const passing = said('通过')
+    await expect.element(passing).toMatchTextContent('周予安，全国大学生数学竞赛')
+    await expect.element(passing).toMatchTextContent('通过后计入成绩。')
+    await expect.element(page.getByTestId('pass-worth')).toHaveTextContent('3.00')
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}')
     await expect
       .element(page.getByTestId('decision-staged'))
       .toHaveAttribute('data-decision', 'approve')
     expect(decided).not.toHaveBeenCalled()
-    // the run had one submission, so the closing screen is already up
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-handled', '0')
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-unconfirmed', '1')
-    await expect.element(page.getByRole('heading', { name: '1 条审核结果尚未确认' })).toBeVisible()
-    await expect.element(page.getByTestId('review-done-left')).toHaveAttribute('data-count', '0')
-    expect(page.getByTestId('review-next-run').elements()).toHaveLength(0)
-    expect(decided).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-handled', '1')
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-unconfirmed', '0')
-    await expect
-      .element(page.getByRole('heading', { name: '当前分组的 1 条申报已全部审核' }))
-      .toBeVisible()
-    await expect.poll(() => refreshes).toBeGreaterThan(0)
-    try {
-      await expect.element(page.getByTestId('run-done')).toBeVisible()
-      expect(page.getByTestId('act-approve').elements()).toHaveLength(0)
-    } finally {
-      releaseRefresh()
-    }
-    expect((decided.mock.calls[0] as unknown[])[0]).toMatchObject({
-      payload: { decision: 'approve' },
+    // the next is on the bench already, and the one dealt with has its colour
+    await expect.poll(addressNow).toContain(roundId(2))
+    await expect.element(page.getByTestId('bench-place')).toHaveAccessibleName('第 2 条，共 2 条')
+    expect(
+      [...document.querySelectorAll('[data-testid="run-strip"] > span')].map((piece) =>
+        piece.getAttribute('data-tone'),
+      ),
+    ).toEqual(['approve', 'here'])
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    expect(sentTo(decided)).toMatchObject({
+      params: { instanceId: roundId(1) },
+      payload: { decision: 'approve', expectedStage: { route: 'normal', stageId: 'class' } },
     })
-  })
-
-  it('keeps the filters when moving from a finished run to the next group', async () => {
-    await page.viewport(1440, 900)
-    const other = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-    const unit = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    const reads: Array<Record<string, unknown>> = []
-    const rows = [
-      inboxRow({ unitId: unit, roundNo: 2 }),
-      inboxRow({
-        instanceId: other,
-        itemId: ITEM2_ID,
-        itemTitle: '第二项目',
-        unitId: unit,
-        roundNo: 2,
-      }),
-      inboxRow({
-        instanceId: REQUEST_ID,
-        itemId: ITEM3_ID,
-        itemTitle: '不匹配',
-        unitId: unit,
-        roundNo: 1,
-      }),
-    ]
-    await screen(
-      {
-        listReviewInbox: ({ query }: { query: Record<string, unknown> }) => {
-          reads.push(query)
-          return Effect.succeed({ items: rows, nextCursor: null, handledToday: 0 })
-        },
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: () =>
-          Effect.succeed({
-            review: { ...review, state: 'completed' as const, outcome: 'approved' },
-          }),
-      },
-      `/assessment/batches/${BATCH_ID}/reviews?unit=${unit}&mark=resubmitted&q=${encodeURIComponent('张三')}`,
-      [
-        { path: '/assessment/batches/:batchId/reviews', element: <ReviewInboxPage /> },
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-    await page.getByTestId('queue-run').first().click()
-    await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-total', '1')
-    await page.getByRole('button', { name: /^通过/ }).click()
-    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
-    await expect.element(page.getByTestId('run-done')).toBeVisible()
-    await expect.element(page.getByTestId('review-done-left')).toHaveAttribute('data-count', '1')
-    await page.getByTestId('review-next-run').click()
-    await expect.poll(addressNow).toContain(other)
-    // The position counts the completed work from this sitting too.
-    await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-total', '2')
-    await expect
-      .poll(() => reads.find((read) => read.focus === other))
-      .toMatchObject({
-        itemId: ITEM2_ID,
-        unitId: unit,
-        mark: 'resubmitted',
-        search: '张三',
-      })
-  })
-
-  it('excludes staged and confirmed decisions from filtered navigation', async () => {
-    await page.viewport(1440, 900)
-    const other = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-    const unit = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    const reads: Array<Record<string, unknown>> = []
-    const decided = vi.fn(() =>
-      Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'approved' } }),
-    )
-    const rows = [
-      inboxRow({ unitId: unit, roundNo: 2 }),
-      inboxRow({ instanceId: other, unitId: unit, roundNo: 2 }),
-      inboxRow({ instanceId: REQUEST_ID, unitId: unit, roundNo: 1 }),
-    ]
-    await screen(
-      {
-        listReviewInbox: ({ query }: { query: Record<string, unknown> }) => {
-          reads.push(query)
-          return Effect.succeed({ items: rows, nextCursor: null, handledToday: 0 })
-        },
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews?unit=${unit}&mark=resubmitted&q=${encodeURIComponent('张三')}`,
-      [
-        { path: '/assessment/batches/:batchId/reviews', element: <ReviewInboxPage /> },
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-    await page.getByTestId('queue-run').first().click()
-    await expect.element(page.getByTestId('run-position')).toHaveAttribute('data-total', '2')
-    await page.getByRole('button', { name: /^通过/ }).click()
-    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
-    await expect.poll(addressNow).toContain(other)
-    await expect
-      .poll(() =>
-        reads.find(
-          (read) =>
-            read.focus === other &&
-            Array.isArray(read.exclude) &&
-            read.exclude.includes(INSTANCE_ID),
-        ),
-      )
-      .toMatchObject({
-        itemId: ITEM_ID,
-        unitId: unit,
-        mark: 'resubmitted',
-        search: '张三',
-        exclude: [INSTANCE_ID],
-      })
-    await userEvent.keyboard('k')
-    expect(addressNow()).toContain(other)
-    await userEvent.keyboard('j')
-    expect(addressNow()).toContain(other)
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    await userEvent.keyboard('k')
-    expect(addressNow()).toContain(other)
-    await userEvent.keyboard('j')
-    expect(addressNow()).toContain(other)
-  })
-
-  it('sends one decision per press, however it was pressed', async () => {
-    const decided = vi.fn(() =>
-      Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'rejected' } }),
-    )
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    // ⌘↵ inside the dialog belongs to the dialog: the page listens for the
-    // same chord, and both answering it staged a decision and then told the
-    // reviewer to choose one
-    await page.getByRole('button', { name: /退回/ }).click()
-    // the word this dialog refuses to go without says so before it is asked
-    // for, and says it to a reader and not only to the eye
-    await expect
-      .element(page.getByLabelText('审核意见', { exact: false }))
-      .toHaveAttribute('aria-required')
-    await page.getByLabelText('审核意见', { exact: false }).fill('证书缺少落款。')
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /确认退回/ })
-      .click()
-    // and the window sends it exactly once, however many times React runs
-    // the state updaters around it
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
+    expect(sentTo(decided).payload).not.toHaveProperty('comment')
     await new Promise((settle) => setTimeout(settle, 600))
     expect(decided).toHaveBeenCalledOnce()
+  }, 25_000)
+
+  it('can be taken back for five seconds, words and all', async () => {
+    const decided = answered('approved')
+    await open({ stubs: { decideReview: decided } })
+    await act('通过').click()
+    await opinion().fill('材料齐全')
+    await decide().click()
+    await expect.poll(addressNow).toContain(roundId(2))
+    await userEvent.keyboard('{Meta>}z{/Meta}')
+    await expect.poll(addressNow).toContain(roundId(1))
+    await expect.element(page.getByTestId('decision-staged')).not.toBeInTheDocument()
+    // back on the bench with its windows shut, and what was written in them
+    expect(page.getByTestId('decision').elements()).toHaveLength(0)
+    await userEvent.keyboard('a')
+    await expect.element(opinion()).toHaveValue('材料齐全')
+    await new Promise((settle) => setTimeout(settle, 5_600))
+    expect(decided).not.toHaveBeenCalled()
+  }, 20_000)
+
+  it('leaves a step back to the words while some are being written', async () => {
+    const decided = answered('approved')
+    await open({ stubs: { decideReview: decided } })
+    await userEvent.keyboard('a')
+    await decide().click()
+    await expect.poll(addressNow).toContain(roundId(2))
+    await userEvent.keyboard('r')
+    await opinion().fill('证书缺少落款')
+    await userEvent.keyboard('{Meta>}z{/Meta}')
+    // the decision before stands: this was about the sentence
+    await expect.element(page.getByTestId('decision-staged')).toBeVisible()
+    expect(addressNow()).toContain(roundId(2))
   })
 
-  it('refuses to send back without a word for the student', async () => {
-    const decided = vi.fn(() =>
-      Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'rejected' } }),
-    )
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
+  it('leaves out of the run what was dealt with, on the way out and after', async () => {
+    const reads: Record<string, unknown>[] = []
+    const rows = [waitingOf(1), waitingOf(2), waitingOf(3)]
+    const decided = answered('approved')
+    await open({
+      at: `/reviews/${roundId(1)}?run=${encodeURIComponent('q=数学')}`,
+      stubs: {
         decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
+        listReviewQueue: ({ query }: { query: Record<string, unknown> }) => {
+          reads.push(query)
+          return Effect.succeed(queueOf(rows, query))
         },
-      ],
-    )
-
-    await page.getByRole('button', { name: /退回/ }).click()
-    const confirm = page.getByRole('dialog').getByRole('button', { name: /确认退回/ })
-    await expect.element(confirm).toBeDisabled()
-    await page.getByLabelText('审核意见', { exact: false }).fill('证明日期与填报不符，请核对。')
-    await expect.element(confirm).toBeEnabled()
-    await confirm.click()
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    expect((decided.mock.calls[0] as unknown[])[0]).toMatchObject({
-      payload: { decision: 'reject', comment: '证明日期与填报不符，请核对。' },
+      },
     })
-  })
-
-  it('puts a send-back that did not go through back in the queue, words and all', async () => {
-    const decided = vi.fn(() =>
-      Effect.fail(
-        apiError('ASSESSMENT_ENTRY_ACTION_REFUSED', { action: 'decide', reason: 'phase-closed' }),
-      ),
-    )
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    await page.getByRole('button', { name: /退回/ }).click()
-    await page.getByLabelText('审核意见', { exact: false }).fill('证书缺少落款。')
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /确认退回/ })
-      .click()
-    // staged: the run is over for now, with the one send-back in it
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-handled', '0')
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-unconfirmed', '1')
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-
-    // it did not go through, so it was not handled: the submission is back
-    // on the bench, and the send-back reopens with what was written
-    await vi.waitFor(() => expect(page.getByTestId('run-done').elements()).toHaveLength(0))
-    await page.getByRole('button', { name: /退回/ }).click()
+    await userEvent.keyboard('a')
+    await decide().click()
+    await expect.poll(addressNow).toContain(roundId(2))
     await expect
-      .element(page.getByLabelText('审核意见', { exact: false }))
-      .toHaveValue('证书缺少落款。')
-  }, 30_000)
+      .poll(() => reads.at(-1))
+      .toMatchObject({ search: '数学', focus: roundId(2), exclude: [roundId(1)] })
+    // neither key goes back onto it
+    await expect.element(page.getByRole('button', { name: '上一条' })).toBeDisabled()
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    await expect.element(page.getByRole('button', { name: '上一条' })).toBeDisabled()
+  }, 20_000)
 
-  it('reopens a send-back that did not go through with the advice it carried', async () => {
-    const decided = vi.fn(() =>
-      Effect.fail(
-        apiError('ASSESSMENT_ENTRY_ACTION_REFUSED', { action: 'decide', reason: 'phase-closed' }),
-      ),
-    )
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
+  it('says what follows where another step judges it after this one', async () => {
+    const between = reviewOf({
+      chain: {
+        route: 'normal',
+        stageId: 'class',
+        normal: [stage('class', 0, '班级审核'), stage('college', 1, '学院审核')],
+        escalation: [],
       },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    await page.getByRole('button', { name: /退回/ }).click()
-    await page.getByLabelText('审核意见', { exact: false }).fill('日期写错了。')
-    await page.getByRole('checkbox', { name: /附加修改建议/ }).click()
-    await page
-      .getByRole('dialog')
-      .getByRole('textbox', { name: '事项说明' })
-      .fill('入伍与退役的准确日期')
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /确认退回/ })
-      .click()
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    expect((decided.mock.calls[0] as unknown[])[0]).toMatchObject({
-      payload: { suggestedPayload: { summary: '入伍与退役的准确日期' } },
+      actions: { ...reviewOf().actions, approvalConcludes: false },
     })
-
-    // back on the bench, and the advice comes back with the words
-    await vi.waitFor(() => expect(page.getByTestId('run-done').elements()).toHaveLength(0))
-    await page.getByRole('button', { name: /退回/ }).click()
-    await expect.element(page.getByRole('checkbox', { name: /附加修改建议/ })).toBeChecked()
-    await expect
-      .element(page.getByRole('dialog').getByRole('textbox', { name: '事项说明' }))
-      .toHaveValue('入伍与退役的准确日期')
-  }, 30_000)
-
-  // a field key is the administrator's word, and `constructor` is one every
-  // object answers to: read plainly, the advice grid found `Object` in an
-  // untouched box and fell over trying to trim it
-  it('offers advice on a field keyed by a name every object answers to', async () => {
-    const decided = vi.fn(() =>
-      Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'rejected' } }),
-    )
-    const odd = {
-      ...review,
-      revision: { ...review.revision, payload: { summary: '入伍经历与退役时间' } },
-      form: {
-        itemType: 'evidence',
-        formConfig: {
-          fields: [
-            { key: 'summary', type: 'text', label: '事项说明' },
-            { key: 'constructor', type: 'text', label: '所在部队' },
-          ],
-        },
-      },
-    }
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review: odd }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    await page.getByRole('button', { name: /退回/ }).click()
-    await page.getByLabelText('审核意见', { exact: false }).fill('请补充部队名称。')
-    await page.getByRole('checkbox', { name: /附加修改建议/ }).click()
-    const unit = page.getByRole('dialog').getByRole('textbox', { name: '所在部队' })
-    await expect.element(unit).toHaveValue('')
-    await unit.fill('某部')
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /确认退回/ })
-      .click()
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    const sent = (
-      decided.mock.calls[0] as unknown as [{ payload: { suggestedPayload: object } }]
-    )[0].payload.suggestedPayload as Record<string, unknown>
-    expect(Object.hasOwn(sent, 'constructor')).toBe(true)
-    expect(sent['constructor']).toBe('某部')
-  }, 30_000)
-
-  it('keeps the words of two send-backs that did not go through apart', async () => {
-    const OTHER_ID = '99999999-6666-4666-8666-666666666666'
-    const decided = vi.fn(() =>
-      Effect.fail(
-        apiError('ASSESSMENT_ENTRY_ACTION_REFUSED', { action: 'decide', reason: 'phase-closed' }),
-      ),
-    )
-    const other = { ...review, id: OTHER_ID, participantName: '李四', businessNo: '2023011043' }
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({
-            items: [
-              inboxRow(),
-              inboxRow({ instanceId: OTHER_ID, participantName: '李四', businessNo: '2023011043' }),
-            ],
-            nextCursor: null,
-            handledToday: 0,
-          }),
-        getReviewInstance: (request: { params: { instanceId: string } }) =>
-          Effect.succeed({ review: request.params.instanceId === OTHER_ID ? other : review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    const sendBack = async (words: string) => {
-      await page.getByRole('button', { name: /退回/ }).click()
-      await page.getByLabelText('审核意见', { exact: false }).fill(words)
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: /确认退回/ })
-        .click()
-    }
-    await sendBack('第一件缺少落款。')
-    // staging one moves the bench on to the next
-    await vi.waitFor(() => expect(addressNow()).toContain(OTHER_ID))
-    await sendBack('第二件日期不符。')
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledTimes(2), { timeout: 12_000 })
-    await vi.waitFor(() => expect(page.getByTestId('run-done').elements()).toHaveLength(0))
-
-    // both came back, each with its own words: the one the bench stands on,
-    // and the other one step along the queue
-    const said: Record<string, string> = {
-      [INSTANCE_ID]: '第一件缺少落款。',
-      [OTHER_ID]: '第二件日期不符。',
-    }
-    const reopen = async (id: string) => {
-      await vi.waitFor(() => expect(addressNow()).toContain(id))
-      await page.getByRole('button', { name: /退回/ }).click()
-      await expect.element(page.getByLabelText('审核意见', { exact: false })).toHaveValue(said[id])
-      await page.getByRole('dialog').getByRole('button', { name: /取消/ }).click()
-      await vi.waitFor(() => expect(page.getByRole('dialog').elements()).toHaveLength(0))
-    }
-    const second = addressNow().includes(OTHER_ID)
-    await reopen(second ? OTHER_ID : INSTANCE_ID)
-    await userEvent.keyboard(second ? 'k' : 'j')
-    await reopen(second ? INSTANCE_ID : OTHER_ID)
-  }, 45_000)
-
-  it('does not count a round somebody else settled first as handled here', async () => {
-    const decided = vi.fn(() => Effect.fail(apiError('ASSESSMENT_REVIEW_CONFLICT')))
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    await page.getByRole('button', { name: /退回/ }).click()
-    await page.getByLabelText('审核意见', { exact: false }).fill('证书缺少落款。')
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /确认退回/ })
-      .click()
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    await expect.element(page.getByTestId('run-done')).toHaveAttribute('data-handled', '0')
-  }, 30_000)
-
-  it('builds a supplement ask from the keyboard alone', async () => {
-    await screen(
-      {
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
-      ],
-    )
-
-    await page.getByTestId('act-supplement').click()
-    const panel = page.getByRole('dialog')
-    await expect.element(panel).toBeVisible()
-
-    // one requirement row to start with; ⌥T asks for a written answer and
-    // hands the cursor to the new row's name
-    await vi.waitFor(() => expect(document.querySelectorAll('[data-piece-slot]')).toHaveLength(1))
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { code: 'KeyT', altKey: true, bubbles: true }),
-    )
-    await vi.waitFor(() => expect(document.querySelectorAll('[data-piece-slot]')).toHaveLength(2))
-    await vi.waitFor(() =>
-      expect(document.activeElement?.getAttribute('data-piece-slot')).toBe('2'),
-    )
-
-    // ⌥1 walks back to the first row's name without the mouse
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { code: 'Digit1', altKey: true, bubbles: true }),
-    )
-    await vi.waitFor(() =>
-      expect(document.activeElement?.getAttribute('data-piece-slot')).toBe('1'),
-    )
+    await open({ reviews: [between] })
+    await userEvent.keyboard('a')
+    await expect.element(said('通过')).toMatchTextContent('通过后由「学院审核」继续审核。')
   })
 
-  it('picks a reason by its digit, shows it picked, and sends which one it is', async () => {
-    const decided = vi.fn(() =>
-      Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'rejected' } }),
-    )
-    await screen(
-      {
-        getBatch: () =>
-          Effect.succeed({
-            batch: {
-              ...batch(),
-              reviewReasons: {
-                reject: [
-                  { id: 'illegible', label: '材料不清晰' },
-                  { id: 'duplicate', label: '与已有申报重复' },
-                ],
-                escalate: [],
-              },
+  it('is an opinion in the middle of a recheck, whichever way it goes', async () => {
+    const middle = reviewOf({
+      chain: {
+        route: 'escalation',
+        stageId: 'panel',
+        normal: [stage('class', 0, '班级审核')],
+        escalation: [stage('panel', 0, '学院评议'), stage('office', 1, '教务处')],
+      },
+      actions: { ...reviewOf().actions, approvalConcludes: false, rejectionReturns: false },
+    })
+    await open({ reviews: [middle] })
+    await userEvent.keyboard('a')
+    await expect.element(said('同意通过')).toMatchTextContent('下一环节「教务处」')
+    // from one window straight to another
+    await userEvent.keyboard('r')
+    await expect.element(said('同意通过')).not.toBeInTheDocument()
+    await expect.element(said('不同意通过')).toMatchTextContent('本环节给出的是审核意见')
+    // advice is for whoever filed it, and this word never reaches them
+    expect(page.getByRole('button', { name: '添加字段' }).elements()).toHaveLength(0)
+  })
+
+  it('concludes an appeal where the round is one', async () => {
+    const appeal = reviewOf({
+      events: [
+        {
+          kind: 'appealed',
+          actorId: null,
+          actorName: null,
+          reason: null,
+          comment: '证书等级认定有误',
+          suggestedPayload: null,
+          at: new Date().toISOString(),
+        },
+      ],
+    })
+    await open({ reviews: [appeal] })
+    await expect.element(page.getByTestId('bench-notice')).toHaveAttribute('data-notice', 'appeal')
+    await userEvent.keyboard('a')
+    await expect.element(said('通过')).toMatchTextContent('通过后作为本次申诉的结论。')
+    await userEvent.keyboard('r')
+    await expect.element(said('不通过')).toMatchTextContent('不通过后作为本次申诉的结论。')
+  })
+})
+
+describe('not passing a claim', () => {
+  const asks = (over: Scene = {}): Scene => ({
+    batch: batchOf({ reviewReasons: REASONS }),
+    ...over,
+  })
+
+  it('owes a reason and a word, the reason at its digit', async () => {
+    const decided = answered('rejected')
+    await open(asks({ stubs: { decideReview: decided } }))
+    await userEvent.keyboard('r')
+    const refusing = said('不通过')
+    await expect.element(decide()).toBeDisabled()
+    // the window has the keyboard as it opens, and nothing in it is chosen
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('decision')
+    expect(refusing.getByRole('radio', { checked: true }).elements()).toHaveLength(0)
+    await userEvent.keyboard('2')
+    await expect.element(refusing.getByRole('radio', { name: '与已有申报重复' })).toBeChecked()
+    // picked, the next thing to do is to write: a digit is a digit there
+    await userEvent.keyboard('第1学期已申报')
+    await expect.element(opinion()).toHaveValue('第1学期已申报')
+    await expect.element(refusing.getByRole('radio', { name: '与已有申报重复' })).toBeChecked()
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    expect(sentTo(decided).payload).toMatchObject({
+      decision: 'reject',
+      reasonId: 'duplicate',
+      comment: '第1学期已申报',
+    })
+  }, 20_000)
+
+  it('says whether it can be put right and handed in again', async () => {
+    await open(asks())
+    await userEvent.keyboard('r')
+    await expect
+      .element(said('不通过'))
+      .toMatchTextContent('填报开放期间，参评人可以修改后重新提交。')
+  })
+
+  it('carries advice for single fields, in the kind of each', async () => {
+    const decided = answered('rejected')
+    const base = reviewOf()
+    await open({
+      reviews: [
+        reviewOf({
+          revision: {
+            ...base.revision,
+            payload: { name: '全国大学生数学竞赛', level: 'provincial', place: 2 },
+          },
+          form: {
+            itemType: 'evidence',
+            formConfig: {
+              fields: [
+                ...(base.form.formConfig as { fields: readonly unknown[] }).fields,
+                { key: 'place', type: 'integer', label: '获奖序位', min: 1, max: 10 },
+                // a key is the administrator's word, and this is one every
+                // object answers to
+                { key: 'constructor', type: 'text', label: '所在单位' },
+              ],
             },
-          }),
-        listReviewInbox: () =>
-          Effect.succeed({ items: [inboxRow()], nextCursor: null, handledToday: 0 }),
-        getReviewInstance: () => Effect.succeed({ review }),
-        decideReview: decided,
-      },
-      `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
-      [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: <ReviewInstancePage />,
-        },
+          },
+        }),
       ],
-    )
-
-    await page.getByRole('button', { name: /退回/ }).click()
-    const confirm = page.getByRole('dialog').getByRole('button', { name: /确认退回/ })
-    await expect
-      .element(page.getByRole('dialog').getByText('材料不清晰', { exact: false }))
-      .toBeVisible()
-
-    // the focus rests on the dialog, not on the first option: a ring there
-    // reads as "this one is chosen" when nothing is
-    expect(document.activeElement?.closest('[data-slot="toggle-group"]')).toBeNull()
-
-    // the second reason answers to its digit, and the pick is worn solid
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { key: '2', code: 'Digit2', bubbles: true }),
-    )
-    await vi.waitFor(() => {
-      const picked = document.querySelector('[data-state="on"]')
-      expect(picked?.textContent).toContain('与已有申报重复')
-      expect(picked?.querySelector('svg')).not.toBeNull()
+      stubs: { decideReview: decided },
     })
-    // the pick hands the cursor to the words: digits first, sentence next
-    expect(document.activeElement?.tagName).toBe('TEXTAREA')
+    await userEvent.keyboard('r')
+    await opinion().fill('序位与证书不符')
+    const add = page.getByRole('button', { name: '添加字段' })
+    await add.click()
+    // each beside what was filed, in words
+    await expect
+      .element(page.getByRole('menuitem', { name: /获奖级别/ }))
+      .toMatchTextContent('省部级')
+    await page.getByRole('menuitem', { name: /获奖序位/ }).click()
+    const place = page.getByRole('textbox', { name: '「获奖序位」的建议值' })
+    await place.fill('3x')
+    await expect.element(decide()).toBeDisabled()
+    await place.fill('3')
+    await add.click()
+    await page.getByRole('menuitem', { name: /所在单位/ }).click()
+    await page.getByRole('textbox', { name: '「所在单位」的建议值' }).fill('软件学院')
+    await add.click()
+    await page.getByRole('menuitem', { name: /竞赛名称/ }).click()
+    await page.getByRole('button', { name: '移除「竞赛名称」的修改建议' }).click()
+    await decide().click()
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    const advice = sentTo(decided).payload['suggestedPayload'] as Record<string, unknown>
+    // the whole filing with those fields changed: a number, not its text
+    expect(advice).toMatchObject({
+      name: '全国大学生数学竞赛',
+      level: 'provincial',
+      place: 3,
+    })
+    expect(Object.hasOwn(advice, 'constructor')).toBe(true)
+    expect(advice['constructor']).toBe('软件学院')
+  }, 20_000)
 
-    // a reason alone does not send: the written word is still required
-    await expect.element(confirm).toBeDisabled()
-    await page.getByLabelText('审核意见', { exact: false }).fill('与三月的献血申报是同一件事。')
-    await confirm.click()
-    await vi.waitFor(() => expect(decided).toHaveBeenCalledOnce(), { timeout: 8000 })
-    expect((decided.mock.calls[0] as unknown[])[0]).toMatchObject({
-      payload: {
-        decision: 'reject',
-        reasonId: 'duplicate',
-        comment: '与三月的献血申报是同一件事。',
+  it('is back on the bench where it did not go through, with what was written and advised', async () => {
+    const decided = refusedBy('phase-closed')
+    await open(asks({ rows: [waitingOf(1)], stubs: { decideReview: decided } }))
+    await userEvent.keyboard('r1')
+    await opinion().fill('证书缺少落款。')
+    await page.getByRole('button', { name: '添加字段' }).click()
+    await page.getByRole('menuitem', { name: /竞赛名称/ }).click()
+    await page.getByRole('textbox', { name: '「竞赛名称」的建议值' }).fill('全国大学生数学建模竞赛')
+    await decide().click()
+    // it was the last of the run, which is over for as long as it is out
+    const end = page.getByTestId('run-done')
+    await expect.element(end).toHaveAttribute('data-unconfirmed', '1')
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    await expect.element(end).not.toBeInTheDocument()
+    await expect.element(title()).toBeVisible()
+    await userEvent.keyboard('r')
+    await expect.element(opinion()).toHaveValue('证书缺少落款。')
+    await expect.element(page.getByRole('radio', { name: '证明材料无法清晰辨识' })).toBeChecked()
+    await expect
+      .element(page.getByRole('textbox', { name: '「竞赛名称」的建议值' }))
+      .toHaveValue('全国大学生数学建模竞赛')
+  }, 25_000)
+
+  it('keeps apart the words of two that did not go through', async () => {
+    const decided = refusedBy('phase-closed')
+    await open({ rows: [waitingOf(1), waitingOf(2)], stubs: { decideReview: decided } })
+    const refuse = async (words: string) => {
+      await userEvent.keyboard('r')
+      await opinion().fill(words)
+      await decide().click()
+    }
+    await refuse('第一件缺少落款。')
+    await expect.poll(addressNow).toContain(roundId(2))
+    await expect.element(page.getByText('李明').first()).toBeVisible()
+    await refuse('第二件日期不符。')
+    await expect.poll(() => decided.mock.calls.length, { timeout: 12_000 }).toBe(2)
+    await expect.element(page.getByTestId('run-done')).not.toBeInTheDocument()
+    const words = async () => {
+      await userEvent.keyboard('r')
+      const held = (opinion().element() as HTMLTextAreaElement).value
+      await userEvent.keyboard('{Escape}')
+      await expect.element(page.getByTestId('decision')).not.toBeInTheDocument()
+      return held
+    }
+    const second = addressNow().includes(roundId(2))
+    expect(await words()).toBe(second ? '第二件日期不符。' : '第一件缺少落款。')
+    await userEvent.keyboard(second ? 'k' : 'j')
+    await expect.poll(addressNow).toContain(roundId(second ? 1 : 2))
+    expect(await words()).toBe(second ? '第一件缺少落款。' : '第二件日期不符。')
+  }, 40_000)
+
+  it('does not count one that somebody else had settled already', async () => {
+    const decided = vi.fn(() => Effect.fail(apiError('ASSESSMENT_REVIEW_CONFLICT')))
+    await open({ rows: [waitingOf(1), waitingOf(2)], stubs: { decideReview: decided } })
+    await userEvent.keyboard('r')
+    await opinion().fill('证书缺少落款。')
+    await decide().click()
+    await expect.poll(addressNow).toContain(roundId(2))
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    await expect.element(page.getByTestId('bench-place')).toHaveAccessibleName('第 1 条，共 1 条')
+  }, 20_000)
+})
+
+describe('handing a claim on to be judged by others', () => {
+  it('says why, what to look into, and the steps it goes through', async () => {
+    const decided = answered('escalated')
+    await open({
+      batch: batchOf({ reviewReasons: REASONS }),
+      reviews: [
+        reviewOf({
+          chain: {
+            route: 'normal',
+            stageId: 'class',
+            normal: [stage('class', 0, '班级审核')],
+            escalation: [
+              stage('panel', 0, '学院评议'),
+              stage('nobody', 1, '无人环节', { skipped: 'no-holder' }),
+              stage('office', 2, null, { nodeName: '教务处', roleNames: ['复核员'] }),
+            ],
+          },
+          actions: { ...reviewOf().actions, escalate: available },
+        }),
+      ],
+      stubs: { decideReview: decided },
+    })
+    await userEvent.keyboard('e')
+    const raising = said('提请复核')
+    await expect.element(decide()).toBeDisabled()
+    // the steps nobody stands at are none it goes through
+    expect(
+      raising
+        .getByRole('listitem')
+        .elements()
+        .map((one) => one.textContent),
+    ).toEqual(['1学院评议', '2教务处 / 复核员'])
+    await userEvent.keyboard('1')
+    await page.getByRole('textbox', { name: '需要核实的内容' }).fill('请核实主办单位')
+    await decide().click()
+    await expect
+      .element(page.getByTestId('decision-staged'))
+      .toHaveAttribute('data-decision', 'escalate')
+    await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)
+    expect(sentTo(decided).payload).toMatchObject({
+      decision: 'escalate',
+      reasonId: 'doubtful',
+      comment: '请核实主办单位',
+    })
+  }, 20_000)
+})
+
+describe('asking for more', () => {
+  const terms = (over: object = {}) =>
+    batchOf({
+      response: { terms: { min: 1, max: 7, preset: 3 }, until: null, over: false, ...over },
+    })
+  const wants = () => page.getByRole('textbox', { name: '补充项名称' })
+  const write = async () => {
+    await userEvent.keyboard('s')
+    await page.getByRole('textbox', { name: '补充要求' }).fill('证书照片反光，无法辨识')
+    await wants().first().fill('获奖证书')
+  }
+
+  it('sends what is wanted, piece by piece, and how long there is to answer', async () => {
+    const asked = vi.fn((_input: { payload: unknown }) => Effect.succeed({ review: reviewOf() }))
+    await open({ batch: terms(), stubs: { requestSupplement: asked } })
+    await write()
+    await expect.element(said('要求补充材料')).toMatchTextContent('逾期未补充的，按未通过处理。')
+    // a piece added is the one to be named next, and nothing goes out unnamed
+    await page.getByRole('button', { name: '添加文字说明' }).click()
+    await expect.poll(() => wants().elements().length).toBe(2)
+    await expect.poll(() => document.activeElement).toBe(wants().nth(1).element())
+    await expect.element(decide()).toBeDisabled()
+    await wants().nth(1).fill('参赛经过')
+    await page.getByRole('radio', { name: '2 天' }).click()
+    await decide().click()
+    // it ends the reader's turn like any other decision
+    await expect.poll(addressNow).toContain(roundId(2))
+    await expect
+      .element(page.getByTestId('decision-staged'))
+      .toHaveAttribute('data-decision', 'supplement')
+    await expect.poll(() => asked.mock.calls.length, OUT).toBe(1)
+    expect(asked.mock.calls[0]![0].payload).toEqual({
+      instructions: '证书照片反光，无法辨识',
+      requirements: [
+        { label: '获奖证书', kind: 'file', required: true },
+        { label: '参赛经过', kind: 'text', required: false },
+      ],
+      within: { kind: 'days', days: 2 },
+      expectedStage: { route: 'normal', stageId: 'class' },
+    })
+  }, 20_000)
+
+  it('says that a decision being looked at again stands if nothing comes back', async () => {
+    await open({
+      batch: terms(),
+      reviews: [
+        reviewOf({
+          events: [{ ...reviewOf().events[0]!, kind: 'reopened', comment: '抽查' }],
+        }),
+      ],
+    })
+    await userEvent.keyboard('s')
+    await expect.element(said('要求补充材料')).toMatchTextContent('逾期未补充的，维持原结论。')
+  })
+
+  it('cannot go out once too little of the reviewing is left', async () => {
+    await open({ batch: terms({ until: new Date(Date.now() + HOUR).toISOString() }) })
+    await write()
+    await expect
+      .element(page.getByText('审核阶段剩余时间不足 1 天，不能要求补充材料。'))
+      .toBeVisible()
+    await expect.element(decide()).toBeDisabled()
+  })
+
+  it('goes out without a deadline where the round sets none', async () => {
+    const asked = vi.fn((_input: { payload: object }) => Effect.succeed({ review: reviewOf() }))
+    await open({ stubs: { requestSupplement: asked } })
+    await write()
+    expect(page.getByTestId('deadline').elements()).toHaveLength(0)
+    await decide().click()
+    await expect.poll(() => asked.mock.calls.length, OUT).toBe(1)
+    expect(asked.mock.calls[0]![0].payload).not.toHaveProperty('within')
+  }, 20_000)
+})
+
+describe('the end of a run', () => {
+  it('counts what was decided, and leads to the record and back', async () => {
+    const asked = vi.fn(() => Effect.succeed({ review: reviewOf() }))
+    await open({
+      rows: [waitingOf(1), waitingOf(2)],
+      stubs: {
+        decideReview: answered('approved'),
+        requestSupplement: asked,
+        getReviewDesk: () =>
+          Effect.succeed({ judging: true, waiting: 4, asked: 3, judgedToday: 2, items: [] }),
+      },
+      at: `/reviews/${roundId(1)}?run=${encodeURIComponent('q=数学')}`,
+    })
+    await userEvent.keyboard('a')
+    await decide().click()
+    await expect.poll(addressNow).toContain(roundId(2))
+    await userEvent.keyboard('s')
+    await page.getByRole('textbox', { name: '补充要求' }).fill('请补充')
+    await page.getByRole('textbox', { name: '补充项名称' }).fill('获奖证书')
+    await decide().click()
+    const end = page.getByTestId('run-done')
+    await expect.element(title()).toHaveTextContent('全部审核完毕')
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[data-tally]')].map((row) => [
+        row.dataset['tally'],
+        row.querySelector('dd')?.textContent,
+      ]),
+    ).toEqual([
+      ['approve', '1 条'],
+      ['supplement', '1 条'],
+    ])
+    await expect.element(end).toMatchTextContent('另有 3 条等待参评人补充材料')
+    // one is still on its way out, and counted among those that wait
+    await expect.element(end).toMatchTextContent('待审核列表中还有 3 条申报')
+    await expect.poll(() => asked.mock.calls.length, OUT).toBe(1)
+    await expect.element(end).toHaveAttribute('data-handled', '2')
+    await page.getByRole('button', { name: '查看审核记录' }).click()
+    await expect.poll(addressNow).toContain('view=done')
+    expect(addressNow()).toContain('when=today')
+  }, 25_000)
+
+  it('goes on to what has come since', async () => {
+    let come = false
+    await open({
+      stubs: {
+        decideReview: answered('approved'),
+        listReviewQueue: ({ query }: { query: Record<string, unknown> }) =>
+          Effect.succeed(queueOf(come ? [waitingOf(1), waitingOf(4)] : [waitingOf(1)], query)),
       },
     })
+    await userEvent.keyboard('a')
+    await decide().click()
+    await expect.element(page.getByTestId('run-done')).toBeVisible()
+    come = true
+    // the answer to the decision has the queue read again
+    await expect.poll(addressNow, OUT).toContain(roundId(4))
+    await expect.element(page.getByText('陈楠').first()).toBeVisible()
+  }, 20_000)
+})
+
+describe('the window a decision is said in', () => {
+  const boxOf = () => page.getByTestId('decision').element().getBoundingClientRect()
+  const drag = async (by: { x: number; y: number }) => {
+    const head = page
+      .getByTestId('decision')
+      .getByRole('heading')
+      .element()
+      .closest('div')!.parentElement!
+    const from = head.getBoundingClientRect()
+    const at = { x: from.left + 60, y: from.top + 20 }
+    const say = (type: string, x: number, y: number) =>
+      head.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          clientX: x,
+          clientY: y,
+        }),
+      )
+    head.setPointerCapture = () => {}
+    say('pointerdown', at.x, at.y)
+    say('pointermove', at.x + by.x / 2, at.y + by.y / 2)
+    say('pointerup', at.x + by.x, at.y + by.y)
+    await new Promise((settle) => setTimeout(settle, 50))
+  }
+
+  it('opens in its corner, stays where it is taken, and goes back at a key', async () => {
+    await open()
+    await userEvent.keyboard('a')
+    const home = boxOf()
+    expect(home.right).toBeGreaterThan(1400)
+    expect(page.getByRole('button', { name: '重置位置' }).elements()).toHaveLength(0)
+    await drag({ x: -500, y: -100 })
+    expect(boxOf().left).toBeCloseTo(home.left - 500, 0)
+    // where it was left is where the next one opens
+    await userEvent.keyboard('{Escape}')
+    await userEvent.keyboard('r')
+    expect(boxOf().right).toBeCloseTo(home.right - 500, 0)
+    await page.getByRole('button', { name: '重置位置' }).click()
+    expect(boxOf().right).toBeCloseTo(home.right, 0)
+    // and it is never taken where it cannot be reached again
+    await drag({ x: -4_000, y: -4_000 })
+    expect(boxOf().left).toBeGreaterThanOrEqual(0)
+    expect(boxOf().top).toBeGreaterThanOrEqual(0)
+  })
+
+  it('is brought back in sight where it was left on a larger page', async () => {
+    const kept = JSON.stringify({ x: -1_900, y: -900 })
+    await open({ storage: { 'qualy.review-window': kept } })
+    await userEvent.keyboard('a')
+    await expect.poll(() => boxOf().left).toBeGreaterThanOrEqual(0)
+    expect(boxOf().top).toBeGreaterThanOrEqual(0)
+    await page.viewport(1100, 700)
+    await expect.poll(() => boxOf().right).toBeLessThanOrEqual(1100)
+    await expect.poll(() => boxOf().bottom).toBeLessThanOrEqual(700)
+    // where it was put is kept for the larger page
+    expect(localStorage.getItem('qualy.review-window')).toBe(kept)
+  })
+
+  it('leaves the claim in reach while it is open', async () => {
+    await open()
+    await userEvent.keyboard('a')
+    await page
+      .getByTestId('bench-side')
+      .getByRole('tab', { name: /^其他申报/ })
+      .click()
+    await expect.element(page.getByText('该参评人没有其他申报')).toBeVisible()
+    await expect.element(said('通过')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(page.getByTestId('decision')).not.toBeInTheDocument()
+  })
+
+  it('comes up from below in the hand, with a key a finger wide', async () => {
+    const decided = answered('approved')
+    await open({ rows: [waitingOf(1)], stubs: { decideReview: decided } }, 390, 844)
+    await act('通过').click()
+    await expect.element(said('通过')).toBeVisible()
+    await expect.poll(() => boxOf().bottom).toBeLessThanOrEqual(845)
+    expect(boxOf().width).toBeCloseTo(390, 0)
+    expect(decide().element().getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
+    await decide().click()
+    await expect.element(page.getByTestId('run-done')).toBeVisible()
+    await page.getByRole('button', { name: /^撤回/ }).click()
+    await expect.element(act('通过')).toBeVisible()
+    expect(decided).not.toHaveBeenCalled()
   })
 })

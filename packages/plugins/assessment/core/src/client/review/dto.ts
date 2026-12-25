@@ -1,0 +1,10 @@
+import type { ApiResult } from '@qualy/web-runtime/api'
+import type { assessmentApi } from '../api.ts'
+
+/** one round as whoever judges it reads it */
+export type ReviewDto = ApiResult<typeof assessmentApi, 'assessment', 'getReviewInstance'>['review']
+
+/** another claim of the same person, and one of them whole */
+export type OthersDto = ApiResult<typeof assessmentApi, 'assessment', 'listOtherClaims'>
+export type OtherClaimDto = OthersDto['items'][number]
+export type OtherFilingDto = ApiResult<typeof assessmentApi, 'assessment', 'getOtherClaim'>['claim']

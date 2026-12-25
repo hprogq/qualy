@@ -1,0 +1,423 @@
+import { type ReactNode, useState } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import { XIcon } from 'lucide-react'
+import * as commonMessages from '@qualy/web-i18n/messages'
+import { Button } from '@qualy/ui/button'
+import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
+import { layout } from '@qualy/ui/theme/layout.stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useLingering } from '@qualy/ui/use-lingering'
+import { BasisTab } from './BasisTab.tsx'
+import type { BenchProps } from './Bench.tsx'
+import { ClaimFacts, ClaimHead } from './ClaimHead.tsx'
+import { CourseTab } from './CourseTab.tsx'
+import { FiledTable, Notices, OldFiles } from './FiledColumn.tsx'
+import { OtherReader, SameAgain } from './OtherReader.tsx'
+import { OthersTab } from './OthersTab.tsx'
+import { PaperCard, PaperCover, PaperView } from './PaperPane.tsx'
+import type { Paper } from './papers.ts'
+import type { BenchRow } from './rows.ts'
+import { showPaper } from './show-paper.ts'
+import type { SideFace } from './side.ts'
+import type { OpenClaim } from './use-claim.ts'
+import * as m from '#messages'
+
+// The bench in the hand: one face at a time under the claim's name, the
+// papers and another claim as sheets from below that leave the page in sight,
+// and the four ways it may leave always at the foot.
+
+const styles = stylex.create({
+  tabs: {
+    display: 'flex',
+    flexShrink: 0,
+    gap: 22,
+    paddingInline: layout.pageGutter,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+    overflowX: 'auto',
+    scrollbarWidth: 'none',
+  },
+  tab: {
+    position: 'relative',
+    height: 46,
+    flexShrink: 0,
+    padding: 0,
+    fontSize: 15,
+    whiteSpace: 'nowrap',
+    color: tokens.surfaceMutedForeground,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+  },
+  on: {
+    fontWeight: 600,
+    color: tokens.foreground,
+    boxShadow: {
+      default: `inset 0 -2px 0 ${tokens.foreground}`,
+      ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}`,
+    },
+  },
+  dot: {
+    position: 'absolute',
+    insetInlineEnd: -9,
+    insetBlockStart: 12,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: tokens.warning,
+  },
+  face: {
+    '--bench-side-ground': tokens.surface,
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    paddingBlockEnd: 24,
+    paddingInline: layout.pageGutter,
+    overflowY: 'auto',
+    overscrollBehaviorY: 'contain',
+    fontSize: 15,
+    lineHeight: '23px',
+  },
+  shared: {
+    display: 'block',
+    minHeight: 32,
+    padding: 0,
+    fontSize: 13,
+    lineHeight: '18px',
+    textAlign: 'start',
+    color: tokens.warningForeground,
+    textDecorationLine: 'underline',
+    textDecorationColor: `color-mix(in oklab, ${tokens.warningForeground} 35%, transparent)`,
+    textUnderlineOffset: 3,
+  },
+  // ---- what comes up from below ----
+  sheet: {
+    height: '91dvh',
+    maxHeight: '91dvh',
+    overflow: 'hidden',
+    borderStartStartRadius: 18,
+    borderStartEndRadius: 18,
+    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 5%, ${tokens.background})`,
+  },
+  sheetHead: {
+    flexShrink: 0,
+    paddingBlockStart: 8,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+    backgroundColor: tokens.background,
+  },
+  grab: {
+    display: 'block',
+    width: 36,
+    height: 4,
+    marginInline: 'auto',
+    borderRadius: 2,
+    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 20%, transparent)`,
+  },
+  sheetLine: {
+    display: 'flex',
+    height: 46,
+    alignItems: 'center',
+    gap: 10,
+    paddingInlineStart: 18,
+    paddingInlineEnd: 4,
+  },
+  sheetName: {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 16,
+    lineHeight: '24px',
+    fontWeight: 600,
+  },
+  sheetAbout: { flexShrink: 0, fontSize: 13.5, color: tokens.mutedForeground },
+  shut: { marginInlineStart: 'auto' },
+  papers: {
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    paddingBlockStart: 14,
+    paddingBlockEnd: 24,
+    paddingInline: layout.pageGutter,
+    overflow: 'auto',
+    overscrollBehavior: 'contain',
+    // a photograph is read closely by pinching it
+    touchAction: 'pan-x pan-y pinch-zoom',
+  },
+  other: {
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+  },
+  filed: {
+    flexShrink: 0,
+    paddingBlockStart: 10,
+    paddingBlockEnd: 'max(14px, env(safe-area-inset-bottom))',
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
+    backgroundColor: tokens.surface,
+  },
+  filedName: {
+    paddingInline: layout.pageGutter,
+    paddingBlockEnd: 6,
+    fontSize: 13,
+    color: tokens.mutedForeground,
+  },
+  filedList: {
+    display: 'flex',
+    gap: 8,
+    margin: 0,
+    paddingInline: layout.pageGutter,
+    overflowX: 'auto',
+    scrollbarWidth: 'none',
+  },
+  filedOne: {
+    maxWidth: 200,
+    flexShrink: 0,
+    paddingBlock: 7,
+    paddingInline: 12,
+    borderRadius: 10,
+    backgroundColor: tokens.surfaceMuted,
+  },
+  filedKey: { fontSize: 12.5, lineHeight: '17px', color: tokens.mutedForeground },
+  filedSays: {
+    margin: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 15,
+    lineHeight: '22px',
+    fontWeight: 500,
+  },
+})
+
+type Face = 'filed' | SideFace
+
+/** a sheet from below with a head to pull it down by */
+function Below({
+  open,
+  name,
+  about,
+  testId,
+  onShut,
+  children,
+}: {
+  open: boolean
+  name: string
+  about?: string
+  testId: string
+  onShut: () => void
+  children: ReactNode
+}) {
+  return (
+    <Sheet open={open} onOpenChange={(next) => !next && onShut()}>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        restfulFocus
+        data-testid={testId}
+        xstyle={styles.sheet}
+      >
+        <div data-sheet-grab {...stylex.props(styles.sheetHead)}>
+          <span aria-hidden {...stylex.props(styles.grab)} />
+          <div {...stylex.props(styles.sheetLine)}>
+            <SheetTitle {...stylex.props(styles.sheetName)}>{name}</SheetTitle>
+            {about !== undefined && <span {...stylex.props(styles.sheetAbout)}>{about}</span>}
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label={commonMessages.action_close()}
+              onClick={onShut}
+              className={stylex.props(styles.shut).className}
+            >
+              <XIcon aria-hidden />
+            </Button>
+          </div>
+        </div>
+        {children}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** the answers that fit under a photograph held up against them */
+function FiledStrip({ rows }: { rows: readonly BenchRow[] }) {
+  const said = rows.filter((row) => row.papers === null && !row.reviewersOwn && row.says !== '')
+  if (said.length === 0) return null
+  return (
+    <div {...stylex.props(styles.filed)}>
+      <div {...stylex.props(styles.filedName)}>{m.review_payloadTitle()}</div>
+      <dl {...stylex.props(styles.filedList)}>
+        {said.map((row) => (
+          <div key={row.key} {...stylex.props(styles.filedOne)}>
+            <dt {...stylex.props(styles.filedKey)}>{row.name}</dt>
+            <dd {...stylex.props(styles.filedSays)}>{row.says}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+export function Hand({
+  claim,
+  foot,
+  act,
+  ...props
+}: { claim: OpenClaim; foot: ReactNode; act: ReactNode } & BenchProps) {
+  const { batch, review, shut, window, now, notice, head } = props
+  const { papers, others, passing } = claim
+  const [face, setFace] = useState<Face>('filed')
+  const [papersOpen, setPapersOpen] = useState(false)
+  // a sheet keeps what it shows while it goes down
+  const other = useLingering(claim.other)
+  const otherOpen = claim.other !== null && claim.reading === 'other'
+  const faces: readonly { readonly face: Face; readonly name: string; readonly dot?: string }[] = [
+    { face: 'filed', name: m.review_payloadTitle() },
+    {
+      face: 'course',
+      name: m.bench_course(),
+      ...(claim.face === 'course' ? { dot: m.bench_courseSee() } : {}),
+    },
+    ...(review.context === null
+      ? []
+      : [
+          { face: 'basis' as const, name: m.bench_basis() },
+          {
+            face: 'others' as const,
+            name: m.bench_others(),
+            ...(others.shared.size === 0 ? {} : { dot: m.bench_sameFile() }),
+          },
+        ]),
+  ]
+  const showPapers = (paper?: Paper) => {
+    setPapersOpen(true)
+    // once the sheet is there to scroll
+    if (paper !== undefined) setTimeout(() => showPaper(paper.n), 60)
+  }
+  const sharedNote = (row: BenchRow) => {
+    const entryId = claim.sharedWith(row)
+    return entryId === undefined ? null : (
+      <button
+        type="button"
+        onClick={() => claim.openOther(entryId)}
+        {...stylex.props(styles.shared)}
+      >
+        {m.bench_fileUsed()}
+      </button>
+    )
+  }
+  const first = papers[0]
+  return (
+    <>
+      {head(null)}
+      <ClaimHead
+        review={review}
+        history={claim.history}
+        window={window}
+        now={now}
+        onCourse={() => setFace('course')}
+      >
+        {first !== undefined && (
+          <PaperCover id={first.id} many={papers.length} onPick={() => showPapers()} />
+        )}
+      </ClaimHead>
+      <div role="tablist" aria-label={m.bench_faces()} {...stylex.props(styles.tabs)}>
+        {faces.map((one) => (
+          <button
+            key={one.face}
+            type="button"
+            role="tab"
+            aria-selected={one.face === face}
+            data-face={one.face}
+            onClick={() => setFace(one.face)}
+            {...stylex.props(styles.tab, one.face === face && styles.on)}
+          >
+            {one.name}
+            {one.dot !== undefined && one.face !== face && (
+              <span role="img" aria-label={one.dot} {...stylex.props(styles.dot)} />
+            )}
+          </button>
+        ))}
+      </div>
+      {notice}
+      <div key={face} role="tabpanel" data-testid="bench-face" {...stylex.props(styles.face)}>
+        {face === 'filed' ? (
+          <>
+            <Notices notices={claim.notices} comparison={claim.comparison} />
+            <FiledTable
+              rows={claim.rows}
+              versus={claim.comparison?.versus ?? null}
+              passing={passing}
+              decides={!shut && review.capabilities.canDecide}
+              paperOf={(paper) => (
+                <PaperCard key={paper.id} id={paper.id} onPick={() => showPapers(paper)} />
+              )}
+              oldFiles={(ids) => <OldFiles ids={ids} />}
+              sharedNote={sharedNote}
+            />
+          </>
+        ) : face === 'basis' ? (
+          <BasisTab review={review} />
+        ) : face === 'others' ? (
+          <OthersTab others={others} openId={null} onOpen={claim.openOther} />
+        ) : (
+          <>
+            <ClaimFacts review={review} history={claim.history} window={window} now={now} />
+            {claim.history !== undefined && <CourseTab review={review} history={claim.history} />}
+          </>
+        )}
+      </div>
+      {foot}
+      <Below
+        open={papersOpen}
+        name={m.bench_papers()}
+        about={m.bench_files({ count: papers.length })}
+        testId="papers-sheet"
+        onShut={() => setPapersOpen(false)}
+      >
+        <div data-papers="" {...stylex.props(styles.papers)}>
+          {papers.map((paper) => (
+            <PaperView key={paper.id} id={paper.id} n={paper.n} added={paper.added} />
+          ))}
+        </div>
+        <FiledStrip rows={claim.rows} />
+      </Below>
+      <Below
+        open={otherOpen}
+        name={other?.name ?? ''}
+        testId="other-sheet"
+        onShut={claim.shutOther}
+      >
+        {other !== null && (
+          <>
+            <div {...stylex.props(styles.other)}>
+              <OtherReader
+                instanceId={review.id}
+                entryId={other.claim.entryId}
+                batchName={batch.name}
+              />
+            </div>
+            {!shut && claim.refuseAsDuplicate !== undefined && (
+              <SameAgain
+                onRefuse={() => {
+                  claim.shutOther()
+                  claim.refuseAsDuplicate?.()
+                }}
+              />
+            )}
+          </>
+        )}
+      </Below>
+      {act}
+    </>
+  )
+}

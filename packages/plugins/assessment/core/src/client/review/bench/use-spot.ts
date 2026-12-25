@@ -1,0 +1,118 @@
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
+
+// Where the reader left the window a decision is said in. All four of them
+// stand in one place, kept on this device; none kept is the corner it opens
+// in by itself.
+
+const KEPT = 'qualy.review-window'
+const EDGE = 8
+
+export interface Spot {
+  readonly x: number
+  readonly y: number
+}
+const HOME: Spot = { x: 0, y: 0 }
+
+const read = (): Spot => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEPT) ?? 'null') as Partial<Spot> | null
+    return typeof kept?.x === 'number' && typeof kept.y === 'number'
+      ? { x: kept.x, y: kept.y }
+      : HOME
+  } catch {
+    return HOME
+  }
+}
+const write = (spot: Spot) => {
+  try {
+    if (spot.x === 0 && spot.y === 0) localStorage.removeItem(KEPT)
+    else localStorage.setItem(KEPT, JSON.stringify(spot))
+  } catch {
+    // a browser that keeps nothing keeps it for as long as the page is open
+  }
+}
+
+/** the farthest it may go and still be all there, given where it stands now */
+interface Reach {
+  readonly from: Spot
+  readonly least: Spot
+  readonly most: Spot
+}
+
+export const useSpot = () => {
+  const [spot, setSpot] = useState<Spot>(HOME)
+  // read once the page is up: the html a server drew has it in its corner
+  useEffect(() => setSpot(read()), [])
+  const grip = useRef<Reach | null>(null)
+  const now = useRef(spot)
+  now.current = spot
+  const within = (reach: Reach, event: PointerEvent): Spot => {
+    const hold = (axis: 'x' | 'y', at: number) =>
+      Math.round(Math.max(reach.least[axis], Math.min(reach.most[axis], at - reach.from[axis])))
+    return { x: hold('x', event.clientX), y: hold('y', event.clientY) }
+  }
+  return {
+    spot,
+    /**
+     * Brings it back inside the room where it stands out of it: it was left
+     * there in a larger window, or has grown since. Where it was put is kept
+     * as it was put.
+     */
+    fit: useCallback((window: HTMLElement) => {
+      const box = window.getBoundingClientRect()
+      const room = window.closest('[data-bench]')?.getBoundingClientRect()
+      if (room === undefined || grip.current !== null) return
+      // whole pixels, and always to the inner side of the edge
+      const by = (least: number, from: number, to: number, most: number) =>
+        from < least
+          ? Math.ceil(least - from)
+          : to > most
+            ? Math.max(Math.floor(most - to), Math.ceil(least - from))
+            : 0
+      const x = by(room.left + EDGE, box.left, box.right, room.right - EDGE)
+      const y = by(room.top + EDGE, box.top, box.bottom, room.bottom - EDGE)
+      if (x !== 0 || y !== 0) setSpot((at) => ({ x: at.x + x, y: at.y + y }))
+    }, []),
+    moved: spot.x !== 0 || spot.y !== 0,
+    reset: useCallback(() => {
+      setSpot(HOME)
+      write(HOME)
+    }, []),
+    /** the handlers of the bar it is taken by; `room` is what it stays inside */
+    grip: {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        if (event.button !== 0 || (event.target as Element).closest('button') !== null) return
+        const box = event.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect()
+        const room = event.currentTarget.closest('[data-bench]')?.getBoundingClientRect()
+        if (box === undefined || room === undefined) return
+        const at = now.current
+        grip.current = {
+          from: { x: event.clientX - at.x, y: event.clientY - at.y },
+          least: { x: room.left + EDGE - (box.left - at.x), y: room.top + EDGE - (box.top - at.y) },
+          most: {
+            x: room.right - EDGE - (box.right - at.x),
+            y: room.bottom - EDGE - (box.bottom - at.y),
+          },
+        }
+        event.currentTarget.setPointerCapture(event.pointerId)
+        event.preventDefault()
+      },
+      onPointerMove: (event: PointerEvent<HTMLElement>) => {
+        if (grip.current !== null) setSpot(within(grip.current, event))
+      },
+      onPointerUp: (event: PointerEvent<HTMLElement>) => {
+        if (grip.current === null) return
+        const next = within(grip.current, event)
+        grip.current = null
+        setSpot(next)
+        write(next)
+      },
+      onPointerCancel: () => {
+        grip.current = null
+        write(now.current)
+      },
+    },
+  }
+}
+
+export type WindowSpot = ReturnType<typeof useSpot>

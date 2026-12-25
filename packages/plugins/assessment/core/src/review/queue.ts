@@ -1,354 +1,351 @@
-import { Effect } from 'effect'
-import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
-import { type BadRequest, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { Clock, Effect } from 'effect'
+import { BadRequest, pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
+import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { oneBatch } from '../batch/db.ts'
-import { projectEntrySummary } from '../entry/summary.ts'
-import { ReviewNotFound } from '../errors.ts'
-import { activeParticipantByUser } from '../roster/db.ts'
-import { dieQuery } from '../server/context.ts'
-import { decisionsToday, siblingFilingOf, votesToday } from './context-db.ts'
-import { instanceOf } from './db.ts'
-import type { ReviewDeps } from './deps.ts'
-import type { ReviewDetail } from './detail.ts'
-import { activeReviewBatches } from './inbox-db.ts'
 import {
-  awaitingNumberedPage,
-  inboxNumberedPage,
-  type InboxQuery,
-  type QueueGroup,
-  type QueueMark,
+  type ColumnFacts,
+  type FieldColumn,
+  narrowingsOf,
+  orderOf,
+} from '../claims-table/columns.ts'
+import { fieldColumnsOfItem } from '../claims-table/versions-db.ts'
+import { courseEventsOf } from '../entry/course-db.ts'
+import { type ClaimCourse, coursesOf } from '../entry/course.ts'
+import { identityPartsOf, type LinePart, lineOf } from '../entry/identity.ts'
+import { BatchNotFound } from '../errors.ts'
+import { dieQuery } from '../server/context.ts'
+import { decisionsToday, votesToday } from './context-db.ts'
+import type { ReviewDeps } from './deps.ts'
+import type { RoundSort } from './round-sorts.ts'
+import {
+  type AskedRow,
+  askedPage,
+  judgedItemsOf,
+  LONGEST_FIRST,
+  pathOfUnit,
+  roundSortOf,
+  unitsAbove,
+  WAITING_COLUMNS,
+  waitingByItem,
+  waitingPage,
+  type WaitingRow,
+  waitingRowsOf,
 } from './queue-db.ts'
-import type { ReviewStanding } from './standing.ts'
-import { reviewersVeiled } from './veil.ts'
-import type { AwaitingItem, ReviewDetailView, ReviewInboxItem, ReviewSiblingView } from './views.ts'
 
-// What waits for a reviewer, and one round opened from there.
+// What a reviewer's desk holds: how much waits, which claims those are, and
+// what they have asked for and not been given.
 
-/**
- * The claim's identity line for the queue and the sibling strip, in the
- * shared projection (§32.74): the item's elected summary fields, or the
- * first identifying ones. `files` stays in the shape for the wire, and is
- * always null now - an attachment count never identified a claim.
- */
-export const summaryValues = (
-  formConfig: unknown,
-  payload: unknown,
-  displayConfig: unknown,
-): readonly { label: string; value: string; files: number | null }[] =>
-  projectEntrySummary({ formConfig, displayConfig, payload }).map((part) => ({
-    label: part.label,
-    value: part.value,
-    files: null,
-  }))
-
-export interface QueueMethods {
-  readonly listReviewInbox: (
-    tenantId: string,
-    page: {
-      page?: string
-      limit?: string
-      batchId?: string
-      view?: 'item' | 'person' | 'time'
-      itemId?: string
-      person?: string
-      unitId?: string
-      search?: string
-      groupPage?: string
-      groupOrder?: 'largest'
-      groupSearch?: string
-      layout?: 'overview'
-      day?: string
-      mark?: QueueMark
-      focus?: string
-      exclude?: readonly string[]
-    },
-    as: Principal,
-  ) => Effect.Effect<
-    {
-      items: readonly ReviewInboxItem[]
-      total: number
-      page: number
-      pageSize: number
-      queueTotal: number
-      filteredTotal: number
-      /** how many rounds of each mark the narrowed queue holds, the mark aside */
-      marks: { all: number; escalated: number; resubmitted: number; supplemented: number }
-      groups: readonly QueueGroup[]
-      groupTotal: number
-      groupPage: number
-      selected: string | null
-      itemOptions: readonly { id: string; name: string }[]
-      unitOptions: readonly { id: string; name: string }[]
-      queueFirstId: string | null
-      filteredFirstId: string | null
-      firstId: string | null
-      previousId: string | null
-      nextId: string | null
-      handledToday: number
-      /** whether the phase opens judging in the batch asked about */
-      judging: boolean
-    },
-    BadRequest
-  >
-  readonly listAwaitingSupplements: (
-    tenantId: string,
-    page: { batchId: string; page?: string; limit?: string },
-    as: Principal,
-  ) => Effect.Effect<
-    {
-      items: readonly AwaitingItem[]
-      total: number
-      page: number
-      pageSize: number
-      answered: number
-    },
-    BadRequest
-  >
-  readonly getReviewInstance: (
-    tenantId: string,
-    instanceId: string,
-    as: Principal,
-  ) => Effect.Effect<ReviewDetailView, ReviewNotFound>
-  readonly getReviewSibling: (
-    tenantId: string,
-    instanceId: string,
-    entryId: string,
-    as: Principal,
-  ) => Effect.Effect<ReviewSiblingView, ReviewNotFound>
+/** how much there is to do, before any of it is looked at */
+export interface ReviewDeskView {
+  /** whether the phase opens judging now; while it does not, nothing waits however much is out */
+  readonly judging: boolean
+  readonly waiting: number
+  /** the asks this reader sent that are still out */
+  readonly asked: number
+  /** the claims this reader judged today, on the batch's own calendar */
+  readonly judgedToday: number
+  /** the questions that come to this desk: any with claims waiting, or judged on here before */
+  readonly items: readonly { readonly itemId: string; readonly waiting: number }[]
 }
 
-export const makeQueueMethods = (
-  deps: ReviewDeps,
-  { assembleDetail }: ReviewDetail,
-  { mayRead }: ReviewStanding,
-): QueueMethods => {
+export interface WaitingClaim extends Pick<
+  ClaimCourse,
+  'done' | 'total' | 'step' | 'waitingSince'
+> {
+  readonly instanceId: string
+  readonly entryId: string
+  readonly itemId: string
+  readonly itemTitle: string
+  readonly participantId: string
+  readonly participantName: string
+  readonly businessNo: string | null
+  readonly unitName: string | null
+  /** the claim's identity line, in the parts every list draws it from */
+  readonly name: readonly LinePart[]
+  /** what sort of round it is here in */
+  readonly sort: RoundSort
+  readonly roundNo: number
+  readonly submittedAt: number
+  /** what it says in the columns of its question's fields, by their keys */
+  readonly cells: Readonly<Record<string, string>>
+}
+
+export interface ReviewQueuePage {
+  readonly items: readonly WaitingClaim[]
+  readonly total: number
+  readonly page: number
+  readonly pageSize: number
+  readonly fields: readonly FieldColumn[]
+  readonly facts: readonly ColumnFacts[]
+  readonly people: number
+  readonly units: readonly {
+    readonly id: string
+    readonly name: string
+    readonly parentId: string | null
+    readonly many: number
+  }[]
+  readonly firstId: string | null
+  readonly at: {
+    readonly place: number
+    readonly previousId: string | null
+    readonly nextId: string | null
+  } | null
+}
+
+export interface ReviewQueueRequest {
+  readonly page?: string | undefined
+  readonly limit?: string | undefined
+  readonly itemId?: string | undefined
+  readonly unitId?: string | undefined
+  readonly search?: string | undefined
+  readonly filter?: string | undefined
+  readonly sort?: string | undefined
+  readonly focus?: string | undefined
+  readonly exclude?: readonly string[] | undefined
+}
+
+/** an ask that is out, with what the claim it is about is called */
+export interface AskedClaim extends Omit<AskedRow, 'payload' | 'formConfig' | 'displayConfig'> {
+  readonly name: readonly LinePart[]
+}
+
+type Refusal = BatchNotFound | AccessDenied
+
+export interface QueueMethods {
+  readonly getReviewDesk: (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) => Effect.Effect<ReviewDeskView, Refusal>
+  readonly listReviewQueue: (
+    tenantId: string,
+    batchId: string,
+    request: ReviewQueueRequest,
+    as: Principal,
+  ) => Effect.Effect<ReviewQueuePage, Refusal | BadRequest>
+  readonly listAwaitingSupplements: (
+    tenantId: string,
+    batchId: string,
+    request: {
+      readonly page?: string | undefined
+      readonly limit?: string | undefined
+      readonly search?: string | undefined
+    },
+    as: Principal,
+  ) => Effect.Effect<
+    {
+      readonly items: readonly AskedClaim[]
+      readonly total: number
+      readonly page: number
+      readonly pageSize: number
+    },
+    Refusal | BadRequest
+  >
+}
+
+/** how many claims a page of the table holds, unless somebody says */
+const PAGE = 50
+
+const nameOf = (row: Pick<WaitingRow, 'payload' | 'formConfig' | 'displayConfig'>) =>
+  lineOf(identityPartsOf(row))
+
+export const makeQueueMethods = (deps: ReviewDeps): QueueMethods => {
   const { withDb } = deps
 
-  /** the batches where judging is open this minute, out of those with work */
-  const openBatches = (tenantId: string, batchIds: readonly string[]) =>
-    Effect.gen(function* () {
-      const open: string[] = []
-      for (const batchId of new Set(batchIds)) {
-        const gate = yield* deps.reviewGate(tenantId, batchId)
-        if (gate.allowed) open.push(batchId)
-      }
-      return open
-    })
+  const visibleBatch = Effect.fnUntraced(function* (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) {
+    const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
+    if (batch === null) return yield* new BatchNotFound()
+    yield* deps.requireBatchVisible(tenantId, batchId, as)
+    return batch
+  })
 
-  const listReviewInbox: QueueMethods['listReviewInbox'] = Effect.fn('Assessment.listReviewInbox')(
-    function* (tenantId, page, as) {
-      const limit = pageSize(page.limit, DEFAULT_PAGE_SIZE)
-      const withWork = yield* dieQuery(withDb(activeReviewBatches(tenantId)))
-      const asked =
-        page.batchId === undefined ? withWork : withWork.filter((one) => one === page.batchId)
-      const open = yield* openBatches(tenantId, asked)
-      // a day of the queue is the batch's day
-      const asking =
-        page.batchId === undefined
-          ? null
-          : yield* dieQuery(withDb(oneBatch(tenantId, page.batchId)))
-      const result = yield* dieQuery(
+  const getReviewDesk: QueueMethods['getReviewDesk'] = Effect.fn('Assessment.getReviewDesk')(
+    function* (tenantId, batchId, as) {
+      const batch = yield* visibleBatch(tenantId, batchId, as)
+      const reader = { tenantId, batchId, userId: as.userId }
+      const judging = (yield* deps.reviewGate(tenantId, batchId)).allowed
+      const today = { ...reader, timezone: batch.timezone }
+      return yield* dieQuery(
         withDb(
           transaction(
-            inboxNumberedPage({
-              ...page,
-              tenantId,
-              userId: as.userId,
-              batchIds: open,
-              page: pageNumber(page.page),
-              groupPage: pageNumber(page.groupPage),
-              overview: page.layout === 'overview',
-              batchClock: page.batchId !== undefined,
-              limit,
-            } satisfies InboxQuery),
+            Effect.gen(function* () {
+              const waiting = judging ? yield* waitingByItem(reader) : new Map<string, number>()
+              const known = new Set([...waiting.keys(), ...(yield* judgedItemsOf(reader))])
+              const asked = yield* askedPage({ ...reader, search: '', page: 1, limit: 1 })
+              return {
+                judging,
+                waiting: [...waiting.values()].reduce((sum, one) => sum + one, 0),
+                asked: asked.total,
+                // events and votes are two shapes of one day's work: a panel
+                // vote deliberately writes no event until its sitting concludes
+                judgedToday: (yield* decisionsToday(today)) + (yield* votesToday(today)),
+                items: [...known].map((itemId) => ({ itemId, waiting: waiting.get(itemId) ?? 0 })),
+              }
+            }),
             { isolation: 'repeatable read', readOnly: true },
           ),
         ),
       )
-      // an empty queue in a phase that keeps judging shut is not a quiet
-      // day, and the screen says which it is
-      const judging =
-        page.batchId === undefined || (yield* deps.reviewGate(tenantId, page.batchId)).allowed
-      // the day's count belongs to a batch: a day is a timezone's, and only
-      // a batch has one, so the cross-batch queue simply does not count
-      let handledToday = 0
-      if (page.batchId !== undefined) {
-        const batch = asking
-        if (batch !== null) {
-          const asked = {
-            tenantId,
-            batchId: page.batchId,
-            userId: as.userId,
-            timezone: batch.timezone,
-          }
-          // events and votes are two shapes of one day's work: a panel vote
-          // deliberately writes no event until its sitting concludes
-          handledToday =
-            (yield* dieQuery(withDb(decisionsToday(asked)))) +
-            (yield* dieQuery(withDb(votesToday(asked))))
-        }
-      }
-      return {
-        ...result,
-        items: result.items.map((row) => ({
-          instanceId: row.instanceId,
-          entryId: row.entryId,
-          batchId: row.batchId,
-          batchName: row.batchName,
-          itemId: row.itemId,
-          itemTitle: row.itemTitle,
-          participantId: row.participantId,
-          participantName: row.participantName,
-          businessNo: row.businessNo,
-          unitId: row.unitId,
-          unitName: row.unitName,
-          roundNo: row.roundNo,
-          route: row.route,
-          values: summaryValues(row.formConfig, row.payload, row.displayConfig),
-          attachmentCount: row.attachmentCount,
-          supplemented: row.supplemented,
-          submittedAt: row.submittedAt,
-        })),
-        handledToday,
-        judging,
-      }
     },
   )
 
-  /**
-   * What this reviewer's step is waiting on somebody else for.
-   *
-   * Its own list rather than a corner of the queue: the queue is what can be
-   * decided now, and a round paused for material cannot. Kept beside it all
-   * the same, because an ask nobody can see is an ask nobody follows up.
-   */
+  const listReviewQueue: QueueMethods['listReviewQueue'] = Effect.fn('Assessment.listReviewQueue')(
+    function* (tenantId, batchId, request, as) {
+      yield* visibleBatch(tenantId, batchId, as)
+      const limit = pageSize(request.limit, PAGE)
+      const itemId = request.itemId ?? null
+      const fields =
+        itemId === null
+          ? []
+          : yield* dieQuery(withDb(fieldColumnsOfItem(tenantId, batchId, itemId)))
+      const known = new Set([...WAITING_COLUMNS, ...fields.map(({ key }) => key)])
+      const narrowings = narrowingsOf(request.filter, known)
+      if (narrowings === null)
+        return yield* new BadRequest({ message: 'the filter is not usable here' })
+      const judging = (yield* deps.reviewGate(tenantId, batchId)).allowed
+      const empty: ReviewQueuePage = {
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: limit,
+        fields,
+        facts: [],
+        people: 0,
+        units: [],
+        firstId: null,
+        at: null,
+      }
+      // nothing waits while the phase keeps judging shut, however much is out
+      if (!judging) return empty
+      const now = yield* Clock.currentTimeMillis
+      return yield* dieQuery(
+        withDb(
+          transaction(
+            Effect.gen(function* () {
+              const under =
+                request.unitId === undefined ? null : yield* pathOfUnit(tenantId, request.unitId)
+              // a unit that is not there has nobody under it
+              if (request.unitId !== undefined && under === null) return empty
+              const table = yield* waitingPage({
+                tenantId,
+                batchId,
+                userId: as.userId,
+                itemId,
+                fields,
+                under,
+                search: request.search?.trim() ?? '',
+                narrowings,
+                order: orderOf(request.sort, known, LONGEST_FIRST),
+                page: pageNumber(request.page),
+                limit,
+                focus: request.focus ?? null,
+                exclude: request.exclude ?? [],
+                now,
+              })
+              const ids = table.rows.map(({ id }) => id)
+              const rows = yield* waitingRowsOf(tenantId, ids)
+              const courses = yield* coursesOf({
+                tenantId,
+                batchId,
+                rounds: [...rows.values()].map(({ round }) => round),
+                events: yield* courseEventsOf(tenantId, ids),
+              })
+              const many = new Map(table.units.map((unit) => [unit.id, unit.many]))
+              return {
+                items: table.rows.flatMap(({ id, cells }): readonly WaitingClaim[] => {
+                  const row = rows.get(id)
+                  if (row === undefined) return []
+                  const { steps, waitingSince } = courses.get(id)!
+                  const here = steps.find((step) => step.state === 'current')
+                  return [
+                    {
+                      instanceId: id,
+                      entryId: row.round.entryId,
+                      itemId: row.round.itemId,
+                      itemTitle: row.itemTitle,
+                      participantId: row.participantId,
+                      participantName: row.participantName,
+                      businessNo: row.businessNo,
+                      unitName: row.unitName,
+                      name: nameOf(row),
+                      sort: roundSortOf(row),
+                      roundNo: row.round.roundNo,
+                      done: steps.filter((step) => step.state === 'done').length,
+                      total: steps.length,
+                      step:
+                        here === undefined
+                          ? null
+                          : {
+                              label: here.label,
+                              nodeName: here.nodeName,
+                              roleNames: here.roleNames,
+                            },
+                      waitingSince,
+                      submittedAt: row.round.startedAt,
+                      cells,
+                    },
+                  ]
+                }),
+                total: table.total,
+                page: table.page,
+                pageSize: limit,
+                fields,
+                facts: table.facts,
+                people: table.people,
+                units: (yield* unitsAbove(tenantId, [...many.keys()])).map((unit) => ({
+                  id: unit.id,
+                  name: unit.name,
+                  parentId: unit.parentId,
+                  many: many.get(unit.id) ?? 0,
+                })),
+                firstId: table.firstId,
+                at: table.at,
+              }
+            }),
+            { isolation: 'repeatable read', readOnly: true },
+          ),
+        ),
+      )
+    },
+  )
+
   const listAwaitingSupplements: QueueMethods['listAwaitingSupplements'] = Effect.fn(
     'Assessment.listAwaitingSupplements',
-  )(function* (tenantId, page, as) {
-    return yield* dieQuery(
+  )(function* (tenantId, batchId, request, as) {
+    yield* visibleBatch(tenantId, batchId, as)
+    const limit = pageSize(request.limit, PAGE)
+    const page = pageNumber(request.page)
+    const { items, total } = yield* dieQuery(
       withDb(
         transaction(
-          awaitingNumberedPage({
+          askedPage({
             tenantId,
-            batchId: page.batchId,
+            batchId,
             userId: as.userId,
-            page: pageNumber(page.page),
-            limit: pageSize(page.limit, DEFAULT_PAGE_SIZE),
+            search: request.search?.trim() ?? '',
+            page,
+            limit,
           }),
           { isolation: 'repeatable read', readOnly: true },
         ),
       ),
     )
-  })
-
-  const getReviewInstance: QueueMethods['getReviewInstance'] = Effect.fn(
-    'Assessment.getReviewInstance',
-  )(function* (tenantId, instanceId, as) {
-    const row = yield* dieQuery(withDb(instanceOf(tenantId, instanceId)))
-    if (row === null) return yield* new ReviewNotFound()
-    // who may see a round: its subject, whoever is judging its OPEN stage,
-    // and staff whose administrative reach covers the batch - anyone else,
-    // the reviewers of every finished stage included, learns nothing, not
-    // even that it exists
-    const judge = yield* dieQuery(withDb(mayRead(tenantId, row, as)))
-    if (row.subjectUserId !== as.userId && !judge) {
-      const admin = yield* deps.rosterReach(as, tenantId, row.batchId)
-      if (!admin) return yield* new ReviewNotFound()
-    }
-    const gate = yield* deps.reviewGate(tenantId, row.batchId)
-    const canDecide =
-      judge && row.state === 'active' && row.batchStatus === 'active' && gate.allowed
-    // turning an ordinary review into an escalation is its own thing a phase opens
-    // and closes: during an appeal window there is nothing to escalate
-    // about, because an appeal is already on the escalation route
-    const escalationDecision = yield* deps.escalateGate(tenantId, row.batchId)
-    // the subject reads their own round through this door as well, and the
-    // people judging it are kept from them here as on every other door
-    const veilReviewers = yield* reviewersVeiled(deps.phaseOpens, {
-      tenantId,
-      batchId: row.batchId,
-      subjectUserId: row.subjectUserId,
-      readerUserId: as.userId,
-    })
-    return yield* dieQuery(
-      withDb(
-        assembleDetail(tenantId, row, {
-          canDecide,
-          workingRecognitions: judge,
-          mayEscalate: escalationDecision.allowed,
-          resolveReviewers: true,
-          veilReviewers,
-          veilAhead: !(yield* deps.phaseOpens(
-            tenantId,
-            row.batchId,
-            'assessment.review.view-chain',
-          )),
-          canCancelSupplement:
-            judge &&
-            row.state === 'awaiting_supplement' &&
-            row.batchStatus === 'active' &&
-            gate.allowed,
-          // deliberately no phase gate: the open ask is the whole capability,
-          // for somebody still on the roster - the answer itself asks that too
-          answerable:
-            row.subjectUserId === as.userId &&
-            row.state === 'awaiting_supplement' &&
-            row.batchStatus === 'active' &&
-            (yield* dieQuery(withDb(activeParticipantByUser(tenantId, row.batchId, as.userId)))) !==
-              null,
-        }),
-      ),
-    )
-  })
-
-  /**
-   * Another claim by the same participant on the same question, whole. The
-   * door is the round's: whoever may read the judged filing may read what
-   * stands beside it, which is how a duplicate is caught.
-   */
-  const getReviewSibling: QueueMethods['getReviewSibling'] = Effect.fn(
-    'Assessment.getReviewSibling',
-  )(function* (tenantId, instanceId, entryId, as) {
-    const row = yield* dieQuery(withDb(instanceOf(tenantId, instanceId)))
-    if (row === null) return yield* new ReviewNotFound()
-    const judge = yield* dieQuery(withDb(mayRead(tenantId, row, as)))
-    if (row.subjectUserId !== as.userId && !judge) {
-      const admin = yield* deps.rosterReach(as, tenantId, row.batchId)
-      if (!admin) return yield* new ReviewNotFound()
-    }
-    const sibling = yield* dieQuery(
-      withDb(
-        siblingFilingOf({
-          tenantId,
-          entryId,
-          itemId: row.itemId,
-          participantId: row.participantId,
-        }),
-      ),
-    )
-    if (sibling === null) return yield* new ReviewNotFound()
     return {
-      entryId: sibling.entryId,
-      status: sibling.status,
-      submittedAt: sibling.submittedAt,
-      revision: {
-        revisionNo: sibling.revisionNo,
-        payload: sibling.payload,
-        note: sibling.note,
-      },
-      form: { itemType: sibling.itemType, formConfig: sibling.formConfig },
+      items: items.map(({ payload, formConfig, displayConfig, ...ask }) => ({
+        ...ask,
+        name: nameOf({ payload, formConfig, displayConfig }),
+      })),
+      total,
+      page,
+      pageSize: limit,
     }
   })
 
-  return {
-    listReviewInbox,
-
-    listAwaitingSupplements,
-
-    getReviewInstance,
-
-    getReviewSibling,
-  }
+  return { getReviewDesk, listReviewQueue, listAwaitingSupplements }
 }

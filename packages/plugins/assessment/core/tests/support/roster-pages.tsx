@@ -179,8 +179,7 @@ export const open = (
         listItems: () => Effect.succeed({ items: [], version: 1 }),
         listScoreGroups: () => Effect.succeed({ groups: [], version: 1 }),
         // an open account starts on its claims, which mark what waits on this reader
-        listReviewInbox: () =>
-          Effect.succeed({ items: [], nextCursor: null, handledToday: 0, judging: false }),
+        listReviewQueue: () => Effect.succeed({ items: [] }),
         ...stubs,
       },
     }),

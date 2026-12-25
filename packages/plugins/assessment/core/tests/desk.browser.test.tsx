@@ -375,6 +375,12 @@ describe('what happened lately', () => {
     await until(() => expect(addressNow()).toContain(`/reviews/${id('70', 9)}`))
   })
 
+  it('leads a reviewer to the record of what they decided', async () => {
+    await show(base, { round: both, desk: { ...DESK, reviewer: REVIEWER } })
+    await page.getByRole('button', { name: '查看审核记录' }).click()
+    await until(() => expect(addressNow()).toContain('/reviews?view=done'))
+  })
+
   it('has no place for news where there is none, and none for a note nobody wrote', async () => {
     await show(base)
     await listed(3)

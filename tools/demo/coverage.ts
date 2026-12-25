@@ -211,9 +211,10 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
       const person = people.find(
         (one) => one.email === accounts.personas.find((one) => one.key === key)!.email,
       )!
-      const inbox = yield* assessment.listReviewInbox(
+      const inbox = yield* assessment.listReviewQueue(
         t,
-        { batchId: batch.id, limit: '10', view: 'time' },
+        batch.id,
+        { limit: '10' },
         principalOf(t, person.id),
       )
       check(inbox.items.length > 0, `${batch.name}: ${key} review queue is populated`)
@@ -221,36 +222,31 @@ export const checkDemoCoverage = Effect.fnUntraced(function* (accounts: DemoAcco
       if (key === 'counsellor' && ids.length > 0) {
         const histories = yield* historiesOf(ids)
         const kinds = new Set(histories.map(historyKind))
-        console.log(`    time view first ten: ${historyCounts(histories)}`)
+        console.log(`    first ten of the queue: ${historyCounts(histories)}`)
         check(
           kinds.size >= 4,
-          `${batch.name}: counsellor time view first ten have at least four history patterns`,
+          `${batch.name}: counsellor’s first ten have at least four history patterns`,
         )
-        const byItem = yield* assessment.listReviewInbox(
+        const asked = yield* assessment.listAwaitingSupplements(
           t,
-          { batchId: batch.id, limit: '10', view: 'item' },
+          batch.id,
+          { limit: '10' },
           principalOf(t, person.id),
         )
-        const visibleHistories = yield* historiesOf(byItem.items.map((item) => item.instanceId))
-        console.log(
-          `    default item view (${byItem.items[0]?.itemTitle ?? 'empty'}): ${historyCounts(visibleHistories)}`,
-        )
-        const supplements = yield* assessment.listAwaitingSupplements(
+        const answered = yield* assessment.listReviewQueue(
           t,
-          { batchId: batch.id, limit: '10' },
+          batch.id,
+          { filter: JSON.stringify({ round: ['added'] }) },
           principalOf(t, person.id),
         )
         console.log(
-          `    material requests: awaiting response ${supplements.total - supplements.answered}, answered ${supplements.answered}`,
+          `    material requests: awaiting response ${asked.total}, answered ${answered.total}`,
         )
         check(
-          supplements.total > supplements.answered,
+          asked.total > 0,
           `${batch.name}: counsellor has material requests awaiting a response`,
         )
-        check(
-          supplements.answered > 0,
-          `${batch.name}: counsellor can review answered material requests`,
-        )
+        check(answered.total > 0, `${batch.name}: counsellor can review answered material requests`)
       }
     }
   }

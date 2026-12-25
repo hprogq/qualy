@@ -43,7 +43,12 @@ describe.runIf(postgresAvailable)('deciding a round', () => {
           // the entry phase as it usually is: filing open, judging not yet
           const g = yield* runningBatch(f)
           const { instanceId } = yield* submitted(f, g, g.p1, f.s1)
-          const queue = yield* assessment.listReviewInbox(f.t, {}, f.principal(f.reviewer))
+          const queue = yield* assessment.listReviewQueue(
+            f.t,
+            g.batch.id,
+            {},
+            f.principal(f.reviewer),
+          )
           const decided = yield* Effect.exit(
             decideReviewAtCurrentStage(
               assessment,

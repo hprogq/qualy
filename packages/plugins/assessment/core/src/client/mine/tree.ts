@@ -1,6 +1,7 @@
 import { opensTo, type ItemDto } from '../entry/model.ts'
 import type { Standing } from '../entry/standing.ts'
 import type { Claim, ClaimState, GroupDto } from '../claims/model.ts'
+import { type Branch, questionsIn, questionTreeOf } from '../contents/question-tree.ts'
 
 // The questions of a round as the contents of a page: under the groups they
 // stand in, however deep those go, with what each group holds so far.
@@ -53,8 +54,6 @@ const ORDER: Readonly<Record<ClaimState, number>> = {
   gone: 5,
 }
 
-const JOIN = ' / '
-
 export const treeOf = (input: {
   readonly items: readonly ItemDto[]
   readonly groups: readonly GroupDto[]
@@ -69,30 +68,12 @@ export const treeOf = (input: {
     else held.push(claim)
   }
   for (const held of claimsOf.values()) held.sort((a, b) => ORDER[a.state] - ORDER[b.state])
-  const known = new Set(input.groups.map((group) => group.id))
   const touched = new Set(input.claims.map((claim) => claim.item.id))
-  const itemsOf = new Map<string | null, ItemDto[]>()
-  for (const item of input.items) {
+  const tree = questionTreeOf(
     // one withdrawn is of no concern to whoever never filed on it
-    if (item.status === 'voided' && !touched.has(item.id)) continue
-    // a question whose group never arrived is still a question to answer
-    const at = known.has(item.scoreGroupId) ? item.scoreGroupId : null
-    const held = itemsOf.get(at)
-    if (held === undefined) itemsOf.set(at, [item])
-    else held.push(item)
-  }
-  const childrenOf = new Map<string | null, GroupDto[]>()
-  for (const group of input.groups) {
-    const held = childrenOf.get(group.parentGroupId)
-    if (held === undefined) childrenOf.set(group.parentGroupId, [group])
-    else held.push(group)
-  }
-  // a group earns a place by holding questions, or a group that does
-  const holds = (group: GroupDto, depth = 0): boolean =>
-    depth < 32 &&
-    ((itemsOf.get(group.id)?.length ?? 0) > 0 ||
-      (childrenOf.get(group.id) ?? []).some((child) => holds(child, depth + 1)))
-  const under = (id: string | null) => (childrenOf.get(id) ?? []).filter((group) => holds(group))
+    input.items.filter((item) => item.status !== 'voided' || touched.has(item.id)),
+    input.groups,
+  )
   const scoreOf = (id: string) => {
     const score = input.standing?.groups.find((group) => group.groupId === id)
     const cap = score?.cap ?? null
@@ -106,63 +87,43 @@ export const treeOf = (input: {
         Number(score.final) >= Number(cap),
     }
   }
-  const itemLine = (item: ItemDto, depth: number): TreeItem => ({
+  const lineOf = (item: ItemDto, depth: number): TreeItem => ({
     kind: 'item',
     item,
     depth,
     claims: claimsOf.get(item.id) ?? [],
   })
-  const filed = (id: string | null, depth: number) =>
-    (itemsOf.get(id) ?? []).filter(filedOn).map((item) => itemLine(item, depth))
-  const unfiled = (id: string | null): readonly TreeItem[] => [
-    ...(itemsOf.get(id) ?? []).filter((item) => !filedOn(item)).map((item) => itemLine(item, 0)),
-    ...under(id).flatMap((child) => unfiled(child.id)),
-  ]
-  const anyFiled = (id: string): boolean =>
-    (itemsOf.get(id) ?? []).some(filedOn) || under(id).some((child) => anyFiled(child.id))
-  /**
-   * A group that holds nothing but one other group is told together with it:
-   * a list only steps in where there is something to choose between.
-   */
-  const joined = (group: GroupDto): GroupDto => {
-    const children = under(group.id)
-    return children.length === 1 && (itemsOf.get(group.id)?.length ?? 0) === 0
-      ? joined({ ...children[0]!, name: `${group.name}${JOIN}${children[0]!.name}` })
-      : group
-  }
-  const linesOf = (id: string, depth: number): readonly TreeLine[] => [
-    ...filed(id, depth),
-    ...under(id)
+  const linesOf = (branch: Branch<ItemDto>, depth: number): readonly TreeLine[] => [
+    ...branch.items.filter(filedOn).map((item) => lineOf(item, depth)),
+    ...branch.branches
       // one with nothing to file on has its questions among the others
-      .filter((child) => anyFiled(child.id))
-      .map(joined)
+      .filter((child) => questionsIn(child).some(filedOn))
       .flatMap((child): readonly TreeLine[] => [
         { kind: 'part', id: child.id, name: child.name, depth, ...scoreOf(child.id) },
-        ...linesOf(child.id, depth + 1),
+        ...linesOf(child, depth + 1),
       ]),
   ]
-  const sectionOf = (group: GroupDto): TreeSection => ({
-    id: group.id,
-    name: group.name,
-    ...scoreOf(group.id),
-    lines: linesOf(group.id, 0),
-    others: unfiled(group.id),
-  })
-  const loose = (id: string | null): readonly TreeSection[] => {
-    const lines = filed(id, 0)
-    const others = (itemsOf.get(id) ?? [])
-      .filter((item) => !filedOn(item))
-      .map((item) => itemLine(item, 0))
-    return lines.length + others.length === 0
-      ? []
-      : [{ id: null, name: '', got: null, cap: null, full: false, lines, others }]
+  const othersOf = (items: readonly ItemDto[]) =>
+    items.filter((item) => !filedOn(item)).map((item) => lineOf(item, 0))
+  const loose: TreeSection = {
+    id: null,
+    name: '',
+    got: null,
+    cap: null,
+    full: false,
+    lines: tree.loose.filter(filedOn).map((item) => lineOf(item, 0)),
+    others: othersOf(tree.loose),
   }
-  const tops = under(null)
-  // one group round the whole paper says nothing the page does not
-  const [only] = tops
-  return tops.length === 1 && only !== undefined && (itemsOf.get(null)?.length ?? 0) === 0
-    ? [...loose(only.id), ...under(only.id).map(sectionOf)]
-    : [...loose(null), ...tops.map(sectionOf)]
+  return [
+    ...(tree.loose.length === 0 ? [] : [loose]),
+    ...tree.tops.map((top): TreeSection => ({
+      id: top.id,
+      name: top.name,
+      ...scoreOf(top.id),
+      lines: linesOf(top, 0),
+      others: othersOf(questionsIn(top)),
+    })),
+  ]
 }
 
 /** the groups a question stands in that hold it to a limit, the nearest first; the nearest always */

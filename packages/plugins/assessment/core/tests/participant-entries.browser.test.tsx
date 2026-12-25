@@ -290,13 +290,11 @@ const screen = ({
         // named because a wake-up stales the rail's count with the queue;
         // nothing on this screen reads it
         getMyOverview: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
-        listReviewInbox: () =>
-          Effect.succeed({
-            items: typeof queue === 'function' ? queue() : queue,
-            nextCursor: null,
-            handledToday: 0,
-            judging: true,
-          }),
+        getReviewDesk: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+        listAwaitingSupplements: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+        listReviewActs: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+        listReviewQueue: () =>
+          Effect.succeed({ items: typeof queue === 'function' ? queue() : queue }),
         getEntryHistory: () => Effect.succeed({ revisions: [], rounds: [], events: [] }),
         ...stubs,
       },

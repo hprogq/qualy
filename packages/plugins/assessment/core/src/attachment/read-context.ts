@@ -1,9 +1,7 @@
 import { Effect } from 'effect'
-import type { Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { Storage } from '@qualy/plugin-storage/server'
 import type { Assessment } from '../server/index.ts'
-import { siblingFileIds } from './db.ts'
 import { historyFileIds, reviewFileIds } from './citations.ts'
 
 /** The kind is supplied by the registered server-side key, never by the client. */
@@ -11,10 +9,8 @@ export type AssessmentReadContext =
   | { readonly kind: 'staged' }
   | { readonly kind: 'entry'; readonly entryId: string }
   | { readonly kind: 'review'; readonly instanceId: string }
-  | { readonly kind: 'sibling'; readonly instanceId: string; readonly entryId: string }
+  | { readonly kind: 'other-claim'; readonly instanceId: string; readonly entryId: string }
   | { readonly kind: 'import-source'; readonly importId: string }
-
-type WithDb = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Orm>>
 
 /**
  * Returns only citations visible through the specified business door. It
@@ -22,11 +18,7 @@ type WithDb = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, E
  * that might admit the same file.
  */
 export const assessmentContentRead =
-  (deps: {
-    readonly assessment: Assessment['Service']
-    readonly storage: Storage['Service']
-    readonly withDb: WithDb
-  }) =>
+  (deps: { readonly assessment: Assessment['Service']; readonly storage: Storage['Service'] }) =>
   (input: {
     readonly principal: Principal
     readonly context: AssessmentReadContext
@@ -59,14 +51,10 @@ export const assessmentContentRead =
           .pipe(Effect.catchTag('ASSESSMENT_REVIEW_NOT_FOUND', () => Effect.succeed(null)))
         if (review === null) return []
         visible = reviewFileIds(review)
-      } else if (context.kind === 'sibling') {
-        const sibling = yield* deps.assessment
-          .getReviewSibling(tenant, context.instanceId, context.entryId, principal)
-          .pipe(Effect.catchTag('ASSESSMENT_REVIEW_NOT_FOUND', () => Effect.succeed(null)))
-        if (sibling === null) return []
-        visible = yield* deps
-          .withDb(siblingFileIds(tenant, context.entryId, sibling.revision.revisionNo))
-          .pipe(Effect.orDie)
+      } else if (context.kind === 'other-claim') {
+        visible = yield* deps.assessment
+          .otherClaimFiles(tenant, context.instanceId, context.entryId, principal)
+          .pipe(Effect.catchTag('ASSESSMENT_REVIEW_NOT_FOUND', () => Effect.succeed([])))
       } else if (context.kind === 'import-source') {
         const source = yield* deps.assessment
           .administrativeImportSourceId(tenant, context.importId, principal)

@@ -45,11 +45,11 @@ describe('what fills a message', () => {
   )
 
   it('is formatted by the message, in its language', () => {
-    const said = text(assessment.review_summaryCount!, { count: 1 })
-    expect(render(said, { locale: 'en-US' })).toBe('1 field')
-    expect(
-      render(text(assessment.review_summaryCount!, { count: 1234 }), { locale: 'en-US' }),
-    ).toBe('1,234 fields')
+    const said = text(assessment.bench_claims!, { count: 1 })
+    expect(render(said, { locale: 'en-US' })).toBe('1 claim')
+    expect(render(text(assessment.bench_claims!, { count: 1234 }), { locale: 'en-US' })).toBe(
+      '1,234 claims',
+    )
   })
 })
 

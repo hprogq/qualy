@@ -153,8 +153,11 @@ describe('the list beside an open account', () => {
           getParticipantResult: () => Effect.succeed(account),
           listRosterUnits: () => Effect.succeed({ units: [] }),
           listUserTypeOptions: () => Effect.succeed({ userTypes: [] }),
-          listReviewInbox: () =>
-            Effect.succeed({ items: [], nextCursor: null, handledToday: 0, judging: false }),
+          // the rest of the reader's desk, which a wake-up about the queue reads again
+          listReviewQueue: () => Effect.succeed({ items: [] }),
+          getReviewDesk: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+          listAwaitingSupplements: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+          listReviewActs: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
           listParticipantEntries: () =>
             Effect.succeed({ participantId: PARTICIPANT_ID, entries: [], nextCursor: null }),
           listItems: () => Effect.succeed({ items: [item], version: 1 }),
@@ -821,8 +824,11 @@ describe('working the list beside an open account', () => {
           getParticipantResult: () => Effect.succeed(account),
           listRosterUnits: () => Effect.succeed({ units: [] }),
           listUserTypeOptions: () => Effect.succeed({ userTypes: [] }),
-          listReviewInbox: () =>
-            Effect.succeed({ items: [], nextCursor: null, handledToday: 0, judging: false }),
+          // the rest of the reader's desk, which a wake-up about the queue reads again
+          listReviewQueue: () => Effect.succeed({ items: [] }),
+          getReviewDesk: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+          listAwaitingSupplements: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
+          listReviewActs: () => Effect.fail(apiError('SERVICE_UNAVAILABLE')),
           listParticipantEntries: () =>
             Effect.succeed({ participantId: PARTICIPANT_ID, entries: [], nextCursor: null }),
           listItems: () => Effect.succeed({ items: [item], version: 1 }),

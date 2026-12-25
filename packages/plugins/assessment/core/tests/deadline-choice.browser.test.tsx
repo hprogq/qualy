@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { DeadlineChoice } from '../src/client/deadline/DeadlineChoice.tsx'
 import { deadlineSet, useDeadline, withinSent } from '../src/client/deadline/use-deadline.ts'
-import { SupplementDialog, type WordedSupplement } from '../src/client/review/SupplementDialog.tsx'
 import type { ResponseRule, ResponseWithin } from '../src/review/terms.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
@@ -124,61 +123,5 @@ describe('the choice of a deadline', () => {
     const { last } = await mount(null)
     await expect.element(page.getByText('no deadlines')).toBeVisible()
     expect(last()).toEqual([{}, true])
-  })
-})
-
-describe('asking for more material', () => {
-  const open = async (asked: ResponseRule | null, revisits = false) => {
-    const sent = vi.fn((_worded: WordedSupplement) => {})
-    await renderScreen({
-      client: fakeClient({ app: { getManifest: () => Effect.succeed(emptyManifest()) } }),
-      children: (
-        <SupplementDialog
-          open
-          instanceId="33333333-3333-4333-8333-333333333333"
-          stage={{ route: 'normal', stageId: 'class' }}
-          rule={asked}
-          revisits={revisits}
-          onClose={() => {}}
-          onConfirm={(worded) => sent(worded)}
-        />
-      ),
-    })
-    await page.getByRole('textbox', { name: '补充要求及原因' }).fill('证书照片反光，无法辨识')
-    await page.getByRole('textbox', { name: '补充项名称' }).fill('获奖证书')
-    return sent
-  }
-  const send = () => page.getByRole('button', { name: /^发送请求/ })
-
-  it('sends how long there is to answer with the ask', async () => {
-    const sent = await open(rule())
-    await expect.element(page.getByText('逾期未补充的，按未通过处理。')).toBeVisible()
-    await words('2 天').click()
-    await send().click()
-    expect(sent).toHaveBeenCalledWith({
-      instructions: '证书照片反光，无法辨识',
-      requirements: [{ label: '获奖证书', kind: 'file', required: true }],
-      within: { kind: 'days', days: 2 },
-    })
-  })
-
-  it('says that a decision being reconsidered stands if nothing comes back', async () => {
-    await open(rule(), true)
-    await expect.element(page.getByText('逾期未补充的，维持原结论。')).toBeVisible()
-  })
-
-  it('cannot be sent once too little of the reviewing is left', async () => {
-    await open(rule({ until: Date.now() + HOUR }))
-    await expect
-      .element(page.getByText('审核阶段剩余时间不足 1 天，不能要求补充材料。'))
-      .toBeVisible()
-    await expect.element(send()).toBeDisabled()
-  })
-
-  it('goes out without one where the round sets none', async () => {
-    const sent = await open(null)
-    expect(seat()).toBeNull()
-    await send().click()
-    expect(Object.keys(sent.mock.calls[0]![0])).toEqual(['instructions', 'requirements'])
   })
 })

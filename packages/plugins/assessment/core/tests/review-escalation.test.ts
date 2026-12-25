@@ -297,7 +297,7 @@ describe.runIf(postgresAvailable)('the escalation route', () => {
           // the escalator already judged this round: the ladder is closed to
           // them - the queue empties and even reading is over
           const escalatorQueue = yield* Effect.map(
-            assessment.listReviewInbox(f.t, {}, reviewer),
+            assessment.listReviewQueue(f.t, g.batch.id, {}, reviewer),
             (page) => page.items,
           )
           const escalatorRead = yield* Effect.exit(

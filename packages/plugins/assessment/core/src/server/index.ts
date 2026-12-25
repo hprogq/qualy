@@ -161,6 +161,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
       escalateGate: (tenantId, batchId) =>
         reviewGate(tenantId, batchId, 'assessment.review.escalate'),
       phaseOpens,
+      requireBatchVisible,
       rosterReach,
       parseRange,
       itemTypes,

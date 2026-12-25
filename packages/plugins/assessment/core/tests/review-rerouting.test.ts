@@ -108,7 +108,12 @@ describe.runIf(postgresAvailable)('a chain that moves under a round', () => {
             from review_instances where entry_id = ${stuck.entryId} order by round_no`)
           const entry = yield* assessment.getEntry(f.t, stuck.entryId, f.principal(f.s1))
           // and the new round is one the stand-in can actually work
-          const queue = yield* assessment.listReviewInbox(f.t, {}, f.principal(f.recorder))
+          const queue = yield* assessment.listReviewQueue(
+            f.t,
+            g.batch.id,
+            {},
+            f.principal(f.recorder),
+          )
           // the administrator's one act stays one event, on the round it
           // ended; the new round says how it began through origin alone
           const saidPerRound = yield* runSql(sql`
@@ -116,8 +121,8 @@ describe.runIf(postgresAvailable)('a chain that moves under a round', () => {
             join review_instances ri on ri.id = re.review_instance_id
             where ri.entry_id = ${stuck.entryId}
             order by ri.round_no, re.created_at, re.id`)
-          // the workbench summary names the round just before, whatever
-          // ended it: a re-routed round must never vanish from the account
+          // whoever judges the new round reads the one before it, whatever
+          // ended that: a re-routed round must never vanish from the account
           const newRoundId = one<{ id: string }>(
             yield* runSql(sql`
               select id from review_instances
@@ -128,11 +133,17 @@ describe.runIf(postgresAvailable)('a chain that moves under a round', () => {
             newRoundId,
             f.principal(f.recorder),
           )
+          const story = yield* assessment.getEntryHistory(
+            f.t,
+            onNewRound.entryId,
+            f.principal(f.recorder),
+          )
           return {
             report,
             saidPerRound: (saidPerRound as { rows: { round_no: number; kind: string }[] }).rows,
-            previous: onNewRound.context?.previous ?? null,
-            earlier: onNewRound.context?.earlier ?? [],
+            before: story.rounds
+              .filter((round) => round.id !== newRoundId)
+              .map((round) => [round.roundNo, round.events.at(-1)?.kind]),
             oldId: stuck.instanceId,
             rounds: (
               rounds as {
@@ -167,8 +178,7 @@ describe.runIf(postgresAvailable)('a chain that moves under a round', () => {
       { round_no: 1, kind: 'rerouted' },
     ])
     // the round before is THE round before: ended by a re-route, and said so
-    expect(result.previous).toMatchObject({ roundNo: 1, kind: 'rerouted' })
-    expect(result.earlier).toEqual([])
+    expect(result.before).toEqual([[1, 'rerouted']])
     // the round it was standing in ends as superseded, never edited in place
     expect(result.rounds[0]).toMatchObject({
       round_no: 1,

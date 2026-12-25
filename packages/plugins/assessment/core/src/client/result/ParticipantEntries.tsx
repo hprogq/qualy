@@ -37,8 +37,8 @@ import { EntriesWorkspace } from '../entry/workspace/EntriesWorkspace.tsx'
 import { WorkspaceSkeleton } from '../entry/workspace/WorkspaceSkeleton.tsx'
 import { StandingNotice } from '../entry/workspace/StandingNotice.tsx'
 import { useLineWords } from '../entry/workspace/calc.ts'
+import { awaitingRead } from './awaiting-read.ts'
 import { useParticipantEntries } from './participant-entries.ts'
-import { useReviewQueueQuery } from '../review/queue.ts'
 import { entryLineOf } from '../entry/workspace/model.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
@@ -110,6 +110,7 @@ const styles = stylex.create({
 export function ParticipantEntries({
   batchId,
   participantId,
+  person,
   entryId,
   may,
   line,
@@ -118,6 +119,8 @@ export function ParticipantEntries({
 }: {
   batchId: string
   participantId: string
+  /** who it is, for the reader's own queue to be searched for */
+  person: { readonly businessNo: string | null; readonly displayName: string }
   entryId: string
   /** the corrections and records this reader can make in this round at all */
   may: {
@@ -144,15 +147,13 @@ export function ParticipantEntries({
   const address = usePageQueryUpdate()
 
   const entries = useQuery(useParticipantEntries(batchId, participantId))
-  // Which of these claims wait on this reader's own decision: the server's
+  // Which of these claims wait on this reader's own decision: the reader's
   // queue answers that, so nothing here guesses who may review what. Read
-  // only by a reader who reviews in this round, and shared with the queue
-  // page under the same key - so the wake-ups that move the queue there
-  // move it here too, and it polls at the queue page's pace without them.
+  // only by a reader who reviews in this round.
   const batch = useQuery(query.assessment.getBatch.queryOptions({ params: { batchId } }))
   const reviews = batch.data?.batch.capabilities.review === true
   const queue = useQuery({
-    ...useReviewQueueQuery(batchId),
+    ...query.assessment.listReviewQueue.queryOptions(awaitingRead(batchId, person)),
     enabled: reviews,
     refetchInterval: line.live ? 60_000 : 30_000,
   })

@@ -233,14 +233,9 @@ const checks = async () => {
   await pageFirstScreen(browser, {
     name: 'the review queue',
     who: 'student',
-    address: `/assessment/batches/${started}/reviews?view=time`,
-    content: 'review-inbox-empty',
-    staticNotice: 'review-dock',
-    reads: [
-      /^\/assessment\/review\/inbox\?/,
-      /^\/assessment\/review\/supplement-requests\?/,
-      /\/timeline(?:\?|$)/,
-    ],
+    address: `/assessment/batches/${started}/reviews`,
+    content: 'desk-empty',
+    reads: [/\/review(?:\?|$)/, /\/review\/queue\?/, /\/timeline(?:\?|$)/],
   })
   await pageFirstScreen(browser, {
     name: "the reader's rounds",

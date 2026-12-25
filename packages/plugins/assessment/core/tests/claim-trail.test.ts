@@ -304,6 +304,7 @@ describe('the way a claim went', () => {
       says: [],
       who: null,
       pieces: [],
+      judged: null,
     })
     const long = [
       row('sent', 0),

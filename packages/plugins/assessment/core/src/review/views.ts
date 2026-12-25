@@ -1,39 +1,8 @@
-import { Effect } from 'effect'
-import { recognitionViewOf } from '../scoring/recognition-view.ts'
 import type { RecognitionIssue } from '../scoring/recognition.ts'
+import type { LinePart } from '../entry/identity.ts'
 import type { SupplementRow } from './supplement-db.ts'
 
 // What a reviewer is shown, and what they may say back.
-
-export interface ReviewInboxItem {
-  readonly instanceId: string
-  readonly entryId: string
-  readonly batchId: string
-  readonly batchName: string
-  readonly itemId: string
-  readonly itemTitle: string
-  readonly participantId: string
-  readonly participantName: string
-  readonly businessNo: string | null
-  readonly unitId: string | null
-  readonly unitName: string | null
-  readonly roundNo: number
-  readonly route: 'normal' | 'escalation'
-  /**
-   * The filing's own answers under the question's real labels, never prose.
-   * A file field carries a count rather than a value; the browser says how
-   * that reads.
-   */
-  readonly values: readonly {
-    readonly label: string
-    readonly value: string
-    readonly files: number | null
-  }[]
-  readonly attachmentCount: number
-  /** whether the person who filed answered an ask for more from this round */
-  readonly supplemented: boolean
-  readonly submittedAt: number
-}
 
 export interface ReviewStageView {
   readonly id: string
@@ -126,6 +95,7 @@ export interface ReviewDetailView {
   readonly batchId: string
   readonly itemId: string
   readonly itemTitle: string
+  readonly name: readonly LinePart[]
   readonly participantName: string
   readonly businessNo: string | null
   readonly unitName: string | null
@@ -188,79 +158,18 @@ export interface ReviewDetailView {
   }
 }
 
-/** one claim beside the judged one, whole, for reading it against the judged filing */
-export interface ReviewSiblingView {
-  readonly entryId: string
-  readonly status: string
-  readonly submittedAt: number
-  readonly revision: {
-    readonly revisionNo: number
-    readonly payload: unknown
-    readonly note: string | null
-  }
-  readonly form: { readonly itemType: string; readonly formConfig: unknown }
-}
-
 /** what stands around the judged filing, resolved only for page reads */
 export interface ReviewContextView {
   /** the clause the question scores by, where it names one */
   readonly basis: string | null
   readonly worth: {
-    readonly each: string | null
     readonly maxEntries: number | null
-    readonly groupName: string | null
-    readonly groupCap: string | null
+    /** how many of the person's claims on the question have been approved, this one left out */
+    readonly approved: number
+    /** the groups the question counts into, the outermost first, each with the most it may count for */
+    readonly groups: readonly { readonly name: string; readonly cap: string | null }[]
     readonly materialRange: { readonly start: string; readonly end: string }
   }
-  readonly siblings: readonly {
-    readonly entryId: string
-    readonly values: readonly {
-      readonly label: string
-      readonly value: string
-      readonly files: number | null
-    }[]
-    readonly status: string
-    readonly current: boolean
-  }[]
-  readonly previous: {
-    readonly roundNo: number
-    readonly kind: string
-    readonly reason: string | null
-    readonly comment: string | null
-    readonly actorName: string | null
-    readonly at: number
-  } | null
-  /**
-   * The version just before the judged one, with the form it answered.
-   * Carried with the review because the workbench opens comparing against
-   * it: fetched separately it arrives a request late and flashes into a
-   * page already being read.
-   */
-  readonly previousRevision: {
-    readonly id: string
-    readonly revisionNo: number
-    readonly formConfig: unknown
-    readonly payload: unknown
-    readonly attachments?: readonly { readonly attachmentId: string; readonly position: number }[]
-  } | null
-  /** the rounds before that, one line each: has this been asked twice? */
-  readonly earlier: readonly {
-    readonly roundNo: number
-    readonly kind: string
-    readonly reason: string | null
-    readonly actorName: string | null
-    readonly at: number
-  }[]
-  /**
-   * What the claim was determined as before this round, newest first, each
-   * read through the question version that judged it (§32.99). Part of the
-   * round's own read so the column it stands in arrives whole, rather than
-   * filling in after the page from the claim's full history.
-   */
-  readonly recognitions: readonly (Effect.Success<ReturnType<typeof recognitionViewOf>> & {
-    /** the round that made it; null for the office's or an administrator's */
-    readonly roundNo: number | null
-  })[]
 }
 
 /**
@@ -301,21 +210,6 @@ export interface ReviewDecisionInput {
     readonly values: unknown
     readonly reason?: string
   }
-}
-
-/** one ask this reviewer's step is waiting on somebody else for */
-export interface AwaitingItem {
-  readonly requestId: string
-  readonly instanceId: string
-  readonly entryId: string
-  readonly requestNo: number
-  readonly status: 'open' | 'answered'
-  readonly participantName: string
-  readonly businessNo: string | null
-  readonly itemTitle: string
-  readonly asks: readonly string[]
-  readonly requestedAt: number
-  readonly answeredAt: number | null
 }
 
 /**

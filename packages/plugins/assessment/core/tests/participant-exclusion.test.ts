@@ -87,7 +87,12 @@ describe.runIf(postgresAvailable)('what leaving the roster does to open work', (
               sql`select status, current_review_instance_id from entries where id = ${entry.id}`,
             ),
           )
-          const queued = (yield* assessment.listReviewInbox(f.t, {}, f.principal(f.reviewer))).items
+          const queued = (yield* assessment.listReviewQueue(
+            f.t,
+            g.batch.id,
+            {},
+            f.principal(f.reviewer),
+          )).items
           const answered = yield* Effect.exit(
             assessment.answerSupplement(f.t, requestId, { payload: { f1: '补充' } }, s1),
           )

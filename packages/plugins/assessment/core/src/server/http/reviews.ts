@@ -1,28 +1,28 @@
 import { Effect } from 'effect'
 import { BadRequest, pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
-import { withDatabase } from '@qualy/plugin-database/server'
 import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
 import { listed } from '../../api/shared.ts'
-import { siblingFileIds } from '../../attachment/db.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
-import { reviewWithFiles } from './wire.ts'
+import { isoOf, parseInstant, reviewWithFiles } from './wire.ts'
 
 export const reviewHandlers = handlersOf({
-  listReviewInbox: Effect.fn('assessment.listReviewInbox.handler')(function* ({ query }) {
+  getReviewDesk: Effect.fn('assessment.getReviewDesk.handler')(function* ({ params }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const page = yield* assessment.listReviewInbox(
+    return yield* assessment.getReviewDesk(principal.tenantId, params.batchId, principal)
+  }),
+
+  listReviewQueue: Effect.fn('assessment.listReviewQueue.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listReviewQueue(
       principal.tenantId,
+      params.batchId,
       {
         ...query,
-        exclude:
-          query.exclude === undefined
-            ? undefined
-            : typeof query.exclude === 'string'
-              ? [query.exclude]
-              : query.exclude,
+        exclude: typeof query.exclude === 'string' ? [query.exclude] : query.exclude,
       },
       principal,
     )
@@ -31,24 +31,22 @@ export const reviewHandlers = handlersOf({
       items: page.items.map((item) => ({
         ...item,
         submittedAt: new Date(item.submittedAt).toISOString(),
+        waitingSince: isoOf(item.waitingSince),
       })),
-      handledToday: page.handledToday,
-      judging: page.judging,
+      fields: page.fields.map(({ held: _, ...field }) => field),
     }
   }),
 
   listAwaitingSupplements: Effect.fn('assessment.listAwaitingSupplements.handler')(function* ({
+    params,
     query,
   }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
     const page = yield* assessment.listAwaitingSupplements(
       principal.tenantId,
-      {
-        batchId: query.batchId,
-        ...(query.page !== undefined ? { page: query.page } : {}),
-        ...(query.limit !== undefined ? { limit: query.limit } : {}),
-      },
+      params.batchId,
+      query,
       principal,
     )
     return {
@@ -56,7 +54,30 @@ export const reviewHandlers = handlersOf({
       items: page.items.map((item) => ({
         ...item,
         requestedAt: new Date(item.requestedAt).toISOString(),
-        answeredAt: item.answeredAt === null ? null : new Date(item.answeredAt).toISOString(),
+        dueAt: isoOf(item.dueAt),
+      })),
+    }
+  }),
+
+  listReviewActs: Effect.fn('assessment.listReviewActs.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const { since, ...asked } = query
+    const page = yield* assessment.listReviewActs(
+      principal.tenantId,
+      params.batchId,
+      { ...asked, ...(since === undefined ? {} : { since: yield* parseInstant(since) }) },
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((item) => ({
+        ...item,
+        ask: item.ask === null ? null : { ...item.ask, dueAt: isoOf(item.ask.dueAt) },
+      })),
+      days: page.days.map(({ day, counts }) => ({
+        day,
+        counts: { pass: 0, refuse: 0, ask: 0, raise: 0, ...counts },
       })),
     }
   }),
@@ -74,25 +95,47 @@ export const reviewHandlers = handlersOf({
     }
   }),
 
-  getReviewSibling: Effect.fn('assessment.getReviewSibling.handler')(function* ({ params }) {
+  listOtherClaims: Effect.fn('assessment.listOtherClaims.handler')(function* ({ params, query }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const sibling = yield* assessment.getReviewSibling(
+    const page = yield* assessment.listOtherClaims(
+      principal.tenantId,
+      params.instanceId,
+      query,
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((claim) => ({
+        ...claim,
+        submittedAt: new Date(claim.submittedAt).toISOString(),
+      })),
+    }
+  }),
+
+  getOtherClaim: Effect.fn('assessment.getOtherClaim.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const claim = yield* assessment.getOtherClaim(
       principal.tenantId,
       params.instanceId,
       params.entryId,
       principal,
     )
+    const known = new Map(
+      (yield* presentAttachmentMetadata(
+        principal.tenantId,
+        claim.files.map(({ attachmentId }) => attachmentId),
+      )).map((file) => [file.id, file]),
+    )
     return {
-      sibling: {
-        ...sibling,
-        submittedAt: new Date(sibling.submittedAt).toISOString(),
-        files: yield* presentAttachmentMetadata(
-          principal.tenantId,
-          yield* (yield* withDatabase)(
-            siblingFileIds(principal.tenantId, params.entryId, sibling.revision.revisionNo),
-          ).pipe(Effect.orDie),
-        ),
+      claim: {
+        ...claim,
+        submittedAt: new Date(claim.submittedAt).toISOString(),
+        files: claim.files.flatMap(({ attachmentId, ...how }) => {
+          const file = known.get(attachmentId)
+          return file === undefined ? [] : [{ ...file, ...how }]
+        }),
       },
     }
   }),

@@ -109,6 +109,7 @@ export const reviewDto = (review: ReviewDetailView) => ({
   batchId: review.batchId,
   itemId: review.itemId,
   itemTitle: review.itemTitle,
+  name: review.name,
   participantName: review.participantName,
   businessNo: review.businessNo,
   unitName: review.unitName,
@@ -130,27 +131,6 @@ export const reviewDto = (review: ReviewDetailView) => ({
       : {
           basis: review.context.basis,
           worth: review.context.worth,
-          siblings: review.context.siblings,
-          previous:
-            review.context.previous === null
-              ? null
-              : {
-                  roundNo: review.context.previous.roundNo,
-                  kind: review.context.previous.kind,
-                  reason: review.context.previous.reason,
-                  comment: review.context.previous.comment,
-                  actorName: review.context.previous.actorName,
-                  at: new Date(review.context.previous.at).toISOString(),
-                },
-          previousRevision: review.context.previousRevision,
-          earlier: review.context.earlier.map((one) => ({
-            ...one,
-            at: new Date(one.at).toISOString(),
-          })),
-          recognitions: review.context.recognitions.map((one) => ({
-            ...one,
-            createdAt: new Date(one.createdAt).toISOString(),
-          })),
         },
   events: review.events.map((event) => ({
     kind: event.kind,

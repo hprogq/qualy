@@ -3,7 +3,7 @@ import type { Message } from '@qualy/i18n-contract'
 import { toast } from '@qualy/ui/toast'
 import { isApiErrorCode } from '@qualy/web-i18n'
 import * as m from '#messages'
-import type { ReviewDto } from './model.ts'
+import type { ReviewDto } from './dto.ts'
 import type { Sitting } from './use-sitting.ts'
 
 /** the closest thing to a cause a round that is gone can still say */

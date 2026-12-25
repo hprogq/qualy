@@ -4,6 +4,8 @@ import type { AdminAlerts, AlertedQuestion } from '../batch/admin-alert-reads.ts
 import { byDue, draftWord } from '../claims/owed.ts'
 import { type FilingStage, windowOf } from '../claims/own/window.ts'
 import { spanWord, stepWord, titleOf } from '../claims/words.ts'
+import type { RoundSort } from '../../review/round-sorts.ts'
+import { placeChange } from '../table/place.ts'
 import { reviewingEnds } from './stages.ts'
 import * as m from '#messages'
 
@@ -102,6 +104,8 @@ const ownTasks = (
   ]
 }
 
+const ADDED = { round: ['added' satisfies RoundSort] }
+
 const reviewTasks = (
   desk: NonNullable<OverviewDto['reviewer']>,
   read: { readonly stages: readonly TaskStage[]; readonly now: number; readonly listed: Listed },
@@ -149,7 +153,8 @@ const reviewTasks = (
         dueAt: null,
         entryId: null,
         droppable: false,
-        to: { page: 'assessment/batch-reviews', search: { view: 'asked' } },
+        // they are back among what waits, as the ones something was added to
+        to: { page: 'assessment/batch-reviews', search: placeChange({ filter: ADDED }) },
         count: group.count,
       }
     }),

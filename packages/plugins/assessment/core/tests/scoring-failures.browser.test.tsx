@@ -1,9 +1,9 @@
-import ReviewInstancePage from '../src/client/review/ReviewInstancePage.tsx'
 import ItemSettingsPage from '../src/client/items/ItemSettingsPage.tsx'
 import { lazy } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
+import { openScene, reviewOf, waitingOf } from './support/bench.tsx'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
@@ -20,8 +20,6 @@ const NOBODY_UNREACHABLE = { routes: [], cannotSubmit: 0, cannotAppeal: 0 }
 
 const BATCH_ID = '11111111-1111-4111-8111-111111111111'
 const ITEM_ID = '22222222-2222-4222-8222-222222222222'
-const ENTRY_ID = '33333333-3333-4333-8333-333333333333'
-const INSTANCE_ID = '55555555-5555-4555-8555-555555555555'
 
 const batch = () => ({
   id: BATCH_ID,
@@ -48,97 +46,11 @@ const batch = () => ({
   createdAt: '2026-02-01T00:00:00.000Z',
 })
 
-const review = () => ({
-  id: INSTANCE_ID,
-  state: 'active' as const,
-  outcome: null,
-  roundNo: 1,
-  entryId: ENTRY_ID,
-  batchId: BATCH_ID,
-  itemId: ITEM_ID,
-  itemTitle: '学科竞赛获奖',
-  participantName: '周予安',
-  businessNo: '2023011047',
-  unitName: '软件2023级2班',
-  unitPath: ['示例大学', '软件学院', '软件2023级2班'],
-  submittedAt: '2026-03-03T00:00:00.000Z',
-  completedAt: null,
-  revision: {
-    revisionNo: 1,
-    payload: { name: '中国机器人大赛', 'claimed-level': 'provincial' },
-    note: null,
-    attachments: [],
-  },
-  form: {
-    itemType: 'evidence',
-    formConfig: {
-      fields: [
-        { key: 'name', type: 'text', label: '竞赛名称' },
-        {
-          key: 'claimed-level',
-          type: 'choice',
-          label: '申报级别',
-          options: [
-            { value: 'national', label: '国家级' },
-            { value: 'provincial', label: '省部级' },
-          ],
-        },
-      ],
-    },
-  },
-  chain: {
-    route: 'normal' as const,
-    stageId: 'class',
-    normal: [
-      {
-        id: 'class',
-        index: 0,
-        label: null,
-        nodeName: '软件2023级2班',
-        roleNames: ['审核员'],
-        reviewers: ['张老师'],
-        skipped: null,
-        opinions: null,
-      },
-    ],
-    escalation: [],
-  },
-  context: null,
-  events: [],
-  supplements: [],
-  actions: {
-    approve: { state: 'available' as const, reason: null },
-    reject: { state: 'available' as const, reason: null },
-    escalate: { state: 'blocked' as const, reason: 'no-route' },
-    supplement: { state: 'available' as const, reason: null },
-    // a normal-route round: a rejection here goes back to whoever filed
-    rejectionReturns: true,
-    approvalConcludes: true,
-  },
-  recognitionForm: {
-    fields: [
-      {
-        id: 'rec-ordinal',
-        schema: { type: 'integer', minimum: 1, maximum: 10, title: '认定获奖序位' },
-      },
-    ],
-    seed: {},
-    locked: null,
-  },
-  capabilities: { canDecide: true, canCancelSupplement: false, canAnswerSupplement: false },
-})
-
-const PAGES = [
-  { id: 'assessment/batch-my-entries', path: '/assessment/batches/:batchId/my-entries' },
-  { id: 'assessment/batch-overview', path: '/assessment/batches/:batchId' },
-  { id: 'assessment/batch-reviews', path: '/assessment/batches/:batchId/reviews' },
-  { id: 'assessment/review-instance', path: '/assessment/batches/:batchId/reviews/:instanceId' },
-].map((entry) => ({ ...entry, layout: 'admin' }))
-
 afterEach(() => page.viewport(1280, 800))
 
 describe('a last word the rule sends back', () => {
-  it("reads the rule's own sentence, keeps the workbench, and keeps what was typed", async () => {
+  it("reads the rule's own sentence, keeps the bench, and keeps what was typed", async () => {
+    await page.viewport(1440, 900)
     const decided = vi.fn(() =>
       Effect.fail(
         apiError('ASSESSMENT_DETERMINATION_REFUSED', {
@@ -147,75 +59,39 @@ describe('a last word the rule sends back', () => {
         }),
       ),
     )
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-        assessment: {
-          getBatch: () => Effect.succeed({ batch: batch() }),
-          getReviewInstance: () => Effect.succeed({ review: review() }),
-          getEntryHistory: () => Effect.succeed({ revisions: [], events: [], rounds: [] }),
-          // the round is still the reviewer's to decide, so it stays in the
-          // queue: a refusal is not a decision
-          listReviewInbox: () =>
-            Effect.succeed({
-              items: [
-                {
-                  instanceId: INSTANCE_ID,
-                  entryId: ENTRY_ID,
-                  batchId: BATCH_ID,
-                  batchName: '2026 春季综测',
-                  itemId: ITEM_ID,
-                  itemTitle: '学科竞赛获奖',
-                  participantName: '周予安',
-                  businessNo: '2023011047',
-                  unitId: null,
-                  unitName: '软件2023级2班',
-                  roundNo: 1,
-                  route: 'normal',
-                  values: [{ label: '竞赛名称', value: '中国机器人大赛', files: null }],
-                  attachmentCount: 0,
-                  submittedAt: '2026-03-03T00:00:00.000Z',
-                },
-              ],
-              nextCursor: null,
-              handledToday: 0,
-            }),
-          decideReview: decided,
-          previewDetermination: () => Effect.succeed({ issues: [], amount: '4.00', refusal: null }),
-        },
-      }),
-      routes: [
-        {
-          path: '/assessment/batches/:batchId/reviews/:instanceId',
-          element: (
-            <div style={{ display: 'flex', height: '100dvh', flexDirection: 'column' }}>
-              <ReviewInstancePage />
-            </div>
-          ),
-        },
-      ] as never,
-      route: `/assessment/batches/${BATCH_ID}/reviews/${INSTANCE_ID}`,
+    await openScene({
+      // the round is still the reviewer's to decide, so it stays in the
+      // queue: a refusal is not a decision
+      rows: [waitingOf(1)],
+      reviews: [
+        reviewOf({
+          recognitionForm: {
+            fields: [
+              {
+                id: 'rec-ordinal',
+                schema: { type: 'integer', minimum: 1, maximum: 10, title: '认定获奖序位' },
+              },
+            ],
+            seed: {},
+            filed: {},
+            sources: {},
+            locked: null,
+          },
+        }),
+      ],
+      stubs: { decideReview: decided },
     })
-    await expect.element(page.getByText('中国机器人大赛').first()).toBeVisible()
+    const ordinal = page.getByRole('textbox', { name: '「认定获奖序位」的认定结果' })
+    await ordinal.fill('9')
     await page.getByRole('button', { name: /^通过/ }).click()
-    await expect.element(page.getByRole('dialog')).toBeVisible()
-    const ordinalInput = () =>
-      document.querySelector(
-        '[data-testid="recognition-form"] [data-parameter="rec-ordinal"] input',
-      ) as HTMLInputElement
-    await vi.waitFor(() => expect(ordinalInput()).not.toBeNull())
-    await page.elementLocator(ordinalInput()).fill('9')
-    await page.getByRole('dialog').getByRole('button', { name: /^通过/ }).click()
+    await page.getByTestId('decide').click()
     // through the undo window, to the refusal
     await vi.waitFor(() => expect(decided).toHaveBeenCalled(), { timeout: 8_000 })
-
     // the rule's sentence is business data the reviewer has to read
     await expect.element(page.getByText('省级项目仅认定前十名', { exact: false })).toBeVisible()
-    // the workbench stands, with the act still on offer
+    // the claim is back on the bench, determined as it was
     await expect.element(page.getByRole('button', { name: /^通过/ })).toBeVisible()
-    // and the determination comes back as typed
-    await page.getByRole('button', { name: /^通过/ }).click()
-    await vi.waitFor(() => expect(ordinalInput()?.value).toBe('9'))
+    await expect.element(ordinal).toHaveValue('9')
   }, 30_000)
 })
 

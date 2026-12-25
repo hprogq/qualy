@@ -545,9 +545,12 @@ describe.runIf(postgresAvailable)('the item lifecycle and the files it leaves', 
             yield* runSql(sql`
               select status, current_review_instance_id from entries where id = ${approved.entryId}`),
           )
-          const queued = (yield* assessment.listReviewInbox(f.t, {}, reviewer)).items.map(
-            (row) => row.instanceId,
-          )
+          const queued = (yield* assessment.listReviewQueue(
+            f.t,
+            g.batch.id,
+            {},
+            reviewer,
+          )).items.map((row) => row.instanceId)
           const card = (yield* assessment.listMyEntries(f.t, g.batch.id, {}, refused.owner))
             .entries[0]!
           const detail = yield* assessment.getEntry(f.t, refused.entryId, refused.owner)

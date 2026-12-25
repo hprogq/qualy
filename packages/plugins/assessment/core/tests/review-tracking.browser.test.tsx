@@ -3,7 +3,6 @@ import { lazy } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { ReviewTracking } from '../src/client/review/ReviewTracking.tsx'
-import { ReviewRecognitions } from '../src/client/review/ReviewRecognitions.tsx'
 import { ReviewRouteTest } from '../src/client/items/editor/ReviewRouteTest.tsx'
 import { draftOf } from '../src/client/items/editor/draft/reading.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -161,47 +160,6 @@ describe('review tracking entry point', () => {
       )
       .toBeVisible()
     expect(page.getByTestId('reviewer').elements()).toHaveLength(0)
-  })
-
-  it('reads previous authoritative values using their frozen field labels', async () => {
-    // the round's own read carries what came before it, already in order
-    const recognition = {
-      id: 'recognition-before',
-      source: 'review' as const,
-      entryRevisionId: 'revision-before',
-      fields: [
-        {
-          id: 'level',
-          schema: {
-            type: 'string',
-            title: '当时的赛事级别',
-            enum: ['national'],
-            'x-qualy-enumLabels': { national: '国家级' },
-          },
-        },
-      ],
-      values: { level: 'national' },
-      createdAt: '2026-09-01T00:00:00Z',
-      actorName: '李老师',
-      byPanel: false,
-      roundNo: 2,
-    }
-    await renderScreen({
-      client: fakeClient({ app: { getManifest: emptyManifest() } }),
-      children: <ReviewRecognitions recognitions={[recognition]} />,
-    })
-    const prior = page.getByTestId('prior-recognitions')
-    // one line per determination; its values are read in a panel over the
-    // page, so the column keeps its length however many there are
-    const line = prior.getByTestId('prior-recognition')
-    await expect.element(line).toMatchTextContent('李老师')
-    expect(line.elements()).toHaveLength(1)
-    expect(prior.element().textContent).not.toContain('国家级')
-    await line.click()
-    const sheet = page.getByTestId('values-sheet')
-    await expect.element(sheet.getByText('当时的赛事级别', { exact: true })).toBeVisible()
-    await expect.element(sheet.getByText('国家级', { exact: true })).toBeVisible()
-    await expect.element(page.getByText('第 2 轮').first()).toBeVisible()
   })
 
   it('tests an unsaved policy for a selected batch participant', async () => {

@@ -376,6 +376,14 @@ function Page({
                               count: desk.data?.reviewer?.judgedToday ?? 0,
                             }),
                           })}
+                      more={{
+                        label: m.bench_endRecord(),
+                        go: () =>
+                          navigate('assessment/batch-reviews', {
+                            params,
+                            search: { view: 'done' },
+                          }),
+                      }}
                     >
                       <Judged
                         rows={judged.data?.items ?? []}
