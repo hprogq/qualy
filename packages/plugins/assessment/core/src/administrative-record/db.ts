@@ -1,10 +1,9 @@
-import { pageWindow } from '@qualy/api-kit/schema'
-import { transaction } from '@qualy/plugin-database/server'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { staffReachOver } from '../access/db.ts'
 import type { EntryStatus } from '../entry/db.ts'
-import { db } from '../db/sql.ts'
+import { db, uuids } from '../db/sql.ts'
+import type { Query } from '../review/rounds-db.ts'
 
 // What one bulk administrative act left behind.
 //
@@ -156,6 +155,76 @@ export const operationOf = (tenantId: string, operationId: string) =>
       ),
     )
 
+/** one record of the office as taking it back asks about it */
+export interface RecordStanding {
+  readonly entryId: string
+  readonly itemId: string
+  readonly participantId: string
+  readonly participantUserId: string
+  readonly status: EntryStatus
+  readonly source: string
+  readonly currentReviewInstanceId: string | null
+  /** the reader's own authority over the person it is about */
+  readonly reached: boolean
+}
+
+/** the records of a round, or of one act of it, with whether each is the reader's to take back */
+const standing = (
+  k: Query,
+  tenantId: string,
+  reader: { readonly batchId: string; readonly userId: string },
+) =>
+  k
+    .selectFrom('Entry as e')
+    .innerJoin('BatchParticipant as p', (join) =>
+      join.onRef('p.tenantId', '=', 'e.tenantId').onRef('p.id', '=', 'e.participantId'),
+    )
+    .select([
+      'e.id as entryId',
+      'e.itemId',
+      'e.participantId',
+      'p.userId as participantUserId',
+      'e.status',
+      'e.source',
+      'e.currentReviewInstanceId',
+    ])
+    .select((eb) =>
+      staffReachOver({
+        tenantId,
+        batchId: reader.batchId,
+        userId: reader.userId,
+        permissionCode: 'assessment.entry.record',
+        anchorNodeId: eb.ref('p.assessmentAnchorNodeId'),
+        anchorPath: eb.ref('p.anchorPath'),
+      }).as('reached'),
+    )
+    .where('e.tenantId', '=', tenantId)
+    .where('e.batchId', '=', reader.batchId)
+    .orderBy('e.participantId')
+
+const standingOf = (
+  rows: Awaited<ReturnType<ReturnType<typeof standing>['execute']>>,
+): readonly RecordStanding[] =>
+  rows.map((row) => ({
+    ...row,
+    status: row.status as EntryStatus,
+    reached: Boolean(row.reached),
+  }))
+
+/** these records, whichever of them the round has */
+export const recordsStanding = (
+  tenantId: string,
+  entryIds: readonly string[],
+  reader: { readonly batchId: string; readonly userId: string },
+) =>
+  db
+    .query((k) =>
+      standing(k, tenantId, reader)
+        .where((eb) => eb('e.id', '=', eb.fn.any(uuids(entryIds))))
+        .execute(),
+    )
+    .pipe(Effect.map(standingOf))
+
 /**
  * What this act produced and whether each of it can still be withdrawn.
  *
@@ -168,224 +237,15 @@ export const operationOf = (tenantId: string, operationId: string) =>
 export const reversalCandidatesOfOperation = (
   tenantId: string,
   operationId: string,
-  reader: { batchId: string; userId: string },
+  reader: { readonly batchId: string; readonly userId: string },
 ) =>
   db
     .query((k) =>
-      k
-        .selectFrom('AdministrativeRecordOperationRow as r')
-        .innerJoin('Entry as e', (join) =>
-          join.onRef('e.tenantId', '=', 'r.tenantId').onRef('e.id', '=', 'r.entryId'),
+      standing(k, tenantId, reader)
+        .innerJoin('AdministrativeRecordOperationRow as r', (join) =>
+          join.onRef('r.tenantId', '=', 'e.tenantId').onRef('r.entryId', '=', 'e.id'),
         )
-        .innerJoin('BatchParticipant as p', (join) =>
-          join.onRef('p.tenantId', '=', 'r.tenantId').onRef('p.id', '=', 'r.participantId'),
-        )
-        .select([
-          'r.entryId',
-          'r.participantId',
-          'p.userId as participantUserId',
-          'e.status',
-          'e.source',
-          'e.currentReviewInstanceId',
-        ])
-        .select((eb) =>
-          staffReachOver({
-            tenantId,
-            batchId: reader.batchId,
-            userId: reader.userId,
-            permissionCode: 'assessment.entry.record',
-            anchorNodeId: eb.ref('p.assessmentAnchorNodeId'),
-            anchorPath: eb.ref('p.anchorPath'),
-          }).as('reached'),
-        )
-        .where('r.tenantId', '=', tenantId)
         .where('r.operationId', '=', operationId)
-        .orderBy('r.participantId')
         .execute(),
     )
-    .pipe(
-      Effect.map((rows) =>
-        (rows as unknown as Record<string, unknown>[]).map((row) => ({
-          entryId: String(row['entryId']),
-          participantId: String(row['participantId']),
-          participantUserId: String(row['participantUserId']),
-          status: String(row['status']) as EntryStatus,
-          source: String(row['source']),
-          currentReviewInstanceId:
-            row['currentReviewInstanceId'] == null ? null : String(row['currentReviewInstanceId']),
-          reached: Boolean(row['reached']),
-        })),
-      ),
-    )
-
-/**
- * What each act comes to now, counted from its entries every time.
- *
- * Never stored: `recorded_count` is what the act wrote, and what is still
- * in effect is the entries' own status. Keeping a second number in step
- * with them is how the two come to disagree.
- */
-export const standingOfOperations = (tenantId: string, operationIds: readonly string[]) =>
-  operationIds.length === 0
-    ? Effect.succeed(new Map<string, { voided: number }>())
-    : db
-        .query((k) =>
-          k
-            .selectFrom('AdministrativeRecordOperationRow as r')
-            .innerJoin('Entry as e', (join) =>
-              join.onRef('e.tenantId', '=', 'r.tenantId').onRef('e.id', '=', 'r.entryId'),
-            )
-            .select(['r.operationId'])
-            .select([sql<number>`count(*) filter (where e.status = 'voided')::int`.as('voided')])
-            .where('r.tenantId', '=', tenantId)
-            .where('r.operationId', 'in', [...operationIds])
-            .groupBy('r.operationId')
-            .execute(),
-        )
-        .pipe(
-          Effect.map(
-            (rows) =>
-              new Map(
-                (rows as unknown as Record<string, unknown>[]).map((row) => [
-                  String(row['operationId']),
-                  { voided: Number(row['voided'] ?? 0) },
-                ]),
-              ),
-          ),
-        )
-
-/**
- * The acts of one round, newest first, with a matching total.
- *
- * The recorded instant is selected as text under a name of its own. Aliasing
- * it `createdAt` would collide with the entity's own datetime property, and
- * the orm's kysely plugin rewrites a column of that name back into a Date -
- * so the view keeps the text alias distinct from the entity property.
- */
-export const operationsOfBatchPage = (input: {
-  tenantId: string
-  batchId: string
-  page?: number
-  limit: number
-}) =>
-  db
-    .query(async (k) => {
-      const query = k
-        .selectFrom('AdministrativeRecordOperation as o')
-        .innerJoin('AssessmentItem as i', (join) =>
-          join.onRef('i.tenantId', '=', 'o.tenantId').onRef('i.id', '=', 'o.itemId'),
-        )
-        .leftJoin('User as u', (join) =>
-          join.onRef('u.tenantId', '=', 'o.tenantId').onRef('u.id', '=', 'o.actorId'),
-        )
-        .select([
-          'o.id',
-          'o.itemId',
-          'o.targetKind',
-          'o.targetSpec',
-          'o.recordedCount',
-          'i.title as itemTitle',
-          'u.displayName as actorName',
-        ])
-        .select([sql<string>`o.created_at::text`.as('createdAtText')])
-        .where('o.tenantId', '=', input.tenantId)
-        .where('o.batchId', '=', input.batchId)
-      const counted = await query
-        .clearSelect()
-        .select((eb) => eb.fn.countAll<string>().as('count'))
-        .executeTakeFirstOrThrow()
-      const total = Number(counted.count)
-      const window = pageWindow(input.page ?? 1, input.limit, total)
-      const items = await query
-        .orderBy(sql`o.created_at desc`)
-        .orderBy(sql`o.id desc`)
-        .limit(input.limit)
-        .offset(window.offset)
-        .execute()
-      return { items, total, page: window.page, pageSize: input.limit }
-    })
-    .pipe((effect) => transaction(effect, { isolation: 'repeatable read', readOnly: true }))
-
-/** what was done to a whole act, newest first */
-export const eventsOfOperation = (tenantId: string, operationId: string) =>
-  db.query((k) =>
-    k
-      .selectFrom('AdministrativeRecordOperationEvent as v')
-      .leftJoin('User as u', (join) =>
-        join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.actorId'),
-      )
-      .select(['v.id', 'v.kind', 'v.reason', 'v.affectedCount', 'u.displayName as actorName'])
-      .select([sql<string>`v.created_at::text`.as('createdAtText')])
-      .where('v.tenantId', '=', tenantId)
-      .where('v.operationId', '=', operationId)
-      .orderBy(sql`v.created_at desc`)
-      .execute(),
-  )
-
-/** the act one fact came from, when it came from one */
-export const operationOfEntry = (tenantId: string, entryId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('AdministrativeRecordOperationRow')
-        .select(['operationId'])
-        .where('tenantId', '=', tenantId)
-        .where('entryId', '=', entryId)
-        .executeTakeFirst(),
-    )
-    .pipe(
-      Effect.map((row) =>
-        row === undefined ? null : String((row as Record<string, unknown>)['operationId']),
-      ),
-    )
-
-/** the people one act reached, with what each of their facts is now */
-/**
- * The people one act reached, as far as the reader's own standing carries.
- *
- * `reach` is not optional in spirit: holding the recording permission
- * somewhere in a round says nothing about which units it covers, and these
- * rows carry names and student numbers. Its sibling that offers rows for
- * undoing has always asked this question; this one, which only shows them,
- * did not.
- */
-export const operationRowsPage = (input: {
-  tenantId: string
-  operationId: string
-  after?: string | undefined
-  limit: number
-  reach?: { batchId: string; userId: string; permissionCode: string } | undefined
-}) =>
-  db.query((k) => {
-    let query = k
-      .selectFrom('AdministrativeRecordOperationRow as r')
-      .innerJoin('Entry as e', (join) =>
-        join.onRef('e.tenantId', '=', 'r.tenantId').onRef('e.id', '=', 'r.entryId'),
-      )
-      .innerJoin('BatchParticipant as p', (join) =>
-        join.onRef('p.tenantId', '=', 'r.tenantId').onRef('p.id', '=', 'r.participantId'),
-      )
-      .innerJoin('User as u', (join) =>
-        join.onRef('u.tenantId', '=', 'p.tenantId').onRef('u.id', '=', 'p.userId'),
-      )
-      .select(['r.entryId', 'r.participantId', 'e.status', 'u.displayName', 'u.businessNo'])
-      .where('r.tenantId', '=', input.tenantId)
-      .where('r.operationId', '=', input.operationId)
-    if (input.after !== undefined) {
-      query = query.where(sql<boolean>`r.participant_id > ${input.after}::uuid`)
-    }
-    if (input.reach !== undefined) {
-      const reach = input.reach
-      query = query.where((eb) =>
-        staffReachOver({
-          tenantId: input.tenantId,
-          batchId: reach.batchId,
-          userId: reach.userId,
-          permissionCode: reach.permissionCode,
-          anchorNodeId: eb.ref('p.assessmentAnchorNodeId'),
-          anchorPath: eb.ref('p.anchorPath'),
-        }),
-      )
-    }
-    return query.orderBy('r.participantId').limit(input.limit).execute()
-  })
+    .pipe(Effect.map(standingOf))

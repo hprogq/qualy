@@ -14,7 +14,11 @@ import {
   ItemRevisionConflict,
 } from '../errors.ts'
 import { type BatchContext, type ItemTypeDriver, ScoringRuntimeCatalog } from '../plugin.ts'
-import { boundEvidenceKeys, fillBoundEvidence } from '../scoring/bound-evidence.ts'
+import {
+  boundEvidenceKeys,
+  fillBoundEvidence,
+  followedBindings,
+} from '../scoring/bound-evidence.ts'
 import { proveSettlements } from '../scoring/failure-boundary.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
 import {
@@ -26,7 +30,7 @@ import { dieQuery } from '../server/context.ts'
 import { provenColumns } from './columns.ts'
 import { effectiveEntryCounts, importOfAttachment, resolveImportParticipants } from './db.ts'
 import type { AdministrativeImportDeps } from './deps.ts'
-import { judgeRows, markDuplicateFacts, summarise } from './preview.ts'
+import { filledRows, judgeRows, markDuplicateFacts, summarise } from './preview.ts'
 import type { ImportQuestion } from './question.ts'
 import type { ImportReach } from './reach.ts'
 import { readSourceBytes, SourceUnreadable } from './read-source.ts'
@@ -57,10 +61,17 @@ export const evidenceFieldsOf = (
     .map((one) => ({
       key: one.payloadKey,
       schema: one.schema,
+      always: one.always,
     }))
 
+/** what the office determines in a column of its own: all of it but what follows from another column */
+export const determinedFieldsOf = (plan: ScoringPlan) => {
+  const follows = new Set(followedBindings(plan).map(({ recognitionId }) => recognitionId))
+  return (recognitionFormFields(plan) ?? []).filter(({ id }) => !follows.has(id))
+}
+
 /** whether the question insists on material a workbook cannot carry */
-const requiresAttachment = (formConfig: unknown): boolean => {
+export const requiresAttachment = (formConfig: unknown): boolean => {
   const fields = (formConfig as { fields?: unknown } | null)?.fields
   if (!Array.isArray(fields)) return false
   return fields.some((raw) => {
@@ -77,6 +88,12 @@ export const refusalOf = (issues: readonly (ImportIssue & { rowNo: number | null
       severity: one.severity,
       reason: one.reason,
     })),
+  })
+
+/** a file with nobody in it, or nothing said of anybody who is */
+const nothingIn = () =>
+  new AdministrativeImportInvalid({
+    issues: [{ rowNo: null, field: null, severity: 'error', reason: 'no-rows' }],
   })
 
 export const makeImportJudging = (
@@ -186,11 +203,7 @@ export const makeImportJudging = (
     // file the reader has not finished. Judged here rather than in the
     // parser, which reads a workbook without knowing what it is for - the
     // template this very endpoint hands out has no rows either.
-    if (parsed.rows.length === 0) {
-      return yield* new AdministrativeImportInvalid({
-        issues: [{ rowNo: null, field: null, severity: 'error', reason: 'no-rows' }],
-      })
-    }
+    if (parsed.rows.length === 0) return yield* nothingIn()
     // The metadata is not a credential, but it does say which question the
     // file believes it answers, and disagreement is the reader's mistake
     // rather than something to reconcile.
@@ -244,7 +257,7 @@ export const makeImportJudging = (
       ),
     )
 
-    const recognitionFields = recognitionFormFields(ready.plan) ?? []
+    const recognitionFields = determinedFieldsOf(ready.plan)
     const evidenceFields = evidenceFieldsOf(
       ready.driver,
       ready.revision.formConfig,
@@ -284,14 +297,23 @@ export const makeImportJudging = (
         ],
       })
     }
+    const followed = followedBindings(ready.plan)
+    const filled = filledRows(
+      parsed.rows,
+      recognitionFields.length > 0 ||
+        followed.length > 0 ||
+        evidenceFields.some(({ always }) => always),
+    )
+    if (filled.length === 0) return yield* nothingIn()
     const rows = judgeRows({
-      parsed,
+      parsed: { ...parsed, rows: filled },
       columns: layout.columns,
       defaultBasis: input.defaultBasis ?? '',
       reachable,
       evidenceSchemas: new Map(evidenceFields.map((one) => [one.key, one.schema])),
       recognitionSchemas: new Map(recognitionFields.map((one) => [one.id, one.schema as never])),
       requiredRecognitionIds: recognitionFields.map((one) => one.id),
+      followed,
       held,
       maxEntries: ready.item.maxEntries,
       actorUserId: as.userId,
@@ -421,7 +443,7 @@ export const makeImportJudging = (
       }
     })
 
-    const summary = summarise(judged)
+    const summary = { ...summarise(judged), blank: parsed.rows.length - filled.length }
     return {
       item: { id: ready.item.id, title: ready.item.title, revisionId: ready.revision.id },
       summary,

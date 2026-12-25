@@ -59,7 +59,7 @@ const importedPair = (slug: string, over?: { profile?: readonly string[] }) =>
       f.recorder,
       [
         ['2023001', 'Zhang San', '校发〔2026〕12 号'],
-        ['2023002', 'Li Si', ''],
+        ['2023002', 'Li Si', '', 'national'],
       ],
       { defaultBasis: '学院统一依据' },
     )
@@ -139,57 +139,50 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
       await run(
         db.url,
         Effect.gen(function* () {
-          const { f, done, item } = yield* importedPair('aih-detail')
+          const { f, g, done, item } = yield* importedPair('aih-detail')
           const assessment = yield* Assessment
-          const detail = yield* assessment.getAdministrativeImport(
+          const detail = yield* assessment.getOfficeAct(
             f.t,
+            g.batch.id,
             done.importId,
+            'zh-CN',
             f.principal(f.recorder),
-          )
-          const stored = one<{ algorithm: string; value: string }>(
-            yield* runSql(sql`
-              select integrity_algorithm as algorithm, integrity_value as value
-                from storage_attachments where id = ${done.attachmentId}`),
           )
           // the round's administrator did not make this import and sees it
           // all the same: it is the round's record, not the recorder's
-          const asAdmin = yield* assessment.getAdministrativeImport(
+          const asAdmin = yield* assessment.getOfficeAct(
             f.t,
+            g.batch.id,
             done.importId,
+            'zh-CN',
             f.principal(f.admin),
           )
           const asStudent = yield* Effect.exit(
-            assessment.getAdministrativeImport(f.t, done.importId, f.principal(f.s1)),
+            assessment.getOfficeAct(f.t, g.batch.id, done.importId, 'zh-CN', f.principal(f.s1)),
           )
-          return { detail, stored, asAdmin, asStudent, item }
+          return { detail, asAdmin, asStudent, item }
         }),
       ),
     )
-    expect(found.detail.importedCount).toBe(2)
-    expect(found.detail.item).toEqual({ id: found.item.id, title: '违纪扣分' })
-    expect(found.detail.itemRevision.revisionNo).toBeGreaterThanOrEqual(1)
-    expect(found.detail.defaultBasis).toBe('学院统一依据')
-    expect(found.detail.actor?.name).toBe('Recorder')
-    expect(found.detail.standing).toEqual({
-      approved: 2,
-      inReview: 0,
-      rejected: 0,
-      voided: 0,
-      other: 0,
+    expect(found.detail).toMatchObject({
+      kind: 'imported',
+      many: 2,
+      left: 2,
+      reached: 2,
+      whole: true,
+      itemId: found.item.id,
+      itemTitle: '违纪扣分',
+      reason: '学院统一依据',
+      filename: 'import.xlsx',
+      byName: 'Recorder',
+      revoke: { state: 'available', reason: null },
     })
-    expect(found.detail.reversals).toEqual([])
-    expect(found.detail.capabilities.reverse).toBe(true)
-    // what the store verified the original to be, never a browser's word
-    expect(found.detail.source.available && found.detail.source.integrity).toEqual(found.stored)
+    expect(found.detail.people.map(({ name }) => name).sort()).toEqual(['Li Si', 'Zhang San'])
     // the same import, with the same provenance, for whoever holds the
     // recording authority now
-    expect(found.asAdmin.actor?.name).toBe('Recorder')
-    expect(found.asAdmin.importedCount).toBe(2)
-    expect(found.asAdmin.capabilities.reverse).toBe(true)
-    // a participant is nobody here, and is told it does not exist
-    expect(errorOf<{ _tag: string }>(found.asStudent)?._tag).toBe(
-      'ASSESSMENT_ADMINISTRATIVE_IMPORT_NOT_FOUND',
-    )
+    expect(found.asAdmin).toEqual(found.detail)
+    // a participant is nobody here
+    expect(errorOf<{ _tag: string }>(found.asStudent)?._tag).toBe('ACCESS_DENIED')
   })
 
   it('holds the original file back from a reader who reaches only part of it', async () => {
@@ -219,90 +212,89 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
           )
           const recorder = f.principal(f.recorder)
           yield* reverse(f, done.importId, '王五申诉成功撤回', f.admin)
-          const whole = yield* assessment.getAdministrativeImport(
-            f.t,
-            done.importId,
-            f.principal(f.admin),
-          )
-          const partial = yield* assessment.getAdministrativeImport(f.t, done.importId, recorder)
-          const { items: listed } = yield* assessment.listAdministrativeImports(
+          const whole = yield* assessment.getOfficeAct(
             f.t,
             g.batch.id,
-            { limit: 10 },
+            done.importId,
+            'zh-CN',
+            f.principal(f.admin),
+          )
+          const partial = yield* assessment.getOfficeAct(
+            f.t,
+            g.batch.id,
+            done.importId,
+            'zh-CN',
             recorder,
           )
-          const rows = yield* Effect.exit(
-            assessment.listAdministrativeImportRows(f.t, done.importId, { limit: 10 }, recorder),
-          )
+          const acts = (as: typeof recorder) => assessment.listOfficeActs(f.t, g.batch.id, {}, as)
+          const { items: listed } = yield* acts(recorder)
+          const { items: told } = yield* acts(f.principal(f.admin))
           const source = yield* Effect.exit(
             assessment.describeAdministrativeImportSource(f.t, done.importId, recorder),
           )
-          return { whole, partial, listed, rows, source, item }
+          return { whole, partial, listed, told, source, item }
         }),
       ),
     )
     // reaching everyone: the file is theirs to see
-    expect(found.whole.source).toMatchObject({ available: true, filename: 'import.xlsx' })
-    expect(found.whole.defaultBasis).toBe('学院统一依据')
-    expect(found.whole.reversals.map((one) => one.reason)).toEqual(['王五申诉成功撤回'])
+    expect(found.whole).toMatchObject({ filename: 'import.xlsx', reason: '学院统一依据' })
+    expect(found.told.map((one) => [one.kind, one.many, one.reason])).toEqual([
+      ['revoked', 2, '王五申诉成功撤回'],
+      ['imported', 2, '学院统一依据'],
+    ])
     // reaching only part of it: the import is still the round's record, so
     // what it was and what it did stay readable
-    expect(found.partial.item).toEqual({ id: found.item.id, title: '违纪扣分' })
-    expect(found.partial.importedCount).toBe(2)
-    expect(found.partial.actor?.name).toBe('Admin')
-    // but the file's own name is a list of names, and waits with the rows,
-    // as does the free text written about it
-    expect(found.partial.source).toEqual({ available: false })
-    expect(found.partial.defaultBasis).toBe(null)
-    expect(found.partial.reversals.map((one) => [one.affectedCount, one.reason])).toEqual([
-      [2, null],
+    expect(found.partial).toMatchObject({
+      itemId: found.item.id,
+      itemTitle: '违纪扣分',
+      many: 2,
+      byName: 'Admin',
+      // but the file's own name is a list of names, and waits with the rows,
+      // as does the free text written about it
+      whole: false,
+      filename: null,
+      reason: null,
+    })
+    expect(found.partial.people.map(({ name }) => name)).toEqual(['Zhang San'])
+    expect(found.listed.map((one) => [one.kind, one.many, one.reason, one.filename])).toEqual([
+      ['revoked', 2, null, null],
+      ['imported', 2, null, null],
     ])
-    expect(found.listed.map((one) => one.source)).toEqual([{ available: false }])
-    expect(errorOf<{ _tag: string }>(found.rows)?._tag).toBe('ACCESS_DENIED')
     expect(errorOf<{ _tag: string }>(found.source)?._tag).toBe('ACCESS_DENIED')
   })
 
-  it('lists its rows in the order of the file, each with what it became', async () => {
+  it('leads to the records it made, each at its row of the file', async () => {
     const found = ok(
       await run(
         db.url,
         Effect.gen(function* () {
-          const { f, g, done } = yield* importedPair('aih-rows')
+          const { f, g, item, done } = yield* importedPair('aih-rows')
           const assessment = yield* Assessment
           const reader = f.principal(f.recorder)
-          const { items: first } = yield* assessment.listAdministrativeImportRows(
+          // one recorded by hand beside them is none of the import's
+          yield* assessment.createEntry(
             f.t,
-            done.importId,
-            { limit: 1 },
+            { itemId: item.id, participantId: g.p1, payload: {}, note: '另行认定' },
             reader,
           )
-          const { items: second } = yield* assessment.listAdministrativeImportRows(
+          const page = yield* assessment.listOfficeRecords(
             f.t,
-            done.importId,
-            { page: 2, limit: 1 },
+            g.batch.id,
+            { act: { by: 'import', id: done.importId } },
+            'zh-CN',
             reader,
           )
-          const { items: past, ...lastPage } = yield* assessment.listAdministrativeImportRows(
-            f.t,
-            done.importId,
-            { page: 999, limit: 1 },
-            reader,
-          )
-          return { first, second, past, lastPage, g }
+          return { page, g }
         }),
       ),
     )
-    expect(found.first.map((row) => row.rowNo)).toEqual([2])
-    expect(found.second.map((row) => row.rowNo)).toEqual([3])
-    expect(found.past).toEqual(found.second)
-    expect(found.lastPage).toEqual({ total: 2, page: 2, pageSize: 1 })
-    const row = found.first[0]!
-    expect(row.participant).toMatchObject({ id: found.g.p1, displayName: 'Zhang San' })
-    expect(row.businessNoSnapshot).toBe('2023001')
-    expect(row.displayNameSnapshot).toBe('Zhang San')
-    expect(row.status).toBe('approved')
-    // a question that determines nothing still carries its empty determination
-    expect(row.recognition?.values).toEqual({})
+    expect(found.page.total).toBe(2)
+    const rows = found.page.items.toSorted((a, b) => (a.act?.rowNo ?? 0) - (b.act?.rowNo ?? 0))
+    expect(rows.map((row) => [row.act?.rowNo, row.participantName, row.basis])).toEqual([
+      [2, 'Zhang San', '校发〔2026〕12 号'],
+      [3, 'Li Si', '学院统一依据'],
+    ])
+    expect(rows.every(({ state }) => state === 'settled')).toBe(true)
   })
 
   it('hands back the original workbook byte for byte', async () => {
@@ -330,7 +322,11 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
               for await (const chunk of body) chunks.push(chunk)
             })
           }
-          const detail = yield* assessment.getAdministrativeImport(f.t, done.importId, reader)
+          const kept = one<{ algorithm: string; value: string }>(
+            yield* runSql(sql`
+              select content_hash_algorithm as algorithm, content_hash as value
+                from administrative_entry_imports where id = ${done.importId}`),
+          )
           // the administrator reaches everybody in the round, so the file is
           // theirs to read too; the door is reach, not having uploaded it
           const asAdmin = yield* assessment.describeAdministrativeImportSource(
@@ -341,7 +337,7 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
           return {
             described,
             digest: createHash('sha256').update(Buffer.concat(chunks)).digest('hex'),
-            integrity: detail.source.available ? detail.source.integrity : null,
+            integrity: kept,
             asAdmin,
           }
         }),
@@ -350,8 +346,7 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
     expect(found.described.filename).toBe('import.xlsx')
     expect(found.described.status).toBe('bound')
     // the bytes that come back are the bytes the store verified at import
-    expect(found.integrity?.algorithm).toBe('sha256')
-    expect(found.digest).toBe(found.integrity?.value)
+    expect(found.integrity).toEqual({ algorithm: 'sha256', value: found.digest })
     expect(found.asAdmin.filename).toBe('import.xlsx')
   })
 
@@ -372,17 +367,12 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
           // the uploader's account is disabled, and one of the people leaves the roster
           yield* runSql(sql`update users set enabled = false where id = ${f.recorder}`)
           yield* runSql(sql`update batch_participants set status = 'excluded' where id = ${g.p2}`)
-          const { items: listed } = yield* assessment.listAdministrativeImports(
+          const { items: listed } = yield* assessment.listOfficeActs(f.t, g.batch.id, {}, admin)
+          const detail = yield* assessment.getOfficeAct(
             f.t,
             g.batch.id,
-            { limit: 10 },
-            admin,
-          )
-          const detail = yield* assessment.getAdministrativeImport(f.t, done.importId, admin)
-          const { items: rows } = yield* assessment.listAdministrativeImportRows(
-            f.t,
             done.importId,
-            { limit: 10 },
+            'zh-CN',
             admin,
           )
           const source = yield* assessment.describeAdministrativeImportSource(
@@ -390,22 +380,21 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
             done.importId,
             admin,
           )
-          return { reversed, listed, detail, rows, source, facts: yield* factsOf(done.importId) }
+          return { reversed, listed, detail, source, facts: yield* factsOf(done.importId) }
         }),
       ),
     )
     expect(found.reversed.affectedCount).toBe(2)
     expect(found.facts.map((one) => one.status)).toEqual(['voided', 'voided'])
     // the history is whole: who made it, who took it back, every row, the file
-    expect(found.listed.map((one) => one.id)).toEqual([found.detail.id])
-    expect(found.detail.actor?.name).toBe('Recorder')
-    expect(found.detail.reversals.map((one) => [one.actor?.name, one.affectedCount])).toEqual([
-      ['Admin', 2],
+    expect(found.listed.map((one) => [one.kind, one.byName, one.many])).toEqual([
+      ['revoked', 'Admin', 2],
+      ['imported', 'Recorder', 2],
     ])
-    expect(found.rows.map((one) => one.rowNo)).toEqual([2, 3])
+    expect(found.detail.people).toHaveLength(2)
     expect(found.source.filename).toBe('import.xlsx')
     // and nothing is left to take back
-    expect(found.detail.capabilities.reverse).toBe(false)
+    expect(found.detail.revoke.state).not.toBe('available')
   })
 
   describe('taken back', () => {
@@ -414,7 +403,7 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
         await run(
           db.url,
           Effect.gen(function* () {
-            const { f, done } = yield* importedPair('aih-reverse')
+            const { f, g, done } = yield* importedPair('aih-reverse')
             const assessment = yield* Assessment
             const reversed = yield* reverse(f, done.importId, '文件撤回')
             const withdrawn = (yield* runSql(sql`
@@ -422,9 +411,11 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
                 join administrative_entry_import_rows r on r.entry_id = ev.entry_id
                where r.import_id = ${done.importId}
                order by ev.created_at`)) as unknown as { rows: { kind: string; reason: string }[] }
-            const detail = yield* assessment.getAdministrativeImport(
+            const detail = yield* assessment.getOfficeAct(
               f.t,
+              g.batch.id,
               done.importId,
+              'zh-CN',
               f.principal(f.recorder),
             )
             return {
@@ -447,9 +438,9 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
       // and the import's says these went together
       expect(found.events).toEqual([{ kind: 'reversed', reason: '文件撤回', affected: 2 }])
       // the import itself is still there, as history
-      expect(found.detail.standing.voided).toBe(2)
-      expect(found.detail.reversals).toHaveLength(1)
-      expect(found.detail.capabilities.reverse).toBe(false)
+      expect(found.detail).toMatchObject({ many: 2, left: 0 })
+      expect(found.detail.people.every(({ gone }) => gone)).toBe(true)
+      expect(found.detail.revoke.state).not.toBe('available')
     })
 
     it('counts only what was still in effect', async () => {
@@ -601,9 +592,11 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
               update batch_phases
                  set permission_profile = permission_profile - 'assessment.entry.record'
                where batch_id = ${g.batch.id}`)
-            const detail = yield* assessment.getAdministrativeImport(
+            const detail = yield* assessment.getOfficeAct(
               f.t,
+              g.batch.id,
               done.importId,
+              'zh-CN',
               f.principal(f.recorder),
             )
             const refused = yield* Effect.exit(reverse(f, done.importId, '文件撤回'))
@@ -612,7 +605,7 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
         ),
       )
       // not offered, and refused when pressed anyway
-      expect(found.detail.capabilities.reverse).toBe(false)
+      expect(found.detail.revoke.state).not.toBe('available')
       expect(
         errorOf<{ issues: { reason: string }[] }>(found.refused)?.issues.map((one) => one.reason),
       ).toEqual(['phase-closed', 'phase-closed'])
@@ -652,19 +645,12 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
                where moved.id = ${g.p3} and p.id = ${g.p1}`)
             const refused = yield* Effect.exit(reverse(f, done.importId, '文件撤回'))
             // the import is still the round's history to them
-            const detail = yield* assessment.getAdministrativeImport(
+            const detail = yield* assessment.getOfficeAct(
               f.t,
+              g.batch.id,
               done.importId,
+              'zh-CN',
               f.principal(f.recorder),
-            )
-            // the names in it are not: one of them is now somebody else's
-            const rows = yield* Effect.exit(
-              assessment.listAdministrativeImportRows(
-                f.t,
-                done.importId,
-                { limit: 10 },
-                f.principal(f.recorder),
-              ),
             )
             const source = yield* Effect.exit(
               assessment.describeAdministrativeImportSource(
@@ -690,13 +676,15 @@ describe.runIf(postgresAvailable)('an import, looked back on', () => {
                 f.principal(f.recorder),
               ),
             )
-            return { refused, detail, rows, source, preview, facts: yield* factsOf(done.importId) }
+            return { refused, detail, source, preview, facts: yield* factsOf(done.importId) }
           }),
         ),
       )
-      expect(found.detail.importedCount).toBe(2)
-      expect(found.detail.capabilities.reverse).toBe(false)
-      for (const exit of [found.rows, found.source, found.preview]) {
+      expect(found.detail).toMatchObject({ many: 2, reached: 1, whole: false })
+      // the names in it are not: one of them is now somebody else's
+      expect(found.detail.people.map(({ name }) => name)).toEqual(['Li Si'])
+      expect(found.detail.revoke.state).not.toBe('available')
+      for (const exit of [found.source, found.preview]) {
         expect(errorOf<{ _tag: string }>(exit)?._tag).toBe('ACCESS_DENIED')
       }
       // the reversal names the row it cannot touch, and touches none

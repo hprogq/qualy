@@ -20,7 +20,9 @@ import {
   CLAIM_COLUMNS,
   type ClaimScope,
   LATEST_FIRST,
+  LATEST_RECORDED,
   type Reach,
+  RECORD_COLUMNS,
   type TableAsked,
 } from './claims-db.ts'
 import { determinationWorthsIn } from './worths.ts'
@@ -53,46 +55,38 @@ export interface ListRequest {
   readonly basis?: 'determined' | 'filed' | undefined
 }
 
-export const makeAsking = ({ withDb, wholeReadingOf }: RoundClaimsDeps) => {
-  /** the round, for a reader who may read claims in it at all, and whose they read */
-  const readerOf = Effect.fnUntraced(function* (tenantId: string, batchId: string, as: Principal) {
-    const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
-    if (batch === null) return yield* new BatchNotFound()
-    return { batch, reach: yield* wholeReadingOf(tenantId, batchId, as) }
-  })
-
-  /**
-   * The table a request comes to, and every field the question has whichever
-   * of them it is read with. Asked before the page's own transaction is
-   * opened: a rule may be worked out elsewhere, and no connection is held
-   * while it is.
-   */
-  const tableOf = Effect.fnUntraced(function* (
-    { tenantId, batchId, reach }: Pick<ClaimScope, 'tenantId' | 'batchId' | 'reach'>,
+/**
+ * The table a request comes to, and every field the question has whichever
+ * of them it is read with. Asked before the page's own transaction is
+ * opened: a rule may be worked out elsewhere, and no connection is held
+ * while it is.
+ */
+export const makeTableOf = ({ withDb }: Pick<RoundClaimsDeps, 'withDb'>) =>
+  Effect.fnUntraced(function* (
+    of: Pick<ClaimScope, 'tenantId' | 'batchId' | 'reach' | 'office' | 'act'>,
     request: ListRequest,
     locale: SupportedLocale,
   ) {
+    const { tenantId, batchId } = of
     const itemId = request.itemId ?? null
     const all: readonly FieldColumn[] =
       itemId === null
         ? []
         : yield* dieQuery(withDb(judgedColumnsOfItem(tenantId, batchId, itemId, locale)))
     const known = new Set([
-      ...CLAIM_COLUMNS,
+      ...(of.office === true ? RECORD_COLUMNS : CLAIM_COLUMNS),
       ...all.flatMap(({ key, judged }) => (judged.length === 0 ? [key] : [key, movedColumn(key)])),
     ])
     const narrowings = narrowingsOf(request.filter, known)
     if (narrowings === null)
       return yield* new BadRequest({ message: 'the filter is not usable here' })
-    const order = orderOf(request.sort, known, LATEST_FIRST)
+    const order = orderOf(request.sort, known, of.office === true ? LATEST_RECORDED : LATEST_FIRST)
     const read = fieldsRead(all, request.columns, [
       order.column,
       ...narrowings.map(({ column }) => column),
     ])
     const scope: ClaimScope = {
-      tenantId,
-      batchId,
-      reach,
+      ...of,
       itemId,
       // whoever is asked about by name is told of also after they left the roster
       former: (request.people ?? []).length > 0,
@@ -117,5 +111,13 @@ export const makeAsking = ({ withDb, wholeReadingOf }: RoundClaimsDeps) => {
     return { all, asked }
   })
 
-  return { readerOf, tableOf }
+export const makeAsking = (deps: RoundClaimsDeps) => {
+  const { withDb, wholeReadingOf } = deps
+  /** the round, for a reader who may read claims in it at all, and whose they read */
+  const readerOf = Effect.fnUntraced(function* (tenantId: string, batchId: string, as: Principal) {
+    const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
+    if (batch === null) return yield* new BatchNotFound()
+    return { batch, reach: yield* wholeReadingOf(tenantId, batchId, as) }
+  })
+  return { readerOf, tableOf: makeTableOf(deps) }
 }

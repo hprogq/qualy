@@ -1,11 +1,11 @@
 import { Effect } from 'effect'
-import ExcelJS from 'exceljs'
 import { sql } from 'kysely'
 import type { Assessment } from '@qualy/plugin-assessment/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import type { ItemSpec } from '../../rules.ts'
 import { stageWorkbook } from '../files.ts'
+import { filledTemplate } from '../lists.ts'
 import { randomStream } from '../random-stream.ts'
 import { historyBasis } from '../selection-scenes.ts'
 import type { MajorKey, Student } from '../world.ts'
@@ -26,39 +26,9 @@ const importInto = (
 ) =>
   Effect.gen(function* () {
     const template = yield* assessment.administrativeImportTemplate(t, item.id, 'zh-CN', as)
-    const book = new ExcelJS.Workbook()
-    yield* Effect.promise(() => book.xlsx.load(template.bytes as unknown as ArrayBuffer))
-    const sheet = book.getWorksheet('行政认定')!
-    const headers = (sheet.getRow(1).values as unknown[]).slice(1).map((cell) => String(cell ?? ''))
-    const scoring = item.spec.scoring
-    for (const row of rows) {
-      const cells = headers.map((): string | number => '')
-      cells[0] = row.student.number
-      cells[1] = row.student.name
-      for (const field of item.spec.fields) {
-        const column = headers.indexOf(field.label)
-        const value = row.values[field.key]
-        if (column >= 0 && value !== undefined) cells[column] = value
-      }
-      if (scoring.kind === 'formula') {
-        // a determination's column is headed by the formula's own title in the
-        // sheet's language; the label is tried first, the declared order after
-        const determined = headers
-          .map((header, column) => ({ header, column }))
-          .filter(({ header }) => header.startsWith('认定：'))
-        Object.values(scoring.recognitions).forEach((recognition, order) => {
-          const column =
-            determined.find(({ header }) => header === `认定：${recognition.label}`)?.column ??
-            determined[order]?.column
-          const value =
-            recognition.fromField === undefined ? undefined : row.values[recognition.fromField]
-          if (column !== undefined && value !== undefined) cells[column] = value
-        })
-      }
-      cells[headers.length - 1] = basis
-      sheet.addRow(cells)
-    }
-    const bytes = Buffer.from(yield* Effect.promise(() => book.xlsx.writeBuffer()))
+    const bytes = yield* Effect.promise(() =>
+      filledTemplate(template.bytes, item.spec, rows, basis),
+    )
     const attachmentId = yield* stageWorkbook(t, bytes, `${item.spec.title}.xlsx`, as)
     const revision = (yield* assessment.getItem(t, item.id, as)).currentRevision!.id
     yield* assessment.commitAdministrativeImport(

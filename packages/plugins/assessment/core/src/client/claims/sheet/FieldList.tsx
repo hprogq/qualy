@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -122,9 +122,33 @@ function Says({ line }: { line: FieldLine }) {
   )
 }
 
-export function FieldList({ table }: { table: FieldTable }) {
+/** a line of the list that no field of the form says */
+export function BesideFields({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div role="table" aria-label={m.claims_filed()} data-testid="claim-fields">
+    <div role="row" {...stylex.props(styles.row)}>
+      <span role="rowheader" {...stylex.props(styles.name)}>
+        {name}
+      </span>
+      <div role="cell" {...stylex.props(styles.says)}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function FieldList({
+  table,
+  name = m.claims_filed(),
+  children,
+}: {
+  table: FieldTable
+  /** what the fields say, where nobody filed them */
+  name?: string
+  /** what is told of the claim after its own fields */
+  children?: ReactNode
+}) {
+  return (
+    <div role="table" aria-label={name} data-testid="claim-fields">
       {/* with one column of answers its head says nothing a reader can see for themselves */}
       {table.judged ? (
         <div role="row" {...stylex.props(styles.head)}>
@@ -136,7 +160,7 @@ export function FieldList({ table }: { table: FieldTable }) {
         <div role="row">
           <VisuallyHidden>
             <span role="columnheader">{m.claims_field()}</span>
-            <span role="columnheader">{m.claims_filed()}</span>
+            <span role="columnheader">{name}</span>
           </VisuallyHidden>
         </div>
       )}
@@ -164,6 +188,7 @@ export function FieldList({ table }: { table: FieldTable }) {
           )}
         </div>
       ))}
+      {children}
     </div>
   )
 }

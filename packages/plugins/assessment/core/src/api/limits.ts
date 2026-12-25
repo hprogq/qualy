@@ -92,3 +92,6 @@ export const MAX_NUMBERS_PASTED = 5000
 /** the most people one request lets back onto a roster, and the most it decides the place of */
 export const MAX_READMITTED = 500
 export const MAX_DECIDED = 1000
+
+/** the most records one request takes back */
+export const MAX_REVOKED = 500

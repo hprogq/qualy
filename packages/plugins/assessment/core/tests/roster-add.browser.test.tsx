@@ -162,6 +162,41 @@ describe('adding people to a round', () => {
     expect(kinds.getByText('系统账户').elements()).toHaveLength(0)
   })
 
+  it('shows the first level of a large organization folded, and what is under it once opened', async () => {
+    // seventy classes under two majors, and nobody standing at the college itself
+    const majors = [SOFTWARE, NETWORK]
+    const classes = Array.from({ length: 70 }, (_, n) =>
+      at(`class-${String(n)}`, `${String(n + 1)} 班`, majors[n % 2]!, [1, 0, 0]),
+    )
+    await open({
+      stubs: {
+        getRosterSources: () =>
+          Effect.succeed({
+            ...SOURCES,
+            units: [
+              at(COLLEGE, '信息学院', null, [0, 0, 0]),
+              at(SOFTWARE, '软件工程', COLLEGE, [0, 0, 0]),
+              ...classes.filter(({ parentId }) => parentId === SOFTWARE),
+              at(NETWORK, '网络工程', COLLEGE, [0, 0, 0]),
+              ...classes.filter(({ parentId }) => parentId === NETWORK),
+            ],
+          }),
+      },
+    })
+    await expect.element(unit('软件工程')).toMatchTextContent('软件工程35')
+    await expect.element(unit('网络工程')).toMatchTextContent('网络工程35')
+    // what everything is under is no choice, and says nothing of what is folded
+    expect(unit('信息学院').elements()).toHaveLength(0)
+    const software = dialog().getByRole('button', { name: /软件工程$/, expanded: true })
+    await software.click()
+    await expect.element(unit('1 班')).not.toBeInTheDocument()
+    await dialog()
+      .getByRole('button', { name: /软件工程$/, expanded: false })
+      .click()
+    await box('1 班').click()
+    await expect.element(many()).toHaveTextContent('已选 1 人')
+  })
+
   it('takes a unit whole and lets one of its people go again', async () => {
     const add = await open()
     // everybody left anywhere under the unit that is open, which here is all there are

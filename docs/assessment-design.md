@@ -1650,7 +1650,7 @@ Entry。批量撤销沿这些已物化的记录进行，**绝不按 target 说�
 
 四、**证据字段扩展**：所有字段 `description`（填写提示）；text 增 `minLength`、`pattern`；新增 `boolean` 类型；required 的 text 至少 1 字。摘要字段不含 attachment 与 boolean。
 
-五、**行政认定只问一次**。record 与 import 的模板、表单不再重复询问被直接绑定的申报字段；服务端由认定值填入 payload（`fillBoundEvidence`），只对 assignment 为 direct 的绑定，需要转换（如整数进小数）的绑定仍照常询问。
+五、**行政认定只问一次**。record 与 import 的模板、表单不再重复询问被直接绑定的申报字段；服务端由认定值填入 payload（`fillBoundEvidence`），~~只对 assignment 为 direct 的绑定，需要转换（如整数进小数）的绑定仍照常询问~~；需要转换（如整数进小数）的绑定只询问申报字段，认定值由服务端换算，同样不问两次（2026-12-25 施工时调整）。
 
 六、**公式发布门**：每个参数必须有 title、每个选项必须有 label，且默认语言下互不重复（`parameter-title-missing`、`parameter-title-duplicate`、`choice-label-missing`、`choice-label-duplicate`）。
 

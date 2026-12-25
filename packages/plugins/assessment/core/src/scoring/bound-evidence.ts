@@ -42,3 +42,24 @@ export const fillBoundEvidence = (
   }
   return filled
 }
+
+/** a determination that follows from a field of the form, and how it is carried out of it */
+export interface FollowedBinding {
+  readonly recognitionId: string
+  readonly payloadKey: string
+  readonly assignment: ScoringPlan['defaultBindings'][string]['assignment']
+}
+
+/**
+ * The determinations that are worked out of a field the office does write.
+ *
+ * Asked for beside that field they would be the same answer twice, once as a
+ * whole number and once as a decimal, with nothing to say which of two that
+ * differ is meant. So the field is asked for, and what it comes to follows.
+ */
+export const followedBindings = (plan: ScoringPlan): readonly FollowedBinding[] =>
+  Object.entries(plan.defaultBindings).flatMap(([recognitionId, binding]) =>
+    binding.assignment.kind === 'direct'
+      ? []
+      : [{ recognitionId, payloadKey: binding.payloadKey, assignment: binding.assignment }],
+  )

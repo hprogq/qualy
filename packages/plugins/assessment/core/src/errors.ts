@@ -60,6 +60,13 @@ export class ParticipantPlacementChanged extends Schema.TaggedError<ParticipantP
   { httpApiStatus: 409, identifier: 'AssessmentParticipantPlacementChanged' },
 ) {}
 
+/** the office did no such thing in this round */
+export class OfficeActNotFound extends Schema.TaggedError<OfficeActNotFound>()(
+  'ASSESSMENT_OFFICE_ACT_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AssessmentOfficeActNotFound' },
+) {}
+
 /** no such act on this roster, as far as this reader reads it */
 export class RosterChangeNotFound extends Schema.TaggedError<RosterChangeNotFound>()(
   'ASSESSMENT_ROSTER_CHANGE_NOT_FOUND',
@@ -527,9 +534,6 @@ export type SetBatchStatusError =
   | BatchNoParticipants
   | PlanInvalid
   | AccessDenied
-
-/** reading or changing who may work on a batch */
-export type BatchAccessError = BatchNotFound | AccessInvalid | AccessDenied
 
 /** removing a draft that never ran; anything else is archived, not deleted */
 export type DeleteBatchError = BatchNotFound | BatchStatusInvalid | AccessDenied

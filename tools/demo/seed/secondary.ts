@@ -216,20 +216,19 @@ export const runSecondaryCollege = (world: World, story: Story) =>
         const value = (54 + 19 * person.standing + random.next()).toFixed(2)
         const request = {
           itemId: marks.id,
-          target: { kind: 'people' as const, participantIds: [participants.get(person.id)!] },
+          target: { people: [participants.get(person.id)!] },
           payload: { average: (Number(value) / 0.75).toFixed(2), score: value },
           recognition: { values: { [recognitionId]: value } },
           basis: '学院教务核对的本学期平均学分绩，按 75% 折算',
         }
-        const preview = yield* assessment.previewAdministrativeRecord(t, batch.id, request, as)
+        const preview = yield* assessment.previewRecordTargets(t, batch.id, request, as)
         yield* step(
-          assessment.recordAdministrativeBatch(
+          assessment.recordForPeople(
             t,
             batch.id,
             {
               ...request,
-              excludedParticipantIds: [],
-              expectedTargetFingerprint: preview.targetFingerprint,
+              stamp: preview.stamp,
               idempotencyKey: randomUUID(),
             },
             as,

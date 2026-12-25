@@ -153,18 +153,6 @@ export const entryStatusMessage: Record<EntryDto['status'], Message> = {
   voided: m.entry_statusVoided,
 }
 
-export const entryStatusVariant: Record<
-  EntryDto['status'],
-  'default' | 'secondary' | 'destructive' | 'outline'
-> = {
-  draft: 'outline',
-  in_review: 'secondary',
-  needs_revision: 'destructive',
-  approved: 'default',
-  rejected: 'destructive',
-  voided: 'outline',
-}
-
 /** the evidence field list out of a form configuration, defensively */
 export const fieldsOf = (formConfig: unknown): readonly EvidenceFieldSpec[] =>
   Array.isArray((formConfig as { fields?: unknown[] } | null)?.fields)

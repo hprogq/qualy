@@ -63,7 +63,10 @@
     "./client/person/UserBatchesPage": "./src/client/person/UserBatchesPage.tsx",
     "./client/person/UserEntriesPage": "./src/client/person/UserEntriesPage.tsx",
     "./client/note": "./src/client/batch/NoteMarkdown.tsx",
-    "./client/record/AdministrativeRecordsPage": "./src/client/record/AdministrativeRecordsPage.tsx",
+    "./client/office/OfficePage": {
+      "react-server": "./src/client/office/OfficePage.server.tsx",
+      "default": "./src/client/office/OfficePage.tsx"
+    },
     "./client/result/MyResultPage": {
       "react-server": "./src/client/result/MyResultPage.server.tsx",
       "default": "./src/client/result/MyResultPage.tsx"

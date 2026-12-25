@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Orm } from '@qualy/plugin-database/server'
 import { Assessment } from '../src/server/index.ts'
-import { actRowsCursor } from '../src/administrative-record/model.ts'
 import { recordItem } from './support/administrative.ts'
 import { datedScoring, probeHold, probeScoring } from './support/catalogs.ts'
 import {
@@ -118,23 +117,17 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'organization' as const, orgNodeIds: [f.classA], userTypeIds: [] },
+            target: { units: [{ unitId: f.classA, whole: true }] },
             payload: {},
             basis: 'b',
           }
-          const preview = yield* assessment.previewAdministrativeRecord(
-            f.t,
-            g.batch.id,
-            input,
-            recorder,
-          )
-          const written = yield* assessment.recordAdministrativeBatch(
+          const preview = yield* assessment.previewRecordTargets(f.t, g.batch.id, input, recorder)
+          const written = yield* assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: preview.blocked.map((row) => row.participantId),
-              expectedTargetFingerprint: preview.targetFingerprint,
+              stamp: preview.stamp,
               idempotencyKey: randomUUID(),
             },
             recorder,
@@ -150,7 +143,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
       expect.arrayContaining(result.before.map((row) => row.id)),
     )
     expect(result.restricted).toEqual([])
-    expect(result.preview.eligibleCount).toBe(result.list.length)
+    expect(result.preview.people).toBe(result.list.length)
     expect(result.written.recordedCount).toBe(result.list.length)
   })
 
@@ -169,23 +162,22 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: { files: [file] },
             basis: '校发〔2026〕9 号',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
             f.principal(f.recorder),
           )
-          const done = yield* assessment.recordAdministrativeBatch(
+          const done = yield* assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: [],
-              expectedTargetFingerprint: seen.targetFingerprint,
+              stamp: seen.stamp,
               idempotencyKey: randomUUID(),
             },
             f.principal(f.recorder),
@@ -224,23 +216,22 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'organization' as const, orgNodeIds: [f.root], userTypeIds: [] },
+            target: { units: [{ unitId: f.root, whole: true }] },
             payload: {},
             basis: '校发〔2026〕8 号',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
             f.principal(f.recorder),
           )
-          const done = yield* assessment.recordAdministrativeBatch(
+          const done = yield* assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: seen.blocked.map((one) => one.participantId),
-              expectedTargetFingerprint: seen.targetFingerprint,
+              stamp: seen.stamp,
               idempotencyKey: randomUUID(),
             },
             f.principal(f.recorder),
@@ -250,14 +241,17 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           yield* runSql(sql`
             update role_grants set org_node_id = ${f.classA}
              where tenant_id = ${f.t} and id = ${f.recordGrant}`)
-          const read = yield* assessment.getAdministrativeRecord(
+          const read = yield* assessment.getOfficeAct(
             f.t,
+            g.batch.id,
             done.operationId,
+            'zh-CN',
             f.principal(f.recorder),
           )
           return {
             recorded: done.recordedCount,
-            listed: read.rows.map((row) => row.participantId),
+            read,
+            listed: read.people.map((row) => row.participantId),
             inReach: g.p1,
             outOfReach: g.p3,
           }
@@ -271,9 +265,15 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
     // before offering a row for undoing
     expect(found.listed).toContain(found.inReach)
     expect(found.listed).not.toContain(found.outOfReach)
+    expect(found.read.many).toBe(found.recorded)
+    expect(found.read.reached).toBe(found.listed.length)
+    // and so do its words: a reason names people as often as not
+    expect(found.read.whole).toBe(false)
+    expect(found.read.reason).toBe(null)
+    expect(found.read.revoke).toEqual({ state: 'blocked', reason: 'participant-out-of-scope' })
   })
 
-  it('jumps to a numbered page of its acts without repeating rows', async () => {
+  it('goes on through its acts from where a page ended, without repeating one', async () => {
     const found = ok(
       await run(
         db.url,
@@ -285,23 +285,22 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
               const input = {
                 itemId: item.id,
                 expectedItemRevisionId: revision,
-                target: { kind: 'people' as const, participantIds: [participantId] },
+                target: { people: [participantId] },
                 payload: {},
                 basis,
               }
-              const seen = yield* assessment.previewAdministrativeRecord(
+              const seen = yield* assessment.previewRecordTargets(
                 f.t,
                 g.batch.id,
                 input,
                 f.principal(f.recorder),
               )
-              return yield* assessment.recordAdministrativeBatch(
+              return yield* assessment.recordForPeople(
                 f.t,
                 g.batch.id,
                 {
                   ...input,
-                  excludedParticipantIds: [],
-                  expectedTargetFingerprint: seen.targetFingerprint,
+                  stamp: seen.stamp,
                   idempotencyKey: randomUUID(),
                 },
                 f.principal(f.recorder),
@@ -310,27 +309,27 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           yield* settle(g.p1, '校发〔2026〕1 号')
           yield* settle(g.p2, '校发〔2026〕2 号')
 
-          const { items: first } = yield* assessment.listAdministrativeRecords(
-            f.t,
-            g.batch.id,
-            { limit: 1 },
-            f.principal(f.recorder),
-          )
-          // The second numbered page must not repeat the first act.
-          const { items: second } = yield* assessment.listAdministrativeRecords(
-            f.t,
-            g.batch.id,
-            { page: 2, limit: 1 },
-            f.principal(f.recorder),
-          )
-          return { first: first.map((row) => row.id), second: second.map((row) => row.id) }
+          const page = (cursor?: string) =>
+            assessment.listOfficeActs(
+              f.t,
+              g.batch.id,
+              { limit: '1', ...(cursor === undefined ? {} : { cursor }) },
+              f.principal(f.recorder),
+            )
+          const first = yield* page()
+          const second = yield* page(first.nextCursor!)
+          // a cursor is client-held: one that is not a key of this list is a
+          // bad request, not a query postgres fails to cast
+          const tampered = yield* Effect.exit(page('x'))
+          return { first, second, tampered }
         }),
       ),
     )
-    expect(found.first).toHaveLength(1)
-    // the second act, and never the one the cursor was taken from
-    expect(found.second).toHaveLength(1)
-    expect(found.second[0]).not.toBe(found.first[0])
+    // the latest first, and what was said of it
+    expect(found.first.items.map(({ reason }) => reason)).toEqual(['校发〔2026〕2 号'])
+    expect(found.second.items.map(({ reason }) => reason)).toEqual(['校发〔2026〕1 号'])
+    expect(found.second.nextCursor).toBe(null)
+    expect(errorOf<{ _tag: string }>(found.tampered)?._tag).toBe('BAD_REQUEST')
   })
 
   it('refuses an act that cites no document', async () => {
@@ -343,21 +342,17 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: {},
             basis: '   ',
           }
-          const previewed = yield* Effect.exit(
-            assessment.previewAdministrativeRecord(f.t, g.batch.id, input, f.principal(f.recorder)),
-          )
           const written = yield* Effect.exit(
-            assessment.recordAdministrativeBatch(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               {
                 ...input,
-                excludedParticipantIds: [],
-                expectedTargetFingerprint: 'whatever',
+                stamp: 'whatever',
                 idempotencyKey: randomUUID(),
               },
               f.principal(f.recorder),
@@ -368,7 +363,6 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
                                where tenant_id = ${f.t} and item_id = ${item.id}`),
           ).n
           return {
-            previewed: errorOf<{ _tag: string }>(previewed)?._tag,
             written: errorOf<{ _tag: string }>(written)?._tag,
             entries,
           }
@@ -377,7 +371,6 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
     )
     // the basis is the record: a finding whose document nobody can look up
     // is an assertion, and the single-entry door has refused one all along
-    expect(found.previewed).toBe('ASSESSMENT_ENTRY_PAYLOAD_INVALID')
     expect(found.written).toBe('ASSESSMENT_ENTRY_PAYLOAD_INVALID')
     expect(found.entries).toBe(0)
   })
@@ -394,15 +387,17 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const act = (values: Record<string, unknown>) => ({
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: {},
             recognition: { values },
             basis: '校发〔2026〕6 号',
+            stamp: 'whatever',
+            idempotencyKey: randomUUID(),
           })
           // a determination the plan cannot read: the level is not one of
           // the values its schema admits
           const nonsense = yield* Effect.exit(
-            assessment.previewAdministrativeRecord(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               act(determined(item, { level: 'not-a-level', ordinal: 1 })),
@@ -411,7 +406,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           )
           // and one carrying a key the plan never named
           const extra = yield* Effect.exit(
-            assessment.previewAdministrativeRecord(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               act({ ...determined(item, { level: 'national', ordinal: 1 }), invented: 'x' }),
@@ -445,14 +440,16 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const act = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: {},
             // the round runs from 2026-03-01 up to, not including, 2026-09-01
             recognition: { values: determined(item, { when: '2019-05-01' }) },
             basis: '校发〔2026〕6 号',
+            stamp: 'whatever',
+            idempotencyKey: randomUUID(),
           }
           const refused = yield* Effect.exit(
-            assessment.previewAdministrativeRecord(f.t, g.batch.id, act, f.principal(f.recorder)),
+            assessment.recordForPeople(f.t, g.batch.id, act, f.principal(f.recorder)),
           )
           return { when: determinationIds(item)['when'], refused }
         }),
@@ -499,19 +496,16 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
         const input = {
           itemId: item.id,
           expectedItemRevisionId: revision,
-          target: { kind: 'people' as const, participantIds: [g.p1] },
+          target: { people: [g.p1] },
           payload,
           // an ordinal of 6 holds the proof until the suite lets go
           recognition: { values: determined(item, { level: 'national', ordinal: 6 }) },
           basis: '校发〔2026〕6 号',
         }
-        const seen = yield* assessment.previewAdministrativeRecord(
+        const seen = yield* assessment.previewRecordTargets(
           f.t,
           g.batch.id,
-          {
-            ...input,
-            recognition: { values: determined(item, { level: 'national', ordinal: 1 }) },
-          },
+          input,
           f.principal(f.recorder),
         )
         let release: () => void = () => undefined
@@ -519,13 +513,12 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           release = resolve
         })
         const act = yield* Effect.forkChild(
-          assessment.recordAdministrativeBatch(
+          assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: [],
-              expectedTargetFingerprint: seen.targetFingerprint,
+              stamp: seen.stamp,
               idempotencyKey: randomUUID(),
             },
             f.principal(f.recorder),
@@ -628,9 +621,9 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           ),
         ),
       )
-      expect(errorOf<{ blocked: unknown }>(lowered.outcome)?.blocked).toEqual([
-        { participantId: expect.any(String), reason: 'max-entries-reached' },
-      ])
+      expect(errorOf<{ _tag: string }>(lowered.outcome)?._tag).toBe(
+        'ASSESSMENT_ADMINISTRATIVE_RECORD_TARGETS_CHANGED',
+      )
       // the one placed beforehand, and nothing the act added
       expect(lowered.written).toBe(1)
     })
@@ -646,11 +639,11 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1, g.p2] },
+            target: { people: [g.p1, g.p2] },
             payload: {},
             basis: '校发〔2026〕5 号',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
@@ -658,13 +651,12 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           )
           const press = '01a0b900-0000-7000-8000-000000000001'
           const commit = () =>
-            assessment.recordAdministrativeBatch(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               {
                 ...input,
-                excludedParticipantIds: [],
-                expectedTargetFingerprint: seen.targetFingerprint,
+                stamp: seen.stamp,
                 idempotencyKey: press,
               },
               f.principal(f.recorder),
@@ -701,9 +693,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const { f, g, item, revision } = yield* ready('ar-ok')
           const assessment = yield* Assessment
           const target = {
-            kind: 'organization' as const,
-            orgNodeIds: [f.classA],
-            userTypeIds: [],
+            units: [{ unitId: f.classA, whole: true }],
           }
           const input = {
             itemId: item.id,
@@ -712,19 +702,18 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             payload: {},
             basis: '校发〔2026〕7 号',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
             f.principal(f.recorder),
           )
-          const done = yield* assessment.recordAdministrativeBatch(
+          const done = yield* assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: seen.blocked.map((one) => one.participantId),
-              expectedTargetFingerprint: seen.targetFingerprint,
+              stamp: seen.stamp,
               idempotencyKey: randomUUID(),
             },
             f.principal(f.recorder),
@@ -753,8 +742,8 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
       ),
     )
 
-    expect(found.seen.eligibleCount).toBeGreaterThan(1)
-    expect(found.done.recordedCount).toBe(found.seen.eligibleCount)
+    expect(found.seen.people).toBeGreaterThan(1)
+    expect(found.done.recordedCount).toBe(found.seen.people)
     // a finding settled in the product is `record` however many people it
     // reached: the number of targets is not what tells record from import
     expect(found.written.every((row) => row.source === 'record')).toBe(true)
@@ -776,9 +765,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const { f, g, item, revision } = yield* ready('ar-restructured')
           const assessment = yield* Assessment
           const target = {
-            kind: 'organization' as const,
-            orgNodeIds: [f.classA],
-            userTypeIds: [],
+            units: [{ unitId: f.classA, whole: true }],
           }
           const input = {
             itemId: item.id,
@@ -787,7 +774,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             payload: {},
             basis: '校发〔2026〕7 号',
           }
-          const before = yield* assessment.previewAdministrativeRecord(
+          const before = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
@@ -798,7 +785,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           yield* runSql(sql`
             update org_nodes set path = text2ltree(ltree2text(path) || '_moved')
              where tenant_id = ${f.t} and id = ${f.classA}`)
-          const after = yield* assessment.previewAdministrativeRecord(
+          const after = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
@@ -810,12 +797,12 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
     )
     // the round's own account of where it drew somebody from does not move
     // when the organization does
-    expect(found.before.eligibleCount).toBeGreaterThan(1)
-    expect(found.after.eligibleCount).toBe(found.before.eligibleCount)
-    expect(found.after.targetFingerprint).toBe(found.before.targetFingerprint)
+    expect(found.before.people).toBeGreaterThan(1)
+    expect(found.after.people).toBe(found.before.people)
+    expect(found.after.stamp).toBe(found.before.stamp)
   })
 
-  it('hands the people it reached a page at a time, and says when it is done', async () => {
+  it('says of one act whom it reached, and that all of it still stands', async () => {
     const found = ok(
       await run(
         db.url,
@@ -825,77 +812,50 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'organization' as const, orgNodeIds: [f.classA], userTypeIds: [] },
+            target: { units: [{ unitId: f.classA, whole: true }] },
             payload: {},
             basis: '校发〔2026〕7 号',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
             f.principal(f.recorder),
           )
-          const done = yield* assessment.recordAdministrativeBatch(
+          const done = yield* assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: seen.blocked.map((one) => one.participantId),
-              expectedTargetFingerprint: seen.targetFingerprint,
+              stamp: seen.stamp,
               idempotencyKey: randomUUID(),
             },
             f.principal(f.recorder),
           )
-          const whole = yield* assessment.getAdministrativeRecord(
+          const whole = yield* assessment.getOfficeAct(
             f.t,
+            g.batch.id,
             done.operationId,
+            'zh-CN',
             f.principal(f.recorder),
-          )
-          const rest = yield* assessment.getAdministrativeRecord(
-            f.t,
-            done.operationId,
-            f.principal(f.recorder),
-            actRowsCursor(done.operationId, whole.rows[0]!.participantId),
-          )
-          // a cursor is client-held: one that is not a key of this act is a
-          // bad request, not a query postgres fails to cast
-          const tampered = yield* Effect.exit(
-            assessment.getAdministrativeRecord(f.t, done.operationId, f.principal(f.recorder), 'x'),
-          )
-          const bare = yield* Effect.exit(
-            assessment.getAdministrativeRecord(
-              f.t,
-              done.operationId,
-              f.principal(f.recorder),
-              whole.rows[0]!.participantId,
-            ),
           )
           const elsewhere = yield* Effect.exit(
-            assessment.getAdministrativeRecord(
-              f.t,
-              done.operationId,
-              f.principal(f.recorder),
-              actRowsCursor(item.id, whole.rows[0]!.participantId),
-            ),
+            assessment.getOfficeAct(f.t, g.batch.id, item.id, 'zh-CN', f.principal(f.recorder)),
           )
-          return { whole, rest, tampered, bare, elsewhere }
+          return { whole, elsewhere }
         }),
       ),
     )
-    expect(errorOf<{ _tag: string }>(found.tampered)?._tag).toBe('BAD_REQUEST')
-    expect(errorOf<{ _tag: string }>(found.bare)?._tag).toBe('BAD_REQUEST')
-    expect(errorOf<{ _tag: string }>(found.elsewhere)?._tag).toBe('BAD_REQUEST')
-    expect(found.whole.rows.length).toBeGreaterThan(1)
-    // the act fits in one page, and the detail says so rather than leaving a
-    // reader to wonder whether the list in front of them is the act
-    expect(found.whole.rowsNextCursor).toBe(null)
-    // and it resumes where it is told to, in the key the rows are ordered by
-    expect(found.rest.rows.length).toBe(found.whole.rows.length - 1)
-    expect(found.rest.rows.map((one) => one.participantId)).not.toContain(
-      found.whole.rows[0]!.participantId,
-    )
+    expect(errorOf<{ _tag: string }>(found.elsewhere)?._tag).toBe('ASSESSMENT_OFFICE_ACT_NOT_FOUND')
+    expect(found.whole.people.length).toBeGreaterThan(1)
+    // everybody it reached is listed, and it says how many that is
+    expect(found.whole.people).toHaveLength(found.whole.many)
+    expect(found.whole.left).toBe(found.whole.many)
+    expect(found.whole.reached).toBe(found.whole.many)
+    expect(found.whole.reason).toBe('校发〔2026〕7 号')
     // who settled it, which the detail used to leave permanently null
-    expect(found.whole.actorName).not.toBe(null)
+    expect(found.whole.byName).not.toBe(null)
+    expect(found.whole.revoke).toEqual({ state: 'available', reason: null })
   })
 
   it('refuses the recorder themselves, and says so before anything is written', async () => {
@@ -903,25 +863,21 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
       await run(
         db.url,
         Effect.gen(function* () {
-          const { f, g, item, revision } = yield* ready('ar-self')
+          const { f, g, item } = yield* ready('ar-self')
           const assessment = yield* Assessment
           const people = yield* participantsOf(f.t, g.batch.id)
           const mine = people.find((row) => row.user_id === f.recorder)
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             {
               itemId: item.id,
-              expectedItemRevisionId: revision,
               // by name, and naming themselves among them
               target: {
-                kind: 'people' as const,
-                participantIds: people
+                people: people
                   .filter((row) => row.user_id === f.s1 || row.user_id === f.recorder)
                   .map((row) => row.id),
               },
-              payload: {},
-              basis: 'b',
             },
             f.principal(f.recorder),
           )
@@ -931,10 +887,9 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
     )
     // a registrar who is also on the roster cannot hand themselves a finding
     // nobody reviewed - the same rule recording one at a time has
-    expect(found.seen.blocked.map((one) => one.reason)).toEqual(['self-record-refused'])
-    expect(found.seen.blocked[0]?.participantId).toBe(found.mine?.id)
-    expect(found.seen.requestedCount).toBe(2)
-    expect(found.seen.eligibleCount).toBe(1)
+    expect(found.seen.refused.map((one) => one.reason)).toEqual(['self-record-refused'])
+    expect(found.seen.refused[0]?.participantId).toBe(found.mine?.id)
+    expect(found.seen.people).toBe(1)
   })
 
   it('never reaches somebody the recorder has no authority over', async () => {
@@ -942,24 +897,20 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
       await run(
         db.url,
         Effect.gen(function* () {
-          const { f, g, item, revision } = yield* ready('ar-reach')
+          const { f, g, item } = yield* ready('ar-reach')
           const assessment = yield* Assessment
           // s3 is in the other college; the recorder's authority stops at A
           const people = yield* participantsOf(f.t, g.batch.id)
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             {
               itemId: item.id,
-              expectedItemRevisionId: revision,
               target: {
-                kind: 'people' as const,
-                participantIds: people
+                people: people
                   .filter((row) => row.user_id === f.s1 || row.user_id === f.s3)
                   .map((row) => row.id),
               },
-              payload: {},
-              basis: 'b',
             },
             f.principal(f.recorder),
           )
@@ -969,9 +920,7 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
     )
     // out of reach is not "blocked" - it never appears at all, because the
     // resolve is narrowed in sql rather than filtered afterwards
-    expect(found.requestedCount).toBe(1)
-    expect(found.blocked).toEqual([])
-    expect(found.eligibleCount).toBe(1)
+    expect(found).toMatchObject({ people: 1, refused: [] })
   })
 
   it('writes nothing when the people confirmed are no longer the people found', async () => {
@@ -983,11 +932,11 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
         const input = {
           itemId: item.id,
           expectedItemRevisionId: revision,
-          target: { kind: 'organization' as const, orgNodeIds: [f.classA], userTypeIds: [] },
+          target: { units: [{ unitId: f.classA, whole: true }] },
           payload: {},
           basis: 'b',
         }
-        const seen = yield* assessment.previewAdministrativeRecord(
+        const seen = yield* assessment.previewRecordTargets(
           f.t,
           g.batch.id,
           input,
@@ -999,13 +948,12 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
         yield* runSql(
           sql`update batch_participants set status = 'excluded' where id = ${leaving.id}`,
         )
-        return yield* assessment.recordAdministrativeBatch(
+        return yield* assessment.recordForPeople(
           f.t,
           g.batch.id,
           {
             ...input,
-            excludedParticipantIds: seen.blocked.map((one) => one.participantId),
-            expectedTargetFingerprint: seen.targetFingerprint,
+            stamp: seen.stamp,
             idempotencyKey: randomUUID(),
           },
           f.principal(f.recorder),
@@ -1027,11 +975,11 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'organization' as const, orgNodeIds: [f.classA], userTypeIds: [] },
+            target: { units: [{ unitId: f.classA, whole: true }] },
             payload: {},
             basis: 'b',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
@@ -1053,13 +1001,12 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             f.principal(f.recorder),
           )
           const attempt = yield* Effect.exit(
-            assessment.recordAdministrativeBatch(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               {
                 ...input,
-                excludedParticipantIds: seen.blocked.map((one) => one.participantId),
-                expectedTargetFingerprint: seen.targetFingerprint,
+                stamp: seen.stamp,
                 idempotencyKey: randomUUID(),
               },
               f.principal(f.recorder),
@@ -1074,15 +1021,15 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
             yield* runSql(sql`select count(*)::int as n from entries
                                where tenant_id = ${f.t} and item_id = ${item.id}`),
           ).n
-          return { attempt, acts, facts, eligible: seen.eligibleCount }
+          return { attempt, acts, facts, eligible: seen.people }
         }),
       ),
     )
 
-    // the set never moved, so the fingerprint is content; what changed is
-    // whether one of them can still be written to, and that refuses it whole
+    // one of them can no longer be written to, so they are not the people that
+    // were confirmed, and that refuses it whole
     expect(errorOf<{ _tag?: string }>(found.attempt)?._tag).toBe(
-      'ASSESSMENT_ADMINISTRATIVE_RECORD_REFUSED',
+      'ASSESSMENT_ADMINISTRATIVE_RECORD_TARGETS_CHANGED',
     )
     // nothing at all, not "everyone except the one that failed"
     expect(found.acts).toBe(0)
@@ -1100,23 +1047,22 @@ describe.runIf(postgresAvailable).concurrent('recording one finding on a group',
           const input = {
             itemId: item.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'organization' as const, orgNodeIds: [f.classA], userTypeIds: [] },
+            target: { units: [{ unitId: f.classA, whole: true }] },
             payload: {},
             basis: 'b',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             input,
             f.principal(f.recorder),
           )
-          const done = yield* assessment.recordAdministrativeBatch(
+          const done = yield* assessment.recordForPeople(
             f.t,
             g.batch.id,
             {
               ...input,
-              excludedParticipantIds: seen.blocked.map((one) => one.participantId),
-              expectedTargetFingerprint: seen.targetFingerprint,
+              stamp: seen.stamp,
               idempotencyKey: randomUUID(),
             },
             f.principal(f.recorder),

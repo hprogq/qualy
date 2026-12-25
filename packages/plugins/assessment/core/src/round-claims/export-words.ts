@@ -11,6 +11,8 @@ import type { LinePart } from '../entry/identity.ts'
 import type { ActLine } from './acts.ts'
 import type { ActChange } from './changes-db.ts'
 import type { ClaimLine } from './lines.ts'
+import type { RecordLine } from '../office/lines.ts'
+import type { ClaimStanding } from './states.ts'
 import type { Verdict } from './verdicts.ts'
 
 // The columns of an exported table, in the words the page itself uses.
@@ -99,6 +101,15 @@ export const exportWords = (input: {
         return say(m.items_statusVoided)
     }
   }
+  const OFFICE_STATE: Readonly<Record<ClaimStanding, MessageRef>> = {
+    stuck: m.records_stateStuck,
+    owner: m.office_stateAsked,
+    review: m.office_stateContested,
+    refused: m.office_stateOverturned,
+    settled: m.claims_stateRecorded,
+    off: m.items_statusVoided,
+    gone: m.office_stateRevoked,
+  }
   const VERDICT: Readonly<Record<Verdict, MessageRef>> = {
     back: m.records_verdictBack,
     ask: m.queue_actAsk,
@@ -160,6 +171,17 @@ export const exportWords = (input: {
     column(say(m.records_decided), 'moment', 18, (row) => moment(row.decidedAt)),
     column(say(m.records_why), 'text', 32, (row) => row.reason),
   ]
+  /** how a record of the office stands: why it was made, by whom, and what it comes to */
+  const records: readonly ExportColumn<RecordLine>[] = [
+    column(say(m.office_basis), 'text', 32, (row) => row.basis),
+    column(say(m.office_recordedAt), 'moment', 18, (row) => moment(row.recordedAt)),
+    column(say(m.office_recordedBy), 'text', 12, (row) => row.recordedBy),
+    column(say(m.office_source), 'text', 10, (row) =>
+      say(row.act?.by === 'import' ? m.office_sourceImport : m.office_sourceRecord),
+    ),
+    column(say(m.records_score), 'amount', 10, (row) => row.worth),
+    column(say(m.office_state), 'text', 14, (row) => say(OFFICE_STATE[row.state])),
+  ]
   const acts: readonly ExportColumn<ActLine>[] = [
     column(say(m.records_reviewer), 'text', 12, (row) => row.by?.name ?? null),
     column(say(m.records_at), 'text', 18, (row) => step(row.step)),
@@ -177,6 +199,7 @@ export const exportWords = (input: {
     say: {
       claims: say(m.records_tab),
       acts: say(m.records_acts),
+      records: say(m.record_tab),
       course: say(m.records_course),
       noUnit: say(m.records_noUnit),
     },
@@ -191,6 +214,7 @@ export const exportWords = (input: {
       changes,
       result,
     },
+    records,
     acts: {
       person: person<ActLine>(),
       question: question<ActLine>(),

@@ -1,32 +1,11 @@
 import { Effect, Stream } from 'effect'
 import { HttpServerResponse } from 'effect/http'
-import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
-import { pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
-import { listed } from '../../api/shared.ts'
 import { servedTypeOf } from '../../attachment/served-type.ts'
 import { AttachmentUnavailable } from '../../errors.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
-
-/** the wire's target, with its id lists normalised to arrays */
-const targetOf = (
-  target:
-    | { readonly kind: 'people'; readonly participantIds: string | readonly string[] }
-    | {
-        readonly kind: 'organization'
-        readonly orgNodeIds: string | readonly string[]
-        readonly userTypeIds: string | readonly string[]
-      },
-) =>
-  target.kind === 'people'
-    ? ({ kind: 'people', participantIds: listed(target.participantIds) } as const)
-    : ({
-        kind: 'organization',
-        orgNodeIds: listed(target.orgNodeIds),
-        userTypeIds: listed(target.userTypeIds),
-      } as const)
 
 /**
  * An opened file as a download.
@@ -75,8 +54,22 @@ const downloadOf = (opened: {
 }
 
 export const administrativeHandlers = handlersOf({
+  describeAdministrativeImportColumns: Effect.fn(
+    'assessment.describeAdministrativeImportColumns.handler',
+  )(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.administrativeImportColumns(
+      principal.tenantId,
+      params.itemId,
+      // in the words the workbook itself is headed with
+      'zh-CN',
+      principal,
+    )
+  }),
+
   administrativeImportTemplate: Effect.fn('assessment.administrativeImportTemplate.handler')(
-    function* ({ params }) {
+    function* ({ params, query }) {
       const assessment = yield* Assessment
       const principal = yield* CurrentUser
       // the workbook's own headings are the product's Chinese ones; the
@@ -86,6 +79,7 @@ export const administrativeHandlers = handlersOf({
         params.itemId,
         'zh-CN',
         principal,
+        query.people ?? 'none',
       )
       return downloadOf({
         meta: {
@@ -160,49 +154,6 @@ export const administrativeHandlers = handlersOf({
     },
   ),
 
-  listAdministrativeImports: Effect.fn('assessment.listAdministrativeImports.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const limit = pageSize(query.limit, DEFAULT_PAGE_SIZE)
-    return yield* assessment.listAdministrativeImports(
-      principal.tenantId,
-      params.batchId,
-      {
-        page: pageNumber(query.page),
-        limit,
-      },
-      principal,
-    )
-  }),
-
-  getAdministrativeImport: Effect.fn('assessment.getAdministrativeImport.handler')(function* ({
-    params,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    return yield* assessment.getAdministrativeImport(principal.tenantId, params.importId, principal)
-  }),
-
-  listAdministrativeImportRows: Effect.fn('assessment.listAdministrativeImportRows.handler')(
-    function* ({ params, query }) {
-      const assessment = yield* Assessment
-      const principal = yield* CurrentUser
-      const limit = pageSize(query.limit, DEFAULT_PAGE_SIZE)
-      return yield* assessment.listAdministrativeImportRows(
-        principal.tenantId,
-        params.importId,
-        {
-          page: pageNumber(query.page),
-          limit,
-        },
-        principal,
-      )
-    },
-  ),
-
   describeAdministrativeImportSource: Effect.fn(
     'assessment.describeAdministrativeImportSource.handler',
   )(function* ({ params }) {
@@ -232,62 +183,6 @@ export const administrativeHandlers = handlersOf({
     },
   ),
 
-  listAdministrativeEntries: Effect.fn('assessment.listAdministrativeEntries.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const limit = pageSize(query.limit, DEFAULT_PAGE_SIZE)
-    const units = listed(query.orgNodeIds).sort()
-    return yield* assessment.listAdministrativeEntries(
-      principal.tenantId,
-      params.batchId,
-      {
-        ...(query.q !== undefined ? { q: query.q } : {}),
-        ...(query.entryId !== undefined ? { entryId: query.entryId } : {}),
-        ...(query.itemId !== undefined ? { itemId: query.itemId } : {}),
-        ...(query.source !== undefined ? { source: query.source } : {}),
-        ...(query.status !== undefined ? { status: query.status } : {}),
-        ...(units.length > 0 ? { orgNodeIds: units } : {}),
-        ...(query.orgScope !== undefined ? { orgScope: query.orgScope } : {}),
-        page: pageNumber(query.page),
-        limit,
-      },
-      principal,
-    )
-  }),
-
-  previewAdministrativeRecord: Effect.fn('assessment.previewAdministrativeRecord.handler')(
-    function* ({ params, payload }) {
-      const assessment = yield* Assessment
-      const principal = yield* CurrentUser
-      const seen = yield* assessment.previewAdministrativeRecord(
-        principal.tenantId,
-        params.batchId,
-        {
-          itemId: payload.itemId,
-          expectedItemRevisionId: payload.expectedItemRevisionId,
-          target: targetOf(payload.target),
-          ...(payload.excludedParticipantIds === undefined
-            ? {}
-            : { excludedParticipantIds: listed(payload.excludedParticipantIds) }),
-          payload: payload.payload,
-          ...(payload.recognition === undefined ? {} : { recognition: payload.recognition }),
-          basis: payload.basis,
-        },
-        principal,
-      )
-      return {
-        item: seen.item,
-        requestedCount: seen.requestedCount,
-        eligibleCount: seen.eligibleCount,
-        blocked: seen.blocked,
-        targetFingerprint: seen.targetFingerprint,
-      }
-    },
-  ),
-
   previewRecordDetermination: Effect.fn('assessment.previewRecordDetermination.handler')(
     function* ({ params, payload }) {
       const assessment = yield* Assessment
@@ -301,80 +196,6 @@ export const administrativeHandlers = handlersOf({
       )
     },
   ),
-
-  recordAdministrativeBatch: Effect.fn('assessment.recordAdministrativeBatch.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    return yield* assessment.recordAdministrativeBatch(
-      principal.tenantId,
-      params.batchId,
-      {
-        itemId: payload.itemId,
-        expectedItemRevisionId: payload.expectedItemRevisionId,
-        target: targetOf(payload.target),
-        ...(payload.excludedParticipantIds === undefined
-          ? {}
-          : { excludedParticipantIds: listed(payload.excludedParticipantIds) }),
-        expectedTargetFingerprint: payload.expectedTargetFingerprint,
-        idempotencyKey: payload.idempotencyKey,
-        payload: payload.payload,
-        ...(payload.recognition === undefined ? {} : { recognition: payload.recognition }),
-        basis: payload.basis,
-      },
-      principal,
-    )
-  }),
-
-  listAdministrativeRecords: Effect.fn('assessment.listAdministrativeRecords.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const limit = pageSize(query.limit, DEFAULT_PAGE_SIZE)
-    const found = yield* assessment.listAdministrativeRecords(
-      principal.tenantId,
-      params.batchId,
-      {
-        page: pageNumber(query.page),
-        limit,
-      },
-      principal,
-    )
-    return { ...found, items: found.items.map(({ targetSpec: _targetSpec, ...row }) => row) }
-  }),
-
-  getAdministrativeRecord: Effect.fn('assessment.getAdministrativeRecord.handler')(function* ({
-    params,
-    query,
-  }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const act = yield* assessment.getAdministrativeRecord(
-      principal.tenantId,
-      params.operationId,
-      principal,
-      query.rowsCursor,
-    )
-    return {
-      id: act.id,
-      batchId: act.batchId,
-      itemId: act.itemId,
-      itemTitle: act.itemTitle,
-      itemRevisionId: act.itemRevisionId,
-      targetKind: act.targetKind,
-      recordedCount: act.recordedCount,
-      voidedCount: act.voidedCount,
-      createdAt: act.createdAt,
-      actorName: act.actorName,
-      rowsNextCursor: act.rowsNextCursor,
-      rows: act.rows,
-      events: act.events,
-    }
-  }),
 
   reverseAdministrativeRecord: Effect.fn('assessment.reverseAdministrativeRecord.handler')(
     function* ({ params, payload }) {

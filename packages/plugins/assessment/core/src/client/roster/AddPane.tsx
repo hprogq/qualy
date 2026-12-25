@@ -347,10 +347,8 @@ export function AddPane({ adding }: { adding: Adding }) {
     </AsyncSection>
   )
   if (view === 'taken') {
-    const { selection, where, labels } = adding
+    const { selection, unitsTaken, labels } = adding
     const alone = [...selection.people.values()]
-    // whoever goes with a unit is not listed one by one: they were never all read
-    const whole = where.filter((one) => adding.selection.units.has(one.unitId) || one.whole)
     return (
       <Pane
         title={m.people_taken()}
@@ -359,16 +357,25 @@ export function AddPane({ adding }: { adding: Adding }) {
         onBack={() => adding.setShowsTaken(false)}
       >
         {adding.many === 0 && <p {...stylex.props(styles.none)}>{m.people_takenNobody()}</p>}
-        {whole.length > 0 && (
+        {/* whoever goes with a unit is not listed one by one: they were never all read */}
+        {unitsTaken.length > 0 && (
           <section>
             <div {...stylex.props(styles.group)}>{m.records_unit()}</div>
-            {whole.map(({ unitId: id, many }) => (
-              <div key={id} data-unit={id} {...stylex.props(styles.person, styles.still)}>
+            {unitsTaken.map((one) => (
+              <div
+                key={one.unitId}
+                data-unit={one.unitId}
+                {...stylex.props(styles.person, styles.still)}
+              >
                 <span {...stylex.props(styles.words)}>
-                  <span {...stylex.props(styles.name)}>{labels.get(id)}</span>
+                  <span {...stylex.props(styles.name)}>{labels.get(one.unitId)}</span>
                   <span {...stylex.props(styles.end)}>
-                    <span {...stylex.props(styles.note)}>{m.table_people({ count: many })}</span>
-                    <Button variant="ghost" size="sm" onClick={() => adding.turnUnit(id)}>
+                    <span {...stylex.props(styles.note)}>
+                      {one.taken < one.free
+                        ? m.choosing_someOf({ count: one.taken, all: one.free })
+                        : m.table_people({ count: one.taken })}
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={() => adding.dropUnit(one)}>
                       {m.people_letGo()}
                     </Button>
                   </span>
@@ -383,7 +390,7 @@ export function AddPane({ adding }: { adding: Adding }) {
           groups={[
             {
               key: 'alone',
-              name: whole.length > 0 ? m.people_people() : null,
+              name: unitsTaken.length > 0 ? m.people_people() : null,
               many: alone.length,
               people: alone,
             },

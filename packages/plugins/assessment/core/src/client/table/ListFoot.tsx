@@ -70,7 +70,8 @@ export function ListFoot({
   /** a word before the pages: as of when what is listed holds */
   note?: string | undefined
   /** what may be done with the ones that are taken */
-  children: ReactNode
+  /** what may be done with the ones that are taken */
+  children?: ReactNode
 }) {
   const pages = Math.max(1, Math.ceil(total / size))
   if (picked !== null)

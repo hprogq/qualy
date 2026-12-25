@@ -119,31 +119,23 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
               recorder,
             ),
           )
-          const revision = one<{ id: string }>(
-            yield* runSql(
-              sql`select current_revision_id as id from assessment_items where id = ${recorded.id}`,
-            ),
-          ).id
-          const seen = yield* assessment.previewAdministrativeRecord(
+          const seen = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
             {
               itemId: recorded.id,
-              expectedItemRevisionId: revision,
-              target: { kind: 'people', participantIds: [g.p1, g.p2] },
-              payload: {},
-              basis: '校发〔2026〕2 号',
+              target: { people: [g.p1, g.p2] },
             },
             recorder,
           )
-          return { filed, fitted, single, blocked: seen.blocked, eligible: seen.eligibleCount }
+          return { filed, fitted, single, refused: seen.refused, eligible: seen.people }
         }),
       ),
     )
     expect(refusalOf(result.filed)?.reason).toBe('entry-ceiling-reached')
     expect(Exit.isSuccess(result.fitted)).toBe(true)
     expect(refusalOf(result.single)?.reason).toBe('entry-ceiling-reached')
-    expect(result.blocked.map((one) => one.reason)).toEqual(['entry-ceiling-reached'])
+    expect(result.refused.map((one) => one.reason)).toEqual(['entry-ceiling-reached'])
     expect(result.eligible).toBe(1)
   })
 
@@ -165,40 +157,35 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
           const input = {
             itemId: recorded.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: {},
             basis: '校发〔2026〕3 号',
           }
           // one place left when the act is looked at, none when it is pressed
           yield* hold(f, g.batch.id, recorded.id, g.p1, MAX_ENTRIES_PER_ITEM - 1)
-          const seen = yield* assessment.previewAdministrativeRecord(
-            f.t,
-            g.batch.id,
-            input,
-            recorder,
-          )
+          const seen = yield* assessment.previewRecordTargets(f.t, g.batch.id, input, recorder)
           yield* hold(f, g.batch.id, recorded.id, g.p1, 1)
           const written = yield* Effect.exit(
-            assessment.recordAdministrativeBatch(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               {
                 ...input,
-                excludedParticipantIds: [],
-                expectedTargetFingerprint: seen.targetFingerprint,
+                stamp: seen.stamp,
                 idempotencyKey: randomUUID(),
               },
               recorder,
             ),
           )
-          return { eligible: seen.eligibleCount, written }
+          return { eligible: seen.people, written }
         }),
       ),
     )
     expect(result.eligible).toBe(1)
-    expect(
-      errorOf<{ blocked: { reason: string }[] }>(result.written)?.blocked.map((one) => one.reason),
-    ).toEqual(['entry-ceiling-reached'])
+    // whoever was confirmed can no longer be recorded on, so nobody is
+    expect(errorOf<{ _tag: string }>(result.written)?._tag).toBe(
+      'ASSESSMENT_ADMINISTRATIVE_RECORD_TARGETS_CHANGED',
+    )
   })
 
   it('refuses a finding past the office allowance by every administrative door, and the participant still files', async () => {
@@ -223,25 +210,19 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
           const input = {
             itemId: recorded.id,
             expectedItemRevisionId: revision,
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: {},
             basis: '校发〔2026〕4 号',
           }
-          const below = yield* assessment.previewAdministrativeRecord(
-            f.t,
-            g.batch.id,
-            input,
-            recorder,
-          )
+          const below = yield* assessment.previewRecordTargets(f.t, g.batch.id, input, recorder)
           yield* hold(f, g.batch.id, elsewhere.id, g.p1, 1)
           const written = yield* Effect.exit(
-            assessment.recordAdministrativeBatch(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               {
                 ...input,
-                excludedParticipantIds: [],
-                expectedTargetFingerprint: below.targetFingerprint,
+                stamp: below.stamp,
                 idempotencyKey: randomUUID(),
               },
               recorder,
@@ -254,10 +235,10 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
               recorder,
             ),
           )
-          const at = yield* assessment.previewAdministrativeRecord(
+          const at = yield* assessment.previewRecordTargets(
             f.t,
             g.batch.id,
-            { ...input, target: { kind: 'people', participantIds: [g.p1, g.p2] } },
+            { ...input, target: { people: [g.p1, g.p2] } },
             recorder,
           )
           // the office's findings take no place in the participant's own
@@ -291,12 +272,13 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
         }),
       ),
     )
-    expect(
-      errorOf<{ blocked: { reason: string }[] }>(result.written)?.blocked.map((one) => one.reason),
-    ).toEqual(['account-ceiling-reached'])
+    // whoever was confirmed can no longer be recorded on, so nobody is
+    expect(errorOf<{ _tag: string }>(result.written)?._tag).toBe(
+      'ASSESSMENT_ADMINISTRATIVE_RECORD_TARGETS_CHANGED',
+    )
     expect(refusalOf(result.single)?.reason).toBe('account-ceiling-reached')
-    expect(result.at.blocked.map((one) => one.reason)).toEqual(['account-ceiling-reached'])
-    expect(result.at.eligibleCount).toBe(1)
+    expect(result.at.refused.map((one) => one.reason)).toEqual(['account-ceiling-reached'])
+    expect(result.at.people).toBe(1)
     expect(result.offered).toEqual({ state: 'available', reason: null })
     expect(Exit.isSuccess(result.filed)).toBe(true)
     expect(Exit.isSuccess(result.fitted)).toBe(true)
@@ -355,24 +337,18 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
           const input = {
             itemId: recorded.id,
             expectedItemRevisionId: yield* currentRevisionOf(recorded.id),
-            target: { kind: 'people' as const, participantIds: [g.p1] },
+            target: { people: [g.p1] },
             payload: {},
             basis: '校发〔2026〕8 号',
           }
-          const seen = yield* assessment.previewAdministrativeRecord(
-            f.t,
-            g.batch.id,
-            input,
-            recorder,
-          )
+          const seen = yield* assessment.previewRecordTargets(f.t, g.batch.id, input, recorder)
           const bulk = yield* Effect.exit(
-            assessment.recordAdministrativeBatch(
+            assessment.recordForPeople(
               f.t,
               g.batch.id,
               {
                 ...input,
-                excludedParticipantIds: [],
-                expectedTargetFingerprint: seen.targetFingerprint,
+                stamp: seen.stamp,
                 idempotencyKey: randomUUID(),
               },
               recorder,
@@ -403,8 +379,8 @@ describe.runIf(postgresAvailable)('the platform ceilings', () => {
     expect(result.offered).toEqual({ state: 'blocked', reason: 'account-ceiling-reached' })
     expect(refusalOf(result.filed)?.reason).toBe('account-ceiling-reached')
     expect(Exit.isSuccess(result.single)).toBe(true)
-    expect(result.seen.blocked).toEqual([])
-    expect(result.seen.eligibleCount).toBe(1)
+    expect(result.seen.refused).toEqual([])
+    expect(result.seen.people).toBe(1)
     expect(Exit.isSuccess(result.bulk)).toBe(true)
     expect(result.previewed.rows.flatMap((row) => row.issues)).toEqual([])
     expect(Exit.isSuccess(result.imported)).toBe(true)

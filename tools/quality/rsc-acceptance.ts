@@ -235,6 +235,19 @@ const checks = async () => {
     content: 'desk-empty',
     reads: [/\/claims\/contents(?:\?|$)/, /\/claims\?/, /\/items(?:\?|$)/],
   })
+  await pageFirstScreen(browser, {
+    name: 'what the office records in a round',
+    who: 'admin',
+    address: `/assessment/batches/${started}/record`,
+    content: 'desk-empty',
+    reads: [
+      /\/office(?:\?|$)/,
+      /\/office\/records\?/,
+      /\/office\/counts(?:\?|$)/,
+      /\/items(?:\?|$)/,
+      /\/timeline(?:\?|$)/,
+    ],
+  })
   await reviewerIn(scratch, started)
   await pageFirstScreen(browser, {
     name: 'the review queue',

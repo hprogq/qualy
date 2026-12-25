@@ -1,21 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import {
-  additionOf,
-  type Candidate,
   countsOf,
-  homeOf,
   isTaken,
   manyTaken,
-  NOBODY,
+  nobody,
   type Selection,
-  shutOut,
-  type SourceUnit,
   takenAt,
   takePerson,
-  takeUnit,
+  takeUnits,
+  under,
+} from '../src/client/choosing/choosing.ts'
+import { numbersIn, numbersKept } from '../src/client/choosing/numbers.ts'
+import {
+  additionOf,
+  type Candidate,
+  hereOf,
+  homeOf,
+  ruleOf,
+  shutOut,
+  type SourceUnit,
   usualTypes,
 } from '../src/client/roster/adding.ts'
-import { numbersIn, numbersKept } from '../src/client/roster/numbers.ts'
 
 // Whom somebody is about to add, counted and told to the server without ever
 // having read them all.
@@ -46,6 +51,11 @@ const UNITS = [
 ]
 const STUDENTS = new Set(['student'])
 
+type Taken = Selection<Candidate>
+const NOBODY: Taken = nobody()
+const counted = (units: readonly SourceUnit[], types: ReadonlySet<string>, selection: Taken) =>
+  countsOf(units, hereOf(types), selection, ruleOf(types))
+
 const person = (userId: string, unitId: string, over: Partial<Candidate> = {}): Candidate => ({
   userId,
   name: userId,
@@ -59,22 +69,23 @@ const person = (userId: string, unitId: string, over: Partial<Candidate> = {}): 
   ...over,
 })
 
-const after = (...acts: ((selection: Selection) => Selection)[]) =>
+const after = (...acts: ((selection: Taken) => Taken)[]) =>
   acts.reduce((selection, act) => act(selection), NOBODY)
 const unitTaken =
   (id: string, take = true, types = STUDENTS) =>
-  (selection: Selection) =>
-    takeUnit(UNITS, countsOf(UNITS, types, selection), types, selection, id, take)
+  (selection: Taken) =>
+    takeUnits(counted(UNITS, types, selection), selection, ruleOf(types), under(UNITS, id), take)
 const personTaken =
   (one: Candidate, take = true) =>
-  (selection: Selection) =>
-    takePerson(selection, one, STUDENTS, take)
+  (selection: Taken) =>
+    takePerson(selection, one, ruleOf(STUDENTS), take)
 
-const told = (selection: Selection, types = STUDENTS) => {
-  const counts = countsOf(UNITS, types, selection)
+const told = (selection: Taken, types = STUDENTS) => {
+  const counts = counted(UNITS, types, selection)
+  const rule = ruleOf(types)
   return {
-    many: manyTaken(counts, selection, types),
-    at: takenAt(UNITS, counts, selection, types).map(
+    many: manyTaken(counts, selection, rule),
+    at: takenAt(UNITS, counts, selection, rule).map(
       ({ unitId, many, whole }) => `${unitId} ${String(many)}${whole ? '' : ' of it'}`,
     ),
     asked: additionOf(UNITS, counts, selection, types),
@@ -83,12 +94,12 @@ const told = (selection: Selection, types = STUDENTS) => {
 
 describe('whom to add', () => {
   it('counts what each unit still has, and everybody below it', () => {
-    const { own, within } = countsOf(UNITS, STUDENTS, NOBODY)
+    const { own, within } = counted(UNITS, STUDENTS, NOBODY)
     expect(own.get('2023')).toEqual({ free: 0, gone: 0, inside: 0, taken: 0 })
     expect(within.get('2023')).toEqual({ free: 3, gone: 1, inside: 64, taken: 0 })
     expect(within.get('college')?.free).toBe(33)
     // the staff are another kind, and nobody asked for them
-    expect(countsOf(UNITS, new Set(['staff']), NOBODY).own.get('college')?.free).toBe(3)
+    expect(counted(UNITS, new Set(['staff']), NOBODY).own.get('college')?.free).toBe(3)
   })
 
   it('takes a unit whole, less whoever is let go of, and says so in as few words', () => {
@@ -104,11 +115,11 @@ describe('whom to add', () => {
         userIds: [],
       },
     })
-    expect(isTaken(whole, ann, STUDENTS)).toBe(true)
+    expect(isTaken(whole, ann, ruleOf(STUDENTS))).toBe(true)
 
     const less = after(unitTaken('2023'), personTaken(ann, false))
-    expect(isTaken(less, ann, STUDENTS)).toBe(false)
-    expect(isTaken(less, bob, STUDENTS)).toBe(true)
+    expect(isTaken(less, ann, ruleOf(STUDENTS))).toBe(false)
+    expect(isTaken(less, bob, ruleOf(STUDENTS))).toBe(true)
     expect(told(less)).toMatchObject({
       many: 2,
       at: ['a23 1 of it', 'b23 1'],
@@ -150,7 +161,7 @@ describe('whom to add', () => {
     })
     // somebody of a kind that is not asked for does not go with their unit either
     const teacher = person('tom', 'college', { userTypeId: 'staff' })
-    expect(isTaken(after(unitTaken('college')), teacher, STUDENTS)).toBe(false)
+    expect(isTaken(after(unitTaken('college')), teacher, ruleOf(STUDENTS))).toBe(false)
     expect(told(after(unitTaken('college'), personTaken(teacher))).many).toBe(34)
   })
 
@@ -159,19 +170,21 @@ describe('whom to add', () => {
       unitTaken('college'),
       personTaken(person('tom', 'college', { userTypeId: 'staff' })),
     )
-    expect(shutOut(UNITS, countsOf(UNITS, STUDENTS, everybody), everybody, STUDENTS)).toEqual({
+    expect(
+      shutOut(UNITS, counted(UNITS, STUDENTS, everybody), everybody, ruleOf(STUDENTS)),
+    ).toEqual({
       all: 1,
       some: 1,
     })
   })
 
   it('begins where the roster was drawn from, with the kinds of person on it', () => {
-    expect(homeOf(UNITS, countsOf(UNITS, STUDENTS, NOBODY))).toBe('2023')
+    expect(homeOf(UNITS, counted(UNITS, STUDENTS, NOBODY))).toBe('2023')
     const nobodyYet = UNITS.map((one) => ({
       ...one,
       people: one.people.map((kind) => ({ ...kind, inside: 0 })),
     }))
-    expect(homeOf(nobodyYet, countsOf(nobodyYet, STUDENTS, NOBODY))).toBe('college')
+    expect(homeOf(nobodyYet, counted(nobodyYet, STUDENTS, NOBODY))).toBe('college')
     const types = [
       { id: 'staff', name: 'Staff', system: false },
       { id: 'student', name: 'Student', system: false },

@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useDocumentNow } from '@qualy/web-runtime'
-import type { Message } from '@qualy/i18n-contract'
-import { spanMessage, spanOf } from './progress.ts'
 
 /** A live document clock; server HTML and the takeover use the document instant. */
 export function useDeadlineNow(at: number | null): number {
@@ -27,13 +25,4 @@ export function useDeadlineNow(at: number | null): number {
     return () => clearTimeout(timer)
   }, [at])
   return now
-}
-
-export function deadlineWords(at: number, now: number): string {
-  const remaining = at - now
-  const span = spanMessage(
-    { kind: 'until', at, remaining, span: spanOf(Math.max(1_000, remaining)), fraction: null },
-    'single',
-  )
-  return (span.message as Message)(span.values)
 }

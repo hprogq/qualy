@@ -359,7 +359,7 @@ const plugin = Plugin.define(
   Ui.page({
     id: 'assessment/batch-record',
     path: '/assessment/batches/:batchId/record',
-    component: Ui.react('./client/record/AdministrativeRecordsPage'),
+    component: Ui.react('./client/office/OfficePage'),
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.record_tab),

@@ -105,16 +105,18 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
             f.principal(f.s1),
           )
 
-          const { items: asRecorder } = yield* assessment.listAdministrativeEntries(
+          const { items: asRecorder } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 50 },
+            {},
+            'zh-CN',
             recorder,
           )
-          const { items: asAdmin } = yield* assessment.listAdministrativeEntries(
+          const { items: asAdmin } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 50 },
+            {},
+            'zh-CN',
             admin,
           )
           return { asRecorder, asAdmin }
@@ -125,14 +127,14 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
     // the student's own filing is not in the book, whoever reads it
     expect(found.asAdmin).toHaveLength(1)
     expect(found.asRecorder).toHaveLength(1)
-    expect(found.asAdmin[0]!.source).toBe('record')
+    expect(found.asAdmin[0]!.recorded).toBe(true)
     // a record is approved the moment it is written
-    expect(found.asAdmin[0]!.status).toBe('approved')
+    expect(found.asAdmin[0]!.state).toBe('settled')
     // the basis rides with the row: an administrative fact is never written
     // without one, and this is where a reader checks it
-    expect(found.asAdmin[0]!.revision.note).toBe('校发〔2026〕12 号')
+    expect(found.asAdmin[0]!.basis).toBe('校发〔2026〕12 号')
     // actor and subject are two different people, which the row states
-    expect(found.asAdmin[0]!.revision.actorId).not.toBe(found.asAdmin[0]!.participant.userId)
+    expect(found.asAdmin[0]!.recordedBy).not.toBe(found.asAdmin[0]!.participantName)
   })
 
   it('shows a recorder nothing outside their own reach', async () => {
@@ -158,17 +160,18 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
             admin,
           )
 
-          const { items: asRecorder, total: recorderTotal } =
-            yield* assessment.listAdministrativeEntries(
-              f.t,
-              g.batch.id,
-              { limit: 50 },
-              f.principal(f.recorder),
-            )
-          const { items: asAdmin, total: adminTotal } = yield* assessment.listAdministrativeEntries(
+          const { items: asRecorder, total: recorderTotal } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 50 },
+            {},
+            'zh-CN',
+            f.principal(f.recorder),
+          )
+          const { items: asAdmin, total: adminTotal } = yield* assessment.listOfficeRecords(
+            f.t,
+            g.batch.id,
+            {},
+            'zh-CN',
             admin,
           )
           return { asRecorder, asAdmin, recorderTotal, adminTotal, inside: g.p1 }
@@ -182,7 +185,7 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
     expect(found.recorderTotal).toBe(1)
     expect(found.asAdmin).toHaveLength(2)
     expect(found.asRecorder).toHaveLength(1)
-    expect(found.asRecorder[0]!.participant.id).toBe(found.inside)
+    expect(found.asRecorder[0]!.participantId).toBe(found.inside)
   })
 
   it('opens what the list offered, and nothing the list withheld', async () => {
@@ -209,10 +212,11 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
             admin,
           )
           // what this person is offered, and what happens when they take it
-          const { items: listed } = yield* assessment.listAdministrativeEntries(
+          const { items: listed } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 50 },
+            {},
+            'zh-CN',
             recorder,
           )
           const opened = yield* Effect.exit(assessment.getEntry(f.t, inside.id, recorder))
@@ -267,27 +271,24 @@ describe.runIf(postgresAvailable)('the administrative record book', () => {
             },
             admin,
           )
-          const { items: book } = yield* assessment.listAdministrativeEntries(
+          const page = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 50 },
+            { itemId: award.id },
+            'zh-CN',
             admin,
           )
-          return { book, award }
+          return { page, award }
         }),
       ),
     )
 
-    const row = found.book[0]!
-    expect(row.recognition).not.toBeNull()
-    expect(row.recognition!.values).toEqual(determined(found.award, { level: 'provincial' }))
-    // the fields come from the frozen revision, so a reader is told what the
-    // opaque id meant at the time rather than being handed a bare key
-    expect(row.recognition!.fields.map((field) => field.id)).toEqual([
-      determinationIds(found.award)['level'],
-    ])
-    // and the schema beside it is the frozen one, not a bare opaque key
-    expect(row.recognition!.fields[0]!.schema).not.toBeUndefined()
+    // the office is asked for the level and nobody files it, so its column is
+    // the determination's own, named by what the question calls it
+    const level = found.page.fields.find((field) => field.staff)!
+    expect(level.judged.map(({ at }) => at)).toEqual([determinationIds(found.award)['level']])
+    expect(found.page.items[0]!.cells[level.key]).toBe('provincial')
+    expect(level.options.map(({ value }) => value)).toContain('provincial')
   })
 
   it('asks the office once: a bound field left blank is written from the determination', async () => {

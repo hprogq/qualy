@@ -58,7 +58,7 @@ export const claimCorrections = Schema.Struct({
   redetermine: actionAvailability,
 })
 
-const claimLine = Schema.Struct({
+export const claimLine = Schema.Struct({
   ...claimOf,
   businessNo: Schema.NullOr(Schema.String),
   /** the field the words looked for are in, when the line shows them nowhere else */

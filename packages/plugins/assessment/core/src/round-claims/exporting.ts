@@ -8,6 +8,7 @@ import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { makeWorkbook, type WorkbookWriter } from '@qualy/spreadsheet'
 import { ClaimsExported } from '../actions.ts'
 import { EVERY_FIELD, narrowingsOf, orderOf } from '../claims-table/columns.ts'
+import type { TableRow } from '../claims-table/read-db.ts'
 import { placesUnder } from '../claims-table/units-db.ts'
 import type { BatchNotFound, ExportTooLarge } from '../errors.ts'
 import {
@@ -29,7 +30,7 @@ import {
   LATEST_ACT_FIRST,
 } from './acts-db.ts'
 import { type ActLine, actLinesOf, betweenIn } from './acts.ts'
-import { type ListRequest, makeAsking, type RoundClaimsDeps } from './asking.ts'
+import { type ListRequest, makeAsking, makeTableOf, type RoundClaimsDeps } from './asking.ts'
 import { claimRowsOf, claimsPage, type TableAsked, unitsOfClaims } from './claims-db.ts'
 import { exportWords, type ExportWords } from './export-words.ts'
 import { type ClaimLine, makeLines } from './lines.ts'
@@ -75,7 +76,12 @@ export interface ExportingMethods {
 
 /** a list to be written, before it is read */
 type Listed = Omit<TableAsked, 'page' | 'limit' | 'focus'>
-const whole = (asked: Listed) => ({ ...asked, page: 1, limit: EXPORTED_MOST, focus: null })
+const whole = (asked: Listed) => ({
+  ...asked,
+  page: 1,
+  limit: EXPORTED_MOST,
+  focus: null,
+})
 
 /** the ids of a list under the sheet each goes on: the sheets as their owners stand, each in the list's order */
 const sheetsOf = (
@@ -93,20 +99,21 @@ const sheetsOf = (
   return [...sheets.values()].filter((sheet) => sheet.ids.length > 0)
 }
 
-export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
-  const { withDb, audit } = deps
-  const { readerOf, tableOf } = makeAsking(deps)
-  const linesOf = makeLines(deps)
-
-  /**
-   * The lists a request is written as. Claims on one question are one list;
-   * so are claims on several where they are told by what they are called, or
-   * go on the sheets of their units. With every field of theirs, each
-   * question is a list of its own: no two have the same fields.
-   */
-  const listsOf = Effect.fnUntraced(function* (
-    scope: Pick<ActScope, 'tenantId' | 'batchId' | 'reach'>,
-    request: ExportRequest,
+/**
+ * The lists a request is written as. Claims on one question are one list;
+ * so are claims on several where they are told by what they are called, or
+ * go on the sheets of their units. With every field of theirs, each
+ * question is a list of its own: no two have the same fields.
+ */
+export const makeListsOf = (deps: Pick<RoundClaimsDeps, 'withDb'>) => {
+  const { withDb } = deps
+  const tableOf = makeTableOf(deps)
+  return Effect.fnUntraced(function* (
+    scope: Parameters<typeof tableOf>[0],
+    request: Omit<ListRequest, 'basis'> & {
+      readonly ids?: readonly string[] | undefined
+      readonly sheets: 'one' | 'each'
+    },
     locale: SupportedLocale,
   ) {
     const only = request.ids === undefined ? {} : { only: request.ids }
@@ -118,7 +125,11 @@ export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
     const list: Listed = { ...asked, ...only }
     if (request.itemId !== undefined || request.columns !== undefined || request.sheets === 'each')
       return [list]
-    const table = yield* dieQuery(withDb(claimsPage(whole(list))))
+    const table = yield* dieQuery(
+      withDb(
+        transaction(claimsPage(whole(list)), { isolation: 'repeatable read', readOnly: true }),
+      ),
+    )
     yield* tooLarge(table.total)
     const on = new Map<string, string[]>()
     for (const { id, cells } of table.rows) {
@@ -133,6 +144,86 @@ export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
       ),
     )
   })
+}
+
+/** these lists written into a book, and the ids of what was written */
+export const writeLists = <Line extends ClaimLine, E, R>(
+  book: WorkbookWriter,
+  words: Pick<ExportWords, 'claims' | 'say' | 'everything'>,
+  {
+    tenantId,
+    lists,
+    shown,
+    sheets,
+    name,
+    result,
+    read,
+  }: {
+    readonly tenantId: string
+    readonly lists: readonly Listed[]
+    /** the fields to be shown; every one of them, and what was filed beside it, where none is named */
+    readonly shown: ReadonlySet<string> | null
+    readonly sheets: 'one' | 'each'
+    /** what the only sheet is called where it is of no one question */
+    readonly name: string
+    /** how each stands, after what it says */
+    readonly result: readonly ExportColumn<Line>[]
+    readonly read: (rows: readonly TableRow[]) => Effect.Effect<readonly Line[], E, R>
+  },
+) =>
+  Effect.gen(function* () {
+    const { claims, say } = words
+    const written: string[] = []
+    for (const asked of lists) {
+      const table = yield* claimsPage(whole(asked))
+      yield* tooLarge(table.total)
+      const rows = new Map(table.rows.map((row) => [row.id, row]))
+      const ids = [...rows.keys()]
+      written.push(...ids)
+      const one = asked.itemId !== null
+      // on a sheet of several questions a claim says all of itself in one place
+      const answers = new Map<string, string>()
+      const all: ExportColumn<Line> = {
+        ...claims.called,
+        value: (row) => answers.get(row.entryId) ?? '',
+      }
+      const columns: readonly ExportColumn<Line>[] = [
+        ...claims.person,
+        ...(one ? [] : [claims.question, shown === null ? all : claims.called]),
+        ...asked.fields
+          .filter(({ key }) => shown === null || shown.has(key))
+          .flatMap((field) => claims.field(field, shown === null)),
+        ...(one && shown !== null && asked.fields.some(({ judged }) => judged.length > 0)
+          ? [claims.changes(asked.fields)]
+          : []),
+        ...result,
+      ]
+      const lines = (some: readonly string[]) =>
+        Effect.gen(function* () {
+          if (!one && shown === null)
+            for (const [id, row] of yield* claimRowsOf(tenantId, some))
+              answers.set(id, words.everything(answersOf(row)))
+          return yield* read(some.map((id) => rows.get(id)!))
+        })
+      if (sheets === 'each') {
+        const units = yield* unitsOfClaims(tenantId, ids)
+        for (const unit of sheetsOf(ids, units, say.noUnit))
+          yield* writeSheet(book, unit.name, columns, unit.ids, lines)
+      }
+      // an empty list is still a file, with the columns it would have had
+      if (sheets === 'one' || ids.length === 0) {
+        const [first] = one ? [...(yield* claimRowsOf(tenantId, ids.slice(0, 1))).values()] : []
+        yield* writeSheet(book, first?.itemTitle ?? name, columns, ids, lines)
+      }
+    }
+    return written
+  })
+
+export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
+  const { withDb, audit } = deps
+  const { readerOf } = makeAsking(deps)
+  const listsOf = makeListsOf(deps)
+  const linesOf = makeLines(deps)
 
   const writeClaims = (
     book: WorkbookWriter,
@@ -145,55 +236,15 @@ export const makeExporting = (deps: ExportingDeps): ExportingMethods => {
     Effect.gen(function* () {
       const { tenantId } = scope
       const { claims, acts, say } = words
-      const shown = request.columns === undefined ? null : new Set(request.columns.split(','))
-      const written: string[] = []
-      for (const asked of lists) {
-        const table = yield* claimsPage(whole(asked))
-        yield* tooLarge(table.total)
-        const rows = new Map(table.rows.map((row) => [row.id, row]))
-        const ids = [...rows.keys()]
-        written.push(...ids)
-        const one = asked.itemId !== null
-        // on a sheet of several questions a claim says all of itself in one place
-        const answers = new Map<string, string>()
-        const all: ExportColumn<ClaimLine> = {
-          ...claims.called,
-          value: (row) => answers.get(row.entryId) ?? '',
-        }
-        const columns: readonly ExportColumn<ClaimLine>[] = [
-          ...claims.person,
-          ...(one ? [] : [claims.question, shown === null ? all : claims.called]),
-          ...asked.fields
-            .filter(({ key }) => shown === null || shown.has(key))
-            .flatMap((field) => claims.field(field, shown === null)),
-          ...(one && shown !== null && asked.fields.some(({ judged }) => judged.length > 0)
-            ? [claims.changes(asked.fields)]
-            : []),
-          ...claims.result,
-        ]
-        const read = (some: readonly string[]) =>
-          Effect.gen(function* () {
-            if (!one && shown === null)
-              for (const [id, row] of yield* claimRowsOf(tenantId, some))
-                answers.set(id, words.everything(answersOf(row)))
-            return yield* linesOf(
-              tenantId,
-              batch,
-              some.map((id) => rows.get(id)!),
-              { search: '', as: null },
-            )
-          })
-        if (request.sheets === 'each') {
-          const units = yield* unitsOfClaims(tenantId, ids)
-          for (const unit of sheetsOf(ids, units, say.noUnit))
-            yield* writeSheet(book, unit.name, columns, unit.ids, read)
-        }
-        // an empty list is still a file, with the columns it would have had
-        if (request.sheets === 'one' || ids.length === 0) {
-          const [first] = one ? [...(yield* claimRowsOf(tenantId, ids.slice(0, 1))).values()] : []
-          yield* writeSheet(book, first?.itemTitle ?? say.claims, columns, ids, read)
-        }
-      }
+      const written = yield* writeLists(book, words, {
+        tenantId,
+        lists,
+        shown: request.columns === undefined ? null : new Set(request.columns.split(',')),
+        sheets: request.sheets,
+        name: say.claims,
+        result: claims.result,
+        read: (rows) => linesOf(tenantId, batch, rows, { search: '', as: null }),
+      })
       if (request.course)
         yield* writeSheet(
           book,

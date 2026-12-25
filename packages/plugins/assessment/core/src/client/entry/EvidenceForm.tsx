@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { formatPlatformFailure as formatError, useLocale } from '@qualy/web-i18n'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon, FileTextIcon, UploadIcon, XIcon } from 'lucide-react'
 import { useHandlePlatformFailure } from '@qualy/web-runtime'
@@ -174,6 +174,7 @@ export function EvidenceForm({
   advice = {},
   problems = {},
   filesInstead,
+  inPlace = {},
 }: {
   /**
    * Whose sheet this is. The form holds local state the payload does not -
@@ -209,6 +210,8 @@ export function EvidenceForm({
   problems?: Readonly<Record<string, string>>
   /** a form filled in without filing it takes no files, and says this where they would go */
   filesInstead?: string
+  /** what is drawn for a field that is asked otherwise, where it stands in the form, by its key */
+  inPlace?: Readonly<Record<string, ReactNode>>
 }) {
   const queryClient = useQueryClient()
   const handlePlatformFailure = useHandlePlatformFailure()
@@ -345,6 +348,8 @@ export function EvidenceForm({
   return (
     <div {...stylex.props(styles.form)}>
       {fields.map((field) => {
+        const instead = answerOf(inPlace, field.key)
+        if (instead !== undefined) return <Fragment key={field.key}>{instead}</Fragment>
         if (field.type === 'text') {
           return (
             <Field

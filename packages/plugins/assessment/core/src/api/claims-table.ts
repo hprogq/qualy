@@ -73,6 +73,17 @@ export const placeInList = Schema.NullOr(
   }),
 )
 
+/** units people stand in, each with how many at it itself and how many at it and below it, as they are read down a page */
+export const stoodUnits = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    parentId: Schema.NullOr(Schema.String),
+    many: Schema.Number,
+    within: Schema.Number,
+  }),
+)
+
 /** what every table says beside its rows */
 export const tableFrame = {
   total: Schema.Number,
@@ -87,15 +98,7 @@ export const tableFrame = {
    * the claims of the people who stand in it itself, and of everybody in it
    * and below it: as they are read down a page.
    */
-  units: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      name: Schema.String,
-      parentId: Schema.NullOr(Schema.String),
-      many: Schema.Number,
-      within: Schema.Number,
-    }),
-  ),
+  units: stoodUnits,
   firstId: Schema.NullOr(Schema.String),
   at: placeInList,
 }

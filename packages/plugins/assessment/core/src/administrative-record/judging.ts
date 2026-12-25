@@ -16,7 +16,7 @@ import { fillBoundEvidence } from '../scoring/bound-evidence.ts'
 import { provenRecognition } from '../scoring/proven-recognition.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { dieQuery } from '../server/context.ts'
-import type { AdministrativeRecordDeps, AdministrativeRecordInput } from './model.ts'
+import type { AdministrativeRecordDeps, RecordInput } from './model.ts'
 
 // What a record would determine, and whom it may be made about.
 
@@ -40,7 +40,7 @@ export const makeRecordJudging = (deps: AdministrativeRecordDeps) => {
   const shapeOf = Effect.fn('Assessment.administrativeRecord.shape')(function* (
     tenantId: string,
     batchId: string,
-    input: AdministrativeRecordInput,
+    input: RecordInput,
     as: Principal,
   ) {
     const batch = yield* withDb(oneBatch(tenantId, batchId))
@@ -141,7 +141,7 @@ export const makeRecordJudging = (deps: AdministrativeRecordDeps) => {
    */
   const judgedUnder = Effect.fn('Assessment.administrativeRecord.judgedUnder')(function* (
     shape: Effect.Success<ReturnType<typeof shapeOf>>,
-    input: AdministrativeRecordInput,
+    input: RecordInput,
     context: BatchContext,
   ) {
     const decoded = yield* shape.driver

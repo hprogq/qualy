@@ -37,15 +37,28 @@ export interface ClaimFaceProps {
   readonly trail: ReactNode
   readonly foot?: ReactNode
   readonly claimId: string
+  /** what it and its two parts are called, where nobody filed it */
+  readonly names?:
+    | { readonly sheet: string; readonly filed: string; readonly trail: string }
+    | undefined
 }
 
 /** what stands in the drawer of a claim */
-export function ClaimFace({ claimId, state, tone, whose, filed, trail, ...face }: ClaimFaceProps) {
+export function ClaimFace({
+  claimId,
+  state,
+  tone,
+  whose,
+  filed,
+  trail,
+  names = { sheet: m.claims_sheet(), filed: m.claims_filed(), trail: m.claims_trail() },
+  ...face
+}: ClaimFaceProps) {
   return (
     <DetailFace
       {...face}
       id={claimId}
-      label={m.claims_sheet()}
+      label={names.sheet}
       standing={
         <>
           <span data-testid="claim-state" {...stylex.props(styles.state, styles[TONE[tone]])}>
@@ -55,8 +68,8 @@ export function ClaimFace({ claimId, state, tone, whose, filed, trail, ...face }
         </>
       }
       walk={{ previous: m.claims_previous(), next: m.claims_next() }}
-      main={{ name: m.claims_filed(), content: filed }}
-      aside={{ name: m.claims_trail(), content: trail }}
+      main={{ name: names.filed, content: filed }}
+      aside={{ name: names.trail, content: trail }}
       footLabel="claim-acts"
     />
   )

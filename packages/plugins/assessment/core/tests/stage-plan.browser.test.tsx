@@ -2,7 +2,6 @@ import BatchPhasesPage from '../src/client/BatchPhasesPage.tsx'
 import BatchContextBar from '../src/client/batch/BatchContextBar.tsx'
 import { BatchFlow } from '../src/client/batch/BatchFlow.tsx'
 import { BatchZone } from '../src/client/batch/BatchZone.tsx'
-import { DeadlineDock } from '../src/client/batch/DeadlineDock.tsx'
 import WorkspaceShell from '@qualy/plugin-layout-default/client/WorkspaceShell'
 import type { ReactNode } from 'react'
 import { Link, Route, Routes } from 'react-router'
@@ -743,7 +742,7 @@ describe('the stage progress', () => {
     await expect.element(panel).not.toBeInTheDocument()
   })
 
-  it('opens the batch header’s timeline from the icon-only deadline action', async () => {
+  it('opens the timeline of the round from its header', async () => {
     await page.viewport(1280, 800)
     await renderScreen({
       client: fakeClient({
@@ -757,28 +756,19 @@ describe('the stage progress', () => {
         { path: '/assessment/batches', element: <p>batches</p> },
         {
           path: '/assessment/batches/:batchId/phases',
-          element: (
-            <>
-              <BatchContextBar />
-              <DeadlineDock id="test-deadline" batchId={BATCH_ID} title="正式填报" />
-            </>
-          ),
+          element: <BatchContextBar />,
         },
       ],
       route: `/assessment/batches/${BATCH_ID}/phases`,
     })
     const header = page.getByTestId('stage-key')
     await expect.element(header).toBeVisible()
-    const icon = page.getByTestId('test-deadline').getByRole('button', { name: '查看完整时间轴' })
-    expect(icon.element().textContent).toBe('')
-    await icon.click()
+    await header.click()
     const timeline = page.getByRole('dialog', { name: '阶段进度' })
     await expect.element(timeline).toBeVisible()
     await expect.element(timeline.getByTestId('stage-operations').first()).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect.element(timeline).not.toBeInTheDocument()
-    await header.click()
-    await expect.element(timeline).toBeVisible()
   })
 
   it('names every item when there are only a few', async () => {

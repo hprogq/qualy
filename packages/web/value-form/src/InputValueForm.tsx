@@ -307,6 +307,8 @@ export interface AtomicValueFieldProps {
   readonly hideLabel?: boolean
   /** a small mark riding the label's line, where no authoring key does */
   readonly labelAside?: ReactNode
+  /** said of it among fields that may be left blank; alone or among its own kind every one is */
+  readonly required?: boolean
 }
 
 /**
@@ -327,6 +329,7 @@ export function AtomicValueField({
   authoring,
   hideLabel = false,
   labelAside,
+  required = false,
 }: AtomicValueFieldProps) {
   const description = displayDescription(schema, locale)
   const live = useLiveProblem(schema, name, draft, explain)
@@ -341,6 +344,7 @@ export function AtomicValueField({
   return (
     <Field
       hideLabel={hideLabel}
+      required={required}
       label={
         label ??
         (authored === undefined

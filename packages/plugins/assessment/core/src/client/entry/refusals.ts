@@ -65,6 +65,7 @@ const SENTENCES: Record<string, Message> = {
   'reason-required': m.entry_refuseReasonRequired,
   'item-not-administrative': m.entry_refuseNotAdministrative,
   'attachment-required': m.entry_refuseAttachmentRequired,
+  'too-many-rows': m.record_import_reason_tooManyRows,
   'chain-unreadable': m.entry_refuseChainUnreadable,
   'chain-ends-here': m.entry_refuseChainEndsHere,
   'decision-not-available': m.entry_refuseDecisionNotAvailable,

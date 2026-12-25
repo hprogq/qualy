@@ -553,6 +553,7 @@ export const openRoster = ({
           Effect.succeed({ entry: entryDto(claimBy(params.entryId)) }),
         getEntryHistory: ({ params }: { params: { entryId: string } }) =>
           Effect.succeed(historyFor(claimBy(params.entryId))),
+        getReviewTracking: () => Effect.succeed({ available: false }),
         getRosterSources: () => Effect.succeed({ units: [], types: [] }),
         findCandidates: () => Effect.succeed({ free: NOBODY, gone: NOBODY, inside: NOBODY }),
         findCandidatesByNumber: () => Effect.succeed({ people: [], missing: [] }),

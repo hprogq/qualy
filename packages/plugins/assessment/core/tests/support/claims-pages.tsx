@@ -668,6 +668,7 @@ export const openClaims = ({
           Effect.succeed({ entry: entryDto(one(params.entryId)) }),
         getEntryHistory: ({ params }: { params: { entryId: string } }) =>
           Effect.succeed(historyFor(one(params.entryId))),
+        getReviewTracking: () => Effect.succeed({ available: false }),
         getRecognitionContract: () => Effect.succeed({ contract: CONTRACT }),
         ...stubs,
       },

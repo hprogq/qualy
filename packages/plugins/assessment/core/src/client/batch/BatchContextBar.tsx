@@ -1,5 +1,5 @@
 'use client'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
@@ -22,7 +22,6 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@qualy/
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
 
-import { onBatchFlowRequest } from './flow-request.ts'
 import { BatchZone } from './BatchZone.tsx'
 import { useBatchZoneNotice } from './use-batch-zone-notice.tsx'
 import { BatchProgress } from './BatchProgress.tsx'
@@ -285,10 +284,6 @@ export default function BatchContextBar() {
   })
   const batch = detail.data?.batch
   const absent = useBatchAbsence(batchId, detail)
-  useEffect(() => {
-    if (absent !== null || !shaped) return
-    return onBatchFlowRequest(batchId, () => setFlowOpen(true))
-  }, [absent, batchId, shaped])
   useBatchZoneNotice(batchId, absent === null && batch?.id === batchId ? batch.timezone : undefined)
   // the workspace speaks for itself: who this reader is in the open batch,
   // straight from the server's projection, withdrawn while a batch loads so

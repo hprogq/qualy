@@ -1,3 +1,5 @@
+import { makeOfficeAsking } from '../office/asking.ts'
+import { makeOfficeMethods, type OfficeMethods } from '../office/service.ts'
 import { serviceContext, dieQuery } from './context.ts'
 import { type BatchMethods, makeBatchMethods } from '../batch/service.ts'
 import { makeBatchAuthority, WHOLE_READING_CODES } from '../batch/authority.ts'
@@ -16,10 +18,6 @@ import { type StandingMethods, makeStandingMethods } from '../standing/service.t
 import { type OversightMethods, makeOversightMethods } from '../review/oversight.ts'
 import { makeOverdueMethods, type OverdueMethods } from '../review/overdue.ts'
 import { type PatrolMethods, makePatrolMethods } from '../review/patrol.ts'
-import {
-  type AdministrativeListing,
-  makeAdministrativeListing,
-} from '../entry/administrative-listing.ts'
 import {
   type AdministrativeRecordMethods,
   makeAdministrativeRecordMethods,
@@ -75,7 +73,7 @@ export interface AssessmentMethods
     AttachmentMethods,
     AdministrativeRecordMethods,
     AdministrativeImportMethods,
-    AdministrativeListing {}
+    OfficeMethods {}
 
 export class Assessment extends Context.Service<Assessment, AssessmentMethods>()(
   '@qualy/plugin-assessment/Assessment',
@@ -145,6 +143,8 @@ export const make = Effect.fn('Assessment.make')(function* () {
     itemTypes,
     storage,
   })
+
+  const officeAsking = makeOfficeAsking({ withDb, holdsRecord, itemTypes })
 
   // what everybody on a roster comes to, kept while anybody asks for it
   const { standingsOf } = makeStandings(
@@ -219,10 +219,26 @@ export const make = Effect.fn('Assessment.make')(function* () {
           return member !== null || (yield* holdsRecord(tenantId, batchId, as.userId))
         }),
     }),
+    ...makeOfficeMethods(
+      {
+        withDb,
+        authorize: authorizeAction,
+        requireRosterReach,
+        stageAnswers,
+        itemTypes,
+        storage,
+        audit: context.audit,
+        recordGate,
+        holdsRecord,
+        businessNoLabel,
+      },
+      officeAsking,
+    ),
     ...makeAdministrativeRecordMethods({
       withDb,
       recordGate,
       holdsRecord,
+      asking: officeAsking,
       storage,
       itemTypes,
       parseRange,
@@ -237,7 +253,6 @@ export const make = Effect.fn('Assessment.make')(function* () {
       parseRange,
       businessNoLabel,
     }),
-    ...makeAdministrativeListing(context, access, authority),
   })
 })
 

@@ -6,7 +6,13 @@ import { DatabaseNotifications, transaction, type Orm } from '@qualy/plugin-data
 import { Assessment } from '../src/server/index.ts'
 import { ASSESSMENT_LIVE_CHANNEL } from '../src/live/events.ts'
 import { MAX_ADMINISTRATIVE_ENTRIES_PER_ACCOUNT, MAX_ENTRIES_PER_ITEM } from '../src/api/limits.ts'
-import { counts, numbered, recordItem, workbook } from './support/administrative.ts'
+import {
+  counts,
+  numbered,
+  recordItem,
+  workbook,
+  currentRevisionOf,
+} from './support/administrative.ts'
 import { determinationIds, errorOf, ok, one, run, runningBatch, seed } from './support/round.ts'
 import { datedScoring, gradedScoring } from './support/catalogs.ts'
 import ExcelJS from 'exceljs'
@@ -127,6 +133,49 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
     expect(found.canCommit).toBe(true)
   })
 
+  it('passes over whoever of a list handed out nothing is said of, and refuses one that says nothing', async () => {
+    const found = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('ai-blank')
+          const assessment = yield* Assessment
+          const g = yield* runningBatch(f)
+          yield* numbered(f)
+          const item = yield* recordItem(f, g.batch.id)
+          const revision = yield* currentRevisionOf(item.id)
+          const previewed = (rows: readonly (readonly string[])[]) =>
+            Effect.gen(function* () {
+              const attachmentId = yield* workbook(f, item.id, f.recorder, rows)
+              return yield* assessment.previewAdministrativeImport(
+                f.t,
+                g.batch.id,
+                {
+                  attachmentId,
+                  itemId: item.id,
+                  expectedItemRevisionId: revision,
+                  defaultBasis: '学院统一依据',
+                },
+                f.principal(f.recorder),
+              )
+            })
+          return {
+            some: yield* previewed([
+              ['2023001', 'Zhang San', ''],
+              ['2023002', 'Li Si', '', 'national'],
+            ]),
+            none: yield* Effect.exit(previewed([['2023001', 'Zhang San', '']])),
+          }
+        }),
+      ),
+    )
+    expect(found.some.summary).toEqual({ rows: 1, valid: 1, warnings: 0, errors: 0, blank: 1 })
+    // the row it stands in is the file's own
+    expect(found.some.rows.map(({ rowNo }) => rowNo)).toEqual([3])
+    expect(found.some.canCommit).toBe(true)
+    expect(JSON.stringify(found.none)).toContain('no-rows')
+  })
+
   it('writes every row as an ordinary approved fact, with import provenance on all of it', async () => {
     const found = ok(
       await run(
@@ -139,7 +188,7 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
           const item = yield* recordItem(f, g.batch.id)
           const attachmentId = yield* workbook(f, item.id, f.recorder, [
             ['2023001', 'Zhang San', '校发〔2026〕12 号'],
-            ['2023002', 'Li Si', ''],
+            ['2023002', 'Li Si', '', 'national'],
           ])
           const revision = one<{ id: string }>(
             yield* runSql(
@@ -175,17 +224,18 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
               sql`select status from storage_attachments where tenant_id = ${f.t} and id = ${attachmentId}`,
             ),
           ).status
-          const { items: book } = yield* assessment.listAdministrativeEntries(
+          const { items: book } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 10 },
+            {},
+            'zh-CN',
             f.principal(f.recorder),
           )
           // one fact by its id, for a sheet opened on it from an address
-          const { items: single } = yield* assessment.listAdministrativeEntries(
+          const single = yield* assessment.getOfficeRecord(
             f.t,
             g.batch.id,
-            { entryId: book[1]!.entryId, limit: 10 },
+            book[1]!.entryId,
             f.principal(f.recorder),
           )
           return { done, sources: sources.rows, rows: rows.rows, bound, book, single }
@@ -211,11 +261,13 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
     // the workbook entered history in the same transaction as the facts
     expect(found.bound).toBe('bound')
     // and the record book can say which import each of them arrived in
-    expect(found.book.map((row) => row.importId)).toEqual([
-      found.done.importId,
-      found.done.importId,
+    expect(found.book.map((row) => row.act)).toEqual([
+      expect.objectContaining({ by: 'import', id: found.done.importId, many: 2 }),
+      expect.objectContaining({ by: 'import', id: found.done.importId, many: 2 }),
     ])
-    expect(found.single.map((row) => row.entryId)).toEqual([found.book[1]!.entryId])
+    // each at the row of the file it stood in
+    expect(found.book.map((row) => row.act?.rowNo).sort()).toEqual([2, 3])
+    expect(found.single).toEqual(found.book[1])
   })
 
   // Every row of an import is written in one transaction, so every one of
@@ -248,17 +300,19 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
             f.principal(f.recorder),
           )
           const reader = f.principal(f.recorder)
-          const { items: first } = yield* assessment.listAdministrativeEntries(
+          const { items: first } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 1 },
+            { limit: '1' },
+            'zh-CN',
             reader,
           )
           // The next page retains deterministic order even when timestamps tie.
-          const { items: second } = yield* assessment.listAdministrativeEntries(
+          const { items: second } = yield* assessment.listOfficeRecords(
             f.t,
             g.batch.id,
-            { limit: 1, page: 2 },
+            { limit: '1', page: '2' },
+            'zh-CN',
             reader,
           )
           return { first, second }
@@ -266,10 +320,11 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
       ),
     )
     expect(found.first).toHaveLength(1)
-    expect(found.second.map((row) => row.participant.displayName)).toHaveLength(1)
-    expect(
-      [...found.first, ...found.second].map((row) => row.participant.displayName).sort(),
-    ).toEqual(['Li Si', 'Zhang San'])
+    expect(found.second.map((row) => row.participantName)).toHaveLength(1)
+    expect([...found.first, ...found.second].map((row) => row.participantName).sort()).toEqual([
+      'Li Si',
+      'Zhang San',
+    ])
   })
 
   // Two thousand rows must not be two thousand wake-ups for every open screen
@@ -1307,26 +1362,20 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
             reader,
           )
 
-          const { items: all } = yield* assessment.listAdministrativeImports(
-            f.t,
-            g.batch.id,
-            { limit: 10 },
-            reader,
-          )
-          const { items: first } = yield* assessment.listAdministrativeImports(
-            f.t,
-            g.batch.id,
-            { limit: 2 },
-            reader,
-          )
-          const { items: second } = yield* assessment.listAdministrativeImports(
-            f.t,
-            g.batch.id,
-            { limit: 2, page: 2 },
-            reader,
-          )
+          const acts = (cursor?: string, limit = 10) =>
+            assessment.listOfficeActs(
+              f.t,
+              g.batch.id,
+              { limit: String(limit), ...(cursor === undefined ? {} : { cursor }) },
+              reader,
+            )
+          const imports = (page: Effect.Success<ReturnType<typeof acts>>) =>
+            page.items.filter(({ kind }) => kind === 'imported')
+          const all = imports(yield* acts())
+          const first = yield* acts(undefined, 2)
+          const second = yield* acts(first.nextCursor!, 2)
           const student = yield* Effect.exit(
-            assessment.listAdministrativeImports(f.t, g.batch.id, { limit: 10 }, f.principal(f.s1)),
+            assessment.listOfficeActs(f.t, g.batch.id, {}, f.principal(f.s1)),
           )
 
           // Zhang San's frozen position moves to college B: the recorder no
@@ -1337,12 +1386,7 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
                    anchor_path = moved.anchor_path
               from batch_participants moved
              where moved.id = ${g.p3} and p.id = ${g.p1}`)
-          const { items: afterMove } = yield* assessment.listAdministrativeImports(
-            f.t,
-            g.batch.id,
-            { limit: 10 },
-            reader,
-          )
+          const afterMove = imports(yield* acts())
           return { both, liSiOnly, theirs, all, first, second, student, afterMove }
         }),
       ),
@@ -1354,20 +1398,27 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
       found.liSiOnly.importId,
       found.both.importId,
     ])
-    expect(found.all[0]!.actor?.name).toBe('Admin')
+    expect(found.all[0]!.byName).toBe('Admin')
     const first = found.all[2]!
-    expect(first.importedCount).toBe(2)
-    // what it comes to now, counted from its entries: one withdrawn since
-    expect(first.standing).toEqual({ approved: 1, inReview: 0, rejected: 0, voided: 1, other: 0 })
-    expect(first.actor?.name).toBe('Recorder')
-    expect(first.item.title).toBe('违纪扣分')
-    // the original file's identity is part of the list of names: this reader
+    // what it comes to now, counted from its entries: one withdrawn since.
+    // The original file's identity is part of the list of names: this reader
     // reaches everyone in the import, so it is theirs to see
-    expect(first.source).toMatchObject({ available: true, filename: 'import.xlsx' })
+    expect(first).toMatchObject({
+      many: 2,
+      left: 1,
+      byName: 'Recorder',
+      itemTitle: '违纪扣分',
+      filename: 'import.xlsx',
+    })
     // The second page continues after the first page without overlap.
-    expect([...found.first, ...found.second].map((row) => row.id)).toEqual(
-      found.all.map((row) => row.id),
-    )
+    const paged = [...found.first.items, ...found.second.items]
+    expect(new Set(paged.map((row) => row.id)).size).toBe(4)
+    expect(paged.map((row) => row.kind).sort()).toEqual([
+      'imported',
+      'imported',
+      'imported',
+      'revoked',
+    ])
     // not a recorder here at all: refused, rather than an empty history
     expect(errorOf<{ _tag: string }>(found.student)?._tag).toBe('ACCESS_DENIED')
     // an import with one person now out of reach is still the round's

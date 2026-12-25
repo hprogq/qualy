@@ -5,8 +5,8 @@ import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { branchesOf, depthsOf, withoutTops } from '../choosing/choosing.ts'
 import { lineageOf } from '../table/unit-lines.ts'
-import type { SourceUnit } from './adding.ts'
 import type { Adding } from './use-adding.ts'
 import * as m from '#messages'
 
@@ -102,22 +102,6 @@ const styles = stylex.create({
   },
 })
 
-/** the units less those at the top that all the others are under */
-const withoutTops = (
-  units: readonly SourceUnit[],
-  empty: (unit: SourceUnit) => boolean,
-): readonly SourceUnit[] => {
-  const here = new Set(units.map(({ id }) => id))
-  const tops = units.filter(({ parentId }) => parentId === null || !here.has(parentId))
-  const [top] = tops
-  return tops.length === 1 && top !== undefined && units.length > 1 && empty(top)
-    ? withoutTops(
-        units.filter((unit) => unit !== top),
-        empty,
-      )
-    : units
-}
-
 export function AddTree({ adding }: { adding: Adding }) {
   const { units, counts, unitId, view } = adding
   const [all, setAll] = useState(false)
@@ -131,10 +115,8 @@ export function AddTree({ adding }: { adding: Adding }) {
     const { free, gone } = counts.own.get(id)!
     return free + gone === 0
   })
-  const depths = new Map<string, number>()
-  for (const { id, parentId } of listed)
-    depths.set(id, (parentId === null ? -1 : (depths.get(parentId) ?? -1)) + 1)
-  const above = new Set(listed.map(({ parentId }) => parentId))
+  const depths = depthsOf(listed)
+  const above = branchesOf(listed)
   const trail = new Set(unitId === null ? [] : lineageOf(known, unitId).map(({ id }) => id))
   const isOpen = (id: string) =>
     turned.get(id) ?? (listed.length <= ALL_OPEN || depths.get(id) === 0 || trail.has(id))

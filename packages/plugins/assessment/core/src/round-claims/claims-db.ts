@@ -20,6 +20,12 @@ export interface Reach {
   readonly permissionCode: readonly string[]
 }
 
+/** one act of the office that recorded something: on people it chose, or from a file */
+export interface RecordingAct {
+  readonly by: 'record' | 'import'
+  readonly id: string
+}
+
 export interface ClaimScope {
   readonly tenantId: string
   readonly batchId: string
@@ -32,10 +38,17 @@ export interface ClaimScope {
   readonly named?: boolean | undefined
   /** and of the people who were taken off the roster since */
   readonly former?: boolean | undefined
+  /** only what the office recorded itself */
+  readonly office?: boolean | undefined
+  /** and of that only what one act of it recorded */
+  readonly act?: RecordingAct | undefined
   /** only these participants' */
   readonly people: readonly string[]
   readonly search: string
 }
+
+/** how the office writes a claim nobody filed: by hand, or from a file */
+export const OFFICE_SOURCES = ['record', 'import'] as const
 
 /** when the version that is read was handed in: with the first round it was put to, or as it was written */
 export const HANDED_IN = sql<Date>`coalesce(sent.at, er.created_at)`
@@ -86,6 +99,26 @@ export const claimsIn = (k: Query, scope: ClaimScope) =>
         ]),
       ),
     )
+    .$if(scope.office === true, (query) => query.where('e.source', 'in', [...OFFICE_SOURCES]))
+    .$if(scope.act !== undefined, (query) =>
+      query.where((eb) =>
+        eb.exists(
+          scope.act!.by === 'record'
+            ? eb
+                .selectFrom('AdministrativeRecordOperationRow as did')
+                .select('did.id')
+                .whereRef('did.tenantId', '=', 'e.tenantId')
+                .whereRef('did.entryId', '=', 'e.id')
+                .where('did.operationId', '=', scope.act!.id)
+            : eb
+                .selectFrom('AdministrativeEntryImportRow as did')
+                .select('did.id')
+                .whereRef('did.tenantId', '=', 'e.tenantId')
+                .whereRef('did.entryId', '=', 'e.id')
+                .where('did.importId', '=', scope.act!.id),
+        ),
+      ),
+    )
     .$if(scope.itemId !== null, (query) => query.where('e.itemId', '=', scope.itemId!))
     .$if(scope.itemId === null && scope.withdrawn !== true && scope.named !== true, (query) =>
       query.where('i.status', '=', 'active'),
@@ -134,17 +167,19 @@ export interface TableAsked extends ClaimScope {
   readonly only?: readonly string[] | undefined
 }
 
-/** the columns that are not a question's own fields, by the select below */
-const STANDING: readonly StandingColumn[] = [
+const since = (key: string): StandingColumn => ({
+  key,
+  kind: 'moment',
+  said: sql`(extract(epoch from b.since) * 1000)::bigint::text`,
+  size: sql`extract(epoch from b.since)::float8`,
+})
+/** whose and which a claim is */
+const WHOSE: readonly StandingColumn[] = [
   { key: 'person', kind: 'person', said: sql`b.unit::text`, rank: sql`b.stands` },
   { key: 'item', kind: 'question', said: sql`b.item::text`, rank: sql`b.item_place` },
   { key: 'called', kind: 'claim', said: sql`b.called` },
-  {
-    key: 'filed',
-    kind: 'moment',
-    said: sql`(extract(epoch from b.since) * 1000)::bigint::text`,
-    size: sql`extract(epoch from b.since)::float8`,
-  },
+]
+const RESULT: readonly StandingColumn[] = [
   { key: 'worth', kind: 'number', said: sql`b.worth`, size: sql`b.worth::float8` },
   {
     key: 'state',
@@ -153,17 +188,31 @@ const STANDING: readonly StandingColumn[] = [
     rank: sql`array_position(${[...CLAIM_STATES]}::text[], b.state)::text`,
   },
 ]
-export const CLAIM_COLUMNS: readonly string[] = STANDING.map(({ key }) => key)
+/** the columns that are not a question's own fields, by the select below */
+const STANDING: readonly StandingColumn[] = [...WHOSE, since('filed'), ...RESULT]
+/** and those of what the office recorded: why, whether by hand or from a file, and when, for nobody handed it in */
+const RECORDED: readonly StandingColumn[] = [
+  ...WHOSE,
+  { key: 'basis', kind: 'text', said: sql`b.basis` },
+  { key: 'source', kind: 'choice', said: sql`b.source` },
+  since('recorded'),
+  ...RESULT,
+]
+const keysOf = (columns: readonly StandingColumn[]): readonly string[] =>
+  columns.map(({ key }) => key)
+export const CLAIM_COLUMNS = keysOf(STANDING)
+export const RECORD_COLUMNS = keysOf(RECORDED)
 /** what was handed in last stands first */
 export const LATEST_FIRST: TableOrder = { column: 'filed', down: true }
+export const LATEST_RECORDED: TableOrder = { column: 'recorded', down: true }
 /** what a row says beside its fields */
-const TOLD = ['filed', 'worth', 'state', 'item'] as const
+const TOLD = ['filed', 'recorded', 'basis', 'worth', 'state', 'item'] as const
 
 /** a page of the claims, and what their columns hold */
 export const claimsPage = (input: TableAsked) =>
   db.query(async (k) => {
     await inWrittenOrder(k as never)
-    const { itemId, worths, only } = input
+    const { itemId, worths, only, office } = input
     const claims = claimsIn(k, input)
       .leftJoin('EntryRecognition as rec', (join) =>
         join
@@ -201,7 +250,13 @@ export const claimsPage = (input: TableAsked) =>
 
         'bp.assessmentAnchorNodeId as unit',
         'bp.anchorPath as place',
-        HANDED_IN.as('since'),
+        // the office determines anew without writing the record again
+        (office === true
+          ? sql<Date>`case when rec.source = 'redetermination' then rec.created_at else er.created_at end`
+          : HANDED_IN
+        ).as('since'),
+        'er.note as basis',
+        'e.source as source',
         'er.itemRevisionId as revision',
         'er.payload as payload',
         'rec.values as determined',
@@ -219,7 +274,7 @@ export const claimsPage = (input: TableAsked) =>
     return readClaimsTable(k as never, {
       claims: sql`${claims}`,
       // the page of one question has no column to say which question it is
-      standing: STANDING.filter(
+      standing: (office === true ? RECORDED : STANDING).filter(
         ({ key }) => itemId === null || (key !== 'item' && key !== 'called'),
       ),
       told: TOLD,

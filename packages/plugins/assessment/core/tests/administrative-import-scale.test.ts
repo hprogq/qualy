@@ -162,7 +162,7 @@ describe.runIf(postgresAvailable)('an administrative import at scale', () => {
         }),
       ),
     )
-    expect(found.summary).toEqual({ rows: ROWS, valid: ROWS, warnings: 0, errors: 0 })
+    expect(found.summary).toEqual({ rows: ROWS, valid: ROWS, warnings: 0, errors: 0, blank: 0 })
     expect(found.done.importedCount).toBe(ROWS)
     expect(found.written).toBe(ROWS)
     expect(found.standing).toBe(ROWS)

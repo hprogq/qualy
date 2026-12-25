@@ -80,6 +80,8 @@ export interface TemplateColumn extends ColumnPlacement {
   readonly type: ReturnType<typeof kindOf>
   /** the words at the top of the column, which is what the person read */
   readonly header: string
+  /** and what stood there in a template taken before */
+  readonly formerly?: string
   /**
    * The stable value behind each label a person sees.
    *
@@ -123,6 +125,8 @@ export interface TemplateSpec {
   readonly businessNoLabel: string
   readonly evidence: readonly { readonly key: string; readonly schema: AtomicSchema }[]
   readonly recognition: readonly { readonly id: string; readonly schema: AtomicSchema }[]
+  /** the people whose rows stand in it already, by their numbers */
+  readonly people?: readonly { readonly businessNo: string; readonly name: string }[]
 }
 
 /** one row as the file has it, before anything domain-shaped is decided */
@@ -173,8 +177,8 @@ export class WorkbookUnreadable extends Error {
 
 /** the identity column: the tenant's word, then the mark for a required column */
 const businessNoHeader = (label: string) => `${label} *`
-const NAME_HEADER = '姓名'
-const BASIS_HEADER = '认定依据'
+export const NAME_HEADER = '姓名'
+export const BASIS_HEADER = '认定理由'
 
 /** the labels a choice schema offers, disambiguated where two collide */
 const choicesOf = (schema: AtomicSchema, locale: string) => {
@@ -236,7 +240,10 @@ export const templateLayout = (
     })
   }
   for (const field of spec.recognition) {
-    const header = `认定：${displayTitle(field.schema, field.id, spec.locale)}`
+    const title = displayTitle(field.schema, field.id, spec.locale)
+    const formerly = `认定：${title}`
+    // one that another column is called already says that it is what the office determines
+    const header = headers.includes(title) ? formerly : title
     headers.push(header)
     const choices = choicesOf(field.schema, spec.locale)
     columns.push({
@@ -245,6 +252,7 @@ export const templateLayout = (
       key: field.id,
       type: kindOf(field.schema),
       header,
+      formerly,
       ...(choices === undefined ? {} : { choices }),
     })
   }
@@ -281,6 +289,7 @@ export const buildAdministrativeWorkbook = async (spec: TemplateSpec): Promise<U
   // the basis is somebody's sentence about why
   asText.push(sheet.getColumn(columnLetter(headers.length)))
   for (const column of asText) column.numFmt = '@'
+  for (const { businessNo, name } of spec.people ?? []) sheet.addRow([businessNo, name])
 
   const metadata: TemplateMetadata = {
     templateVersion: TEMPLATE_VERSION,

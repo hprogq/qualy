@@ -82,10 +82,6 @@ const styles = stylex.create({
     position: 'relative',
     paddingBlock: 24,
   },
-  bandWithFooter: {
-    paddingBlockStart: { default: 20, [breakpoints.phone]: 16 },
-    paddingBlockEnd: 0,
-  },
   bannerSeat: {
     position: 'relative',
   },
@@ -106,13 +102,6 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: 20,
-  },
-  flushFoot: {
-    paddingBlock: {
-      default: '24px 0',
-      [breakpoints.tablet]: '32px 0',
-      [breakpoints.phone]: '16px 0',
-    },
   },
   fillFlex: {
     display: 'flex',
@@ -192,32 +181,14 @@ export function BatchBanner({ children }: { children: ReactNode }) {
   return <Portal into={slot}>{children}</Portal>
 }
 
-/** A section-owned band renders in HTML as well as after hydration. */
-export function BatchBand({
-  children,
-  state = 'section',
-}: {
-  children: ReactNode
-  state?: 'section' | 'open'
-}) {
-  return (
-    <div data-testid="batch-band" data-banner={state} {...stylex.props(styles.band)}>
-      <div aria-hidden {...stylex.props(styles.hairlines)} />
-      <PageContainer xstyle={styles.bandInset}>{children}</PageContainer>
-    </div>
-  )
-}
-
 export function BatchScreen({
   title,
   description,
   summary,
   actions,
-  bannerFooter,
   size = 'default',
   chrome = 'band',
   fixedNotices = false,
-  flushFoot = false,
   fill = false,
   banner,
   notes,
@@ -233,8 +204,6 @@ export function BatchScreen({
   summary?: ReactNode
   /** what the section says about itself beside its name, at a glance */
   actions?: ReactNode
-  /** Controls such as tabs at the lower edge of the heading band. */
-  bannerFooter?: ReactNode
   size?: 'default' | 'wide' | 'full'
   /**
    * `none` drops the band and the page gutters: the section owns the whole
@@ -245,8 +214,6 @@ export function BatchScreen({
    */
   chrome?: 'band' | 'none' | 'bare'
   fixedNotices?: boolean
-  /** The screen's bottom dock provides its own clearance. */
-  flushFoot?: boolean
   /** hold a workbench that scrolls inside itself to the room there is, on a phone as well */
   fill?: boolean
   /**
@@ -387,10 +354,7 @@ export function BatchScreen({
             the same breath. Taking it back, the one leaving is already gone
             - the screen it belonged to left with it - so a fade in would be
             a fade up from nothing, which is the band blinking. */}
-        <PageContainer
-          size={size}
-          xstyle={[styles.bandInset, bannerFooter != null && styles.bandWithFooter]}
-        >
+        <PageContainer size={size} xstyle={styles.bandInset}>
           <BannerHeight>
             {/* The heading parked out of sight is out of reach too: not a
                 second heading to a screen reader, and no key in it to tab
@@ -417,10 +381,9 @@ export function BatchScreen({
               />
             </div>
           </BannerHeight>
-          {bannerFooter}
         </PageContainer>
       </div>
-      <PageContainer size={size} xstyle={[styles.bodyColumn, flushFoot && styles.flushFoot]}>
+      <PageContainer size={size} xstyle={styles.bodyColumn}>
         <AsyncSection
           pending={detail.isPending}
           loadingLabel={commonMessages.state_loading()}

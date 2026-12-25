@@ -1,8 +1,9 @@
 import type { AtomicSchema } from '@qualy/value-schema'
-import { kindOf } from '@qualy/value-schema'
+import { applyAssignment, kindOf } from '@qualy/value-schema'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import type { ParsedWorkbook, RawRow, TemplateColumn } from './workbook.ts'
 import { entryRefusalOf, heldWith, NOTHING_HELD, type HeldEntries } from '../entry/limit.ts'
+import type { FollowedBinding } from '../scoring/bound-evidence.ts'
 
 // What a workbook would do, worked out without writing anything.
 //
@@ -154,6 +155,8 @@ export interface PreviewInput {
   readonly recognitionSchemas: ReadonlyMap<string, AtomicSchema>
   /** which recognition ids the question requires a value for */
   readonly requiredRecognitionIds: readonly string[]
+  /** what is determined out of another column, which is the one the file is asked for */
+  readonly followed: readonly FollowedBinding[]
   /** how many effective claims each participant already holds, on this question and in the round */
   readonly held: ReadonlyMap<string, HeldEntries>
   readonly maxEntries: number | null
@@ -161,6 +164,23 @@ export interface PreviewInput {
   readonly actorUserId: string
   readonly participantUserIds: ReadonlyMap<string, string>
 }
+
+/**
+ * The rows somebody filled in.
+ *
+ * A template may be handed out with the people already in it, and is brought
+ * back with something said of some of them. Whoever nothing is said of was
+ * passed over, which is no mistake to be put right a hundred times. Only where
+ * a question asks for something: where it asks for nothing, being in the list
+ * is what is said.
+ */
+export const filledRows = (rows: readonly RawRow[], asks: boolean): readonly RawRow[] =>
+  asks
+    ? rows.filter(
+        ({ cells, basis }) =>
+          basis.trim() !== '' || Object.values(cells).some((text) => text.trim() !== ''),
+      )
+    : rows
 
 /**
  * Every row judged, with the same answer the writer would reach.
@@ -214,10 +234,22 @@ export const judgeRows = (input: PreviewInput): readonly PreviewRow[] => {
       else recognition[column.key] = read.value
     }
 
-    // what the office determines, where the file left it to the defaults
+    // a cell that could not be read has said so already
+    const told = (field: string) => issues.some((one) => one.field === field)
     for (const id of input.requiredRecognitionIds) {
-      if (!Object.hasOwn(recognition, id)) {
-        issues.push(issue('error', `recognition.${id}`, 'recognition-required'))
+      const field = `recognition.${id}`
+      if (!Object.hasOwn(recognition, id) && !told(field)) {
+        issues.push(issue('error', field, 'recognition-required'))
+      }
+    }
+    for (const { recognitionId, payloadKey, assignment } of input.followed) {
+      const field = `evidence.${payloadKey}`
+      if (Object.hasOwn(payload, payloadKey)) {
+        const value = applyAssignment(assignment, payload[payloadKey])
+        if (value !== null && value !== undefined) recognition[recognitionId] = value
+        else issues.push(issue('error', field, 'recognition-required'))
+      } else if (!told(field)) {
+        issues.push(issue('error', field, 'required'))
       }
     }
 
@@ -301,8 +333,5 @@ export const summarise = (rows: readonly PreviewRow[]) => {
   }
   return { rows: rows.length, valid, warnings, errors }
 }
-
-/** the one thing worth asserting about the shape of a blank workbook */
-export const noRows = (parsed: ParsedWorkbook): boolean => parsed.rows.length === 0
 
 export type { RawRow }

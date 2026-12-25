@@ -67,7 +67,8 @@ export const provenColumns = (
     // title as written. A title with a stray space either side therefore
     // made the template this very question writes impossible to import,
     // explained only by an internal code.
-    if ((parsed.headers[placement.column] ?? '').trim() !== column.header.trim()) {
+    const said = (parsed.headers[placement.column] ?? '').trim()
+    if (said !== column.header.trim() && said !== column.formerly?.trim()) {
       refusals.push({
         reason: 'column-header-mismatch',
         field: fieldName(column),

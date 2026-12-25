@@ -1,6 +1,7 @@
 import { HttpApiGroup } from 'effect/http-api'
 import { accessEndpoints } from './api/access.ts'
 import { administrativeEndpoints } from './api/administrative.ts'
+import { officeEndpoints } from './api/office.ts'
 import { batchEndpoints } from './api/batches.ts'
 import { entryEndpoints } from './api/entries.ts'
 import { itemEndpoints } from './api/items.ts'
@@ -26,4 +27,5 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment').add(
   ...reviewEndpoints,
   ...roundClaimEndpoints,
   ...administrativeEndpoints,
+  ...officeEndpoints,
 )

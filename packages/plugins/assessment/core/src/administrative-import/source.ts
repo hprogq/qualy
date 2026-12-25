@@ -4,6 +4,7 @@ import type { UploadTicket } from '@qualy/plugin-storage/upload'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { AttachmentMetaView } from '../attachment/service.ts'
+import { RECORD_ROSTER_CODES } from '../batch/authority.ts'
 import { oneBatch } from '../batch/db.ts'
 import {
   AdministrativeImportInvalid,
@@ -14,16 +15,43 @@ import {
   EntryActionRefused,
   ItemNotFound,
 } from '../errors.ts'
-import { recognitionFormFields } from '../scoring/recognition.ts'
+import { officePeoplePage } from '../office/people-db.ts'
 import { dieQuery } from '../server/context.ts'
+import { followedBindings } from '../scoring/bound-evidence.ts'
 import type { AdministrativeImportDeps } from './deps.ts'
-import { evidenceFieldsOf } from './judging.ts'
+import { determinedFieldsOf, evidenceFieldsOf, requiresAttachment } from './judging.ts'
 import type { ImportQuestion } from './question.ts'
 import type { ImportReach } from './reach.ts'
-import { ADMIN_IMPORT_LIMITS, buildAdministrativeWorkbook } from './workbook.ts'
+import {
+  ADMIN_IMPORT_LIMITS,
+  BASIS_HEADER,
+  buildAdministrativeWorkbook,
+  NAME_HEADER,
+  type TemplateColumn,
+  templateLayout,
+} from './workbook.ts'
 
 // The workbook: the empty one to fill in, the filled one coming back, and
 // opening it again later.
+
+/** a column of the template: whose row it is, one of the question's fields, or why */
+export interface ImportColumn {
+  readonly kind: 'number' | 'name' | 'evidence' | 'recognition' | 'basis'
+  /** the field it is, by the key a row's values are told under; empty for the others */
+  readonly key: string
+  readonly name: string
+  readonly must: boolean
+  readonly type: TemplateColumn['type'] | null
+  readonly choices: readonly { readonly label: string; readonly value: string }[]
+}
+
+export interface ImportColumns {
+  readonly columns: readonly ImportColumn[]
+  /** as many rows as one file may have */
+  readonly mostRows: number
+  /** a list cannot carry what the question insists on */
+  readonly refused: 'attachment-required' | null
+}
 
 export interface SourceMethods {
   /**
@@ -40,10 +68,19 @@ export interface SourceMethods {
     itemId: string,
     locale: string,
     as: Principal,
+    /** whose rows stand in it already: nobody's, whoever has nothing recorded yet, or everybody's */
+    people?: 'none' | 'open' | 'all',
   ) => Effect.Effect<
     { bytes: Uint8Array; filename: string },
     ItemNotFound | EntryActionRefused | AccessDenied
   >
+  /** what the template asks for, column by column, and why there is none where there is not */
+  readonly administrativeImportColumns: (
+    tenantId: string,
+    itemId: string,
+    locale: string,
+    as: Principal,
+  ) => Effect.Effect<ImportColumns, ItemNotFound | EntryActionRefused | AccessDenied>
   /** a door for the workbook itself, which is not evidence backing a claim */
   readonly prepareAdministrativeImportUpload: (
     tenantId: string,
@@ -111,11 +148,73 @@ export const makeSourceMethods = (
 ): SourceMethods => {
   const { withDb, storage } = deps
 
+  const administrativeImportColumns: SourceMethods['administrativeImportColumns'] = Effect.fn(
+    'Assessment.administrativeImportColumns',
+  )(function* (tenantId, itemId, locale, as) {
+    const { driver, revision, context, plan } = yield* administrativeQuestion(tenantId, itemId, as)
+    const evidence = evidenceFieldsOf(driver, revision.formConfig, context, plan)
+    // a determination worked out of a field cannot do without that field
+    const wanted = new Set([
+      ...evidence.flatMap(({ key, always }) => (always ? [key] : [])),
+      ...followedBindings(plan).map(({ payloadKey }) => payloadKey),
+    ])
+    const { columns } = templateLayout({
+      locale,
+      evidence,
+      recognition: determinedFieldsOf(plan).map(({ id, schema }) => ({ id, schema })),
+    })
+    const plain = (kind: 'number' | 'name' | 'basis', name: string, must: boolean) => ({
+      kind,
+      key: '',
+      name,
+      must,
+      type: null,
+      choices: [],
+    })
+    return {
+      columns: [
+        plain('number', yield* deps.businessNoLabel(tenantId, locale), true),
+        plain('name', NAME_HEADER, false),
+        ...columns.map(({ kind, key, header, type, choices }) => ({
+          kind,
+          key,
+          name: header,
+          must: kind === 'recognition' || wanted.has(key),
+          type,
+          choices: choices ?? [],
+        })),
+        plain('basis', BASIS_HEADER, false),
+      ],
+      mostRows: ADMIN_IMPORT_LIMITS.maxRows,
+      refused: requiresAttachment(revision.formConfig) ? 'attachment-required' : null,
+    }
+  })
+
   const administrativeImportTemplate: SourceMethods['administrativeImportTemplate'] = Effect.fn(
     'Assessment.administrativeImportTemplate',
-  )(function* (tenantId, itemId, locale, as) {
+  )(function* (tenantId, itemId, locale, as, people = 'none') {
     const ready = yield* administrativeQuestion(tenantId, itemId, as)
-    const fields = recognitionFormFields(ready.plan) ?? []
+    const named =
+      people === 'none'
+        ? []
+        : (yield* dieQuery(
+            withDb(
+              officePeoplePage(
+                {
+                  tenantId,
+                  batchId: ready.item.batchId,
+                  reach: { userId: as.userId, permissionCode: RECORD_ROSTER_CODES },
+                },
+                ready.item.id,
+                { open: people === 'open' },
+                { page: 1, limit: ADMIN_IMPORT_LIMITS.maxRows + 1 },
+              ),
+            ),
+          )).items
+    // a file nobody could bring back whole is not handed out
+    if (named.length > ADMIN_IMPORT_LIMITS.maxRows)
+      return yield* new EntryActionRefused({ action: 'import', reason: 'too-many-rows' })
+    const fields = determinedFieldsOf(ready.plan)
     const businessNoLabel = yield* deps.businessNoLabel(tenantId, locale)
     const bytes = yield* Effect.promise(() =>
       buildAdministrativeWorkbook({
@@ -132,6 +231,10 @@ export const makeSourceMethods = (
           ready.plan,
         ),
         recognition: fields.map((field) => ({ id: field.id, schema: field.schema })),
+        // whoever has no number cannot be found by one, and is recorded by hand
+        people: named.flatMap(({ businessNo, name }) =>
+          businessNo === null ? [] : [{ businessNo, name }],
+        ),
       }),
     )
     // Named after the question, what it is and when it was taken. A
@@ -252,6 +355,7 @@ export const makeSourceMethods = (
     })
 
   return {
+    administrativeImportColumns,
     administrativeImportTemplate,
 
     prepareAdministrativeImportUpload,

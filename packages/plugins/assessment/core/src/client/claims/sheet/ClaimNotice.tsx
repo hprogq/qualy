@@ -5,6 +5,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '../../batch/when.ts'
 import { answerOf, displayValueOf, fieldsOf } from '../../entry/model.ts'
 import { type Claim, dueOf } from '../model.ts'
+import { SheetNotice } from './SheetNotice.tsx'
 import * as m from '#messages'
 
 // What somebody said that the owner has to know before anything else: what
@@ -12,39 +13,6 @@ import * as m from '#messages'
 // wanted, until when, and what happens after that.
 
 const styles = stylex.create({
-  notice: {
-    marginBlockStart: 12,
-    marginBlockEnd: 10,
-    paddingBlock: 16,
-    paddingInline: { default: 18, [breakpoints.phone]: 16 },
-    borderRadius: tokens.radiusLg,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.divider,
-    backgroundColor: tokens.surfaceInset,
-    lineHeight: '22px',
-  },
-  // it waits on the reader
-  waits: {
-    borderColor: `color-mix(in oklab, ${tokens.warning} 30%, transparent)`,
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.surface})`,
-  },
-  head: { display: 'flex', alignItems: 'baseline', gap: 12, fontWeight: 600 },
-  at: {
-    flexShrink: 0,
-    marginInlineStart: 'auto',
-    fontSize: 13,
-    fontWeight: 400,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  says: {
-    margin: 0,
-    marginBlockStart: 4,
-    overflowWrap: 'anywhere',
-    whiteSpace: 'pre-wrap',
-    textWrap: 'pretty',
-  },
   wants: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -117,7 +85,7 @@ export function ClaimNotice({
   /** answers what was asked for; only its owner has it */
   onAnswer?: (() => void) | undefined
 }) {
-  const { moment, until } = useWhen()
+  const { until } = useWhen()
   const { entry, state } = claim
   if (state !== 'todo' && state !== 'refused') return null
   const ask = state === 'todo' ? entry.supplement : null
@@ -136,17 +104,13 @@ export function ClaimNotice({
   const says = ask?.instructions ?? back?.comment ?? null
   const reason = state === 'todo' && ask === null ? (back?.reason ?? null) : null
   return (
-    <section
-      data-testid="claim-notice"
-      data-kind={ask !== null ? 'asked' : state === 'todo' ? 'returned' : 'refused'}
-      {...stylex.props(styles.notice, state === 'todo' && styles.waits)}
+    <SheetNotice
+      kind={ask !== null ? 'asked' : state === 'todo' ? 'returned' : 'refused'}
+      head={head}
+      at={at}
+      says={[reason, says]}
+      waits={state === 'todo'}
     >
-      <div {...stylex.props(styles.head)}>
-        {head}
-        {at !== null && <span {...stylex.props(styles.at)}>{moment(Date.parse(at))}</span>}
-      </div>
-      {reason !== null && <p {...stylex.props(styles.says)}>{reason}</p>}
-      {says !== null && says.trim() !== '' && <p {...stylex.props(styles.says)}>{says}</p>}
       <Suggested claim={claim} />
       {ask !== null && (
         <div {...stylex.props(styles.wants)}>
@@ -180,6 +144,6 @@ export function ClaimNotice({
               : m.claims_lateAsk)({ at: until(due) })}
         </p>
       )}
-    </section>
+    </SheetNotice>
   )
 }

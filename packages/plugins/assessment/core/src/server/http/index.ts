@@ -6,6 +6,7 @@ import { entryHandlers } from './entries.ts'
 import { local } from './handler.ts'
 import { itemHandlers } from './items.ts'
 import { myHandlers } from './mine.ts'
+import { officeHandlers } from './office.ts'
 import { phaseHandlers } from './phases.ts'
 import { reviewHandlers } from './reviews.ts'
 import { rosterHandlers } from './roster.ts'
@@ -26,6 +27,7 @@ export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (
       ...reviewHandlers,
       ...roundClaimHandlers,
       ...administrativeHandlers,
+      ...officeHandlers,
     })
     .handleRaw('watchBatch', watchBatchHandler),
 )

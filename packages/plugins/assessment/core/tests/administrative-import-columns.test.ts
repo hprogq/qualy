@@ -6,6 +6,7 @@ import {
   DATA_SHEET,
   META_SHEET,
   parseAdministrativeWorkbook,
+  templateLayout,
   type TemplateMetadata,
   type TemplateSpec,
 } from '../src/administrative-import/workbook.ts'
@@ -103,13 +104,34 @@ describe('what the hidden sheet is allowed to decide', () => {
         kind: 'recognition',
         key: 'rec-level',
         type: 'choice',
-        header: '认定：级别',
+        header: '级别',
+        formerly: '认定：级别',
         choices: [
           { value: 'national', label: '国家级' },
           { value: 'provincial', label: '省级' },
         ],
       },
     ])
+  })
+
+  it('takes a template whose determinations are still headed as they were', async () => {
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(Buffer.from(await buildAdministrativeWorkbook(spec())) as never)
+    book.getWorksheet(DATA_SHEET)!.getCell('E1').value = '认定：级别'
+    const parsed = await parseAdministrativeWorkbook(new Uint8Array(await book.xlsx.writeBuffer()))
+    expect('refusals' in provenColumns(parsed, question())).toBe(false)
+  })
+
+  it('heads a determination by its own name unless a field is called the same', () => {
+    const level = { type: 'string' as const, title: '级别' }
+    const headers = (evidence: readonly { key: string; schema: typeof level }[]) =>
+      templateLayout({
+        locale: 'zh-CN',
+        evidence,
+        recognition: [{ id: 'rec-level', schema: level }],
+      }).headers.slice(2, -1)
+    expect(headers([])).toEqual(['级别'])
+    expect(headers([{ key: 'level', schema: level }])).toEqual(['级别', '认定：级别'])
   })
 
   it('imports its own template when a title carries stray space', async () => {

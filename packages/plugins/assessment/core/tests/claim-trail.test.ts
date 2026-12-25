@@ -7,6 +7,7 @@ import {
   type TrailRow,
 } from '../src/client/claims/sheet/trail.ts'
 
+import { SUBJECT_EXCLUDED } from '../src/entry/exclusion.ts'
 import { speaks } from './support/speaks.ts'
 
 // A claim's way through its reviews, and its form read back beside what it
@@ -293,6 +294,59 @@ describe('the way a claim went', () => {
       'zh-CN',
     )
     expect(parts.map((part) => drawn(part.rows))).toEqual([['sent 提交', 'sent 撤回提交']])
+  })
+
+  it('has words of its own for each way a round ends with nobody judging it', () => {
+    const ended = (kind: string) => {
+      const [part] = trailOf(
+        account({
+          revisions: [version('v1', {})],
+          rounds: [
+            round(1, { events: [said('1', 'submitted', AT(1)), said('2', kind, AT(1, 5))] }),
+          ],
+        }),
+        listed,
+        'zh-CN',
+      )
+      return drawn(part!.rows).slice(1)
+    }
+    const nameless = ended('something-new')
+    for (const kind of ['cancelled-item-voided', SUBJECT_EXCLUDED, 'cancelled-by-staff', 'comment'])
+      expect(ended(kind), kind).not.toEqual(nameless)
+    // who could be found for a step is nobody's news
+    expect(ended('assignee-found')).toEqual([])
+    expect(ended('assignee-not-found')).toEqual([])
+  })
+
+  it('tells a record that was taken back while it was contested once', () => {
+    const parts = trailOf(
+      account({
+        revisions: [version('v1', {})],
+        rounds: [
+          round(1, {
+            origin: 'appeal',
+            outcome: 'cancelled',
+            events: [
+              said('1', 'appealed', AT(1)),
+              said('2', 'cancelled-by-staff', AT(1, 5), { comment: '次数有误' }),
+            ],
+          }),
+        ],
+        events: [
+          {
+            kind: 'voided-by-staff',
+            actorId: null,
+            actorName: '蔡老师',
+            reason: '次数有误',
+            at: AT(1, 5),
+          },
+        ],
+      }),
+      listed,
+      'zh-CN',
+    )
+    expect(parts.map((part) => drawn(part.rows))).toEqual([['sent 提出申诉', 'done 已撤销']])
+    expect(parts[0]!.rows[1]!.says).toEqual(['次数有误'])
   })
 
   it('folds a long round to how it began, where it stands and what is next', () => {

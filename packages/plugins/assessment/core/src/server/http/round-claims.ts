@@ -9,7 +9,7 @@ import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
 import { columnWire, isoOf, parseInstant } from './wire.ts'
 
-const claimWire = (claim: ClaimLine) => ({
+export const claimWire = (claim: ClaimLine) => ({
   ...claim,
   filedAt: new Date(claim.filedAt).toISOString(),
   dueAt: isoOf(claim.dueAt),

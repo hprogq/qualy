@@ -82,7 +82,8 @@ describe('the administrative import workbook', () => {
         kind: 'recognition',
         key: 'rec-level',
         type: 'choice',
-        header: '认定：级别',
+        header: '级别',
+        formerly: '认定：级别',
         choices: [
           { value: 'national', label: 'national' },
           { value: 'provincial', label: 'provincial' },

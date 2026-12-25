@@ -41,11 +41,11 @@
 - **生产数据库要重建。** 迁移历史已经合并成一份起始迁移（`db/migrations/20261223215703_initial.sql`），旧库不能升级到它。生产数据是演示数据，用户已同意不做兼容；清空生产数据库仍须在发布时单独授权。推送之后，这份迁移按规则不再修改。
 - **先更新宿主机上的发布入口。** 旧入口按三个镜像拉取和核对，不认识新的发布物，步骤见[宿主机说明](ops/deploy-host/README.md)。
 - 服务协议换为 2026-12-23 版，须与新的批准方式在同一次发布里上线；已经开通 AI 的机构要重新确认一次。「项目编写」需要机构开通，「公式编写」因为增加了发布也要重新确认。
-- 之前下载的行政导入模板要重新下载：认定值的列名改用项目自己的名称。
+- 之前下载的行政导入模板最好重新下载：列名改用项目自己的字段名称，由申报字段换算得来的认定值不再单独占一列。旧模板含有这种列时会提示列名不符，其余仍可使用。
 - 演示基线（`data/demo-baseline`）要用新的结构重新生成。
 - 不通过原因和复核事由已改为固定标识（§32.122 ①），接口 `decideReview` 改为接收 `reasonId`。带来的迁移 `20261225061836_review-reason-identity.sql` 会按文字对应已有批次的原因和审核记录，生产数据库重建后没有需要转换的数据。
 - 处理期限（§32.120 ①②③）带来迁移 `20261225070605_response-deadlines.sql`，只增加列和约束。新建的批次默认启用期限，已有批次保持关闭。
-- 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代。
+- 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代；行政认定的 `administrative-entries`、`administrative-records`、`administrative-record-previews` 和导入历史接口由 `/assessment/batches/:batchId/office/*` 取代。
 
 ## 最近验证的代码状态
 

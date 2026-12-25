@@ -1,66 +1,39 @@
 import { Effect, Result } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
-import { hashCanonicalJson } from '@qualy/value-schema/hash'
-import { effectiveEntryCounts } from '../administrative-import/db.ts'
 import { oneBatch } from '../batch/db.ts'
-import { entryRefusalOf, NOTHING_HELD } from '../entry/limit.ts'
 import {
   AdministrativeRecordRefused,
   BatchNotFound,
   BatchReadOnly,
   DeterminationRefused,
-  EntryPayloadInvalid,
   ItemNotFound,
-  ItemRevisionConflict,
   ScoringUnavailable,
 } from '../errors.ts'
 import { itemOf, revisionOf as itemRevisionOf } from '../item/db.ts'
-import { type AttachmentRef, ScoringRuntimeCatalog } from '../plugin.ts'
-import { resolveRecordTargets } from '../roster/db.ts'
+import { chosenOf, type RecordTarget } from '../office/targets.ts'
+import { ScoringRuntimeCatalog } from '../plugin.ts'
 import { formatAmount } from '../scoring/builtins.ts'
 import { evaluateRecognition } from '../scoring/evaluate.ts'
-import {
-  mapEvaluationFailure,
-  mapRuntimeFailure,
-  proveSettlements,
-} from '../scoring/failure-boundary.ts'
+import { mapEvaluationFailure, mapRuntimeFailure } from '../scoring/failure-boundary.ts'
 import { frozenCalculatorOf } from '../scoring/plan.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { canonicalRecognition, judgeRecognition } from '../scoring/recognition.ts'
-import { recordDb, type RecordJudging } from './judging.ts'
-import {
-  type AdministrativeRecordDeps,
-  type AdministrativeRecordInput,
-  type AdministrativeRecordPreview,
-  fingerprintOf,
-  MAX_RECORD_TARGETS,
-  type RecordTargetBlocker,
-} from './model.ts'
+import { recordDb } from './judging.ts'
+import { type AdministrativeRecordDeps, MAX_RECORD_TARGETS, type TargetsSeen } from './model.ts'
 
 // A record looked at before it is made.
 
 export interface RecordPreview {
-  /** who one bulk administrative act would reach, and what would refuse it */
-  readonly previewAdministrativeRecord: (
+  /** whom an act would be about, before anything of it is written */
+  readonly previewRecordTargets: (
     tenantId: string,
     batchId: string,
-    input: AdministrativeRecordInput,
+    input: { readonly itemId: string; readonly target: RecordTarget },
     as: Principal,
   ) => Effect.Effect<
-    AdministrativeRecordPreview & { files: readonly AttachmentRef[] },
-    | BatchNotFound
-    | BatchReadOnly
-    | AccessDenied
-    | ItemNotFound
-    | ItemRevisionConflict
-    | DeterminationRefused
-    | EntryPayloadInvalid
-    // a selection past the ceiling is refused here too, so a reader is
-    // never shown a set the write would then refuse
-    | AdministrativeRecordRefused
-    | ScoringUnavailable,
-    ScoringRuntimeCatalog
+    TargetsSeen,
+    BatchNotFound | BatchReadOnly | AccessDenied | ItemNotFound | AdministrativeRecordRefused
   >
   /** what a determination being composed would score, before anything is written */
   readonly previewRecordDetermination: (
@@ -80,10 +53,17 @@ export interface RecordPreview {
   >
 }
 
-export const makeRecordPreview = (
-  deps: AdministrativeRecordDeps,
-  { shapeOf }: RecordJudging,
-): RecordPreview => {
+/** a set past what one act takes is refused before it is shown to anybody, and again where it is written */
+export const notTooMany = (people: number) =>
+  people > MAX_RECORD_TARGETS
+    ? Effect.fail(
+        new AdministrativeRecordRefused({
+          blocked: [{ participantId: '', reason: 'too-many-targets' }],
+        }),
+      )
+    : Effect.void
+
+export const makeRecordPreview = (deps: AdministrativeRecordDeps): RecordPreview => {
   const withDb = recordDb(deps)
 
   /**
@@ -158,112 +138,24 @@ export const makeRecordPreview = (
     return yield* Effect.fail(evaluated.failure)
   })
 
-  const preview = Effect.fn('Assessment.previewAdministrativeRecord')(function* (
+  const previewTargets = Effect.fn('Assessment.previewRecordTargets')(function* (
     tenantId: string,
     batchId: string,
-    input: AdministrativeRecordInput,
+    input: { readonly itemId: string; readonly target: RecordTarget },
     as: Principal,
   ) {
-    const runtime = yield* ScoringRuntimeCatalog
-    const shape = yield* shapeOf(tenantId, batchId, input, as)
-
-    // the arithmetic, proven before anything could be written and exactly
-    // once: every person here gets the same determination
-    const proven = yield* proveSettlements(
-      runtime,
-      {
-        tenantId,
-        batchId,
-        itemId: shape.item.id,
-        revisionId: shape.revision.id,
-        plan: shape.plan,
-      },
-      [shape.determination],
+    const { batch, scope } = yield* deps.asking.readerOf(tenantId, batchId, as)
+    if (batch.status === 'archived') return yield* new BatchReadOnly()
+    const question = yield* deps.asking.questionOf(scope, input.itemId)
+    const { chosen, refused, stamp } = yield* withDb(
+      chosenOf(scope, question, input.target, yield* deps.recordGate(as, batchId, question.id), as),
     )
-    const answer = proven.get(hashCanonicalJson(shape.determination))
-    if (answer !== undefined && 'refused' in answer) {
-      return yield* new DeterminationRefused({
-        itemId: shape.item.id,
-        reason: answer.refused.reason,
-      })
-    }
-
-    const found = yield* withDb(
-      resolveRecordTargets(
-        tenantId,
-        batchId,
-        input.target,
-        { userId: as.userId, permissionCode: 'assessment.entry.record' },
-        MAX_RECORD_TARGETS + 1,
-      ),
-    )
-    // the same ceiling the write applies, and on the same thing: what the
-    // selection found. A reader must not be shown a set the write will then
-    // refuse, nor one quietly cut off at the query's own limit.
-    if (found.length > MAX_RECORD_TARGETS) {
-      return yield* new AdministrativeRecordRefused({
-        blocked: [{ participantId: '', reason: 'too-many-targets' }],
-      })
-    }
-    const dropped = new Set(input.excludedParticipantIds ?? [])
-    const considered = found.filter((one) => !dropped.has(one.id))
-
-    const gate = yield* deps.recordGate(as, batchId, shape.item.id)
-    const held = yield* withDb(
-      effectiveEntryCounts({
-        tenantId,
-        itemId: shape.item.id,
-        participantIds: considered.map((one) => one.id),
-      }),
-    )
-
-    const blocked: RecordTargetBlocker[] = []
-    const eligible: string[] = []
-    for (const person of considered) {
-      const why = (reason: string) =>
-        blocked.push({
-          participantId: person.id,
-          userId: person.userId,
-          displayName: person.displayName,
-          businessNo: person.businessNo,
-          reason,
-        })
-      // a registrar who is also on the roster must not hand themselves a
-      // finding nobody reviewed - the same rule one-at-a-time recording has
-      if (person.userId === as.userId) {
-        why('self-record-refused')
-        continue
-      }
-      const admitted = gate(person.id)
-      if (!admitted.allowed) {
-        why(admitted.reason)
-        continue
-      }
-      const full = entryRefusalOf(
-        shape.item.maxEntries,
-        held.get(person.id) ?? NOTHING_HELD,
-        'administrative',
-      )
-      if (full !== null) {
-        why(full)
-        continue
-      }
-      eligible.push(person.id)
-    }
-
-    return {
-      item: { id: shape.item.id, title: shape.item.title, revisionId: shape.revision.id },
-      requestedCount: considered.length,
-      eligibleCount: eligible.length,
-      blocked,
-      targetFingerprint: fingerprintOf(eligible),
-      /** the caller's business, not the wire's: used by the write */
-      files: shape.files,
-    }
+    yield* notTooMany(chosen.length)
+    return { people: chosen.length, refused, stamp }
   })
 
   return {
-    previewAdministrativeRecord: preview,
+    previewRecordTargets: previewTargets,
 
     previewRecordDetermination: previewDetermination,
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  filledRows,
   judgeRows,
   markDuplicateFacts,
   readCell,
@@ -70,6 +71,7 @@ const base = (over: Partial<PreviewInput> & Pick<PreviewInput, 'parsed'>): Previ
   evidenceSchemas: new Map(),
   recognitionSchemas: new Map(),
   requiredRecognitionIds: [],
+  followed: [],
   held: new Map(),
   maxEntries: null,
   actorUserId: 'staff',
@@ -139,6 +141,75 @@ describe('reading one cell as the type its column declares', () => {
 })
 
 describe('judging a whole workbook', () => {
+  it('says of a cell what is wrong with it once, and not that it is blank as well', () => {
+    const columns = [column({ key: 'rec-level', kind: 'recognition', type: 'choice', choices: [] })]
+    const rows = judgeRows(
+      base({
+        columns,
+        reachable: reachable('0001', 'p1', '张三'),
+        requiredRecognitionIds: ['rec-level'],
+        parsed: parsed(columns, [
+          {
+            rowNo: 2,
+            businessNo: '0001',
+            displayName: '张三',
+            cells: { 'rec-level': '部长' },
+            basis: '',
+          },
+        ]),
+      }),
+    )
+    expect(reasonsOf(rows)).toEqual(['choice-unknown'])
+  })
+
+  it('passes over whoever nothing is said of, where the question asks for something', () => {
+    const row = (rowNo: number, cells: Record<string, string>, basis = '') => ({
+      rowNo,
+      businessNo: `000${String(rowNo)}`,
+      displayName: '张三',
+      cells,
+      basis,
+    })
+    const rows = [row(2, {}), row(3, { C: '国家级' }), row(4, { C: '  ' }), row(5, {}, '校发文件')]
+    expect(filledRows(rows, true).map(({ rowNo }) => rowNo)).toEqual([3, 5])
+    // being in the list is all there is to say where nothing is asked
+    expect(filledRows(rows, false)).toHaveLength(4)
+  })
+
+  it('works a determination out of the field it follows, and asks for that field alone', () => {
+    const columns = [column({ key: 'times', type: 'integer' })]
+    const row = (rowNo: number, times?: string) => ({
+      rowNo,
+      businessNo: '0001',
+      displayName: '张三',
+      cells: (times === undefined ? {} : { times }) as Record<string, string>,
+      basis: '',
+    })
+    const rows = judgeRows(
+      base({
+        columns,
+        reachable: reachable('0001', 'p1', '张三'),
+        followed: [
+          {
+            recognitionId: 'rec-times',
+            payloadKey: 'times',
+            assignment: { kind: 'convert', converter: 'integer-to-decimal@1' },
+          },
+        ],
+        parsed: parsed(columns, [row(2, '5'), row(3), row(4, '五')]),
+      }),
+    )
+    expect(rows[0]).toMatchObject({
+      payload: { times: 5 },
+      recognition: { 'rec-times': '5' },
+      issues: [],
+    })
+    // said of the field itself, once, whether it is blank or cannot be read
+    expect(
+      rows.slice(1).map(({ issues }) => issues.map(({ field, reason }) => [field, reason])),
+    ).toEqual([[['evidence.times', 'required']], [['evidence.times', 'integer-syntax']]])
+  })
+
   it('says the same thing for unknown, excluded and out of reach', () => {
     const rows = judgeRows(
       base({

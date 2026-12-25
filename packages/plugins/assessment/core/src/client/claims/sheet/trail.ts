@@ -66,6 +66,10 @@ export interface TrailPart {
 }
 
 const JUDGED: Readonly<Record<string, TrailMark>> = {
+  // rounds reviewed while an objection was one list with a marker in it say it so
+  forwarded: 'raised',
+  'recommend-approve': 'passed',
+  'recommend-reject': 'refused',
   approved: 'passed',
   'opinion-approved': 'passed',
   rejected: 'refused',
@@ -74,7 +78,11 @@ const JUDGED: Readonly<Record<string, TrailMark>> = {
 }
 
 /** what happened in a round that is no reader's business: who could be found for a step, and how it was passed over */
-const SILENT: ReadonlySet<string> = new Set(['stage-skipped', 'assignee-not-found'])
+const SILENT: ReadonlySet<string> = new Set([
+  'stage-skipped',
+  'assignee-not-found',
+  'assignee-found',
+])
 
 const said = (...words: readonly (string | null | undefined)[]): readonly string[] => [
   ...new Set(words.flatMap((one) => (one == null || one.trim() === '' ? [] : [one.trim()]))),
@@ -130,6 +138,12 @@ const actOf = (event: RoundEventDto): { mark: TrailMark; title: string } => {
       return { mark: 'done', title: m.claims_actItemVoided() }
     case 'superseded-by-redetermination':
       return { mark: 'done', title: m.claims_actRedetermined() }
+    case 'cancelled-by-staff':
+      return { mark: 'done', title: m.claims_actRevoked() }
+    case 'subject-excluded':
+      return { mark: 'done', title: m.claims_actOffRoster() }
+    case 'comment':
+      return { mark: 'done', title: m.claims_actRemarked() }
     default:
       return { mark: 'done', title: m.claims_actEnded() }
   }
@@ -317,6 +331,7 @@ const TOLD_BY: Readonly<Record<string, string>> = {
   'withdrawn-by-submitter': 'cancelled-by-submitter',
   'abandoned-by-submitter': 'cancelled-by-submitter',
   'revision-required': 'returned-for-revision',
+  'voided-by-staff': 'cancelled-by-staff',
 }
 const A_PRESS = 2_000
 

@@ -29,6 +29,7 @@ import { factsOf } from '../claims/sheet/facts.ts'
 import { FieldList } from '../claims/sheet/FieldList.tsx'
 import { fieldTableOf } from '../claims/sheet/fields.ts'
 import { TrailList } from '../claims/sheet/TrailList.tsx'
+import { WhoseTurn } from '../claims/sheet/WhoseTurn.tsx'
 import { stepWord } from '../claims/words.ts'
 import { AttachmentScope } from '../entry/AttachmentScope.tsx'
 import { type HeldAct, holdOf, sayBlocked, sayHeld } from '../entry/refusals.ts'
@@ -364,6 +365,7 @@ export function OpenClaim({
           history === undefined ? null : (
             <TrailList
               history={history}
+              more={({ mark }) => (mark === 'now' ? <WhoseTurn entryId={id} /> : null)}
               office={
                 row.recorded
                   ? {

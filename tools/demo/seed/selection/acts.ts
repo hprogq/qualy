@@ -174,19 +174,18 @@ export const makeActs = (setting: SelectionSetting, judgeFor: JudgeFor, { file }
       const values = yield* determinationOf(target.id, payload, as)
       const request = {
         itemId: target.id,
-        target: { kind: 'people' as const, participantIds: [participants.get(student.id)!] },
+        target: { people: [participants.get(student.id)!] },
         payload,
         ...(Object.keys(values).length === 0 ? {} : { recognition: { values } }),
         basis,
       }
-      const seen = yield* assessment.previewAdministrativeRecord(t, batch.id, request, as)
-      yield* assessment.recordAdministrativeBatch(
+      const seen = yield* assessment.previewRecordTargets(t, batch.id, request, as)
+      yield* assessment.recordForPeople(
         t,
         batch.id,
         {
           ...request,
-          excludedParticipantIds: [],
-          expectedTargetFingerprint: seen.targetFingerprint,
+          stamp: seen.stamp,
           idempotencyKey: randomUUID(),
         },
         as,

@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { lazy } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { ReviewTracking } from '../src/client/review/ReviewTracking.tsx'
+import { WhoseTurn } from '../src/client/claims/sheet/WhoseTurn.tsx'
 import { ReviewRouteTest } from '../src/client/items/editor/ReviewRouteTest.tsx'
 import { draftOf } from '../src/client/items/editor/draft/reading.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -31,18 +31,14 @@ describe('review tracking entry point', () => {
             Effect.succeed({ available: true, state: 'active', roundNo: 1, stages: [stage] }),
         },
       }),
-      children: <ReviewTracking entryId={entryId} />,
+      children: <WhoseTurn entryId={entryId} />,
     })
-    const tracking = page.getByTestId('review-tracking')
-    await expect.element(tracking.getByText('专业初审', { exact: true })).toBeVisible()
-    // a named step is told by its name: how it is staffed is the
+    const tracking = page.getByTestId('whose-turn')
+    await expect.element(tracking.getByTestId('reviewer')).toHaveTextContent('李老师')
+    // the step is named where this stands, and how it is staffed is the
     // administrator's business, not the reader's
     expect(tracking.element().textContent).not.toContain('计算机专业')
     expect(tracking.element().textContent).not.toContain('专业负责人')
-    // by name and number: the number is what tells two of one name apart
-    const who = tracking.getByTestId('reviewer')
-    await expect.element(who).toMatchTextContent('李老师')
-    await expect.element(who).toMatchTextContent('(T202001)')
     // the answer is on the page, not behind a control
     expect(page.getByRole('button').elements()).toHaveLength(0)
     expect(page.getByRole('dialog').elements()).toHaveLength(0)
@@ -71,9 +67,9 @@ describe('review tracking entry point', () => {
             Effect.succeed({ available: true, state: 'active', roundNo: 1, stages: [stage] }),
         },
       }),
-      children: <ReviewTracking entryId={entryId} />,
+      children: <WhoseTurn entryId={entryId} />,
     })
-    const link = page.getByTestId('review-tracking').getByRole('link')
+    const link = page.getByTestId('whose-turn').getByRole('link')
     await expect.element(link).toHaveAttribute('href', '/organization/users/reviewer-id')
   })
 
@@ -88,13 +84,13 @@ describe('review tracking entry point', () => {
       }),
       children: (
         <>
-          <ReviewTracking entryId={entryId} />
+          <WhoseTurn entryId={entryId} />
           <span data-testid="after">after</span>
         </>
       ),
     })
     await expect.element(page.getByTestId('after')).toBeVisible()
-    expect(page.getByTestId('review-tracking').elements()).toHaveLength(0)
+    expect(page.getByTestId('whose-turn').elements()).toHaveLength(0)
   })
 
   it('draws nothing and exposes no staff when the permission is withheld', async () => {
@@ -107,17 +103,23 @@ describe('review tracking entry point', () => {
       }),
       children: (
         <>
-          <ReviewTracking entryId={entryId} />
+          <WhoseTurn entryId={entryId} />
           <span data-testid="after">after</span>
         </>
       ),
     })
     await expect.element(page.getByTestId('after')).toBeVisible()
-    expect(page.getByTestId('review-tracking').elements()).toHaveLength(0)
+    expect(page.getByTestId('whose-turn').elements()).toHaveLength(0)
     expect(document.body.textContent).not.toContain('李老师')
   })
 
-  it('distinguishes waiting for the participant from waiting for a reviewer', async () => {
+  it('names a few of many, and the others when they are asked for', async () => {
+    const reviewers = Array.from({ length: 9 }, (_, at) => ({
+      id: `reviewer-${String(at)}`,
+      // two of one name are told apart by their numbers
+      name: at < 2 ? '李老师' : `老师${String(at)}`,
+      businessNo: `T20200${String(at)}`,
+    }))
     await renderScreen({
       client: fakeClient({
         app: { getManifest: emptyManifest() },
@@ -125,17 +127,20 @@ describe('review tracking entry point', () => {
           getReviewTracking: () =>
             Effect.succeed({
               available: true,
-              state: 'awaiting_supplement',
+              state: 'active',
               roundNo: 1,
-              stages: [stage],
+              stages: [{ ...stage, reviewers }],
             }),
         },
       }),
-      children: <ReviewTracking entryId={entryId} />,
+      children: <WhoseTurn entryId={entryId} />,
     })
-    await expect
-      .element(page.getByTestId('review-tracking'))
-      .toHaveAttribute('data-state', 'awaiting_supplement')
+    const who = page.getByTestId('reviewer')
+    await expect.poll(() => who.elements().length).toBe(6)
+    await expect.element(who.first()).toHaveTextContent('李老师 T202000')
+    await expect.element(who.nth(2)).toHaveTextContent('老师2')
+    await page.getByRole('button', { name: '全部 9 人' }).click()
+    await expect.poll(() => who.elements().length).toBe(9)
   })
 
   it('says why a step has nobody to act at it', async () => {
@@ -152,12 +157,10 @@ describe('review tracking entry point', () => {
             }),
         },
       }),
-      children: <ReviewTracking entryId={entryId} />,
+      children: <WhoseTurn entryId={entryId} />,
     })
     await expect
-      .element(
-        page.getByTestId('review-tracking').getByText('该环节的审核人均需回避', { exact: true }),
-      )
+      .element(page.getByTestId('whose-turn').getByText('该环节的审核人均需回避', { exact: true }))
       .toBeVisible()
     expect(page.getByTestId('reviewer').elements()).toHaveLength(0)
   })

@@ -3,24 +3,17 @@ import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
-import { effectiveEntryCounts } from '../administrative-import/db.ts'
 import { lockBatch, oneBatch } from '../batch/db.ts'
-import {
-  recordAdministrativeEntriesTx,
-  voidAdministrativeEntryTx,
-} from '../entry/administrative-write.ts'
+import { recordAdministrativeEntriesTx } from '../entry/administrative-write.ts'
 import { bindCitedAttachments } from '../entry/bind-attachments.ts'
 import { refreshEntryStatistics, STATISTICS_REFRESH_AT } from '../entry/db.ts'
-import { entryRefusalOf, NOTHING_HELD } from '../entry/limit.ts'
 import {
   AdministrativeRecordFilesNotShareable,
-  AdministrativeRecordNotFound,
   AdministrativeRecordRefused,
   AdministrativeRecordTargetsChanged,
   BatchNotFound,
   BatchReadOnly,
   DeterminationRefused,
-  EntryActionRefused,
   EntryPayloadInvalid,
   ItemNotFound,
   ItemRevisionConflict,
@@ -29,32 +22,21 @@ import {
 import { itemOf } from '../item/db.ts'
 import { announce } from '../live/events.ts'
 import { ScoringRuntimeCatalog } from '../plugin.ts'
-import { resolveRecordTargets } from '../roster/db.ts'
+import { chosenOf } from '../office/targets.ts'
 import { proveSettlements } from '../scoring/failure-boundary.ts'
-import {
-  insertRecordOperation,
-  insertRecordOperationEvent,
-  insertRecordOperationRows,
-  operationOf,
-  operationOfPress,
-  reversalCandidatesOfOperation,
-} from './db.ts'
+import { insertRecordOperation, insertRecordOperationRows, operationOfPress } from './db.ts'
 import { recordDb, type RecordJudging } from './judging.ts'
-import {
-  type AdministrativeRecordCommit,
-  type AdministrativeRecordDeps,
-  fingerprintOf,
-  MAX_RECORD_TARGETS,
-} from './model.ts'
+import type { AdministrativeRecordDeps, RecordInput } from './model.ts'
+import { notTooMany } from './previewing.ts'
 
-// Making a record, and taking it back.
+// Making a record.
 
 export interface Recording {
   /** the act itself, all of it or none of it */
-  readonly recordAdministrativeBatch: (
+  readonly recordForPeople: (
     tenantId: string,
     batchId: string,
-    input: AdministrativeRecordCommit,
+    input: RecordInput,
     as: Principal,
   ) => Effect.Effect<
     { operationId: string; recordedCount: number },
@@ -71,16 +53,6 @@ export interface Recording {
     | AdministrativeRecordRefused,
     ScoringRuntimeCatalog
   >
-  /** taking a whole act back, along the rows it actually wrote */
-  readonly reverseAdministrativeRecord: (
-    tenantId: string,
-    operationId: string,
-    input: { reason: string },
-    as: Principal,
-  ) => Effect.Effect<
-    { affectedCount: number },
-    AdministrativeRecordNotFound | BatchReadOnly | EntryActionRefused | AdministrativeRecordRefused
-  >
 }
 
 export const makeRecording = (
@@ -94,25 +66,19 @@ export const makeRecording = (
    *
    * Everything the preview decided is decided again here, because between
    * looking and pressing somebody can join the round, leave it, reach their
-   * limit, or close the phase. Two different things are being checked and
-   * they are not interchangeable:
+   * limit, or close the phase.
    *
-   * The fingerprint asks whether these are the same PEOPLE that were
-   * confirmed. It is compared against the set resolved now, minus whoever
-   * the caller knowingly dropped - which is why the exclusions travel with
-   * the request. Without them the server could not tell a person the caller
-   * removed from a person the roster removed, and a target that stopped
-   * being blocked would quietly rejoin an act nobody confirmed them into.
-   *
-   * The per-person checks ask whether those people can still be recorded on
-   * NOW. A set that is unchanged but no longer writable fails here rather
-   * than at the hash, and fails whole: a partial act would leave the
-   * recorder unable to say which half happened.
+   * The stamp asks whether these are the same PEOPLE that were confirmed. It
+   * is compared against whoever the choice comes to now, less whoever cannot
+   * be recorded on now: somebody who reached their limit in between, or left,
+   * or joined a unit that was chosen whole, makes it another set - and the
+   * act fails whole, because a partial one would leave the recorder unable
+   * to say which half happened.
    */
-  const record = Effect.fn('Assessment.recordAdministrativeBatch')(function* (
+  const record = Effect.fn('Assessment.recordForPeople')(function* (
     tenantId: string,
     batchId: string,
-    input: AdministrativeRecordCommit,
+    input: RecordInput,
     as: Principal,
   ) {
     const runtime = yield* ScoringRuntimeCatalog
@@ -187,69 +153,33 @@ export const makeRecording = (
           // does it. Resolved before the lock they were a judgement about a
           // moment that had already passed - an authority withdrawn in
           // between, or a phase closed, still wrote the act.
-          const found = yield* withDb(
-            resolveRecordTargets(
-              tenantId,
-              batchId,
-              input.target,
-              { userId: as.userId, permissionCode: 'assessment.entry.record' },
-              MAX_RECORD_TARGETS + 1,
-            ),
+          const { scope } = yield* deps.asking.readerOf(tenantId, batchId, as)
+          const question = yield* deps.asking.questionOf(scope, shape.item.id)
+          const { chosen: targets, stamp } = yield* chosenOf(
+            scope,
+            question,
+            input.target,
+            yield* deps.recordGate(as, batchId, shape.item.id),
+            as,
           )
-          // The ceiling is about the selection, so it is tested on what the
-          // selection found. Tested after the exclusions instead, a larger
-          // population simply came back cut off at the query's own limit and the
-          // act settled on whoever happened to sort first - which is a silent
-          // truncation dressed as a confirmed set.
-          if (found.length > MAX_RECORD_TARGETS) {
-            return yield* new AdministrativeRecordRefused({
-              blocked: [{ participantId: '', reason: 'too-many-targets' }],
-            })
-          }
-          const dropped = new Set(input.excludedParticipantIds ?? [])
-          const targets = found.filter((one) => !dropped.has(one.id))
-          const fingerprint = fingerprintOf(targets.map((one) => one.id))
-          if (fingerprint !== input.expectedTargetFingerprint) {
+          yield* notTooMany(targets.length)
+          // the same people that were confirmed, or none: whoever reached
+          // their limit since, or left, or joined, makes it another set
+          if (stamp !== input.stamp)
             return yield* new AdministrativeRecordTargetsChanged({
-              expected: input.expectedTargetFingerprint,
-              actual: fingerprint,
+              expected: input.stamp,
+              actual: stamp,
               actualCount: targets.length,
             })
-          }
+          if (targets.length === 0)
+            return yield* new AdministrativeRecordRefused({
+              blocked: [{ participantId: '', reason: 'nobody-chosen' }],
+            })
           // one finding, one file, one entry: sharing an attachment across facts
           // is what §5.14 refuses, and this is the one door that could have done it
           if (shape.files.length > 0 && targets.length > 1) {
             return yield* new AdministrativeRecordFilesNotShareable({ targetCount: targets.length })
           }
-          const gate = yield* deps.recordGate(as, batchId, shape.item.id)
-
-          const held = yield* effectiveEntryCounts({
-            tenantId,
-            itemId: shape.item.id,
-            participantIds: targets.map((one) => one.id),
-          })
-          const refused: { participantId: string; reason: string }[] = []
-          for (const person of targets) {
-            if (person.userId === as.userId) {
-              refused.push({ participantId: person.id, reason: 'self-record-refused' })
-              continue
-            }
-            const admitted = gate(person.id)
-            if (!admitted.allowed) {
-              refused.push({ participantId: person.id, reason: admitted.reason })
-              continue
-            }
-            const full = entryRefusalOf(
-              current.maxEntries,
-              held.get(person.id) ?? NOTHING_HELD,
-              'administrative',
-            )
-            if (full !== null) refused.push({ participantId: person.id, reason: full })
-          }
-          // one refusal and the transaction carries nothing: the act was
-          // confirmed as a whole, so it happens as a whole
-          if (refused.length > 0)
-            return yield* new AdministrativeRecordRefused({ blocked: refused })
 
           // before the first revision cites them: recordAdministrativeEntriesTx
           // writes the citation and leaves binding to its caller. Files are
@@ -268,7 +198,7 @@ export const makeRecording = (
               batchId,
               itemId: shape.item.id,
               itemRevisionId: shape.revision.id,
-              participantId: person.id,
+              participantId: person.participantId,
               subjectUserId: person.userId,
               actorUserId: as.userId,
               payload: judged.decoded,
@@ -281,7 +211,7 @@ export const makeRecording = (
             })),
           )
           const rows = targets.map((person, index) => ({
-            participantId: person.id,
+            participantId: person.participantId,
             entryId: entries[index]!.entryId,
           }))
 
@@ -291,16 +221,10 @@ export const makeRecording = (
             idempotencyKey: input.idempotencyKey,
             itemId: shape.item.id,
             itemRevisionId: shape.revision.id,
-            targetKind: input.target.kind,
             // history, never resolved again - what it says is how these
             // people were found, not who the act applies to
-            targetSpec:
-              input.target.kind === 'people'
-                ? { participantIds: [...input.target.participantIds] }
-                : {
-                    orgNodeIds: [...input.target.orgNodeIds],
-                    userTypeIds: [...input.target.userTypeIds],
-                  },
+            targetKind: (input.target.units ?? []).length === 0 ? 'people' : 'organization',
+            targetSpec: { ...input.target },
             actorId: as.userId,
             recordedCount: rows.length,
           })
@@ -331,119 +255,5 @@ export const makeRecording = (
     return { operationId: written.operationId, recordedCount: written.recordedCount }
   })
 
-  /**
-   * Taking a whole act back.
-   *
-   * It walks the rows this act actually wrote - never the selection that
-   * found them. Resolving "class 1" again a month later would withdraw
-   * findings from people who transferred in since and leave alone the ones
-   * who left, which is precisely backwards (§32.78).
-   *
-   * All or nothing, with one exception that is not one: findings already
-   * withdrawn singly are simply not candidates, exactly as an import's
-   * reversal treats them. Everything still standing goes together or not at
-   * all, and the authority asked is the authority of whoever is pressing
-   * now, not of whoever recorded.
-   */
-  const reverse = Effect.fn('Assessment.reverseAdministrativeRecord')(function* (
-    tenantId: string,
-    operationId: string,
-    input: { reason: string },
-    as: Principal,
-  ) {
-    return yield* withDb(
-      transaction(
-        Effect.gen(function* () {
-          const act = yield* operationOf(tenantId, operationId)
-          if (act === null) return yield* new AdministrativeRecordNotFound()
-          const locked = yield* lockBatch(tenantId, act.batchId, as)
-          if (!locked) return yield* new AdministrativeRecordNotFound()
-          if (!(yield* deps.holdsRecord(tenantId, act.batchId, as.userId))) {
-            return yield* new AdministrativeRecordNotFound()
-          }
-          if (locked.status === 'archived') return yield* new BatchReadOnly()
-          const reason = input.reason.trim()
-          if (reason === '') {
-            return yield* new EntryActionRefused({ action: 'abandon', reason: 'reason-required' })
-          }
-
-          const linked = yield* reversalCandidatesOfOperation(tenantId, operationId, {
-            batchId: act.batchId,
-            userId: as.userId,
-          })
-          const candidates = linked.filter((one) => one.status !== 'voided')
-          // withdrawn one by one already, or withdrawn whole before: there is
-          // nothing left to say, and saying nothing is not an event
-          if (candidates.length === 0) return { affectedCount: 0 }
-
-          const gate = yield* deps
-            .recordGate(as, act.batchId, act.itemId)
-            .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', Effect.die))
-          const refused: { participantId: string; reason: string }[] = []
-          for (const one of candidates) {
-            if (one.source !== 'record' && one.source !== 'import') {
-              refused.push({ participantId: one.participantId, reason: 'entry-not-abandonable' })
-              continue
-            }
-            if (!one.reached) {
-              refused.push({ participantId: one.participantId, reason: 'participant-out-of-scope' })
-              continue
-            }
-            if (one.participantUserId === as.userId) {
-              refused.push({ participantId: one.participantId, reason: 'self-record-refused' })
-              continue
-            }
-            const decision = gate(one.participantId)
-            if (!decision.allowed) {
-              refused.push({ participantId: one.participantId, reason: decision.reason })
-            }
-          }
-          if (refused.length > 0)
-            return yield* new AdministrativeRecordRefused({ blocked: refused })
-
-          let cancelledReview = false
-          for (const one of candidates) {
-            const withdrawn = yield* voidAdministrativeEntryTx({
-              tenantId,
-              entryId: one.entryId,
-              status: one.status,
-              currentReviewInstanceId: one.currentReviewInstanceId,
-              actorUserId: as.userId,
-              reason,
-            })
-            if (!withdrawn.voided) {
-              return yield* new AdministrativeRecordRefused({
-                blocked: [{ participantId: one.participantId, reason: 'entry-not-abandonable' }],
-              })
-            }
-            cancelledReview = cancelledReview || withdrawn.cancelledReview
-          }
-          // each entry's own event already says it was withdrawn; this is the
-          // one line saying it was this act being taken back
-          yield* insertRecordOperationEvent({
-            tenantId,
-            operationId,
-            kind: 'reversed',
-            actorId: as.userId,
-            reason,
-            affectedCount: candidates.length,
-          })
-          yield* announce(tenantId, act.batchId, [
-            { kind: 'entries-changed' },
-            { kind: 'result-changed' },
-            ...(cancelledReview
-              ? ([{ kind: 'review-inbox-changed' }, { kind: 'review-instance-changed' }] as const)
-              : []),
-          ])
-          return { affectedCount: candidates.length }
-        }),
-      ),
-    )
-  })
-
-  return {
-    recordAdministrativeBatch: record,
-
-    reverseAdministrativeRecord: reverse,
-  }
+  return { recordForPeople: record }
 }

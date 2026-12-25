@@ -119,6 +119,9 @@ const styles = stylex.create({
   none: { margin: 0, fontSize: 14, color: tokens.mutedForeground },
 })
 
+/** the row of a record the office made: that it stands is all there is to it, and no step passed it */
+const RECORDED = 'recorded'
+
 /** what kind of row it is, for whoever cannot see its mark */
 const SAID: Readonly<Partial<Record<TrailMark, () => string>>> = {
   passed: m.claims_endPassed,
@@ -148,7 +151,7 @@ function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }
         >
           {row.title}
           {/* a step's name says where; what was decided there is only the mark's to show */}
-          {word !== undefined && word !== row.title && (
+          {word !== undefined && word !== row.title && row.key !== RECORDED && (
             <span {...stylex.props(styles.about)}>　{word}</span>
           )}
         </span>
@@ -250,14 +253,23 @@ export function TrailList({
   history,
   office,
   whole = false,
+  title,
   more,
 }: {
   history: HistoryDto
+  /** what stands over it, where that is not how it was reviewed or recorded */
+  title?: string
   /** every time it was handed in stands open, not only the last */
   whole?: boolean
   more?: MoreOf
   /** the office recorded it, so there was never a review to tell of */
-  office: { readonly at: string; readonly batch: boolean; readonly basis: string | null } | null
+  office: {
+    readonly at: string
+    readonly batch: boolean
+    readonly basis: string | null
+    /** who recorded it, for whoever may be told */
+    readonly by?: string | null
+  } | null
 }) {
   const listed = useList()
   const parts = trailOf(history, listed, useLocale())
@@ -270,12 +282,12 @@ export function TrailList({
           round: null,
           rows: [
             {
-              key: 'recorded',
+              key: RECORDED,
               mark: 'passed',
               title: (office.batch ? m.claims_actImported : m.claims_actRecorded)(),
               at: office.at,
               says: office.basis === null ? [] : [office.basis],
-              who: null,
+              who: office.by ?? null,
               pieces: [],
               judged: null,
             },
@@ -286,7 +298,7 @@ export function TrailList({
     <div data-testid="claim-trail">
       {rounds <= 1 && (
         <h3 {...stylex.props(styles.title)}>
-          {(office === null ? m.claims_trail : m.claims_trailRecorded)()}
+          {title ?? (office === null ? m.claims_trail : m.claims_trailRecorded)()}
         </h3>
       )}
       {told.length === 0 ? (

@@ -22,6 +22,7 @@ export interface ClaimLine extends Pick<ClaimCourse, 'done' | 'total' | 'step' |
   readonly itemId: string
   readonly itemTitle: string
   readonly participantId: string
+  readonly participantUserId: string
   readonly participantName: string
   readonly businessNo: string | null
   readonly unitName: string | null
@@ -128,6 +129,7 @@ export const makeLines = (
             itemId: row.itemId,
             itemTitle: row.itemTitle,
             participantId: row.participantId,
+            participantUserId: row.participantUserId,
             participantName: row.participantName,
             businessNo: row.businessNo,
             unitName: row.unitName,
