@@ -3,15 +3,12 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import type { RoundSort } from '../../../review/round-sorts.ts'
-import { allotted } from '../../table/drawing.ts'
-import type { SortPart } from './sort-parts.ts'
-import { SORT_TONE, SORT_WORD } from './sorts.ts'
+import { allotted } from './drawing.ts'
 import * as m from '#messages'
 
-// The day's work on one line: what was dealt with today, then what still
-// waits by the sort of round it is in. Each is a key that narrows the list,
-// and one strip under them all says how they lie to one another.
+// The claims of a list by how they stand, on one line: a key to each way,
+// which narrows the list to it, and one strip under them all that says how
+// they lie to one another.
 
 const styles = stylex.create({
   keys: {
@@ -70,69 +67,65 @@ const styles = stylex.create({
   past: { backgroundColor: marks.past },
   faint: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 20%, transparent)` },
   due: { backgroundColor: marks.due },
+  // somebody has to do something before anybody else can
+  halted: { backgroundColor: tokens.warningForeground },
   none: { backgroundColor: marks.ahead },
 })
 
-/** the mark of a sort, wherever a claim's is told */
-export function SortDot({ sort }: { sort: RoundSort }) {
-  return <span aria-hidden {...stylex.props(styles.dot, styles[SORT_TONE[sort]])} />
+export type PartTone = 'settled' | 'ink' | 'past' | 'faint' | 'due' | 'halted' | 'none'
+
+export interface Part {
+  readonly key: string
+  readonly name: string
+  readonly many: number
+  readonly tone: PartTone
+  /** it leads to another list instead of narrowing this one */
+  readonly onGo?: (() => void) | undefined
 }
 
-export function SortKeys({
+/** the mark of one way of standing, wherever a claim's is told */
+export function PartDot({ tone }: { tone: PartTone }) {
+  return <span aria-hidden {...stylex.props(styles.dot, styles[tone])} />
+}
+
+export function PartKeys({
+  label,
   parts,
   chosen,
-  onToday,
   onToggle,
 }: {
-  parts: readonly SortPart[]
-  chosen: readonly RoundSort[]
-  onToday: () => void
-  onToggle: (sort: RoundSort) => void
+  label: string
+  parts: readonly Part[]
+  chosen: readonly string[]
+  onToggle: (key: string) => void
 }) {
   return (
-    <div role="group" aria-label={m.queue_bySort()} {...stylex.props(styles.keys)}>
-      {parts.map(({ key, tone, many }) => {
-        const words = (
-          <>
-            <span aria-hidden {...stylex.props(styles.dot, styles[tone])} />
-            {(key === 'today' ? m.queue_today : SORT_WORD[key])()}
-            <span {...stylex.props(styles.many)}>{m.queue_many({ count: many })}</span>
-          </>
-        )
-        return key === 'today' ? (
-          <button
-            key={key}
-            type="button"
-            data-testid="judged-today"
-            onClick={onToday}
-            {...stylex.props(styles.key)}
-          >
-            {words}
-          </button>
-        ) : (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={chosen.includes(key)}
-            data-sort={key}
-            onClick={() => onToggle(key)}
-            {...stylex.props(styles.key, chosen.includes(key) && styles.keyOn)}
-          >
-            {words}
-          </button>
-        )
-      })}
+    <div role="group" aria-label={label} {...stylex.props(styles.keys)}>
+      {parts.map(({ key, name, many, tone, onGo }) => (
+        <button
+          key={key}
+          type="button"
+          data-part={key}
+          {...(onGo === undefined ? { 'aria-pressed': chosen.includes(key) } : {})}
+          onClick={onGo ?? (() => onToggle(key))}
+          {...stylex.props(styles.key, chosen.includes(key) && styles.keyOn)}
+        >
+          <PartDot tone={tone} />
+          {name}
+          <span {...stylex.props(styles.many)}>{m.queue_many({ count: many })}</span>
+        </button>
+      ))}
     </div>
   )
 }
 
-export function SortStrip({
+export function PartStrip({
   parts,
   chosen,
   pieces = 84,
 }: {
-  parts: readonly SortPart[]
-  chosen: readonly RoundSort[]
+  parts: readonly Part[]
+  chosen: readonly string[]
   pieces?: number
 }) {
   const given = allotted(
@@ -148,14 +141,14 @@ export function SortStrip({
         ? Array.from({ length: pieces }, (_, at) => (
             <span key={at} {...stylex.props(styles.piece, styles.none)} />
           ))
-        : drawn.map(({ key, tone, first }, at) => (
+        : drawn.map(({ key, tone, first, onGo }, at) => (
             <span
               key={at}
               {...stylex.props(
                 styles.piece,
                 styles[tone],
                 first && styles.begins,
-                chosen.length > 0 && key !== 'today' && !chosen.includes(key) && styles.faded,
+                chosen.length > 0 && onGo === undefined && !chosen.includes(key) && styles.faded,
               )}
             />
           ))}

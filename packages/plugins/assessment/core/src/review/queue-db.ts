@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { type Expression, expressionBuilder, sql } from 'kysely'
 import type { FieldColumn, Narrowing, TableOrder } from '../claims-table/columns.ts'
+import { inWrittenOrder } from '../claims-table/planning.ts'
 import { readClaimsTable, type StandingColumn } from '../claims-table/read-db.ts'
 import { db, epoch, instant, msOf, msOrNull, type Schema, uuids } from '../db/sql.ts'
 import type { CourseRound } from '../entry/course-db.ts'
@@ -38,27 +39,6 @@ interface Reader {
   readonly tenantId: string
   readonly batchId: string
   readonly userId: string
-}
-
-/**
- * Join the queue's tables in the order they are written, and compile nothing,
- * for the rest of the read-only transaction the page runs in.
- *
- * The authorised queue is one round joined to its claim, its question and its
- * person, with the reviewer's standing pulled up beside them as semi-joins,
- * and every one of its statements was planned afresh: about 25 ms of planning
- * against 2 ms of running. The written order is already the one worth running
- * - the rounds narrowed by tenant, state and the reviewer's units, then a key
- * lookup per joined row - so searching for another bought nothing. Measured
- * on the demonstration baseline: planning 16-28 ms down to 4 ms, running
- * unchanged. The table's one long statement is likewise not worth compiling
- * each time it is asked: with 20,000 claims waiting for one reviewer that was
- * 1.3 of its 2.2 seconds. SET LOCAL ends with the transaction, which is the
- * caller's (the service opens one per page) and never a pooled session.
- */
-const inWrittenOrder = async (k: Query) => {
-  await sql`set local join_collapse_limit = 1`.execute(k)
-  await sql`set local jit = off`.execute(k)
 }
 
 /**
@@ -112,7 +92,7 @@ export const LONGEST_FIRST: TableOrder = { column: 'waited', down: true }
 /** a page of what waits for the reader, and what its columns hold */
 export const waitingPage = (input: WaitingRequest) =>
   db.query(async (k) => {
-    await inWrittenOrder(k)
+    await inWrittenOrder(k as never)
     const { itemId, search, exclude } = input
     const claims = waitingFor(k, input)
       // since when its step has been the one to act (review/walk.ts)
@@ -283,7 +263,7 @@ export const roundSortOf = ({ round, supplemented }: WaitingRow): RoundSort =>
 export const waitingByItem = (reader: Reader) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k)
+      await inWrittenOrder(k as never)
       return waitingFor(k, reader)
         .select((eb) => ['e.itemId as itemId', eb.fn.countAll<string>().as('waiting')])
         .groupBy('e.itemId')
@@ -335,44 +315,6 @@ export const judgedItemsOf = ({ tenantId, batchId, userId }: Reader) =>
     )
     .pipe(Effect.map((rows) => rows.map((row) => row.itemId)))
 
-/** the units these people stand in and every unit above those, with where each stands */
-export const unitsAbove = (tenantId: string, unitIds: readonly string[]) =>
-  unitIds.length === 0
-    ? Effect.succeed([])
-    : db.query((k) =>
-        k
-          .selectFrom('OrgNode as above')
-          .select(['above.id', 'above.name', 'above.parentId', 'above.sortOrder'])
-          .where('above.tenantId', '=', tenantId)
-          .where((eb) =>
-            eb.exists(
-              eb
-                .selectFrom('OrgNode as unit')
-                .select('unit.id')
-                .whereRef('unit.tenantId', '=', 'above.tenantId')
-                .where((of) => of('unit.id', '=', of.fn.any(uuids(unitIds))))
-                .where(sql<boolean>`unit.path <@ above.path`),
-            ),
-          )
-          .orderBy('above.depth')
-          .orderBy('above.sortOrder')
-          .orderBy('above.name')
-          .execute(),
-      )
-
-/** where a unit stands, for narrowing to it and everything below it; null for one that is not there */
-export const pathOfUnit = (tenantId: string, unitId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('OrgNode')
-        .select('path')
-        .where('tenantId', '=', tenantId)
-        .where('id', '=', unitId)
-        .executeTakeFirst(),
-    )
-    .pipe(Effect.map((row) => (row === undefined ? null : String(row.path))))
-
 /** one ask that is out, as the reviewer who sent it follows it up */
 export interface AskedRow {
   readonly requestId: string
@@ -402,7 +344,7 @@ export const askedPage = (
   input: Reader & { readonly search: string; readonly page: number; readonly limit: number },
 ) =>
   db.query(async (k) => {
-    await inWrittenOrder(k)
+    await inWrittenOrder(k as never)
     const asked = roundsOf(k)
       .innerJoin('ReviewSupplementRequest as sr', (join) =>
         join.onRef('sr.tenantId', '=', 'ri.tenantId').onRef('sr.reviewInstanceId', '=', 'ri.id'),

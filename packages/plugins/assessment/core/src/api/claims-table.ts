@@ -27,6 +27,10 @@ export const tableField = Schema.Struct({
   /** a number that is counted rather than measured */
   whole: Schema.Boolean,
   options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
+  /** a claim passed says here what it was determined as, which may be something else than was filed */
+  judged: Schema.Boolean,
+  /** filled in by whoever reviews, and asked of nobody who files */
+  staff: Schema.Boolean,
 })
 
 export const columnFacts = Schema.Struct({
@@ -38,6 +42,10 @@ export const columnFacts = Schema.Struct({
   kinds: Schema.Number,
   /** the most frequent first; not all of them where there are very many */
   values: Schema.Array(Schema.Struct({ key: Schema.String, many: Schema.Number })),
+  /** how many of them more than one claim says */
+  repeated: Schema.Number,
+  /** for words somebody wrote: how long they are */
+  lengths: Schema.NullOr(Schema.Struct({ mean: Schema.Number, most: Schema.Number })),
   /** for what has a scale: how the values lie on it, in equal stretches */
   scale: Schema.NullOr(
     Schema.Struct({
@@ -46,7 +54,12 @@ export const columnFacts = Schema.Struct({
       middle: Schema.Number,
       threeQuarters: Schema.Number,
       most: Schema.Number,
+      mean: Schema.Number,
+      /** null for a single value */
+      deviation: Schema.NullOr(Schema.Number),
       bins: Schema.Array(Schema.Number),
+      /** each different value, where they are few enough to be told one by one */
+      few: Schema.NullOr(Schema.Array(Schema.Struct({ at: Schema.Number, many: Schema.Number }))),
     }),
   ),
 })

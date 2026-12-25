@@ -35,7 +35,7 @@ const SCREENS: Record<string, { who: string; routes: string[] }> = {
     who: 'counsellor',
     routes: [
       `/assessment/batches/${BATCH}/reviews`,
-      `/assessment/batches/${BATCH}/reviews?view=person`,
+      `/assessment/batches/${BATCH}/reviews?view=done`,
     ],
   },
 }

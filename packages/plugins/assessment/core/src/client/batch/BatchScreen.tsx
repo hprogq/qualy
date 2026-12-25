@@ -177,6 +177,7 @@ const DENIED = {
   review: m.batch_deniedReview,
   manage: m.batch_deniedManage,
   results: m.batch_deniedResults,
+  claims: m.batch_deniedClaims,
 } as const satisfies Record<BatchStanding, unknown>
 
 /**

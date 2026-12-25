@@ -1,4 +1,4 @@
-import { Clock, Effect, Result } from 'effect'
+import { Clock, Effect } from 'effect'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { type BadRequest, cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { QueryFailed } from '@qualy/plugin-database/server'
@@ -6,24 +6,17 @@ import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { oneBatch } from '../batch/db.ts'
 import { BatchNotFound, EntryNotFound, ParticipantNotFound } from '../errors.ts'
-import { itemOf, revisionOf } from '../item/db.ts'
-import {
-  type Conclusion,
-  conclusionOfEntry,
-  conclusionsOf,
-  roundEffectOf,
-} from '../review/conclusion.ts'
+import { revisionOf } from '../item/db.ts'
+import { conclusionOfEntry, conclusionsOf, roundEffectOf } from '../review/conclusion.ts'
 import { withdrawStandingsOf } from '../review/db.ts'
-import { responseRuleNow } from '../review/deadline.ts'
-import { readPolicy } from '../review/policy.ts'
 import { openSupplementsOfEntries, supplementsOfInstances } from '../review/supplement-db.ts'
-import { responseChoices } from '../review/terms.ts'
 import { unnamedUnlessOwn } from '../review/veil.ts'
 import { participantRowByUser } from '../scoring/db.ts'
 import { currentRecognitionsOfEntries, recognitionsOfEntry } from '../scoring/recognition-db.ts'
 import { recognitionViewOf } from '../scoring/recognition-view.ts'
 import { recognitionHash } from '../scoring/recognition.ts'
 import { activeItemIdsOf, ownerWorkFactsOf, unreadEntryIdsOf } from './attention-db.ts'
+import { makeCorrections } from './corrections.ts'
 import { coursesOf } from './course.ts'
 import {
   attachmentsOfRevisions,
@@ -37,7 +30,7 @@ import type { ActionDecision } from '../phase/gate.ts'
 import { type ActionAvailability, byPanel, type EntryDeps } from './deps.ts'
 import { heldInRoundOf } from './limit-db.ts'
 import { accountRefusalOf } from './limit.ts'
-import { type ParticipantAnchor, participantOf, staffReachesParticipant } from './participant-db.ts'
+import { participantOf } from './participant-db.ts'
 import type { EntryPresenting } from './presenting.ts'
 import { questionFactsOf, submitRouteRefusal } from './question-facts.ts'
 import { gatesUnderTime, timeGiven } from './revising.ts'
@@ -154,10 +147,10 @@ export const makeEntryReading = (
     recognitionOf,
     questionTakesRefiling,
     questionTakesDraft,
-    ownerMayRefile,
   }: EntryPresenting,
 ): EntryReading => {
   const { withDb } = deps
+  const correctionsOf = makeCorrections(deps)
 
   const itemsOwnerMayContinue: EntryReading['itemsOwnerMayContinue'] = (
     tenantId,
@@ -436,135 +429,6 @@ export const makeEntryReading = (
     },
   )
 
-  /**
-   * The corrections a member of staff may offer on one person's claims,
-   * decided once per page: the authority and the phase through the same
-   * door the acts pass, the reach over this participant, and the question
-   * each claim answers. Somebody without the authority, or reading their own
-   * claims, is offered neither reopening nor re-determining - not a disabled
-   * button. Handing a claim back is offered to whoever administers the
-   * roster, on the same `ownerMayRefile` the hand-back asks.
-   */
-  const correctionOffers = (
-    tenantId: string,
-    batch: { readonly id: string; readonly status: string },
-    participant: ParticipantAnchor,
-    rows: readonly EntryRow[],
-    as: Principal,
-  ) =>
-    Effect.gen(function* () {
-      const door = (code: string) =>
-        Effect.gen(function* () {
-          if (participant.userId === as.userId || batch.status === 'archived') return null
-          const decision = yield* deps
-            .authorize(as, code, batch.id, { participantId: participant.id })
-            .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)))
-          if (!decision.allowed && decision.layer === 'authority') return null
-          const reaches = yield* staffReachesParticipant({
-            tenantId,
-            batchId: batch.id,
-            userId: as.userId,
-            permissionCode: code,
-            participant,
-          })
-          return reaches ? decision : null
-        })
-      const reopen = yield* door('assessment.review.reopen')
-      const redetermine = yield* door('assessment.entry.redetermine')
-      // Handing a claim back is running the round: the roster's own door,
-      // with no phase in it. For an approved claim, whether its owner could
-      // take it up again now is asked of the same question the hand-back
-      // itself asks, once per question on the page.
-      const administers =
-        batch.status !== 'archived' &&
-        Result.isSuccess(yield* Effect.result(deps.requireRosterReach(as, tenantId, batch.id)))
-      const refilable = new Map<string, boolean>()
-      // a round that sets deadlines hands a claim back with time to put it
-      // right, which answers for the phase - while there is any to give
-      const rule = administers ? yield* responseRuleNow(tenantId, batch.id) : null
-      const givesTime =
-        rule !== null && responseChoices(rule, yield* Clock.currentTimeMillis).days.length > 0
-      if (administers) {
-        for (const itemId of new Set(
-          rows.filter((row) => row.status === 'approved').map((row) => row.itemId),
-        )) {
-          const item = yield* itemOf(tenantId, itemId)
-          refilable.set(
-            itemId,
-            item !== null &&
-              (yield* ownerMayRefile(tenantId, batch.id, item, participant, { timed: givesTime })),
-          )
-        }
-      }
-      const conclusions =
-        reopen === null
-          ? new Map<string, Conclusion>()
-          : yield* conclusionsOf(
-              tenantId,
-              rows.map((row) => row.id),
-            )
-      const questions = new Map<string, { active: boolean; escalation: boolean }>()
-      if (reopen !== null || redetermine !== null) {
-        for (const itemId of new Set(rows.map((row) => row.itemId))) {
-          const item = yield* itemOf(tenantId, itemId)
-          const live =
-            item === null || item.currentRevisionId === null
-              ? null
-              : yield* revisionOf(tenantId, item.currentRevisionId)
-          questions.set(itemId, {
-            active: item !== null && item.status === 'active',
-            escalation: live !== null && readPolicy(live.reviewPolicy).escalation.length > 0,
-          })
-        }
-      }
-      const hidden: ActionAvailability = { state: 'hidden', reason: null }
-      const blocked = (reason: string): ActionAvailability => ({ state: 'blocked', reason })
-      const open: ActionAvailability = { state: 'available', reason: null }
-      return (entry: EntryRow, running: boolean): ParticipantEntryView['corrections'] => {
-        const question = questions.get(entry.itemId)
-        const decided = entry.status === 'approved' || entry.status === 'rejected'
-        const filed = entry.source !== 'record' && entry.source !== 'import'
-        return {
-          // back to its owner: a filing under review whatever the phase, or
-          // an approved one only while its owner could take it up again
-          returnForRevision:
-            !administers || !filed || (entry.status !== 'in_review' && entry.status !== 'approved')
-              ? hidden
-              : rule !== null && !givesTime
-                ? blocked('no-time-to-answer')
-                : entry.status === 'approved' && refilable.get(entry.itemId) !== true
-                  ? blocked('owner-cannot-refile')
-                  : open,
-          // the escalation route again: a conclusion to contest, no round
-          // already running, and a route to walk
-          reopen:
-            reopen === null || !conclusions.has(entry.id)
-              ? hidden
-              : running
-                ? blocked('review-already-open')
-                : question?.active !== true
-                  ? blocked('item-not-active')
-                  : !question.escalation
-                    ? blocked('no-appeal-route')
-                    : participant.status !== 'active'
-                      ? blocked('participant-not-active')
-                      : !reopen.allowed
-                        ? blocked(reopen.reason)
-                        : open,
-          // a new result for any decided claim; a round still running is
-          // ended with it, which the screen says before it is pressed
-          redetermine:
-            redetermine === null || !decided
-              ? hidden
-              : question?.active !== true
-                ? blocked('item-not-active')
-                : !redetermine.allowed
-                  ? blocked(redetermine.reason)
-                  : open,
-        }
-      }
-    })
-
   const listParticipantEntries: EntryReading['listParticipantEntries'] = Effect.fn(
     'Assessment.listParticipantEntries',
   )(function* (tenantId, batchId, participantId, page, as) {
@@ -630,21 +494,20 @@ export const makeEntryReading = (
         // a member of staff reading their own roster row is still the one
         // who filed, and is told what the filer is told
         const veiled = yield* reviewersVeiled(tenantId, batchId, participant, as)
-        const corrections = yield* correctionOffers(
+        const running = (entry: EntryRow) =>
+          entry.currentReviewInstanceId !== null &&
+          standings.get(entry.currentReviewInstanceId)?.open === true
+        const corrections = yield* correctionsOf(
           tenantId,
           { id: batchId, status: batch.status },
-          participant,
-          pageRows,
+          pageRows.map((entry) => ({ ...entry, participant, running: running(entry) })),
           as,
         )
         const entries: ParticipantEntryView[] = []
         for (const entry of pageRows) {
           const standing = recognitions.get(entry.id)
-          const running =
-            entry.currentReviewInstanceId !== null &&
-            standings.get(entry.currentReviewInstanceId)?.open === true
           entries.push({
-            corrections: corrections(entry, running),
+            corrections: corrections.get(entry.id)!,
             // no gates: the acts this view carries are the participant's own,
             // and the reader is not the participant. `view` answers `hidden`
             // for every one of them on its own, from the same ownership test

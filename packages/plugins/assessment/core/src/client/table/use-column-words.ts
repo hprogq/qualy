@@ -80,6 +80,8 @@ export const useColumnWords = () => {
       stretch,
       share,
       count: (many: number) => counted.format(many),
+      /** a figure worked out of the values, which has places of its own whatever they had */
+      measure: (at: number) => measured.format(at),
       /** what one piece of the strip stands for */
       piece: (column: Column, facts: Facts, of: NonNullable<Bit['of']>): string =>
         of.kind === 'rest'
@@ -101,6 +103,7 @@ export const useColumnWords = () => {
       /** the column in a few words, for under its name */
       sum: (column: Column, facts: Facts, people: number): string => {
         if (column.kind === 'person') return m.table_people({ count: people })
+        if (column.kind === 'reviewer') return m.table_people({ count: facts.kinds })
         if (facts.filled === 0) return m.table_nothing()
         if (isScaled(column.kind)) {
           const { scale } = facts
@@ -109,6 +112,10 @@ export const useColumnWords = () => {
           if (column.kind === 'date') return months(scale.least, scale.most)
           return stretch(column, { from: scale.least, to: scale.most })
         }
+        if (column.kind === 'files')
+          return m.table_allFiles({
+            count: facts.values.reduce((all, { key, many }) => all + Number(key) * many, 0),
+          })
         const first = facts.values[0]!
         if (facts.kinds === 1) return value(column, first.key)
         if (column.kind === 'question') return m.table_questions({ count: facts.kinds })

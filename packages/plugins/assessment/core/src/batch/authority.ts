@@ -31,7 +31,7 @@ const RECORD = 'assessment.entry.record'
  * was made from. Judging, re-examining and recording read only what their own
  * task puts in front of them.
  */
-const WHOLE_READING_CODES: readonly string[] = [READ_ALL, REDETERMINE]
+export const WHOLE_READING_CODES: readonly string[] = [READ_ALL, REDETERMINE]
 
 /**
  * Who reads the results roster, the people they may open: the whole

@@ -4,6 +4,7 @@ import { attachmentInfo, presentAttachmentMetadata, Storage } from '@qualy/plugi
 import type { Principal } from '@qualy/rbac-contract'
 import { entryFileIds, reviewFileIds } from '../../attachment/citations.ts'
 import type { BatchCardRow } from '../../batch/cards.ts'
+import type { FieldColumn } from '../../claims-table/columns.ts'
 import { parseRange } from '../../batch/detail.ts'
 import type { EntryView } from '../../entry/views.ts'
 import type { ReviewDetailView } from '../../review/views.ts'
@@ -11,6 +12,12 @@ import type { ReviewDetailView } from '../../review/views.ts'
 // What the service answers, as the wire carries it.
 
 export const isoOf = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
+
+/** a column of a table of claims: where its answers are kept is nobody's business but the reads' */
+export const columnWire = ({ held: _, judged, ...column }: FieldColumn) => ({
+  ...column,
+  judged: judged.length > 0,
+})
 
 export const parseInstant = (value: string) => {
   const ms = Date.parse(value)

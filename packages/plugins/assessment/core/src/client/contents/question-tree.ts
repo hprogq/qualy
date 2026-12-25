@@ -81,3 +81,15 @@ export const questionsIn = <Item>(branch: Branch<Item>): readonly Item[] => [
   ...branch.items,
   ...branch.branches.flatMap(questionsIn),
 ]
+
+/** a branch with some of its questions left out, and whatever holds none any more */
+export const pruned = <Item>(
+  branch: Branch<Item>,
+  keep: (item: Item) => boolean,
+): Branch<Item> => ({
+  ...branch,
+  items: branch.items.filter(keep),
+  branches: branch.branches
+    .map((inner) => pruned(inner, keep))
+    .filter((inner) => inner.items.length + inner.branches.length > 0),
+})

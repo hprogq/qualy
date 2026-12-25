@@ -4,8 +4,7 @@ import type { AttachmentMeta } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, EntryActionRefused } from '../errors.ts'
-import type { GateContext } from '../phase/gate.ts'
-import type { ActionDecision } from '../phase/gate.ts'
+import type { ActionDecision, GateContext, GateDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 import type { AccountReading } from './participant-db.ts'
 
@@ -65,6 +64,11 @@ export interface EntryDeps {
   ) => Effect.Effect<
     { readonly allowed: true } | { readonly allowed: false; readonly reason: string }
   >
+  /** the same gate read once, for a screen that asks it about many claims */
+  readonly stageAnswers: (
+    tenantId: string,
+    batchId: string,
+  ) => Effect.Effect<(code: string, ctx: GateContext) => GateDecision>
   /** whoever may judge an open round of a claim may read how it got here */
   readonly mayReviewEntry: (
     as: Principal,

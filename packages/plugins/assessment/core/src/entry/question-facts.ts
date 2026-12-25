@@ -3,6 +3,8 @@ import { routeReaches } from '../review/chain.ts'
 import { policyModeOf, readPolicy, type PolicyStage } from '../review/policy.ts'
 import { opensTo, readEntryChannels } from '../item/channels.ts'
 import { db } from '../db/sql.ts'
+import type { ItemTypeDriver } from '../plugin.ts'
+import type { OwnerWorkFacts } from './attention-db.ts'
 
 /**
  * What a question itself allows on the claims filed under it, whatever the
@@ -47,6 +49,21 @@ export const appealRouteRefusal = (
   question.escalation.length > 0 && !routeReaches(question.escalation, lineage)
     ? 'review-level-missing'
     : null
+
+/**
+ * Whether a question takes a claim filed on it anew, before the phase is
+ * asked: it is still asked, its current version asks participants to file,
+ * and it is filed at all (not derived).
+ */
+export const takesRefiling = (
+  question: OwnerWorkFacts,
+  itemTypes: ReadonlyMap<string, ItemTypeDriver>,
+): boolean => {
+  if (!question.active || question.entryChannels === null) return false
+  if (!opensTo(question.entryChannels, 'participant')) return false
+  const driver = itemTypes.get(question.itemType)
+  return driver !== undefined && driver.interaction !== 'derived'
+}
 
 /** the facts for each named question, in one read */
 export const questionFactsOf = (tenantId: string, itemIds: readonly string[]) =>

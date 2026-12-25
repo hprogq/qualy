@@ -66,18 +66,28 @@ export const serveAssessment = (url: string, tenantSlug: string) => {
     ),
     { disableLogger: true },
   )
+  const send = (
+    token: string,
+    path: string,
+    payload?: unknown,
+    method: string = payload === undefined ? 'GET' : 'POST',
+  ) =>
+    web.handler(
+      new Request(`http://qualy.test${QUALY_API_PREFIX}${path}`, {
+        method,
+        ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+        headers: {
+          cookie: `${COOKIE}=${token}`,
+          ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+      }),
+    )
   return {
     dispose: web.dispose,
-    ask: async (token: string, path: string, payload?: unknown) => {
-      const response = await web.handler(
-        new Request(`http://qualy.test${QUALY_API_PREFIX}${path}`, {
-          ...(payload === undefined ? {} : { method: 'POST', body: JSON.stringify(payload) }),
-          headers: {
-            cookie: `${COOKIE}=${token}`,
-            ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
-          },
-        }),
-      )
+    /** the answer as it came, for what is not json */
+    send,
+    ask: async (token: string, path: string, payload?: unknown, method?: string) => {
+      const response = await send(token, path, payload, method)
       // a request the contract itself turns away is answered without a body
       const text = await response.text()
       const body = (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>

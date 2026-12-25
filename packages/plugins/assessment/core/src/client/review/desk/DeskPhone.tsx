@@ -13,6 +13,7 @@ import { ClaimName } from '../../claims/ClaimName.tsx'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
 import { spanWord } from '../../claims/words.ts'
 import { UnitsMenu } from '../../table/TableMenus.tsx'
+import { PartKeys, PartStrip } from '../../table/PartBar.tsx'
 import { isNarrowed } from '../../table/place.ts'
 import { useColumnWords } from '../../table/use-column-words.ts'
 import { useTablePlace } from '../../table/use-place.ts'
@@ -24,7 +25,6 @@ import { FindField } from './FindField.tsx'
 import { NothingHere } from './NothingHere.tsx'
 import { type DeskView, ROWS } from './reads.ts'
 import { runFrom } from './run.ts'
-import { SortKeys, SortStrip } from './SortBar.tsx'
 import { SORT_WORD } from './sorts.ts'
 import type { AskedDto, ReviewDesk } from './use-desk.ts'
 import { useWaitingTable } from './use-waiting-table.tsx'
@@ -166,6 +166,7 @@ function Waiting({ work }: { work: ReviewDesk }) {
     return <NothingHere state="shut" title={m.queue_shut()} says={shut} />
   const parts = table.sorts(
     place.itemId === null && !narrowed ? (work.desk.data?.judgedToday ?? 0) : 0,
+    () => go('done', null, { when: 'today' }),
   )
   const scopes = (work.desk.data?.items ?? [])
     .filter(({ itemId, waiting }) => waiting > 0 || itemId === place.itemId)
@@ -214,12 +215,12 @@ function Waiting({ work }: { work: ReviewDesk }) {
       {!bare && (
         <>
           <div {...stylex.props(styles.strip)}>
-            <SortStrip parts={parts} chosen={table.sortsChosen} pieces={48} />
+            <PartStrip parts={parts} chosen={table.sortsChosen} pieces={48} />
           </div>
-          <SortKeys
+          <PartKeys
+            label={m.queue_bySort()}
             parts={parts}
             chosen={table.sortsChosen}
-            onToday={() => go('done', null, { when: 'today' })}
             onToggle={(sort) => moves.toggle('round', sort)}
           />
         </>
@@ -286,7 +287,7 @@ function Waiting({ work }: { work: ReviewDesk }) {
               page={page.page}
               pageSize={ROWS}
               total={total}
-              compact
+              touch
               label={m.queue_pages()}
               summary={m.queue_shown({
                 from: (page.page - 1) * ROWS + 1,

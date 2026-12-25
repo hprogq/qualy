@@ -16,6 +16,7 @@ export function DeskContents({ work }: { work: ReviewDesk }) {
   const { place, desk } = work
   const state = liveStateOf(work.line)
   const everything = place.view === 'waiting' && place.itemId === null
+  const manyOf = (item: { readonly id: string }) => work.waiting.get(item.id) ?? 0
   return (
     <>
       <ContentsHead
@@ -60,8 +61,9 @@ export function DeskContents({ work }: { work: ReviewDesk }) {
         <QuestionLines
           tree={work.tree}
           chosen={place.view === 'waiting' ? place.itemId : null}
-          manyOf={(item) => work.waiting.get(item.id) ?? 0}
-          figure={figure}
+          quietOf={(item) => manyOf(item) === 0}
+          figureOf={(item) => figure(manyOf(item))}
+          sumOf={(items) => figure(items.reduce((sum, item) => sum + manyOf(item), 0))}
           onOpen={(item) => go('waiting', item.id)}
         />
       </ContentsList>

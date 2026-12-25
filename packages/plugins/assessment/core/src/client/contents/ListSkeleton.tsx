@@ -4,10 +4,9 @@ import { ContentsHead, Folio, FolioBody, FolioHead, FolioSheet } from '@qualy/ui
 import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import * as m from '#messages'
 
-// The page before anything of it is known: its contents, its head and as many
-// lines as a window is tall.
+// A page of questions and the list of one of them, before anything of it is
+// known: its contents, its head and as many lines as a window is tall.
 
 const styles = stylex.create({
   lines: { display: 'flex', flexDirection: 'column', gap: 18, paddingInline: 20, paddingBlock: 8 },
@@ -22,9 +21,9 @@ const styles = stylex.create({
   row: { display: 'flex', alignItems: 'center', gap: 28 },
 })
 
-const Lines = () => (
-  <FolioSheet label={m.queue_waiting()}>
-    <FolioHead page={m.review_tab()} title={m.queue_waiting()} ruled>
+const Lines = ({ page, title }: { page: string; title: string }) => (
+  <FolioSheet label={title}>
+    <FolioHead page={page} title={title} ruled>
       <div {...stylex.props(styles.strip)}>
         <Skeleton height={14} width="100%" />
       </div>
@@ -43,15 +42,25 @@ const Lines = () => (
   </FolioSheet>
 )
 
-export function DeskSkeleton() {
+export function ListSkeleton({
+  page,
+  title,
+  contents,
+}: {
+  /** what the page is called, and the list it opens on */
+  page: string
+  title: string
+  /** what its contents are called to whoever hears them */
+  contents: string
+}) {
   return (
     <>
       <AtWidth from={768}>
         <Folio
-          label={m.queue_contents()}
+          label={contents}
           contents={
             <>
-              <ContentsHead title={m.review_tab()} />
+              <ContentsHead title={page} />
               <div {...stylex.props(styles.lines)}>
                 {[72, 54, 60, 80, 46, 66].map((wide) => (
                   <Skeleton key={wide} height={14} width={`${String(wide)}%`} />
@@ -60,12 +69,12 @@ export function DeskSkeleton() {
             </>
           }
         >
-          <Lines />
+          <Lines page={page} title={title} />
         </Folio>
       </AtWidth>
       <AtWidth below={768}>
         <Folio>
-          <Lines />
+          <Lines page={page} title={title} />
         </Folio>
       </AtWidth>
     </>

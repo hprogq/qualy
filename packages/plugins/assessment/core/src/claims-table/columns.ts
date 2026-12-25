@@ -10,6 +10,7 @@
 
 export const COLUMN_KINDS = [
   'person',
+  'reviewer',
   'question',
   'claim',
   'state',
@@ -39,6 +40,10 @@ export interface FieldColumn {
   readonly options: readonly { readonly value: string; readonly label: string }[]
   /** where each version of the form keeps its answer: the versions without it say nothing */
   readonly held: readonly { readonly revisionId: string; readonly at: string }[]
+  /** where each version of the question keeps what a claim was determined as here */
+  readonly judged: readonly { readonly revisionId: string; readonly at: string }[]
+  /** filled in by whoever reviews, and asked of nobody who files */
+  readonly staff: boolean
 }
 
 interface FormField {
@@ -101,9 +106,58 @@ export const fieldColumnsOf = (
             ? []
             : [{ revisionId: version.id, at: then.key }]
         }),
+        judged: [],
+        staff: false,
       },
     ]
   })
+
+/** the claims whose determination here is something else than what was filed */
+export const movedColumn = (key: string): string => `moved:${key}`
+/** what such a claim says in that column; the others say nothing */
+export const MOVED = 'yes'
+
+/** as many of a question's fields as are read at a glance; the others wait to be asked for */
+const AT_FIRST = 10
+
+/**
+ * The fields a table shows until somebody chooses: the first of what is
+ * filed, and not the files, which a table can only count - unless files are
+ * all there is - then whatever only a reviewer fills in.
+ */
+export const usualFields = <Field extends { readonly kind: ColumnKind; readonly staff?: boolean }>(
+  fields: readonly Field[],
+): readonly Field[] => {
+  const filed = fields.filter((field) => field.staff !== true)
+  const words = filed.filter((field) => field.kind !== 'files')
+  return [
+    ...(words.length === 0 ? filed : words).slice(0, AT_FIRST),
+    ...fields.filter((field) => field.staff === true),
+  ]
+}
+
+/** every field there is, where one names them by their keys */
+export const EVERY_FIELD = '*'
+
+/**
+ * The fields a table is read with: the ones named, or the usual ones, and
+ * whichever others it is narrowed or put in order by. A question may have
+ * dozens, and working out what each holds takes the longer the more there are.
+ */
+export const fieldsRead = (
+  fields: readonly FieldColumn[],
+  named: string | undefined,
+  used: readonly string[],
+): readonly FieldColumn[] => {
+  if (named === EVERY_FIELD) return fields
+  const keys = new Set(named === undefined || named === '' ? [] : named.split(','))
+  const shown = fields.filter((field) => keys.has(field.key))
+  const read = new Set([
+    ...(shown.length === 0 ? usualFields(fields) : shown).map(({ key }) => key),
+    ...used,
+  ])
+  return fields.filter((field) => read.has(field.key) || read.has(movedColumn(field.key)))
+}
 
 /** one column narrowed: to some of what it holds, or to a stretch of its scale */
 export type Narrowing =
@@ -178,8 +232,19 @@ export interface ColumnScale {
   readonly middle: number
   readonly threeQuarters: number
   readonly most: number
+  readonly mean: number
+  /** how far they lie from the mean, as one of many says it; null for a single one */
+  readonly deviation: number | null
   /** how many lie in each of `BINS` equal stretches from the least to the most */
   readonly bins: readonly number[]
+  /** the different values themselves, where they are few enough to be told one by one */
+  readonly few: readonly { readonly at: number; readonly many: number }[] | null
+}
+
+/** how the words said in a column run */
+export interface ColumnLengths {
+  readonly mean: number
+  readonly most: number
 }
 
 /** what a column holds, over the claims every other column lets through */
@@ -188,12 +253,18 @@ export interface ColumnFacts {
   /** the claims that say something here, and those that do not */
   readonly filled: number
   readonly blank: number
-  /** how many different things are said */
+  /** how many different things are said; nought for a scale, which is not told by its values */
   readonly kinds: number
   /** what is said and how often, the most frequent first; the first `MOST_SAID` of them */
   readonly values: readonly { readonly key: string; readonly many: number }[]
+  /** how many of them more than one claim says */
+  readonly repeated: number
+  /** for words somebody wrote; null for everything chosen or measured */
+  readonly lengths: ColumnLengths | null
   readonly scale: ColumnScale | null
 }
 
 export const BINS = 48
+/** as many different values on a scale as are still told one by one */
+export const FEW_VALUES = 6
 export const MOST_SAID = 80

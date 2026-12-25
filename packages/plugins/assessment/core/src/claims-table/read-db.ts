@@ -3,11 +3,14 @@ import type { ScopedKysely } from '@qualy/plugin-database/plugin'
 import { uuids } from '../db/sql.ts'
 import {
   BINS,
+  FEW_VALUES,
   type ColumnFacts,
   type ColumnKind,
   type FieldColumn,
   isScaled,
   MOST_SAID,
+  MOVED,
+  movedColumn,
   type Narrowing,
   type TableOrder,
 } from './columns.ts'
@@ -25,6 +28,10 @@ import {
 // reader may still choose, not only what they have chosen. So each claim is
 // told which of the narrowings it fails, and counts towards a column when it
 // fails none, or only that column's own.
+//
+// A field a claim was determined under says what it was determined as, and
+// where that is something else than was filed the row says both, and says so
+// in a column of its own (`movedColumn`) the table can be narrowed by.
 
 type Query = ScopedKysely<never>
 
@@ -44,10 +51,14 @@ export interface TableRequest {
    * least: `id`, `person` (the participant), `unit` and `place` (the unit
    * they stand at, and its path), `since` (what an equal order falls back
    * on), `revision` (the version of the question it was filed under) and
-   * `payload`.
+   * `payload`; and where a field keeps determinations, `determined` (what the
+   * claim stands determined as) and `determined_by` (the version of the
+   * question that was under).
    */
   readonly claims: RawBuilder<unknown>
   readonly standing: readonly StandingColumn[]
+  /** the standing columns every row says in its cells, beside the fields */
+  readonly told?: readonly string[] | undefined
   readonly fields: readonly FieldColumn[]
   readonly narrowings: readonly Narrowing[]
   /** only the people of this unit and the units below it */
@@ -64,6 +75,8 @@ export interface TableRow {
   readonly place: number
   /** what it says in each field's column, by the column's key */
   readonly cells: Readonly<Record<string, string>>
+  /** what was filed where it was determined as something else */
+  readonly was: Readonly<Record<string, string>>
 }
 
 export interface TablePage {
@@ -98,8 +111,13 @@ interface Read {
         readonly filled: number
         readonly blank: number
         readonly kinds: number
+        readonly repeated: number
+        readonly length: number | null
+        readonly longest: number | null
         readonly least: number | null
         readonly most: number | null
+        readonly mean: number | null
+        readonly deviation: number | null
         readonly quarters: readonly number[] | null
       }[]
     | null
@@ -107,11 +125,19 @@ interface Read {
     | readonly { readonly col: string; readonly key: string; readonly many: number }[]
     | null
   readonly bins:
-    | readonly { readonly col: string; readonly bin: number; readonly many: number }[]
+    | readonly {
+        readonly col: string
+        readonly bin: number
+        readonly many: number
+        readonly low: number
+        readonly high: number
+      }[]
     | null
 }
 
 const NOTHING = sql<null>`null`
+const AMOUNT = sql.lit('^-?[0-9]+([.][0-9]+)?$')
+const DAY = sql.lit('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
 
 /** a unit is narrowed by where people stand rather than by what a column says; its own number */
 const UNIT = 0
@@ -123,9 +149,13 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
     ...fields.map((one) => [one.key, one.kind] as const),
   ])
   const scaled = [...kindOf].flatMap(([key, kind]) => (isScaled(kind) ? [key] : []))
-  const held = fields.flatMap((field) =>
-    field.held.map(({ revisionId, at }) => ({ revisionId, at, key: field.key, kind: field.kind })),
-  )
+  const placesOf = (kept: 'held' | 'judged') =>
+    fields.flatMap((field) => field[kept].map((one) => ({ ...one, key: field.key })))
+  const held = placesOf('held')
+  const judged = placesOf('judged')
+  const judging = judged.length > 0
+  const worded = [...kindOf].flatMap(([key, kind]) => (kind === 'text' ? [key] : []))
+  const inCells = [...fields.map(({ key }) => key), ...(asked.told ?? [])]
   const narrowed = asked.narrowings.map((one, index) => ({
     n: index + 1,
     col: one.column,
@@ -138,29 +168,58 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
   const said = standing.map(
     (one) => sql`
       select b.id, ${one.key}::text, (${one.said ?? NOTHING})::text,
-             (${one.size ?? NOTHING})::float8, (${one.rank ?? NOTHING})::text
+             (${one.size ?? NOTHING})::float8, (${one.rank ?? NOTHING})::text, null::text
         from claims b`,
   )
   const { rows } = await sql<{ read: Read }>`
     with claims as materialized (${asked.claims}),
+    cols as (
+      select * from unnest(
+        ${fields.map((one) => one.key)}::text[], ${fields.map((one) => one.kind)}::text[]
+      ) as c (col, kind)
+    ),
     held as (
       select * from unnest(
         ${uuids(held.map((one) => one.revisionId))}, ${held.map((one) => one.key)}::text[],
-        ${held.map((one) => one.at)}::text[], ${held.map((one) => one.kind)}::text[]
-      ) as h (revision, col, at, kind)
+        ${held.map((one) => one.at)}::text[]
+      ) as h (revision, col, at)
     ),
-    cells as materialized (
-      select b.id, h.col,
-             case when h.kind = 'files'
+    judged as (
+      select * from unnest(
+        ${uuids(judged.map((one) => one.revisionId))}, ${judged.map((one) => one.key)}::text[],
+        ${judged.map((one) => one.at)}::text[]
+      ) as j (revision, col, at)
+    ),
+    answers as (
+      select b.id, c.col, c.kind,
+             case when c.kind = 'files'
                then case when jsonb_typeof(b.payload -> h.at) = 'array'
                       then jsonb_array_length(b.payload -> h.at)::text end
-               else nullif(btrim(b.payload ->> h.at), '') end as said,
-             case when h.kind = 'number' and b.payload ->> h.at ~ '^-?[0-9]+([.][0-9]+)?$'
-                    then (b.payload ->> h.at)::float8
-                  when h.kind = 'date' and b.payload ->> h.at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-                    then ((b.payload ->> h.at)::date - date '1970-01-01')::float8 end as size,
-             null::text as rank
-        from claims b join held h on h.revision = b.revision
+               else nullif(btrim(b.payload ->> h.at), '') end as filed,
+             ${judging ? sql`nullif(btrim(b.determined ->> j.at), '')` : sql`null::text`} as determined
+        from claims b
+        cross join cols c
+        left join held h on h.revision = b.revision and h.col = c.col
+        ${judging ? sql`left join judged j on j.revision = b.determined_by and j.col = c.col` : sql``}
+       where h.at is not null ${judging ? sql`or j.at is not null` : sql``}
+    ),
+    answered as materialized (
+      select id, col, kind, coalesce(determined, filed) as said,
+             case when kind = 'number' and filed ~ ${AMOUNT} and determined ~ ${AMOUNT}
+                    then case when filed::numeric <> determined::numeric then filed end
+                  when filed <> determined then filed end as was
+        from answers
+    ),
+    cells as materialized (
+      select id, col, said,
+             case when kind = 'number' and said ~ ${AMOUNT} then said::float8
+                  when kind = 'date' and said ~ ${DAY}
+                    then (said::date - date '1970-01-01')::float8 end as size,
+             null::text as rank, was
+        from answered
+      union all
+      select id, ${movedColumn('')}::text || col, ${MOVED}::text, null, null, null
+        from answered where was is not null
       ${said.length === 0 ? sql`` : sql`union all ${sql.join(said, sql` union all `)}`}
     ),
     narrowed as (
@@ -191,12 +250,14 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
       select col,
              count(*) filter (where said is not null or size is not null)::int as filled,
              count(*) filter (where said is null and size is null)::int as blank,
-             count(distinct said)::int as kinds,
+             avg(char_length(said)) filter (where col = any(${worded}::text[]))::float8 as length,
+             max(char_length(said)) filter (where col = any(${worded}::text[])) as longest,
              min(size) as least, max(size) as most,
+             avg(size) as mean, stddev_samp(size) as deviation,
              percentile_cont(array[0.25, 0.5, 0.75]) within group (order by size) as quarters
         from told group by col
     ),
-    counted as (
+    counted as materialized (
       select col, said as key, count(*)::int as many,
              row_number() over (partition by col order by count(*) desc, said) as place
         from told
@@ -206,7 +267,7 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
     binned as (
       select t.col,
              least(${BINS} - 1, floor((t.size - s.least) / nullif(s.most - s.least, 0) * ${BINS}))::int as bin,
-             count(*)::int as many
+             count(*)::int as many, min(t.size) as low, max(t.size) as high
         from told t join summed s on s.col = t.col
        where t.size is not null
        group by 1, 2
@@ -229,6 +290,19 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
                coalesce((select ((place - 1) / ${limit}::int) + 1 from stands), ${asked.page}::int),
                ((total - 1) / ${limit}::int) + 1)) as page
         from counts
+    ),
+    -- what the rows of the page say, gathered in one pass over all of it
+    on_page as materialized (
+      select r.id, r.place from shown r, windowed w
+       where r.place > (w.page - 1) * ${limit}::int and r.place <= w.page * ${limit}::int
+    ),
+    listed as (
+      select p.id, p.place,
+             coalesce(json_object_agg(c.col, c.said)
+               filter (where c.said is not null and c.col = any(${inCells}::text[])), '{}'::json) as cells,
+             coalesce(json_object_agg(c.col, c.was) filter (where c.was is not null), '{}'::json) as was
+        from on_page p left join cells c on c.id = p.id
+       group by p.id, p.place
     )
     select json_build_object(
       'total', w.total,
@@ -239,17 +313,18 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
                'place', at.place,
                'previousId', (select id from shown where place = at.place - 1),
                'nextId', (select id from shown where place = at.place + 1)) from stands at),
-      'rows', (select json_agg(json_build_object('id', r.id, 'place', r.place, 'cells', coalesce(
-                 (select json_object_agg(c.col, c.said) from cells c
-                   where c.id = r.id and c.said is not null and c.col = any(${fields.map((one) => one.key)}::text[])),
-                 '{}'::json)) order by r.place)
-                 from shown r
-                where r.place > (w.page - 1) * ${limit}::int and r.place <= w.page * ${limit}::int),
+      'rows', (select json_agg(json_build_object(
+                 'id', id, 'place', place, 'cells', cells, 'was', was) order by place) from listed),
       'units', (select json_agg(json_build_object('id', u.unit, 'many', u.many)) from (
                   select unit, count(*)::int as many from failed
                    where unit is not null and (cardinality(by) = 0 or by = array[${UNIT}::int])
                    group by unit) u),
-      'summed', (select json_agg(row_to_json(summed)) from summed),
+      'summed', (select json_agg(row_to_json(s)) from (
+                   select summed.*, coalesce(k.kinds, 0) as kinds, coalesce(k.repeated, 0) as repeated
+                     from summed left join (
+                       select col, count(*)::int as kinds,
+                              count(*) filter (where many > 1)::int as repeated
+                         from counted group by col) k on k.col = summed.col) s),
       'said', (select json_agg(json_build_object('col', col, 'key', key, 'many', many) order by col, place)
                  from counted where place <= ${MOST_SAID}),
       'bins', (select json_agg(row_to_json(binned)) from binned)
@@ -258,8 +333,14 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
   const { read } = rows[0]!
   const facts = (read.summed ?? []).map((one): ColumnFacts => {
     const bins = Array.from({ length: BINS }, () => 0)
+    const held = (read.bins ?? []).filter(({ col }) => col === one.col)
     // where all of them say the same there is one place on the scale to be
-    for (const { col, bin, many } of read.bins ?? []) if (col === one.col) bins[bin ?? 0] = many
+    for (const { bin, many } of held) bins[bin ?? 0] = many
+    // a stretch that holds one value alone says which one it is
+    const few =
+      held.length > FEW_VALUES || held.some(({ low, high }) => low !== high)
+        ? null
+        : held.map(({ low, many }) => ({ at: low, many })).toSorted((a, b) => a.at - b.at)
     return {
       column: one.col,
       filled: one.filled,
@@ -268,8 +349,13 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
       values: (read.said ?? [])
         .filter(({ col }) => col === one.col)
         .map(({ key, many }) => ({ key, many })),
+      repeated: one.repeated,
+      lengths:
+        kindOf.get(one.col) !== 'text' || one.length === null || one.longest === null
+          ? null
+          : { mean: one.length, most: one.longest },
       scale:
-        one.least === null || one.most === null || one.quarters === null
+        one.least === null || one.most === null || one.mean === null || one.quarters === null
           ? null
           : {
               least: one.least,
@@ -277,7 +363,10 @@ export const readClaimsTable = async (k: Query, asked: TableRequest): Promise<Ta
               middle: one.quarters[1]!,
               threeQuarters: one.quarters[2]!,
               most: one.most,
+              mean: one.mean,
+              deviation: one.deviation,
               bins,
+              few,
             },
     }
   })

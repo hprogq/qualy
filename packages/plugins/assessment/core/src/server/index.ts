@@ -1,6 +1,6 @@
 import { serviceContext, dieQuery } from './context.ts'
 import { type BatchMethods, makeBatchMethods } from '../batch/service.ts'
-import { makeBatchAuthority } from '../batch/authority.ts'
+import { makeBatchAuthority, WHOLE_READING_CODES } from '../batch/authority.ts'
 import { makeBatchCards } from '../batch/cards.ts'
 import { parseRange, recordConfigChange } from '../batch/detail.ts'
 import { makeSettingsMethods, type SettingsMethods } from '../batch/settings.ts'
@@ -42,6 +42,7 @@ import {
 
 import { makeEntryMethods, type EntryMethods } from '../entry/service.ts'
 import { makeReviewMethods, type ReviewMethods } from '../review/service.ts'
+import { makeRoundClaimMethods, type RoundClaimMethods } from '../round-claims/service.ts'
 import { makeRedetermineMethods, type RedetermineMethods } from '../entry/redetermine.ts'
 import { mayReviewEntry } from '../review/reviewers-db.ts'
 import { makeScoringMethods, type ScoringMethods } from '../scoring/service.ts'
@@ -64,6 +65,7 @@ export interface AssessmentMethods
     StandingMethods,
     ScoreMoveMethods,
     ReviewMethods,
+    RoundClaimMethods,
     RedetermineMethods,
     OversightMethods,
     PatrolMethods,
@@ -92,7 +94,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
   const cards = makeBatchCards(context)
   const { requireBatchVisible, requireRosterReach, requireAccountReach, requireAccountsReach } =
     authority
-  const { authorizeAction, participantGates, phaseOpens, subjectGate, reviewGate, recordGate } =
+  const { authorizeAction, participantGates, phaseOpens, stageAnswers, reviewGate, recordGate } =
     gates
 
   /** whether somebody runs the round, as an answer rather than a refusal */
@@ -118,12 +120,27 @@ export const make = Effect.fn('Assessment.make')(function* () {
     authorize: authorizeAction,
     participantGates,
     phaseOpens,
-    subjectGate,
+    subjectGate: gates.subjectGate,
+    stageAnswers,
     mayReviewEntry: (as, tenantId, entryId) =>
       dieQuery(withDb(mayReviewEntry({ tenantId, userId: as.userId, entryId }))),
     requireRosterReach,
     requireAccountReach,
     requireBatchVisible,
+    parseRange,
+    itemTypes,
+    storage,
+  })
+
+  const reviewMethods = makeReviewMethods({
+    withDb,
+    authorize: authorizeAction,
+    reviewGate: (tenantId, batchId) => reviewGate(tenantId, batchId, 'assessment.review.process'),
+    escalateGate: (tenantId, batchId) =>
+      reviewGate(tenantId, batchId, 'assessment.review.escalate'),
+    phaseOpens,
+    requireBatchVisible,
+    rosterReach,
     parseRange,
     itemTypes,
     storage,
@@ -154,18 +171,23 @@ export const make = Effect.fn('Assessment.make')(function* () {
     ...entryMethods,
     ...makeStandingMethods(context, access, authority, gates, cards, entryMethods),
     ...makeScoreMoveMethods({ withDb, requireBatchVisible, itemTypes, catalogs: scoring }),
-    ...makeReviewMethods({
+    ...reviewMethods,
+    ...makeRoundClaimMethods({
       withDb,
       authorize: authorizeAction,
-      reviewGate: (tenantId, batchId) => reviewGate(tenantId, batchId, 'assessment.review.process'),
-      escalateGate: (tenantId, batchId) =>
-        reviewGate(tenantId, batchId, 'assessment.review.escalate'),
-      phaseOpens,
-      requireBatchVisible,
-      rosterReach,
-      parseRange,
+      requireRosterReach,
+      stageAnswers,
       itemTypes,
       storage,
+      audit: context.audit,
+      businessNoLabel,
+      intervene: entryMethods.interveneOnEntry,
+      reopen: reviewMethods.reopenEntry,
+      // the people whose claims somebody may read with no task in hand: all
+      // of them for whoever runs the round, and otherwise the ones a reading
+      // of theirs covers (ruling of 2026-09-29)
+      wholeReadingOf: (tenantId, batchId, as) =>
+        authority.rosterReadingOf(tenantId, batchId, as, WHOLE_READING_CODES),
     }),
     ...makeRedetermineMethods({ withDb, authorize: authorizeAction, rosterReach, parseRange }),
     ...makeOversightMethods(context, authority, entryMethods),

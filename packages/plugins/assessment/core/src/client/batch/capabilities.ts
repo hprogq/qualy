@@ -5,19 +5,21 @@ import type { BatchDto } from '../phase/model.ts'
  * records page says its own no to a reader who may not record, with what to
  * do about it, so it is not one of these.
  */
-export type BatchStanding = 'personal' | 'review' | 'manage' | 'results'
+export type BatchStanding = 'personal' | 'review' | 'manage' | 'results' | 'claims'
 
 /** whether the server's projection of the reader in this batch includes a standing */
 export const holdsStanding = (
   capabilities: BatchDto['capabilities'],
   standing: BatchStanding,
-): boolean =>
-  standing === 'results'
-    ? // whoever views all claims, re-determines or records reads the
-      // accounts it covers (ruling of 2026-09-29; ruling #33;
-      // assessment-design §30 #12)
-      capabilities.manage || capabilities.readAll || capabilities.redetermine || capabilities.record
-    : capabilities[standing]
+): boolean => {
+  // whoever runs the round, views all claims or re-determines reads every
+  // claim it covers with no task in hand (ruling of 2026-09-29; ruling #33)
+  const whole = capabilities.manage || capabilities.readAll || capabilities.redetermine
+  if (standing === 'claims') return whole
+  // recording reads the accounts beside them, and none of the claims
+  // (assessment-design §30 #12)
+  return standing === 'results' ? whole || capabilities.record : capabilities[standing]
+}
 
 /** Capability tokens the workspace navigation can use for this batch. */
 export const batchWorkspaceCapabilities = (capabilities: BatchDto['capabilities']): string[] =>
@@ -27,4 +29,5 @@ export const batchWorkspaceCapabilities = (capabilities: BatchDto['capabilities'
     capabilities.record && 'assessment/record',
     capabilities.manage && 'assessment/manage',
     holdsStanding(capabilities, 'results') && 'assessment/results',
+    holdsStanding(capabilities, 'claims') && 'assessment/claims',
   ].filter((token): token is string => token !== false)

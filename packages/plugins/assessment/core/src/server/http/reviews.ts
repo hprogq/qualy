@@ -5,7 +5,7 @@ import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
 import { listed } from '../../api/shared.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
-import { isoOf, parseInstant, reviewWithFiles } from './wire.ts'
+import { columnWire, isoOf, parseInstant, reviewWithFiles } from './wire.ts'
 
 export const reviewHandlers = handlersOf({
   getReviewDesk: Effect.fn('assessment.getReviewDesk.handler')(function* ({ params }) {
@@ -33,7 +33,7 @@ export const reviewHandlers = handlersOf({
         submittedAt: new Date(item.submittedAt).toISOString(),
         waitingSince: isoOf(item.waitingSince),
       })),
-      fields: page.fields.map(({ held: _, ...field }) => field),
+      fields: page.fields.map(columnWire),
     }
   }),
 

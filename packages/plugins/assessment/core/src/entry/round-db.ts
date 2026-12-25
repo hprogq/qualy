@@ -56,6 +56,8 @@ export interface RefusalRow {
  * changed is an event of the claim itself (§32.62), with no round at all.
  * A screen that showed only the first would leave the second as a status
  * word with no explanation anywhere near it.
+ * Determining a claim anew as not recognised is told where the second is,
+ * and it is the word that stands from then on.
  *
  * `distinct on` is how postgres says "the latest per claim" without a window
  * function and a wrapping select. The common table's columns are named apart
@@ -112,6 +114,9 @@ export const latestRefusalOf = (tenantId: string, entryIds: readonly string[]) =
                       'revision-required',
                       'returned-for-revision',
                       'revision-overdue',
+                      // determined anew as not recognised: what it was
+                      // refused for before that no longer says why
+                      'approval-revoked',
                     ]),
                 ),
             )

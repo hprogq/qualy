@@ -48,23 +48,12 @@ const plansOf = (tenantId: string, revisionIds: readonly string[]) =>
       .execute(),
   )
 
-/**
- * What each of these claims counts for, by the claim. One that counts for
- * nothing - not approved, or on a question no longer in use - is left out,
- * and so is one whose rule cannot be reached at the moment: a list says it
- * is approved and leaves the figure, rather than waiting or failing over it.
- */
-export const claimWorthsOf = Effect.fnUntraced(
-  function* (tenantId: string, entryIds: readonly string[]) {
-    const worths = new Map<string, string>()
-    if (entryIds.length === 0) return worths
-    const runtime = yield* ScoringRuntimeCatalog
-    const claims = yield* determinedOf(tenantId, entryIds)
-    const revisions = yield* plansOf(tenantId, [
-      ...new Set(claims.flatMap(({ revisionId }) => (revisionId === null ? [] : [revisionId]))),
-    ])
+/** the questions these versions stand for, by their ids, with the rule each scores by */
+export const scoredItemsOf = (tenantId: string, revisionIds: readonly string[]) =>
+  Effect.gen(function* () {
     const items = new Map<string, ScoredItem>()
-    for (const row of revisions) {
+    if (revisionIds.length === 0) return items
+    for (const row of yield* plansOf(tenantId, revisionIds)) {
       const plan = yield* readScoringPlan(row).pipe(Effect.option)
       if (plan._tag !== 'Some') continue
       items.set(row.itemId, {
@@ -78,6 +67,24 @@ export const claimWorthsOf = Effect.fnUntraced(
         derived: false,
       })
     }
+    return items
+  })
+
+/**
+ * What each of these claims counts for, by the claim. One that counts for
+ * nothing - not approved, or on a question no longer in use - is left out,
+ * and so is one whose rule cannot be reached at the moment: a list says it
+ * is approved and leaves the figure, rather than waiting or failing over it.
+ */
+export const claimWorthsOf = Effect.fnUntraced(
+  function* (tenantId: string, entryIds: readonly string[]) {
+    const worths = new Map<string, string>()
+    if (entryIds.length === 0) return worths
+    const runtime = yield* ScoringRuntimeCatalog
+    const claims = yield* determinedOf(tenantId, entryIds)
+    const items = yield* scoredItemsOf(tenantId, [
+      ...new Set(claims.flatMap(({ revisionId }) => (revisionId === null ? [] : [revisionId]))),
+    ])
     const byBatch = new Map<string, Map<string, Evaluation>>()
     const keys = new Map<string, string>()
     for (const claim of claims) {

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, XIcon } from 'lucide-react'
 import { Popover, PopoverTrigger } from '@qualy/ui/popover'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import type { TableOrder } from '../../claims-table/columns.ts'
+import { movedColumn, type TableOrder } from '../../claims-table/columns.ts'
 import { Bits } from './Bits.tsx'
 import type { Column, Facts } from './column.ts'
 import { ColumnWindow } from './ColumnWindow.tsx'
@@ -18,6 +18,7 @@ import * as m from '#messages'
 // was narrowed to, with the way back beside it.
 
 const styles = stylex.create({
+  top: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 12 },
   key: {
     display: 'flex',
     minWidth: 0,
@@ -74,14 +75,18 @@ const styles = stylex.create({
 export function ColumnHead({
   column,
   facts,
+  moved,
   people,
   order,
   moves,
   words,
   onHide,
+  lead,
 }: {
   column: Column
   facts: Facts
+  /** how many of the claims were determined as something else than was filed */
+  moved?: number | undefined
   /** how many people the claims are of */
   people: number
   order: TableOrder
@@ -89,34 +94,43 @@ export function ColumnHead({
   words: ColumnWords
   /** leaves the column out; none for one every row needs */
   onHide?: (() => void) | undefined
+  /** what stands before the name: the box that takes every row at once */
+  lead?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const chosen = moves.place.filter[column.key] ?? null
+  // only the claims determined as something else than was filed
+  const changed = moves.place.filter[movedColumn(column.key)] !== undefined
+  const narrowed = chosen !== null || changed
   const sorted = order.column === column.key
   const Arrow = sorted ? (order.down ? ArrowDownIcon : ArrowUpIcon) : ChevronDownIcon
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid="column-key"
-            {...stylex.props(styles.key, open && styles.keyOpen)}
-          >
-            <span {...stylex.props(styles.name)}>{column.name}</span>
-            <Arrow aria-hidden {...stylex.props(styles.arrow, sorted && styles.arrowOn)} />
-          </button>
-        </PopoverTrigger>
-        <ColumnWindow
-          column={column}
-          facts={facts}
-          order={order}
-          moves={moves}
-          words={words}
-          onHide={onHide}
-          onDone={() => setOpen(false)}
-        />
-      </Popover>
+      <div {...stylex.props(styles.top)}>
+        {lead}
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="column-key"
+              {...stylex.props(styles.key, open && styles.keyOpen)}
+            >
+              <span {...stylex.props(styles.name)}>{column.name}</span>
+              <Arrow aria-hidden {...stylex.props(styles.arrow, sorted && styles.arrowOn)} />
+            </button>
+          </PopoverTrigger>
+          <ColumnWindow
+            column={column}
+            facts={facts}
+            moved={moved}
+            order={order}
+            moves={moves}
+            words={words}
+            onHide={onHide}
+            onDone={() => setOpen(false)}
+          />
+        </Popover>
+      </div>
       <div {...stylex.props(styles.strip)}>
         <Bits
           bits={stripOf(column, facts, piecesFor(column.width), chosen)}
@@ -137,13 +151,17 @@ export function ColumnHead({
       </div>
       <div
         data-testid="column-sum"
-        data-chosen={chosen !== null || undefined}
-        {...stylex.props(styles.sum, chosen !== null && styles.sumOn)}
+        data-chosen={narrowed || undefined}
+        {...stylex.props(styles.sum, narrowed && styles.sumOn)}
       >
         <span {...stylex.props(styles.name)}>
-          {chosen === null ? words.sum(column, facts, people) : words.chosen(column, chosen)}
+          {chosen !== null
+            ? words.chosen(column, chosen)
+            : changed
+              ? m.claims_adjusted()
+              : (column.sum?.(facts) ?? words.sum(column, facts, people))}
         </span>
-        {chosen !== null && (
+        {narrowed && (
           <button
             type="button"
             aria-label={m.table_clearColumn({ name: column.name })}

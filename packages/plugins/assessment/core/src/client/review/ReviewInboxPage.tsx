@@ -11,12 +11,12 @@ import { useLoadFailure } from '@qualy/web-runtime'
 import * as m from '#messages'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { titleOf } from '../claims/words.ts'
+import { ListSkeleton } from '../contents/ListSkeleton.tsx'
 import type { BatchDto } from '../phase/model.ts'
 import { ActsSheet } from './desk/ActsSheet.tsx'
 import { AskedSheet } from './desk/AskedSheet.tsx'
 import { DeskContents } from './desk/DeskContents.tsx'
 import { DeskPhone } from './desk/DeskPhone.tsx'
-import { DeskSkeleton } from './desk/DeskSkeleton.tsx'
 import { type AskedDto, useReviewDesk } from './desk/use-desk.ts'
 import { WaitingSheet } from './desk/WaitingSheet.tsx'
 import { useTakeBack } from './use-take-back.tsx'
@@ -70,7 +70,13 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void desk.refetch()}
-      skeleton={<DeskSkeleton />}
+      skeleton={
+        <ListSkeleton
+          page={m.review_tab()}
+          title={m.queue_waiting()}
+          contents={m.queue_contents()}
+        />
+      }
       xstyle={styles.fill}
     >
       <AtWidth from={768}>

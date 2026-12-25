@@ -6,14 +6,14 @@ import { ClaimName } from '../../claims/ClaimName.tsx'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
 import { spanWord } from '../../claims/words.ts'
 import { useWhen } from '../../batch/when.ts'
-import { type Column, factsOf, fieldColumns, usualFields } from '../../table/column.ts'
+import { type Column, drawnOf, factsOf, fieldColumns, shownOf } from '../../table/column.ts'
 import { FieldCell } from '../../table/FieldCell.tsx'
 import { Marked } from '../../table/Marked.tsx'
+import { PartDot } from '../../table/PartBar.tsx'
 import type { ColumnWords } from '../../table/use-column-words.ts'
 import type { RoundSort } from '../../../review/round-sorts.ts'
-import { SortDot } from './SortBar.tsx'
 import { sortParts } from './sort-parts.ts'
-import { isSort, SORT_WORD, SORTS_LISTED } from './sorts.ts'
+import { isSort, SORT_TONE, SORT_WORD, SORTS_LISTED } from './sorts.ts'
 import type { ReviewDesk, WaitingDto } from './use-desk.ts'
 import * as m from '#messages'
 
@@ -111,11 +111,9 @@ export function useWaitingTable({
           waited,
         ]
   }, [page?.units, page?.fields, items, place.itemId])
-  const known = new Set(all.map((column) => column.key))
-  const shown = (place.table.fields ?? usualFields(all)).filter((key) => known.has(key))
-  const fields = shown.length === 0 ? usualFields(all) : shown
+  const fields = shownOf(all, place.table.fields)
   const columns = useMemo(
-    () => all.filter((column) => column.field !== true || fields.includes(column.key)),
+    () => drawnOf(all, fields),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, fields.join()],
   )
@@ -128,13 +126,14 @@ export function useWaitingTable({
     columns,
     shown: fields,
     sortsChosen,
-    sorts: (today: number) =>
+    sorts: (today: number, onToday: () => void) =>
       sortParts(
         today,
         SORTS_LISTED.flatMap((sort: RoundSort) => {
           const many = sorts.find((one) => one.key === sort)?.many ?? 0
           return many === 0 && !sortsChosen.includes(sort) ? [] : [{ sort, many }]
         }),
+        onToday,
       ),
     cell: (row: WaitingDto, column: Column) => {
       switch (column.key) {
@@ -163,7 +162,7 @@ export function useWaitingTable({
             <span {...stylex.props(styles.quiet)}>{SORT_WORD.first()}</span>
           ) : (
             <span {...stylex.props(styles.sort)}>
-              <SortDot sort={row.sort} />
+              <PartDot tone={SORT_TONE[row.sort]} />
               {SORT_WORD[row.sort]()}
             </span>
           )

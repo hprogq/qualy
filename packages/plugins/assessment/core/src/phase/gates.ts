@@ -102,20 +102,21 @@ export const makePhaseGates = ({ withDb }: ServiceContext, { batchAuthority }: A
     )
   })
 
-  // the stage's own answer to a code, whoever asks and whatever they hold
-  const stageDecides = (
+  // the stage's own answers, whoever asks and whatever they hold: read once,
+  // for however many codes and claims are asked about
+  const stageAnswers = (
     tenantId: string,
     batchId: string,
-    code: string,
-    ctx?: GateContext,
-  ): Effect.Effect<GateDecision, never, never> =>
+  ): Effect.Effect<(code: string, ctx?: GateContext) => GateDecision> =>
     Effect.gen(function* () {
       const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
-      if (!batch) return { allowed: false, reason: 'no-active-phase' } as const
+      if (!batch) return () => ({ allowed: false, reason: 'no-active-phase' })
       const now = yield* Clock.currentTimeMillis
       const view = yield* dieQuery(withDb(gateView(tenantId, batch, now)))
-      return decide(view, code, ctx)
+      return (code: string, ctx?: GateContext) => decide(view, code, ctx)
     })
+  const stageDecides = (tenantId: string, batchId: string, code: string, ctx?: GateContext) =>
+    Effect.map(stageAnswers(tenantId, batchId), (answer) => answer(code, ctx))
 
   // whether the phase of the moment opens a gated code, asked of nobody in
   // particular: the codes read this way decide what a screen says, not who
@@ -168,6 +169,7 @@ export const makePhaseGates = ({ withDb }: ServiceContext, { batchAuthority }: A
     authorizeAction,
     participantGates,
     phaseOpens,
+    stageAnswers,
     subjectGate,
     reviewGate,
     recordGate,

@@ -50,6 +50,24 @@ export const summaryFieldIdsOf = (displayConfig: unknown): readonly string[] => 
 }
 
 /**
+ * The fields a question tells its claims apart by: the ones it names, and
+ * where it names none the first that identify anything, as the line below
+ * falls back to them.
+ */
+export const namingFieldsOf = (question: {
+  readonly formConfig: unknown
+  readonly displayConfig: unknown
+}): readonly string[] => {
+  const configured = summaryFieldIdsOf(question.displayConfig)
+  if (configured.length > 0) return configured
+  const fields = (question.formConfig as { fields?: unknown } | null | undefined)?.fields
+  return (Array.isArray(fields) ? (fields as readonly FormField[]) : [])
+    .filter(({ type }) => type !== 'attachment' && type !== 'boolean')
+    .flatMap((field) => identityOf(field) ?? [])
+    .slice(0, SUMMARY_FIELDS_MOST)
+}
+
+/**
  * The claim's identity line. Configured fields come back in the configured
  * order, empty values included - a table drawn from these parts must keep
  * its columns even where one row left a blank. The fallback keeps only

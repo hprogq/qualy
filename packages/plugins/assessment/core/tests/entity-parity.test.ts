@@ -70,6 +70,7 @@ const TABLES = [
   'batch_participants',
   'batch_phases',
   'batch_state_changes',
+  'checked_findings',
   'entries',
   'entry_events',
   'entry_recognitions',

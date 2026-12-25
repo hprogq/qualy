@@ -180,9 +180,11 @@ export const filingHeldOf = (reason: string | null, round: RoundState | null): S
 }
 
 /** the owner's acts on a claim of theirs that a stage may hold */
-export type HeldAct = 'edit' | 'submit' | 'withdraw' | 'abandon' | 'appeal'
+export type OwnerAct = 'edit' | 'submit' | 'withdraw' | 'abandon' | 'appeal'
+/** and what whoever answers for the round may do about somebody's */
+export type HeldAct = OwnerAct | 'return' | 'reopen' | 'redetermine'
 
-const HELD_ACTS: ReadonlySet<string> = new Set<HeldAct>([
+const HELD_ACTS: ReadonlySet<string> = new Set<OwnerAct>([
   'edit',
   'submit',
   'withdraw',
@@ -196,7 +198,7 @@ export interface HeldWords {
 }
 
 /**
- * Why the stage holds some of the owner's acts on a claim, naming them.
+ * Why the stage holds some of the acts on a claim, naming them.
  *
  * The general refusal says the stage "does not allow this action" and leaves
  * the reader to guess which; here the acts are known, so they are named -
@@ -212,7 +214,7 @@ export const sayHeld = (hold: Hold, acts: readonly HeldAct[], words: HeldWords):
     ),
   })
 
-/** why one of the owner's acts is not open now, for the hint on its key */
+/** why an act is not open now, in the words of the act it holds */
 export const sayBlocked = (
   act: HeldAct,
   reason: string | null,
@@ -254,7 +256,7 @@ export const sayOwnRefusal = (
     return said.message(said.values === undefined ? undefined : { ...said.values })
   }
   if (hold !== null && HELD_ACTS.has(refusal.action)) {
-    return sayHeld(hold, [refusal.action as HeldAct], words)
+    return sayHeld(hold, [refusal.action as OwnerAct], words)
   }
   return (sentenceOf(refusal.action, refusal.reason) ?? m.entry_refuseOther)()
 }

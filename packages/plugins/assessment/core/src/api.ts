@@ -8,6 +8,7 @@ import { myEndpoints } from './api/mine.ts'
 import { phaseEndpoints } from './api/phases.ts'
 import { reviewEndpoints } from './api/reviews.ts'
 import { rosterEndpoints } from './api/roster.ts'
+import { roundClaimEndpoints } from './api/round-claims.ts'
 import { settingsEndpoints } from './api/settings.ts'
 
 // The wire contract of this domain. Each part of it - the shapes, and the
@@ -23,5 +24,6 @@ export const assessmentApiGroup = HttpApiGroup.make('assessment').add(
   ...entryEndpoints,
   ...myEndpoints,
   ...reviewEndpoints,
+  ...roundClaimEndpoints,
   ...administrativeEndpoints,
 )

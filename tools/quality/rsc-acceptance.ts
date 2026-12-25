@@ -229,6 +229,13 @@ const checks = async () => {
       /\/roster-units\?/,
     ],
   })
+  await pageFirstScreen(browser, {
+    name: 'the claims of a round',
+    who: 'admin',
+    address: `/assessment/batches/${started}/claims`,
+    content: 'desk-empty',
+    reads: [/\/claims\/contents(?:\?|$)/, /\/claims\?/, /\/items(?:\?|$)/],
+  })
   await reviewerIn(scratch, started)
   await pageFirstScreen(browser, {
     name: 'the review queue',

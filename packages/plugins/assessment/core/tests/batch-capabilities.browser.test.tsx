@@ -57,15 +57,17 @@ describe('what the open round offers the rail', () => {
   }
 
   // re-determining reads the accounts it covers (ruling of 2026-09-25 #33),
-  // so the results section is offered without the roster's own doors
-  it('offers the results to whoever re-determines here, and no administration with them', async () => {
-    await open({ ...none, redetermine: true, readAll: false })
-    await expect
-      .element(page.getByTestId('published'))
-      .toHaveAttribute('data-values', 'assessment/results')
-  })
+  // so the results and the claims are offered without the roster's own doors
+  for (const held of ['redetermine', 'readAll'] as const)
+    it(`offers the results and every claim to whoever holds ${held} here, and no administration with them`, async () => {
+      await open({ ...none, [held]: true })
+      await expect
+        .element(page.getByTestId('published'))
+        .toHaveAttribute('data-values', 'assessment/claims assessment/results')
+    })
 
-  // recording reads the accounts it covers too (assessment-design §30 #12)
+  // recording reads the accounts it covers too (assessment-design §30 #12),
+  // and none of the claims beside them
   it('offers the results to whoever records here, beside the record page', async () => {
     await open({ ...none, record: true })
     await expect

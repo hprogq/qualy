@@ -26,6 +26,7 @@ const SCREENS: readonly {
   { name: 'items', who: 'lead', route: `/assessment/batches/${BATCH}/items` },
   { name: 'stages', who: 'lead', route: `/assessment/batches/${BATCH}/phases` },
   { name: 'results', who: 'lead', route: `/assessment/batches/${BATCH}/results` },
+  { name: 'claims', who: 'lead', route: `/assessment/batches/${BATCH}/claims` },
   { name: 'organization tree', who: 'admin', route: '/organization/tree' },
 ]
 

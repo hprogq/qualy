@@ -10,6 +10,7 @@ import {
   narrowingsOf,
   orderOf,
 } from '../claims-table/columns.ts'
+import { pathOfUnit, unitsWith } from '../claims-table/units-db.ts'
 import { fieldColumnsOfItem } from '../claims-table/versions-db.ts'
 import { courseEventsOf } from '../entry/course-db.ts'
 import { type ClaimCourse, coursesOf } from '../entry/course.ts'
@@ -24,9 +25,7 @@ import {
   askedPage,
   judgedItemsOf,
   LONGEST_FIRST,
-  pathOfUnit,
   roundSortOf,
-  unitsAbove,
   WAITING_COLUMNS,
   waitingByItem,
   waitingPage,
@@ -256,7 +255,6 @@ export const makeQueueMethods = (deps: ReviewDeps): QueueMethods => {
                 rounds: [...rows.values()].map(({ round }) => round),
                 events: yield* courseEventsOf(tenantId, ids),
               })
-              const many = new Map(table.units.map((unit) => [unit.id, unit.many]))
               return {
                 items: table.rows.flatMap(({ id, cells }): readonly WaitingClaim[] => {
                   const row = rows.get(id)
@@ -298,12 +296,7 @@ export const makeQueueMethods = (deps: ReviewDeps): QueueMethods => {
                 fields,
                 facts: table.facts,
                 people: table.people,
-                units: (yield* unitsAbove(tenantId, [...many.keys()])).map((unit) => ({
-                  id: unit.id,
-                  name: unit.name,
-                  parentId: unit.parentId,
-                  many: many.get(unit.id) ?? 0,
-                })),
+                units: yield* unitsWith(tenantId, table.units),
                 firstId: table.firstId,
                 at: table.at,
               }

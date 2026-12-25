@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AtWidth } from '@qualy/ui/at-width'
+import { useIsMobile } from '@qualy/ui/use-mobile'
 import { Button } from '@qualy/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -15,8 +16,8 @@ import * as m from '#messages'
 // on the right, and what may be done with it at the foot.
 //
 // Always the same size, whatever the claim holds, so that going from one to
-// the next moves nothing but the words. On a phone it is the whole screen,
-// and the two halves take turns.
+// the next moves nothing but the words. On a phone the two halves take turns,
+// and it is the whole screen, or most of it where it stands over a list.
 
 const styles = stylex.create({
   panel: {
@@ -86,7 +87,30 @@ const styles = stylex.create({
     overflowWrap: 'anywhere',
     textWrap: 'pretty',
   },
-  state: { fontSize: 14, lineHeight: '22px', fontWeight: 500 },
+  // from below, for whoever reads it over a list: a strip of the list stays
+  // in sight, and the way back is the strip, the key or a pull
+  risen: {
+    height: '91dvh',
+    borderStartStartRadius: 18,
+    borderStartEndRadius: 18,
+  },
+  grab: { flexShrink: 0, touchAction: 'none' },
+  grabBar: { display: 'grid', height: 18, placeItems: 'center' },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 20%, transparent)`,
+  },
+  standing: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 14,
+    fontSize: 14,
+    lineHeight: '22px',
+  },
+  state: { fontWeight: 500 },
   stateSettled: { color: tokens.successForeground },
   stateDue: { color: tokens.warningForeground },
   stateQuiet: { color: tokens.surfaceMutedForeground },
@@ -208,12 +232,14 @@ export function ClaimSheet({
   ring,
   state,
   tone,
+  whose,
   facts,
   place,
   filed,
   trail,
   foot,
   claimId,
+  rises = false,
 }: {
   open: boolean
   onClose: () => void
@@ -224,6 +250,8 @@ export function ClaimSheet({
   /** how it stands, in a few words */
   state: string
   tone: keyof typeof TONE
+  /** whose it is, for a reader it is not */
+  whose?: ReactNode
   facts: readonly SheetFact[]
   place: SheetPlace | null
   filed: ReactNode
@@ -231,7 +259,11 @@ export function ClaimSheet({
   foot?: ReactNode
   /** which claim it is, for the halves to start from the top at the next one */
   claimId: string
+  /** on a phone it comes from below over the list it belongs to, instead of taking the whole screen */
+  rises?: boolean
 }) {
+  const phone = useIsMobile()
+  const risen = rises && phone
   const [half, setHalf] = useState<'filed' | 'trail'>('filed')
   const filedAt = useRef<HTMLDivElement | null>(null)
   const trailAt = useRef<HTMLElement | null>(null)
@@ -258,13 +290,22 @@ export function ClaimSheet({
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
-        side="right"
+        side={risen ? 'bottom' : 'right'}
         showCloseButton={false}
+        restfulFocus={risen}
         data-testid="claim-sheet"
         data-claim={claimId}
-        xstyle={styles.panel}
+        xstyle={[styles.panel, risen && styles.risen]}
       >
-        <header {...stylex.props(styles.head)}>
+        <header
+          {...(risen ? { 'data-sheet-grab': '' } : {})}
+          {...stylex.props(styles.head, risen && styles.grab)}
+        >
+          {risen && (
+            <span aria-hidden {...stylex.props(styles.grabBar)}>
+              <span {...stylex.props(styles.handle)} />
+            </span>
+          )}
           <div {...stylex.props(styles.bar)}>
             <span title={path} {...stylex.props(styles.path)}>
               {path}
@@ -310,8 +351,11 @@ export function ClaimSheet({
             {ring}
             <div {...stylex.props(styles.titleSeat)}>
               <SheetTitle className={stylex.props(styles.title).className}>{title}</SheetTitle>
-              <div data-testid="claim-state" {...stylex.props(styles.state, styles[TONE[tone]])}>
-                {state}
+              <div {...stylex.props(styles.standing)}>
+                <span data-testid="claim-state" {...stylex.props(styles.state, styles[TONE[tone]])}>
+                  {state}
+                </span>
+                {whose}
               </div>
             </div>
             {facts.length > 0 && (

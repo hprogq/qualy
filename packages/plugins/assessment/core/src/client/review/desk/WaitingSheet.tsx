@@ -11,6 +11,7 @@ import { orderOf } from '../../../claims-table/columns.ts'
 import { pathOf } from '../../claims/model.ts'
 import { ClaimsTable } from '../../table/ClaimsTable.tsx'
 import { FieldsMenu, UnitsMenu } from '../../table/TableMenus.tsx'
+import { PartKeys, PartStrip } from '../../table/PartBar.tsx'
 import { isNarrowed } from '../../table/place.ts'
 import { useColumnWords } from '../../table/use-column-words.ts'
 import { useTablePlace } from '../../table/use-place.ts'
@@ -21,7 +22,6 @@ import { FindField } from './FindField.tsx'
 import { NothingHere } from './NothingHere.tsx'
 import { ROWS } from './reads.ts'
 import { runFrom } from './run.ts'
-import { SortKeys, SortStrip } from './SortBar.tsx'
 import type { ReviewDesk } from './use-desk.ts'
 import { useWaitingTable } from './use-waiting-table.tsx'
 import { useReviewWindow, useShutWords, useWindowNote } from './window.ts'
@@ -95,6 +95,9 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
   const title = item?.title ?? (place.itemId === null ? m.queue_waiting() : m.queue_question())
   const crumb = item === undefined ? [] : pathOf(item, work.groups)
   const today = work.desk.data?.judgedToday ?? 0
+  const parts = table.sorts(place.itemId === null && !narrowed ? today : 0, () =>
+    go('done', null, { when: 'today' }),
+  )
   return (
     <FolioSheet label={title}>
       <FolioHead
@@ -119,10 +122,10 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
         {!judging ? null : (
           <>
             <div {...stylex.props(styles.line)}>
-              <SortKeys
-                parts={table.sorts(place.itemId === null && !narrowed ? today : 0)}
+              <PartKeys
+                label={m.queue_bySort()}
+                parts={parts}
                 chosen={table.sortsChosen}
-                onToday={() => go('done', null, { when: 'today' })}
                 onToggle={(sort) => moves.toggle('round', sort)}
               />
               <span {...stylex.props(styles.grow)} />
@@ -152,18 +155,11 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
                 />
               )}
               {page !== undefined && !bare && page.fields.length > 0 && (
-                <FieldsMenu
-                  columns={table.all}
-                  shown={table.shown}
-                  onShow={(fields) => moves.go({ fields, page: place.table.page })}
-                />
+                <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
               )}
             </div>
             <div {...stylex.props(styles.strip)}>
-              <SortStrip
-                parts={table.sorts(place.itemId === null && !narrowed ? today : 0)}
-                chosen={table.sortsChosen}
-              />
+              <PartStrip parts={parts} chosen={table.sortsChosen} />
             </div>
           </>
         )}
@@ -209,10 +205,10 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
                     })
                   }
                   onHide={(column) =>
-                    moves.go({
-                      fields: table.shown.filter((key) => key !== column.key),
-                      page: place.table.page,
-                    })
+                    moves.show(
+                      table.shown.filter((key) => key !== column.key),
+                      [column.key],
+                    )
                   }
                 />
                 {total === 0 && (

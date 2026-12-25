@@ -167,7 +167,9 @@ describe('the strip over a column', () => {
     filled: 0,
     blank: 0,
     kinds: 0,
+    repeated: 0,
     values: [],
+    lengths: null,
     scale: null,
     ...over,
   })
@@ -217,7 +219,10 @@ describe('the strip over a column', () => {
         middle: 5,
         threeQuarters: 8,
         most: 13,
+        mean: 5.5,
+        deviation: 4.4,
         bins: Array.from({ length: 48 }, (_, index) => (index % 12 === 0 ? 1 : 0)),
+        few: null,
       },
     })
     const strip = stripOf({ kind: 'number', whole: true }, scale, 6, null)

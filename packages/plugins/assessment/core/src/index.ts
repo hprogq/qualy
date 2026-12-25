@@ -287,6 +287,18 @@ const plugin = Plugin.define(
     visibility: AUTHENTICATED,
   }),
   Ui.page({
+    id: 'assessment/batch-claims',
+    path: '/assessment/batches/:batchId/claims',
+    component: Ui.react('./client/round-claims/RoundClaimsPage'),
+    layout: WORKSPACE_SHELL,
+    within: ROUND,
+    title: text(m.records_tab),
+    // the same as the results: which rounds, and whose claims in them, is
+    // decided per round - administering it, viewing all claims in it or
+    // re-determining over it - and every read behind the page asks
+    visibility: AUTHENTICATED,
+  }),
+  Ui.page({
     id: 'assessment/batch-access',
     path: '/assessment/batches/:batchId/access',
     component: Ui.react('./client/BatchAccessPage'),
@@ -478,6 +490,20 @@ const plugin = Plugin.define(
           icon: 'users',
           capability: 'assessment/results',
           order: 20,
+          group: 'assessment/batch-admin',
+        },
+        visibility: AUTHENTICATED,
+      },
+      {
+        collection: workspaceNavigation,
+        id: 'assessment/batch-claims/rail',
+        value: {
+          id: 'assessment/batch-claims/rail',
+          label: text(m.records_tab),
+          target: { kind: 'page', pageId: 'assessment/batch-claims' },
+          icon: 'table-2',
+          capability: 'assessment/claims',
+          order: 22,
           group: 'assessment/batch-admin',
         },
         visibility: AUTHENTICATED,

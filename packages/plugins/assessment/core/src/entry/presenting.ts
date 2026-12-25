@@ -1,6 +1,5 @@
 import { Effect, Result } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
-import { opensTo } from '../item/channels.ts'
 import { itemOf, type ItemRow, revisionOf } from '../item/db.ts'
 import type { Conclusion } from '../review/conclusion.ts'
 import type { OpenSupplementRow } from '../review/supplement-db.ts'
@@ -12,7 +11,12 @@ import { entryOf, entryRevisionOf, type EntryRow, revisionAttachmentsOf } from '
 import type { ActionDecision } from '../phase/gate.ts'
 import type { ActionAvailability, EntryDeps, EntryGates } from './deps.ts'
 import { type ParticipantAnchor, participantOf, staffReachesParticipant } from './participant-db.ts'
-import { appealRouteRefusal, type QuestionFacts, submitRouteRefusal } from './question-facts.ts'
+import {
+  appealRouteRefusal,
+  type QuestionFacts,
+  submitRouteRefusal,
+  takesRefiling,
+} from './question-facts.ts'
 import type {
   EntryRecognitionView,
   EntryRefusalView,
@@ -402,17 +406,9 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
       return yield* recognitionViewOf(standing, veiled)
     })
 
-  /**
-   * What `ownerMayRefile` asks of the question itself, before the phase: it
-   * is still asked, its current version asks participants to file, and it
-   * is filed at all (not derived).
-   */
-  const questionTakesRefiling = (question: OwnerWorkFacts) => {
-    if (!question.active || question.entryChannels === null) return false
-    if (!opensTo(question.entryChannels, 'participant')) return false
-    const driver = deps.itemTypes.get(question.itemType)
-    return driver !== undefined && driver.interaction !== 'derived'
-  }
+  /** what `ownerMayRefile` asks of the question itself, before the phase */
+  const questionTakesRefiling = (question: OwnerWorkFacts) =>
+    takesRefiling(question, deps.itemTypes)
 
   /**
    * What sending a draft for review asks of the question itself, before the

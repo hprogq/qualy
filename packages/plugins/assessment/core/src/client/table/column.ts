@@ -1,4 +1,4 @@
-import type { ColumnFacts, ColumnKind } from '../../claims-table/columns.ts'
+import { type ColumnFacts, type ColumnKind, usualFields } from '../../claims-table/columns.ts'
 
 // A column of a table of claims as the browser draws it: what it is called,
 // how wide it stands, and how what it holds is put into words.
@@ -18,21 +18,45 @@ export interface Column {
   readonly stays?: 'start' | 'end'
   /** one of the question's own fields, which may be left out of the table */
   readonly field?: boolean
+  /** a field nobody files: only whoever reviews says it */
+  readonly staff?: boolean
+  /** a field that may be determined as something else than was filed */
+  readonly judged?: boolean
+  /** a column of the table's own that may be left out as well, and whether it is until somebody chooses */
+  readonly optional?: 'shown' | 'hidden'
+  /** what it comes to in a few words, where the table has more to say than its kind does */
+  readonly sum?: (facts: Facts) => string
 }
 
-export type Facts = Pick<ColumnFacts, 'column' | 'filled' | 'blank' | 'kinds'> & {
+/** whether a reader may leave the column out */
+export const isChoosable = (column: Column): boolean =>
+  column.field === true || column.optional !== undefined
+
+export type Facts = Pick<ColumnFacts, 'column' | 'filled' | 'blank' | 'kinds' | 'repeated'> & {
   readonly values: readonly { readonly key: string; readonly many: number }[]
+  readonly lengths: { readonly mean: number; readonly most: number } | null
   readonly scale: {
     readonly least: number
     readonly quarter: number
     readonly middle: number
     readonly threeQuarters: number
     readonly most: number
+    readonly mean: number
+    readonly deviation: number | null
     readonly bins: readonly number[]
+    readonly few: readonly { readonly at: number; readonly many: number }[] | null
   } | null
 }
 
-const EMPTY: Omit<Facts, 'column'> = { filled: 0, blank: 0, kinds: 0, values: [], scale: null }
+const EMPTY: Omit<Facts, 'column'> = {
+  filled: 0,
+  blank: 0,
+  kinds: 0,
+  repeated: 0,
+  values: [],
+  lengths: null,
+  scale: null,
+}
 
 /** what a column holds; a column nothing was said of holds nothing */
 export const factsOf = (facts: readonly Facts[], column: string): Facts =>
@@ -44,6 +68,8 @@ interface FieldDto {
   readonly kind: ColumnKind
   readonly whole: boolean
   readonly options: readonly { readonly value: string; readonly label: string }[]
+  readonly staff: boolean
+  readonly judged: boolean
 }
 
 /** the room a kind of answer needs, whatever its field is called */
@@ -79,19 +105,34 @@ export const fieldColumns = (fields: readonly FieldDto[]): readonly Column[] => 
       options: field.options,
       width: field === leading ? Math.max(LEADING, room) : room,
       field: true,
+      staff: field.staff,
+      judged: field.judged && !field.staff,
     }
   })
 }
 
-/** as many of a question's fields as are read at a glance; the others wait in the list of fields */
-const AT_FIRST = 8
-
-/**
- * The fields shown until somebody chooses: the first of them, and not the
- * files, which a table can only count - unless files are all there is.
- */
-export const usualFields = (columns: readonly Column[]): readonly string[] => {
-  const fields = columns.filter((column) => column.field === true)
-  const words = fields.filter((column) => column.kind !== 'files')
-  return (words.length === 0 ? fields : words).slice(0, AT_FIRST).map(({ key }) => key)
+/** the columns shown until somebody chooses, of those that may be left out (claims-table/columns.ts) */
+export const usualColumns = (columns: readonly Column[]): readonly string[] => {
+  const usual = new Set(
+    usualFields(columns.filter((column) => column.field === true)).map(({ key }) => key),
+  )
+  return columns
+    .filter((column) =>
+      column.field === true ? usual.has(column.key) : column.optional === 'shown',
+    )
+    .map(({ key }) => key)
 }
+
+/** which of the columns that may be left out are shown: the ones somebody chose, or the usual ones */
+export const shownOf = (
+  columns: readonly Column[],
+  chosen: readonly string[] | null,
+): readonly string[] => {
+  const known = columns.filter(isChoosable).map(({ key }) => key)
+  const shown = known.filter((key) => chosen?.includes(key) === true)
+  return shown.length === 0 ? usualColumns(columns) : shown
+}
+
+/** the columns as the table draws them, those left out left out */
+export const drawnOf = (columns: readonly Column[], shown: readonly string[]): readonly Column[] =>
+  columns.filter((column) => !isChoosable(column) || shown.includes(column.key))

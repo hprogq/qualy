@@ -251,7 +251,16 @@ export const queueOf = (
   }
   const fact = (column: string, of: (row: WaitingDto) => string): QueueDto['facts'][number] => {
     const values = counted(of)
-    return { column, filled: held.length, blank: 0, kinds: values.length, values, scale: null }
+    return {
+      column,
+      filled: held.length,
+      blank: 0,
+      kinds: values.length,
+      values,
+      repeated: values.filter((value) => value.many > 1).length,
+      lengths: null,
+      scale: null,
+    }
   }
   return {
     items: held.slice((page - 1) * pageSize, page * pageSize),

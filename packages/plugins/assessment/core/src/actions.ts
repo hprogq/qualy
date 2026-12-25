@@ -12,7 +12,7 @@ const m = messageRefs<typeof M>(import.meta.url)
 // actor (config revisions, lifecycle events, phase events, roster imports),
 // and the design rule is that history is not copied into the trail. What is
 // declared here is exactly what leaves no trace at all: a batch coming into
-// existence, and a draft leaving it.
+// existence, a draft leaving it, and a copy of its claims being taken away.
 
 export const BatchCreated = AuditAction.define({
   code: 'assessment.batch.create',
@@ -30,4 +30,18 @@ export const BatchDeleted = AuditAction.define({
   details: Schema.Struct({}),
 })
 
-export const assessmentActions = [BatchCreated, BatchDeleted] as const
+/** a copy of the round's claims, or of what reviewers did with them, left the system */
+export const ClaimsExported = AuditAction.define({
+  code: 'assessment.claims.export',
+  target: 'assessment.batch',
+  version: 1,
+  name: text(m.audit_claimsExport),
+  details: Schema.Struct({
+    of: Schema.Literals(['claims', 'acts']),
+    rows: Schema.Number,
+    /** with the acts of review on every claim */
+    course: Schema.Boolean,
+  }),
+})
+
+export const assessmentActions = [BatchCreated, BatchDeleted, ClaimsExported] as const

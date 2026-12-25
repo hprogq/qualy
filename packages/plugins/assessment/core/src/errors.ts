@@ -321,6 +321,20 @@ export class BatchReadOnly extends Schema.TaggedError<BatchReadOnly>()(
   { httpApiStatus: 409, identifier: 'AssessmentBatchReadOnly' },
 ) {}
 
+/** more rows than one file is made of; whoever asked narrows the list first */
+export class ExportTooLarge extends Schema.TaggedError<ExportTooLarge>()(
+  'ASSESSMENT_EXPORT_TOO_LARGE',
+  { many: Schema.Number, most: Schema.Number },
+  { httpApiStatus: 409, identifier: 'AssessmentExportTooLarge' },
+) {}
+
+/** what somebody looked at is not what there is any more: more claims have joined it, or it is gone */
+export class FindingChanged extends Schema.TaggedError<FindingChanged>()(
+  'ASSESSMENT_FINDING_CHANGED',
+  {},
+  { httpApiStatus: 409, identifier: 'AssessmentFindingChanged' },
+) {}
+
 /**
  * A lifecycle move the batch is not in a position to make.
  *

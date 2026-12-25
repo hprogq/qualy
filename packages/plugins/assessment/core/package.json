@@ -68,6 +68,10 @@
       "react-server": "./src/client/result/MyResultPage.server.tsx",
       "default": "./src/client/result/MyResultPage.tsx"
     },
+    "./client/round-claims/RoundClaimsPage": {
+      "react-server": "./src/client/round-claims/RoundClaimsPage.server.tsx",
+      "default": "./src/client/round-claims/RoundClaimsPage.tsx"
+    },
     "./client/result/ParticipantResultsPage": {
       "react-server": "./src/client/result/ParticipantResultsPage.server.tsx",
       "default": "./src/client/result/ParticipantResultsPage.tsx"

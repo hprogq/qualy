@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { Fragment, type ReactNode, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, SearchIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -7,7 +7,7 @@ import { Input } from '@qualy/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { type Column, usualFields } from './column.ts'
+import { type Column, isChoosable, usualColumns } from './column.ts'
 import { Marked } from './Marked.tsx'
 import type { ColumnWords } from './use-column-words.ts'
 import { kindWord } from './words.ts'
@@ -88,6 +88,15 @@ const styles = stylex.create({
     paddingBlock: 12,
     paddingInline: 8,
     fontSize: 13,
+    color: tokens.mutedForeground,
+  },
+  part: {
+    margin: 0,
+    paddingBlockStart: 8,
+    paddingBlockEnd: 4,
+    paddingInline: 8,
+    fontSize: 12.5,
+    lineHeight: '18px',
     color: tokens.mutedForeground,
   },
   foot: {
@@ -225,44 +234,67 @@ export function FieldsMenu({
   columns: readonly Column[]
   /** the keys of the fields that are shown */
   shown: readonly string[]
-  /** null goes back to what is shown until somebody chooses */
-  onShow: (fields: readonly string[] | null) => void
+  /** null goes back to what is shown until somebody chooses; `gone` is what is left out now */
+  onShow: (fields: readonly string[] | null, gone: readonly string[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  const fields = columns.filter((column) => column.field === true)
-  const all = fields.map((field) => field.key)
-  // in the form's own order, whatever order they were asked for in
+  const choosable = columns.filter(isChoosable)
+  const all = choosable.map((column) => column.key)
+  // in the table's own order, whatever order they were asked for in
   const show = (keys: readonly string[]) => {
     const next = all.filter((key) => keys.includes(key))
-    const usual = usualFields(columns)
-    onShow(next.length === usual.length && next.every((key) => usual.includes(key)) ? null : next)
+    const usual = usualColumns(columns)
+    onShow(
+      next.length === usual.length && next.every((key) => usual.includes(key)) ? null : next,
+      shown.filter((key) => !next.includes(key)),
+    )
   }
+  // what was filed, what only a reviewer says and what the table adds itself,
+  // each under a word of its own where there is more than one of them
+  const parts = [
+    {
+      name: m.claims_filed(),
+      columns: choosable.filter((one) => one.field === true && one.staff !== true),
+    },
+    { name: m.claims_byReviewer(), columns: choosable.filter((one) => one.staff === true) },
+    { name: m.table_ofReview(), columns: choosable.filter((one) => one.field !== true) },
+  ].filter((part) => part.columns.length > 0)
+  /** one of the question's fields stays: a table of nothing but names lists no claims */
+  const last = (column: Column) =>
+    shown.filter((key) => choosable.some((one) => one.key === key && one.field === column.field))
+      .length === 1 && column.field === true
   return (
     <Menu
       name={m.table_fields()}
-      says={m.table_fieldsShown({ shown: shown.length, all: fields.length })}
+      says={m.table_fieldsShown({ shown: shown.length, all: choosable.length })}
       label={m.table_fields()}
       open={open}
       onOpen={setOpen}
     >
       <div role="group" aria-label={m.table_fields()} {...stylex.props(styles.list)}>
-        {fields.map((field) => {
-          const on = shown.includes(field.key)
-          return (
-            <label key={field.key} data-field={field.key} {...stylex.props(styles.line)}>
-              <Checkbox
-                checked={on}
-                // one of them stays: a table of nothing but names lists no claims
-                disabled={on && shown.length === 1}
-                onCheckedChange={() =>
-                  show(on ? shown.filter((key) => key !== field.key) : [...shown, field.key])
-                }
-              />
-              <span {...stylex.props(styles.name)}>{field.name}</span>
-              <span {...stylex.props(styles.many)}>{kindWord(field.kind)}</span>
-            </label>
-          )
-        })}
+        {parts.map((part) => (
+          <Fragment key={part.name}>
+            {parts.length > 1 && <p {...stylex.props(styles.part)}>{part.name}</p>}
+            {part.columns.map((column) => {
+              const on = shown.includes(column.key)
+              return (
+                <label key={column.key} data-field={column.key} {...stylex.props(styles.line)}>
+                  <Checkbox
+                    checked={on}
+                    disabled={on && last(column)}
+                    onCheckedChange={() =>
+                      show(on ? shown.filter((key) => key !== column.key) : [...shown, column.key])
+                    }
+                  />
+                  <span {...stylex.props(styles.name)}>{column.name}</span>
+                  <span {...stylex.props(styles.many)}>
+                    {column.field === true ? kindWord(column.kind) : null}
+                  </span>
+                </label>
+              )
+            })}
+          </Fragment>
+        ))}
       </div>
       <div {...stylex.props(styles.foot)}>
         <Button
