@@ -9,6 +9,8 @@ import {
   type PhaseRow,
   replacePhaseScopes,
   scopesForBatch,
+  seatPhases,
+  stepAside,
   updatePhaseFields,
 } from './db.ts'
 import type { NewPhaseSpec, PlanEdit } from './engine/edits.ts'
@@ -34,6 +36,8 @@ export interface PhaseSpecInput extends NewPhaseSpec {
 export interface PlanPhase extends PhaseRow {
   readonly itemScope: readonly string[]
   readonly participantScope: readonly string[]
+  /** how many of those it is open to are still on the roster; null where it is open to everybody */
+  readonly admits: number | null
 }
 
 /**
@@ -73,7 +77,7 @@ export const toSnapshots = (rows: readonly PhaseRow[]): PhasePlan =>
   )
 
 /** a key no other phase of this batch uses; the plan's own naming convention */
-export const freshPhaseKey = (rows: readonly PhaseRow[]): string => {
+export const freshPhaseKey = (rows: readonly Pick<PhaseRow, 'phaseKey'>[]): string => {
   const used = new Set(rows.map((row) => row.phaseKey))
   let n = rows.length + 1
   while (used.has(`stage-${n}`)) n += 1
@@ -125,6 +129,14 @@ export const planFingerprintOf = (plan: readonly PlanPhase[]): string =>
     })),
   )
 
+/**
+ * What stands where and from when, as one value: whoever arranges a plan says
+ * which one they looked at. A phase the clock has since let begin is still
+ * where it was, at the time it was due.
+ */
+export const arrangementOf = (plan: readonly PhaseRow[]): string =>
+  hashCanonicalJson(plan.map((phase) => [phase.id, phase.actualEntryAt ?? phase.plannedEntryAt]))
+
 /** a plan write whose result would hold more phases than a plan may */
 export const planTooLong = () =>
   new PlanInvalid({ refusals: [{ reason: 'plan-too-long', phaseId: null }] })
@@ -142,13 +154,17 @@ export const readPlan = (tenantId: string, batchId: string) =>
     const participantsOf = groupBy(
       scopes.participants,
       (entry) => entry.phaseId,
-      (entry) => entry.participantId,
+      (entry) => entry,
     )
-    return rows.map((row): PlanPhase => ({
-      ...row,
-      itemScope: itemsOf.get(row.id) ?? [],
-      participantScope: participantsOf.get(row.id) ?? [],
-    }))
+    return rows.map((row): PlanPhase => {
+      const people = participantsOf.get(row.id)
+      return {
+        ...row,
+        itemScope: itemsOf.get(row.id) ?? [],
+        participantScope: people?.map(({ participantId }) => participantId) ?? [],
+        admits: people?.filter(({ status }) => status === 'active').length ?? null,
+      }
+    })
   })
 
 export const fieldEditsOf = (existing: PlanPhase, spec: PhaseSpecInput): PlanEdit[] => {
@@ -173,28 +189,24 @@ export const fieldEditsOf = (existing: PlanPhase, spec: PhaseSpecInput): PlanEdi
   return edits
 }
 
-const editEvent = (edit: PlanEdit): { kind: string; plannedAt?: number | null } => {
+const editEvent = (edit: PlanEdit): string => {
   switch (edit.kind) {
     case 'rename':
-      return { kind: 'renamed' }
-    case 'set-planned':
-      return { kind: 'planned-changed', plannedAt: edit.plannedEntryAt }
+      return 'renamed'
     case 'describe':
-      return { kind: 'described' }
+      return 'described'
     case 'note-entry':
-      return { kind: 'entry-noted' }
+      return 'entry-noted'
     case 'set-profile':
-      return { kind: 'profile-changed' }
-    default:
-      return { kind: 'edited' }
+      return 'profile-changed'
   }
 }
 
 /**
- * Rewrites the plan to the submitted order: retained rows park their
- * ordinals out of the way first, so the unique (batch, ordinal) index never
- * sees a transient collision, then every slot is finalized left to right,
- * allowances included. Returns each slot's phase id.
+ * Rewrites the plan to the submitted order, allowances included, touching only
+ * what differs: each statement that writes a phase leaves a note of it, and a
+ * note nobody could tell from the one before says nothing. Returns each slot's
+ * phase id.
  */
 export const writePlanOrder = (
   tenantId: string,
@@ -204,27 +216,31 @@ export const writePlanOrder = (
   options: { events: boolean; actorId: string | null; provenance?: TemplateRow },
 ) =>
   Effect.gen(function* () {
-    const PARK = 1_000_000
-    let parked = 0
-    for (const spec of specs) {
-      if (spec.id !== undefined && existingById.has(spec.id)) {
-        yield* updatePhaseFields(tenantId, spec.id, { ordinal: PARK + parked++ })
-      }
-    }
+    const moved = specs.flatMap((spec, ordinal) => {
+      const existing = spec.id === undefined ? undefined : existingById.get(spec.id)
+      return existing === undefined || existing.ordinal === ordinal
+        ? []
+        : [{ id: existing.id, ordinal, plannedEntryAt: existing.plannedEntryAt }]
+    })
+    yield* stepAside(
+      tenantId,
+      moved.map(({ id }) => id),
+    )
     const ids: string[] = []
     for (const [index, spec] of specs.entries()) {
       const existing = spec.id !== undefined ? existingById.get(spec.id) : undefined
       if (existing) {
         const over = specOver(spec, existing)
-        const edits = options.events ? fieldEditsOf(existing, spec) : []
-        yield* updatePhaseFields(tenantId, existing.id, {
-          ordinal: index,
-          displayName: spec.displayName,
-          phaseKey: spec.phaseKey,
-          description: over.description,
-          entryNote: over.entryNote,
-          permissionProfile: over.permissionProfile,
-        })
+        const edits = fieldEditsOf(existing, spec)
+        if (edits.length > 0 || spec.phaseKey !== existing.phaseKey) {
+          yield* updatePhaseFields(tenantId, existing.id, {
+            displayName: spec.displayName,
+            phaseKey: spec.phaseKey,
+            description: over.description,
+            entryNote: over.entryNote,
+            permissionProfile: over.permissionProfile,
+          })
+        }
         const scopesChanged =
           JSON.stringify(over.itemScope) !== JSON.stringify(existing.itemScope) ||
           JSON.stringify(over.participantScope) !== JSON.stringify(existing.participantScope)
@@ -234,13 +250,11 @@ export const writePlanOrder = (
             participants: over.participantScope,
           })
         }
-        for (const edit of edits) {
-          const event = editEvent(edit)
+        for (const edit of options.events ? edits : []) {
           yield* insertPhaseEvent({
             tenantId,
             phaseId: existing.id,
-            kind: event.kind,
-            plannedAt: event.plannedAt,
+            kind: editEvent(edit),
             actorId: options.actorId,
           })
         }
@@ -289,6 +303,7 @@ export const writePlanOrder = (
         ids.push(phaseId)
       }
     }
+    yield* seatPhases(tenantId, moved)
     return ids
   })
 

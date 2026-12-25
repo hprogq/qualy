@@ -19,13 +19,11 @@ import { db } from '../db/sql.ts'
 import {
   AdvanceInvalid,
   type AdvancePhaseError,
-  BatchNoParticipants,
   BatchNotFound,
   BatchReadOnly,
   PhaseNotFound,
   PlanInvalid,
   type ReplacePlanError,
-  type SchedulePhaseError,
   TemplateNotFound,
 } from '../errors.ts'
 import { groupsOf as groupRowsOf } from '../item/group-db.ts'
@@ -39,6 +37,8 @@ import {
 import { PARTICIPANT_ACTION_CODES } from '../permissions.ts'
 import { activeParticipantByUser } from '../roster/db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
+import { type StageEdit, stageEdits } from './changes.ts'
+import { type StageAct, stageActs } from './changes-db.ts'
 import {
   batchesWithDueBoundaries,
   batchItemIds,
@@ -49,7 +49,6 @@ import {
   nextDueBoundaryAt,
   scopesForBatch,
   setPhaseActual,
-  updatePhaseFields,
 } from './db.ts'
 import {
   applyToPlan,
@@ -60,7 +59,6 @@ import {
 } from './engine/edits.ts'
 import { effectiveState } from './engine/queue.ts'
 import { deriveTimeline, type TimelineEntry } from './engine/timeline.ts'
-import type { EpochMillis } from './engine/types.ts'
 import type { ActionDecision, GateContext, GateDecision } from './gate.ts'
 import type { PhaseGates } from './gates.ts'
 import {
@@ -80,8 +78,8 @@ import {
 import { decide, effectivePhaseIndex, gateView, ratifyPending } from './standing.ts'
 import { oneTemplate } from './template-db.ts'
 
-// The stages of a round: planning them, moving through them, and the clock that
-// moves them by itself.
+// The stages of a round: what each of them is, moving through them, and the clock
+// that moves them by itself. When they run is arranged (arranging.ts).
 
 /**
  * A stage as a timeline says it, with what it narrows filing to: the items
@@ -144,6 +142,11 @@ const inPaperOrder = <I extends { readonly id: string; readonly scoreGroupId: st
 
 const FORCE_ADVANCE = 'assessment.batch.force-advance'
 
+/** one act on the stages, and everything it made different */
+export interface StageChange extends Omit<StageAct, 'moves'> {
+  readonly edits: readonly StageEdit[]
+}
+
 /** what one sweep of the clock-crossed boundaries did */
 export interface SweepReport {
   /** batches the candidate query offered */
@@ -165,6 +168,12 @@ export interface PhaseMethods {
     batchId: string,
     as: Principal,
   ) => Effect.Effect<readonly PlanPhase[], BatchNotFound | AccessDenied>
+  /** whether somebody may enter a stage before its time */
+  readonly forcesPhases: (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) => Effect.Effect<boolean>
   readonly replacePlan: (
     tenantId: string,
     batchId: string,
@@ -179,13 +188,16 @@ export interface PhaseMethods {
     { phases: readonly PlanPhase[]; warnings: readonly EditWarning[] },
     ReplacePlanError
   >
-  readonly schedulePhase: (
+  /** what was changed about the stages, by whom and from what to what; latest first */
+  readonly listPhaseChanges: (
     tenantId: string,
     batchId: string,
-    phaseId: string,
-    plannedEntryAt: EpochMillis | null,
+    page: { readonly before?: string | undefined; readonly limit: number },
     as: Principal,
-  ) => Effect.Effect<readonly PlanPhase[], SchedulePhaseError>
+  ) => Effect.Effect<
+    { readonly items: readonly StageChange[]; readonly before: string | null },
+    BatchNotFound | AccessDenied
+  >
   readonly advancePhase: (
     tenantId: string,
     batchId: string,
@@ -247,6 +259,19 @@ export const makePhaseMethods = (
   { requireRosterReach }: BatchAuthority,
   { authorizeAction }: PhaseGates,
 ): PhaseMethods => {
+  /**
+   * Measured the way managing the round is: over the units it is run from and
+   * the place everybody on it stood when they were taken on. Asked of each
+   * unit's live position instead, one unit moved to another college mid-round
+   * left the administrators who still ran the round unable to force it. A
+   * round with no units and nobody on it is nobody's in particular, so only
+   * authority over the whole tenant reaches it - never "holds the permission
+   * somewhere".
+   */
+  const mayForce = Effect.fnUntraced(function* (tenantId: string, batchId: string, as: Principal) {
+    const held = yield* rbac.listAuthorizedScope(as, FORCE_ADVANCE)
+    return (yield* batchWithinReach(tenantId, batchId, held)) ?? held.tenantWide
+  })
   return {
     getPlan: Effect.fn('Assessment.getPlan')(function* (tenantId, batchId, as) {
       const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
@@ -254,6 +279,10 @@ export const makePhaseMethods = (
       yield* requireRosterReach(as, tenantId, batchId)
       return yield* dieQuery(withDb(readPlan(tenantId, batchId)))
     }),
+
+    forcesPhases: Effect.fn('Assessment.forcesPhases')((tenantId, batchId, as) =>
+      dieQuery(withDb(mayForce(tenantId, batchId, as))),
+    ),
 
     replacePlan: Effect.fn('Assessment.replacePlan')(function* (tenantId, batchId, body, as) {
       return yield* withDb(
@@ -344,11 +373,9 @@ export const makePhaseMethods = (
                 refusals: [{ reason: 'phase-not-found', phaseId: unknown.id! }],
               })
             }
-            // One phase, named twice. writePlanOrder finalizes ordinals by
-            // spec index, so the second mention overwrites the first and the
-            // row lands wherever it was last named - past rows that were
-            // never scheduled, which is the corrupt shape normalizePlan
-            // refuses to read. Naming each phase once is also what makes the
+            // One phase, named twice, would land wherever it was last named -
+            // past rows that were never scheduled, which is the corrupt shape
+            // normalizePlan refuses to read. Naming each phase once is also what makes the
             // prefix comparison below total: every committed id is present,
             // present once, and the first ones are in their committed order.
             const named = new Set<string>()
@@ -538,85 +565,24 @@ export const makePhaseMethods = (
       ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error)))
     }),
 
-    /**
-     * Commits or withdraws one phase's time. The plan's shape does the
-     * deciding: a time may only be committed to the first phase that has
-     * none, and only withdrawn from the last that has one - so the plan is
-     * always an entered prefix, a scheduled prefix and an unscheduled
-     * suffix, which is a sentence a screen can say out loud (32.41).
-     */
-    schedulePhase: Effect.fn('Assessment.schedulePhase')(
-      function* (tenantId, batchId, phaseId, plannedEntryAt, as) {
-        return yield* withDb(
-          transaction(
-            Effect.gen(function* () {
-              const locked = yield* lockBatch(tenantId, batchId, as)
-              if (!locked) return yield* new BatchNotFound()
-              yield* requireRosterReach(as, tenantId, batchId)
-              if (locked.status === 'archived') return yield* new BatchReadOnly()
-              const now = yield* Clock.currentTimeMillis
-              const plan = toSnapshots(yield* listPhaseRows(tenantId, batchId))
-              if (!plan.some((phase) => phase.id === phaseId)) return yield* new PhaseNotFound()
-              // the clock first, so a boundary that already fired is history
-              // rather than something still being scheduled
-              yield* ratifyPending(tenantId, batchId, plan, now)
-              const current = toSnapshots(yield* listPhaseRows(tenantId, batchId))
-              const review = reviewPlanEdit(current, now, {
-                kind: 'set-planned',
-                phaseId,
-                plannedEntryAt,
-              })
-              if (review.refusals.length > 0) {
-                return yield* new PlanInvalid({ refusals: review.refusals })
-              }
-              // The first time somebody puts a phase in the diary, the batch
-              // stops being a draft. Nothing is created here: the roster and
-              // the access baseline were settled when the batch was created,
-              // so this only checks that there is somebody to enroll and puts
-              // the batch into service.
-              if (locked.status === 'draft' && plannedEntryAt !== null) {
-                if ((yield* rosterAnchors(tenantId, batchId)).length === 0) {
-                  return yield* new BatchNoParticipants()
-                }
-                yield* updateBatchFields(tenantId, batchId, { status: 'active' })
-              }
-              yield* updatePhaseFields(tenantId, phaseId, { plannedEntryAt })
-              yield* insertPhaseEvent({
-                tenantId,
-                phaseId,
-                kind: plannedEntryAt === null ? 'unscheduled' : 'scheduled',
-                plannedAt: plannedEntryAt,
-                actorId: as.userId,
-              })
-              // the timetable moved: screens showing it re-read, and the
-              // scheduler re-aims its alarm at whatever is now next
-              yield* announce(tenantId, batchId, [{ kind: 'plan-changed' }])
-              // And withdrawing the last of them releases it again. Only a
-              // batch that never actually entered a phase can go back: once
-              // something has happened, it happened. The roster stays - a
-              // draft has one too now, and throwing it away would lose
-              // whatever the administrator had adjusted on it.
-              if (plannedEntryAt === null && locked.status === 'active') {
-                const after = yield* listPhaseRows(tenantId, batchId)
-                const running = after.some(
-                  (row) => row.actualEntryAt !== null || row.plannedEntryAt !== null,
-                )
-                if (!running) {
-                  yield* updateBatchFields(tenantId, batchId, { status: 'draft' })
-                }
-              }
-              yield* recordConfigChange(
-                tenantId,
-                batchId,
-                locked.status,
-                { phaseSchedule: { phaseId, plannedEntryAt } },
-                as.userId,
-                null,
-              )
-              return yield* readPlan(tenantId, batchId)
-            }),
-          ),
-        ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error)))
+    listPhaseChanges: Effect.fn('Assessment.listPhaseChanges')(
+      function* (tenantId, batchId, page, as) {
+        const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
+        if (!batch) return yield* new BatchNotFound()
+        yield* requireRosterReach(as, tenantId, batchId)
+        const acts = yield* dieQuery(
+          withDb(stageActs(tenantId, batchId, { ...page, limit: page.limit + 1 })),
+        )
+        const shown = acts.slice(0, page.limit)
+        return {
+          // an act that only wrote again what was there has nothing to show;
+          // the page is shorter by it, and the next one starts after it
+          items: shown.flatMap(({ moves, ...act }): readonly StageChange[] => {
+            const edits = stageEdits(moves)
+            return edits.length === 0 ? [] : [{ ...act, edits }]
+          }),
+          before: acts.length > page.limit ? shown.at(-1)!.id : null,
+        }
       },
     ),
 
@@ -662,16 +628,7 @@ export const makePhaseMethods = (
               return yield* new AdvanceInvalid({ reason: 'force-required' })
             }
             if (input.force === true) {
-              // Measured the way managing the round is: over the units it
-              // is run from and the place everybody on it stood when they
-              // were taken on. Asked of each unit's live position instead,
-              // one unit moved to another college mid-round left the
-              // administrators who still ran the round unable to force it.
-              // A round with no units and nobody on it is nobody's in
-              // particular, so only authority over the whole tenant reaches
-              // it - never "holds the permission somewhere".
-              const held = yield* rbac.listAuthorizedScope(as, FORCE_ADVANCE)
-              if (!((yield* batchWithinReach(tenantId, batchId, held)) ?? held.tenantWide)) {
+              if (!(yield* mayForce(tenantId, batchId, as))) {
                 return yield* new AccessDenied({ reason: FORCE_ADVANCE })
               }
               if (input.reason === undefined || input.reason.trim() === '') {

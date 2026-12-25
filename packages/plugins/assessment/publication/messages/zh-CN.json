@@ -204,5 +204,13 @@
   "error_scoring": "暂时无法计算成绩，请稍后重试",
   "error_unscored": "{total} 人的成绩无法计算，未生成公示",
   "error_moment": "{reason, select, round_not_begun {批次尚未开始} before_round_began {该时间早于批次开始时间} other {该时间晚于当前时间}}",
-  "error_refused": "{reason, select, round_archived {批次已归档，无法执行此操作} nobody_in_round {该时间点没有参评人} confirmed {公示已确认} opened {公示已开始，无法执行此操作} not_open {公示尚未开始} ended {公示已结束} closes_before_opening {结束时间须晚于开始时间} closes_in_the_past {结束时间须晚于当前时间} stage_gone {所选阶段已不存在，请重新选择} stage_over {所选阶段已结束，请重新选择} does_not_check {公示数据与批次记录不一致，请核对后重新生成} other {可见范围包含已不存在的内容，请刷新后重试}}"
+  "error_refused": "{reason, select, round_archived {批次已归档，无法执行此操作} nobody_in_round {该时间点没有参评人} confirmed {公示已确认} opened {公示已开始，无法执行此操作} not_open {公示尚未开始} ended {公示已结束} closes_before_opening {结束时间须晚于开始时间} closes_in_the_past {结束时间须晚于当前时间} stage_gone {所选阶段已不存在，请重新选择} stage_over {所选阶段已结束，请重新选择} does_not_check {公示数据与批次记录不一致，请核对后重新生成} other {可见范围包含已不存在的内容，请刷新后重试}}",
+  "following_title": "公示",
+  "following_undated": "未设定时间",
+  "following_from": "{from} 开始",
+  "following_span": "{from} 至 {until}",
+  "following_along": "随阶段时间调整",
+  "following_moves": "「{name}」的公示期随之调整",
+  "following_loses": "「{name}」跟随该阶段",
+  "following_losesSays": "删除后需要重新设定公示时间。"
 }

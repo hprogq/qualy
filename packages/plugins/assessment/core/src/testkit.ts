@@ -9,7 +9,10 @@
 import { assembledLayer } from '@qualy/api-kit/assembled'
 import type { Contributed } from '@qualy/plugin-kit'
 import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
-import { Layer } from 'effect'
+import type { Principal } from '@qualy/rbac-contract'
+import { Clock, Effect, Layer } from 'effect'
+import { effectiveState } from './phase/engine/queue.ts'
+import { arrangementOf, toSnapshots } from './phase/plan.ts'
 import {
   ItemTypeCatalog,
   ScoringAuthoringPolicyCatalog,
@@ -22,7 +25,7 @@ import {
 import { bindAuthoringPolicies } from './scoring/authoring-policy-provider.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
 import { bindScoringRuntimes } from './scoring/runtime-provider.ts'
-import { serviceLayer } from './server/index.ts'
+import { Assessment, serviceLayer } from './server/index.ts'
 
 export { Assessment } from './server/index.ts'
 export { roundHistoryLayer } from './history/service.ts'
@@ -34,6 +37,32 @@ export { auditStoredPlans } from './scoring/stored-plans.ts'
 export { scaledAmount } from './scoring/builtins.ts'
 export { constantDriver } from './item/constant.ts'
 export { PRESET_REASONS } from './review/reasons.ts'
+
+/** one phase given a time or relieved of it, with whatever else has not begun left as it is */
+export const schedulePhase = (
+  tenantId: string,
+  batchId: string,
+  phaseId: string,
+  plannedEntryAt: number | null,
+  as: Principal,
+) =>
+  Effect.gen(function* () {
+    const assessment = yield* Assessment
+    const plan = yield* assessment.getPlan(tenantId, batchId, as)
+    const begun = effectiveState(toSnapshots(plan), yield* Clock.currentTimeMillis).index + 1
+    return yield* assessment.arrangePhases(
+      tenantId,
+      batchId,
+      {
+        phases: plan.slice(begun).map((phase) => ({
+          id: phase.id,
+          plannedEntryAt: phase.id === phaseId ? plannedEntryAt : phase.plannedEntryAt,
+        })),
+        expected: arrangementOf(plan),
+      },
+      as,
+    )
+  })
 
 const byKey = <K extends string, T extends { readonly [key in K]: string }>(
   key: K,

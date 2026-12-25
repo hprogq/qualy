@@ -41,6 +41,7 @@ export const useChoosing = <
   hereOf,
   rule,
   people = [],
+  begun,
   numbers = [],
 }: {
   units: readonly Unit[]
@@ -50,13 +51,18 @@ export const useChoosing = <
   rule: Rule<Person>
   /** the ones taken as it opens */
   people?: readonly Person[]
+  /** or the whole of a choice that was made here before, units and all */
+  begun?: Selection<Person> | undefined
   /** numbers it is opened on, for whoever has them to be taken */
   numbers?: readonly string[]
 }) => {
-  const [selection, setSelection] = useState<Selection<Person>>(() => ({
-    ...nobody<Person>(),
-    people: new Map(people.map((one) => [rule.idOf(one), one])),
-  }))
+  const [selection, setSelection] = useState<Selection<Person>>(
+    () =>
+      begun ?? {
+        ...nobody<Person>(),
+        people: new Map(people.map((one) => [rule.idOf(one), one])),
+      },
+  )
   const counts = useMemo(
     () => countsOf(units, hereOf, selection, rule),
     [units, hereOf, selection, rule],

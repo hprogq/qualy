@@ -458,10 +458,15 @@ const buildBatch = async (
     })
   }
   log(`${name}: ${items} question(s) with ${STUDENTS} determination(s) each`)
+  const { arrangement } = must(
+    await api.call<{ arrangement: string }>('GET', `/assessment/batches/${batchId}/phases`),
+    `${name} plan`,
+  )
   const opensAt = Date.now() + 3_000
   must(
-    await api.call('PUT', `/assessment/batches/${batchId}/phases/${entryPhase.id}/schedule`, {
-      plannedEntryAt: new Date(opensAt).toISOString(),
+    await api.call('PUT', `/assessment/batches/${batchId}/phases/arrangement`, {
+      expected: arrangement,
+      phases: [{ id: entryPhase.id, plannedEntryAt: new Date(opensAt).toISOString() }],
     }),
     `${name} schedule`,
   )

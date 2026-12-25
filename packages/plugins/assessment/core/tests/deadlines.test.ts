@@ -18,6 +18,7 @@ import {
   THREE_DAYS,
   withoutDeadlines,
 } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // The time somebody is given to answer (assessment-design §32.120): who has to
 // choose it, what may be done until it runs out whatever stage the round is
@@ -213,8 +214,7 @@ describe.runIf(postgresAvailable)('time given to answer', () => {
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
           const { entryId, instanceId } = yield* submitted(f, g, g.p1, f.s1)
           const plan = yield* assessment.getPlan(f.t, g.batch.id, admin)
-          const ends = (at: number) =>
-            assessment.schedulePhase(f.t, g.batch.id, plan[1]!.id, at, admin)
+          const ends = (at: number) => schedulePhase(f.t, g.batch.id, plan[1]!.id, at, admin)
           // two days and a bit: the end of reviewing is offered beside the days
           const later = Date.now() + 2 * DAY + 3_600_000
           yield* ends(later)

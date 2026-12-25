@@ -240,10 +240,15 @@ export const scoreByFormula = async (
     'recognition contract',
     'the contract names no recognition for the active revision',
   )
+  const { arrangement } = must(
+    await admin.call<{ arrangement: string }>('GET', `/assessment/batches/${batchId}/phases`),
+    'read the plan',
+  )
   const opensAt = Date.now() + 3_000
   must(
-    await admin.call('PUT', `/assessment/batches/${batchId}/phases/${entryPhase.id}/schedule`, {
-      plannedEntryAt: new Date(opensAt).toISOString(),
+    await admin.call('PUT', `/assessment/batches/${batchId}/phases/arrangement`, {
+      expected: arrangement,
+      phases: [{ id: entryPhase.id, plannedEntryAt: new Date(opensAt).toISOString() }],
     }),
     'schedule entry phase',
   )

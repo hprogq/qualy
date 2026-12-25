@@ -23,8 +23,8 @@ import {
   TemplateNotFound,
 } from '../errors.ts'
 import { OFFERED_PHASE_CODES, PHASE_GATED_CODES } from '../permission-codes.ts'
-import { MAX_PLAN_PHASES } from './limits.ts'
-import { idsUpTo, isoInstant } from './shared.ts'
+import { MAX_NUMBERS_PASTED, MAX_PLAN_PHASES, MAX_STAGE_PEOPLE } from './limits.ts'
+import { chosenPeople, idsUpTo, isoInstant } from './shared.ts'
 
 // The stages of a round, the timeline they make, and the plans kept for the
 // next one.
@@ -40,7 +40,8 @@ const phaseView = Schema.Struct({
   actualEntryAt: Schema.NullOr(Schema.String),
   permissionProfile: Schema.Array(Schema.String),
   itemScope: Schema.Array(Schema.String),
-  participantScope: Schema.Array(Schema.String),
+  /** how many people it is open to only; null where it is open to everybody */
+  admits: Schema.NullOr(Schema.Number),
   sourceTemplateId: Schema.NullOr(Schema.String),
   sourceTemplateVersion: Schema.NullOr(Schema.Number),
 })
@@ -57,9 +58,8 @@ export const permissionProfileInput = Schema.Array(
 /**
  * One phase as a plan write states it: with an id it replaces that phase's
  * editable fields, without one it is an insertion at its position. Times are
- * deliberately absent - a plan write states structure, and when each phase
- * begins is committed one phase at a time through schedulePhase. The two
- * scopes are the supplementary-phase allowances: empty means unrestricted,
+ * deliberately absent - a plan write states what each phase is, and when they
+ * begin is arranged through arrangePhases. The two scopes are the supplementary-phase allowances: empty means unrestricted,
  * and on a spec that names an existing phase an absent field leaves the
  * stored value alone, so a caller that echoes back a partial view of a plan
  * cannot blank what it never rendered.
@@ -75,7 +75,7 @@ const phaseSpec = Schema.Struct({
   // as many people as one roster write may name, and more items than a
   // round carries
   itemScope: Schema.optional(idsUpTo(1000)),
-  participantScope: Schema.optional(idsUpTo(5000)),
+  participantScope: Schema.optional(idsUpTo(MAX_STAGE_PEOPLE)),
 })
 
 /** a whole plan, or a whole timeline template, as one write states it */
@@ -92,6 +92,20 @@ const storedPhaseSpec = Schema.Struct({
   itemScope: Schema.optional(Schema.Array(Schema.String)),
   participantScope: Schema.optional(Schema.Array(Schema.String)),
 })
+
+/** a phase that has not begun, at its place among the others; one with no id is added here */
+const arrangedPhase = Schema.Union([
+  Schema.Struct({ id: uuidInput, plannedEntryAt: Schema.NullOr(isoInstant) }),
+  Schema.Struct({
+    add: Schema.Struct({
+      displayName: trimmedName(100),
+      description: Schema.optional(boundedText(500)),
+      entryNote: Schema.optional(boundedText(200)),
+      permissionProfile: Schema.optional(permissionProfileInput),
+    }),
+    plannedEntryAt: Schema.NullOr(isoInstant),
+  }),
+])
 
 const planWarning = Schema.Struct({
   reason: Schema.String,
@@ -146,6 +160,46 @@ const timelineEntry = Schema.Struct({
   scope: timelineScope,
 })
 
+const stagePerson = Schema.Struct({
+  participantId: Schema.String,
+  name: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  unitId: Schema.String,
+  unitName: Schema.NullOr(Schema.String),
+  /** the unit above theirs, as the round has it */
+  above: Schema.NullOr(Schema.String),
+})
+
+const instantOrNone = Schema.NullOr(Schema.String)
+const stage = Schema.String
+/** one thing an act made different about the stages, each named as it is called afterwards */
+const stageEdit = Schema.Union([
+  Schema.Struct({ of: Schema.Literals(['added', 'removed']), stage, at: instantOrNone }),
+  Schema.Struct({ of: Schema.Literal('entered'), stage, at: Schema.String, due: instantOrNone }),
+  Schema.Struct({ of: Schema.Literal('time'), stage, from: instantOrNone, to: instantOrNone }),
+  Schema.Struct({ of: Schema.Literal('order'), stages: Schema.Array(stage) }),
+  Schema.Struct({
+    of: Schema.Literal('opens'),
+    stage,
+    opened: Schema.Array(Schema.String),
+    closed: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    of: Schema.Literals(['items', 'people']),
+    stage,
+    from: Schema.Number,
+    to: Schema.Number,
+  }),
+  Schema.Struct({ of: Schema.Literal('name'), stage, from: Schema.String }),
+  Schema.Struct({
+    of: Schema.Literal('entryNote'),
+    stage,
+    from: Schema.String,
+    to: Schema.String,
+  }),
+  Schema.Struct({ of: Schema.Literal('description'), stage }),
+])
+
 const templateKind = Schema.Literals(['timeline', 'phase'])
 
 const templateView = Schema.Struct({
@@ -172,6 +226,10 @@ export const phaseEndpoints = [
       phases: Schema.Array(phaseView),
       /** the plan's structure as read; a whole-plan write hands it back */
       planFingerprint: Schema.String,
+      /** what stands where and from when; whoever arranges it hands it back */
+      arrangement: Schema.String,
+      /** the reader may enter a stage before its time */
+      forces: Schema.Boolean,
     }),
     error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
@@ -203,17 +261,19 @@ export const phaseEndpoints = [
     }),
     error: [BatchNotFound, BatchReadOnly, TemplateNotFound, PlanInvalid, AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  // when a phase is due to begin, as an idempotent sub-resource: a time
-  // schedules it, null withdraws the schedule. Time is committed from the
-  // top of the plan down and withdrawn from the bottom up (32.41)
-  HttpApiEndpoint.put('schedulePhase', '/assessment/batches/:batchId/phases/:phaseId/schedule', {
-    params: Schema.Struct({ batchId: uuidInput, phaseId: uuidInput }),
-    payload: Schema.Struct({ plannedEntryAt: Schema.NullOr(isoInstant) }),
+  // everything that has not begun, in the order it is to run and each with
+  // its time: moved, put in another order, added to or taken from in one act
+  // (32.123). Whichever phase is not named goes away
+  HttpApiEndpoint.put('arrangePhases', '/assessment/batches/:batchId/phases/arrangement', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: Schema.Struct({
+      phases: Schema.Array(arrangedPhase).check(Schema.isMaxLength(MAX_PLAN_PHASES)),
+      expected: Schema.String.check(Schema.isMaxLength(128)),
+    }),
     success: Schema.Struct({ phases: Schema.Array(phaseView) }),
     error: [
       BatchNotFound,
       BatchReadOnly,
-      PhaseNotFound,
       PlanInvalid,
       // the first time a phase is given a time, the batch starts running,
       // and a batch that can enroll nobody may not
@@ -221,6 +281,82 @@ export const phaseEndpoints = [
       AccessDenied,
       BadRequest,
     ],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('listPhaseChanges', '/assessment/batches/:batchId/phases/changes', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct(pageQuery),
+    success: pageOf(
+      Schema.Struct({
+        id: Schema.String,
+        at: Schema.String,
+        /** null for the clock */
+        actorName: Schema.NullOr(Schema.String),
+        /** why, where a stage was entered before its time */
+        reason: Schema.NullOr(Schema.String),
+        /** the timeline template the stages were copied from */
+        template: Schema.NullOr(Schema.String),
+        edits: Schema.Array(stageEdit),
+      }),
+    ),
+    error: [BatchNotFound, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  // whom a stage can be opened to: the units with how many stand at each, and
+  // the ones it is open to now
+  HttpApiEndpoint.get('getPhasePeople', '/assessment/batches/:batchId/phases/people', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({ phaseId: Schema.optional(uuidInput) }),
+    success: Schema.Struct({
+      units: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          parentId: Schema.NullOr(Schema.String),
+          /** whoever stands at it itself */
+          many: Schema.Number,
+        }),
+      ),
+      people: Schema.Array(stagePerson),
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('findPhasePeople', '/assessment/batches/:batchId/phases/people/found', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({
+      unitId: Schema.optional(uuidInput),
+      search: Schema.optional(boundedText(100)),
+    }),
+    success: Schema.Struct({
+      people: Schema.Array(stagePerson),
+      /** how many there are, of whom the first are given */
+      many: Schema.Number,
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.post(
+    'findPhasePeopleByNumber',
+    '/assessment/batches/:batchId/phases/people/found',
+    {
+      params: Schema.Struct({ batchId: uuidInput }),
+      payload: Schema.Struct({
+        numbers: Schema.Array(
+          Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+        ).check(Schema.isMaxLength(MAX_NUMBERS_PASTED)),
+      }),
+      success: Schema.Struct({
+        people: Schema.Array(stagePerson),
+        /** nobody on the roster has these */
+        missing: Schema.Array(Schema.String),
+      }),
+      error: [BatchNotFound, AccessDenied],
+    },
+  ).middleware(Authenticated),
+  // who a choice comes to, one by one: what a stage keeps is people, and a
+  // unit is only the ones who stand in it at that moment
+  HttpApiEndpoint.post('choosePhasePeople', '/assessment/batches/:batchId/phases/people/chosen', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    payload: chosenPeople,
+    success: Schema.Struct({ participantIds: Schema.Array(Schema.String) }),
+    error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
   // advancement replaces which phase is current, one boundary at a time
   HttpApiEndpoint.put('advancePhase', '/assessment/batches/:batchId/phase', {

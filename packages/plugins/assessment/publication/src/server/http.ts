@@ -164,6 +164,20 @@ export const publicationApiHandlers = HttpApiBuilder.group(
         }
       }),
 
+      listFollowing: Effect.fn('assessmentPublication.following.handler')(function* ({ params }) {
+        const { reading } = yield* Publications
+        const principal = yield* CurrentUser
+        const items = yield* reading.following(principal.tenantId, params.batchId, principal)
+        return {
+          items: items.map(({ publication, standing, stageId }) => ({
+            id: publication.id,
+            name: publication.name,
+            state: standing.state,
+            stageId,
+          })),
+        }
+      }),
+
       makePublication: Effect.fn('assessmentPublication.make.handler')(function* ({
         params,
         payload,

@@ -19,6 +19,7 @@ import {
   assessmentTestLayer,
   constantDriver,
   roundHistoryLayer,
+  schedulePhase,
 } from '@qualy/plugin-assessment/testkit'
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
 import { entities as auditEntities } from '@qualy/plugin-audit/db'
@@ -351,7 +352,7 @@ export const world = (slug: string) =>
     /** the times the last two stages begin, both ahead */
     const showAt = Math.ceil(Date.now() / 1000) * 1000 + HOUR
     const closeAt = showAt + 24 * HOUR
-    yield* assessment.schedulePhase(t, batch.id, filling, Date.now() + HOUR / 2, admin)
+    yield* schedulePhase(t, batch.id, filling, Date.now() + HOUR / 2, admin)
     yield* assessment.advancePhase(
       t,
       batch.id,
@@ -359,7 +360,7 @@ export const world = (slug: string) =>
       admin,
     )
     const schedule = (stageId: string, when: number | null) =>
-      assessment.schedulePhase(t, batch.id, stageId, when, admin)
+      schedulePhase(t, batch.id, stageId, when, admin)
 
     const { rows } = yield* runSql<{ id: string; user_id: string }>(
       sql`select id, user_id from batch_participants where batch_id = ${batch.id}`,

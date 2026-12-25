@@ -8,6 +8,7 @@ import { parseSpec } from '../src/server/http/phases.ts'
 import { type PhaseSpecInput, planFingerprintOf, type PlanPhase } from '../src/phase/plan.ts'
 import { MAX_PLAN_PHASES } from '../src/api/limits.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // A plan write states the plan it wants, and every caller states it by
 // echoing back the plan it read. Two things follow, and both were wrong:
@@ -189,13 +190,7 @@ describe.runIf(postgresAvailable).concurrent('plan writes', () => {
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         // committing the first time is what starts the batch; nothing has
         // been entered yet, which is the ordinary shape of a running round
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
 
         const swapped = yield* Effect.exit(
           assessment.replacePlan(
@@ -231,13 +226,7 @@ describe.runIf(postgresAvailable).concurrent('plan writes', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
 
         // the scheduled phase named again behind the unscheduled one. The
         // committed ids are still the prefix, so the reorder comparison sees

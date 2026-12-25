@@ -263,7 +263,7 @@ const plugin = Plugin.define(
   Ui.page({
     id: 'assessment/batch-phases',
     path: '/assessment/batches/:batchId/phases',
-    component: Ui.react('./client/BatchPhasesPage'),
+    component: Ui.react('./client/stages/StagesPage'),
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.navigation_phases),

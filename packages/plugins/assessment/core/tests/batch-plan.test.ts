@@ -7,6 +7,7 @@ import { Assessment } from '../src/server/index.ts'
 import { HOUR, phase, rowsOf, seed, tagOf, toSpec } from './support/batches.ts'
 import { startBatch } from './support/lifecycle.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // The plan of a round: its stages, their times and the templates they come from.
 
@@ -21,7 +22,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
     await db?.dispose()
   })
 
-  it('commits times from the top down, withdraws them from the bottom up', async () => {
+  it('leaves no phase with a time behind one that has none', async () => {
     const exit = await run(
       db.url,
       Effect.gen(function* () {
@@ -52,23 +53,11 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
 
         // the second phase cannot take a time while the first has none
         const outOfOrder = yield* Effect.exit(
-          assessment.schedulePhase(f.tenant, batch.id, plan[1]!.id, Date.now() + HOUR, f.principal),
+          schedulePhase(f.tenant, batch.id, plan[1]!.id, Date.now() + HOUR, f.principal),
         )
         // in order, it is accepted, and the audit says so
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[1]!.id,
-          Date.now() + 3 * HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
+        yield* schedulePhase(f.tenant, batch.id, plan[1]!.id, Date.now() + 3 * HOUR, f.principal)
         const audited = rowsOf<{ kind: string }>(
           yield* runSql(sql`
             select kind from phase_events where phase_id = ${plan[0]!.id} and kind = 'scheduled'`),
@@ -76,9 +65,9 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
 
         // and a time comes back off the end, never out of the middle
         const middle = yield* Effect.exit(
-          assessment.schedulePhase(f.tenant, batch.id, plan[0]!.id, null, f.principal),
+          schedulePhase(f.tenant, batch.id, plan[0]!.id, null, f.principal),
         )
-        yield* assessment.schedulePhase(f.tenant, batch.id, plan[1]!.id, null, f.principal)
+        yield* schedulePhase(f.tenant, batch.id, plan[1]!.id, null, f.principal)
         const after = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         return { outOfOrder, audited, middle, after }
       }),
@@ -94,7 +83,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
         .map((entry) => entry.reason)
     expect(refusalsIn(outOfOrder)).toContain('schedule-out-of-order')
     expect(audited).toHaveLength(1)
-    expect(refusalsIn(middle)).toContain('unschedule-not-from-tail')
+    expect(refusalsIn(middle)).toContain('schedule-out-of-order')
     expect(after.map((row) => row.plannedEntryAt)).toEqual([after[0]!.plannedEntryAt, null, null])
     expect(after[0]!.plannedEntryAt).not.toBeNull()
   })
@@ -172,7 +161,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
         const timetable = yield* assessment.getPlan(f.tenant, round.id, f.principal)
         yield* assessment.advancePhase(f.tenant, round.id, { to: timetable[0]!.id }, f.principal)
         // the second boundary has promised a time, so entering it is forced
-        yield* assessment.schedulePhase(
+        yield* schedulePhase(
           f.tenant,
           round.id,
           timetable[1]!.id,
@@ -268,7 +257,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
         )
         const timetable = yield* assessment.getPlan(f.tenant, round.id, f.principal)
         yield* assessment.advancePhase(f.tenant, round.id, { to: timetable[0]!.id }, f.principal)
-        yield* assessment.schedulePhase(
+        yield* schedulePhase(
           f.tenant,
           round.id,
           timetable[1]!.id,
@@ -358,13 +347,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
           assessment.advancePhase(f.tenant, batch.id, { to: plan[2]!.id }, f.principal),
         )
         // once a phase has a time, entering it early overrides that promise
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[1]!.id,
-          Date.now() + 3 * HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[1]!.id, Date.now() + 3 * HOUR, f.principal)
         const unforced = yield* Effect.exit(
           assessment.advancePhase(f.tenant, batch.id, { to: plan[1]!.id }, f.principal),
         )
@@ -448,13 +431,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
         const waiting = yield* assessment.timeline(f.tenant, batch.id)
         // and once the stage has a time, the sentence has been answered
         yield* assessment.advancePhase(f.tenant, batch.id, { to: plan[0]!.id }, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[1]!.id,
-          Date.now() + 86_400_000,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[1]!.id, Date.now() + 86_400_000, f.principal)
         const scheduled = yield* assessment.timeline(f.tenant, batch.id)
         return { noted, waiting, scheduled }
       }),
@@ -496,7 +473,7 @@ describe.runIf(postgresAvailable).concurrent('the plan of a round', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(f.tenant, batch.id, plan[0]!.id, planned, f.principal)
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, planned, f.principal)
 
         // before the boundary: no phase in effect, the gate fails closed
         const before = yield* assessment.gate(f.tenant, batch.id, 'assessment.entry.submit')

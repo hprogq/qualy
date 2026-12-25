@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   instantToLocal,
   localToInstant,
+  momentOfReading,
   offsetMinutesAt,
+  readingAtMoment,
   wallClockExists,
   wallClockOf,
 } from '../src/lib/instant.ts'
@@ -196,6 +198,20 @@ describe('a wall clock in a named zone', () => {
       minute: 0,
       second: 0,
     })
+  })
+
+  it('counts in days of the wall, each the same hour whatever the clocks did', () => {
+    const zone = 'America/New_York'
+    const DAY = 86_400_000
+    // nine in the morning, with the seconds nobody typed
+    const saturday = Date.parse('2024-03-09T14:00:28.160Z')
+    const monday = momentOfReading(readingAtMoment(saturday, zone) + 2 * DAY, zone)
+    expect(new Date(monday).toISOString()).toBe('2024-03-11T13:00:28.160Z')
+    expect(momentOfReading(readingAtMoment(saturday, zone), zone)).toBe(saturday)
+    // and one the wall never shows is the first there is after it
+    expect(new Date(momentOfReading(Date.parse('2024-03-10T02:30:00Z'), zone)).toISOString()).toBe(
+      '2024-03-10T07:00:00.000Z',
+    )
   })
 
   it('reads midnight as the start of a day, never as its 24th hour', () => {

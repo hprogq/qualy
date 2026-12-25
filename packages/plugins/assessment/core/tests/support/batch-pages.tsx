@@ -5,7 +5,7 @@ import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
 import BatchAccessPage from '../../src/client/BatchAccessPage.tsx'
 import BatchListPage from '../../src/client/BatchListPage.tsx'
 import BatchOverviewPage from '../../src/client/BatchOverviewPage.tsx'
-import BatchPhasesPage from '../../src/client/BatchPhasesPage.tsx'
+import StagesPage from '../../src/client/stages/StagesPage.tsx'
 import BatchSettingsPage from '../../src/client/BatchSettingsPage.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 
@@ -305,7 +305,7 @@ export const screen = (
     routes: [
       { path: '/assessment/batches', element: <BatchListPage /> },
       { path: '/assessment/batches/:batchId', element: workspace(<BatchOverviewPage />) },
-      { path: '/assessment/batches/:batchId/phases', element: workspace(<BatchPhasesPage />) },
+      { path: '/assessment/batches/:batchId/phases', element: workspace(<StagesPage />) },
       { path: '/assessment/batches/:batchId/access', element: workspace(<BatchAccessPage />) },
       { path: '/assessment/batches/:batchId/settings', element: workspace(<BatchSettingsPage />) },
     ],

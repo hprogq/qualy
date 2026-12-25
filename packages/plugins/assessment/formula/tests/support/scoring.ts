@@ -3,7 +3,7 @@
 // publication to somebody's account.
 
 import { ItemPayloadInvalid, type ItemTypeDriver } from '@qualy/plugin-assessment/plugin'
-import { Assessment, assessmentTestLayer } from '@qualy/plugin-assessment/testkit'
+import { Assessment, assessmentTestLayer, schedulePhase } from '@qualy/plugin-assessment/testkit'
 import { runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { Effect, Layer, Schema } from 'effect'
@@ -73,7 +73,7 @@ export const openRound = (slug: string) =>
     const specs = [phase('entry', ['assessment.entry.record']), phase('archive')]
     yield* assessment.replacePlan(f.t, batchId, { specs }, as)
     const [entry] = yield* assessment.getPlan(f.t, batchId, as)
-    yield* assessment.schedulePhase(f.t, batchId, entry!.id, Date.now() + 3_600_000, as)
+    yield* schedulePhase(f.t, batchId, entry!.id, Date.now() + 3_600_000, as)
     yield* assessment.advancePhase(
       f.t,
       batchId,

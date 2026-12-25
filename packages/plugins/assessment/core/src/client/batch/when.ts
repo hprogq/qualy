@@ -24,6 +24,8 @@ export interface When {
   moment: (at: number) => string
   /** the same for an end: midnight belongs to the day it ends, not the one it begins */
   until: (at: number) => string
+  /** the day an end belongs to */
+  dayUntil: (at: number) => string
   /** both edges of a span, with everything repeated between them dropped */
   span: (from: number | null, to: number | null) => string | null
 }
@@ -54,6 +56,7 @@ export const useWhen = (zone?: string): When => {
     time,
     moment,
     until: (at) => (midnight(at) ? m.when_endOf({ day: day(at - 1) }) : moment(at)),
+    dayUntil: (at) => day(midnight(at) ? at - 1 : at),
     // both edges or nothing: a span with one end is a sentence, and the
     // caller is the one that knows how to say it
     span: (from, to) =>

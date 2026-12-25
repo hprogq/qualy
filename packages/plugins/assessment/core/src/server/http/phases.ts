@@ -1,9 +1,16 @@
 import { Effect } from 'effect'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
-import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
+import { type BadRequest, cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import type { EditWarning } from '../../phase/engine/edits.ts'
-import { type PhaseSpecInput, planFingerprintOf, type PlanPhase } from '../../phase/plan.ts'
+import type { StageEdit } from '../../phase/changes.ts'
+import type { ArrangedPhase } from '../../phase/engine/arrangement.ts'
+import {
+  arrangementOf,
+  type PhaseSpecInput,
+  planFingerprintOf,
+  type PlanPhase,
+} from '../../phase/plan.ts'
 import type { TemplateRow } from '../../phase/template-db.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
@@ -20,7 +27,7 @@ const toPhaseDto = (row: PlanPhase) => ({
   actualEntryAt: isoOf(row.actualEntryAt),
   permissionProfile: row.permissionProfile,
   itemScope: row.itemScope,
-  participantScope: row.participantScope,
+  admits: row.admits,
   sourceTemplateId: row.sourceTemplateId,
   sourceTemplateVersion: row.sourceTemplateVersion,
 })
@@ -81,12 +88,46 @@ const templateDto = (row: TemplateRow) => ({
   phases: (row.phases as unknown as readonly PhaseSpecInput[]).map(specDto),
 })
 
+type WireArranged = (
+  | { readonly id: string }
+  | { readonly add: Extract<ArrangedPhase, { add: unknown }>['add'] }
+) & { readonly plannedEntryAt: string | null }
+
+const parseArranged = (one: WireArranged): Effect.Effect<ArrangedPhase, BadRequest> =>
+  Effect.map(
+    one.plannedEntryAt === null ? Effect.succeed(null) : parseInstant(one.plannedEntryAt),
+    (plannedEntryAt) =>
+      'id' in one ? { id: one.id, plannedEntryAt } : { add: one.add, plannedEntryAt },
+  )
+
+const at = (ms: number) => new Date(ms).toISOString()
+
+/** an edit with its instants as the wire carries them */
+const toEditDto = (edit: StageEdit) => {
+  switch (edit.of) {
+    case 'added':
+    case 'removed':
+      return { ...edit, at: isoOf(edit.at) }
+    case 'entered':
+      return { ...edit, at: at(edit.at), due: isoOf(edit.due) }
+    case 'time':
+      return { ...edit, from: isoOf(edit.from), to: isoOf(edit.to) }
+    default:
+      return edit
+  }
+}
+
 export const phaseHandlers = handlersOf({
   getPhases: Effect.fn('assessment.getPhases.handler')(function* ({ params }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
     const phases = yield* assessment.getPlan(principal.tenantId, params.batchId, principal)
-    return { phases: phases.map(toPhaseDto), planFingerprint: planFingerprintOf(phases) }
+    return {
+      phases: phases.map(toPhaseDto),
+      planFingerprint: planFingerprintOf(phases),
+      arrangement: arrangementOf(phases),
+      forces: yield* assessment.forcesPhases(principal.tenantId, params.batchId, principal),
+    }
   }),
 
   putPhases: Effect.fn('assessment.putPhases.handler')(function* ({ params, payload }) {
@@ -112,18 +153,90 @@ export const phaseHandlers = handlersOf({
     }
   }),
 
-  schedulePhase: Effect.fn('assessment.schedulePhase.handler')(function* ({ params, payload }) {
+  arrangePhases: Effect.fn('assessment.arrangePhases.handler')(function* ({ params, payload }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const at = payload.plannedEntryAt === null ? null : yield* parseInstant(payload.plannedEntryAt)
-    const phases = yield* assessment.schedulePhase(
+    const phases = yield* Effect.forEach(payload.phases, parseArranged)
+    const plan = yield* assessment.arrangePhases(
       principal.tenantId,
       params.batchId,
-      params.phaseId,
-      at,
+      { phases, expected: payload.expected },
       principal,
     )
-    return { phases: phases.map(toPhaseDto) }
+    return { phases: plan.map(toPhaseDto) }
+  }),
+
+  listPhaseChanges: Effect.fn('assessment.listPhaseChanges.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const fingerprint = `assessment.phase-changes:${params.batchId}`
+    const key = readQueryCursor(query.cursor, fingerprint, ['text'])
+    if (key === null || (key !== undefined && !/^\d{1,18}$/.test(key[0]!)))
+      return yield* cursorUnusable()
+    const { items, before } = yield* assessment.listPhaseChanges(
+      principal.tenantId,
+      params.batchId,
+      { before: key?.[0], limit: pageSize(query.limit, DEFAULT_PAGE_SIZE) },
+      principal,
+    )
+    return {
+      items: items.map((act) => ({
+        ...act,
+        at: at(act.at),
+        edits: act.edits.map(toEditDto),
+      })),
+      nextCursor: before === null ? null : encodeQueryCursor(fingerprint, [before]),
+    }
+  }),
+
+  getPhasePeople: Effect.fn('assessment.getPhasePeople.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const { units, people } = yield* assessment.getPhasePeople(
+      principal.tenantId,
+      params.batchId,
+      query.phaseId,
+      principal,
+    )
+    return {
+      units: units.map(({ id, name, parentId, many }) => ({ id, name, parentId, many })),
+      people,
+    }
+  }),
+
+  findPhasePeople: Effect.fn('assessment.findPhasePeople.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.findPhasePeople(principal.tenantId, params.batchId, query, principal)
+  }),
+
+  findPhasePeopleByNumber: Effect.fn('assessment.findPhasePeopleByNumber.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.findPhasePeopleByNumber(
+      principal.tenantId,
+      params.batchId,
+      payload.numbers,
+      principal,
+    )
+  }),
+
+  choosePhasePeople: Effect.fn('assessment.choosePhasePeople.handler')(function* ({
+    params,
+    payload,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const participantIds = yield* assessment.choosePhasePeople(
+      principal.tenantId,
+      params.batchId,
+      payload,
+      principal,
+    )
+    return { participantIds }
   }),
 
   advancePhase: Effect.fn('assessment.advancePhase.handler')(function* ({ params, payload }) {

@@ -289,6 +289,16 @@ const managed = [
     }),
     error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
+  // the ones that are on show for as long as a stage lasts, beside the stages
+  HttpApiEndpoint.get('listFollowing', `${rounds}/following`, {
+    params: ofRound,
+    success: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({ id: Schema.String, name: Schema.String, state, stageId: Schema.String }),
+      ),
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
   HttpApiEndpoint.post('makePublication', rounds, {
     params: ofRound,
     payload: Schema.Struct({

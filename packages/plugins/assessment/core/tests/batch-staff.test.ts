@@ -7,6 +7,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Assessment } from '../src/server/index.ts'
 import { HOUR, phase, rowsOf, seed, tagOf } from './support/batches.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // The staff of a round: what they may be given there, and who appoints whom.
 
@@ -1220,13 +1221,7 @@ describe.runIf(postgresAvailable).concurrent('the staff a round appoints', () =>
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         yield* assessment.advancePhase(
           f.tenant,
           batch.id,

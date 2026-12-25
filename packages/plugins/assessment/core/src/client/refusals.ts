@@ -21,7 +21,6 @@ type ServiceRefusalReason =
   | 'template-not-a-timeline'
   | 'phase-template-shape'
   | 'phase-removed'
-  | 'phase-duplicated'
   | 'reorder-not-allowed'
   | 'phase-key-immutable'
   | 'scope-in-template'
@@ -37,7 +36,6 @@ type ServiceRefusalReason =
  */
 const SENTENCES: Record<EditRefusalReason | ServiceRefusalReason, Message> = {
   'phase-not-found': m.refusal_phaseNotFound,
-  'actual-immutable': m.refusal_actualImmutable,
   'phase-already-entered': m.refusal_phaseAlreadyEntered,
   'ended-phase-name-only': m.refusal_endedPhaseNameOnly,
   'display-name-blank': m.refusal_displayNameBlank,
@@ -46,7 +44,6 @@ const SENTENCES: Record<EditRefusalReason | ServiceRefusalReason, Message> = {
   'profile-code-not-gated': m.refusal_profileCodeNotGated,
   'insert-not-after-current': m.refusal_insertNotAfterCurrent,
   'schedule-out-of-order': m.refusal_scheduleOutOfOrder,
-  'unschedule-not-from-tail': m.refusal_unscheduleNotFromTail,
   'scheduled-phase-immutable': m.refusal_scheduledPhaseImmutable,
   'plan-empty': m.refusal_planEmpty,
   'template-requires-draft': m.refusal_templateRequiresDraft,

@@ -270,6 +270,35 @@ describe.runIf(postgresAvailable)('publications over the wire', () => {
     expect(others.text).not.toContain('Offence')
   })
 
+  it('names the ones that open and close with a stage, for whoever arranges the stages', async () => {
+    const { ask } = server
+    const rounds = `/assessment/batches/${w.batchId}/publications`
+    const { stages } = (await ask('admin', 'GET', rounds)).body
+    const make = async (name: string, timing: unknown) => {
+      const { publication } = (await ask('admin', 'POST', rounds, { name, asOf: null })).body
+      const put = await ask('admin', 'PATCH', `/assessment/publications/${publication.id}`, {
+        revision: publication.revision,
+        timing,
+      })
+      expect(put.status, put.text).toBe(200)
+      return put.body['publication']
+    }
+    const along = await make('随阶段公示', { kind: 'stage', stageId: stages[0].id })
+    await make('自定时间公示', { kind: 'times', opensAt: null, closesAt: null })
+    const following = await ask('admin', 'GET', `${rounds}/following`)
+    expect(following.body).toEqual({
+      items: [{ id: along.id, name: '随阶段公示', state: 'draft', stageId: stages[0].id }],
+    })
+    // ended before its stage, it does not last as long as that any more
+    const { contentHash, revision } = along
+    const at = `/assessment/publications/${along.id}`
+    await ask('admin', 'POST', `${at}/confirmation`, { contentHash, revision })
+    const ended = await ask('admin', 'POST', `${at}/end`, { reason: '规则有误' })
+    expect(ended.body['publication'], ended.text).toMatchObject({ state: 'ended' })
+    expect((await ask('admin', 'GET', `${rounds}/following`)).body).toEqual({ items: [] })
+    expect((await ask('li', 'GET', `${rounds}/following`)).status).toBe(403)
+  })
+
   it('refuses what cannot be read as a moment or a decision', async () => {
     const { ask } = server
     const rounds = `/assessment/batches/${w.batchId}/publications`

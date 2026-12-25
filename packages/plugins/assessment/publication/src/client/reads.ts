@@ -19,6 +19,9 @@ export const listRead = (batchId: string, page: number) => ({
   query: { page: String(page), limit: '20' },
 })
 
+/** the ones that open and close with a stage, for wherever the stages are arranged */
+export const followingRead = (batchId: string) => ({ params: { batchId } })
+
 export const detailRead = (publicationId: string) => ({ params: { publicationId } })
 
 /** which one a participant opens on: the one on show, or else the last there was */

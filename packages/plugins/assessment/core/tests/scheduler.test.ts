@@ -17,6 +17,7 @@ import { patrolSchedule, phasePause, schedulerLayer, soonestOf } from '../src/ph
 import { AssessmentLive } from '../src/live/service.ts'
 import { Assessment, serviceLayer } from '../src/server/index.ts'
 import type { PhaseSpecInput } from '../src/phase/plan.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // The scheduler under a clock the test moves.
 //
@@ -178,13 +179,7 @@ describe.runIf(postgresAvailable)('the phase scheduler', () => {
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         // the entry boundary is the only one committed to a time; everything
         // behind it stays unscheduled and therefore cannot self-ignite
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          start + DUE_AT,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, start + DUE_AT, f.principal)
 
         // First, with no fiber running at all: one minute in, nothing is due.
         yield* TestClock.adjust('1 minute')
@@ -295,13 +290,7 @@ describe.runIf(postgresAvailable)('the phase scheduler', () => {
             f.principal,
           )
           const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-          yield* assessment.schedulePhase(
-            f.tenant,
-            batch.id,
-            plan[0]!.id,
-            start + 60_000,
-            f.principal,
-          )
+          yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, start + 60_000, f.principal)
           return { f, batch }
         })
         // two tenants, so the sweep has to be the system rather than a caller
@@ -393,13 +382,7 @@ describe.runIf(postgresAvailable)('the alarm the phase loop aims by', () => {
               f.principal,
             )
             const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-            yield* assessment.schedulePhase(
-              f.tenant,
-              batch.id,
-              plan[0]!.id,
-              start + 60_000,
-              f.principal,
-            )
+            yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, start + 60_000, f.principal)
             return { f, batch }
           })
         const one = yield* activate('sweep-broken-a')
@@ -466,7 +449,7 @@ describe.runIf(postgresAvailable)('the alarm the phase loop aims by', () => {
             f.principal,
           )
           const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-          yield* assessment.schedulePhase(f.tenant, batch.id, plan[0]!.id, dueAt, f.principal)
+          yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, dueAt, f.principal)
         })
 
         const before = yield* assessment.nextDueBoundary
@@ -516,13 +499,7 @@ describe.runIf(postgresAvailable)('the alarm the phase loop aims by', () => {
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         // the loop boots aimed at a boundary half an hour out, so its sleep
         // is the five-minute net - far past everything this test adjusts
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          start + 30 * MINUTE,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, start + 30 * MINUTE, f.principal)
         yield* runBootHooks
 
         // the administrator moves the boundary up to two minutes out. The
@@ -533,13 +510,7 @@ describe.runIf(postgresAvailable)('the alarm the phase loop aims by', () => {
         // following nudge carries it across the new boundary; a loop that
         // never re-aims is still stuck five virtual minutes away, which no
         // number of nudges inside this budget reaches, and the test goes red.
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          start + 2 * MINUTE,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, start + 2 * MINUTE, f.principal)
         const recorded = yield* Effect.retry(
           Effect.gen(function* () {
             // the nudge runs on the test clock and the patience runs on the
@@ -607,13 +578,7 @@ describe.runIf(postgresAvailable)('the alarm the phase loop aims by', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          start + 5 * MINUTE,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, start + 5 * MINUTE, f.principal)
         const events = yield* untilWritten(
           Effect.sync(() =>
             heard

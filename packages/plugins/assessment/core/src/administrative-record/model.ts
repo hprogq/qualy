@@ -6,7 +6,7 @@ import type { CitedAttachmentStorage } from '../entry/bind-attachments.ts'
 import { BatchNotFound } from '../errors.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 import type { OfficeAsking } from '../office/asking.ts'
-import type { RecordTarget } from '../office/targets.ts'
+import type { ChosenPeople } from '../roster/chosen.ts'
 
 // One determination the office makes for several people at once.
 
@@ -65,7 +65,7 @@ export const MAX_RECORD_TARGETS = 5000
 export interface RecordInput {
   readonly itemId: string
   readonly expectedItemRevisionId?: string
-  readonly target: RecordTarget
+  readonly target: ChosenPeople
   readonly payload: Record<string, unknown>
   readonly recognition?: { readonly values: Record<string, unknown> } | undefined
   readonly basis: string

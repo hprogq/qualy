@@ -9,6 +9,7 @@
     "./src/components/date-picker.tsx",
     "./src/components/date-range-picker.tsx",
     "./src/components/date-time-picker.tsx",
+    "./src/components/day-calendar.tsx",
     "./src/components/photo-view.tsx"
   ],
   "exports": {
@@ -84,6 +85,7 @@
     "./use-mobile": "./src/hooks/use-mobile.ts",
     "./use-hydrating": "./src/hooks/use-hydrating.ts",
     "./date-time-picker": "./src/components/date-time-picker.tsx",
+    "./day-calendar": "./src/components/day-calendar.tsx",
     "./tooltip": "./src/components/tooltip.tsx",
     "./textarea": "./src/components/textarea.tsx",
     "./toast": "./src/components/toast.tsx",

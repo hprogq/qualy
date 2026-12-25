@@ -6,6 +6,8 @@ import { makeBatchAuthority, WHOLE_READING_CODES } from '../batch/authority.ts'
 import { makeBatchCards } from '../batch/cards.ts'
 import { parseRange, recordConfigChange } from '../batch/detail.ts'
 import { makeSettingsMethods, type SettingsMethods } from '../batch/settings.ts'
+import { type ArrangingMethods, makeArrangingMethods } from '../phase/arranging.ts'
+import { makeStagePeopleMethods, type StagePeopleMethods } from '../phase/people.ts'
 import { type PhaseMethods, makePhaseMethods } from '../phase/service.ts'
 import { type TemplateMethods, makeTemplateMethods } from '../phase/templates.ts'
 import { makePhaseGates } from '../phase/gates.ts'
@@ -55,6 +57,8 @@ export interface AssessmentMethods
     BatchMethods,
     SettingsMethods,
     PhaseMethods,
+    ArrangingMethods,
+    StagePeopleMethods,
     TemplateMethods,
     AccessMethods,
     RosterMethods,
@@ -156,6 +160,8 @@ export const make = Effect.fn('Assessment.make')(function* () {
     ...makeBatchMethods(context, access, authority, cards),
     ...makeSettingsMethods(context, authority),
     ...makePhaseMethods(context, access, authority, gates),
+    ...makeArrangingMethods(context, authority),
+    ...makeStagePeopleMethods(context, authority),
     ...makeTemplateMethods(context, authority),
     ...makeAccessMethods(context, access, authority),
     ...makeRosterMethods(context, authority, { standingsOf, businessNoLabel }),

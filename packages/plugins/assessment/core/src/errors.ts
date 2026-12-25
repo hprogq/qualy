@@ -546,16 +546,14 @@ export type ReplacePlanError =
 export type AdvancePhaseError = BatchNotFound | PhaseNotFound | AdvanceInvalid | AccessDenied
 
 /**
- * Committing or withdrawing a phase's time; the plan's shape decides.
+ * Arranging what has not begun; the plan's shape decides.
  *
- * The first commitment is also where a batch starts running, so it can be
- * refused for the reasons starting one used to be: nobody to enroll, or no
- * plan to run.
+ * The first time a phase is given one is also where a batch starts running, so
+ * it can be refused for having nobody to enroll.
  */
-export type SchedulePhaseError =
+export type ArrangePlanError =
   | BatchNotFound
   | BatchReadOnly
-  | PhaseNotFound
   | PlanInvalid
   | BatchNoParticipants
   | AccessDenied

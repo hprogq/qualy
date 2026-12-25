@@ -36,7 +36,7 @@ import {
 import { stagesOf, type FlowEntry, type FlowStage } from './flow.ts'
 import { useWhen } from './when.ts'
 import { BatchLocalTime, ZoneNote } from './BatchZone.tsx'
-import { GROUP_LABELS, OPERATION_GROUPS, PERMISSION_WORDS } from '../phase/operation-words.ts'
+import { OPERATION_GROUPS, PERMISSION_WORDS } from '../phase/operation-words.ts'
 import * as m from '#messages'
 
 // The stages of the round, drawn twice.
@@ -543,12 +543,12 @@ function StageName({ stage, when }: { stage: FlowStage; when: string }) {
               {opened.size === 0 && <p>{m.flow_operationsNone()}</p>}
             </>
           )}
-          {OPERATION_GROUPS.map(({ key, codes }) => {
+          {OPERATION_GROUPS.map(({ key, name, codes }) => {
             const visible = codes.filter((code) => opened.has(code))
             if (visible.length === 0) return null
             return (
               <div key={key}>
-                <p {...stylex.props(styles.operationGroup)}>{GROUP_LABELS[key]()}</p>
+                <p {...stylex.props(styles.operationGroup)}>{name()}</p>
                 <ul {...stylex.props(styles.operationList)}>
                   {visible.map((code) => (
                     <li key={code} data-operation={code}>

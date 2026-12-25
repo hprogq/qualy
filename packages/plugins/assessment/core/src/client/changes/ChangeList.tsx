@@ -1,0 +1,172 @@
+import * as stylex from '@stylexjs/stylex'
+import * as commonMessages from '@qualy/web-i18n/messages'
+import { useLoadFailure } from '@qualy/web-runtime'
+import { AsyncSection } from '@qualy/ui/admin'
+import { Button } from '@qualy/ui/button'
+import { Skeleton } from '@qualy/ui/skeleton'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useWhen } from '../batch/when.ts'
+import * as m from '#messages'
+
+// What was changed, latest first: when, what from and to what, and by whom.
+// The settings of a round and its stages are each told in one of these.
+
+const styles = stylex.create({
+  row: {
+    display: 'grid',
+    gridTemplateColumns: {
+      default: '152px minmax(0, 1fr) minmax(72px, auto)',
+      [breakpoints.phone]: 'minmax(0, 1fr) auto',
+    },
+    columnGap: { default: 18, [breakpoints.phone]: 10 },
+    paddingBlock: { default: 14, [breakpoints.phone]: 12 },
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+    fontSize: 14,
+    lineHeight: '22px',
+  },
+  when: {
+    gridColumnStart: { default: 1, [breakpoints.phone]: 2 },
+    gridRowStart: 1,
+    fontSize: { default: 14, [breakpoints.phone]: 13 },
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  said: {
+    gridColumnStart: { default: 2, [breakpoints.phone]: 1 },
+    gridColumnEnd: { default: 'auto', [breakpoints.phone]: 'span 1' },
+    gridRowStart: 1,
+    minWidth: 0,
+  },
+  what: { fontWeight: 600 },
+  line: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    columnGap: 12,
+    color: tokens.surfaceMutedForeground,
+    overflowWrap: 'anywhere',
+  },
+  change: { display: 'inline-flex', flexWrap: 'wrap', columnGap: 7 },
+  was: { color: tokens.mutedForeground },
+  arrow: { color: tokens.mutedForeground },
+  is: { color: tokens.foreground },
+  who: {
+    gridColumnStart: { default: 3, [breakpoints.phone]: 1 },
+    gridColumnEnd: { default: 'auto', [breakpoints.phone]: 'span 2' },
+    gridRowStart: { default: 1, [breakpoints.phone]: 2 },
+    fontSize: { default: 14, [breakpoints.phone]: 13 },
+    textAlign: { default: 'end', [breakpoints.phone]: 'start' },
+    color: tokens.mutedForeground,
+  },
+  more: { display: 'flex', justifyContent: 'center', paddingBlockStart: 14 },
+  bones: { display: 'flex', flexDirection: 'column', gap: 26, paddingBlockStart: 14 },
+})
+
+/** one thing that is different, with what it was where that can be said */
+export interface ChangeLine {
+  readonly name: string
+  readonly from?: string | undefined
+  readonly to?: string | undefined
+}
+
+export interface Change {
+  readonly id: string
+  readonly at: string
+  readonly what: string
+  readonly lines: readonly ChangeLine[]
+  /** why, where the act had to be explained */
+  readonly reason: string | null
+  /** null for what nobody did: the clock, or the system */
+  readonly by: string | null
+  /** which kind of act it is */
+  readonly kind: string
+}
+
+/** as an infinite query answers it */
+interface Read {
+  readonly isPending: boolean
+  readonly isError: boolean
+  readonly isFetching: boolean
+  readonly error: unknown
+  readonly refetch: () => unknown
+  readonly hasNextPage: boolean
+  readonly isFetchingNextPage: boolean
+  readonly fetchNextPage: () => unknown
+}
+
+export function ChangeList({
+  read,
+  changes,
+  testId,
+}: {
+  read: Read
+  changes: readonly Change[]
+  testId: string
+}) {
+  const failures = useLoadFailure()
+  const { moment } = useWhen()
+  return (
+    <AsyncSection
+      pending={read.isPending}
+      error={read.isError && changes.length === 0 ? failures.of(read.error) : null}
+      retrying={read.isFetching}
+      loadingLabel={commonMessages.state_loading()}
+      retryLabel={commonMessages.action_retry()}
+      onRetry={() => void read.refetch()}
+      skeleton={
+        <div {...stylex.props(styles.bones)}>
+          {[62, 48, 70, 40].map((wide) => (
+            <Skeleton key={wide} height={16} width={`${String(wide)}%`} />
+          ))}
+        </div>
+      }
+    >
+      {changes.map(({ id, at, what, lines, reason, by, kind }) => (
+        <div key={id} data-testid={testId} data-act={kind} {...stylex.props(styles.row)}>
+          <time dateTime={at} {...stylex.props(styles.when)}>
+            {moment(Date.parse(at))}
+          </time>
+          <div {...stylex.props(styles.said)}>
+            <span {...stylex.props(styles.what)}>{what}</span>
+            {lines.map((line, index) => (
+              <span key={index} {...stylex.props(styles.line)}>
+                {line.name}
+                {line.to !== undefined && (
+                  <span {...stylex.props(styles.change)}>
+                    {line.from !== undefined && (
+                      <>
+                        <span {...stylex.props(styles.was)}>{line.from}</span>
+                        <span aria-hidden {...stylex.props(styles.arrow)}>
+                          →
+                        </span>
+                      </>
+                    )}
+                    <span {...stylex.props(styles.is)}>{line.to}</span>
+                  </span>
+                )}
+              </span>
+            ))}
+            {reason !== null && (
+              <span {...stylex.props(styles.line)}>{m.settings_changeWhy({ reason })}</span>
+            )}
+          </div>
+          <span {...stylex.props(styles.who)}>{by ?? m.settings_changeNobody()}</span>
+        </div>
+      ))}
+      {read.hasNextPage && (
+        <div {...stylex.props(styles.more)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={read.isFetchingNextPage}
+            onClick={() => void read.fetchNextPage()}
+          >
+            {m.settings_changeMore()}
+          </Button>
+        </div>
+      )}
+    </AsyncSection>
+  )
+}

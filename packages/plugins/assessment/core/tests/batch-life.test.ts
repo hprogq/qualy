@@ -9,6 +9,7 @@ import { batchesAtNode } from '../src/server/node-usage.ts'
 import { HOUR, phase, refusal, rowsOf, seed, tagOf, toSpec } from './support/batches.ts'
 import { startBatch } from './support/lifecycle.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // A round begun, archived and opened again, and what is written down of it.
 
@@ -121,13 +122,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
         // starting is committing the first phase to a time, and a round with
         // nobody in it has nothing to start
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        return yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        return yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
       }),
     )
     expect(tagOf(exit)).toBe('ASSESSMENT_BATCH_NO_PARTICIPANTS')
@@ -169,13 +164,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
 
         // the first commitment: the batch runs from here, and the roster is
         // frozen as of this transaction
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         const committed = {
           status: (yield* assessment.getBatch(f.tenant, batch.id, f.principal)).status,
           roster: yield* rosterSize(),
@@ -186,7 +175,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
         const whileCommitted = yield* Effect.exit(
           assessment.deleteBatch(f.tenant, batch.id, f.principal),
         )
-        yield* assessment.schedulePhase(f.tenant, batch.id, plan[0]!.id, null, f.principal)
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, null, f.principal)
         const withdrawn = {
           status: (yield* assessment.getBatch(f.tenant, batch.id, f.principal)).status,
           roster: yield* rosterSize(),
@@ -242,13 +231,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         yield* assessment.advancePhase(
           f.tenant,
           batch.id,
@@ -367,7 +350,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         // and with somebody on it, the round can start
         const started = yield* Effect.exit(
-          assessment.schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal),
+          schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal),
         )
         return { empty, added, imported, started }
       }),
@@ -487,13 +470,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         yield* assessment.advancePhase(
           f.tenant,
           batch.id,
@@ -834,13 +811,7 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         yield* assessment.advancePhase(f.tenant, batch.id, { to: plan[0]!.id }, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[1]!.id,
-          Date.now() + 86_400_000,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[1]!.id, Date.now() + 86_400_000, f.principal)
         const before = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
         const changed = yield* assessment.updateBatch(
           f.tenant,

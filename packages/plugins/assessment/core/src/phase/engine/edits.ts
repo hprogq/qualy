@@ -1,17 +1,16 @@
 import { PHASE_GATED } from '../../permission-codes.ts'
-import { effectiveState, isScheduled, scheduledIndex } from './queue.ts'
+import { effectiveState, scheduledIndex } from './queue.ts'
 import type { EpochMillis, PhasePlan, PhaseSnapshot } from './types.ts'
 
 // The plan editing rules, as structured verdicts rather than booleans: the
 // service refuses with these reasons and the ui explains them, so the enum is
 // defined once here and consumed everywhere.
 //
-// The whole rule set now rests on one shape, which §32.41 fixes: a plan is an
-// entered prefix, then a scheduled prefix, then an unscheduled suffix. Time
-// is committed from the top down and withdrawn from the bottom up; structure
-// is free in the suffix and frozen once a phase has a time. Everything an
-// administrator may or may not do follows from where a phase sits in that
-// shape, which is a sentence a screen can say out loud.
+// The whole rule set rests on one shape, which §32.41 fixes: a plan is an
+// entered prefix, then a scheduled prefix, then an unscheduled suffix. What a
+// phase is - its name, what it opens, to whom - is edited here, and so is the
+// suffix, where nothing has been promised. Times, and the order of whatever
+// carries one, are arranged (arrangement.ts).
 //
 // "Entered" is decided by the clock (effectiveState), not by materialization:
 // a boundary the scheduler has not ratified yet is still history, and history
@@ -19,7 +18,8 @@ import type { EpochMillis, PhasePlan, PhaseSnapshot } from './types.ts'
 
 export type EditRefusalReason =
   | 'phase-not-found'
-  | 'actual-immutable'
+  /** one phase, named twice in the same write */
+  | 'phase-duplicated'
   | 'phase-already-entered'
   | 'ended-phase-name-only'
   | 'display-name-blank'
@@ -28,9 +28,7 @@ export type EditRefusalReason =
   | 'profile-code-not-gated'
   /** a phase may only be scheduled when every phase before it already is */
   | 'schedule-out-of-order'
-  /** and unscheduled only from the tail of what is scheduled */
-  | 'unschedule-not-from-tail'
-  /** structure is frozen once a phase carries a time */
+  /** what carries a time is arranged, never edited around */
   | 'scheduled-phase-immutable'
   | 'insert-not-after-current'
 
@@ -64,12 +62,6 @@ export type PlanEdit =
   | { readonly kind: 'describe'; readonly phaseId: string; readonly description: string }
   | { readonly kind: 'note-entry'; readonly phaseId: string; readonly entryNote: string }
   | {
-      readonly kind: 'set-planned'
-      readonly phaseId: string
-      readonly plannedEntryAt: EpochMillis | null
-    }
-  | { readonly kind: 'set-actual'; readonly phaseId: string; readonly actualEntryAt: EpochMillis }
-  | {
       readonly kind: 'set-profile'
       readonly phaseId: string
       readonly permissionProfile: readonly string[]
@@ -87,25 +79,8 @@ export interface NewPhaseSpec {
 const ok = (warnings: readonly EditWarning[] = []): EditReview => ({ refusals: [], warnings })
 const refuse = (refusals: readonly EditRefusal[]): EditReview => ({ refusals, warnings: [] })
 
-/** per-phase clock verdicts the individual rules share */
-interface PlanView {
-  readonly effectiveIndex: number
-  /** semantic entry instants, materialized and pending alike */
-  readonly enteredAt: ReadonlyMap<string, EpochMillis>
-}
-
-const viewOf = (plan: PhasePlan, now: EpochMillis): PlanView => {
-  const state = effectiveState(plan, now)
-  const enteredAt = new Map<string, EpochMillis>()
-  for (const phase of plan) {
-    if (phase.actualEntryAt !== null) enteredAt.set(phase.id, phase.actualEntryAt)
-  }
-  for (const pending of state.pending) enteredAt.set(pending.phaseId, pending.actualEntryAt)
-  return { effectiveIndex: state.index, enteredAt }
-}
-
 /** the codes a phase may open: the gate's own registry, nothing else */
-function profileReview(phaseId: string | null, profile: readonly string[]): EditReview {
+export function profileReview(phaseId: string | null, profile: readonly string[]): EditReview {
   const refusals: EditRefusal[] = []
   for (const code of profile) {
     if (!PHASE_GATED.has(code)) {
@@ -121,44 +96,12 @@ function profileReview(phaseId: string | null, profile: readonly string[]): Edit
   return { refusals, warnings }
 }
 
-/**
- * A planned instant must be in the future and must not overtake the phase
- * before it. Nothing else constrains it: with the prefix invariant in place,
- * every earlier phase already has a time to compare against.
- */
-function plannedRefusals(
-  plan: PhasePlan,
-  view: PlanView,
-  index: number,
-  planned: EpochMillis,
-  now: EpochMillis,
-): readonly EditRefusal[] {
-  const refusals: EditRefusal[] = []
-  const phase = plan[index]
-  const phaseId = phase?.id ?? null
-  if (planned <= now) refusals.push({ reason: 'planned-not-in-future', phaseId })
-  const before = index > 0 ? plan[index - 1] : undefined
-  if (before !== undefined) {
-    const at = view.enteredAt.get(before.id) ?? before.plannedEntryAt
-    if (at !== null && at !== undefined && planned <= at) {
-      refusals.push({ reason: 'planned-out-of-order', phaseId, blockingPhaseId: before.id })
-    }
-  }
-  const after = plan[index + 1]
-  if (after?.plannedEntryAt != null && after.plannedEntryAt <= planned) {
-    refusals.push({ reason: 'planned-out-of-order', phaseId, blockingPhaseId: after.id })
-  }
-  return refusals
-}
-
 /** one edit against the plan it would change */
 export function reviewPlanEdit(plan: PhasePlan, now: EpochMillis, edit: PlanEdit): EditReview {
   const index = plan.findIndex((phase) => phase.id === edit.phaseId)
   const phase = plan[index]
   if (phase === undefined) return refuse([{ reason: 'phase-not-found', phaseId: edit.phaseId }])
-  const view = viewOf(plan, now)
-  const entered = view.enteredAt.has(phase.id)
-  const ended = index < view.effectiveIndex
+  const ended = index < effectiveState(plan, now).index
 
   switch (edit.kind) {
     case 'rename':
@@ -173,23 +116,6 @@ export function reviewPlanEdit(plan: PhasePlan, now: EpochMillis, edit: PlanEdit
       // and so is what the phase is waiting for; it stops being shown once a
       // time is set, which is a question for whoever reads it, not for this
       return ok()
-    case 'set-actual':
-      return refuse([{ reason: 'actual-immutable', phaseId: phase.id }])
-    case 'set-planned': {
-      if (entered) return refuse([{ reason: 'phase-already-entered', phaseId: phase.id }])
-      if (edit.plannedEntryAt === null) {
-        // withdrawing time is only legal at the tail of what is scheduled
-        return index === scheduledIndex(plan)
-          ? ok()
-          : refuse([{ reason: 'unschedule-not-from-tail', phaseId: phase.id }])
-      }
-      // committing time is only legal at the head of what is not
-      if (!isScheduled(phase) && index !== scheduledIndex(plan) + 1) {
-        return refuse([{ reason: 'schedule-out-of-order', phaseId: phase.id }])
-      }
-      const refusals = plannedRefusals(plan, view, index, edit.plannedEntryAt, now)
-      return refusals.length > 0 ? refuse(refusals) : ok()
-    }
     case 'set-profile': {
       if (ended) return refuse([{ reason: 'ended-phase-name-only', phaseId: phase.id }])
       return profileReview(phase.id, edit.permissionProfile)
@@ -208,9 +134,8 @@ export function reviewInsertion(
   position: number,
   spec: NewPhaseSpec,
 ): EditReview {
-  const view = viewOf(plan, now)
   const refusals: EditRefusal[] = []
-  if (position <= view.effectiveIndex) {
+  if (position <= effectiveState(plan, now).index) {
     refusals.push({ reason: 'insert-not-after-current', phaseId: null })
   }
   if (position <= scheduledIndex(plan)) {
@@ -254,10 +179,6 @@ export function applyToPlan(plan: PhasePlan, edit: PlanEdit): PhasePlan {
         return { ...phase, description: edit.description }
       case 'note-entry':
         return { ...phase, entryNote: edit.entryNote }
-      case 'set-planned':
-        return { ...phase, plannedEntryAt: edit.plannedEntryAt }
-      case 'set-actual':
-        return { ...phase, actualEntryAt: edit.actualEntryAt }
       case 'set-profile':
         return { ...phase, permissionProfile: edit.permissionProfile }
     }

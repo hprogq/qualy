@@ -54,21 +54,43 @@ export const PERMISSION_WORDS: Record<
   },
 }
 
+const offered = (codes: readonly PhaseGatedCode[]) =>
+  codes.filter((code) => OFFERED_PHASE_CODES.includes(code))
+
+/** the actions a stage may open, by who takes them, in the order a round comes to them */
 export const OPERATION_GROUPS: readonly {
-  key: 'entry' | 'review'
-  codes: readonly PhaseGatedCode[]
+  readonly key: 'participants' | 'staff'
+  readonly name: () => string
+  readonly codes: readonly PhaseGatedCode[]
 }[] = [
   {
-    key: 'entry',
-    codes: OFFERED_PHASE_CODES.filter((code) => code.startsWith('assessment.entry.')),
+    key: 'participants',
+    name: m.permissionGroup_participants,
+    codes: offered([
+      'assessment.entry.create',
+      'assessment.entry.edit',
+      'assessment.entry.submit',
+      'assessment.entry.withdraw',
+      'assessment.entry.abandon',
+      'assessment.entry.appeal',
+      'assessment.review.view-reviewers',
+    ]),
   },
   {
-    key: 'review',
-    codes: OFFERED_PHASE_CODES.filter((code) => code.startsWith('assessment.review.')),
+    key: 'staff',
+    name: m.permissionGroup_staff,
+    codes: offered([
+      'assessment.review.process',
+      'assessment.review.escalate',
+      'assessment.review.reopen',
+      'assessment.entry.record',
+      'assessment.entry.proxy',
+      'assessment.review.view-chain',
+    ]),
   },
 ]
 
-export const GROUP_LABELS = {
-  entry: m.permissionGroup_entry,
-  review: m.permissionGroup_review,
-} as const
+/** all of them in one line */
+export const OPERATION_ORDER: readonly PhaseGatedCode[] = OPERATION_GROUPS.flatMap(
+  ({ codes }) => codes,
+)

@@ -170,6 +170,21 @@ export function localToInstant(local: string | null, timeZone?: string): string 
 }
 
 /**
+ * What a wall shows at a moment, as one number, for whoever counts in the days
+ * and hours of the wall: two readings a day apart are the same hour on two
+ * days, however long it is from the one to the other.
+ */
+export const readingAtMoment = (at: number, timeZone?: string): number =>
+  at + offsetMinutesAt(at, timeZone) * MINUTE
+
+/** the moment such a reading names; one the wall never shows is the first after it, as typed ones are */
+export const momentOfReading = (reading: number, timeZone?: string): number => {
+  // less than a second is not on the wall, and is kept as it is
+  const rest = ((reading % 1000) + 1000) % 1000
+  return settle(reading - rest, timeZone).at + rest
+}
+
+/**
  * Whether the wall of `timeZone` ever shows `local`. It does not inside the
  * hour a daylight-saving change skips, which `localToInstant` moves on to
  * the first time that exists; whoever typed it is owed a word about that,

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Effect, ManagedRuntime, type Layer } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
-import { Assessment } from '@qualy/plugin-assessment/testkit'
+import { Assessment, schedulePhase } from '@qualy/plugin-assessment/testkit'
 import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
 import type { ToolContext } from '@qualy/plugin-assistant/plugin'
 import { bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
@@ -671,7 +671,7 @@ describe.runIf(postgresAvailable)('the item ability', () => {
         expect(yield* change(itemId, published!.version)).not.toBe('unchanged')
         const [entry] = yield* assessment.getPlan(t, batchId, admin)
         const phaseId = entry!.id
-        yield* assessment.schedulePhase(t, batchId, phaseId, Date.now() + 3_600_000, admin)
+        yield* schedulePhase(t, batchId, phaseId, Date.now() + 3_600_000, admin)
         const begin = { to: phaseId, force: true, reason: '开始申报' }
         yield* assessment.advancePhase(t, batchId, begin, admin)
         const [running, waiting] = yield* read(itemId, other)

@@ -236,6 +236,13 @@ const checks = async () => {
     reads: [/\/claims\/contents(?:\?|$)/, /\/claims\?/, /\/items(?:\?|$)/],
   })
   await pageFirstScreen(browser, {
+    name: 'the stages of a round',
+    who: 'admin',
+    address: `/assessment/batches/${started}/phases`,
+    content: 'stages-body',
+    reads: [/\/phases(?:\?|$)/, /\/items(?:\?|$)/, /\/score-groups(?:\?|$)/],
+  })
+  await pageFirstScreen(browser, {
     name: 'what the office records in a round',
     who: 'admin',
     address: `/assessment/batches/${started}/record`,

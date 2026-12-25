@@ -99,6 +99,19 @@ export interface Reading {
     },
     BatchNotFound | AccessDenied
   >
+  /** those that open and close with a stage: every one there is, for the plan has them all */
+  readonly following: (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) => Effect.Effect<
+    readonly {
+      readonly publication: PublicationRow
+      readonly standing: Standing
+      readonly stageId: string
+    }[],
+    BatchNotFound | AccessDenied
+  >
   readonly detail: (
     tenantId: string,
     id: string,
@@ -186,6 +199,19 @@ export const readingOf = ({
         timezone: round.timezone,
         canMake: round.status === 'active',
       }
+    }),
+
+    following: Effect.fn('Publications.following')(function* (tenantId, batchId, as) {
+      yield* requireRound(tenantId, batchId, as)
+      const { publications, of } = yield* standings(tenantId, batchId)
+      return publications.flatMap((publication) => {
+        const standing = of(publication.id)
+        // one that was ended before its stage does not last as long as it does
+        return standing.stage === null ||
+          (standing.state === 'ended' && standing.closedBy !== 'stage')
+          ? []
+          : [{ publication, standing, stageId: standing.stage.id }]
+      })
     }),
 
     detail: Effect.fn('Publications.detail')(function* (tenantId, id, as) {

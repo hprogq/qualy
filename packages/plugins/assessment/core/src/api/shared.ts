@@ -64,6 +64,29 @@ export const claimName = Schema.Array(
   Schema.Struct({ label: Schema.NullOr(Schema.String), value: Schema.String }),
 )
 
+/**
+ * A list of ids, with the most one request may name.
+ *
+ * Every list built this way is walked rather than only stored: a position
+ * read, an authorization question or a row written per element, most of it
+ * inside one transaction. The request body's own ceiling is 2 MiB, which is
+ * some fifty thousand ids - so without a bound the largest question anybody
+ * may ask is decided by how long a uuid is. What a caller may send has to be
+ * something the server can finish.
+ */
+export const idsUpTo = (most: number) => Schema.Array(uuidInput).check(Schema.isMaxLength(most))
+
+/** the people somebody chose: whole units, less a few, and people one by one */
+export const chosenPeople = Schema.Struct({
+  units: Schema.optional(
+    Schema.Array(Schema.Struct({ unitId: uuidInput, whole: Schema.Boolean })).check(
+      Schema.isMaxLength(2000),
+    ),
+  ),
+  except: Schema.optional(idsUpTo(5000)),
+  people: Schema.optional(idsUpTo(5000)),
+})
+
 /** a number of whole days somebody may be given */
 const responseDays = Schema.Number.check(
   Schema.isInt(),
@@ -92,18 +115,6 @@ export const responseWithin = Schema.Union([
  * that named exactly one thing, which is most of them.
  */
 export const idList = Schema.Union([Schema.Array(uuidInput), uuidInput])
-
-/**
- * A list of ids, with the most one request may name.
- *
- * Every list built this way is walked rather than only stored: a position
- * read, an authorization question or a row written per element, most of it
- * inside one transaction. The request body's own ceiling is 2 MiB, which is
- * some fifty thousand ids - so without a bound the largest question anybody
- * may ask is decided by how long a uuid is. What a caller may send has to be
- * something the server can finish.
- */
-export const idsUpTo = (most: number) => Schema.Array(uuidInput).check(Schema.isMaxLength(most))
 
 /** a repeated query parameter, with the most one request may name */
 export const idListUpTo = (most: number) => Schema.Union([idsUpTo(most), uuidInput])

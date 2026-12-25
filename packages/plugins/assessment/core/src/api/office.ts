@@ -31,7 +31,7 @@ import { OFFICE_ACT_KINDS } from '../office/kinds.ts'
 import { stoodUnits, tableField, tableFrame, tableQuery } from './claims-table.ts'
 import { MAX_NUMBERS_PASTED, MAX_REVOKED } from './limits.ts'
 import { claimLine } from './round-claims.ts'
-import { actionAvailability, claimName, idsUpTo } from './shared.ts'
+import { actionAvailability, chosenPeople, claimName } from './shared.ts'
 
 // What the office records in a round itself: the records, who has none yet,
 // what was taken back, what was done and when - and making more of them.
@@ -104,16 +104,6 @@ const actView = {
 }
 
 /** the people somebody chose: whole units less a few, and people one by one */
-const target = Schema.Struct({
-  units: Schema.optional(
-    Schema.Array(Schema.Struct({ unitId: uuidInput, whole: Schema.Boolean })).check(
-      Schema.isMaxLength(2000),
-    ),
-  ),
-  except: Schema.optional(idsUpTo(5000)),
-  people: Schema.optional(idsUpTo(5000)),
-})
-
 export const officeEndpoints = [
   // How far each question has got, before any record is looked at.
   HttpApiEndpoint.get('getOfficeContents', '/assessment/batches/:batchId/office', {
@@ -290,7 +280,7 @@ export const officeEndpoints = [
     '/assessment/batches/:batchId/office/target-previews',
     {
       params: round,
-      payload: Schema.Struct({ itemId: uuidInput, target }),
+      payload: Schema.Struct({ itemId: uuidInput, target: chosenPeople }),
       success: Schema.Struct({
         people: Schema.Number,
         /** whoever was named and cannot be recorded on now */
@@ -314,7 +304,7 @@ export const officeEndpoints = [
     payload: Schema.Struct({
       itemId: uuidInput,
       expectedItemRevisionId: uuidInput,
-      target,
+      target: chosenPeople,
       stamp: boundedText(200),
       /**
        * The press this act comes of, minted by the screen that confirmed

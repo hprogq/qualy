@@ -8,6 +8,7 @@ import type { PhaseSpecInput } from '../src/phase/plan.ts'
 import { ScoringRuntimeCatalog } from '../src/plugin.ts'
 import { errorOf, GATED, ok, one, run, seed, type Seeded } from './support/round.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // The one scorer, fed through the real flow: entries filed, reviewed and
 // recorded the way the product does it, then read back as the provisional
@@ -142,7 +143,7 @@ const scoringBatch = (
     }
     const plan = yield* assessment.getPlan(f.t, batch.id, admin)
     if (start !== 'none') {
-      yield* assessment.schedulePhase(f.t, batch.id, plan[0]!.id, Date.now() + 3_600_000, admin)
+      yield* schedulePhase(f.t, batch.id, plan[0]!.id, Date.now() + 3_600_000, admin)
     }
     if (start === 'entered') {
       yield* assessment.advancePhase(
@@ -557,7 +558,7 @@ describe.runIf(postgresAvailable)('the provisional account', () => {
             'none',
           )
           const whileDraft = yield* Effect.exit(assessment.getMyResult(f.t, g.batch.id, s1))
-          yield* assessment.schedulePhase(f.t, g.batch.id, g.planId, Date.now() + 3_600_000, admin)
+          yield* schedulePhase(f.t, g.batch.id, g.planId, Date.now() + 3_600_000, admin)
           const whilePlanned = yield* Effect.exit(assessment.getMyResult(f.t, g.batch.id, s1))
           yield* assessment.advancePhase(
             f.t,

@@ -20,6 +20,7 @@ import {
 import { rewritableHistory } from './support/history.ts'
 import { draftBatch, recordedConfig, seed, studentConfig } from './support/item-saves.ts'
 import { errorOf, ok, one, run } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // An item composed, saved and saved again.
 
@@ -528,13 +529,7 @@ describe.runIf(postgresAvailable)('an item composed and saved', () => {
           // nobody for a reason, so an exemption tested under one would be
           // carried by the round's status instead of the question's
           const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-          yield* assessment.schedulePhase(
-            f.tenant,
-            batch.id,
-            plan[0]!.id,
-            Date.now() + 3_600_000,
-            f.principal,
-          )
+          yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + 3_600_000, f.principal)
           const running = yield* assessment.getBatch(f.tenant, batch.id, f.principal)
           const item = yield* assessment.createItem(
             f.tenant,
@@ -723,13 +718,7 @@ describe.runIf(postgresAvailable)('an item composed and saved', () => {
             f.principal,
           )
           const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-          yield* assessment.schedulePhase(
-            f.tenant,
-            batch.id,
-            plan[0]!.id,
-            Date.now() + 3_600_000,
-            f.principal,
-          )
+          yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + 3_600_000, f.principal)
           const activated = yield* assessment.getBatch(f.tenant, batch.id, f.principal)
           // the same configuration again, and the same groups again
           const resaved = yield* assessment.updateItem(f.tenant, item.id, { config }, f.principal)

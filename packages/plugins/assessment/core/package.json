@@ -23,9 +23,9 @@
       "react-server": "./src/client/BatchOverviewPage.server.tsx",
       "default": "./src/client/BatchOverviewPage.tsx"
     },
-    "./client/BatchPhasesPage": {
-      "react-server": "./src/client/BatchPhasesPage.server.tsx",
-      "default": "./src/client/BatchPhasesPage.tsx"
+    "./client/stages/StagesPage": {
+      "react-server": "./src/client/stages/StagesPage.server.tsx",
+      "default": "./src/client/stages/StagesPage.tsx"
     },
     "./client/BatchSettingsPage": {
       "react-server": "./src/client/BatchSettingsPage.server.tsx",

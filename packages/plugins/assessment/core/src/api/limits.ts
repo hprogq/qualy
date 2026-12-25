@@ -89,6 +89,9 @@ export const MAX_NUMBERS_LISTED = 500
 /** and the most somebody may paste to add the people who have them */
 export const MAX_NUMBERS_PASTED = 5000
 
+/** the most people a stage is opened to one by one */
+export const MAX_STAGE_PEOPLE = 5000
+
 /** the most people one request lets back onto a roster, and the most it decides the place of */
 export const MAX_READMITTED = 500
 export const MAX_DECIDED = 1000

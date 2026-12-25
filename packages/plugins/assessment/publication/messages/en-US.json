@@ -204,5 +204,13 @@
   "error_scoring": "Results cannot be calculated right now; try again later",
   "error_unscored": "The results of {total, plural, one {# person} other {# people}} cannot be calculated, so nothing was published",
   "error_moment": "{reason, select, round_not_begun {The batch has not begun} before_round_began {This is before the batch began} other {This moment is yet to come}}",
-  "error_refused": "{reason, select, round_archived {The batch is archived} nobody_in_round {Nobody was on the roster at that moment} confirmed {The publication is confirmed already} opened {The publication has opened already} not_open {The publication is not open} ended {The publication has ended} closes_before_opening {The closing time must be after the opening time} closes_in_the_past {The closing time must be in the future} stage_gone {The stage no longer exists} stage_over {The stage has ended} does_not_check {The data does not match the records of the batch. Verify it, then take it again} other {The visibility settings no longer fit; reload and try again}}"
+  "error_refused": "{reason, select, round_archived {The batch is archived} nobody_in_round {Nobody was on the roster at that moment} confirmed {The publication is confirmed already} opened {The publication has opened already} not_open {The publication is not open} ended {The publication has ended} closes_before_opening {The closing time must be after the opening time} closes_in_the_past {The closing time must be in the future} stage_gone {The stage no longer exists} stage_over {The stage has ended} does_not_check {The data does not match the records of the batch. Verify it, then take it again} other {The visibility settings no longer fit; reload and try again}}",
+  "following_title": "Publications",
+  "following_undated": "Not scheduled",
+  "following_from": "From {from}",
+  "following_span": "{from} – {until}",
+  "following_along": "Moves with this stage",
+  "following_moves": "“{name}” moves with it",
+  "following_loses": "“{name}” follows this stage",
+  "following_losesSays": "After the stage is deleted, set a new time for it."
 }

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { db, epoch, instant, jsonb, msOrNull } from '../db/sql.ts'
+import { db, epoch, instant, jsonb, msOrNull, uuids } from '../db/sql.ts'
 
 // The stages of a round, what each is open for, and what happened to them.
 
@@ -113,6 +113,7 @@ export const insertPhase = (input: {
   description: string
   entryNote: string
   permissionProfile: readonly string[]
+  plannedEntryAt?: number | null
   sourceTemplateId?: string
   sourceTemplateVersion?: number
 }) =>
@@ -129,6 +130,7 @@ export const insertPhase = (input: {
           description: input.description,
           entryNote: input.entryNote,
           permissionProfile: jsonb(input.permissionProfile),
+          plannedEntryAt: input.plannedEntryAt == null ? null : instant(input.plannedEntryAt),
           ...(input.sourceTemplateId !== undefined
             ? {
                 sourceTemplateId: input.sourceTemplateId,
@@ -149,9 +151,7 @@ export const updatePhaseFields = (
     phaseKey?: string
     description?: string
     entryNote?: string
-    plannedEntryAt?: number | null
     permissionProfile?: readonly string[]
-    ordinal?: number
   },
 ) =>
   db.query((k) =>
@@ -162,22 +162,66 @@ export const updatePhaseFields = (
         ...(fields.phaseKey !== undefined ? { phaseKey: fields.phaseKey } : {}),
         ...(fields.description !== undefined ? { description: fields.description } : {}),
         ...(fields.entryNote !== undefined ? { entryNote: fields.entryNote } : {}),
-        ...(fields.plannedEntryAt !== undefined
-          ? {
-              plannedEntryAt:
-                fields.plannedEntryAt === null ? null : instant(fields.plannedEntryAt),
-            }
-          : {}),
         ...(fields.permissionProfile !== undefined
           ? { permissionProfile: jsonb(fields.permissionProfile) }
           : {}),
-        ...(fields.ordinal !== undefined ? { ordinal: fields.ordinal } : {}),
         updatedAt: sql`now()`,
       } as never)
       .where('tenantId', '=', tenantId)
       .where('id', '=', phaseId)
       .execute(),
   )
+
+/** further than any plan is long */
+const ASIDE = 1_000_000
+
+/**
+ * Takes these phases out of the row. No two phases may share a place, not even
+ * while they change places, so whichever move step aside before any is seated.
+ */
+export const stepAside = (tenantId: string, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.void
+    : db.query((k) =>
+        k
+          .updateTable('BatchPhase')
+          .set({ ordinal: sql`ordinal + ${ASIDE}` } as never)
+          .where('tenantId', '=', tenantId)
+          .where((eb) => eb('id', '=', eb.fn.any(uuids(ids))))
+          .execute(),
+      )
+
+/** puts each of these phases at its place in the row, with the time it is to begin at */
+export const seatPhases = (
+  tenantId: string,
+  seats: readonly {
+    readonly id: string
+    readonly ordinal: number
+    readonly plannedEntryAt: number | null
+  }[],
+) =>
+  seats.length === 0
+    ? Effect.void
+    : db.query((k) =>
+        k
+          .updateTable('BatchPhase')
+          .from(
+            sql<{ id: string; ordinal: number; planned: number | null }>`(
+              select * from unnest(
+                ${uuids(seats.map(({ id }) => id))},
+                ${seats.map(({ ordinal }) => ordinal)}::int[],
+                ${seats.map(({ plannedEntryAt }) => plannedEntryAt)}::float8[]
+              ) as s (id, ordinal, planned))`.as('seat'),
+          )
+          .set({
+            ordinal: sql`seat.ordinal`,
+            plannedEntryAt: sql`to_timestamp(seat.planned / 1000.0)`,
+            updatedAt: sql`now()`,
+          } as never)
+          .where('BatchPhase.tenantId', '=', tenantId)
+          .whereRef('BatchPhase.id', '=', 'seat.id')
+          .execute(),
+      )
 
 export const deletePhases = (tenantId: string, batchId: string, ids: readonly string[]) =>
   ids.length === 0
@@ -264,13 +308,26 @@ export const scopesForBatch = (tenantId: string, batchId: string) =>
               .onRef('BatchPhase.id', '=', 'PhaseParticipantScope.phaseId')
               .onRef('BatchPhase.tenantId', '=', 'PhaseParticipantScope.tenantId'),
           )
-          .select(['PhaseParticipantScope.phaseId', 'PhaseParticipantScope.participantId'])
+          .innerJoin('BatchParticipant', (join) =>
+            join
+              .onRef('BatchParticipant.id', '=', 'PhaseParticipantScope.participantId')
+              .onRef('BatchParticipant.tenantId', '=', 'PhaseParticipantScope.tenantId'),
+          )
+          .select([
+            'PhaseParticipantScope.phaseId',
+            'PhaseParticipantScope.participantId',
+            'BatchParticipant.status',
+          ])
           .where('PhaseParticipantScope.tenantId', '=', tenantId)
           .where('BatchPhase.batchId', '=', batchId)
           .orderBy('PhaseParticipantScope.participantId')
           .execute(),
       )
-      .pipe(Effect.map((found) => found as { phaseId: string; participantId: string }[])),
+      .pipe(
+        Effect.map(
+          (found) => found as { phaseId: string; participantId: string; status: string }[],
+        ),
+      ),
   })
 
 /** idempotent replacement of one phase's two allowances */

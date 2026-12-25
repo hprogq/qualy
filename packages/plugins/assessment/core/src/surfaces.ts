@@ -76,6 +76,7 @@ declare module '@qualy/ui-contract' {
     'assessment/question-review': QuestionReviewContext
     'assessment/round-notice': RoundNoticeContext
     'assessment/ending-advice': EndingAdviceContext
+    'assessment/stage-follower': StageFollowerContext
   }
 }
 
@@ -265,4 +266,33 @@ export const endingAdviceSlot = defineUiSlot({
 
 export interface EndingAdviceContext {
   readonly batchId: string
+}
+
+/**
+ * What runs as long as a stage of the round does, and is another plugin's to
+ * know: results that are on show while it is in force, say. It moves when the
+ * stage does, so whoever arranges the stages is told of it.
+ *
+ * A contributor draws what it has for this one stage, or nothing.
+ */
+export const stageFollowerSlot = defineUiSlot({
+  key: 'assessment/stage-follower',
+  cardinality: 'many',
+})
+
+export interface StageFollowerContext {
+  readonly batchId: string
+  readonly stageId: string
+  /** when the stage begins and ends as the plan stands; null while that is not settled */
+  readonly from: string | null
+  readonly until: string | null
+  readonly shown:
+    /** a line as long as the stage's bar, under it on the chart */
+    | { readonly kind: 'bar' }
+    /** beside the stage's own settings */
+    | { readonly kind: 'card' }
+    /** the stage is about to run from and until then instead */
+    | { readonly kind: 'moved'; readonly from: string | null; readonly until: string | null }
+    /** the stage is about to be taken away */
+    | { readonly kind: 'gone' }
 }

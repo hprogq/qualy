@@ -45,6 +45,7 @@ import {
 } from '../../src/plugin.ts'
 import { roundHistoryLayer } from '../../src/history/service.ts'
 import { fixedScoring } from '../../src/scoring/configuration.ts'
+import { schedulePhase } from '../../src/testkit.ts'
 
 // The round every policy suite stands in: two colleges, two classes, a
 // student and their neighbours, a reviewer holding the review role at
@@ -560,13 +561,7 @@ export const runningBatch = (
     // test is one whose questions have been published
     yield* assessment.setItemStatus(f.t, item.id, { status: 'active' }, f.principal(f.admin))
     const plan = yield* assessment.getPlan(f.t, batch.id, f.principal(f.admin))
-    yield* assessment.schedulePhase(
-      f.t,
-      batch.id,
-      plan[0]!.id,
-      Date.now() + 3_600_000,
-      f.principal(f.admin),
-    )
+    yield* schedulePhase(f.t, batch.id, plan[0]!.id, Date.now() + 3_600_000, f.principal(f.admin))
     yield* assessment.advancePhase(
       f.t,
       batch.id,

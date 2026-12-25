@@ -9,6 +9,7 @@ import { participantEvents } from '../src/roster/db.ts'
 import { Assessment } from '../src/server/index.ts'
 import { HOUR, phase, refusal, rowsOf, seed, tagOf, toSpec } from './support/batches.ts'
 import { ok, one, run } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // Who sees a round, and what a stage opens to whom.
 
@@ -61,13 +62,7 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         yield* assessment.advancePhase(
           f.tenant,
           batch.id,
@@ -315,13 +310,7 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
           f.principal,
         )
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         const student: Principal = { tenantId: f.tenant, userId: f.s1, sessionId: 's' }
         const beforeIt = yield* assessment.listBatches(f.tenant, { limit: 20 }, student)
         // the hour arrives and nobody has swept yet: the projection still says
@@ -382,13 +371,7 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
         const asDraft = yield* assessment.listBatches(f.tenant, { limit: 20 }, f.principal)
         const draftDetail = yield* assessment.timeline(f.tenant, batch.id)
         const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-        yield* assessment.schedulePhase(
-          f.tenant,
-          batch.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         yield* assessment.advancePhase(
           f.tenant,
           batch.id,
@@ -514,13 +497,7 @@ describe.runIf(postgresAvailable).concurrent('who a round is open to', () => {
         // scheduling the first stage is what starts a batch, but a date in
         // the diary is not the round beginning: until it does, the people in
         // it have not been told about it
-        yield* assessment.schedulePhase(
-          f.tenant,
-          running.id,
-          plan[0]!.id,
-          Date.now() + HOUR,
-          f.principal,
-        )
+        yield* schedulePhase(f.tenant, running.id, plan[0]!.id, Date.now() + HOUR, f.principal)
         const asStudentWhileScheduled = yield* assessment.listBatches(f.tenant, page, student)
         // and now it actually begins
         yield* assessment.advancePhase(

@@ -8,13 +8,10 @@ import {
 import { normalizePlan } from '../src/phase/engine/queue.ts'
 import { phase, T } from './support/plan.ts'
 
-// The editing rules, all of which are one shape read off in different places:
-// a plan is an entered prefix, a scheduled prefix and an unscheduled suffix.
-// Time is committed from the top down and withdrawn from the bottom up;
-// structure is free only where nothing has been promised.
+// What a phase is may be edited, and the part of a plan that has promised
+// nothing yet; when phases run is arranged (phase-arrangement.test.ts).
 
 const NOW = T('2026-09-05T12:00:00Z')
-const LATER = T('2026-09-30T00:00:00Z')
 
 /** entered · scheduled · unscheduled, one of each */
 const plan = () =>
@@ -27,79 +24,6 @@ const plan = () =>
 
 const reasons = (review: { refusals: readonly { reason: string }[] }) =>
   review.refusals.map((refusal) => refusal.reason)
-
-describe('committing a time', () => {
-  it('only goes to the first phase that has none', () => {
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, { kind: 'set-planned', phaseId: 'p2', plannedEntryAt: LATER }),
-      ),
-    ).toEqual([])
-    // p3 is behind p2, which has no time yet
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, { kind: 'set-planned', phaseId: 'p3', plannedEntryAt: LATER }),
-      ),
-    ).toEqual(['schedule-out-of-order'])
-  })
-
-  it('refuses a time in the past or out of order', () => {
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, {
-          kind: 'set-planned',
-          phaseId: 'p2',
-          plannedEntryAt: T('2026-09-04T00:00:00Z'),
-        }),
-      ),
-    ).toEqual(['planned-not-in-future', 'planned-out-of-order'])
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, {
-          kind: 'set-planned',
-          phaseId: 'p2',
-          plannedEntryAt: T('2026-09-10T00:00:00Z'),
-        }),
-      ),
-    ).toEqual(['planned-out-of-order'])
-  })
-
-  it('never moves a phase that already began', () => {
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, { kind: 'set-planned', phaseId: 'p0', plannedEntryAt: LATER }),
-      ),
-    ).toEqual(['phase-already-entered'])
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, { kind: 'set-actual', phaseId: 'p1', actualEntryAt: NOW }),
-      ),
-    ).toEqual(['actual-immutable'])
-  })
-})
-
-describe('withdrawing a time', () => {
-  it('only comes off the last phase that has one', () => {
-    expect(
-      reasons(
-        reviewPlanEdit(plan(), NOW, { kind: 'set-planned', phaseId: 'p1', plannedEntryAt: null }),
-      ),
-    ).toEqual([])
-  })
-
-  it('cannot leave a hole behind it', () => {
-    const deeper = normalizePlan([
-      phase({ ordinal: 0, actualEntryAt: T('2026-09-01T00:00:00Z') }),
-      phase({ ordinal: 1, plannedEntryAt: T('2026-09-20T00:00:00Z') }),
-      phase({ ordinal: 2, plannedEntryAt: T('2026-09-25T00:00:00Z') }),
-    ])
-    expect(
-      reasons(
-        reviewPlanEdit(deeper, NOW, { kind: 'set-planned', phaseId: 'p1', plannedEntryAt: null }),
-      ),
-    ).toEqual(['unschedule-not-from-tail'])
-  })
-})
 
 describe('what a phase is', () => {
   it('needs a name, and takes prose at any time', () => {

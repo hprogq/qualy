@@ -7,6 +7,7 @@ import { Assessment } from '../src/server/index.ts'
 import { rewritableHistory } from './support/history.ts'
 import { draftBatch, recordedConfig, seed, studentConfig, tagOf } from './support/item-saves.ts'
 import { errorOf, ok, one, run, withoutDeadlines } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // What a save of the configuration does to claims already filed.
 
@@ -384,13 +385,7 @@ describe.runIf(postgresAvailable)('what a save disturbs', () => {
           const draft = yield* assessment.getBatch(f.tenant, batch.id, f.principal)
           // start the round: config changes now leave an audit trail
           const plan = yield* assessment.getPlan(f.tenant, batch.id, f.principal)
-          yield* assessment.schedulePhase(
-            f.tenant,
-            batch.id,
-            plan[0]!.id,
-            Date.now() + 3_600_000,
-            f.principal,
-          )
+          yield* schedulePhase(f.tenant, batch.id, plan[0]!.id, Date.now() + 3_600_000, f.principal)
           yield* assessment.createItem(
             f.tenant,
             batch.id,

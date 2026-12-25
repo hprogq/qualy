@@ -28,13 +28,7 @@ import {
 import { revisionsByIdOf } from '../item/db.ts'
 import { announce } from '../live/events.ts'
 import { BATCH_STAFF_CODES } from '../permissions.ts'
-import {
-  insertPhase,
-  insertPhaseEvent,
-  listPhaseRows,
-  setPhaseActual,
-  updatePhaseFields,
-} from '../phase/db.ts'
+import { insertPhase, insertPhaseEvent, listPhaseRows, setPhaseActual } from '../phase/db.ts'
 import { reviewInsertion } from '../phase/engine/edits.ts'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import { freshPhaseKey, planTooLong, toSnapshots } from '../phase/plan.ts'
@@ -757,6 +751,7 @@ export const makeBatchMethods = (
                   // there is nothing it is waiting for
                   entryNote: '',
                   permissionProfile: input.phase.permissionProfile ?? [],
+                  plannedEntryAt: input.plannedEntryAt,
                 })
                 yield* updateBatchFields(tenantId, batchId, { status: 'active' })
                 yield* insertLifecycleEvent({
@@ -781,9 +776,6 @@ export const makeBatchMethods = (
                   })
                   yield* setCurrentPhase(tenantId, batchId, phaseId)
                 } else {
-                  yield* updatePhaseFields(tenantId, phaseId, {
-                    plannedEntryAt: input.plannedEntryAt,
-                  })
                   yield* insertPhaseEvent({
                     tenantId,
                     phaseId,

@@ -11,7 +11,8 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { itemOf, revisionOf as itemRevisionOf } from '../item/db.ts'
-import { chosenOf, type RecordTarget } from '../office/targets.ts'
+import { chosenOf } from '../office/targets.ts'
+import type { ChosenPeople } from '../roster/chosen.ts'
 import { ScoringRuntimeCatalog } from '../plugin.ts'
 import { formatAmount } from '../scoring/builtins.ts'
 import { evaluateRecognition } from '../scoring/evaluate.ts'
@@ -29,7 +30,7 @@ export interface RecordPreview {
   readonly previewRecordTargets: (
     tenantId: string,
     batchId: string,
-    input: { readonly itemId: string; readonly target: RecordTarget },
+    input: { readonly itemId: string; readonly target: ChosenPeople },
     as: Principal,
   ) => Effect.Effect<
     TargetsSeen,
@@ -141,7 +142,7 @@ export const makeRecordPreview = (deps: AdministrativeRecordDeps): RecordPreview
   const previewTargets = Effect.fn('Assessment.previewRecordTargets')(function* (
     tenantId: string,
     batchId: string,
-    input: { readonly itemId: string; readonly target: RecordTarget },
+    input: { readonly itemId: string; readonly target: ChosenPeople },
     as: Principal,
   ) {
     const { batch, scope } = yield* deps.asking.readerOf(tenantId, batchId, as)

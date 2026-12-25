@@ -6,25 +6,13 @@ import { placesUnder, unitsWith } from '../claims-table/units-db.ts'
 import { entryRefusalOf, type HeldEntries } from '../entry/limit.ts'
 import type { BatchNotFound, ItemNotFound } from '../errors.ts'
 import type { ActionDecision } from '../phase/gate.ts'
+import type { ChosenPeople } from '../roster/chosen.ts'
 import { dieQuery } from '../server/context.ts'
 import type { OfficeAsking, OfficeDeps, OfficeScope } from './asking.ts'
 import { type OfficePerson, officePeoplePage, officeStands } from './people-db.ts'
 
 // Whom a determination can be made about: how many there are at each unit,
 // who they are, and why somebody is not one of them.
-
-/** the people somebody chose: whole units, less a few, and people one by one */
-export interface RecordTarget {
-  readonly units?:
-    | readonly {
-        readonly unitId: string
-        /** with everybody below it, and not only whoever stands at it itself */
-        readonly whole: boolean
-      }[]
-    | undefined
-  readonly except?: readonly string[] | undefined
-  readonly people?: readonly string[] | undefined
-}
 
 export interface TargetUnit {
   readonly id: string
@@ -119,7 +107,7 @@ export interface TargetsMethods {
 export const chosenOf = Effect.fnUntraced(function* (
   { tenantId, batchId, reach }: OfficeScope,
   question: Question,
-  target: RecordTarget,
+  target: ChosenPeople,
   admits: (participantId: string) => ActionDecision,
   as: Principal,
 ) {

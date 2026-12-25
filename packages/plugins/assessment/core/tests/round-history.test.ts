@@ -23,6 +23,7 @@ import {
   type Seeded,
   type StoredQuestion,
 } from './support/round.ts'
+import { schedulePhase } from '../src/testkit.ts'
 
 // A round can be read as it stood at any moment since it began.
 //
@@ -476,7 +477,7 @@ describe.runIf(postgresAvailable)('what the database notes down', () => {
             )
           yield* deny(true)
           yield* deny(false)
-          yield* assessment.schedulePhase(f.t, g.batch.id, plan[1]!.id, Date.now() + 50, admin)
+          yield* schedulePhase(f.t, g.batch.id, plan[1]!.id, Date.now() + 50, admin)
           yield* Effect.sleep(80)
           yield* assessment.sweepDueBoundaries
           const notes = <Row>(kind: string) =>

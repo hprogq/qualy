@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { Assessment } from '../../src/server/index.ts'
 import type { Principal } from '@qualy/rbac-contract'
+import { schedulePhase } from '../../src/testkit.ts'
 
 // Starting a batch, for the suites that need one already running.
 //
@@ -21,5 +22,5 @@ export const startBatch = (tenantId: string, batchId: string, as: Principal) =>
   Effect.gen(function* () {
     const assessment = yield* Assessment
     const plan = yield* assessment.getPlan(tenantId, batchId, as)
-    return yield* assessment.schedulePhase(tenantId, batchId, plan[0]!.id, Date.now() + HOUR, as)
+    return yield* schedulePhase(tenantId, batchId, plan[0]!.id, Date.now() + HOUR, as)
   })
