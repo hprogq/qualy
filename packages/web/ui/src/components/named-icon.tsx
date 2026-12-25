@@ -24,6 +24,7 @@ import {
   SparklesIcon,
   SquareFunctionIcon,
   StampIcon,
+  Table2Icon,
   UserRoundIcon,
   UsersIcon,
 } from 'lucide-react'
@@ -66,6 +67,7 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   sparkles: SparklesIcon,
   'square-function': SquareFunctionIcon,
   stamp: StampIcon,
+  'table-2': Table2Icon,
   'user-round': UserRoundIcon,
   users: UsersIcon,
 }

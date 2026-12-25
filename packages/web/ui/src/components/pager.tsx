@@ -89,6 +89,7 @@ export function Pager({
   label,
   compact = false,
   compactBelow,
+  touch = false,
   disabled = false,
   testId,
 }: {
@@ -111,6 +112,8 @@ export function Pager({
    * stylesheet's to say, so html a server drew shows the right one.
    */
   compactBelow?: FoldWidth
+  /** keys as large as a thumb needs, under the list of a phone's page */
+  touch?: boolean
   disabled?: boolean
   testId?: string
 }) {
@@ -118,7 +121,8 @@ export function Pager({
   const strip = (siblings: number) => (
     <Pagination
       aria-label={label}
-      size="sm"
+      size={touch ? 'xl' : 'sm'}
+      gap={touch ? 2 : undefined}
       radius="md"
       siblings={siblings}
       boundaries={1}
@@ -143,7 +147,7 @@ export function Pager({
       <span {...stylex.props(styles.spacer)} />
       {pages > 1 &&
         (compactBelow === undefined ? (
-          strip(compact ? 0 : 1)
+          strip(compact || touch ? 0 : 1)
         ) : (
           <>
             <AtWidth below={compactBelow}>{strip(0)}</AtWidth>

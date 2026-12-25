@@ -159,7 +159,9 @@ const styles = stylex.create({
   },
   // something there waits on whoever is reading
   tabCountDue: {
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 22%, transparent)`,
+    // mixed into paper rather than laid over whatever is under it: a phone's
+    // page is a shade darker, and took the words with it
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 22%, ${tokens.surface})`,
     color: tokens.warningForeground,
   },
   // ---- a word across the sheet that something needs doing ----

@@ -1,9 +1,9 @@
-// Handing a reader a file of text the screen already holds.
+// Handing a reader a file whose bytes are already here.
 //
-// No request goes out: the bytes are the ones on screen, which is exactly
-// what a reader pressing "download" expects to get - including whatever they
-// have typed and not saved. A server download is for something the server
-// assembles; a page's own text is not that.
+// No request goes out. For a page's own text those are the ones on screen,
+// which is exactly what a reader pressing "download" expects to get -
+// including whatever they have typed and not saved. A file the server put
+// together is asked for first, and handed over the same way once it is here.
 
 /** characters no file system takes in a name, each replaced by a hyphen */
 const UNSAFE = /[\\/:*?"<>|]/g
@@ -26,16 +26,17 @@ export const fileNameOf = (parts: readonly (string | null | undefined)[], extens
   return `${stem === '' ? 'download' : stem}${extension}`
 }
 
-export const downloadText = ({
+/** hands over what is already here, whatever kind of file it is */
+export const downloadFile = ({
   filename,
-  text,
-  type = 'text/plain;charset=utf-8',
+  content,
+  type,
 }: {
   readonly filename: string
-  readonly text: string
-  readonly type?: string
+  readonly content: BlobPart
+  readonly type: string
 }) => {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+  const url = URL.createObjectURL(new Blob([content], { type }))
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = filename
@@ -46,3 +47,13 @@ export const downloadText = ({
   // after the click has been handed the url, not before
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
+
+export const downloadText = ({
+  filename,
+  text,
+  type = 'text/plain;charset=utf-8',
+}: {
+  readonly filename: string
+  readonly text: string
+  readonly type?: string
+}) => downloadFile({ filename, content: text, type })
