@@ -146,6 +146,7 @@ const styles = stylex.create({
   tabChosen: { fontWeight: 600 },
   tabCount: {
     boxSizing: 'border-box',
+    marginInlineStart: 7,
     minWidth: 20,
     paddingInline: 6,
     borderRadius: 10,

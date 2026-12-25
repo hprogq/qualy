@@ -151,7 +151,7 @@ export function FolioFoot({
     <footer
       data-slot="folio-foot"
       data-acting={acting || undefined}
-      {...(label === undefined ? {} : { 'aria-label': label })}
+      {...(label === undefined ? {} : { role: 'group', 'aria-label': label })}
       {...stylex.props(styles.foot, acting && styles.footActing)}
     >
       {children}

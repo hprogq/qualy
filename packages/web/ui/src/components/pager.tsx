@@ -86,6 +86,7 @@ export function Pager({
   total,
   onPage,
   summary,
+  note,
   label,
   compact = false,
   compactBelow,
@@ -100,6 +101,8 @@ export function Pager({
   onPage: (page: number) => void
   /** said at the start of the strip: how many there are, which of them are shown */
   summary?: string
+  /** said before the keys: as of when what is listed holds */
+  note?: string | undefined
   /** spoken name of the navigation */
   label: string
   /**
@@ -145,6 +148,7 @@ export function Pager({
     >
       {summary !== undefined && <span {...stylex.props(styles.summary)}>{summary}</span>}
       <span {...stylex.props(styles.spacer)} />
+      {note !== undefined && <span {...stylex.props(styles.summary)}>{note}</span>}
       {pages > 1 &&
         (compactBelow === undefined ? (
           strip(compact || touch ? 0 : 1)

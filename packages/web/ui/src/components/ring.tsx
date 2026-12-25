@@ -59,6 +59,76 @@ const MARK = {
 /** what has no steps yet: a thin line of dashes, so nothing reads as done or to come */
 const FAINT = { small: 9, large: 12 } as const
 
+/** one part of a whole, as an arc of its ring */
+export interface RingShare {
+  /** how much of the whole it makes up */
+  readonly weight: number
+  /** how far it was reached, from 0 to 1 */
+  readonly full: number
+}
+
+/**
+ * A whole made up of parts that weigh differently, as a large ring: an arc
+ * for each as long as it weighs, filled as far as it was reached.
+ */
+export function ShareRing({
+  shares,
+  size,
+  label,
+  xstyle,
+}: {
+  shares: readonly RingShare[]
+  size: number
+  label?: string | undefined
+  xstyle?: StyleXStyles
+}) {
+  const { box, radius, weight, gap: widest, most } = SHAPE.large
+  const drawn = shares.filter((share) => share.weight > 0)
+  const whole = drawn.reduce((sum, share) => sum + share.weight, 0)
+  const around = 2 * Math.PI * radius
+  const least = Math.min(...drawn.map((share) => (share.weight / whole) * around))
+  // the gaps between many never eat the shortest of the arcs
+  const gap = drawn.length <= 1 ? 0 : Math.min(widest, least * most)
+  let turned = 0
+  const arcs = drawn.map((share) => {
+    const from = turned
+    const long = (share.weight / whole) * around
+    turned += long
+    return { from, long: long - gap, full: Math.min(1, Math.max(0, share.full)) }
+  })
+  const arc = (from: number, long: number, tone: 'ink' | 'ahead', key: string) => (
+    <circle
+      key={key}
+      data-tone={tone}
+      cx={box / 2}
+      cy={box / 2}
+      r={radius}
+      strokeWidth={weight}
+      strokeDasharray={`${long.toFixed(2)} ${around.toFixed(2)}`}
+      transform={`rotate(${(((from + gap / 2) / around) * 360 - 90).toFixed(1)} ${String(box / 2)} ${String(box / 2)})`}
+      {...stylex.props(styles[tone])}
+    />
+  )
+  return (
+    <svg
+      data-slot="ring"
+      viewBox={`0 0 ${String(box)} ${String(box)}`}
+      width={size}
+      height={size}
+      fill="none"
+      {...(label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
+      {...stylex.props(styles.ring, xstyle)}
+    >
+      {drawn.length === 0
+        ? arc(0, around, 'ahead', 'whole')
+        : arcs.flatMap(({ from, long, full }, at) => [
+            arc(from, long, 'ahead', `${String(at)}:held`),
+            ...(full === 0 ? [] : [arc(from, long * full, 'ink', `${String(at)}:full`)]),
+          ])}
+    </svg>
+  )
+}
+
 export function Ring({
   pieces,
   size,
