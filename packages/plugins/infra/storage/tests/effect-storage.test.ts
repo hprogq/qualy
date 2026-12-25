@@ -142,6 +142,56 @@ describe.skipIf(!postgresAvailable)('storage', () => {
     expect(rows.rows).toHaveLength(1)
   })
 
+  it('tells which files are one and the same, whoever sent them and whatever they are called', async () => {
+    const { tenantId, ownerUserId } = owner()
+    const backend = memoryBackend()
+    const groups = ok(
+      await run(
+        context.url,
+        backend,
+        Effect.gen(function* () {
+          const storage = yield* Storage
+          const kept = (bytes: string, who: string, tenant = tenantId) =>
+            Effect.gen(function* () {
+              const ticket = yield* storage.prepareUpload({
+                tenantId: tenant,
+                ownerUserId: who,
+                filename: `${randomUUID()}.pdf`,
+                declaredMime: 'application/pdf',
+                size: 1024n,
+              })
+              backend.put(`attachments/${tenant}/${ticket.attachmentId}`, Buffer.from(bytes))
+              return (yield* storage.completeUpload({
+                tenantId: tenant,
+                ownerUserId: who,
+                reservationId: ticket.reservationId,
+              })).id
+            })
+          const elsewhere = randomUUID()
+          const once = yield* kept('a certificate', ownerUserId)
+          const other = yield* kept('another certificate', ownerUserId)
+          const twice = yield* kept('a certificate', randomUUID())
+          // another tenant's copy is nothing to this one
+          const foreign = yield* kept('a certificate', ownerUserId, elsewhere)
+          const alike = (attachmentIds: readonly string[]) =>
+            storage.alike({ tenantId, attachmentIds })
+          return {
+            same: [once, twice].toSorted(),
+            all: yield* alike([once, other, twice, foreign]),
+            part: yield* alike([once, other]),
+            again: yield* alike([twice, once]),
+          }
+        }),
+      ),
+    )
+    expect(groups.all).toEqual([
+      { content: expect.any(String) as string, attachmentIds: groups.same },
+    ])
+    expect(groups.part).toEqual([])
+    // the content goes by one word whichever files are asked about
+    expect(groups.again[0]!.content).toBe(groups.all[0]!.content)
+  })
+
   it('refuses an oversized upload without handing back the quota it owes', async () => {
     const { tenantId, ownerUserId } = owner()
     const backend = memoryBackend()

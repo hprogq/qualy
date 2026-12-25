@@ -15,6 +15,8 @@ import { AuthorizationRefused, measured } from './metrics.ts'
 import { StorageConfig } from './config.ts'
 import {
   attachmentOf,
+  attachmentsAlike,
+  type SharedContent,
   attachmentsOf,
   bindAttachment,
   completeReservation,
@@ -139,6 +141,17 @@ export class Storage extends Context.Service<
       readonly tenantId: string
       readonly attachmentIds: readonly string[]
     }) => Effect.Effect<readonly AttachmentMeta[]>
+    /**
+     * Which of these attachments are one file handed in more than once: each
+     * content several of them hold, by what the backends vouch for, with a
+     * word for it that stays the same whichever files are asked about. One
+     * file kept by two backends that vouch for it in different ways is not
+     * recognised.
+     */
+    readonly alike: (input: {
+      readonly tenantId: string
+      readonly attachmentIds: readonly string[]
+    }) => Effect.Effect<readonly SharedContent[]>
     /**
      * Records that an attachment has entered immutable history.
      *
@@ -418,6 +431,13 @@ const make = () =>
         measured('metadata'),
       )
 
+    const alike = (input: { tenantId: string; attachmentIds: readonly string[] }) =>
+      attachmentsAlike({ tenantId: input.tenantId, ids: input.attachmentIds }).pipe(
+        Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        Effect.withSpan('Storage.alike'),
+        measured('metadata'),
+      )
+
     const bind = (input: { tenantId: string; attachmentId: string; ownerUserId: string }) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
@@ -553,6 +573,7 @@ const make = () =>
       completeUpload: (input) => withDb(completeUpload(input)),
       metadata: (input) => withDb(metadata(input)),
       metadataMany: (input) => withDb(metadataMany(input)),
+      alike: (input) => withDb(alike(input)),
       bind: (input) => withDb(bind(input)),
       open: (input, authorize) => withDb(open(input, authorize)),
       read: (input, authorize) => withDb(read(input, authorize)),

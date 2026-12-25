@@ -441,6 +441,37 @@ export const attachmentsOf = (input: { tenantId: string; ids: readonly string[] 
         )
         .pipe(Effect.map((rows) => rows.map((row) => toAttachment(row as Record<string, unknown>))))
 
+/** one content that several files hold: what it is told by, and the files */
+export interface SharedContent {
+  readonly content: string
+  readonly attachmentIds: readonly string[]
+}
+
+/** the ones among these that hold the same bytes, a group for each content more than one of them has */
+export const attachmentsAlike = (input: { tenantId: string; ids: readonly string[] }) =>
+  input.ids.length < 2
+    ? Effect.succeed<readonly SharedContent[]>([])
+    : db
+        .query((k) =>
+          k
+            .selectFrom('Attachment')
+            .select(['integrityAlgorithm', 'integrityValue', 'size'])
+            .select(sql<string[]>`array_agg(id order by id)`.as('ids'))
+            .where('tenantId', '=', input.tenantId)
+            .where((eb) => eb('id', '=', eb.fn.any(sql<string[]>`${[...input.ids]}::uuid[]`)))
+            .groupBy(['integrityAlgorithm', 'integrityValue', 'size'])
+            .having((eb) => eb(eb.fn.countAll(), '>', 1))
+            .execute(),
+        )
+        .pipe(
+          Effect.map((rows): readonly SharedContent[] =>
+            rows.map((row) => ({
+              content: `${row.integrityAlgorithm}:${row.integrityValue}:${String(row.size)}`,
+              attachmentIds: row.ids,
+            })),
+          ),
+        )
+
 /**
  * staged to bound, if it is still staged and nobody is sweeping it.
  *
