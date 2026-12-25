@@ -49,7 +49,7 @@ export type StagedDecision =
           readonly route: 'normal' | 'escalation'
           readonly stageId: string
         }
-        readonly reason?: string
+        readonly reasonId?: string
         readonly comment?: string
         readonly suggestedPayload?: unknown
         /** the determination staged with an approval; the leave request carries it too */

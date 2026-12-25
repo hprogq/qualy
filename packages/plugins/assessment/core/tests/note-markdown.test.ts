@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { parseInline, parseNote } from '../src/client/batch/note-markdown.ts'
+import {
+  type Block,
+  type Inline,
+  parseInline,
+  parseNote,
+  writeNote,
+} from '../src/client/batch/note-markdown.ts'
 
 // A batch note is written by the batch's managers and read by everybody in
 // the round, so what its markup may become is fixed here: paragraphs, lists,
@@ -85,5 +91,136 @@ describe('the batch note markup', () => {
       expect(first?.kind, typed).toBe('text')
     }
     expect(parseInline('\\*\\*不加粗\\*\\*')).toEqual([{ kind: 'text', text: '**不加粗**' }])
+  })
+})
+
+// The editor holds a note as blocks and stores it as text; what it stores has
+// to read back as what was on the screen, whatever somebody typed.
+
+describe('writing the batch note down', () => {
+  const text = (value: string): Inline => ({ kind: 'text', text: value })
+  const strong = (...children: Inline[]): Inline => ({ kind: 'strong', children })
+  const link = (href: string, ...children: Inline[]): Inline => ({ kind: 'link', href, children })
+  const paragraph = (...lines: Inline[][]): Block => ({ kind: 'paragraph', lines })
+  const list = (ordered: boolean, start: number, ...items: Inline[][][]): Block => ({
+    kind: 'list',
+    ordered,
+    start,
+    items,
+  })
+
+  it('gives back every block it is given', () => {
+    const note: Block[] = [
+      paragraph([text('第一段')], [text('第二行，'), strong(text('加粗')), text('之后')]),
+      list(false, 1, [[text('身份证')]], [[text('成绩单')], [text('(盖章)')]]),
+      list(true, 3, [[text('填报')]], [[link('https://example.edu/a_%28b%29', text('提交'))]]),
+      paragraph([strong(link('mailto:office@example.edu', text('写信')))]),
+    ]
+    expect(parseNote(writeNote(note))).toEqual(note)
+    expect(writeNote(note)).toBe(
+      [
+        '第一段\n第二行，**加粗**之后',
+        '- 身份证\n- 成绩单\n  (盖章)',
+        '3. 填报\n4. [提交](https://example.edu/a_%28b%29)',
+        '**[写信](mailto:office@example.edu)**',
+      ].join('\n\n'),
+    )
+  })
+
+  it('keeps words that look like markup as words', () => {
+    for (const typed of [
+      '- 不是列表',
+      '12. 也不是',
+      '* 星号',
+      '**没有加粗**',
+      '*',
+      '***',
+      '[方括号](https://example.edu)',
+      'C:\\*目录\\',
+      '\\- 反斜线',
+      '![海报](https://example.edu/p.png)',
+    ]) {
+      const note = [paragraph([text(typed)])]
+      const back = parseNote(writeNote(note))
+      expect(back, typed).toHaveLength(1)
+      // an address typed inside the words is read as a link; the words are the same
+      const words = (parts: readonly Inline[]): string =>
+        parts.map((part) => (part.kind === 'text' ? part.text : words(part.children))).join('')
+      expect(back[0]!.kind, typed).toBe('paragraph')
+      expect(words((back[0] as Extract<Block, { kind: 'paragraph' }>).lines[0]!), typed).toBe(typed)
+    }
+  })
+
+  it('says an address on its own as it is, and drops what holds nothing', () => {
+    expect(
+      writeNote([paragraph([link('https://example.edu/a', text('https://example.edu/a'))])]),
+    ).toBe('https://example.edu/a')
+    expect(
+      writeNote([
+        paragraph([]),
+        paragraph([text('上')], [text(' ')], [text('下')]),
+        list(false, 1, [[text('')]]),
+      ]),
+    ).toBe('上\n\n下')
+  })
+
+  it('reads back whatever is put together from its parts', () => {
+    // a small generator with a fixed seed: the shapes are many, the failures repeatable
+    let seed = 20261225
+    const next = (below: number) => {
+      seed = (seed * 48271) % 2147483647
+      return seed % below
+    }
+    const pieces = [
+      '证明',
+      '*',
+      '**',
+      '[',
+      ']',
+      '(',
+      ')',
+      '\\',
+      '- ',
+      '1. ',
+      ' ',
+      'a.b',
+      '!',
+      '。',
+      '+',
+    ]
+    const words = () =>
+      Array.from({ length: 1 + next(4) }, () => pieces[next(pieces.length)]!).join('')
+    const run = (): Inline => {
+      const kind = next(5)
+      if (kind === 0) return strong(text(words()))
+      if (kind === 1) return link('https://example.edu/x', text(words()))
+      return text(words())
+    }
+    /** neighbours of one kind are one run, and a line neither begins nor ends in spaces */
+    const line = (): Inline[] => {
+      const parts: Inline[] = [text('起')]
+      for (let n = next(4); n >= 0; n -= 1) {
+        const part = run()
+        if (part.kind === 'text' && parts.at(-1)!.kind === 'text') {
+          const last = parts.pop() as Extract<Inline, { kind: 'text' }>
+          parts.push(text(last.text + part.text))
+        } else if (part.kind === parts.at(-1)!.kind) parts.push(text('间'), part)
+        else parts.push(part)
+      }
+      return parts.at(-1)!.kind === 'text'
+        ? [
+            ...parts.slice(0, -1),
+            text(`${(parts.at(-1) as Extract<Inline, { kind: 'text' }>).text}终`),
+          ]
+        : [...parts, text('终')]
+    }
+    for (let round = 0; round < 2000; round += 1) {
+      const note: Block[] = Array.from({ length: 1 + next(3) }, () =>
+        next(2) === 0
+          ? paragraph(...Array.from({ length: 1 + next(3) }, line))
+          : list(next(2) === 0, 1, ...Array.from({ length: 1 + next(3) }, () => [line(), line()])),
+      )
+      expect(parseNote(writeNote(note)), writeNote(note)).toEqual(note)
+    }
   })
 })

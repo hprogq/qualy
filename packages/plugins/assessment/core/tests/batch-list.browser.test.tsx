@@ -1335,7 +1335,7 @@ describe('creating a batch', () => {
     await expect
       .element(dialog.getByTestId('new-batch-stuck'))
       .toHaveAttribute('data-kind', 'no-units')
-    expect(dialog.getByRole('textbox', { name: '名称' }).elements()).toHaveLength(0)
+    expect(dialog.getByRole('textbox', { name: '批次名称' }).elements()).toHaveLength(0)
     expect(dialog.getByRole('button', { name: '下一步' }).elements()).toHaveLength(0)
     await expect.element(dialog.getByRole('button', { name: '关闭' }).first()).toBeVisible()
   })
@@ -1351,7 +1351,7 @@ describe('creating a batch', () => {
 
     // the second step is out of reach until the first one is answered
     await expect.element(dialog.getByRole('button', { name: '下一步' })).toBeDisabled()
-    await dialog.getByRole('textbox', { name: '名称' }).fill('2026 秋季综测')
+    await dialog.getByRole('textbox', { name: '批次名称' }).fill('2026 秋季综测')
     // the calendar names a day by its whole date, so the day is matched inside it
     await dialog.getByRole('button', { name: '材料统计时间范围' }).click()
     await page

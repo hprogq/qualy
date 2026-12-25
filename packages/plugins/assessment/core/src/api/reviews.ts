@@ -606,11 +606,10 @@ export const reviewEndpoints = [
         stageId: Schema.String,
       }),
       /**
-       * One of the batch's configured reason labels, for reject and
-       * escalate. Required exactly when the batch configured a list for
-       * that act; free text stays in `comment`.
+       * Which of the reasons the batch offers for this act, by its identity:
+       * needed to reject and to escalate. Free text stays in `comment`.
        */
-      reason: Schema.optional(trimmedName(100)),
+      reasonId: Schema.optional(trimmedName(63)),
       comment: Schema.optional(boundedText(2000)),
       suggestedPayload: Schema.optional(configJson),
       // what this approval determines, for questions that ask anything.

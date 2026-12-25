@@ -36,6 +36,12 @@ const liveKind = Schema.Literals([
    * instant that may no longer be the next one
    */
   'plan-changed',
+  /**
+   * the round's own settings: what it is called, which dates its material
+   * may carry, the reasons a reviewer picks from. A form open over the old
+   * ones offers something the round no longer takes
+   */
+  'settings-changed',
 ])
 
 export const liveEventSchema = Schema.Struct({

@@ -3,6 +3,7 @@ import { listPhaseRows } from '../phase/db.ts'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import { toSnapshots } from '../phase/plan.ts'
 import { effectivePhaseIndex } from '../phase/standing.ts'
+import { offeredReasons, type PickedReason, readReasons } from '../review/reasons.ts'
 import { type BatchRow, bumpConfigRevision, insertConfigEvent } from './db.ts'
 
 // One round as its readers receive it.
@@ -25,10 +26,10 @@ export interface BatchDetail {
   readonly currentPhaseName: string | null
   readonly participantCount: number
   readonly createdAt: EpochMillis
-  /** the labels a reviewer picks a reason from, one list per act */
+  /** the reasons a reviewer is offered, one list per act */
   readonly reviewReasons: {
-    readonly reject: readonly string[]
-    readonly escalate: readonly string[]
+    readonly reject: readonly PickedReason[]
+    readonly escalate: readonly PickedReason[]
   }
 }
 
@@ -39,16 +40,6 @@ export const parseRange = (text: string): MaterialRange => {
   const match = RANGE.exec(text)
   if (!match) throw new Error(`unreadable material range: ${text}`)
   return { start: match[1]!, end: match[2]! }
-}
-
-/** the configured reason lists, read defensively off the jsonb */
-export const readReviewReasons = (
-  value: unknown,
-): { reject: readonly string[]; escalate: readonly string[] } => {
-  const read = (list: unknown): readonly string[] =>
-    Array.isArray(list) ? list.filter((one): one is string => typeof one === 'string') : []
-  const record = (value ?? {}) as Record<string, unknown>
-  return { reject: read(record['reject']), escalate: read(record['escalate']) }
 }
 
 /**
@@ -67,6 +58,7 @@ export const readDetail = (tenantId: string, batch: BatchRow) =>
     const plan = toSnapshots(yield* listPhaseRows(tenantId, batch.id))
     const here = yield* effectivePhaseIndex(tenantId, batch, plan, now)
     const phase = here === null ? null : plan[here]
+    const reasons = readReasons(batch.reviewReasons)
     return {
       id: batch.id,
       name: batch.name,
@@ -80,7 +72,10 @@ export const readDetail = (tenantId: string, batch: BatchRow) =>
       currentPhaseName: phase?.displayName ?? null,
       participantCount: batch.participantCount,
       createdAt: batch.createdAt,
-      reviewReasons: readReviewReasons(batch.reviewReasons),
+      reviewReasons: {
+        reject: offeredReasons(reasons, 'reject'),
+        escalate: offeredReasons(reasons, 'escalate'),
+      },
     } satisfies BatchDetail
   })
 

@@ -58,7 +58,7 @@ export function ReopenDialog({
           />
         )}
       </Field>
-      <Field label={m.action_reopenPhase()} hint={m.action_reopenPhaseHint()}>
+      <Field label={m.action_reopenPhase()}>
         {(id) => (
           <Input
             id={id}

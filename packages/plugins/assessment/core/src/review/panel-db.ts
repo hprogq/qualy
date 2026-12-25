@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { db, epoch } from '../db/sql.ts'
+import type { PickedReason } from './reasons.ts'
 
 // Several people judging one stage: seats, votes, and what they came to.
 
@@ -181,7 +182,7 @@ export const insertVote = (input: {
   assignmentId: string
   voterUserId: string
   decision: 'approve' | 'reject'
-  reason: string | null
+  reason: PickedReason | null
   comment: string | null
   /** which determination this ballot was cast on; the sitting's frozen one */
   recognitionHash?: string | null
@@ -189,9 +190,10 @@ export const insertVote = (input: {
   db.query((k) =>
     sql`
       insert into review_votes
-        (tenant_id, panel_id, assignment_id, voter_user_id, decision, reason, comment, recognition_hash)
+        (tenant_id, panel_id, assignment_id, voter_user_id, decision, reason_id, reason, comment, recognition_hash)
       values (${input.tenantId}, ${input.panelId}, ${input.assignmentId}, ${input.voterUserId},
-              ${input.decision}, ${input.reason}, ${input.comment}, ${input.recognitionHash ?? null})
+              ${input.decision}, ${input.reason?.id ?? null}, ${input.reason?.label ?? null},
+              ${input.comment}, ${input.recognitionHash ?? null})
     `.execute(k),
   )
 

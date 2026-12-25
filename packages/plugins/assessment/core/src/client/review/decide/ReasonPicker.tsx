@@ -9,6 +9,12 @@ import { decideStyles } from './styles.ts'
 
 // The reasons a round offers for sending something back or up.
 
+/** a reason on offer: what it goes out as, and what it reads as */
+export interface OfferedReason {
+  readonly id: string
+  readonly label: string
+}
+
 const styles = stylex.create({
   reasonWords: {
     display: 'inline-flex',
@@ -33,9 +39,9 @@ const styles = stylex.create({
 })
 
 /**
- * The configured labels, one pickable at a time; absent list, absent block.
+ * The reasons on offer, one pickable at a time; absent list, absent block.
  *
- * Every label up to the ninth answers to its bare digit - picking the
+ * Every one up to the ninth answers to its bare digit - picking the
  * reason is the one thing every send-back and escalation does, so the
  * plainest keys belong to it. The chosen one goes solid with a check: an
  * outline that only thickened was invisible from the corner of an eye.
@@ -45,7 +51,8 @@ export function ReasonPicker({
   value,
   onChange,
 }: {
-  reasons: readonly string[]
+  reasons: readonly OfferedReason[]
+  /** the identity of the one picked; empty while none is */
   value: string
   onChange: (next: string) => void
 }) {
@@ -64,7 +71,7 @@ export function ReasonPicker({
       const digit = event.code.startsWith('Digit') ? Number(event.code.slice(5)) : Number(event.key)
       if (Number.isInteger(digit) && digit >= 1 && digit <= Math.min(9, reasons.length)) {
         event.preventDefault()
-        onChange(reasons[digit - 1]!)
+        onChange(reasons[digit - 1]!.id)
       }
     }
     document.addEventListener('keydown', down)
@@ -82,9 +89,9 @@ export function ReasonPicker({
       </div>
       <ChipGroup value={value} onChange={(next) => onChange(next)}>
         {reasons.map((reason, index) => (
-          <Chip key={reason} value={reason}>
+          <Chip key={reason.id} value={reason.id}>
             <span {...stylex.props(styles.reasonWords)}>
-              {reason}
+              {reason.label}
               {fine && index < 9 && <Kbd>{index + 1}</Kbd>}
             </span>
           </Chip>

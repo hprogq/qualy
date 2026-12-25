@@ -30,10 +30,10 @@ export const AssessmentBatch = defineEntity({
     scoreGroupsVersion: p.integer().default(1),
     // projection of the phase queue, never authoritative
     currentPhaseId: p.uuid().nullable(),
-    // the labels a reviewer picks a reason from, one list per act:
-    // {reject: string[], escalate: string[]}. Configuration, not history -
-    // the chosen label is copied onto the review event, so editing these
-    // lists never rewrites what anybody already said
+    // the reasons a reviewer picks from, one list per act (review/reasons.ts):
+    // {reject: [{id, kind, label, enabled}], escalate: [...]}. Configuration,
+    // not history - the one picked is copied onto the review event, identity
+    // and words both, so editing these lists never rewrites what anybody said
     reviewReasons: p.json<Record<string, unknown>>().defaultRaw(`'{}'`),
     createdAt: p.datetime().defaultRaw('now()'),
     updatedAt: p.datetime().defaultRaw('now()'),

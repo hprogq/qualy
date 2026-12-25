@@ -120,7 +120,7 @@ export const reviewHandlers = handlersOf({
       {
         decision: payload.decision,
         expectedStage: payload.expectedStage,
-        ...(payload.reason !== undefined ? { reason: payload.reason } : {}),
+        ...(payload.reasonId !== undefined ? { reasonId: payload.reasonId } : {}),
         ...(payload.comment !== undefined ? { comment: payload.comment } : {}),
         ...(payload.suggestedPayload !== undefined
           ? { suggestedPayload: payload.suggestedPayload }

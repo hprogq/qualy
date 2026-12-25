@@ -29,6 +29,8 @@
 
 新增一张影响结果的表时，要在这个片段之后的新片段里给它加上同样的触发器和 `assessment_state_of_*` 函数，`tests/round-history.test.ts` 会逐条核对记录与各表一致。
 
+批次设置页的「变更记录」也从这里读出：`batch/changes.ts` 比较前后两条批次设置记录，得出这次改了什么，不另外保存一份说明。
+
 ## 某一时刻的批次
 
 `AssessmentRoundHistory` 提供的读取：

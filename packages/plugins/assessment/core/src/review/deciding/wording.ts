@@ -5,7 +5,8 @@ import { EntryPayloadInvalid } from '../../errors.ts'
 import { boundIssues } from '../../issues.ts'
 import { revisionOf } from '../../item/db.ts'
 import type { ReviewInstanceDetailRow } from '../db.ts'
-import { reasonsOf, type ReviewDeps } from '../deps.ts'
+import type { ReviewDeps } from '../deps.ts'
+import { offeredReasons, type PickedReason, readReasons } from '../reasons.ts'
 import type { ReviewDecisionInput } from '../views.ts'
 import { wordEnds } from '../words.ts'
 import type { DecisionSite } from './site.ts'
@@ -15,7 +16,7 @@ import type { DecisionSite } from './site.ts'
 
 export interface Wording {
   readonly comment: string | null
-  readonly reason: string | null
+  readonly reason: PickedReason | null
   /** undefined when nothing is suggested */
   readonly suggestion: unknown
 }
@@ -77,30 +78,28 @@ export const makeWording = (deps: ReviewDeps) => {
           issues: [{ field: 'comment', reason: 'required' }],
         })
       }
-      // the label is picked, not invented: it must come off the batch's
-      // configured list for this act, and when a list is configured the
-      // act does not go through without one
-      const reason = input.reason?.trim() ?? ''
-      const offered =
-        action === 'reject'
-          ? reasonsOf(row.batchReviewReasons).reject
-          : action === 'escalate'
-            ? reasonsOf(row.batchReviewReasons).escalate
-            : []
+      // the reason is picked, not invented: it must be one the batch offers
+      // for this act, named by its identity, and while there are any the act
+      // does not go through without one
+      const named = input.reasonId
+      let reason: PickedReason | null = null
       if (action === 'reject' || action === 'escalate') {
-        if (offered.length > 0 && reason === '') {
+        const offered = offeredReasons(readReasons(row.batchReviewReasons), action)
+        if (offered.length > 0 && named === undefined) {
           return yield* new EntryPayloadInvalid({
-            issues: [{ field: 'reason', reason: 'required' }],
+            issues: [{ field: 'reasonId', reason: 'required' }],
           })
         }
-        if (reason !== '' && !offered.includes(reason)) {
+        const picked = offered.find((one) => one.id === named)
+        if (named !== undefined && picked === undefined) {
           return yield* new EntryPayloadInvalid({
-            issues: [{ field: 'reason', reason: 'not-offered' }],
+            issues: [{ field: 'reasonId', reason: 'not-offered' }],
           })
         }
-      } else if (reason !== '') {
+        reason = picked === undefined ? null : { id: picked.id, label: picked.label }
+      } else if (named !== undefined) {
         return yield* new EntryPayloadInvalid({
-          issues: [{ field: 'reason', reason: 'not-allowed' }],
+          issues: [{ field: 'reasonId', reason: 'not-allowed' }],
         })
       }
       let suggestion: unknown
@@ -117,7 +116,7 @@ export const makeWording = (deps: ReviewDeps) => {
       }
       return {
         comment: comment === '' ? null : comment,
-        reason: reason === '' ? null : reason,
+        reason,
         suggestion,
       } satisfies Wording
     })

@@ -380,7 +380,7 @@ function Workbench({ batch }: { batch: BatchDto }) {
       payload: {
         decision,
         expectedStage: actionStage.current,
-        ...(worded?.reason !== undefined ? { reason: worded.reason } : {}),
+        ...(worded?.reasonId !== undefined ? { reasonId: worded.reasonId } : {}),
         // an approval's opinion is optional, and an empty box means none
         ...(worded !== undefined && worded.comment !== '' ? { comment: worded.comment } : {}),
         ...(worded?.suggestedPayload !== undefined

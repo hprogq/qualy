@@ -75,6 +75,7 @@ declare module '@qualy/ui-contract' {
     'assessment/question-making': QuestionMakingContext
     'assessment/question-review': QuestionReviewContext
     'assessment/round-notice': RoundNoticeContext
+    'assessment/ending-advice': EndingAdviceContext
   }
 }
 
@@ -247,4 +248,21 @@ export interface RoundNoticeContext {
   readonly personal: boolean
   /** the reader administers it */
   readonly manage: boolean
+}
+
+/**
+ * What is worth doing before a round is ended, and is another plugin's to
+ * know: whether its results were ever shown, say.
+ *
+ * A contributor draws one `Condition` (`client/round`) into the list of what
+ * has to be true first, in the state `advised` where it is not. It never
+ * stands in the way: what does is this plugin's own, and the server's to say.
+ */
+export const endingAdviceSlot = defineUiSlot({
+  key: 'assessment/ending-advice',
+  cardinality: 'many',
+})
+
+export interface EndingAdviceContext {
+  readonly batchId: string
 }

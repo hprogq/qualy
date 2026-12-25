@@ -36,7 +36,7 @@ export const heldWordsOf = (staged: StagedDecision): HeldWords =>
         instanceId: staged.instanceId,
         act: staged.decision,
         worded: {
-          ...(staged.payload.reason === undefined ? {} : { reason: staged.payload.reason }),
+          ...(staged.payload.reasonId === undefined ? {} : { reasonId: staged.payload.reasonId }),
           comment: staged.payload.comment ?? '',
           ...(staged.payload.suggestedPayload === undefined
             ? {}

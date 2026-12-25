@@ -14,6 +14,10 @@ import { dayKeyOf, readableZone, useBatchZone, yearOf } from './zone.ts'
 // year and day. A screen that lists several rounds hands each row's zone in.
 
 export interface When {
+  /** the day alone, with its year only where that is not this one */
+  day: (at: number) => string
+  /** the minute alone, for a place that names the day itself */
+  time: (at: number) => string
   /** a day and a minute, as short as it can be */
   moment: (at: number) => string
   /** both edges of a span, with everything repeated between them dropped */
@@ -38,6 +42,8 @@ export const useWhen = (zone?: string): When => {
   const sameDay = (a: number, b: number) => dayKeyOf(a, clock) === dayKeyOf(b, clock)
 
   return {
+    day,
+    time,
     moment,
     // both edges or nothing: a span with one end is a sentence, and the
     // caller is the one that knows how to say it

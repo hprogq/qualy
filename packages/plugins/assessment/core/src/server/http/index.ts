@@ -8,11 +8,13 @@ import { itemHandlers } from './items.ts'
 import { phaseHandlers } from './phases.ts'
 import { reviewHandlers } from './reviews.ts'
 import { rosterHandlers } from './roster.ts'
+import { settingsHandlers } from './settings.ts'
 
 export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (handlers) =>
   handlers
     .handleAll({
       ...batchHandlers,
+      ...settingsHandlers,
       ...phaseHandlers,
       ...accessHandlers,
       ...rosterHandlers,

@@ -53,7 +53,7 @@ export interface ReviewInstanceDetailRow {
   maxEntries: number | null
   scoreGroupId: string
   batchMaterialRange: string
-  /** {reject?: string[], escalate?: string[]} as configured on the batch */
+  /** the reasons as configured on the batch, read through ./reasons.ts */
   batchReviewReasons: unknown
 }
 

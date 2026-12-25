@@ -234,9 +234,10 @@ export const ReviewEvent = defineEntity({
     route: p.string().length(16).nullable(),
     stageId: p.string().length(63).nullable(),
     actorId: p.uuid().nullable(),
-    // the label picked from the batch's configured reason list, copied here
-    // verbatim: the event must keep saying what was said even after the
-    // list is edited
+    // the reason picked from the batch's list, copied here twice: by the
+    // identity it is counted by, and in the words it had then, which the
+    // event keeps saying whatever becomes of the list
+    reasonId: p.string().length(63).nullable(),
     reason: p.string().length(100).nullable(),
     comment: p.text().nullable(),
     suggestedPayload: p.json<Record<string, unknown>>().nullable(),
@@ -413,7 +414,8 @@ export const ReviewVote = defineEntity({
     decision: p.string().length(16),
     /** which determination this ballot was cast on; null for a refusal that came before any */
     recognitionHash: p.string().length(64).nullable(),
-    /** the configured label the voter picked, copied verbatim */
+    /** the reason the voter picked: its identity, and its words at the time */
+    reasonId: p.string().length(63).nullable(),
     reason: p.string().length(100).nullable(),
     comment: p.text().nullable(),
     createdAt: p.datetime().defaultRaw('now()'),

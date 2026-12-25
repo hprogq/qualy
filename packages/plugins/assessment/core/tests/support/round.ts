@@ -206,8 +206,21 @@ export const decideReviewAtCurrentStage = (
   as: Principal,
 ) =>
   Effect.flatMap(currentReviewStage(tenantId, instanceId), (expectedStage) =>
-    assessment.decideReview(tenantId, instanceId, { ...input, expectedStage }, as),
+    assessment.decideReview(
+      tenantId,
+      instanceId,
+      { ...openReason(input.decision), ...input, expectedStage },
+      as,
+    ),
   )
+
+/** what a suite about something else gives for a reason: the open one, which every round offers */
+const openReason = (decision: ReviewDecisionInput['decision']): { readonly reasonId?: string } =>
+  decision === 'reject'
+    ? { reasonId: 'other' }
+    : decision === 'escalate'
+      ? { reasonId: 'escalate-other' }
+      : {}
 
 export const requestSupplementAtCurrentStage = (
   assessment: Pick<ReviewMethods, 'requestSupplement'>,
@@ -465,15 +478,6 @@ export const runningBatch = (
         materialRange: { start: '2026-03-01', end: '2026-09-01' },
         import: { orgNodeIds: [f.root], userTypeIds: [f.studentType] },
       },
-      f.principal(f.admin),
-    )
-    // a fresh batch ships with the system's default review reasons; these
-    // rounds are about everything else, so the presets are switched off and
-    // the tests about reasons configure their own lists
-    yield* assessment.updateBatch(
-      f.t,
-      batch.id,
-      { reviewReasons: { reject: [], escalate: [] } },
       f.principal(f.admin),
     )
     yield* assessment.replacePlan(

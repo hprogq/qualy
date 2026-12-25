@@ -1,5 +1,4 @@
 import BatchPhasesPage from '../src/client/BatchPhasesPage.tsx'
-import BatchSettingsPage from '../src/client/BatchSettingsPage.tsx'
 import BatchContextBar from '../src/client/batch/BatchContextBar.tsx'
 import { BatchFlow } from '../src/client/batch/BatchFlow.tsx'
 import { BatchZone } from '../src/client/batch/BatchZone.tsx'
@@ -15,8 +14,8 @@ import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
 import type { assessmentApi } from '@qualy/plugin-assessment/client/api'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
-// The stage plan and the batch settings as somebody editing them meets
-// them: a move is a change like any other, leaving with changes asks first
+// The stage plan as somebody editing it meets it: a move is a change like any
+// other, leaving with changes asks first
 // and can save on the way out, a stage says where it stands and what it
 // waits on, the paper failing to load is not an empty paper, and a stage
 // that opens many items names a few of them until asked for the rest.
@@ -109,11 +108,6 @@ const stubs = (over: Stubs = {}): Stubs => ({
 const PAGES = [
   { id: 'assessment/batches', path: '/assessment/batches', layout: 'admin' },
   { id: 'assessment/batch-phases', path: '/assessment/batches/:batchId/phases', layout: 'admin' },
-  {
-    id: 'assessment/batch-settings',
-    path: '/assessment/batches/:batchId/settings',
-    layout: 'admin',
-  },
 ]
 
 /** a page with a way off it, as the rail or any link in the product would be */
@@ -133,10 +127,6 @@ const screen = (over: Stubs = {}, route = `/assessment/batches/${BATCH_ID}/phase
     routes: [
       { path: '/assessment/batches', element: <p data-testid="batch-list">batches</p> },
       { path: '/assessment/batches/:batchId/phases', element: withWayOut(<BatchPhasesPage />) },
-      {
-        path: '/assessment/batches/:batchId/settings',
-        element: withWayOut(<BatchSettingsPage />),
-      },
       { path: '/elsewhere', element: <p data-testid="elsewhere">elsewhere page</p> },
     ],
     route,
@@ -661,74 +651,6 @@ describe('the stage plan, read', () => {
     const asked = listItems.mock.calls.length
     await editor.getByRole('button', { name: '重试' }).click()
     await vi.waitFor(() => expect(listItems.mock.calls.length).toBeGreaterThan(asked))
-  })
-})
-
-describe('the batch settings, being edited', () => {
-  it('asks before the page is left with changes, and saves them on the way out', async () => {
-    await page.viewport(1280, 800)
-    const updateBatch = vi.fn((_request: Request) => Effect.succeed({ batch: batch() }))
-    await screen({ updateBatch }, `/assessment/batches/${BATCH_ID}/settings`)
-
-    await page.getByRole('textbox', { name: '名称' }).fill('2026 春季综测（修订）')
-    await page.getByRole('link', { name: 'elsewhere' }).click()
-    await expect.element(page.getByRole('alertdialog')).toBeVisible()
-    expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}/settings`)
-
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: leave_save({}, { locale: 'zh-CN' }) })
-      .click()
-    await vi.waitFor(() => expect(updateBatch).toHaveBeenCalledTimes(1))
-    expect(updateBatch.mock.calls[0]![0].payload).toMatchObject({ name: '2026 春季综测（修订）' })
-    await expect.element(page.getByTestId('elsewhere')).toBeVisible()
-  })
-
-  it('counts a reason typed and not yet added, and keeps it when saving on the way out', async () => {
-    await page.viewport(1280, 800)
-    const updateBatch = vi.fn((_request: Request) => Effect.succeed({ batch: batch() }))
-    await screen({ updateBatch }, `/assessment/batches/${BATCH_ID}/settings`)
-
-    // typed into the box, the add never pressed
-    await page.getByLabelText('退回事由').fill('证明材料缺少盖章')
-    expect(held()).toBe(true)
-    await page.getByRole('link', { name: 'elsewhere' }).click()
-    await expect.element(page.getByRole('alertdialog')).toBeVisible()
-
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: leave_save({}, { locale: 'zh-CN' }) })
-      .click()
-    await vi.waitFor(() => expect(updateBatch).toHaveBeenCalledTimes(1))
-    expect(updateBatch.mock.calls[0]![0].payload).toMatchObject({
-      reviewReasons: { reject: ['证明材料缺少盖章'], escalate: [] },
-    })
-    await expect.element(page.getByTestId('elsewhere')).toBeVisible()
-  })
-
-  it('lets the reader go without the changes', async () => {
-    await page.viewport(1280, 800)
-    const updateBatch = vi.fn((_request: Request) => Effect.succeed({ batch: batch() }))
-    await screen({ updateBatch }, `/assessment/batches/${BATCH_ID}/settings`)
-
-    await page.getByRole('textbox', { name: '名称' }).fill('2026 春季综测（修订）')
-    await page.getByRole('link', { name: 'elsewhere' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: '放弃修改' }).click()
-    await expect.element(page.getByTestId('elsewhere')).toBeVisible()
-    expect(updateBatch).not.toHaveBeenCalled()
-  })
-
-  it('goes to the list without asking once the batch it was changing is deleted', async () => {
-    await page.viewport(1280, 800)
-    const deleteBatch = vi.fn(() => Effect.succeed({}))
-    await screen({ deleteBatch }, `/assessment/batches/${BATCH_ID}/settings`)
-
-    await page.getByRole('textbox', { name: '名称' }).fill('2026 春季综测（修订）')
-    await page.getByRole('button', { name: '删除批次' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: '删除批次' }).click()
-    await vi.waitFor(() => expect(deleteBatch).toHaveBeenCalledTimes(1))
-    await expect.element(page.getByTestId('batch-list')).toBeVisible()
-    expect(page.getByRole('alertdialog').elements()).toHaveLength(0)
   })
 })
 

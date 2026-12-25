@@ -33,6 +33,7 @@ export { readScoringPlan } from './scoring/read-plan.ts'
 export { auditStoredPlans } from './scoring/stored-plans.ts'
 export { scaledAmount } from './scoring/builtins.ts'
 export { constantDriver } from './item/constant.ts'
+export { PRESET_REASONS } from './review/reasons.ts'
 
 const byKey = <K extends string, T extends { readonly [key in K]: string }>(
   key: K,

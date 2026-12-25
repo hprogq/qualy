@@ -285,8 +285,8 @@ export type ReviewDecision = 'approve' | 'reject' | 'escalate'
 export interface ReviewDecisionInput {
   readonly decision: ReviewDecision
   readonly expectedStage: { readonly route: 'normal' | 'escalation'; readonly stageId: string }
-  /** one of the batch's configured labels; required when a list is configured */
-  readonly reason?: string
+  /** which of the reasons the batch offers for this act; needed while it offers any */
+  readonly reasonId?: string
   readonly comment?: string
   readonly suggestedPayload?: unknown
   /**

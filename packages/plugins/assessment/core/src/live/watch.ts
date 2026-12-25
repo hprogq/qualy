@@ -82,6 +82,7 @@ export const hears = (
     // secret from anybody who may watch the batch at all
     case 'phase-changed':
     case 'plan-changed':
+    case 'settings-changed':
       return true
   }
 }

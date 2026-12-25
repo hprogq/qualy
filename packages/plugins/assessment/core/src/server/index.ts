@@ -3,6 +3,7 @@ import { type BatchMethods, makeBatchMethods } from '../batch/service.ts'
 import { makeBatchAuthority } from '../batch/authority.ts'
 import { makeBatchCards } from '../batch/cards.ts'
 import { parseRange, recordConfigChange } from '../batch/detail.ts'
+import { makeSettingsMethods, type SettingsMethods } from '../batch/settings.ts'
 import { type PhaseMethods, makePhaseMethods } from '../phase/service.ts'
 import { type TemplateMethods, makeTemplateMethods } from '../phase/templates.ts'
 import { makePhaseGates } from '../phase/gates.ts'
@@ -50,6 +51,7 @@ import { activeParticipantByUser } from '../roster/db.ts'
 export interface AssessmentMethods
   extends
     BatchMethods,
+    SettingsMethods,
     PhaseMethods,
     TemplateMethods,
     AccessMethods,
@@ -125,6 +127,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
 
   return Assessment.of({
     ...makeBatchMethods(context, access, authority, cards),
+    ...makeSettingsMethods(context, authority),
     ...makePhaseMethods(context, access, authority, gates),
     ...makeTemplateMethods(context, authority),
     ...makeAccessMethods(context, access, authority),

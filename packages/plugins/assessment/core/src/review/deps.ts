@@ -42,13 +42,3 @@ export interface ReviewDeps {
 }
 
 export const refuse = (action: string, reason: string) => new EntryActionRefused({ action, reason })
-
-/** the batch's configured reason lists, read defensively off the jsonb */
-export const reasonsOf = (
-  value: unknown,
-): { reject: readonly string[]; escalate: readonly string[] } => {
-  const read = (list: unknown): readonly string[] =>
-    Array.isArray(list) ? list.filter((one): one is string => typeof one === 'string') : []
-  const record = (value ?? {}) as Record<string, unknown>
-  return { reject: read(record['reject']), escalate: read(record['escalate']) }
-}

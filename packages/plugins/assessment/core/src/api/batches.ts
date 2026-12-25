@@ -46,6 +46,7 @@ export const batchLiveEvent = Schema.Struct({
     'result-changed',
     'phase-changed',
     'plan-changed',
+    'settings-changed',
   ]),
 })
 export type BatchLiveEvent = typeof batchLiveEvent.Type
@@ -75,17 +76,8 @@ const timeZoneName = trimmedName(63).check(
   }),
 )
 
-// Offered labels are matched against a TRIMMED submission at decision
-// time, so the offer itself is canonical at the wire: trimmed, non-blank,
-// bounded - a whitespace-only label would make its action impossible to
-// ever carry out
-const reviewReasonList = Schema.Array(trimmedName(100)).check(
-  Schema.makeFilter((list: readonly string[]) => list.length <= 50 || 'at most 50 reasons'),
-)
-const reviewReasons = Schema.Struct({
-  reject: reviewReasonList,
-  escalate: reviewReasonList,
-})
+/** the reasons on offer to a reviewer: what each is told by, and what it is called */
+const offeredReasons = Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String }))
 
 const batchStatus = Schema.Literals(['draft', 'active', 'archived'])
 
@@ -179,7 +171,7 @@ const userBatchView = Schema.Struct({
  */
 const batchView = Schema.Struct({
   ...batchFields,
-  reviewReasons,
+  reviewReasons: Schema.Struct({ reject: offeredReasons, escalate: offeredReasons }),
   capabilities: Schema.Struct({
     personal: Schema.Boolean,
     review: Schema.Boolean,
@@ -275,15 +267,9 @@ export const batchEndpoints = [
         descriptionMd: Schema.optional(Schema.NullOr(boundedText(65536))),
         materialRange: Schema.optional(materialRange),
         timezone: Schema.optional(timeZoneName),
-        reviewReasons: Schema.optional(
-          Schema.Struct({
-            reject: Schema.Array(trimmedName(100)).check(Schema.isMaxLength(30)),
-            escalate: Schema.Array(trimmedName(100)).check(Schema.isMaxLength(30)),
-          }),
-        ),
         reason: Schema.optional(boundedText(500)),
       },
-      ['name', 'descriptionMd', 'materialRange', 'timezone', 'reviewReasons'],
+      ['name', 'descriptionMd', 'materialRange', 'timezone'],
     ),
     success: Schema.Struct({ batch: batchView }),
     error: [

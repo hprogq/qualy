@@ -750,7 +750,7 @@ describe('judging a submission', () => {
     )
   })
 
-  it('picks a reason by its digit, shows it picked, and sends its words', async () => {
+  it('picks a reason by its digit, shows it picked, and sends which one it is', async () => {
     const decided = vi.fn(() =>
       Effect.succeed({ review: { ...review, state: 'completed' as const, outcome: 'rejected' } }),
     )
@@ -760,7 +760,13 @@ describe('judging a submission', () => {
           Effect.succeed({
             batch: {
               ...batch(),
-              reviewReasons: { reject: ['材料不清晰', '与已有申报重复'], escalate: [] },
+              reviewReasons: {
+                reject: [
+                  { id: 'illegible', label: '材料不清晰' },
+                  { id: 'duplicate', label: '与已有申报重复' },
+                ],
+                escalate: [],
+              },
             },
           }),
         listReviewInbox: () =>
@@ -807,7 +813,7 @@ describe('judging a submission', () => {
     expect((decided.mock.calls[0] as unknown[])[0]).toMatchObject({
       payload: {
         decision: 'reject',
-        reason: '与已有申报重复',
+        reasonId: 'duplicate',
         comment: '与三月的献血申报是同一件事。',
       },
     })

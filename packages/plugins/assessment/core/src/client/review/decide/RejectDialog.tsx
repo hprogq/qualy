@@ -17,7 +17,7 @@ import { useFinePointer } from '../pointer.ts'
 import { type DraftReceipt, stageDraftId, useLocalDraft } from '../use-draft.ts'
 import { DecisionSheet } from './DecisionSheet.tsx'
 import { FieldRow } from './FieldRow.tsx'
-import { ReasonPicker } from './ReasonPicker.tsx'
+import { type OfferedReason, ReasonPicker } from './ReasonPicker.tsx'
 import { decideStyles, recognitionStyles } from './styles.ts'
 import { materializeSuggestion, suggestionDraftInvalid, suggestionDraftsOf } from './suggestion.ts'
 import { type WordedDecision, WORDS_MAX } from './worded.ts'
@@ -96,7 +96,7 @@ export function RejectDialog({
   open: boolean
   review: ReviewDto
   draftStage?: { route: string; stageId: string }
-  reasons: readonly string[]
+  reasons: readonly OfferedReason[]
   /** a last quiet word above the act - faces that matter, still unread */
   caution?: ReactNode
   /** what the last attempt said, when it came back unsent */
@@ -107,7 +107,7 @@ export function RejectDialog({
   const locale = useLocale()
   const pickerWords = usePickerWords()
   const fine = useFinePointer()
-  const [reason, setReason] = useState(initial?.reason ?? '')
+  const [reasonId, setReasonId] = useState(initial?.reasonId ?? '')
   const [comment, setComment] = useState(initial?.comment ?? '')
   const fields = fieldsOf(review.form.formConfig).filter((field) => field.type !== 'attachment')
   const filed = (review.revision.payload ?? {}) as Record<string, unknown>
@@ -125,26 +125,28 @@ export function RejectDialog({
   )
   const [suggesting, setSuggesting] = useState(() => Object.keys(suggested).length > 0)
   const commentBox = useRef<HTMLTextAreaElement | null>(null)
+  // a reason switched off since it was picked is not one any more
+  const reason = reasons.some((one) => one.id === reasonId) ? reasonId : ''
   const ready = comment.trim() !== '' && (reasons.length === 0 || reason !== '')
   const draft = useLocalDraft<{
-    reason: string
+    reasonId: string
     comment: string
     suggested: Record<string, string>
     suggesting: boolean
   }>({
     id: stageDraftId(review.id, 'reject', draftStage ?? review.chain),
-    value: { reason, comment, suggested, suggesting },
+    value: { reasonId, comment, suggested, suggesting },
     empty: (one) =>
-      one.reason === '' && one.comment === '' && Object.keys(one.suggested).length === 0,
+      one.reasonId === '' && one.comment === '' && Object.keys(one.suggested).length === 0,
     onRestore: (one) => {
-      setReason(one.reason)
+      setReasonId(one.reasonId)
       setComment(one.comment)
       setSuggested(one.suggested)
       setSuggesting(one.suggesting)
     },
   })
   const startAgain = () => {
-    setReason('')
+    setReasonId('')
     setComment('')
     setSuggested({})
     setSuggesting(false)
@@ -205,7 +207,7 @@ export function RejectDialog({
     const receipt = draft.snapshot()
     onConfirm(
       {
-        ...(reason === '' ? {} : { reason }),
+        ...(reason === '' ? {} : { reasonId: reason }),
         comment: comment.trim(),
         ...(maySuggest && suggesting && Object.keys(changes).length > 0
           ? { suggestedPayload: { ...filed, ...changes } }
@@ -229,7 +231,7 @@ export function RejectDialog({
       >
         <DraftNote draft={draft} onDiscard={startAgain} />
         {caution}
-        <ReasonPicker reasons={reasons} value={reason} onChange={setReason} />
+        <ReasonPicker reasons={reasons} value={reason} onChange={setReasonId} />
         <Field required label={m.review_comment()} hint={m.review_commentHint()}>
           {(id) => (
             <Textarea
@@ -302,7 +304,7 @@ export function RejectDialog({
           reasons={reasons}
           value={reason}
           onChange={(next) => {
-            setReason(next)
+            setReasonId(next)
             // the pick answers the first question; the cursor moves on to
             // the second so the hands never leave the keyboard
             commentBox.current?.focus()

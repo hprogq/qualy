@@ -7,12 +7,14 @@ import { itemEndpoints } from './api/items.ts'
 import { phaseEndpoints } from './api/phases.ts'
 import { reviewEndpoints } from './api/reviews.ts'
 import { rosterEndpoints } from './api/roster.ts'
+import { settingsEndpoints } from './api/settings.ts'
 
 // The wire contract of this domain. Each part of it - the shapes, and the
 // endpoints that carry them - stands in api/ under what it is about.
 
 export const assessmentApiGroup = HttpApiGroup.make('assessment').add(
   ...batchEndpoints,
+  ...settingsEndpoints,
   ...phaseEndpoints,
   ...accessEndpoints,
   ...rosterEndpoints,

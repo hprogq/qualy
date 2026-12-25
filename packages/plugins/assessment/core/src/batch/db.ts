@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { type ExpressionBuilder, sql } from 'kysely'
 import type { AuthorizationScope } from '@qualy/rbac-contract'
 import { db, epoch, instant, jsonb, msOrNull, type Schema } from '../db/sql.ts'
+import type { ReviewReasons } from '../review/reasons.ts'
 import { withinReach } from './visibility.ts'
 
 // The round itself: its row, its settings, the counter its configuration moves
@@ -74,7 +75,7 @@ export interface BatchRow {
   /** people currently on the roster; zero until the batch is activated */
   participantCount: number
   createdAt: number
-  /** {reject?: string[], escalate?: string[]} as configured on the batch */
+  /** the reasons as configured on the batch, read through review/reasons.ts */
   reviewReasons: unknown
   /** whether the reader this row was selected for may administer it */
   manageable: boolean
@@ -167,8 +168,8 @@ export const insertBatch = (input: {
   materialStart: string
   materialEnd: string
   timezone?: string
-  /** the reason lists this batch opens with; its own to edit from here on */
-  reviewReasons: { reject: readonly string[]; escalate: readonly string[] }
+  /** the reasons this batch opens with; its own to keep from here on */
+  reviewReasons: ReviewReasons
 }) =>
   db.query((k) =>
     k
@@ -250,7 +251,7 @@ export const updateBatchFields = (
     materialEnd?: string
     timezone?: string
     status?: string
-    reviewReasons?: { reject: readonly string[]; escalate: readonly string[] }
+    reviewReasons?: ReviewReasons
   },
 ) =>
   db.query((k) =>

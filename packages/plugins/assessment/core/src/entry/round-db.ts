@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { db, epoch, jsonb, ltree, msOf, uuids } from '../db/sql.ts'
+import type { PickedReason } from '../review/reasons.ts'
 
 // The review rounds of an entry, as filing opens, moves and ends them.
 
@@ -362,8 +363,8 @@ export const insertReviewEvent = (input: {
   /** where the round was standing; omitted for events that belong to the round */
   route?: 'normal' | 'escalation' | null
   stageId?: string | null
-  /** the configured label the actor picked, copied verbatim */
-  reason?: string | null
+  /** the reason picked, or the system's own; written down with its words of today */
+  reason?: PickedReason | null
   comment?: string | null
   suggestedPayload?: unknown
   /** what this word determined, when it determined anything */
@@ -382,7 +383,8 @@ export const insertReviewEvent = (input: {
           actorId: input.actorId,
           route: input.route ?? null,
           stageId: input.stageId ?? null,
-          reason: input.reason ?? null,
+          reasonId: input.reason?.id ?? null,
+          reason: input.reason?.label ?? null,
           comment: input.comment ?? null,
           ...(input.suggestedPayload !== undefined
             ? { suggestedPayload: jsonb(input.suggestedPayload) }

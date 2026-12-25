@@ -39,7 +39,7 @@ import { reviewInsertion } from '../phase/engine/edits.ts'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import { freshPhaseKey, planTooLong, toSnapshots } from '../phase/plan.ts'
 import { ratifyPending } from '../phase/standing.ts'
-import { DEFAULT_REVIEW_REASONS } from '../review/reasons.ts'
+import { PRESET_REASONS } from '../review/reasons.ts'
 import { openRoundCountOfBatch } from '../review/reviewers-db.ts'
 import { recordAdmissions } from '../roster/admission.ts'
 import { importCandidates } from '../roster/candidates-db.ts'
@@ -76,7 +76,6 @@ import {
   type MaterialRange,
   parseRange,
   readDetail,
-  readReviewReasons,
   recordConfigChange,
 } from './detail.ts'
 import {
@@ -131,10 +130,6 @@ export interface UpdateBatchInput {
   readonly descriptionMd?: string | null
   readonly materialRange?: MaterialRange
   readonly timezone?: string
-  readonly reviewReasons?: {
-    readonly reject: readonly string[]
-    readonly escalate: readonly string[]
-  }
   readonly reason?: string
 }
 
@@ -336,9 +331,9 @@ export const makeBatchMethods = (
               descriptionMd: input.descriptionMd ?? null,
               materialStart: input.materialRange.start,
               materialEnd: input.materialRange.end,
-              // the system's defaults, copied in and owned by the batch from
-              // here on: editing them later is this batch's business alone
-              reviewReasons: DEFAULT_REVIEW_REASONS,
+              // the product's own, copied in and kept by the batch from here
+              // on: what a later release adds changes no round under way
+              reviewReasons: PRESET_REASONS,
               ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
             })
             const batchId = created.id
@@ -541,32 +536,6 @@ export const makeBatchMethods = (
               yield* requireKnownZone(input.timezone)
               diff.timezone = [before.timezone, input.timezone]
             }
-            // the lists are offer, not history: events copied the label they
-            // used, so editing these never rewrites anything already said
-            // the service holds the same line as the wire: labels are
-            // stored canonical (trimmed, non-blank, deduplicated AFTER
-            // trimming), because a decision's reason arrives trimmed and is
-            // matched by inclusion - a padded or blank stored label is an
-            // action nobody could ever complete
-            const canonicalReasons = (list: readonly string[]) => [
-              ...new Set(list.map((label) => label.trim()).filter((label) => label !== '')),
-            ]
-            const reasonLists =
-              input.reviewReasons === undefined
-                ? undefined
-                : {
-                    reject: canonicalReasons(input.reviewReasons.reject),
-                    escalate: canonicalReasons(input.reviewReasons.escalate),
-                  }
-            if (reasonLists !== undefined) {
-              const current = readReviewReasons(before.reviewReasons)
-              if (
-                JSON.stringify(current) !==
-                JSON.stringify({ reject: reasonLists.reject, escalate: reasonLists.escalate })
-              ) {
-                diff.reviewReasons = [current, reasonLists]
-              }
-            }
             if (input.materialRange !== undefined) {
               const current = parseRange(before.materialRange)
               if (
@@ -656,7 +625,6 @@ export const makeBatchMethods = (
                   }
                 : {}),
               ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
-              ...(reasonLists !== undefined ? { reviewReasons: reasonLists } : {}),
             })
 
             yield* recordConfigChange(
@@ -667,6 +635,9 @@ export const makeBatchMethods = (
               as.userId,
               input.reason ?? null,
             )
+            if (Object.keys(diff).length > 0) {
+              yield* announce(tenantId, batchId, [{ kind: 'settings-changed' }])
+            }
 
             const batch = yield* oneBatch(tenantId, batchId)
             return { ...(yield* readDetail(tenantId, batch!)), manageable: true }

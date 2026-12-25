@@ -88,6 +88,11 @@ export function useBatchLive(batchId: string, onWake: (wake: BatchWake) => void)
             const timetable = query.assessment.getTimeline.key({ params: { batchId } })
             pending.set(hashKey(timetable), timetable)
           }
+          // and so is the round itself, which every screen of it stands on
+          if (gathered.some((kind) => kind === 'settings-changed' || kind === 'sync')) {
+            const round = query.assessment.getBatch.key({ params: { batchId } })
+            pending.set(hashKey(round), round)
+          }
           try {
             handler.current({
               kinds: new Set(gathered),
@@ -102,7 +107,7 @@ export function useBatchLive(batchId: string, onWake: (wake: BatchWake) => void)
           }
         },
       }),
-    [queryClient, query.assessment.getTimeline, batchId, told],
+    [queryClient, query.assessment.getTimeline, query.assessment.getBatch, batchId, told],
   )
   useEffect(() => () => burst.cancel(), [burst])
 

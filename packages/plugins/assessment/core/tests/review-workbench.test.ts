@@ -1,10 +1,11 @@
 import { decideReviewAtCurrentStage, requestSupplementAtCurrentStage } from './support/round.ts'
+import type { ReviewDecisionInput } from '../src/review/views.ts'
 import { sql } from 'kysely'
 import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
-import { DEFAULT_REVIEW_REASONS } from '../src/review/reasons.ts'
+import { offeredReasons, PRESET_REASONS } from '../src/review/reasons.ts'
 import { errorOf, GATED, ok, one, refusalOf, run, runningBatch, seed } from './support/round.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
 
@@ -17,16 +18,15 @@ import { fixedScoring } from '../src/scoring/configuration.ts'
 const REVIEW_OPEN = [...GATED, 'assessment.review.process', 'assessment.review.escalate']
 
 describe.runIf(postgresAvailable)('the review workbench', () => {
-  it('opens a fresh batch with the system reason lists already on it', async () => {
+  it('opens a fresh batch with the product’s own reasons on offer', async () => {
     const result = ok(
       await run(
         db.url,
         Effect.gen(function* () {
           const f = yield* seed('wb-defaults')
           const assessment = yield* Assessment
-          // straight from creation, before any fixture switches presets off:
-          // the reviewer's picker must work without an administrator ever
-          // having visited the settings page
+          // straight from creation: the reviewer's picker must work without
+          // an administrator ever having visited the settings page
           return yield* assessment.createBatch(
             f.t,
             {
@@ -40,13 +40,16 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
       ),
     )
     expect(result.reviewReasons).toEqual({
-      reject: [...DEFAULT_REVIEW_REASONS.reject],
-      escalate: [...DEFAULT_REVIEW_REASONS.escalate],
+      reject: offeredReasons(PRESET_REASONS, 'reject'),
+      escalate: offeredReasons(PRESET_REASONS, 'escalate'),
     })
-    // both lists end in the open reason: the server refuses labels outside
-    // the list, and a closed list corners whoever none of the presets fit
-    expect(result.reviewReasons.reject.at(-1)).toBe('其他原因')
-    expect(result.reviewReasons.escalate.at(-1)).toBe('其他原因')
+    // both lists end in the open reason: the server refuses what is not on
+    // them, and a closed list corners whoever none of the others fit
+    expect(result.reviewReasons.reject.at(-1)).toEqual({ id: 'other', label: '其他原因' })
+    expect(result.reviewReasons.escalate.at(-1)).toEqual({
+      id: 'escalate-other',
+      label: '其他原因',
+    })
   })
 
   let db: Awaited<ReturnType<typeof createTestContext>>
@@ -196,17 +199,22 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             display: { basis: '第十二条 按级别计分' },
           })
 
-          const configured = yield* assessment.updateBatch(
+          // one of the round's own, and one of the product's switched off
+          const added = yield* assessment.addReviewReason(
             f.t,
             g.batch.id,
-            {
-              reviewReasons: {
-                reject: ['材料不清晰', '超出材料时间范围'],
-                escalate: ['材料真实性存疑'],
-              },
-            },
+            { act: 'reject', label: '材料不清晰' },
             admin,
           )
+          const blurry = added.reject.find((one) => one.label === '材料不清晰')!.id
+          yield* assessment.changeReviewReason(
+            f.t,
+            g.batch.id,
+            'illegible',
+            { enabled: false },
+            admin,
+          )
+          const configured = yield* assessment.getBatch(f.t, g.batch.id, reviewer)
 
           const s1 = f.principal(f.s1)
           const entry = yield* assessment.createEntry(
@@ -217,42 +225,25 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
           const sent = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
           const instanceId = sent.currentReviewInstanceId!
 
-          // a configured list makes the label part of the act: absent it is
-          // refused, invented it is refused, and approve has no use for one
-          const unlabelled = yield* Effect.exit(
-            decideReviewAtCurrentStage(
-              assessment,
+          // a reason is part of the act: without one it is refused, with one
+          // that is not on offer - made up, switched off, or the other act's -
+          // it is refused, and approving has no use for one
+          const expectedStage = { route: 'normal' as const, stageId: 'class' }
+          const giving = (input: Partial<ReviewDecisionInput>) =>
+            assessment.decideReview(
               f.t,
               instanceId,
-              { decision: 'reject', comment: 'too blurry' },
+              { decision: 'reject', comment: 'too blurry', expectedStage, ...input },
               reviewer,
-            ),
-          )
-          const invented = yield* Effect.exit(
-            decideReviewAtCurrentStage(
-              assessment,
-              f.t,
-              instanceId,
-              { decision: 'reject', reason: '不在名单', comment: 'too blurry' },
-              reviewer,
-            ),
-          )
-          const misplaced = yield* Effect.exit(
-            decideReviewAtCurrentStage(
-              assessment,
-              f.t,
-              instanceId,
-              { decision: 'approve', reason: '材料不清晰' },
-              reviewer,
-            ),
-          )
-          const rejected = yield* decideReviewAtCurrentStage(
-            assessment,
-            f.t,
-            instanceId,
-            { decision: 'reject', reason: '材料不清晰', comment: '证书照片缺少落款' },
-            reviewer,
-          )
+            )
+          const refused = {
+            unnamed: yield* Effect.exit(giving({})),
+            invented: yield* Effect.exit(giving({ reasonId: 'not-in-the-list' })),
+            switchedOff: yield* Effect.exit(giving({ reasonId: 'illegible' })),
+            otherAct: yield* Effect.exit(giving({ reasonId: 'authenticity' })),
+            misplaced: yield* Effect.exit(giving({ decision: 'approve', reasonId: blurry })),
+          }
+          const rejected = yield* giving({ reasonId: blurry, comment: '证书照片缺少落款' })
 
           // the next round reads the last one's conclusion, and the numbers
           // the question is judged under, off the page read alone
@@ -263,20 +254,26 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             resent.currentReviewInstanceId!,
             reviewer,
           )
-          return { configured, unlabelled, invented, misplaced, rejected, round2 }
+          return { blurry, configured, refused, rejected, round2 }
         }),
       ),
     )
-    expect(result.configured.reviewReasons).toEqual({
-      reject: ['材料不清晰', '超出材料时间范围'],
-      escalate: ['材料真实性存疑'],
-    })
-    const issueOf = (exit: (typeof result)['unlabelled']) =>
+    // a reviewer reads what is on offer and no more
+    expect(result.configured.reviewReasons.reject).toEqual([
+      ...offeredReasons(PRESET_REASONS, 'reject').filter((one) => one.id !== 'illegible'),
+      { id: result.blurry, label: '材料不清晰' },
+    ])
+    const issueOf = (exit: (typeof result.refused)['unnamed']) =>
       errorOf<{ issues: readonly { field: string; reason: string }[] }>(exit)?.issues[0]
-    expect(issueOf(result.unlabelled)).toEqual({ field: 'reason', reason: 'required' })
-    expect(issueOf(result.invented)).toEqual({ field: 'reason', reason: 'not-offered' })
-    expect(issueOf(result.misplaced)).toEqual({ field: 'reason', reason: 'not-allowed' })
-    // the label went onto the event verbatim, beside the word
+    expect(issueOf(result.refused.unnamed)).toEqual({ field: 'reasonId', reason: 'required' })
+    for (const off of ['invented', 'switchedOff', 'otherAct'] as const) {
+      expect(issueOf(result.refused[off]), off).toEqual({
+        field: 'reasonId',
+        reason: 'not-offered',
+      })
+    }
+    expect(issueOf(result.refused.misplaced)).toEqual({ field: 'reasonId', reason: 'not-allowed' })
+    // its words went onto the event as they stood, beside the comment
     const said = result.rejected.events.find((event) => event.kind === 'rejected')!
     expect(said.reason).toBe('材料不清晰')
     expect(said.comment).toBe('证书照片缺少落款')
@@ -616,54 +613,6 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
     expect(result.sent.currentReviewInstanceId).toBeNull()
     expect(result.standing.total).toBe('0.20')
     expect(result.queue.items.find((one) => one.itemTitle === '健康打卡')).toBeUndefined()
-  })
-
-  it('stores offered reasons canonical, so every offer can actually be used', async () => {
-    // Decision time trims the submitted reason and matches by inclusion, so
-    // an offer stored padded - or blank - is an action nobody could ever
-    // complete. The offer is canonicalized where it is stored: trimmed,
-    // blank-free, deduplicated AFTER trimming.
-    const result = ok(
-      await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed('wb-canonical-reasons')
-          const assessment = yield* Assessment
-          const reviewer = f.principal(f.reviewer)
-          const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          const saved = yield* assessment.updateBatch(
-            f.t,
-            g.batch.id,
-            {
-              reviewReasons: {
-                reject: [' 证据不足 ', '证据不足', '  ', '材料过期'],
-                escalate: [],
-              },
-            },
-            f.principal(f.admin),
-          )
-          const s1 = f.principal(f.s1)
-          const entry = yield* assessment.createEntry(
-            f.t,
-            { itemId: g.item.id, participantId: g.p1, payload: {} },
-            s1,
-          )
-          const sent = yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1)
-          // the canonical label is offered, and the offer can be taken up
-          const decided = yield* decideReviewAtCurrentStage(
-            assessment,
-            f.t,
-            sent.currentReviewInstanceId!,
-            { decision: 'reject', reason: '证据不足', comment: '按证据不足退回' },
-            reviewer,
-          )
-          return { stored: saved.reviewReasons, outcome: decided.outcome }
-        }),
-      ),
-    )
-
-    expect(result.stored.reject).toEqual(['证据不足', '材料过期'])
-    expect(result.outcome).toBe('rejected')
   })
 
   it('writes the ask dead when its round ends over the asker\u2019s head', async () => {
@@ -1057,15 +1006,8 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
         Effect.gen(function* () {
           const f = yield* seed('wb-refusal')
           const assessment = yield* Assessment
-          const admin = f.principal(f.admin)
           const reviewer = f.principal(f.reviewer)
           const g = yield* runningBatch(f, { profile: REVIEW_OPEN })
-          yield* assessment.updateBatch(
-            f.t,
-            g.batch.id,
-            { reviewReasons: { reject: ['材料不清晰'], escalate: [] } },
-            admin,
-          )
           const s1 = f.principal(f.s1)
           const entry = yield* assessment.createEntry(
             f.t,
@@ -1079,7 +1021,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
             assessment,
             f.t,
             sent.currentReviewInstanceId!,
-            { decision: 'reject', reason: '材料不清晰', comment: '证书照片缺少落款。' },
+            { decision: 'reject', reasonId: 'illegible', comment: '证书照片缺少落款。' },
             reviewer,
           )
           const back = yield* assessment.getEntry(f.t, entry.id, s1)
@@ -1094,7 +1036,7 @@ describe.runIf(postgresAvailable)('the review workbench', () => {
     expect(result.waiting.refusal).toBeNull()
     expect(result.back.refusal).toMatchObject({
       kind: 'rejected',
-      reason: '材料不清晰',
+      reason: '证明材料无法清晰辨识',
       comment: '证书照片缺少落款。',
     })
     // the same word travels with the row in the list, not only on a page read

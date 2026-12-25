@@ -80,6 +80,43 @@ export const batch = (over: Partial<BatchDto> = {}): BatchDto => ({
   ...over,
 })
 
+export type SettingsDto = ApiResult<typeof assessmentApi, 'assessment', 'getBatchSettings'>
+export type ReasonRow = SettingsDto['reasons']['reject'][number]
+
+export const reason = (id: string, label: string, over: Partial<ReasonRow> = {}): ReasonRow => ({
+  id,
+  kind: 'preset',
+  label,
+  enabled: true,
+  used: 0,
+  fixed: false,
+  ...over,
+})
+
+/** what the settings page reads beside the round: a round nobody has begun yet */
+export const settings = (over: Partial<SettingsDto> = {}): SettingsDto => ({
+  created: { at: '2026-02-01T00:00:00.000Z', by: '李老师' },
+  scheduledAt: null,
+  startsAt: null,
+  endedAt: null,
+  stages: 0,
+  reasons: {
+    reject: [
+      reason('duplicate', '与已有申报重复', { used: 7 }),
+      reason('other', '其他原因', { fixed: true }),
+      reason('own-used', '未加盖公章', { kind: 'custom', used: 12 }),
+      reason('own-spare', '非本人参加', { kind: 'custom' }),
+      reason('overdue', '逾期未处理', { kind: 'system', fixed: true, used: 2 }),
+    ],
+    escalate: [
+      reason('authenticity', '材料真实性存疑', { used: 9 }),
+      reason('escalate-other', '其他原因', { fixed: true }),
+    ],
+  },
+  ending: { lastStage: null, unsettled: 0 },
+  ...over,
+})
+
 /** one accepted assignment, as the access page reads it */
 export const source = (over: Record<string, unknown> = {}) => ({
   sourceId: SOURCE_ID,
@@ -178,6 +215,8 @@ export const assessmentStubs = (over: Stubs = {}): Stubs => {
     listMyStanding: () => Effect.succeed({ items: [], running: { items: [], hasMore: false } }),
     getBatch: () => Effect.succeed({ batch: batch() }),
     getPhases: () => Effect.succeed({ phases: [], planFingerprint: 'plan-empty' }),
+    getBatchSettings: () => Effect.succeed(settings()),
+    listBatchChanges: () => Effect.succeed({ items: [], nextCursor: null }),
     getTimeline: () => Effect.succeed({ timeline: [] }),
     // the participant's desk on the overview: this harness plays an
     // administrator, whose desk is empty by design

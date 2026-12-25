@@ -11,7 +11,7 @@ import * as m from '#messages'
 import type { ReviewDto } from '../model.ts'
 import { useFinePointer } from '../pointer.ts'
 import { DecisionSheet } from './DecisionSheet.tsx'
-import { ReasonPicker } from './ReasonPicker.tsx'
+import { type OfferedReason, ReasonPicker } from './ReasonPicker.tsx'
 import { decideStyles, recognitionStyles } from './styles.ts'
 import { type WordedDecision, WORDS_MAX } from './worded.ts'
 
@@ -121,22 +121,24 @@ export function EscalateDialog({
   /** false while it animates shut; it keeps drawing what it was showing */
   open: boolean
   review: ReviewDto
-  reasons: readonly string[]
+  reasons: readonly OfferedReason[]
   /** what the last attempt said, when it came back unsent */
   initial?: WordedDecision
   onClose: () => void
   onConfirm: (decision: WordedDecision) => void
 }) {
   const fine = useFinePointer()
-  const [reason, setReason] = useState(initial?.reason ?? '')
+  const [reasonId, setReasonId] = useState(initial?.reasonId ?? '')
   const [comment, setComment] = useState(initial?.comment ?? '')
   const commentBox = useRef<HTMLTextAreaElement | null>(null)
   const stages = review.chain.escalation
+  // a reason switched off since it was picked is not one any more
+  const reason = reasons.some((one) => one.id === reasonId) ? reasonId : ''
   const ready = comment.trim() !== '' && (reasons.length === 0 || reason !== '')
 
   const confirm = () => {
     if (!ready) return
-    onConfirm({ ...(reason === '' ? {} : { reason }), comment: comment.trim() })
+    onConfirm({ ...(reason === '' ? {} : { reasonId: reason }), comment: comment.trim() })
   }
 
   if (!fine) {
@@ -151,7 +153,7 @@ export function EscalateDialog({
         onClose={onClose}
         onConfirm={confirm}
       >
-        <ReasonPicker reasons={reasons} value={reason} onChange={setReason} />
+        <ReasonPicker reasons={reasons} value={reason} onChange={setReasonId} />
         <Field
           required
           label={m.review_escalateCommentLabel()}
@@ -217,7 +219,7 @@ export function EscalateDialog({
           reasons={reasons}
           value={reason}
           onChange={(next) => {
-            setReason(next)
+            setReasonId(next)
             commentBox.current?.focus()
           }}
         />

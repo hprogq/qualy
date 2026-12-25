@@ -266,12 +266,6 @@ export const world = (slug: string) =>
       },
       admin,
     )
-    yield* assessment.updateBatch(
-      t,
-      batch.id,
-      { reviewReasons: { reject: [], escalate: [] } },
-      admin,
-    )
     const stage = (phaseKey: string, permissionProfile: readonly string[]) => ({
       phaseKey,
       displayName: phaseKey,
@@ -397,7 +391,7 @@ export const world = (slug: string) =>
           {
             ...(decision.decision === 'approve'
               ? { decision: 'approve' as const, recognition: { values: {} } }
-              : decision),
+              : { reasonId: 'other', ...decision }),
             expectedStage: { route: at[0]!.route, stageId: at[0]!.stage },
           },
           principal(users.office),

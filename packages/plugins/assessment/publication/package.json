@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
+    "./client/EndingAdvice": "./src/client/EndingAdvice.tsx",
     "./client/PublicationPage": {
       "react-server": "./src/client/PublicationPage.server.tsx",
       "default": "./src/client/PublicationPage.tsx"

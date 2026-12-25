@@ -219,7 +219,7 @@ export function NewBatchDialog({
           />
         ) : step === 0 ? (
           <FieldGroup>
-            <Field label={m.batch_name()} required>
+            <Field label={m.settings_name()} required>
               {(id, control) => (
                 <Input
                   id={id}

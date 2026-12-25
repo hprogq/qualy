@@ -350,6 +350,27 @@ export class BatchStatusInvalid extends Schema.TaggedError<BatchStatusInvalid>()
   { httpApiStatus: 409, identifier: 'AssessmentBatchStatusInvalid' },
 ) {}
 
+/**
+ * A change to the reasons a reviewer picks from that cannot be made
+ * (§32.122 ①): the product's own are only switched on and off, one somebody
+ * has used keeps its words and its place, and the open one is always there.
+ */
+export class ReviewReasonInvalid extends Schema.TaggedError<ReviewReasonInvalid>()(
+  'ASSESSMENT_REVIEW_REASON_INVALID',
+  {
+    reason: Schema.Literals([
+      'not-found',
+      'blank',
+      'taken',
+      'too-many',
+      'preset',
+      'in-use',
+      'always-offered',
+    ]),
+  },
+  { httpApiStatus: 422, identifier: 'AssessmentReviewReasonInvalid' },
+) {}
+
 /** a round with nobody in it has nothing to start */
 export class BatchNoParticipants extends Schema.TaggedError<BatchNoParticipants>()(
   'ASSESSMENT_BATCH_NO_PARTICIPANTS',

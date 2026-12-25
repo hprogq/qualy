@@ -9,6 +9,7 @@ import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import type { assessmentApi } from '@qualy/plugin-assessment/client/api'
+import { settings } from './support/batch-pages.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 /**
@@ -114,6 +115,7 @@ type Stub = (...args: never[]) => unknown
 
 const stubs = (over: Record<string, Stub> = {}): Record<string, Stub> => ({
   getBatch: () => Effect.succeed({ batch: batch() }),
+  getBatchSettings: () => Effect.succeed(settings()),
   getTimeline: () => Effect.succeed({ timeline: [] }),
   getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
   listMyActivity: () => Effect.succeed({ items: [], total: 0, page: 1, pageSize: 50 }),

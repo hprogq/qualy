@@ -2,7 +2,7 @@ import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
-import { roundNoticeSlot } from '@qualy/plugin-assessment/surfaces'
+import { endingAdviceSlot, roundNoticeSlot } from '@qualy/plugin-assessment/surfaces'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { text } from '@qualy/text'
@@ -120,6 +120,12 @@ const plugin = Plugin.define(
         component: Ui.react('./client/RoundNotice'),
         visibility: AUTHENTICATED,
         order: 20,
+      },
+      {
+        key: endingAdviceSlot.key,
+        id: 'assessment-publication/shown',
+        component: Ui.react('./client/EndingAdvice'),
+        visibility: permissionOf(MANAGE),
       },
     ],
   }),
