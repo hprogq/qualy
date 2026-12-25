@@ -4,7 +4,13 @@ import { BadRequest, pageQuery, uuidInput } from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { EVERY_ACTIVITY_KIND } from '../entry/activity-kinds.ts'
-import { BatchNotFound, ParticipantNotFound } from '../errors.ts'
+import {
+  BatchNotFound,
+  ParticipantNotFound,
+  ScoringAccountTooLarge,
+  ScoringUnavailable,
+} from '../errors.ts'
+import { MOVE_KINDS } from '../history/move-kinds.ts'
 import { batchListView, MAX_RUNNING_BATCH_CARDS } from './batches.ts'
 import { claimName, idListUpTo, isoInstant, stepName } from './shared.ts'
 
@@ -61,6 +67,26 @@ const activityItem = Schema.Struct({
   /** what came back for an ask: what was written, and the names of the files */
   answer: Schema.Array(Schema.String),
   at: Schema.String,
+})
+
+/** one operation on the round that moved the reader's total, or settled a claim of theirs */
+const scoreMove = Schema.Struct({
+  position: Schema.String,
+  at: Schema.String,
+  kind: Schema.Literals(MOVE_KINDS),
+  /** the first few claims it was about */
+  claims: Schema.Array(
+    Schema.Struct({ entryId: Schema.String, itemTitle: Schema.String, name: claimName }),
+  ),
+  /** the first few questions or groups it was about */
+  named: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  /** how many it was about in all */
+  count: Schema.Number,
+  /** what it added to the total, or took from it, and what the total came to */
+  by: Schema.String,
+  total: Schema.String,
+  /** why it is not what the claims are worth: a limit, or a rule that counts only some of them */
+  held: Schema.NullOr(Schema.Literals(['limit', 'not-counted'])),
 })
 
 export const myEndpoints = [
@@ -253,5 +279,32 @@ export const myEndpoints = [
       nextCursor: Schema.NullOr(Schema.String),
     }),
     error: [BatchNotFound, BadRequest],
+  }).middleware(Authenticated),
+  /**
+   * How the reader's own total came about, the latest first: worked out from
+   * what the round noted of itself, by the rules in force each time. The
+   * whole line of totals comes with the first page, for drawing it.
+   */
+  HttpApiEndpoint.get('listMyScoreMoves', '/assessment/batches/:batchId/me/result/moves', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct(pageQuery),
+    success: Schema.Struct({
+      items: Schema.Array(scoreMove),
+      nextCursor: Schema.NullOr(Schema.String),
+      /** the total over time, with the first page only; each names the operation behind it */
+      points: Schema.NullOr(
+        Schema.Array(
+          Schema.Struct({ position: Schema.String, at: Schema.String, total: Schema.String }),
+        ),
+      ),
+    }),
+    error: [
+      BatchNotFound,
+      ParticipantNotFound,
+      AccessDenied,
+      BadRequest,
+      ScoringUnavailable,
+      ScoringAccountTooLarge,
+    ],
   }).middleware(Authenticated),
 ] as const

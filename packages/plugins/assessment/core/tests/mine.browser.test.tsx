@@ -258,6 +258,17 @@ describe('beginning a claim', () => {
     await expect.element(page.getByTestId('new-claim')).not.toBeInTheDocument()
     await expect.element(page.getByRole('button', { name: '补充材料' })).not.toBeInTheDocument()
     await expect.element(page.getByRole('button', { name: '继续填写' })).not.toBeInTheDocument()
+    // and what was still open says what never happened, not what is waited for
+    expect(all('[data-part] h3').map((one) => one.textContent)).toEqual([
+      '未重新提交',
+      '未提交',
+      '未审结',
+      '未通过',
+      '已通过',
+    ])
+    const said = all('[data-testid="mine-body"]')[0]!.textContent ?? ''
+    expect(said).not.toMatch(/剩余|已等待|预计完成/)
+    expect(document.querySelector('[data-testid="mine-body"] [data-tone="due"]')).toBeNull()
   })
 })
 

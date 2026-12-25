@@ -1,13 +1,12 @@
 import { Effect } from 'effect'
 import { page } from 'vitest/browser'
-import MyResultPage from '../../src/client/result/MyResultPage.tsx'
+import { LedgerPage } from './ledger-page.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 
-// The score page as its reader uses it: one column of account, an outline
-// beside it at a desk and a row of chips over it on a phone, claims opened
-// in place and followed to the filing page, and the page keeping current
-// while the round moves. Business facts are read off data-* hooks; the
-// copy is the catalog's business.
+// The account as a ledger: one column of it, an outline beside it at a desk
+// and a row of chips over it on a phone, and claims listed in place. The
+// office's view of somebody and what was published of them stand on it.
+// Facts are read off data-* hooks; the copy is the catalog's business.
 
 export const BATCH_ID = '11111111-1111-4111-8111-111111111111'
 export const PARTICIPANT_ID = '22222222-2222-4222-8222-222222222222'
@@ -378,6 +377,7 @@ export const screen = (
       app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
       assessment: {
         getBatch: () => Effect.succeed({ batch }),
+        getTimeline: () => Effect.succeed({ timeline: [] }),
         getMyResult: () => Effect.succeed(paper.result),
         listMyCourses: () => Effect.succeed({ courses: [] }),
         getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
@@ -402,7 +402,7 @@ export const screen = (
         // outline hold to
         element: (
           <div data-testid="scroller" style={{ height: '100dvh', overflowY: 'auto' }}>
-            <MyResultPage />
+            <LedgerPage />
           </div>
         ),
       },

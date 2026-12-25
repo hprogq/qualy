@@ -11,6 +11,7 @@ import { type AccessMethods, makeAccessMethods } from '../access/service.ts'
 import { makeAccessReading } from '../access/reading.ts'
 import { type RosterMethods, makeRosterMethods } from '../roster/service.ts'
 import { type PlacementMethods, makePlacementMethods } from '../roster/placements.ts'
+import { makeScoreMoveMethods, type ScoreMoveMethods } from '../standing/score-moves.ts'
 import { type StandingMethods, makeStandingMethods } from '../standing/service.ts'
 import { type OversightMethods, makeOversightMethods } from '../review/oversight.ts'
 import { makeOverdueMethods, type OverdueMethods } from '../review/overdue.ts'
@@ -61,6 +62,7 @@ export interface AssessmentMethods
     ItemMethods,
     EntryMethods,
     StandingMethods,
+    ScoreMoveMethods,
     ReviewMethods,
     RedetermineMethods,
     OversightMethods,
@@ -151,6 +153,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
     }),
     ...entryMethods,
     ...makeStandingMethods(context, access, authority, gates, cards, entryMethods),
+    ...makeScoreMoveMethods({ withDb, requireBatchVisible, itemTypes, catalogs: scoring }),
     ...makeReviewMethods({
       withDb,
       authorize: authorizeAction,

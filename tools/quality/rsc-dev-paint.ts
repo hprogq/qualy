@@ -31,7 +31,7 @@ export async function traceDevelopmentPaint(
   href: string,
   name: string,
   expectedScheme: 'light' | 'dark',
-  options: { expectLedger?: boolean; stylexUpdateDelayMs?: number } = {},
+  options: { expectStatement?: boolean; stylexUpdateDelayMs?: number } = {},
 ) {
   const page = await context.newPage()
   const artifactName = options.stylexUpdateDelayMs
@@ -138,7 +138,7 @@ export async function traceDevelopmentPaint(
         const signature = JSON.stringify(sheets)
         if (signature !== previousSheets) { record('sheets', sheets); previousSheets = signature }
         const heading = document.querySelector('[data-slot="page-container"] h1')
-        const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-testid="person-batches"], [data-testid="roster"], [data-testid="participant-row"], [data-testid="result-empty"], [data-testid="result-ledger"], [data-testid="result-ledger"] > div, [data-testid="result-outline"], [data-testid="result-strip"], [data-testid="ledger-group"], [data-testid="ledger-item"]')]
+        const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-testid="person-batches"], [data-testid="roster"], [data-testid="participant-row"], [data-testid="result-empty"], [data-testid="result-ledger"], [data-testid="result-ledger"] > div, [data-testid="result-outline"], [data-testid="result-strip"], [data-testid="ledger-group"], [data-testid="ledger-item"], [data-testid="score-total"], [data-testid="statement"], [data-testid="statement-group"], [data-testid="statement-item"]')]
         globalThis.__paint.push({ at: performance.now(), readyState: document.readyState, fonts: document.fonts.status, heading: heading?.checkVisibility() ? { width: heading.getBoundingClientRect().width, font: getComputedStyle(heading).font } : undefined, scheme: document.documentElement.dataset.mode, widgetScheme: document.documentElement.dataset.mantineColorScheme, nodes: nodes.slice(0, 32).map(node => {
           const r = node.getBoundingClientRect()
           const ancestry = []
@@ -178,17 +178,21 @@ export async function traceDevelopmentPaint(
       { timeout: 10_000 },
     )
     await painted.dispose()
-    if (options.expectLedger) {
+    if (options.expectStatement) {
       assert.equal(
-        await page.getByTestId('result-empty').count(),
+        await page.getByTestId('score-empty').count(),
         0,
-        'The ledger fixture is not empty',
+        'The statement fixture is not empty',
       )
-      assert.equal(await page.getByTestId('ledger-group').count(), 2, 'Both scored groups render')
-      assert.equal(await page.getByTestId('ledger-item').count(), 2, 'Both scored questions render')
-      assert.ok(
-        await page.getByTestId('result-outline').isVisible(),
-        'The wide ledger has an outline',
+      assert.equal(
+        await page.getByTestId('statement-group').count(),
+        2,
+        'Both scored groups render',
+      )
+      assert.equal(
+        await page.getByTestId('statement-item').count(),
+        2,
+        'Both scored questions render',
       )
     }
     const samples = await page.evaluate(

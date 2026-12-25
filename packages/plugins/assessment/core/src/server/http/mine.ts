@@ -78,6 +78,27 @@ export const myHandlers = handlersOf({
     }
   }),
 
+  listMyScoreMoves: Effect.fn('assessment.listMyScoreMoves.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const page = yield* assessment.listMyScoreMoves(
+      principal.tenantId,
+      params.batchId,
+      query,
+      principal,
+    )
+    return {
+      ...page,
+      items: page.items.map((move) => ({ ...move, at: new Date(move.at).toISOString() })),
+      points:
+        page.points?.map(({ position, at, total }) => ({
+          position,
+          at: new Date(at).toISOString(),
+          total,
+        })) ?? null,
+    }
+  }),
+
   listMyActivity: Effect.fn('assessment.listMyActivity.handler')(function* ({ params, query }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser

@@ -112,7 +112,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // and are fetched then.
     {
       name: 'round-frame',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|absence|capabilities|deadline-clock)|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words|entry[\\/]workspace[\\/]unread-dot)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|use-now|absence|capabilities|deadline-clock)|desk[\\/]Unreadable|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words|entry[\\/]workspace[\\/]unread-dot)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

@@ -143,6 +143,7 @@ export function Folio({
   wide = false,
   opened,
   label,
+  xstyle,
   children,
 }: {
   /** the list on the left; a page with nothing to choose from has none */
@@ -152,6 +153,8 @@ export function Folio({
   opened?: string
   /** what the contents are a list of, for a reader who cannot see them */
   label?: string
+  /** how wide the whole of it may get, on a page a wide window would pull apart */
+  xstyle?: StyleXStyles
   children: ReactNode
 }) {
   const [over, setOver] = useState(false)
@@ -182,7 +185,7 @@ export function Folio({
   const state = useMemo(() => ({ over, setOver, contentsId }), [over, contentsId])
   return (
     <FolioCtx value={state}>
-      <div data-slot="folio" {...stylex.props(styles.root)}>
+      <div data-slot="folio" {...stylex.props(styles.root, xstyle)}>
         <div {...stylex.props(styles.frame)}>
           {over && (
             <button

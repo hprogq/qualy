@@ -5,12 +5,11 @@ import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 import { Ring } from '@qualy/ui/ring'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { BehindNotice } from '../claims/own/BehindNotice.tsx'
 import type { OwnClaims } from '../claims/own/use-own-claims.ts'
 import type { ItemDto } from '../entry/model.ts'
 import { chainNamesOf } from '../entry/standing.ts'
-import { StandingNotice } from '../entry/workspace/StandingNotice.tsx'
 import { ClaimSections } from './ClaimSections.tsx'
 import { GoneClaims } from './GoneClaims.tsx'
 import { groupOf, type MineQuery } from './list-query.ts'
@@ -60,7 +59,7 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
     textWrap: 'pretty',
   },
-  noticeSeat: { paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter } },
+  notice: { marginBlockStart: 16 },
 })
 
 export function FindClaims({ query }: { query: MineQuery }) {
@@ -124,17 +123,7 @@ export function NoClaims({ item, group }: { item: ItemDto; group: string | null 
 }
 
 export function ScoreNotice({ own }: { own: OwnClaims }) {
-  if (own.scoreless === null || own.scoreless === undefined) return null
-  return (
-    <div {...stylex.props(styles.noticeSeat)}>
-      <StandingNotice
-        error={own.scoreless}
-        stale={own.standing !== null}
-        retrying={own.retrying}
-        onRetry={own.retry}
-      />
-    </div>
-  )
+  return <BehindNotice own={own} xstyle={styles.notice} />
 }
 
 /** the claims of what is open, or why there are none to show */

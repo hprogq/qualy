@@ -5,7 +5,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
 import type { Claim, ListedState } from '../claims/model.ts'
 import { titleOf } from '../claims/words.ts'
-import { STATE_WORD } from './ClaimSections.tsx'
+import { partName } from '../claims/state-words.ts'
 import { dots } from './dots.ts'
 import * as m from '#messages'
 
@@ -100,12 +100,15 @@ const styles = stylex.create({
 
 export function StateStrip({
   counted,
+  closed,
   only,
   onOnly,
   onOpen,
 }: {
   /** the claims of each state there is any of */
   counted: readonly { readonly state: ListedState; readonly claims: readonly Claim[] }[]
+  /** the round is over for this reader: what is still open is not awaited any more */
+  closed: boolean
   only: ListedState | null
   onOnly: (state: ListedState | null) => void
   onOpen: (id: string) => void
@@ -123,7 +126,7 @@ export function StateStrip({
               onClick={() => onOnly(only === state ? null : state)}
               {...stylex.props(styles.key, only === state && styles.chosen)}
             >
-              {STATE_WORD[state]()}
+              {partName(state, closed)}
               <span {...stylex.props(styles.many)}>{claims.length}</span>
             </button>
             <div

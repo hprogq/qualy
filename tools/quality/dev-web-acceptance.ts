@@ -401,7 +401,7 @@ export const acquire = (prepared, context) => web.acquire({
       `${site}/assessment/batches/${createdBatch.batch.id}/my-result`,
       'cold-my-result',
       'light',
-      { expectLedger: true },
+      { expectStatement: true },
     )
     await stop(web, 10_000)
     web = await launchRenderer()
@@ -410,7 +410,7 @@ export const acquire = (prepared, context) => web.acquire({
       `${site}/assessment/batches/${createdBatch.batch.id}/my-result`,
       'restart-my-result',
       'light',
-      { expectLedger: true, stylexUpdateDelayMs },
+      { expectStatement: true, stylexUpdateDelayMs },
     )
   } finally {
     await participant.close()

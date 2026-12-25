@@ -1,633 +1,594 @@
-import { Effect } from 'effect'
-import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Effect, Stream } from 'effect'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import MyResultPage from '../src/client/result/MyResultPage.tsx'
-import { ResultLedger } from '../src/client/result/ResultLedger.tsx'
+import type { ScoreMove } from '../src/client/score/moves.ts'
+import { clearsTheBar } from './support/bar.tsx'
 import {
-  type Availability,
-  bandOf,
+  ago,
   batch,
-  BATCH_ID,
-  counted,
-  entry,
-  group,
-  hidden,
+  claim,
+  CLAIMS,
+  CONTEST,
+  CULTURE,
+  GROUPS,
+  id,
   item,
-  itemRow,
-  normal,
-  onPaper,
-  PAGES,
-  type Paper,
+  ITEMS,
+  type MovesDto,
   PARTICIPANT_ID,
-  type Refusal,
-  screen,
-  scroller,
-  sectionOf,
-} from './support/result-pages.tsx'
-import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+  type ResultDto,
+  score,
+  show,
+  until,
+} from './support/own-round.tsx'
+import { addressNow, apiError } from './support/screen.tsx'
 
-// The page of one’s own results at every width, and while it loads.
+// Somebody's own result: a statement whose lines add up and open to the
+// claims they came from, and beside it how the total came about.
 
+beforeEach(() => page.viewport(1440, 900))
 afterEach(() => page.viewport(414, 896))
 
-describe('the score page at a desk', () => {
-  it('draws one account with an outline that follows the reading and jumps', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toHaveTextContent('49.50')
-    await expect
-      .element(page.getByTestId('result-ledger'))
-      .toHaveAttribute('data-layout', 'outline')
-    const outline = page.getByTestId('outline-group')
-    await expect.poll(() => outline.elements().length).toBe(5)
-    expect(page.getByTestId('result-strip').elements()).toHaveLength(0)
-    // the round's full marks - the deductions add nothing to them - divide
-    // into the groups that came to something
-    await expect.element(page.getByTestId('result-out-of')).toHaveAttribute('data-full', '100.00')
-    await expect.element(page.getByTestId('result-shares')).toHaveAttribute('data-count', '3')
+const SINGER = claim(8, CULTURE, '主题摄影比赛', 'approved')
+const RUNNER = claim(9, CULTURE, '校运动会', 'approved')
+const ENTRIES = [...Object.values(CLAIMS), SINGER, RUNNER]
 
-    await page
-      .getByRole('button', { name: /学业与科研/ })
-      .first()
-      .click()
-    // the group comes to the top of the reading, and the outline says which
+type Group = ResultDto['groups'][number]
+const [STUDY, ARTS, ACTIVITIES] = GROUPS
+
+const held = (of: (typeof GROUPS)[number], over: Partial<Group>): Group => ({
+  groupId: of.id,
+  parentGroupId: of.parentGroupId,
+  depth: of.parentGroupId === null ? 0 : 1,
+  name: of.name,
+  itemsTotal: '0.00',
+  childrenTotal: '0.00',
+  raw: '0.00',
+  final: '0.00',
+  cap: '10.00',
+  floor: null,
+  ...over,
+})
+
+const line = (
+  of: { id: string; itemId: string },
+  value: string,
+  kind: 'entry' | 'excluded-evidence' = 'entry',
+) => ({
+  lineId: `entry:${of.id}`,
+  kind,
+  label: '',
+  value,
+  itemId: of.itemId,
+  provenance: { entryId: of.id },
+})
+
+/** 1.50 of studies, and 1.40 of activities whose group holds 1.00 */
+const ACCOUNT: ResultDto = {
+  mode: 'provisional',
+  total: '2.50',
+  groups: [
+    held(STUDY!, { raw: '1.50', final: '1.50' }),
+    held(ACTIVITIES!, { cap: '1.00', raw: '1.40', final: '1.00' }),
+    held(ARTS!, { raw: '1.00', final: '1.00' }),
+  ],
+  lines: [
+    line(CLAIMS.settled, '1.50'),
+    line(SINGER, '0.80'),
+    line(RUNNER, '0.60'),
+    line(CLAIMS.refused, '0.00', 'excluded-evidence'),
+    line(CLAIMS.gone, '0.00', 'excluded-evidence'),
+  ],
+}
+
+const move = (
+  position: number,
+  of: (typeof ENTRIES)[number] | null,
+  at: string,
+  by: string,
+  total: string,
+  over: Partial<ScoreMove> = {},
+): ScoreMove => ({
+  position: String(position),
+  at,
+  kind: 'approved',
+  claims:
+    of === null
+      ? []
+      : [
+          {
+            entryId: of.id,
+            itemTitle: ITEMS.find((one) => one.id === of.itemId)!.title,
+            name: [
+              {
+                label: null,
+                value: (of.currentRevision!.payload as { title: string }).title,
+              },
+            ],
+          },
+        ],
+  named: [],
+  count: 1,
+  by,
+  total,
+  held: null,
+  ...over,
+})
+
+const MOVES: MovesDto = {
+  items: [
+    move(30, RUNNER, ago(0, 3), '0.20', '2.50', { held: 'limit' }),
+    move(20, SINGER, ago(1), '0.80', '2.30'),
+    move(10, CLAIMS.settled, ago(2), '1.50', '1.50'),
+  ],
+  nextCursor: null,
+  points: [
+    { position: '0', at: ago(4), total: '0.00' },
+    { position: '10', at: ago(2), total: '1.50' },
+    { position: '20', at: ago(1), total: '2.30' },
+    { position: '30', at: ago(0, 3), total: '2.50' },
+  ],
+}
+
+type Given = NonNullable<Parameters<typeof show>[1]>
+const open = (given: Given = {}, route = score) =>
+  show(route, {
+    entries: ENTRIES,
+    ...given,
+    stubs: {
+      getMyResult: () => Effect.succeed(ACCOUNT),
+      listMyScoreMoves: () => Effect.succeed(MOVES),
+      ...given.stubs,
+    },
+  })
+
+const all = (testId: string, within: ParentNode = document) => [
+  ...within.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`),
+]
+const itemRow = (of: { id: string }) =>
+  all('statement-item').find((one) => one.dataset['item'] === of.id)!
+const claimRow = (of: { id: string }) =>
+  all('statement-claim').find((one) => one.dataset['claim'] === of.id)!
+const moveRow = (of: { id: string }) =>
+  all('score-move').find((one) => one.dataset['claim'] === of.id)!
+/** the words of an element, with what separates its parts taken as one space */
+const said = (element: Element) => element.textContent.replace(/\s+/g, ' ').trim()
+const total = page.getByTestId('score-total')
+
+describe('the statement of a result', () => {
+  it('comes to its total line by line, with what a limit took as a line of its own', async () => {
+    await open()
+    await expect.element(total).toHaveTextContent('2.50')
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="statement"] section > [data-testid^="statement-"]',
+      ),
+    ]
+    expect(rows.map((row) => [row.dataset['testid']?.slice(10), said(row)])).toEqual([
+      ['group', '学业表现1.50 / 10.00'],
+      ['item', '学科竞赛待修改 1，审核中 11.50'],
+      ['group', '文体表现1.00 / 10.00'],
+      ['group', '文体活动1.00 / 1.00'],
+      ['item', '校园文化活动2 条，待补充材料 11.40'],
+      ['item', '志愿服务草稿 10.00'],
+      ['cut', '超出分组上限−0.40'],
+    ])
+    await expect.element(page.getByTestId('statement-total')).toMatchTextContent('2.50 / 20.00')
+    // what may still be added is said beside the total, and what was never handed in apart
     await expect
-      .poll(() =>
-        Math.abs(
-          sectionOf('g2').getBoundingClientRect().top - scroller().getBoundingClientRect().top,
+      .element(page.getByTestId('score-note'))
+      .toHaveTextContent('3 条申报尚未审结，1 条草稿尚未提交，通过后计入成绩')
+    // a part of the bar for each top group, by the most each can hold
+    expect(all('score-band')[0]!.children).toHaveLength(2)
+  })
+
+  it('opens a question to its claims, those that count first, by hand or from the keyboard', async () => {
+    await open()
+    await until(() => expect(itemRow(CULTURE)).toBeDefined())
+    expect(all('statement-claim')).toHaveLength(0)
+    itemRow(CULTURE).focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => itemRow(CULTURE).getAttribute('aria-expanded')).toBe('true')
+    expect(all('statement-claim').map(said)).toEqual([
+      '主题摄影比赛 时长 8 0.80'.replace(' 0.80', '0.80'),
+      '校运动会 时长 9 0.60'.replace(' 0.60', '0.60'),
+      '校园歌手大赛 时长 1待补充材料',
+      '心理情景剧 时长 5未通过',
+      // handed in and then given up: the account still speaks of it
+      '迎新晚会 时长 7已放弃',
+    ])
+    await userEvent.click(itemRow(CULTURE))
+    await expect.poll(() => all('statement-claim').length).toBe(0)
+    // and all of them at once, there and back
+    const turn = page.getByTestId('statement-turn')
+    await turn.click()
+    await expect.poll(() => all('statement-claim').length).toBe(9)
+    await turn.click()
+    await expect.poll(() => all('statement-claim').length).toBe(0)
+  })
+
+  it('reads a claim in its drawer over the page, goes on to the next, and comes back to its line', async () => {
+    const looked = vi.fn(() => Effect.succeed({ ok: true as const }))
+    await open({ stubs: { markMyEntryRead: looked } })
+    await until(() => expect(itemRow(CONTEST)).toBeDefined())
+    await userEvent.click(itemRow(CONTEST))
+    await expect.poll(() => all('statement-claim').length).toBe(3)
+    // the statement on its own is no result read
+    expect(looked).not.toHaveBeenCalled()
+    claimRow(CLAIMS.settled).focus()
+    await userEvent.keyboard('{Enter}')
+    const drawer = page.getByRole('dialog')
+    await until(() => expect.element(drawer).toBeVisible())
+    await expect.element(drawer.getByRole('heading', { name: /英语竞赛/ })).toBeVisible()
+    expect(addressNow()).toContain(`detail=${CLAIMS.settled.id}`)
+    await until(() =>
+      expect(looked).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: expect.objectContaining({ entryId: CLAIMS.settled.id }),
+        }),
+      ),
+    )
+    // through the claims of the statement, folded questions included
+    await expect.element(drawer.getByText('1 / 9')).toBeVisible()
+    await drawer.getByRole('button', { name: '下一条' }).click()
+    await expect.element(drawer.getByRole('heading', { name: /数学建模竞赛/ })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => addressNow().includes('detail=')).toBe(false)
+    await expect
+      .poll(() => (document.activeElement as HTMLElement).dataset['claim'])
+      .toBe(CLAIMS.settled.id)
+  })
+
+  it('folds the groups themselves where there are more than can be read at once', async () => {
+    const groups = Array.from({ length: 12 }, (_, n) => ({
+      ...GROUPS[0]!,
+      id: id('90', 20 + n),
+      name: `分组${String(n + 1)}`,
+      cap: null,
+    }))
+    const items = groups.map((group, n) => ({
+      ...item(20 + n, `项目${String(n + 1)}`, 1),
+      scoreGroupId: group.id,
+    }))
+    const entries = items.map((one, n) => claim(20 + n, one, `申报${String(n + 1)}`, 'approved'))
+    await open({
+      items,
+      entries,
+      stubs: {
+        getMyResult: () =>
+          Effect.succeed({
+            mode: 'provisional' as const,
+            total: '12.00',
+            groups: groups.map((group) =>
+              held(group as never, { cap: null, raw: '1.00', final: '1.00' }),
+            ),
+            lines: entries.map((one) => line(one, '1.00')),
+          }),
+      },
+    })
+    await expect.element(total).toHaveTextContent('12.00')
+    // no full marks to speak of, and so no bar that divides them
+    await expect.element(page.getByText('不设上限')).toBeVisible()
+    expect(all('score-band')).toHaveLength(0)
+    expect(all('statement-group')).toHaveLength(12)
+    expect(all('statement-item')).toHaveLength(0)
+    await page.getByRole('button', { name: '分组3', exact: true }).click()
+    await expect.poll(() => all('statement-item').map(said)).toEqual(['项目31.00'])
+    await page.getByTestId('statement-turn').click()
+    await expect.poll(() => all('statement-item').length).toBe(12)
+  })
+
+  it('asks nobody to act on a round that is over, and says why it no longer moves', async () => {
+    await open({ round: batch({ status: 'archived' }) })
+    await expect
+      .element(page.getByTestId('score-note'))
+      .toHaveTextContent('批次已归档，成绩不再变动')
+    expect(all('score-as-of')).toHaveLength(0)
+    // what was still open says what never happened
+    expect(said(itemRow(CONTEST))).toBe('学科竞赛未重新提交 1，未审结 11.50')
+    await userEvent.click(itemRow(CONTEST))
+    await expect.poll(() => said(claimRow(CLAIMS.review))).toMatch(/未审结$/)
+    expect(claimRow(CLAIMS.returned).querySelector('[data-tone="due"]')).toBeNull()
+  })
+
+  it('says so to somebody no longer on the roster', async () => {
+    const hidden = () => ({ state: 'hidden' as const, reason: null })
+    await open({ gate: hidden })
+    await expect
+      .element(page.getByTestId('score-note'))
+      .toHaveTextContent('你已不在本批次参评名单中，成绩不再变动')
+  })
+
+  it('leads to the claims where the round asks nothing yet', async () => {
+    await open({
+      items: [],
+      entries: [],
+      stubs: {
+        getMyResult: () =>
+          Effect.succeed({ mode: 'provisional' as const, total: '0.00', groups: [], lines: [] }),
+        listMyScoreMoves: () => Effect.succeed({ items: [], nextCursor: null, points: [] }),
+      },
+    })
+    const empty = page.getByTestId('score-empty')
+    await expect.element(empty).toBeVisible()
+    await expect.element(page.getByTestId('score-moves-none')).toBeVisible()
+    await empty.getByRole('button').click()
+    await expect.poll(addressNow).toContain('/my-entries')
+  })
+})
+
+describe('how the total came about', () => {
+  it('lists every change by the day, the latest first, with why it added less than it is worth', async () => {
+    await open()
+    await until(() => expect(all('score-move')).toHaveLength(3))
+    expect(document.querySelectorAll('[data-testid="score-moves"] [data-day]')).not.toHaveLength(0)
+    expect(all('score-move').map((one) => said(one).replace(/\d\d:\d\d/, '@'))).toEqual([
+      '校运动会+0.20@审核通过，部分超出分组上限2.50',
+      '主题摄影比赛+0.80@审核通过2.30',
+      '英语竞赛+1.50@审核通过1.50',
+    ])
+    await expect.element(page.getByRole('img', { name: '总分由 1.50 变为 2.50' })).toBeVisible()
+    await userEvent.click(moveRow(SINGER))
+    const drawer = page.getByRole('dialog')
+    await until(() => expect.element(drawer).toBeVisible())
+    await expect.element(drawer.getByRole('heading', { name: /主题摄影比赛/ })).toBeVisible()
+  })
+
+  it('shows a claim, its change and its place on the line as one, whichever is pointed at', async () => {
+    await open()
+    await until(() => expect(all('score-move')).toHaveLength(3))
+    await userEvent.click(itemRow(CULTURE))
+    await expect.poll(() => claimRow(SINGER)).toBeDefined()
+    const lit = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-lit]')].map((one) => [
+        one.dataset['testid'],
+        one.dataset['claim'],
+      ])
+    const marks = () => document.querySelectorAll('[data-testid="score-line"] [data-near]').length
+    const both = [
+      ['statement-claim', SINGER.id],
+      ['score-move', SINGER.id],
+    ]
+    await userEvent.hover(claimRow(SINGER))
+    await expect.poll(lit).toEqual(both)
+    expect(marks()).toBe(1)
+    // the total it came to is written where it stands on the line
+    await expect.element(page.getByTestId('score-line').getByText('2.30')).toBeVisible()
+    await userEvent.hover(moveRow(SINGER))
+    await expect.poll(lit).toEqual(both)
+    await userEvent.hover(total.element())
+    await expect.poll(lit).toEqual([])
+    // a third of the way along is the second of three changes
+    const box = document.querySelector('[data-testid="score-line"]')!.getBoundingClientRect()
+    document.querySelector('[data-testid="score-line"]')!.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        clientX: box.left + box.width * 0.5,
+        clientY: box.top + 40,
+      }),
+    )
+    await expect.poll(lit).toEqual(both)
+  })
+
+  it('tells what was done to the paper as well, which there is no claim behind', async () => {
+    await open({
+      stubs: {
+        listMyScoreMoves: ({ query }: { query: { cursor?: string } }) =>
+          Effect.succeed(
+            query.cursor === undefined
+              ? {
+                  ...MOVES,
+                  nextCursor: 'next',
+                  items: [
+                    move(40, null, ago(0, 1), '-0.40', '2.50', {
+                      kind: 'group-limited',
+                      named: [{ id: 'g', name: '文体活动' }],
+                    }),
+                  ],
+                }
+              : {
+                  items: [move(10, CLAIMS.settled, ago(2), '1.50', '1.50')],
+                  nextCursor: null,
+                  points: null,
+                },
+          ),
+      },
+    })
+    await until(() => expect(all('score-move')).toHaveLength(1))
+    const [first] = all('score-move')
+    expect(said(first!)).toMatch(/^文体活动−0\.40.*分组上限调整2\.50$/)
+    expect(first!.tagName).toBe('DIV')
+    // and what is older is asked for
+    await page.getByRole('button', { name: '更早的变动' }).click()
+    await expect.poll(() => all('score-move').length).toBe(2)
+    expect(page.getByRole('button', { name: '更早的变动' }).elements()).toHaveLength(0)
+  })
+
+  it('leaves the statement standing where only the changes could not be read', async () => {
+    let down = true
+    await open({
+      stubs: {
+        listMyScoreMoves: () =>
+          down ? Effect.fail(apiError('ACCESS_DENIED')) : Effect.succeed(MOVES),
+      },
+    })
+    await expect.element(total).toHaveTextContent('2.50')
+    await expect.element(page.getByText('得分变动暂时无法读取')).toBeVisible()
+    down = false
+    await page.getByRole('button', { name: '重试' }).click()
+    await until(() => expect(all('score-move')).toHaveLength(3))
+  })
+})
+
+describe('a result kept current', () => {
+  /** a line that speaks once, when it is told to */
+  const wakeOnce = (kind: 'result-changed' | 'entries-changed') => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const watchBatch = () =>
+      Effect.succeed(
+        Stream.concat(
+          Stream.make({ kind: 'sync' as const }),
+          Stream.concat(
+            Stream.fromEffect(Effect.promise(() => gate).pipe(Effect.as({ kind }))),
+            Stream.never,
+          ),
         ),
       )
-      .toBeLessThan(2)
-    await expect
-      .element(page.getByTestId('outline-group').nth(1))
-      .toHaveAttribute('aria-current', 'true')
-    // and the reader's place moved with it, not only their eyes
-    expect(document.activeElement).toBe(bandOf('g2'))
-
-    // A jump still moves focus to the requested group when it cannot reach
-    // the reading line, but it does not change which group is at the top.
-    await page
-      .getByRole('button', { name: /综合表现/ })
-      .first()
-      .click()
-    await expect.poll(() => document.activeElement).toBe(bandOf('g4'))
-    const box = scroller()
-    await expect.poll(() => box.scrollHeight - box.clientHeight - box.scrollTop).toBeLessThan(2)
-    await expect.element(outline.nth(3)).not.toHaveAttribute('aria-current')
-  })
-
-  it('holds each top group’s band to the top while its rows pass under it', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    const section = sectionOf('g2')
-    scroller().scrollTop +=
-      section.getBoundingClientRect().top - scroller().getBoundingClientRect().top + 120
-    await expect
-      .poll(() =>
-        Math.abs(bandOf('g2').getBoundingClientRect().top - scroller().getBoundingClientRect().top),
-      )
-      .toBeLessThan(2)
-    // the outline follows the reading, not only a press
-    await expect
-      .element(page.getByTestId('outline-group').nth(1))
-      .toHaveAttribute('aria-current', 'true')
-  })
-
-  it('writes every limit that bit as its own line, with the difference', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    const limits = page.getByTestId('group-adjustment').elements()
-    expect(
-      limits.map((one) => [one.getAttribute('data-rule'), one.getAttribute('data-delta')]),
-    ).toEqual([
-      ['cap', '-66.00'],
-      ['cap', '-4.00'],
-    ])
-    await expect.element(page.getByTestId('result-moving')).toHaveAttribute('data-trimmed', '70.00')
-  })
-
-  it('marks how far each group has got under its figure, not across the row', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal())
-    await expect.poll(() => page.getByTestId('outline-group').elements().length).toBe(5)
-    let meters = 0
-    for (const entry of page.getByTestId('outline-group').elements()) {
-      const meter = entry.querySelector(':scope > [aria-hidden]')
-      // a group with no limit has nothing to fill
-      if (meter === null) continue
-      meters += 1
-      const mark = meter.getBoundingClientRect()
-      const row = entry.getBoundingClientRect()
-      // a full group's mark drawn across the row reads as a rule between rows
-      expect(mark.width).toBeLessThan(row.width / 3)
-      expect(row.right - mark.right).toBeLessThan(16)
-    }
-    expect(meters).toBe(4)
-  })
-
-  it('says in the head what is still moving', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal())
-    const moving = page.getByTestId('result-moving')
-    // four and two under review on research, three and one asked on volunteering
-    await expect.element(moving).toHaveAttribute('data-pending', '10')
-    await expect.element(moving).toHaveAttribute('data-drafts', '1')
-  })
-})
-
-describe('the score page on a phone', () => {
-  it('keeps the group bands below the borderless navigation in the initial HTML', async () => {
-    await page.viewport(390, 844)
-    const paper = normal()
-    const host = document.createElement('div')
-    const root = document.documentElement
-    const locale = root.getAttribute('data-locale')
-    document.body.append(host)
-    try {
-      root.setAttribute('data-locale', 'zh-CN')
-      host.innerHTML = renderToString(
-        <ResultLedger
-          result={paper.result}
-          items={paper.items}
-          entries={paper.entries}
-          reader="owner"
-          stickyTop={24}
-        />,
-      )
-      const strip = page.getByTestId('result-strip').element()
-      const css = getComputedStyle(strip)
-      expect(css.display).toBe('flex')
-      expect(css.borderBlockStartWidth).toBe('0px')
-      expect(css.borderBlockEndWidth).toBe('0px')
-      expect(parseFloat(getComputedStyle(bandOf('g1')).top)).toBe(
-        parseFloat(css.top) + strip.getBoundingClientRect().height,
-      )
-    } finally {
-      host.remove()
-      if (locale === null) root.removeAttribute('data-locale')
-      else root.setAttribute('data-locale', locale)
-    }
-  })
-
-  it('folds the outline into chips pinned over the bands, and fits the screen', async () => {
-    await page.viewport(390, 844)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    await expect.element(page.getByTestId('result-ledger')).toHaveAttribute('data-layout', 'strip')
-    expect(page.getByTestId('result-outline').elements()).toHaveLength(0)
-    // nothing runs off the side
-    const seat = page.getByTestId('result-ledger').element() as HTMLElement
-    expect(seat.scrollWidth).toBeLessThanOrEqual(seat.clientWidth + 1)
-    expect(scroller().scrollWidth).toBeLessThanOrEqual(scroller().clientWidth + 1)
-
-    const chipOf = (groupId: string) =>
-      page
-        .getByTestId('strip-group')
-        .elements()
-        .find((one) => one.getAttribute('data-group') === groupId) as HTMLElement
-    await userEvent.click(chipOf('g2'))
-    await expect.poll(() => chipOf('g2').getAttribute('aria-current')).toBe('true')
-    // the chips hold to the top, and the band stands just under them
-    const strip = page.getByTestId('result-strip').element()
-    await expect
-      .poll(() =>
-        Math.abs(strip.getBoundingClientRect().top - scroller().getBoundingClientRect().top),
-      )
-      .toBeLessThan(2)
-    await expect
-      .poll(() =>
-        Math.abs(bandOf('g2').getBoundingClientRect().top - strip.getBoundingClientRect().bottom),
-      )
-      .toBeLessThan(2)
-    await userEvent.click(chipOf('g3'))
-    await expect.poll(() => chipOf('g3').getAttribute('aria-current')).toBe('true')
-  })
-
-  it('keeps the group at the reading line highlighted at the end of the ledger', async () => {
-    await page.viewport(834, 1112)
-    await screen(normal())
-    const strip = page.getByTestId('result-strip')
-    await expect.element(strip).toBeVisible()
-    const box = scroller()
-    const row = strip.element()
-    const readingOffset = row.getBoundingClientRect().height
-    // Size the scrollport so the end is reached while the second group is
-    // still at the reading line and the last group is farther down.
-    const inSecond =
-      sectionOf('g2').getBoundingClientRect().top -
-      box.getBoundingClientRect().top +
-      box.scrollTop -
-      readingOffset +
-      16
-    box.style.height = `${box.scrollHeight - Math.round(inSecond)}px`
-    box.scrollTop = box.scrollHeight
-    await expect
-      .poll(() => row.querySelector('[aria-current="true"]')?.getAttribute('data-group'))
-      .toBe('g2')
-    expect(box.scrollTop + box.clientHeight).toBe(box.scrollHeight)
-    expect(sectionOf('g3').getBoundingClientRect().top).toBeGreaterThan(
-      row.getBoundingClientRect().bottom,
-    )
-    box.scrollTop -= 3
-    await expect
-      .poll(() => row.querySelector('[aria-current="true"]')?.getAttribute('data-group'))
-      .toBe('g2')
-  })
-
-  it('keeps the mark a row opens with on the line of its last words', async () => {
-    for (const width of [390, 360]) {
-      await page.viewport(width, 844)
-      const { unmount } = await screen(normal())
-      await expect.element(page.getByTestId('result-total')).toBeVisible()
-      for (const made of document.querySelectorAll<HTMLElement>('[data-made]')) {
-        const mark = [...made.parentElement!.querySelectorAll('svg')].find(
-          (one) => one.getBoundingClientRect().width > 0,
-        )
-        if (mark === undefined) continue
-        const box = mark.getBoundingClientRect()
-        const middle = (box.top + box.bottom) / 2
-        // the words themselves, not the space that joins the mark to them
-        const words: DOMRect[] = []
-        const walk = document.createTreeWalker(made, NodeFilter.SHOW_TEXT)
-        for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
-          if ((node.textContent ?? '').trim() === '') continue
-          const range = document.createRange()
-          range.selectNodeContents(node)
-          words.push(...range.getClientRects())
-        }
-        const item = made.closest<HTMLElement>('[data-item]')?.dataset['item']
-        expect(
-          words.some((line) => line.top <= middle && middle <= line.bottom),
-          `${String(width)} ${String(item)}`,
-        ).toBe(true)
-      }
-      await unmount()
-    }
-  })
-
-  it('keeps long names and long claims inside the screen', async () => {
-    await page.viewport(390, 844)
-    const longGroup = '学生在校期间参加国家级与省级学科竞赛及大学生创新创业训练计划项目获奖情况认定'
-    const longTitle =
-      '参加全国大学生数学建模竞赛、电子设计竞赛、挑战杯课外学术科技作品竞赛等国家级学科竞赛并获得一等奖及以上奖项'
-    const unbroken = 'https://example.edu.cn/competitions/2026/national/award-certificates/0001'
-    const claims = ['a', 'b', 'c'].map((key) =>
-      entry(`long-${key}`, 'long-q', 'approved', { name: `${longTitle}${key}`, level: unbroken }),
-    )
-    await screen(
-      onPaper<Paper>({
-        result: {
-          mode: 'provisional',
-          total: '18.00',
-          groups: [
-            group('long-g', longGroup, { final: '18.00', cap: '20.00' }),
-            group('other-g', `${longGroup}（续）`, { final: '0.00', cap: '10.00' }),
-          ],
-          lines: claims.map((one) => counted(one.id, 'long-q', '6.00')),
-        },
-        items: [
-          item('long-q', 'long-g', longTitle, { each: '6' }),
-          item('long-r', 'other-g', `${longTitle}（团体）`, { each: '4' }),
-          item('long-s', 'other-g', unbroken, { each: '1' }),
-        ],
-        entries: [...claims, entry('long-r-a', 'long-r', 'needs_revision')],
-      }),
-    )
-    await expect.element(page.getByTestId('result-total')).toHaveTextContent('18.00')
-    await userEvent.click(itemRow('long-q').querySelector('button[aria-expanded]') as HTMLElement)
-    const fold = itemRow('long-q').querySelector('[data-testid="ledger-lines"]') as HTMLElement
-    await expect.poll(() => fold.getAttribute('data-open')).toBe('true')
-    const seat = page.getByTestId('result-ledger').element() as HTMLElement
-    expect(seat.scrollWidth).toBeLessThanOrEqual(seat.clientWidth + 1)
-    expect(scroller().scrollWidth).toBeLessThanOrEqual(scroller().clientWidth + 1)
-    for (const row of document.querySelectorAll<HTMLElement>('[data-testid="ledger-item"]')) {
-      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1)
-    }
-    // a chip with a long name still leaves room for the others
-    const strip = page.getByTestId('result-strip').element() as HTMLElement
-    for (const chip of page.getByTestId('strip-group').elements()) {
-      expect(chip.getBoundingClientRect().width).toBeLessThan(strip.clientWidth * 0.8)
-    }
-  })
-})
-
-describe('the score page between a phone and a desk', () => {
-  it('uses the chips on a tablet, with the bands under them', async () => {
-    await page.viewport(834, 1112)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    await expect.element(page.getByTestId('result-ledger')).toHaveAttribute('data-layout', 'strip')
-    expect(page.getByTestId('result-outline').elements()).toHaveLength(0)
-    const strip = page.getByTestId('result-strip').element()
-    const chip = page
-      .getByTestId('strip-group')
-      .elements()
-      .find((one) => one.getAttribute('data-group') === 'g2') as HTMLElement
-    await userEvent.click(chip)
-    await expect
-      .poll(() =>
-        Math.abs(bandOf('g2').getBoundingClientRect().top - strip.getBoundingClientRect().bottom),
-      )
-      .toBeLessThan(2)
-    expect(scroller().scrollWidth).toBeLessThanOrEqual(scroller().clientWidth + 1)
-  })
-
-  it('holds the statement to its width in the middle of a very wide screen', async () => {
-    await page.viewport(1920, 1080)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    await expect
-      .element(page.getByTestId('result-ledger'))
-      .toHaveAttribute('data-layout', 'outline')
-    const seat = page.getByTestId('result-ledger').element().getBoundingClientRect()
-    const body = page.getByTestId('result-outline').element().parentElement!.getBoundingClientRect()
-    // the outline and the statement together, centred, never stretched
-    expect(body.width).toBeLessThanOrEqual(232 + 24 + 820 + 1)
-    expect(Math.abs(body.left - seat.left - (seat.right - body.right))).toBeLessThan(2)
-    const card = sectionOf('g1').parentElement!.getBoundingClientRect()
-    expect(card.width).toBeLessThanOrEqual(820 + 1)
-  })
-})
-
-describe('the score page while it loads', () => {
-  it('draws the shape of the ledger until the account arrives', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal(), { getMyResult: () => Effect.never })
-    // the batch has arrived and the account has not: the ledger's own shape
-    // stands in for it, not only the batch's loading
-    const skeleton = page.getByTestId('result-skeleton')
-    await expect.element(skeleton).toBeVisible()
-    expect(skeleton.element().closest('[role="status"]')).not.toBeNull()
-    expect(page.getByTestId('result-total').elements()).toHaveLength(0)
-  })
-})
-
-describe('a claim read in its drawer on the score page', () => {
-  const available: Availability = { state: 'available', reason: null }
-  const can = (acts: readonly ('edit' | 'submit' | 'withdraw' | 'appeal' | 'abandon')[]) => ({
-    edit: acts.includes('edit') ? available : hidden,
-    submit: acts.includes('submit') ? available : hidden,
-    withdraw: acts.includes('withdraw') ? available : hidden,
-    appeal: acts.includes('appeal') ? available : hidden,
-    abandon: acts.includes('abandon') ? available : hidden,
-  })
-  const refusal = (kind: 'rejected' | 'returned', comment: string): Refusal => ({
-    kind,
-    reason: null,
-    comment,
-    suggestedPayload: null,
-    actorName: null,
-    at: '2026-03-06T06:00:00.000Z',
-  })
-  // one question: a claim under review, one sent back, and one refused
-  const paper = (): Paper =>
-    onPaper<Paper>({
-      result: {
-        mode: 'provisional',
-        total: '0.00',
-        groups: [group('g', '学术与科研', { final: '0.00', cap: '20.00' })],
-        lines: [
-          {
-            lineId: 'entry:no',
-            kind: 'excluded-evidence' as const,
-            label: '学术竞赛获奖',
-            value: '0.00',
-            itemId: 'q',
-            provenance: { entryId: 'no' },
-          },
-        ],
-      },
-      items: [item('q', 'g', '学术竞赛获奖', { each: '6' })],
-      entries: [
-        entry('sent', 'q', 'in_review', { name: '数学建模', capabilities: can(['withdraw']) }),
-        entry('back', 'q', 'needs_revision', {
-          name: '电子设计',
-          refusal: refusal('returned', '证书扫描件模糊'),
-          capabilities: can(['edit', 'abandon']),
-        }),
-        entry('no', 'q', 'rejected', {
-          name: '挑战杯',
-          refusal: refusal('rejected', '项目未结题'),
-          capabilities: can(['appeal']),
-        }),
-      ],
-    })
-
-  const openClaim = async (entryId: string) => {
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    const row = itemRow('q')
-    const toggle = row.querySelector('button[aria-expanded]') as HTMLElement
-    if (toggle.getAttribute('aria-expanded') !== 'true') await userEvent.click(toggle)
-    await userEvent.click(
-      row.querySelector(`[data-testid="ledger-line"][data-entry="${entryId}"]`) as HTMLElement,
-    )
-    const drawer = page.getByRole('dialog')
-    await expect.element(drawer).toBeVisible()
-    return drawer
+    return { watchBatch, release: () => release() }
   }
 
-  it('says why a claim came back on its own row', async () => {
-    await page.viewport(1440, 900)
-    await screen(paper())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    await userEvent.click(itemRow('q').querySelector('button[aria-expanded]') as HTMLElement)
-    const line = (entryId: string) =>
-      itemRow('q').querySelector<HTMLElement>(
-        `[data-testid="ledger-line"][data-entry="${entryId}"]`,
-      )!
-    expect(line('back').getAttribute('data-note')).toBe('return')
-    expect(line('back').textContent).toContain('证书扫描件模糊')
-    expect(line('no').getAttribute('data-note')).toBe('refusal')
-    expect(line('sent').getAttribute('data-note')).toBeNull()
-    // the order the reader acts in: what waits on them, then what is under review
-    expect(
-      [...itemRow('q').querySelectorAll('[data-testid="ledger-line"]')].map((one) =>
-        one.getAttribute('data-entry'),
-      ),
-    ).toEqual(['back', 'sent', 'no'])
-  })
-
-  it('takes a claim back from its drawer without leaving the page', async () => {
-    await page.viewport(1440, 900)
-    const setEntryStatus = vi.fn(() => Effect.succeed({ entry: entry('sent', 'q', 'draft') }))
-    await screen(paper(), { setEntryStatus })
-    const drawer = await openClaim('sent')
-    await drawer.getByRole('button', { name: '撤回提交' }).click()
-    // asked first, as on the filing page
-    await expect.element(page.getByRole('alertdialog')).toBeVisible()
-    expect(setEntryStatus).not.toHaveBeenCalled()
-    await page.getByTestId('confirm-accept').click()
-    await vi.waitFor(() => expect(setEntryStatus).toHaveBeenCalledOnce())
-    expect(setEntryStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { entryId: 'sent' }, payload: { status: 'draft' } }),
-    )
-    expect(page.getByTestId('entries-page').elements()).toHaveLength(0)
-    expect(addressNow()).toContain('/my-result')
-  })
-
-  it('appeals from its drawer without leaving the page', async () => {
-    await page.viewport(1440, 900)
-    const appealEntry = vi.fn(() => Effect.succeed({ entry: entry('no', 'q', 'rejected') }))
-    await screen(paper(), { appealEntry })
-    const drawer = await openClaim('no')
-    await drawer.getByRole('button', { name: '申诉' }).click()
-    const reason = page.getByRole('textbox')
-    await expect.element(reason).toBeVisible()
-    await reason.fill('项目已于三月结题')
-    await page.getByRole('button', { name: '申诉' }).last().click()
-    await vi.waitFor(() => expect(appealEntry).toHaveBeenCalledOnce())
-    expect(appealEntry).toHaveBeenCalledWith(expect.objectContaining({ params: { entryId: 'no' } }))
-    expect(page.getByTestId('entries-page').elements()).toHaveLength(0)
-  })
-
-  it('goes to My entries only to rewrite a claim, and the button says so', async () => {
-    await page.viewport(1440, 900)
-    await screen(paper())
-    const drawer = await openClaim('back')
-    // named for where it goes; the filing page's own word would not say
-    await drawer.getByRole('button', { name: '去我的申报修改' }).click()
-    await expect.element(page.getByTestId('entries-page')).toBeInTheDocument()
-    expect(addressNow()).toContain('open=q')
-    expect(addressNow()).toContain('entry=back')
-  })
-
-  // Read by the claim (ruling of 2026-09-26): a drawer reads the claim in
-  // it, and a neighbour under the same question keeps its own news.
-  it('counts a claim read in its drawer as that claim read, and no other', async () => {
-    await page.viewport(1440, 900)
-    const looked = vi.fn((_: { params: { batchId: string; entryId: string } }) =>
-      Effect.succeed({ ok: true as const }),
-    )
-    const round = paper()
-    await screen(round, {
-      markMyEntryRead: looked,
-      listMyEntries: () =>
-        Effect.succeed({
-          participantId: PARTICIPANT_ID,
-          entries: round.entries,
-          nextCursor: null,
-          attention: { unreadEntryIds: ['back'] },
-        }),
+  it('reads the total and its changes again when the round says they moved', async () => {
+    let later = false
+    const { watchBatch, release } = wakeOnce('result-changed')
+    await open({
+      stubs: {
+        watchBatch,
+        getMyResult: () => Effect.succeed({ ...ACCOUNT, total: later ? '4.00' : '2.50' }),
+        listMyScoreMoves: () =>
+          Effect.succeed(
+            later
+              ? {
+                  ...MOVES,
+                  items: [move(50, CLAIMS.review, ago(0), '1.50', '4.00'), ...MOVES.items],
+                }
+              : MOVES,
+          ),
+      },
     })
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    // the account on its own is not the claim read
-    expect(looked).not.toHaveBeenCalled()
-    // a claim without news under the same question reads nothing
-    await openClaim('sent')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(looked).not.toHaveBeenCalled()
-    await userEvent.keyboard('{Escape}')
-    await openClaim('back')
-    await vi.waitFor(() => expect(looked).toHaveBeenCalledOnce())
-    expect(looked).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { batchId: BATCH_ID, entryId: 'back' } }),
-    )
-    // read once, it is not news the next time either
-    await userEvent.keyboard('{Escape}')
-    await openClaim('back')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(looked).toHaveBeenCalledOnce()
+    await until(() => expect(all('score-move')).toHaveLength(3))
+    later = true
+    release()
+    await expect.element(total).toHaveTextContent('4.00')
+    await expect.poll(() => all('score-move').length).toBe(4)
   })
 
-  it('keeps the claim open across a reload of the address', async () => {
-    await page.viewport(390, 844)
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-        assessment: {
-          getBatch: () => Effect.succeed({ batch }),
-          getMyResult: () => Effect.succeed(paper().result),
-          listMyCourses: () => Effect.succeed({ courses: [] }),
-          getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
-          listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
-          getEntryHistory: () => Effect.succeed({ revisions: [], events: [], rounds: [] }),
-          listItems: () =>
-            Effect.succeed({ items: paper().items, capabilities: { canManage: false } }),
-          listMyEntries: () =>
-            Effect.succeed({
-              participantId: PARTICIPANT_ID,
-              entries: paper().entries,
-              nextCursor: null,
-              attention: { unreadEntryIds: [] },
-            }),
+  it('keeps what it read where a later read fails, and says what may be behind', async () => {
+    for (const [broken, kind, reason] of [
+      ['getMyResult', 'result-changed', 'stale'],
+      ['listMyEntries', 'entries-changed', 'reads'],
+    ] as const) {
+      let down = false
+      const { watchBatch, release } = wakeOnce(kind)
+      const failing = vi.fn(() => Effect.fail(apiError('ASSESSMENT_SCORING_UNAVAILABLE')))
+      const answers = {
+        getMyResult: () => Effect.succeed(ACCOUNT),
+        listMyEntries: () =>
+          Effect.succeed({
+            participantId: PARTICIPANT_ID,
+            entries: ENTRIES,
+            filing: [],
+            nextCursor: null,
+            attention: { unreadEntryIds: [] },
+          }),
+      }
+      const { unmount } = await open({
+        stubs: {
+          watchBatch,
+          ...answers,
+          [broken]: () => (down ? failing() : answers[broken]()),
         },
-      }),
-      routes: [{ path: '/assessment/batches/:batchId/my-result', element: <MyResultPage /> }],
-      route: `/assessment/batches/${BATCH_ID}/my-result?detail=back`,
-    })
-    const drawer = page.getByRole('dialog')
-    await expect.element(drawer).toBeVisible()
-    await expect.element(drawer.getByText('证书扫描件模糊').first()).toBeVisible()
-  })
-
-  // A link to a claim that is not among the reader's opens its drawer all
-  // the same, to say so and to take the name out of the address - never
-  // nothing at all, with the stale name left standing.
-  it('says a claim the address names is not there, and clears it', async () => {
-    for (const width of [1440, 390]) {
-      await page.viewport(width, 900)
-      const { unmount } = await renderScreen({
-        client: fakeClient({
-          app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-          assessment: {
-            getBatch: () => Effect.succeed({ batch }),
-            getMyResult: () => Effect.succeed(paper().result),
-            listMyCourses: () => Effect.succeed({ courses: [] }),
-            getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
-            listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
-            getEntryHistory: () => Effect.succeed({ revisions: [], events: [], rounds: [] }),
-            listItems: () =>
-              Effect.succeed({ items: paper().items, capabilities: { canManage: false } }),
-            listMyEntries: () =>
-              Effect.succeed({
-                participantId: PARTICIPANT_ID,
-                entries: paper().entries,
-                nextCursor: null,
-                attention: { unreadEntryIds: [] },
-              }),
-          },
-        }),
-        routes: [{ path: '/assessment/batches/:batchId/my-result', element: <MyResultPage /> }],
-        route: `/assessment/batches/${BATCH_ID}/my-result?detail=gone`,
       })
-      const missing = () =>
-        document.querySelector('[data-testid="claim-missing"] [data-slot="resource-state"]')
-      await expect.poll(() => missing()?.getAttribute('data-state')).toBe('missing')
-      await page.getByTestId('claim-missing').getByRole('button').click()
-      await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
-      expect({ width, address: addressNow().includes('detail=') }).toEqual({
-        width,
-        address: false,
-      })
-      // the account is still there under it
-      expect(page.getByTestId('result-total').elements()).toHaveLength(1)
+      await expect.element(total).toHaveTextContent('2.50')
+      expect(all('behind-notice')).toHaveLength(0)
+      down = true
+      release()
+      const notice = page.getByTestId('behind-notice')
+      await expect.element(notice).toHaveAttribute('data-reason', reason)
+      await expect.element(total).toHaveTextContent('2.50')
+      down = false
+      await notice.getByRole('button').click()
+      await expect.poll(() => all('behind-notice').length).toBe(0)
+      expect(failing).toHaveBeenCalled()
       await unmount()
     }
   })
+
+  it('shows no figure where the score cannot be worked out, only why and what can be done', async () => {
+    let down = true
+    const { unmount } = await open({
+      stubs: {
+        getMyResult: () =>
+          down ? Effect.fail(apiError('ASSESSMENT_SCORING_UNAVAILABLE')) : Effect.succeed(ACCOUNT),
+      },
+    })
+    const panel = page.getByTestId('result-unavailable')
+    await expect.element(panel).toHaveAttribute('data-reason', 'unavailable')
+    expect(all('score-total')).toHaveLength(0)
+    down = false
+    await panel.getByRole('button', { name: '重试' }).click()
+    await expect.element(total).toHaveTextContent('2.50')
+    await unmount()
+    // an account past the ceiling stays past it however often it is asked for
+    await open({
+      stubs: {
+        getMyResult: () =>
+          Effect.fail(
+            apiError('ASSESSMENT_SCORING_ACCOUNT_TOO_LARGE', { evaluations: 612, limit: 500 }),
+          ),
+      },
+    })
+    await expect.element(panel).toHaveAttribute('data-reason', 'too-large')
+    expect(panel.getByRole('button').elements()).toHaveLength(1)
+    await panel.getByRole('button').click()
+    await expect.poll(addressNow).toContain('/my-entries')
+  })
+
+  it('says what else kept it from loading, and draws its shape until it has', async () => {
+    const { unmount } = await open({ stubs: { getMyResult: () => Effect.never } })
+    await expect.element(page.getByTestId('score-skeleton')).toBeVisible()
+    expect(all('score-total')).toHaveLength(0)
+    await unmount()
+    await open({ stubs: { getMyResult: () => Effect.fail(apiError('ACCESS_DENIED')) } })
+    const state = () => document.querySelector('[data-slot="resource-state"]')
+    await expect.poll(() => state()?.getAttribute('data-state')).toBe('denied')
+  })
 })
 
-describe('a score page that could not be read', () => {
-  // The account on its own ground: a failure says what kind it is under a
-  // heading of its own, and offers another try only where that can help.
-  it('says what kept the account from loading, and asks again only where that can help', async () => {
-    for (const [code, kind, retries] of [
-      ['SERVICE_UNAVAILABLE', 'unavailable', 1],
-      ['ACCESS_DENIED', 'denied', 0],
-    ] as const) {
-      await page.viewport(1440, 900)
-      const { unmount } = await screen(normal(), {
-        getMyResult: () => Effect.fail(apiError(code)),
-      })
-      const state = () => document.querySelector('[data-slot="resource-state"]')
-      await expect.poll(() => state()?.getAttribute('data-state')).toBe(kind)
-      expect({
-        code,
-        heading: state()!.querySelector('h2') !== null,
-        retries: state()!.querySelectorAll('[data-slot="resource-state-actions"] button').length,
-      }).toEqual({ code, heading: true, retries })
+describe('the result in a narrower window', () => {
+  it('has the statement and the changes as two faces of one sheet, kept in the address', async () => {
+    await page.viewport(1100, 800)
+    await open()
+    await until(() => expect(itemRow(CONTEST)).toBeDefined())
+    expect(all('score-moves')).toHaveLength(0)
+    await page.getByRole('radio', { name: '得分变动' }).click()
+    await until(() => expect(all('score-move')).toHaveLength(3))
+    expect(all('statement')).toHaveLength(0)
+    expect(addressNow()).toContain('face=moves')
+    // the total stays over both
+    await expect.element(total).toHaveTextContent('2.50')
+    // with room for both, both are there whichever face was left open
+    await page.viewport(1440, 900)
+    await expect.poll(() => all('statement').length).toBe(1)
+    expect(all('score-moves')).toHaveLength(1)
+    expect(page.getByRole('radio', { name: '得分变动' }).elements()).toHaveLength(0)
+  })
+
+  it('fits a phone from its first line to its last, with keys a thumb can hit', async () => {
+    // short enough that either face runs past it
+    await page.viewport(390, 560)
+    for (const face of ['', '?face=moves']) {
+      const { unmount } = await open({}, `${score}${face}`)
+      await until(() =>
+        expect(all(face === '' ? 'statement-item' : 'score-move').length).toBeGreaterThan(2),
+      )
+      if (face === '') {
+        await page.getByTestId('statement-turn').click()
+        await expect.poll(() => all('statement-claim').length).toBe(9)
+      }
+      const scroller = page.getByTestId('page-scroller').element()
+      expect(scroller.scrollWidth).toBe(scroller.clientWidth)
+      const small = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-testid="score-body"] button:not([data-testid="score-band"] *)',
+        ),
+      ].filter((one) => one.getBoundingClientRect().height < 43.5)
+      expect(small.map(said)).toEqual([])
+      await clearsTheBar(scroller, () =>
+        face === '' ? all('statement-total')[0]! : all('score-move').at(-1)!,
+      )
       await unmount()
     }
   })

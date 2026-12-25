@@ -108,8 +108,15 @@ const checks = async () => {
     name: "the participant's account",
     who: 'student',
     address: `/assessment/batches/${started}/my-result`,
-    content: 'result-ledger',
-    reads: [/\/me\/result(?:\?|$)/, /\/items(?:\?|$)/, /\/me\/entries(?:\?|$)/],
+    content: 'score-total',
+    reads: [
+      /\/me\/result(?:\?|$)/,
+      /\/me\/result\/moves(?:\?|$)/,
+      /\/items(?:\?|$)/,
+      /\/me\/entries(?:\?|$)/,
+      /\/me\/courses(?:\?|$)/,
+      /\/score-groups(?:\?|$)/,
+    ],
   })
   await pageFirstScreen(browser, {
     name: "the participant's filings",

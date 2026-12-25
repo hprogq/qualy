@@ -107,7 +107,7 @@ const demo = (over: { own?: boolean; total?: string } = {}): Paper => {
 }
 
 describe('the rows of the account', () => {
-  it('opens a question’s claims in place, and reads one in its drawer without leaving', async () => {
+  it('opens a question’s claims in place, and names the one that is pressed', async () => {
     await page.viewport(1440, 900)
     await screen(normal())
     await expect.element(page.getByTestId('result-total')).toBeVisible()
@@ -137,43 +137,7 @@ describe('the rows of the account', () => {
     // the claim names itself from what was filed
     expect(lines[1]!.textContent).toContain('调研b')
     await userEvent.click(lines[1]!)
-    // the drawer opens over the account; the page stays where it is
-    const drawer = page.getByRole('dialog')
-    await expect.element(drawer).toBeVisible()
-    await expect.element(drawer.getByText('调研b').first()).toBeVisible()
-    expect(page.getByTestId('entries-page').elements()).toHaveLength(0)
-    expect(addressNow()).toContain('/my-result')
-    expect(addressNow()).toContain('detail=q8-b')
-    // and closes back onto it
-    await userEvent.keyboard('{Escape}')
-    await expect.poll(() => addressNow().includes('detail=')).toBe(false)
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-  })
-
-  it('puts the reader back on the claim they opened once its drawer closes', async () => {
-    await page.viewport(1440, 900)
-    await screen(normal())
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
-    const row = itemRow('q8')
-    await userEvent.click(row.querySelector('button[aria-expanded]') as HTMLElement)
-    const claim = row.querySelector<HTMLElement>('[data-testid="ledger-line"][data-entry="q8-c"]')!
-    claim.focus()
-    await userEvent.keyboard('{Enter}')
-    await expect.element(page.getByRole('dialog')).toBeVisible()
-    await userEvent.keyboard('{Escape}')
-    await expect.poll(() => addressNow().includes('detail=')).toBe(false)
-    await expect
-      .poll(() => (document.activeElement as HTMLElement | null)?.dataset['entry'])
-      .toBe('q8-c')
-    // and again from a question's only claim, the second time the drawer opens
-    const only = itemRow('q6').querySelector<HTMLElement>('[data-testid="ledger-line"]')!
-    only.focus()
-    await userEvent.keyboard('{Enter}')
-    await expect.element(page.getByRole('dialog')).toBeVisible()
-    await userEvent.keyboard('{Escape}')
-    await expect
-      .poll(() => (document.activeElement as HTMLElement | null)?.dataset['entry'])
-      .toBe('q6-a')
+    await expect.element(page.getByTestId('opened')).toHaveTextContent('q8-b')
   })
 
   it('opens and folds a question from the keyboard', async () => {
@@ -278,8 +242,7 @@ describe('the rows of the account', () => {
     expect(lines[5]!.getAttribute('data-standing')).toBe('approved')
     expect(fold.querySelector('[data-follow="todo"]')).toBeNull()
     await userEvent.click(lines[0]!)
-    await expect.element(page.getByRole('dialog')).toBeVisible()
-    expect(addressNow()).toContain('detail=q3-h')
+    await expect.element(page.getByTestId('opened')).toHaveTextContent('q3-h')
     expect(page.getByTestId('entries-page').elements()).toHaveLength(0)
   })
 
@@ -333,16 +296,13 @@ describe('the rows of the account', () => {
     const claim = row.querySelector('[data-testid="ledger-line"]') as HTMLElement
     expect(claim.getAttribute('data-entry')).toBe('q6-a')
     await userEvent.click(claim)
-    await expect.element(page.getByRole('dialog')).toBeVisible()
-    expect(addressNow()).toContain('detail=q6-a')
+    await expect.element(page.getByTestId('opened')).toHaveTextContent('q6-a')
     expect(page.getByTestId('entries-page').elements()).toHaveLength(0)
     // one still on its way, alone on its question, opens the same way
-    await userEvent.keyboard('{Escape}')
-    await expect.poll(() => addressNow().includes('detail=')).toBe(false)
     const draft = itemRow('q9').querySelector('[data-testid="ledger-line"]') as HTMLElement
     expect(draft.getAttribute('data-entry')).toBe('q9-a')
     await userEvent.click(draft)
-    await expect.poll(() => addressNow()).toContain('detail=q9-a')
+    await expect.element(page.getByTestId('opened')).toHaveTextContent('q9-a')
   })
 
   it('writes no middle dot anywhere on the page', async () => {

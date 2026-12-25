@@ -126,6 +126,7 @@ const ambient = {
   getReviewTracking: () => Effect.succeed({ available: false }),
   getTimeline: () => Effect.succeed({ timeline: [] }),
   listMyCourses: () => Effect.succeed({ courses: [] }),
+  listMyScoreMoves: () => Effect.succeed({ items: [], nextCursor: null, points: [] }),
   getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
   listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
 }
@@ -190,9 +191,11 @@ describe('the words themselves', () => {
     // the round's full marks: one number, interpolated beside the total.
     // An interpolation that silently drops its value reads as a sentence
     // with a hole in it, which no hook-based assertion would ever notice.
-    await expect.element(page.getByText('/ 10 分')).toBeVisible()
-    // and what is still moving, counted into the one sentence under it
-    await expect.element(page.getByText('1 条申报审核中，通过后计入成绩')).toBeVisible()
+    await expect.element(page.getByText('/ 10.00', { exact: true }).first()).toBeVisible()
+    // and what is still moving, counted into the one sentence beside it
+    await expect
+      .element(page.getByText('1 条申报尚未审结，通过后计入成绩', { exact: true }))
+      .toBeVisible()
   })
 
   it('leaves the reader’s own acts unnamed, and names whoever decided', async () => {
@@ -283,8 +286,8 @@ describe('the words themselves', () => {
   it('renders the same screen in the other locale', async () => {
     await screen(
       {
-        listMyEntries: claims([]),
-        // a line held at zero for a claim this reader was not handed
+        // a claim that was refused, on a line held at zero
+        listMyEntries: claims([{ ...entry(), status: 'rejected' }]),
         getMyResult: () =>
           Effect.succeed({
             mode: 'provisional',
@@ -314,8 +317,8 @@ describe('the words themselves', () => {
     expect(page.getByText('我的成绩').elements()).toHaveLength(0)
     // and that line is not scored in words that cannot be read as the
     // participant having been taken off the roster
-    // (said on the row, and again beside the claim in its fold)
-    await expect.element(page.getByText('Not scored', { exact: true }).first()).toBeVisible()
+    await page.getByRole('button', { name: /退役复学/, expanded: false }).click()
+    await expect.element(page.getByText('Not approved', { exact: true })).toBeVisible()
     expect(page.getByText(/excluded/i).elements()).toHaveLength(0)
   })
 
@@ -402,17 +405,14 @@ describe('one claim in one word', () => {
       `/assessment/batches/${BATCH_ID}/my-result`,
     )
     await page.getByRole('button', { name: /退役复学/, expanded: false }).click()
-    const line = page.getByRole('button', { name: /3月2日 放弃/ })
+    const line = page.getByTestId('statement-claim').filter({ hasText: '已放弃' })
     await expect.element(line).toBeVisible()
-    await expect.element(line.getByText('已放弃', { exact: true })).toBeVisible()
     // the filing page's word for a withdrawn record is not this one
     expect(page.getByText(/作废/).elements()).toHaveLength(0)
-    // and the drawer the line opens says it the same way on its chip - with
-    // no time beside it, since the claim holds none of its giving up
+    // and the drawer the line opens says it the same way under its name
     await line.click()
     const drawer = page.getByRole('dialog')
-    await expect.element(drawer.getByTestId('entry-standing')).toHaveTextContent('已放弃')
-    expect(drawer.element().querySelector('[data-head-fact="when"]')).toBeNull()
+    await expect.element(drawer.getByText('已放弃', { exact: true })).toBeVisible()
     expect(drawer.getByText(/作废/).elements()).toHaveLength(0)
   })
 })

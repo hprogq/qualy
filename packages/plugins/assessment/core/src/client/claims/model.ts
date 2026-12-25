@@ -47,6 +47,19 @@ export const dueOf = (entry: Pick<EntryDto, 'supplement' | 'reviseBy'>): number 
   return at === null ? null : Date.parse(at)
 }
 
+/** how a claim stands that counts for nothing, in the order a count of them is said */
+export const OFF_ACCOUNT = ['asked', 'returned', 'review', 'draft', 'refused'] as const
+export type OffAccount = (typeof OFF_ACCOUNT)[number]
+
+export const offAccountOf = ({ state, entry }: Pick<Claim, 'state' | 'entry'>): OffAccount | null =>
+  state === 'todo'
+    ? entry.supplement !== null
+      ? 'asked'
+      : 'returned'
+    : state === 'review' || state === 'draft' || state === 'refused'
+      ? state
+      : null
+
 /** what a claim is called: the answers its question tells its claims apart by */
 export const claimNameOf = (
   entry: Pick<EntryDto, 'currentRevision'>,
@@ -105,6 +118,10 @@ export const ringOf = (
       return { pieces: [], mark: state === 'gone' ? 'cross' : undefined, faint: true }
   }
 }
+
+/** in a round that is over nothing calls for its owner any more, and no ring says it does */
+export const restingState = (state: ClaimState, over: boolean): ClaimState =>
+  over && state === 'todo' ? 'review' : state
 
 /** a group questions stand in, as far as saying where one stands needs it */
 export interface GroupDto {

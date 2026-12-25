@@ -163,6 +163,7 @@ const ambient = {
     }),
   // how far each claim's review has got; none held unless a case says otherwise
   listMyCourses: () => Effect.succeed({ courses: [] }),
+  listMyScoreMoves: () => Effect.succeed({ items: [], nextCursor: null, points: [] }),
   // what the front page reads, which an act here marks as out of date
   getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
   listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),

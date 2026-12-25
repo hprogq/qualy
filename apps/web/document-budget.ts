@@ -36,6 +36,11 @@ const STAFF_BADGES = [
 // 83 / 434414, my-entries 113 / 526976, org-tree 75 / 421652 (JS requests /
 // Brotli bytes). The requests are the page-rendered build's within four;
 // the bytes 7-10% more, the server-drawn router and the Flight client.
+//
+// batch-overview was measured again on 2026-12-25 at 80 / 481371, once the
+// round's front page had been rebuilt; it is held 4% over that rather than
+// 10%, which is room for the endpoints every page of a round knows of and
+// for little else.
 export const documentBudgets: readonly ScreenBudget[] = [
   {
     name: 'login',
@@ -59,7 +64,7 @@ export const documentBudgets: readonly ScreenBudget[] = [
     surfaces: ['page:assessment/batch', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...STAFF_BADGES, ...RAIL_SLOTS],
     requests: 88,
-    brotli: 470 * 1024,
+    brotli: 490 * 1024,
     small1: 29,
     small2: 38,
   },

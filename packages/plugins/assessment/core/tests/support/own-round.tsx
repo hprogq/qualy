@@ -5,6 +5,7 @@ import type { assessmentApi } from '../../src/client/api.ts'
 import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
 import BatchOverviewPage from '../../src/client/BatchOverviewPage.tsx'
 import MyEntriesPage from '../../src/client/entry/MyEntriesPage.tsx'
+import MyResultPage from '../../src/client/result/MyResultPage.tsx'
 import type { CourseDto } from '../../src/client/claims/model.ts'
 import type { HistoryDto } from '../../src/client/claims/sheet/trail.ts'
 import type { ActivityItem } from '../../src/client/claims/activity.ts'
@@ -23,7 +24,8 @@ type Stubs = Partial<
   Record<keyof ClientOf<typeof assessmentApi>['assessment'], (...args: never[]) => unknown>
 >
 type BatchDto = ApiResult<typeof assessmentApi, 'assessment', 'getBatch'>['batch']
-type ResultDto = ApiResult<typeof assessmentApi, 'assessment', 'getMyResult'>
+export type ResultDto = ApiResult<typeof assessmentApi, 'assessment', 'getMyResult'>
+export type MovesDto = ApiResult<typeof assessmentApi, 'assessment', 'listMyScoreMoves'>
 
 const DAY = 86_400_000
 const HOUR = 3_600_000
@@ -530,6 +532,7 @@ const framed = (screen: React.ReactNode) => (
 
 export const base = `/assessment/batches/${BATCH_ID}`
 export const mine = `${base}/my-entries`
+export const score = `${base}/my-result`
 
 export const show = (
   route: string,
@@ -581,6 +584,8 @@ export const show = (
         listScoreGroups: () =>
           Effect.succeed({ groups: GROUPS, version: 1, capabilities: { canManage: false } }),
         getMyResult: () => Effect.succeed(RESULT),
+        listMyScoreMoves: () =>
+          Effect.succeed({ items: [], nextCursor: null, points: [] } satisfies MovesDto),
         listMyEntries: () =>
           Effect.succeed({
             participantId: PARTICIPANT_ID,
@@ -618,11 +623,10 @@ export const show = (
     routes: [
       { path: '/assessment/batches/:batchId', element: framed(<BatchOverviewPage />) },
       { path: '/assessment/batches/:batchId/my-entries', element: framed(<MyEntriesPage />) },
-      ...['my-result', 'reviews', 'reviews/:instanceId', 'access', 'items', 'results'].map(
-        (path) => ({
-          path: `/assessment/batches/:batchId/${path}`,
-          element: <p data-testid="elsewhere">{path}</p>,
-        }),
-      ),
+      { path: '/assessment/batches/:batchId/my-result', element: framed(<MyResultPage />) },
+      ...['reviews', 'reviews/:instanceId', 'access', 'items', 'results'].map((path) => ({
+        path: `/assessment/batches/:batchId/${path}`,
+        element: <p data-testid="elsewhere">{path}</p>,
+      })),
     ] as never,
   })

@@ -1,13 +1,8 @@
 import { formatDateTime } from '@qualy/web-i18n'
 import * as m from '#messages'
 import type { LinePart } from '../../../entry/identity.ts'
-import {
-  type FilingShut,
-  type LedgerGroupView,
-  type LedgerItemView,
-  type LedgerLineView,
-  twoPlaces,
-} from '../ledger.ts'
+import type { FilingShut, LedgerGroupView, LedgerItemView, LedgerLineView } from '../ledger.ts'
+import { twoPlaces } from '../amounts.ts'
 
 // How an account words itself: the tags beside a question, how a line came
 // about, and the rule an amount was added up by.

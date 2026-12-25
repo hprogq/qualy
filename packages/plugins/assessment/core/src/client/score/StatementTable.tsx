@@ -1,0 +1,180 @@
+import { useCallback, useState } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { points } from '../claims/words.ts'
+import { placeOf, type Statement } from './statement.ts'
+import { CutLine, GroupLine, ItemLine } from './StatementRows.tsx'
+import { statement as at } from './widths.stylex.ts'
+import * as m from '#messages'
+
+// The statement itself, a top group at a time and the total under them.
+//
+// A question opens to its claims in place. Where a round has more top groups
+// than can be read at once those are what stands folded, and a question
+// inside an open one opens as it does anywhere.
+
+const styles = stylex.create({
+  // on a phone every line has one amount, and nothing over it to name
+  head: {
+    position: { default: 'sticky', [breakpoints.phone]: 'static' },
+    zIndex: 2,
+    insetBlockStart: 0,
+    display: 'grid',
+    gridTemplateColumns: { default: at.columns, [breakpoints.phone]: at.phone },
+    alignItems: 'end',
+    paddingBlockStart: { default: 12, [breakpoints.phone]: 0 },
+    paddingBlockEnd: { default: 8, [breakpoints.phone]: 0 },
+    borderBlockEndWidth: { default: 1, [breakpoints.phone]: 0 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+    fontSize: 12.5,
+    lineHeight: '18px',
+    color: tokens.mutedForeground,
+    backgroundColor: tokens.surface,
+  },
+  end: { display: { default: 'block', [breakpoints.phone]: 'none' }, textAlign: 'end' },
+  all: {
+    justifySelf: 'start',
+    minHeight: { default: 24, [breakpoints.phone]: 44 },
+    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
+    color: tokens.surfaceMutedForeground,
+    textDecorationLine: 'underline',
+    textDecorationColor: tokens.border,
+    textUnderlineOffset: '4px',
+    cursor: 'pointer',
+    outline: 'none',
+    borderRadius: 4,
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+  },
+  section: {
+    // brought to from the band over the statement, it stands clear of the heads
+    scrollMarginBlockStart: 40,
+    paddingBlock: '10px 14px',
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+  },
+  folded: { paddingBlock: 4 },
+  total: {
+    display: 'grid',
+    minHeight: 60,
+    alignItems: 'center',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    fontSize: 16,
+    fontWeight: 600,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  of: { fontSize: 13, fontWeight: 400, color: tokens.mutedForeground },
+})
+
+export function StatementTable({
+  statement,
+  closed,
+  lit,
+  onOpen,
+  onNear,
+}: {
+  statement: Statement
+  closed: boolean
+  /** the claims whose change is pointed at beside the statement */
+  lit: ReadonlySet<string>
+  onOpen: (claim: string) => void
+  onNear: (claim: string | null) => void
+}) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const turn = useCallback(
+    (id: string) =>
+      setOpen((was) => {
+        const next = new Set(was)
+        if (!next.delete(id)) next.add(id)
+        return next
+      }),
+    [],
+  )
+  const { sections, folds, fullCents } = statement
+  // one key for everything the page folds: the groups where those are what is
+  // folded, and otherwise the questions
+  const keys = sections.flatMap((section) =>
+    section.rows.flatMap((row) =>
+      folds
+        ? row.kind === 'group' && row.depth === 0
+          ? [row.id]
+          : []
+        : row.kind === 'item' && row.claims.length > 0
+          ? [row.id]
+          : [],
+    ),
+  )
+  const anyShut = keys.some((key) => !open.has(key))
+  return (
+    <div data-testid="statement">
+      <div {...stylex.props(styles.head)}>
+        {keys.length === 0 ? (
+          <span />
+        ) : (
+          <button
+            type="button"
+            data-testid="statement-turn"
+            onClick={() => setOpen(new Set(anyShut ? keys : []))}
+            {...stylex.props(styles.all)}
+          >
+            {(anyShut ? m.score_openAll : m.score_foldAll)()}
+          </button>
+        )}
+        <span {...stylex.props(styles.end)}>{m.score_colClaim()}</span>
+        <span {...stylex.props(styles.end)}>{m.score_colItem()}</span>
+        <span {...stylex.props(styles.end)}>{m.score_colGroup()}</span>
+      </div>
+      {sections.map((section) => {
+        const shut = folds && section.id !== null && !open.has(section.id)
+        return (
+          <section
+            key={section.id ?? 'loose'}
+            {...(section.id === null ? {} : { id: placeOf(section.id) })}
+            {...stylex.props(styles.section, folds && styles.folded)}
+          >
+            {section.rows.map((row, index) => {
+              if (row.kind === 'group')
+                return shut && index > 0 ? null : (
+                  <GroupLine
+                    key={`group:${row.id}`}
+                    row={row}
+                    open={!shut}
+                    onTurn={folds && row.depth === 0 ? () => turn(row.id) : undefined}
+                  />
+                )
+              if (shut) return null
+              return row.kind === 'cut' ? (
+                <CutLine key={`cut:${row.id}`} row={row} />
+              ) : (
+                <ItemLine
+                  key={`item:${row.id}`}
+                  row={row}
+                  open={open.has(row.id)}
+                  closed={closed}
+                  lit={row.claims.find((claim) => lit.has(claim.id))?.id ?? null}
+                  onTurn={turn}
+                  onOpen={onOpen}
+                  onNear={onNear}
+                />
+              )
+            })}
+          </section>
+        )
+      })}
+      {statement.limit !== null && <CutLine row={statement.limit} whole />}
+      <div data-testid="statement-total" {...stylex.props(styles.total)}>
+        <span>{m.result_grandTotal()}</span>
+        <span>
+          {points(statement.totalCents / 100)}
+          {fullCents !== null && (
+            <span {...stylex.props(styles.of)}>
+              {m.mine_outOf({ cap: points(fullCents / 100) })}
+            </span>
+          )}
+        </span>
+      </div>
+    </div>
+  )
+}

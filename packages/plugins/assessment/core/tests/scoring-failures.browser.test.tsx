@@ -1,5 +1,4 @@
 import ReviewInstancePage from '../src/client/review/ReviewInstancePage.tsx'
-import MyResultPage from '../src/client/result/MyResultPage.tsx'
 import ItemSettingsPage from '../src/client/items/ItemSettingsPage.tsx'
 import { lazy } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -23,7 +22,6 @@ const BATCH_ID = '11111111-1111-4111-8111-111111111111'
 const ITEM_ID = '22222222-2222-4222-8222-222222222222'
 const ENTRY_ID = '33333333-3333-4333-8333-333333333333'
 const INSTANCE_ID = '55555555-5555-4555-8555-555555555555'
-const PARTICIPANT_ID = '66666666-6666-4666-8666-666666666666'
 
 const batch = () => ({
   id: BATCH_ID,
@@ -135,7 +133,6 @@ const PAGES = [
   { id: 'assessment/batch-overview', path: '/assessment/batches/:batchId' },
   { id: 'assessment/batch-reviews', path: '/assessment/batches/:batchId/reviews' },
   { id: 'assessment/review-instance', path: '/assessment/batches/:batchId/reviews/:instanceId' },
-  { id: 'assessment/batch-my-result', path: '/assessment/batches/:batchId/my-result' },
 ].map((entry) => ({ ...entry, layout: 'admin' }))
 
 afterEach(() => page.viewport(1280, 800))
@@ -219,50 +216,6 @@ describe('a last word the rule sends back', () => {
     // and the determination comes back as typed
     await page.getByRole('button', { name: /^通过/ }).click()
     await vi.waitFor(() => expect(ordinalInput()?.value).toBe('9'))
-  }, 30_000)
-})
-
-describe('an account the arithmetic cannot compute', () => {
-  it('shows no total, only the way to ask again', async () => {
-    let down = true
-    const result = vi.fn(() =>
-      down
-        ? Effect.fail(apiError('ASSESSMENT_SCORING_UNAVAILABLE'))
-        : Effect.succeed({ mode: 'provisional' as const, total: '3.00', groups: [], lines: [] }),
-    )
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-        assessment: {
-          getBatch: () => Effect.succeed({ batch: batch() }),
-          listItems: () => Effect.succeed({ items: [], capabilities: { canManage: false } }),
-          listMyEntries: () =>
-            Effect.succeed({
-              participantId: PARTICIPANT_ID,
-              entries: [],
-              nextCursor: null,
-              attention: { unreadEntryIds: [] },
-            }),
-          getMyResult: result,
-          listMyCourses: () => Effect.succeed({ courses: [] }),
-          getMyOverview: () => Effect.succeed({ participant: null, reviewer: null }),
-          listMyActivity: () => Effect.succeed({ items: [], nextCursor: null }),
-        },
-      }),
-      routes: [
-        { path: '/assessment/batches/:batchId/my-result', element: <MyResultPage /> },
-      ] as never,
-      route: `/assessment/batches/${BATCH_ID}/my-result`,
-    })
-    await expect.element(page.getByTestId('result-unavailable')).toBeVisible()
-    // nothing pretends to be a score
-    expect(document.querySelector('[data-testid="result-total"]')).toBeNull()
-    const asked = result.mock.calls.length
-    down = false
-    await page.getByRole('button', { name: '重新计算' }).click()
-    await vi.waitFor(() => expect(result.mock.calls.length).toBeGreaterThan(asked))
-    await expect.element(page.getByTestId('result-unavailable')).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('result-total')).toBeVisible()
   }, 30_000)
 })
 

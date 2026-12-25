@@ -40,6 +40,8 @@ export interface OwnClaims {
   readonly claims: readonly Claim[]
   readonly byId: ReadonlyMap<string, Claim>
   readonly standing: Standing | null
+  /** when that was worked out */
+  readonly scoredAt: number
   /** the phase gate's word on filing into each question */
   readonly gates: ReadonlyMap<string, FilingGateDto>
   readonly stages: readonly TimelineStage[]
@@ -47,11 +49,14 @@ export interface OwnClaims {
   readonly participantId: string | null
   /** nothing here moves any more: the round is archived, or they are off its roster */
   readonly closed: boolean
+  readonly offRoster: boolean
   readonly pending: boolean
   /** why the page cannot be drawn at all, if it cannot */
   readonly failure: unknown
   /** the score alone could not be read, now or since it last was */
   readonly scoreless: unknown
+  /** the questions or the claims were read, and could not be read again since */
+  readonly behind: boolean
   readonly retrying: boolean
   readonly live: LiveChannelState
   /** read since the page opened, so that a claim missing from it is really gone */
@@ -88,7 +93,10 @@ export function useOwnClaims(batch: BatchDto, enabled = true): OwnClaims {
       stale(query.assessment.listItems.key({ params }))
       stale(query.assessment.listScoreGroups.key({ params }))
     }
-    if (told('result-changed')) stale(query.assessment.getMyResult.key({ params }))
+    if (told('result-changed')) {
+      stale(query.assessment.getMyResult.key({ params }))
+      stale(query.assessment.listMyScoreMoves.key({ params, query: {} }))
+    }
   })
   const slow = live.live ? 120_000 : 30_000
   const brisk = live.live ? 60_000 : 30_000
@@ -194,13 +202,16 @@ export function useOwnClaims(batch: BatchDto, enabled = true): OwnClaims {
     claims,
     byId: useMemo(() => new Map(claims.map((claim) => [claim.id, claim])), [claims]),
     standing,
+    scoredAt: result.dataUpdatedAt,
     gates,
     stages: plan.data?.timeline ?? [],
     participantId: mine.data?.participantId ?? null,
     closed: batch.status === 'archived' || offRoster,
+    offRoster,
     pending: items.isPending || groups.isPending || mine.isPending || result.isPending,
     failure: failed(items) ?? failed(groups) ?? failed(mine),
     scoreless: result.error,
+    behind: [items, groups, mine].some((read) => read.isError && read.data !== undefined),
     retrying: items.isFetching || groups.isFetching || mine.isFetching || result.isFetching,
     live,
     fresh: mine.isFetchedAfterMount && items.data !== undefined,

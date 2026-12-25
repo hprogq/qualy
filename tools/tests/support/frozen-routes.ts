@@ -262,6 +262,7 @@ export const FROZEN_ROUTES = [
   'POST /assessment/attachments/uploads/{reservationId}/complete',
   'GET /assessment/batches/{batchId}/me/entries',
   'GET /assessment/batches/{batchId}/me/courses',
+  'GET /assessment/batches/{batchId}/me/result/moves',
   'PUT /assessment/batches/{batchId}/me/entries/read',
   'PUT /assessment/batches/{batchId}/me/entries/{entryId}/read',
   'GET /assessment/batches/{batchId}/me/overview',

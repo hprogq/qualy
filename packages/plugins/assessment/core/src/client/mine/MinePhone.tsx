@@ -312,6 +312,7 @@ function Whole({
             </div>
             <StateStrip
               counted={countedOf(listed)}
+              closed={own.closed}
               only={query.only}
               onOnly={query.setOnly}
               onOpen={hand.open}

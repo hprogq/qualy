@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useList, useLocale, formatDateTime } from '@qualy/web-i18n'
+import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApi, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runtime'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -15,11 +15,12 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import type { ActivityAbout } from '../../entry/activity-kinds.ts'
 import { assessmentApi } from '../api.ts'
+import { byDay, useDayName } from '../batch/days.ts'
 import { useNow } from '../batch/use-now.ts'
 import { useWhen } from '../batch/when.ts'
-import { calendarDaysBetween, dayKeyOf, useBatchZone, yearOf } from '../batch/zone.ts'
+import { useBatchZone } from '../batch/zone.ts'
 import { ActMark } from '../claims/ActMark.tsx'
-import { type ActivityItem, actOf, addedTo } from '../claims/activity.ts'
+import { actOf, addedTo } from '../claims/activity.ts'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { useClaimHand } from '../claims/own/hand.ts'
 import type { OwnClaims } from '../claims/own/use-own-claims.ts'
@@ -210,10 +211,10 @@ export function LogPanel({
   const run = useRunApi()
   const failures = useLoadFailure()
   const listed = useList()
-  const locale = useLocale()
   const zone = useBatchZone()
   const now = useNow()
   const when = useWhen()
+  const dayName = useDayName()
   const hand = useClaimHand()
   const params = { batchId: own.batch.id }
   const about: ActivityAbout | undefined = asked.kind === 'all' ? undefined : asked.kind
@@ -247,31 +248,9 @@ export function LogPanel({
       (row.kind === 'review-approved' || row.kind === 'entry-recorded')
     )
       latest.set(row.entryId, row.id)
-  const days: { readonly key: string; readonly at: number; readonly rows: ActivityItem[] }[] = []
-  for (const row of rows) {
-    const at = Date.parse(row.at)
-    const key = dayKeyOf(at, zone)
-    const last = days.at(-1)
-    if (last?.key === key) last.rows.push(row)
-    else days.push({ key, at, rows: [row] })
-  }
+  const days = byDay(rows, (row) => Date.parse(row.at), zone)
   const ids = [...new Set(rows.map((row) => row.entryId))].join()
   useTold(ids, onRows)
-  const dayName = (at: number) =>
-    formatDateTime(
-      new Date(at),
-      locale,
-      yearOf(at, zone) === yearOf(now, zone) ? 'month-day' : 'long-date',
-      zone,
-    )
-  const aside = (at: number) => {
-    const back = calendarDaysBetween(at, now, zone)
-    return back === 0
-      ? m.overview_today()
-      : back === 1
-        ? m.overview_yesterday()
-        : formatDateTime(new Date(at), locale, 'weekday-short', zone)
-  }
   return (
     <AsyncSection
       pending={log.isPending}
@@ -298,8 +277,8 @@ export function LogPanel({
       {days.map((day) => (
         <section key={day.key} data-day={day.key} {...stylex.props(styles.day)}>
           <h3 {...stylex.props(styles.dayName)}>
-            {dayName(day.at)}
-            <span {...stylex.props(styles.aside)}>{aside(day.at)}</span>
+            {dayName(day.at).name}
+            <span {...stylex.props(styles.aside)}>{dayName(day.at).aside}</span>
           </h3>
           {day.rows.map((row) => {
             const { mark, what } = actOf(row)

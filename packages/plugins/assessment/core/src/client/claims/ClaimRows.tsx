@@ -8,7 +8,7 @@ import { useWhen } from '../batch/when.ts'
 import { ClaimName } from './ClaimName.tsx'
 import { ClaimRing } from './ClaimRing.tsx'
 import { list as room } from './list.stylex.ts'
-import type { Claim } from './model.ts'
+import { type Claim, restingState } from './model.ts'
 import { points, spanWord, stepWord } from './words.ts'
 import * as m from '#messages'
 
@@ -201,6 +201,7 @@ export function ClaimRow({
   now,
   dated = true,
   here = false,
+  over = false,
   onOpen,
 }: {
   claim: Claim
@@ -209,6 +210,8 @@ export function ClaimRow({
   dated?: boolean
   /** the list is of one question's claims, whose name stands over it */
   here?: boolean
+  /** the round is over: nobody is waited for, and nothing is expected */
+  over?: boolean
   onOpen: (id: string) => void
 }) {
   const when = useWhen()
@@ -232,8 +235,11 @@ export function ClaimRow({
           ? null
           : m.claims_stepOf({ at: Math.min(course.done + 1, course.total), of: course.total })
       const waited =
-        course?.waitingSince == null ? null : spanWord(now - Date.parse(course.waitingSince))
-      const expected = course?.expectedAt == null ? null : when.day(Date.parse(course.expectedAt))
+        over || course?.waitingSince == null
+          ? null
+          : spanWord(now - Date.parse(course.waitingSince))
+      const expected =
+        over || course?.expectedAt == null ? null : when.day(Date.parse(course.expectedAt))
       return (
         <>
           <span {...stylex.props(styles.cell)}>
@@ -342,6 +348,7 @@ export function OwedRow({
   note,
   act,
   here = false,
+  over = false,
   busy,
   onOpen,
   onProceed,
@@ -356,6 +363,8 @@ export function OwedRow({
   /** what its key does; null where there is nothing its owner can do about it now */
   act: string | null
   here?: boolean
+  /** the round is over: it calls for nobody any more */
+  over?: boolean
   busy: boolean
   onOpen: (id: string) => void
   onProceed: (claim: Claim) => void
@@ -367,7 +376,7 @@ export function OwedRow({
   return (
     <div data-claim={claim.id} data-state={claim.state} {...stylex.props(styles.line, styles.owed)}>
       <button type="button" onClick={() => onOpen(claim.id)} {...stylex.props(styles.owedKey)}>
-        <ClaimRing state={claim.state} course={claim.course} />
+        <ClaimRing state={restingState(claim.state, over)} course={claim.course} />
         <span {...stylex.props(styles.words)}>
           <span {...stylex.props(styles.nameLine)}>
             <ClaimName

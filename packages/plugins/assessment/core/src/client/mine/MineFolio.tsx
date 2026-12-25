@@ -169,6 +169,7 @@ function Desk({ own, sections, scope, item, here, parts, query, asked, onLogged 
             item === null && (
               <StateStrip
                 counted={countedOf(listed)}
+                closed={own.closed}
                 only={query.only}
                 onOnly={query.setOnly}
                 onOpen={hand.open}

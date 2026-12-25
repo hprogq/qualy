@@ -998,10 +998,12 @@ describe('the phase gate on the paper', () => {
       [{ path: '/assessment/batches/:batchId/my-result', element: <MyResultPage /> }],
     )
 
-    const held = page.getByRole('dialog').getByTestId('entry-held')
-    await expect.element(held).toHaveAttribute('data-acts', 'abandon appeal')
+    const held = page.getByRole('dialog').getByTestId('claim-held')
     await expect.element(held).toHaveAttribute('data-why', 'phase')
     await expect.element(held).toMatchTextContent(phase)
+    // both acts it holds are named in the one line
+    await expect.element(held).toMatchTextContent('申诉')
+    await expect.element(held).toMatchTextContent('放弃')
   })
 })
 
@@ -1078,18 +1080,16 @@ describe('the paper while the score is out of reach', () => {
     await expect.element(page.getByRole('heading', { name: '退役复学' })).toBeVisible()
     await expect.element(page.getByTestId('file-claim').first()).toBeInTheDocument()
     await expect
-      .element(page.getByTestId('standing-unavailable'))
-      .toHaveAttribute('data-standing', 'unavailable')
+      .element(page.getByTestId('behind-notice'))
+      .toHaveAttribute('data-reason', 'unavailable')
     // and no group claims a figure it never read
     const figures = () =>
       page.getByRole('navigation', { name: '申报目录' }).element().textContent?.includes('/ 6.00')
     expect(figures()).toBe(false)
 
     computable = true
-    await page.getByTestId('standing-unavailable').getByRole('button').click()
-    await vi.waitFor(() =>
-      expect(page.getByTestId('standing-unavailable').elements()).toHaveLength(0),
-    )
+    await page.getByTestId('behind-notice').getByRole('button').click()
+    await vi.waitFor(() => expect(page.getByTestId('behind-notice').elements()).toHaveLength(0))
     await vi.waitFor(() => expect(figures()).toBe(true))
   })
 
@@ -1119,7 +1119,7 @@ describe('the paper while the score is out of reach', () => {
       [{ path: '/assessment/batches/:batchId/my-entries', element: <MyEntriesPage /> }],
     )
     await expect.element(page.getByRole('heading', { name: '退役复学' })).toBeVisible()
-    expect(page.getByTestId('standing-unavailable').elements()).toHaveLength(0)
+    expect(page.getByTestId('behind-notice').elements()).toHaveLength(0)
 
     // read again in the background, and this time it cannot be computed
     computable = false
@@ -1128,14 +1128,10 @@ describe('the paper while the score is out of reach', () => {
     await vi.waitFor(() => expect(standing.mock.calls.length).toBeGreaterThan(before))
 
     // what was read stays, and says it may be behind, with the way to ask again
-    await expect
-      .element(page.getByTestId('standing-unavailable'))
-      .toHaveAttribute('data-standing', 'stale')
+    await expect.element(page.getByTestId('behind-notice')).toHaveAttribute('data-reason', 'stale')
     computable = true
-    await page.getByTestId('standing-unavailable').getByRole('button').click()
-    await vi.waitFor(() =>
-      expect(page.getByTestId('standing-unavailable').elements()).toHaveLength(0),
-    )
+    await page.getByTestId('behind-notice').getByRole('button').click()
+    await vi.waitFor(() => expect(page.getByTestId('behind-notice').elements()).toHaveLength(0))
   })
 
   it('keeps an open form when a later read of the score fails', async () => {
@@ -1258,9 +1254,9 @@ describe('a round longer than one page', () => {
       [{ path: '/assessment/batches/:batchId/my-result', element: <MyResultPage /> }],
     )
 
-    const moving = page.getByTestId('result-moving')
-    await expect.element(moving).toHaveAttribute('data-pending', '1')
-    await expect.element(moving).toHaveAttribute('data-drafts', '1')
+    await expect
+      .element(page.getByTestId('score-note'))
+      .toHaveTextContent('1 条申报尚未审结，1 条草稿尚未提交，通过后计入成绩')
   })
 })
 

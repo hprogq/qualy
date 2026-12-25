@@ -3,12 +3,12 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useNow } from '../batch/use-now.ts'
 import { ClaimList, ClaimRow, OwedRow } from '../claims/ClaimRows.tsx'
-import type { Claim, ListedState } from '../claims/model.ts'
+import type { Claim } from '../claims/model.ts'
 import { owedOf } from '../claims/owed.ts'
 import { useClaimHand } from '../claims/own/hand.ts'
 import type { OwnClaims } from '../claims/own/use-own-claims.ts'
+import { partName } from '../claims/state-words.ts'
 import type { ClaimPart } from './parts.ts'
-import * as m from '#messages'
 
 const styles = stylex.create({
   part: { maxWidth: 1040, marginBlockStart: { default: 24, ':first-child': 18 } },
@@ -24,14 +24,6 @@ const styles = stylex.create({
   },
   count: { fontWeight: 400, color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
 })
-
-export const STATE_WORD: Readonly<Record<ListedState, () => string>> = {
-  todo: m.claims_partTodo,
-  draft: m.claims_partDraft,
-  review: m.claims_partReview,
-  refused: m.claims_partRefused,
-  settled: m.claims_partSettled,
-}
 
 /** the claims of a list in parts, by what they wait for, the more it needs the reader the further up */
 export function ClaimSections({
@@ -53,10 +45,12 @@ export function ClaimSections({
         key={claim.id}
         claim={claim}
         now={now}
-        dueAt={dueAt}
+        // what could be done until then cannot be done any more
+        dueAt={own.closed ? null : dueAt}
         note={note}
         act={own.closed ? null : act}
         here={here}
+        over={own.closed}
         busy={hand.busy}
         onOpen={hand.open}
         onProceed={hand.proceed}
@@ -69,7 +63,7 @@ export function ClaimSections({
       {parts.map(({ state, claims }) => (
         <section key={state} data-part={state} {...stylex.props(styles.part)}>
           <h3 {...stylex.props(styles.title)}>
-            {STATE_WORD[state]()}
+            {partName(state, own.closed)}
             {here && <span {...stylex.props(styles.count)}>{claims.length}</span>}
           </h3>
           {state === 'todo' || state === 'draft'
@@ -79,8 +73,9 @@ export function ClaimSections({
                   key={claim.id}
                   claim={claim}
                   now={now}
-                  dated={claims.some((one) => one.course?.expectedAt != null)}
+                  dated={!own.closed && claims.some((one) => one.course?.expectedAt != null)}
                   here={here}
+                  over={own.closed}
                   onOpen={hand.open}
                 />
               ))}
