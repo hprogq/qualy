@@ -37,13 +37,27 @@ export interface SwitchProps extends Omit<
   onCheckedChange?: (checked: boolean) => void
 }
 
-// Held still, it says which way it stands: the same colours, faded, where
-// the widget's own disabled ones make on and off one blank shape.
-const HELD = {
-  track: { opacity: 0.45, ['--switch-bg' as string]: 'var(--q-input)' },
-  on: { opacity: 0.45, ['--switch-bg' as string]: 'var(--q-primary)' },
-  thumb: { ['--switch-thumb-bg' as string]: 'var(--q-surface)' },
-}
+// The knob of one that is on is what is written on the primary colour, which is
+// light in one scheme and dark in the other: white on the paper of the dark
+// scheme it would not be seen.
+//
+// Held still, it says which way it stands: the same colours, faded, where the
+// widget's own disabled ones make on and off one blank shape.
+const looks = (checked: boolean, held: boolean) => ({
+  track: held
+    ? {
+        opacity: 0.45,
+        ['--switch-bg' as string]: checked
+          ? 'var(--q-primary)'
+          : 'color-mix(in oklab, var(--q-foreground) 26%, transparent)',
+      }
+    : {},
+  thumb: checked
+    ? { ['--switch-thumb-bg' as string]: 'var(--q-primary-foreground)' }
+    : held
+      ? { ['--switch-thumb-bg' as string]: 'var(--q-surface)' }
+      : {},
+})
 
 function Switch({ checked, onCheckedChange, ...props }: SwitchProps) {
   return (
@@ -59,9 +73,7 @@ function Switch({ checked, onCheckedChange, ...props }: SwitchProps) {
         body: stylex.props(styles.body).className ?? '',
         input: stylex.props(styles.input).className ?? '',
       }}
-      {...(props.disabled
-        ? { styles: { track: checked ? HELD.on : HELD.track, thumb: HELD.thumb } }
-        : {})}
+      styles={looks(checked, props.disabled === true)}
       {...props}
     />
   )
