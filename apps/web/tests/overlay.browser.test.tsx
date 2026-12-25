@@ -179,6 +179,85 @@ function Handover() {
   )
 }
 
+/**
+ * A layer whose code is only fetched when it is first asked for, or that a
+ * page only draws while there is something in it, mounts already open. It
+ * owes its opener the focus back the first time as much as every other.
+ */
+describe('a layer that mounts already open', () => {
+  function OnDemand() {
+    const [asked, setAsked] = useState<'panel' | 'form' | 'question' | null>(null)
+    const close = () => setAsked(null)
+    return (
+      <UiProvider scheme="light">
+        {(['panel', 'form', 'question'] as const).map((one) => (
+          <Button key={one} onClick={() => setAsked(one)}>
+            {one}
+          </Button>
+        ))}
+        {asked === 'panel' && <Held onClosed={close} />}
+        {asked === 'form' && <Held as="form" onClosed={close} />}
+        {asked === 'question' && <Held as="question" onClosed={close} />}
+      </UiProvider>
+    )
+  }
+  /** open from its first moment, and gone some time after it was closed */
+  function Held({
+    as = 'panel',
+    onClosed,
+  }: {
+    as?: 'panel' | 'form' | 'question'
+    onClosed: () => void
+  }) {
+    const [open, setOpen] = useState(true)
+    const shut = () => {
+      setOpen(false)
+      setTimeout(onClosed, 400)
+    }
+    return as === 'panel' ? (
+      <SidePanel open={open} title="Held" onClose={shut}>
+        <p>Held</p>
+      </SidePanel>
+    ) : as === 'form' ? (
+      <FormDialog open={open} title="Held" onClose={shut} footer={<Button>save</Button>}>
+        <p>Held</p>
+      </FormDialog>
+    ) : (
+      <ConfirmDialog
+        open={open}
+        title="Held"
+        description="Held"
+        confirmLabel="Yes"
+        cancelLabel="Close"
+        onCancel={shut}
+        onConfirm={() => {}}
+      />
+    )
+  }
+
+  it('gives the focus back to what opened it', async () => {
+    await render(<OnDemand />)
+    for (const [opener, role] of [
+      ['panel', 'dialog'],
+      ['form', 'dialog'],
+      ['question', 'alertdialog'],
+    ] as const) {
+      const key = page.getByRole('button', { name: opener })
+      // the page is given back a beat after the one before it has gone
+      await expect.element(key).toBeVisible()
+      const from = key.element() as HTMLElement
+      from.focus()
+      await userEvent.keyboard('{Enter}')
+      const layer = page.getByRole(role)
+      await expect.element(layer).toBeVisible()
+      await expect.poll(() => layer.element().contains(document.activeElement)).toBe(true)
+      await userEvent.keyboard('{Escape}')
+      await expect.poll(() => layer.elements().length).toBe(0)
+      await expect.poll(() => document.activeElement).toBe(from)
+    }
+  })
+})
+
 describe('two modals trading places', () => {
   it('never leaves the body dead to clicks', async () => {
     await mount(<Handover />)

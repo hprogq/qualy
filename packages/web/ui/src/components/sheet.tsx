@@ -14,6 +14,7 @@ import { veil } from '../lib/veil.ts'
 import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
+import { useExit } from '../hooks/use-exit.ts'
 import { Button } from './button.tsx'
 import { XIcon } from 'lucide-react'
 
@@ -284,43 +285,6 @@ function usePhotoViewerOpen(active: boolean): boolean {
 const EXIT_MS = 200
 
 /**
- * The panel's presence, owning the exit the widget library cannot play.
- *
- * The library's transition machine never ran here (entrances are CSS
- * insertion animations so they also play for mount-already-open), and with
- * its duration at zero a close unmounted everything mid-breath. So the
- * adapter holds the drawer mounted for one exit beat after `open` turns
- * false - however the close arrived: Escape, a click outside, the corner
- * button, or the parent flipping its own state - and marks both layers
- * `data-closing` for the stylesheet to slide and fade them out.
- */
-function useExit(open: boolean): { shown: boolean; closing: boolean } {
-  const [shown, setShown] = React.useState(open)
-  const [closing, setClosing] = React.useState(false)
-  React.useEffect(() => {
-    if (open) {
-      setClosing(false)
-      setShown(true)
-      return
-    }
-    if (!shown) return
-    // a reader who asked for less motion gets the instant close
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setShown(false)
-      return
-    }
-    setClosing(true)
-    const timer = window.setTimeout(() => {
-      setClosing(false)
-      setShown(false)
-    }, EXIT_MS)
-    return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  return { shown, closing }
-}
-
-/**
  * Drag-down-to-dismiss for a bottom sheet, the way a phone expects.
  *
  * Only a drag that STARTS on a declared grab region counts - the grabber
@@ -422,7 +386,7 @@ function SheetContent({
   xstyle?: stylex.StyleXStyles
 }) {
   const { open, setOpen } = useSheet()
-  const { shown, closing } = useExit(open)
+  const { shown, closing } = useExit(open, EXIT_MS)
   const photoOpen = usePhotoViewerOpen(open)
   // a STABLE ref object - the focus trap re-runs its focus routine when
   // the content ref identity changes
@@ -433,11 +397,13 @@ function SheetContent({
     () => contentRef.current,
     () => setOpen(false),
   )
-  // the page behind a modal leaves the conversation entirely
+  // the page behind a modal leaves the conversation entirely - once the panel
+  // is there, and has seen what held the focus as it came
+  const standing = open && shown
   React.useEffect(() => {
-    if (!open) return
+    if (!standing) return
     return retainInertBackground(() => contentRef.current)
-  }, [open])
+  }, [standing])
   return (
     <MDrawer.Root
       opened={shown}

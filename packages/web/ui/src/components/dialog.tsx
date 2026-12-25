@@ -12,6 +12,7 @@ import { veil } from '../lib/veil.ts'
 import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
+import { useExit } from '../hooks/use-exit.ts'
 import { Button } from './button.tsx'
 import { XIcon } from 'lucide-react'
 
@@ -31,44 +32,6 @@ const REDUCE = '@media (prefers-reduced-motion: reduce)'
 
 /** how long the exit plays; the closing styles below match it */
 const EXIT_MS = 120
-
-/**
- * The panel's presence, owning the exit the widget library cannot play.
- *
- * The library's transition machine never runs here: entrances are CSS
- * insertion animations, so they also play for a dialog that mounts already
- * open, and the library's duration is zero. Handed an exit duration it
- * would remount both layers to play it - a fresh panel replaying its
- * entrance while the veil faded out, which is what a close looked like.
- * So the adapter holds the dialog mounted for one exit beat after `open`
- * turns false - however the close arrived - and marks the panel closing
- * for the style below to fade and lower it; the veil stands until both go.
- */
-function useExit(open: boolean): { shown: boolean; closing: boolean } {
-  const [shown, setShown] = React.useState(open)
-  const [closing, setClosing] = React.useState(false)
-  React.useEffect(() => {
-    if (open) {
-      setClosing(false)
-      setShown(true)
-      return
-    }
-    if (!shown) return
-    // a reader who asked for less motion gets the instant close
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setShown(false)
-      return
-    }
-    setClosing(true)
-    const timer = window.setTimeout(() => {
-      setClosing(false)
-      setShown(false)
-    }, EXIT_MS)
-    return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  return { shown, closing }
-}
 
 const styles = stylex.create({
   // the veil is the family's, in lib/veil.ts: a blur that never moves and
@@ -333,7 +296,7 @@ function DialogContent({
   xstyle?: stylex.StyleXStyles
 }) {
   const { open, setOpen, descriptionId, hasDescription } = useDialog()
-  const { shown, closing } = useExit(open)
+  const { shown, closing } = useExit(open, EXIT_MS)
   // Compensation, not preference: the library hard-codes aria-describedby
   // after spreading props (undefined without its own Body element), so the
   // association with the product's description paragraph is written on the
