@@ -281,7 +281,7 @@ export const peoplePageOf = (
         held.map((one) => Number(one.total)),
       ),
     ],
-    units: stoodIn(heldBy(people, { ...query, unitId: undefined } as Asked)),
+    units: stoodIn(heldBy(people, { ...query, unitId: undefined })),
     firstId: held[0]?.participantId ?? null,
     at:
       focused === -1
@@ -373,7 +373,7 @@ export const memberOf = (person: PersonDto, over: Partial<MemberDto> = {}): Memb
   for (
     let unit = UNITS.find(({ id }) => id === at);
     unit !== undefined;
-    unit = UNITS.find(({ id }) => id === unit!.parentId)
+    unit = UNITS.find(({ id }) => id === unit.parentId)
   )
     line.unshift({ id: unit.id, name: unit.name })
   return {

@@ -218,7 +218,7 @@ describe('what waits on the reader', () => {
         },
       ],
       route: '/',
-    } as never)
+    })
     await expect
       .element(page.getByTestId('desk-tasks').getByRole('heading', { name: '待办' }))
       .toBeVisible()

@@ -633,12 +633,12 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
             decisions: [
               {
                 participantId: s1.participantId,
-                observedFingerprint: s1.observedFingerprint!,
+                observedFingerprint: s1.observedFingerprint,
                 decision: 'keep',
               },
               {
                 participantId: s2.participantId,
-                observedFingerprint: s2.observedFingerprint!,
+                observedFingerprint: s2.observedFingerprint,
                 decision: 'sync',
               },
             ],
@@ -757,7 +757,7 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
             {
               decisions: shown.items.map((row) => ({
                 participantId: row.participantId,
-                observedFingerprint: row.observedFingerprint!,
+                observedFingerprint: row.observedFingerprint,
                 decision: 'sync' as const,
               })),
             },
@@ -817,7 +817,7 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
               decisions: [
                 {
                   participantId: row.participantId,
-                  observedFingerprint: row.observedFingerprint!,
+                  observedFingerprint: row.observedFingerprint,
                   decision: 'sync',
                 },
               ],
@@ -832,7 +832,7 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
             decisions: [
               {
                 participantId: row.participantId,
-                observedFingerprint: row.observedFingerprint!,
+                observedFingerprint: row.observedFingerprint,
                 decision: 'keep',
               },
             ],

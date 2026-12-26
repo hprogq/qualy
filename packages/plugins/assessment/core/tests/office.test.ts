@@ -544,7 +544,7 @@ describe.runIf(postgresAvailable).concurrent('what the office records', () => {
         Effect.gen(function* () {
           const { f, g, item, assessment } = yield* ready('of-stranger')
           const as = f.principal(f.s1)
-          void (yield* people(f, g.batch.id))
+          yield* people(f, g.batch.id)
           return yield* Effect.all([
             Effect.exit(assessment.getOfficeContents(f.t, g.batch.id, as)),
             Effect.exit(assessment.listOfficeRecords(f.t, g.batch.id, {}, 'zh-CN', as)),

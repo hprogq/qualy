@@ -140,7 +140,7 @@ export function StageFacts({
       <div {...stylex.props(styles.fact)}>
         <dt {...stylex.props(styles.name)}>{left ? m.stages_left() : m.stages_lasts()}</dt>
         <dd {...stylex.props(styles.value, lasts === null && styles.none)}>
-          {left ? spanWord(Math.max(0, stage.until! - now)) : (lasts ?? m.stages_notSet())}
+          {left ? spanWord(Math.max(0, stage.until - now)) : (lasts ?? m.stages_notSet())}
         </dd>
       </div>
     </dl>

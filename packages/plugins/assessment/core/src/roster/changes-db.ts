@@ -229,7 +229,7 @@ export const peopleOfActs = (sought: ActsSought, acts: readonly ActKey[], few: n
               })
               people.set(row.nth, held)
             }
-            return people as ReadonlyMap<number, readonly ActPerson[]>
+            return people
           }),
         )
 

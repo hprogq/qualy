@@ -13,7 +13,6 @@ import { offWord } from '../claims/state-words.ts'
 import { type HistoryDto, latestRoundOf } from '../claims/sheet/trail.ts'
 import { identityPartsOf, lineOf } from '../../entry/identity.ts'
 import type { EntryDto, ItemDto } from '../entry/model.ts'
-import type { Standing } from '../entry/standing.ts'
 import { titleOf } from '../claims/words.ts'
 import { type Statement, type StatedClaim, statementOf } from '../score/statement.ts'
 
@@ -227,7 +226,7 @@ export const keptStatement = (kept: KeptAccount): Statement => {
     ),
   )
   return statementOf({
-    account: kept.account as Standing,
+    account: kept.account,
     items: [...items.values()],
     claims: kept.claims.flatMap((claim) => {
       const item = items.get(claim.itemId)

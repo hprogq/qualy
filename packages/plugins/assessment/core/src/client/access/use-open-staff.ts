@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { usePageQueryUpdate } from '@qualy/web-runtime'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import type { SheetPlace } from '../claims/sheet/DetailSheet.tsx'
 import { useWalk, type Walked } from '../table/use-walk.ts'
 import { type Opened, STAFF_ROWS } from './reads.ts'
 import type { Staff } from './use-staff.ts'
@@ -109,7 +108,7 @@ export const useOpenStaff = (work: Staff) => {
     up,
     close,
     from,
-    place: seat as SheetPlace | null,
+    place: seat,
   }
 }
 export type StaffOpened = ReturnType<typeof useOpenStaff>

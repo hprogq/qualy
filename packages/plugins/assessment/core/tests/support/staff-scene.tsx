@@ -877,7 +877,7 @@ export const staffScreen = async (
             ].map((page) => ({ ...page, layout: 'admin' })) as never,
           }),
       },
-      assessment: answers as never,
+      assessment: answers,
     }),
     routes: [
       { path: '/assessment/batches/:batchId/access', element: <Room>{<AccessPage />}</Room> },

@@ -173,8 +173,8 @@ export function EnterDialog({ open, work, index, onClose }: Asking) {
       about={
         early
           ? m.stages_enterEarly({
-              at: moment(stage.at!),
-              by: spanWord(Math.max(0, stage.at! - now)),
+              at: moment(stage.at),
+              by: spanWord(Math.max(0, stage.at - now)),
             })
           : current === undefined
             ? undefined

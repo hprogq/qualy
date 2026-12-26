@@ -266,7 +266,7 @@ describe.runIf(postgresAvailable)('an administrative import', () => {
       expect.objectContaining({ by: 'import', id: found.done.importId, many: 2 }),
     ])
     // each at the row of the file it stood in
-    expect(found.book.map((row) => row.act?.rowNo).sort()).toEqual([2, 3])
+    expect(found.book.map((row) => row.act?.rowNo ?? 0).toSorted((a, b) => a - b)).toEqual([2, 3])
     expect(found.single).toEqual(found.book[1])
   })
 

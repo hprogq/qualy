@@ -10,7 +10,7 @@ import { chainNames } from '../review/chain-db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 import { placedUnits } from '../units/db.ts'
 import { BATCH_MANAGE } from '../server/configuration-access.ts'
-import { type ActGroup, type ActKind, actsOf, groupOf, type StaffAct } from './acts.ts'
+import { type ActGroup, actsOf, groupOf, type StaffAct } from './acts.ts'
 import { assignmentsTold, staffNotes, withdrawalsOf } from './acts-db.ts'
 import { type AppointingMethods, emptiedByRevoking, makeAppointingMethods } from './appointing.ts'
 import {
@@ -845,7 +845,7 @@ export const makeAccessMethods = (
                   }),
               )
         const groups: Record<ActGroup, number> = { organization: 0, temporary: 0, turned: 0 }
-        for (const { kind } of found) groups[groupOf(kind as ActKind)] += 1
+        for (const { kind } of found) groups[groupOf(kind)] += 1
         const kept =
           asked.group === undefined
             ? found

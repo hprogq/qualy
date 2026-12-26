@@ -326,7 +326,11 @@ describe.runIf(postgresAvailable)('changing who is on a roster', () => {
     const [synced, removed, added, drawn] = told.all.items
     expect(synced!.move).toEqual({ what: 'unit', from: 'Class B1', to: 'College A' })
     expect(removed).toMatchObject({ reason: 'on leave', byName: 'Admin', units: null })
-    expect(removed!.people.map(({ name, onRoster }) => [name, onRoster]).toSorted()).toEqual([
+    expect(
+      removed!.people
+        .toSorted((a, b) => (a.name < b.name ? -1 : 1))
+        .map(({ name, onRoster }) => [name, onRoster]),
+    ).toEqual([
       ['Li Si', false],
       ['Zhang San', false],
     ])

@@ -369,7 +369,7 @@ export const openStages = async ({
             ],
           }),
       },
-      assessment: { ...answers, watchBatch: () => Effect.succeed(Stream.never) } as never,
+      assessment: { ...answers, watchBatch: () => Effect.succeed(Stream.never) },
     }),
     routes: [
       { path: '/assessment/batches', element: <p>all the rounds</p> },

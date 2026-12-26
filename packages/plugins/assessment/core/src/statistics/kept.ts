@@ -84,7 +84,7 @@ export const bindKeptRounds = <R>(
 export const Kept = {
   /** declares that this plugin keeps copies of rounds */
   rounds: <R>(registration: KeptRoundsRegistration<R>): PluginFeature =>
-    Plugin.contribute(KeptRoundsPoint, registration as KeptRoundsRegistration<unknown>),
+    Plugin.contribute(KeptRoundsPoint, registration),
 
   provider: Plugin.provideExtension(KeptRoundsPoint, {
     compile: (contributions) => Layer.effect(KeptRoundCatalog, bindKeptRounds(contributions)),
