@@ -30,7 +30,8 @@ const styles = stylex.create({
     flexShrink: 1,
     flexBasis: 'auto',
     overflowY: 'auto',
-    overscrollBehavior: 'contain',
+    // a bounce would take the head with it
+    overscrollBehavior: 'none',
   },
   // A head that stays at the top of a scrolling table, held by its cells.
   //

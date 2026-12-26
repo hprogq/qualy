@@ -23,7 +23,9 @@ const styles = stylex.create({
     flexShrink: { default: 1, [breakpoints.phone]: 0 },
     flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
     overflow: { default: 'auto', [breakpoints.phone]: 'visible' },
-    overscrollBehaviorY: 'contain',
+    // A head that stands at its top, and a foot under it, stay where they are.
+    // Bouncing at its ends, a body takes everything held in it along.
+    overscrollBehaviorY: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
   },

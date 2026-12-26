@@ -61,7 +61,8 @@ const styles = stylex.create({
     flexBasis: '0%',
     overflowX: 'hidden',
     overflowY: 'auto',
-    overscrollBehaviorY: 'contain',
+    // its headings stay at the top, and would bounce with the lines
+    overscrollBehaviorY: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
     paddingBlockStart: 1,

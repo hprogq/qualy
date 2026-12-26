@@ -94,5 +94,7 @@
   "boot_maintenanceTitle": "Qualy is down for maintenance",
   "boot_maintenanceHint": "It will be back shortly, and the page will reload on its own.",
   "pager_previous": "Previous page",
-  "pager_next": "Next page"
+  "pager_next": "Next page",
+  "action_unfold": "Show all",
+  "action_fold": "Show less"
 }

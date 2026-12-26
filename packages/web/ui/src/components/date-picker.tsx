@@ -43,6 +43,7 @@ export function DatePicker({
   min,
   max,
   disabled,
+  'aria-invalid': ariaInvalid,
   className,
   xstyle,
 }: {
@@ -70,6 +71,8 @@ export function DatePicker({
   monthLabel?: string
   yearLabel?: string
   disabled?: boolean
+  /** drawn as one that has to be put right */
+  'aria-invalid'?: true
   /** the formal StyleX extension seat */
   xstyle?: stylex.StyleXStyles
   /** legacy interop hatch */
@@ -84,6 +87,7 @@ export function DatePicker({
       onChange={(next) => onChange(typeof next === 'string' && next !== '' ? next : null)}
       placeholder={placeholder}
       disabled={disabled}
+      {...(ariaInvalid === true ? { error: true } : {})}
       {...(min === undefined || min === null || min === '' ? {} : { minDate: min })}
       {...(max === undefined || max === null || max === '' ? {} : { maxDate: max })}
       firstDayOfWeek={FIRST_DAY_OF_WEEK}

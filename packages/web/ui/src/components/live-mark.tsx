@@ -11,6 +11,10 @@ import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 // while it is read - a round being reviewed, an account being scored - and
 // that it has lost the line when it has.
 //
+// That a line holds is how it should be, and takes no word and no colour:
+// three small pieces, which rise once whenever something comes in. Only a
+// line that is down says so in words.
+//
 // Only where the screen really follows along. A screen that polls, or whose
 // subject no longer moves, draws no mark at all: saying "live" there, or
 // "provisional" in its place, would promise changes nobody sends. A screen
@@ -65,9 +69,15 @@ export function liveStateOf(line: LiveLine | null): LiveState | null {
   return line.live || !line.lost ? 'live' : 'reconnecting'
 }
 
-const breathe = stylex.keyframes({
-  '0%': { opacity: 0.7, transform: 'scale(0.6)' },
-  '70%, 100%': { opacity: 0, transform: 'scale(1.6)' },
+const rise = stylex.keyframes({
+  '0%, 100%': { transform: 'scaleY(1)' },
+  '40%': { transform: 'scaleY(1.7)' },
+})
+
+/** back and forth while a line is sought */
+const seek = stylex.keyframes({
+  '0%, 60%, 100%': { opacity: 0.35 },
+  '30%': { opacity: 1 },
 })
 
 const comeUp = stylex.keyframes({ from: { opacity: 0 } })
@@ -77,101 +87,117 @@ const REDUCE = '@media (prefers-reduced-motion: reduce)'
 const styles = stylex.create({
   mark: {
     display: 'inline-flex',
+    minWidth: 0,
+    height: 28,
     flexShrink: 0,
     alignItems: 'center',
-    gap: 6,
-    height: 22,
-    borderRadius: 6,
-    backgroundColor: `color-mix(in oklab, ${tokens.success} 12%, transparent)`,
-    paddingInline: 8,
-    fontSize: 12,
-    fontWeight: 500,
+    gap: 8,
+    paddingInline: 6,
+    borderRadius: 7,
+    fontSize: 13,
     whiteSpace: 'nowrap',
-    color: tokens.successForeground,
+    color: tokens.surfaceMutedForeground,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'default',
+  },
+  // three of the small pieces everything here is counted in
+  pieces: { display: 'flex', height: 12, flexShrink: 0, alignItems: 'center', gap: 2 },
+  piece: {
+    width: 3,
+    borderRadius: 1,
+    backgroundColor: tokens.mutedForeground,
+    transitionProperty: { default: 'height, background-color', [REDUCE]: 'none' },
+    transitionDuration: '260ms',
+  },
+  low: { height: 5 },
+  high: { height: 11 },
+  middle: { height: 7 },
+  faint: { backgroundColor: `color-mix(in oklab, ${tokens.mutedForeground} 40%, transparent)` },
+  flat: {
+    height: 3,
+    backgroundColor: tokens.warning,
+    animationName: { default: seek, [REDUCE]: 'none' },
+    animationDuration: '1.5s',
+    animationIterationCount: 'infinite',
+  },
+  // something has just come in: they rise once, one after the other
+  rises: {
+    animationName: { default: rise, [REDUCE]: 'none' },
+    animationDuration: '420ms',
+    animationTimingFunction: 'ease-in-out',
+  },
+  after: (ms: number) => ({ animationDelay: `${String(ms)}ms` }),
+  words: {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
     animationName: comeUp,
-    animationDuration: { default: '320ms', [REDUCE]: '1ms' },
-    animationTimingFunction: 'ease-out',
+    animationDuration: { default: '240ms', [REDUCE]: '1ms' },
     animationFillMode: 'backwards',
   },
-  connecting: { animationDelay: '2.5s' },
-  lost: { backgroundColor: tokens.surfaceMuted, color: tokens.surfaceMutedForeground },
-  dot: {
-    position: 'relative',
-    width: 6,
-    height: 6,
-    flexShrink: 0,
-    borderRadius: 9999,
-    backgroundColor: tokens.success,
-    // a slow ring that says the line is open; still where motion is not wanted
-    '::after': {
-      content: '""',
-      position: 'absolute',
-      inset: -3,
-      borderRadius: 9999,
-      backgroundColor: `color-mix(in oklab, ${tokens.success} 45%, transparent)`,
-      opacity: 0,
-      animationName: { default: breathe, [REDUCE]: 'none' },
-      animationDuration: '2.4s',
-      animationTimingFunction: 'cubic-bezier(0.4, 0, 0.6, 1)',
-      animationIterationCount: 'infinite',
-    },
-  },
-  dotLost: {
-    backgroundColor: tokens.warning,
-    '::after': { animationName: 'none' },
-  },
-  // not yet a line, nor one lost: a quiet dot, and no ring
-  dotConnecting: {
-    backgroundColor: `color-mix(in oklab, ${tokens.mutedForeground} 60%, transparent)`,
-    '::after': { animationName: 'none' },
-  },
 })
+
+const HEIGHTS = ['low', 'high', 'middle'] as const
 
 export function LiveMark({
   state,
   hint,
+  beat = 0,
   children,
   ...props
 }: Omit<ComponentProps<'span'>, 'className' | 'style' | 'children'> & {
   state: LiveState
-  /** what the state is called */
+  /** what the state is called; drawn only where the line is not what it should be */
   children: ReactNode
   /**
-   * A line more about the state, for whoever looks closer: shown on hover
-   * and focus, and read with the state. Never a step the reader must take.
+   * A line more about the state, for whoever looks closer: shown with its
+   * name on hover and focus. Never a step the reader must take.
    */
   hint?: ReactNode
+  /** another number each time something came in over the line */
+  beat?: number
 }) {
-  const down = state !== 'live'
-  const mark = (
-    // a status, so a reader who cannot see it hears the line come and go
-    <span
-      role="status"
-      data-state={state}
-      {...(hint === undefined ? {} : { tabIndex: 0 })}
-      {...props}
-      {...stylex.props(
-        styles.mark,
-        down && styles.lost,
-        state === 'connecting' && styles.connecting,
-      )}
-    >
-      <span
-        aria-hidden
-        {...stylex.props(
-          styles.dot,
-          state === 'connecting' ? styles.dotConnecting : down && styles.dotLost,
-        )}
-      />
-      {children}
-      {hint !== undefined && <VisuallyHidden>{hint}</VisuallyHidden>}
-    </span>
-  )
-  if (hint === undefined) return mark
+  const live = state === 'live'
+  const sought = state === 'reconnecting' || state === 'waiting'
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{mark}</TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
+      <TooltipTrigger asChild>
+        {/* a status, so a reader who cannot see it hears the line come and go */}
+        <span
+          role="status"
+          tabIndex={0}
+          data-state={state}
+          {...props}
+          {...stylex.props(styles.mark)}
+        >
+          <span key={beat} aria-hidden {...stylex.props(styles.pieces)}>
+            {HEIGHTS.map((height, at) => (
+              <span
+                key={height}
+                {...stylex.props(
+                  styles.piece,
+                  styles[height],
+                  state === 'connecting' && styles.faint,
+                  sought && styles.flat,
+                  live && beat > 0 && styles.rises,
+                  (sought || beat > 0) && styles.after(at * (sought ? 180 : 90)),
+                )}
+              />
+            ))}
+          </span>
+          {sought ? (
+            <span {...stylex.props(styles.words)}>{children}</span>
+          ) : (
+            <VisuallyHidden>{children}</VisuallyHidden>
+          )}
+          {hint !== undefined && <VisuallyHidden>{hint}</VisuallyHidden>}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        {children}
+        {hint !== undefined && <div>{hint}</div>}
+      </TooltipContent>
     </Tooltip>
   )
 }

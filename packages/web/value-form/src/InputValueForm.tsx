@@ -25,21 +25,28 @@ import { Input } from '@qualy/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Field } from '@qualy/ui/admin'
+import { Folded } from '@qualy/ui/folded'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { checkField, fieldsOfInput, type FieldDraft, type ValueFieldSpec } from './model.ts'
 
 const styles = stylex.create({
   pair: {
     display: 'inline-flex',
     alignSelf: 'flex-start',
-    height: { default: 34, [breakpoints.phone]: 44 },
+    // as tall as a box to write in, which it stands among
+    height: { default: 36, [breakpoints.phone]: 44 },
     overflow: 'hidden',
     borderRadius: 8,
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
   },
+  pairWrong: {
+    boxShadow: `inset 0 0 0 1px ${tokens.danger}`,
+    backgroundColor: `color-mix(in oklab, ${tokens.danger} 5%, transparent)`,
+  },
   pairOne: {
     display: 'inline-flex',
     minWidth: '3.5rem',
-    height: { default: 34, [breakpoints.phone]: 44 },
+    height: { default: 36, [breakpoints.phone]: 44 },
     alignItems: 'center',
     justifyContent: 'center',
     paddingInline: 14,
@@ -68,12 +75,22 @@ const styles = stylex.create({
     fontWeight: 400,
     color: 'var(--q-surface-muted-foreground)',
   },
+  // a note goes with the control over it: under two blocks as under a box
+  stack: { display: 'flex', flexDirection: 'column' },
+  fits: { alignSelf: 'flex-start' },
   description: {
-    marginBlock: '0.4rem 0',
+    marginBlockStart: 6,
     fontSize: '0.75rem',
+    lineHeight: '18px',
     color: 'var(--q-surface-muted-foreground)',
   },
-  problem: { fontSize: '0.75rem', color: 'var(--q-danger, #b91c1c)', margin: 0 },
+  problem: {
+    margin: 0,
+    marginBlockStart: 6,
+    fontSize: '0.75rem',
+    lineHeight: '18px',
+    color: 'var(--q-danger, #b91c1c)',
+  },
   control: { width: '100%', height: { default: null, [breakpoints.phone]: 44 } },
   // a control is as tall as a finger where it is a finger that reaches it
   tall: { height: { default: null, [breakpoints.phone]: 44 } },
@@ -103,6 +120,9 @@ export interface ValueFieldWords {
    */
   readonly yes?: string
   readonly no?: string
+  /** the keys that unfold a note longer than two lines; without them it stands whole */
+  readonly more?: string
+  readonly less?: string
 }
 
 /**
@@ -118,6 +138,9 @@ export type ExplainFieldProblem = (
   id: string,
   reason: string,
 ) => string | undefined
+
+/** about how many characters of a note one line holds, where a field is narrowest */
+const NOTE_ROOM = 15
 
 /** long enough that a half-typed number is not called wrong mid-keystroke */
 const SETTLE_MS = 400
@@ -181,6 +204,7 @@ const AtomicControl = ({
   locale,
   disabled,
   id,
+  invalid,
   words,
 }: {
   schema: AtomicSchema
@@ -190,8 +214,10 @@ const AtomicControl = ({
   locale: string
   disabled: boolean
   id: string
+  invalid: boolean
   words: ValueFieldWords
 }) => {
+  const wrong = invalid ? { 'aria-invalid': true as const } : {}
   const kind = kindOf(schema)
   if (kind === 'boolean' && words.yes !== undefined && words.no !== undefined) {
     const answers = [
@@ -205,7 +231,8 @@ const AtomicControl = ({
         role="radiogroup"
         id={id}
         data-answered={draft !== undefined}
-        {...stylex.props(styles.pair)}
+        {...wrong}
+        {...stylex.props(styles.pair, invalid && styles.pairWrong)}
       >
         {answers.map((answer) => (
           <button
@@ -245,7 +272,17 @@ const AtomicControl = ({
         disabled={disabled}
         onValueChange={(value) => onDraft(value)}
       >
-        <SelectTrigger id={id} xstyle={styles.control}>
+        <SelectTrigger
+          id={id}
+          {...wrong}
+          xstyle={styles.control}
+          // an option longer than the box is cut there, and can be read all the same
+          title={
+            typeof draft === 'string' && draft !== ''
+              ? choiceLabel(choice, draft, locale)
+              : undefined
+          }
+        >
           <SelectValue placeholder={words.unanswered} />
         </SelectTrigger>
         <SelectContent>
@@ -264,6 +301,7 @@ const AtomicControl = ({
         id={id}
         value={typeof draft === 'string' && draft !== '' ? draft : null}
         disabled={disabled}
+        {...wrong}
         placeholder={words.unanswered}
         clearLabel={words.clear}
         localeTag={locale}
@@ -278,6 +316,7 @@ const AtomicControl = ({
       id={id}
       value={typeof draft === 'string' ? draft : draft === undefined ? '' : String(draft)}
       disabled={disabled}
+      {...wrong}
       inputMode={kind === 'integer' ? 'numeric' : kind === 'decimal' ? 'decimal' : undefined}
       className={stylex.props(styles.tall).className}
       onChange={(event) => onDraft(event.target.value)}
@@ -294,6 +333,10 @@ export interface AtomicValueFieldProps {
   readonly disabled?: boolean
   /** already-translated words about what stops this field */
   readonly problem?: string
+  /** drawn as one that has to be put right, whoever says why */
+  readonly invalid?: boolean
+  /** said beside the control while it is pointed at or has the keyboard */
+  readonly tip?: string
   /** overrides the annotation/key label (e.g. an output's own caption) */
   readonly label?: string
   /** see {@link ValueFieldWords} */
@@ -323,6 +366,8 @@ export function AtomicValueField({
   locale,
   disabled = false,
   problem,
+  invalid = false,
+  tip,
   label,
   words,
   explain,
@@ -341,6 +386,19 @@ export function AtomicValueField({
   const authored = label === undefined ? authoring : undefined
   const title = declaredTitle(schema, locale)
   const note = authoring?.noteOf?.(schema, name)
+  const control = (id: string) => (
+    <AtomicControl
+      schema={schema}
+      name={name}
+      draft={draft}
+      onDraft={onDraft}
+      locale={locale}
+      disabled={disabled}
+      id={id}
+      invalid={invalid}
+      words={words}
+    />
+  )
   return (
     <Field
       hideLabel={hideLabel}
@@ -373,19 +431,39 @@ export function AtomicValueField({
           })}
     >
       {(id) => (
-        <div data-parameter={name} data-invalid={said === undefined ? undefined : true}>
-          <AtomicControl
-            schema={schema}
-            name={name}
-            draft={draft}
-            onDraft={onDraft}
-            locale={locale}
-            disabled={disabled}
-            id={id}
-            words={words}
-          />
+        <div
+          data-parameter={name}
+          data-invalid={said === undefined ? undefined : true}
+          {...stylex.props(styles.stack)}
+        >
+          {tip === undefined ? (
+            control(id)
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {/* as wide as the control, for the words to stand at its own end */}
+                <div {...stylex.props(kindOf(schema) === 'boolean' && styles.fits)}>
+                  {control(id)}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>
+                {tip}
+              </TooltipContent>
+            </Tooltip>
+          )}
           {description === undefined ? null : (
-            <p {...stylex.props(styles.description)}>{description}</p>
+            <div {...stylex.props(styles.description)}>
+              {words.more === undefined || words.less === undefined ? (
+                description
+              ) : (
+                <Folded
+                  text={description}
+                  lines={2}
+                  room={NOTE_ROOM}
+                  words={{ more: words.more, less: words.less }}
+                />
+              )}
+            </div>
           )}
           {said === undefined ? null : (
             <p {...stylex.props(styles.problem)} role="alert">
