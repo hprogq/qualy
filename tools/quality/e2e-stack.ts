@@ -56,13 +56,31 @@ const refuse = (message: string): never => {
   process.exit(1)
 }
 
+/**
+ * This process's environment without what the deployment's own file sets: the
+ * shell's value wins over the file's, and `pnpm e2e` has this machine's
+ * database and keys in its environment.
+ */
+const environment = () => {
+  const own = new Set(
+    fs
+      .readFileSync(envFile, 'utf8')
+      .split('\n')
+      .map((line) => line.split('=', 1)[0]),
+  )
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !own.has(name))),
+    QUALY_ENV_FILE: envFile,
+  }
+}
+
 const compose = (args: readonly string[], timeoutMs = 300_000) => {
   const ran = spawnSync(
     'docker',
     ['compose', '--project-name', project, '--file', composeFile, '--env-file', envFile, ...args],
     {
       cwd: repoRoot,
-      env: { ...process.env, QUALY_ENV_FILE: envFile },
+      env: environment(),
       encoding: 'utf8',
       timeout: timeoutMs,
     },
@@ -175,7 +193,7 @@ const up = async (args: readonly string[]) => {
   if (edge.status !== 0) refuse(`the edge did not start: ${edge.stderr}`)
   const restored = spawnSync(path.join(repoRoot, 'deploy/demo/restore.sh'), [baseline], {
     cwd: work,
-    env: { ...process.env, COMPOSE_PROJECT_NAME: project, QUALY_ENV_FILE: envFile },
+    env: { ...environment(), COMPOSE_PROJECT_NAME: project },
     encoding: 'utf8',
     timeout: 900_000,
   })
