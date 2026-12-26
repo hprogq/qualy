@@ -34,6 +34,7 @@ import { RefuseWindow } from './RefuseWindow.tsx'
 import { scrollPapers, showPaper } from './show-paper.ts'
 import { SIDE_FACES } from './side.ts'
 import { SideColumn } from './SideColumn.tsx'
+import { useArrival } from './use-arrival.ts'
 import { type OpenClaim, useClaim } from './use-claim.ts'
 import { useBenchKeys } from './use-bench-keys.ts'
 import { useStandingWords } from './use-standing.ts'
@@ -118,6 +119,8 @@ export interface BenchProps {
   /** what was decided in this sitting, in the order it was */
   readonly handled: readonly Decided[]
   readonly sitting: Sitting
+  /** which way it came along the run */
+  readonly way: 1 | -1
   readonly look: PaperLook
   readonly onLook: (look: PaperLook) => void
   readonly zoom: PaperZoom
@@ -316,7 +319,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
         onCourse={showCourse}
       />
       {notice}
-      <div {...stylex.props(styles.body)}>
+      <div data-arrives="" {...stylex.props(styles.body)}>
         <div
           role="region"
           aria-label={m.review_payloadTitle()}
@@ -392,7 +395,8 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
 }
 
 export function Bench(props: BenchProps) {
-  const { batch, review, sitting, shut } = props
+  const { batch, review, sitting, shut, way } = props
+  useArrival(way)
   const claim = useClaim({
     review,
     batchName: batch.name,

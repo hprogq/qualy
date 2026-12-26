@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
 import { useWhen } from '@qualy/plugin-assessment/client/round'
 import { useDocumentNow } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import type { PublicationDetail, PublicationStage, PublicationSummary } from '../api.ts'
 import { type LineWord, roundLine, type Stretch } from './line.ts'
 import { useWindowWords } from '../words.ts'
@@ -79,6 +81,7 @@ export function RoundStrip({
   others: readonly PublicationSummary[]
   compact?: boolean
 }) {
+  const enters = useEnters()
   const now = useDocumentNow()
   const { day, moment } = useWhen()
   const windowOf = useWindowWords()
@@ -128,7 +131,9 @@ export function RoundStrip({
           {word.text}
         </span>
       ))}
-      <div {...stylex.props(styles.pieces, compact && styles.piecesPhone)}>
+      <div
+        {...stylex.props(styles.pieces, compact && styles.piecesPhone, enters && entrance.drawn)}
+      >
         {line.pieces.map(({ tone, tall }, piece) => (
           <span
             key={piece}

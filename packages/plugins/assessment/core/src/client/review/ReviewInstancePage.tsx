@@ -35,12 +35,11 @@ import { BenchSkeleton } from './bench/BenchSkeleton.tsx'
 import { EndScreen } from './bench/EndScreen.tsx'
 import { HandHead } from './bench/HandHead.tsx'
 import { LostNotice } from './bench/LostNotice.tsx'
-import type { PaperLook } from './bench/Middle.tsx'
 import { QueueList } from './bench/QueueList.tsx'
 import { UndoPill } from './bench/UndoPill.tsx'
 import { usePathOf } from './bench/use-path.ts'
 import { useRun } from './bench/use-run.ts'
-import { paperZoom } from './bench/paper-zoom.ts'
+import { usePaperLook } from './bench/use-paper-look.ts'
 import { useSpot } from './bench/use-spot.ts'
 import type { WordedDecision } from './decide/worded.ts'
 import { listOf } from './desk/run.ts'
@@ -159,8 +158,7 @@ function Desk({ batch }: { batch: BatchDto }) {
   const path = usePathOf(batch.id, review?.itemId)
   const atStart = useSpot('start')
   const atEnd = useSpot('end')
-  const [look, setLook] = useState<PaperLook>({ wide: false })
-  const [zoom] = useState(paperZoom)
+  const { look, setLook, zoom } = usePaperLook()
   const [listed, setListed] = useState<'queue' | 'keys' | null>(null)
   useDraftSweep()
 
@@ -293,9 +291,12 @@ function Desk({ batch }: { batch: BatchDto }) {
     if (taken !== null) goTo(taken.instanceId)
     return taken !== null
   }
+  const way = useRef<1 | -1>(1)
   const move = (step: 1 | -1) => {
     const next = step === 1 ? run.after : run.before
-    if (next !== null) goTo(next)
+    if (next === null) return
+    way.current = step
+    goTo(next)
   }
 
   // the pill keeps its words while it goes
@@ -418,6 +419,7 @@ function Desk({ batch }: { batch: BatchDto }) {
           now={now}
           handled={decisions}
           sitting={sitting}
+          way={way.current}
           look={look}
           onLook={setLook}
           zoom={zoom}

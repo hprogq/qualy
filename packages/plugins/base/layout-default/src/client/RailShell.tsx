@@ -1,7 +1,7 @@
 import { Dock } from './Dock.tsx'
 import { styles } from './rail-shell.styles.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
-import { type ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { PanelLeftIcon } from 'lucide-react'
@@ -37,6 +37,7 @@ import {
 import { Skeleton } from '@qualy/ui/skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { useIsBelow } from '@qualy/ui/use-mobile'
+import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-preferences'
 import { TopBar } from './TopBar.tsx'
 import { AppsBar, BottomBar, MOST_CELLS } from './BottomBar.tsx'
@@ -125,6 +126,7 @@ function RailEntry({
       >
         {({ isActive }) => (
           <>
+            {navigation.selected(isActive) && <span hidden data-lit="" />}
             <NamedIcon name={icon} className={stylex.props(styles.entryIcon).className} />
             <span
               {...stylex.props(
@@ -150,7 +152,19 @@ function RailEntry({
   )
 }
 
-/** one section of a person's record, in the list beside it */
+/** the entries; the ground under the page that is open goes over to the next as it is pressed */
+function RailLines({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLElement>(null)
+  // drawn again as a navigation begins and as it lands, which is when an entry changes
+  useNavigation()
+  useSlidingMark(list, { chosen: 'a:has([data-lit])' })
+  return (
+    <nav ref={list} {...stylex.props(styles.railNav)}>
+      {children}
+    </nav>
+  )
+}
+
 /**
  * One section of a person's record, as a chip in a row.
  *
@@ -446,7 +460,7 @@ function CapableRailShell({
   // in. Held at one width and clipped, nothing inside it moves at all; the
   // entries only fade, which changes no layout.
   const rail = (
-    <nav {...stylex.props(styles.railNav)}>
+    <RailLines>
       {/* Folded, the entries stay - as their icons, named on hover and to a
           screen reader by the words the clip has taken off the screen. */}
       <div {...stylex.props(styles.fadeGroup)}>
@@ -501,7 +515,7 @@ function CapableRailShell({
         ))}
       </div>
       <div {...stylex.props(styles.toggleSeat)}>{toggle(m.shell_toggleSidebar())}</div>
-    </nav>
+    </RailLines>
   )
 
   const shell = (

@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import type { SideFace } from './side.ts'
 import { bench, columns } from './widths.stylex.ts'
 import * as m from '#messages'
@@ -33,6 +34,8 @@ const styles = stylex.create({
   },
   out: { display: 'flex' },
   tabs: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     boxSizing: 'border-box',
     height: 46,
@@ -109,6 +112,7 @@ export function SideColumn({
   children: ReactNode
 }) {
   const list = useRef<HTMLDivElement | null>(null)
+  useSlidingMark(list)
   const step = (event: React.KeyboardEvent) => {
     const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (by === 0) return

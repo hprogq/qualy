@@ -1,9 +1,10 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 
+import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 
@@ -52,6 +53,8 @@ const styles = stylex.create({
     paddingInlineEnd: 14,
   },
   scroller: {
+    position: 'relative',
+    isolation: 'isolate',
     minHeight: 0,
     flexGrow: 1,
     flexShrink: 1,
@@ -329,8 +332,10 @@ export function ContentsHead({
 
 /** the lines, scrolling in their own room */
 export function ContentsList({ children, label }: { children: ReactNode; label?: string }) {
+  const list = useRef<HTMLElement>(null)
+  useSlidingMark(list, { chosen: '[data-chosen]' })
   return (
-    <nav aria-label={label} data-slot="folio-lines" {...stylex.props(styles.scroller)}>
+    <nav ref={list} aria-label={label} data-slot="folio-lines" {...stylex.props(styles.scroller)}>
       <div {...stylex.props(styles.list)}>{children}</div>
     </nav>
   )

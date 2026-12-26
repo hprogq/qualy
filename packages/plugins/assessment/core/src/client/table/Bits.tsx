@@ -1,5 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import type { Bit } from './drawing.ts'
 
 // A strip of what a column holds. It is for the eye and the pointer: whoever
@@ -19,6 +21,8 @@ const styles = stylex.create({
     flexBasis: '0%',
     minWidth: 1,
     borderRadius: 1.5,
+    transitionProperty: 'background-color, height',
+    transitionDuration: '200ms',
   },
   picks: {
     cursor: 'pointer',
@@ -59,11 +63,16 @@ export function Bits({
   titleOf: (of: NonNullable<Bit['of']>) => string
   onPick?: ((of: NonNullable<Bit['of']>, at: number) => void) | undefined
 }) {
+  const enters = useEnters()
   return (
     <div
       aria-hidden
       data-slot="bits"
-      {...stylex.props(styles.strip, size === 'small' ? styles.small : styles.large)}
+      {...stylex.props(
+        styles.strip,
+        size === 'small' ? styles.small : styles.large,
+        enters && entrance.drawn,
+      )}
     >
       {bits.map((bit, at) => {
         const { of } = bit

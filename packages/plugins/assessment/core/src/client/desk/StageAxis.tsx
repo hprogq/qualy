@@ -1,6 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { useWhen } from '../batch/when.ts'
 import { axisOf, type AxisStage, type AxisWord } from './axis.ts'
 import { usePieces } from './use-pieces.ts'
@@ -77,6 +79,7 @@ export function StageAxis({
   dues: readonly number[]
   near: number | null
 }) {
+  const enters = useEnters()
   const { count, least } = usePieces()
   const { day } = useWhen()
   const axis = axisOf({
@@ -120,7 +123,7 @@ export function StageAxis({
           {word.text}
         </span>
       ))}
-      <div {...stylex.props(styles.pieces)}>
+      <div {...stylex.props(styles.pieces, enters && entrance.drawn)}>
         {axis.pieces.map((piece, index) => (
           <span
             key={index}

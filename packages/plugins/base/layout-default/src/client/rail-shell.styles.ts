@@ -208,6 +208,8 @@ export const styles = stylex.create({
   },
   // the rail is always its full width; the column around it is what narrows
   railNav: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     height: '100%',
     width: 224,

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -6,6 +6,7 @@ import { Button } from '@qualy/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BasisTab } from './BasisTab.tsx'
 import type { BenchProps } from './Bench.tsx'
@@ -28,6 +29,8 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   tabs: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     flexShrink: 0,
     gap: 22,
@@ -276,6 +279,8 @@ export function Hand({
   const { batch, review, shut, window, now, notice, head } = props
   const { papers, others, passing } = claim
   const [face, setFace] = useState<Face>('filed')
+  const tabs = useRef<HTMLDivElement | null>(null)
+  useSlidingMark(tabs)
   const [papersOpen, setPapersOpen] = useState(false)
   // a sheet keeps what it shows while it goes down
   const other = useLingering(claim.other)
@@ -330,7 +335,7 @@ export function Hand({
           <PaperCover id={first.id} many={papers.length} onPick={() => showPapers()} />
         )}
       </ClaimHead>
-      <div role="tablist" aria-label={m.bench_faces()} {...stylex.props(styles.tabs)}>
+      <div ref={tabs} role="tablist" aria-label={m.bench_faces()} {...stylex.props(styles.tabs)}>
         {faces.map((one) => (
           <button
             key={one.face}
@@ -349,7 +354,13 @@ export function Hand({
         ))}
       </div>
       {notice}
-      <div key={face} role="tabpanel" data-testid="bench-face" {...stylex.props(styles.face)}>
+      <div
+        key={face}
+        role="tabpanel"
+        data-testid="bench-face"
+        data-arrives=""
+        {...stylex.props(styles.face)}
+      >
         {face === 'filed' ? (
           <>
             <Notices notices={claim.notices} comparison={claim.comparison} />

@@ -6,6 +6,7 @@ import { Tabs as MTabs } from '@mantine/core'
 
 import { tokens } from '../theme/tokens.stylex.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
+import { useSlidingMark } from '../hooks/use-sliding-mark.ts'
 import { seatOf } from '../lib/xstyle.ts'
 
 // A row of exclusive views under an underline. The behavior - roving
@@ -48,6 +49,8 @@ const styles = stylex.create({
   // height is crushed against the first. Where there is genuinely not enough
   // room the row scrolls, which keeps every name readable at its own width.
   list: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'inline-flex',
     alignItems: 'center',
     gap: 4,
@@ -215,8 +218,11 @@ function TabsList({
   'aria-label'?: string
 }) {
   const { variant } = React.use(TabsCtx)
+  const list = React.useRef<HTMLDivElement>(null)
+  useSlidingMark(list, variant === 'line' ? { mark: '[data-slot="tabs-line"]' } : {})
   return (
     <MTabs.List
+      ref={list}
       data-slot="tabs-list"
       {...rest}
       {...seatOf(
@@ -272,7 +278,9 @@ function TabsTrigger({
       )}
     >
       {children}
-      {reading && !segmented && <span aria-hidden {...stylex.props(styles.underline)} />}
+      {reading && !segmented && (
+        <span aria-hidden data-slot="tabs-line" {...stylex.props(styles.underline)} />
+      )}
     </MTabs.Tab>
   )
 }

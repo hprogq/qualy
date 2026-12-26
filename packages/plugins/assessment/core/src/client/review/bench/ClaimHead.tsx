@@ -268,7 +268,7 @@ export function ClaimHead({
   const revisit = revisitOf(review)
   const answered = review.supplements.some((ask) => ask.status === 'answered')
   return (
-    <div {...stylex.props(styles.head)}>
+    <div data-arrives="" {...stylex.props(styles.head)}>
       <ClaimRing
         state={state}
         course={course}

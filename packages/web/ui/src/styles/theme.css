@@ -261,6 +261,26 @@
       transform: translate(var(--q-drop-x, 0px), var(--q-drop-y, -4px));
     }
   }
+  /* what is added to a page that is there already (lib/entrance.ts) */
+  @keyframes q-draw-out {
+    from {
+      clip-path: inset(-24px 100% -24px -4px);
+    }
+    to {
+      clip-path: inset(-24px -4px -24px -4px);
+    }
+  }
+  @keyframes q-grow-up {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes q-come-up {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
   @keyframes q-slide-in-right {
     from {
       transform: translateX(100%);

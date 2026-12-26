@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
 import { OutlineLegend } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { allotted } from './drawing.ts'
 import * as m from '#messages'
 
@@ -79,8 +81,8 @@ const styles = stylex.create({
     flexShrink: 1,
     flexBasis: '0%',
     borderRadius: 1.5,
-    transitionProperty: 'opacity',
-    transitionDuration: '150ms',
+    transitionProperty: 'opacity, background-color, height',
+    transitionDuration: '200ms',
   },
   // the first of each, so two of one colour side by side are still two
   begins: { height: 14 },
@@ -161,6 +163,7 @@ export function PartStrip({
   chosen: readonly string[]
   pieces?: number
 }) {
+  const enters = useEnters()
   const given = allotted(
     parts.map(({ many }) => many),
     pieces,
@@ -169,7 +172,7 @@ export function PartStrip({
     Array.from({ length: given[at]! }, (_, index) => ({ ...part, first: index === 0 })),
   )
   return (
-    <div aria-hidden {...stylex.props(styles.strip)}>
+    <div aria-hidden {...stylex.props(styles.strip, enters && entrance.drawn)}>
       {drawn.length === 0
         ? Array.from({ length: pieces }, (_, at) => (
             <span key={at} {...stylex.props(styles.piece, styles.none)} />

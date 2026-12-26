@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import * as m from '#messages'
 
 // The drawer one thing is read in beside the list it stands in: what it is
@@ -171,7 +172,13 @@ const styles = stylex.create({
   },
   factDue: { color: tokens.warningForeground },
   factLess: { color: tokens.danger },
-  tabs: { display: 'flex', gap: 24, marginBlockStart: 12 },
+  tabs: {
+    position: 'relative',
+    isolation: 'isolate',
+    display: 'flex',
+    gap: 24,
+    marginBlockStart: 12,
+  },
   tab: {
     height: 44,
     padding: 0,
@@ -390,6 +397,8 @@ export function DetailFace({
 }) {
   const risen = use(Risen)
   const head = useWalkKeys(place)
+  const tabs = useRef<HTMLDivElement | null>(null)
+  useSlidingMark(tabs)
   const [half, setHalf] = useState<'main' | 'aside'>('main')
   const mainAt = useRef<HTMLDivElement | null>(null)
   const asideAt = useRef<HTMLElement | null>(null)
@@ -502,7 +511,7 @@ export function DetailFace({
         </div>
         {aside !== null && (
           <AtWidth below={768}>
-            <div role="tablist" aria-label={label} {...stylex.props(styles.tabs)}>
+            <div ref={tabs} role="tablist" aria-label={label} {...stylex.props(styles.tabs)}>
               {(['main', 'aside'] as const).map((one) => {
                 const { name, count } = one === 'main' ? main : aside
                 return (

@@ -1,6 +1,8 @@
 import { memo, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { useWhen } from '../batch/when.ts'
 import type { FlowDto, ReviewsDto } from './dto.ts'
 import { tones } from './marks.stylex.ts'
@@ -149,6 +151,7 @@ export function FlowChart({
   compact: boolean
 }) {
   const when = useWhen()
+  const enters = useEnters()
   const [seen, setSeen] = useState<number | null>(null)
   const all = useMemo(() => [...flow.columns, ...flow.ahead], [flow])
   const until = flow.from + all.length * flow.width
@@ -250,6 +253,7 @@ export function FlowChart({
               <Column
                 key={one.at}
                 index={index}
+                of={enters ? all.length : 0}
                 passed={one.passed}
                 refused={one.refused}
                 reviewing={one.reviewing}
@@ -296,6 +300,7 @@ export function FlowChart({
 
 const Column = memo(function Column({
   index,
+  of,
   ahead,
   each,
   tall,
@@ -303,6 +308,8 @@ const Column = memo(function Column({
   ...parts
 }: Record<(typeof KINDS)[number], number> & {
   index: number
+  /** how many there are, as they grow one after another; none where they are simply there */
+  of: number
   ahead: boolean
   each: number
   tall: number
@@ -310,7 +317,10 @@ const Column = memo(function Column({
 }) {
   const tone = ahead ? AHEAD : NOW
   return (
-    <div onPointerEnter={() => onSee(index)} {...stylex.props(styles.column)}>
+    <div
+      onPointerEnter={() => onSee(index)}
+      {...stylex.props(styles.column, of > 0 && entrance.grows(index, of))}
+    >
       {KINDS.flatMap((kind) =>
         piecesOf(parts[kind], each).map((share, at) => (
           <span

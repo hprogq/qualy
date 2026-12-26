@@ -1,6 +1,8 @@
 import { type KeyboardEvent, memo, type PointerEvent, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { axisOf, type Column, columnsOf, type Spread } from '../../statistics/figures.ts'
 import { percent, score } from './format.ts'
 import { tones } from './marks.stylex.ts'
@@ -112,6 +114,7 @@ export function SpreadChart({
   within: number
   compact: boolean
 }) {
+  const enters = useEnters()
   const room = compact ? PHONE : DESK
   const { line, people } = moves
   const cut = line?.cut ?? null
@@ -186,6 +189,7 @@ export function SpreadChart({
             <Pieces
               key={index}
               index={index}
+              of={enters ? columns.length : 0}
               inside={column.inside}
               near={column.near}
               outside={column.outside}
@@ -266,15 +270,26 @@ const countOf = ({ inside, near, outside }: Column): number => inside + near + o
 /** one column: only the few the line passes over are drawn again as it moves */
 const Pieces = memo(function Pieces({
   index,
+  of,
   inside,
   near,
   outside,
   each,
   tall,
   onSee,
-}: Column & { index: number; each: number; tall: number; onSee: (index: number) => void }) {
+}: Column & {
+  index: number
+  /** how many there are, as they grow one after another; none where they are simply there */
+  of: number
+  each: number
+  tall: number
+  onSee: (index: number) => void
+}) {
   return (
-    <div onPointerEnter={() => onSee(index)} {...stylex.props(styles.column)}>
+    <div
+      onPointerEnter={() => onSee(index)}
+      {...stylex.props(styles.column, of > 0 && entrance.grows(index, of))}
+    >
       {(
         [
           [styles.inside, inside],
