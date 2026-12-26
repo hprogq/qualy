@@ -11,7 +11,8 @@ import ExcelJS from 'exceljs'
 // somebody's identifier, and one that begins with an equals sign is not a
 // formula.
 
-export type CellKind = 'text' | 'number' | 'amount' | 'date' | 'moment'
+/** `share` is a part of one, which a reader is shown in per cent */
+export type CellKind = 'text' | 'number' | 'amount' | 'share' | 'date' | 'moment'
 
 export interface SheetColumn {
   readonly header: string
@@ -43,6 +44,7 @@ export interface WorkbookWriter {
 const FORMAT: Readonly<Partial<Record<CellKind, string>>> = {
   text: '@',
   amount: '0.00',
+  share: '0.0%',
   date: 'yyyy-mm-dd',
   moment: 'yyyy-mm-dd hh:mm',
 }

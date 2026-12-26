@@ -10,9 +10,10 @@ describe('writing a workbook', () => {
       { header: 'Place', kind: 'number', width: 10 },
       { header: 'Held', kind: 'date', width: 12 },
       { header: 'Filed', kind: 'moment', width: 18 },
+      { header: 'Passed', kind: 'share', width: 10 },
     ])
-    sheet.row(['0012340', '2.50', 3, '2026-02-28', '2026-03-01 09:05'])
-    sheet.row(['=1+1', null, null, 'soon', null])
+    sheet.row(['0012340', '2.50', 3, '2026-02-28', '2026-03-01 09:05', 0.954])
+    sheet.row(['=1+1', null, null, 'soon', null, null])
     sheet.close()
     const read = await openWorkbook(await book.finish())
     const first = read.getWorksheet('Claims')!
@@ -22,6 +23,9 @@ describe('writing a workbook', () => {
     expect(first.getCell('C2').value).toBe(3)
     expect(cellText(first.getCell('D2'), 2)).toBe('2026-02-28')
     expect((first.getCell('E2').value as Date).toISOString()).toBe('2026-03-01T09:05:00.000Z')
+    // a part of one stays one to be reckoned with, and is read in per cent
+    expect(first.getCell('F2').value).toBe(0.954)
+    expect(first.getCell('F2').numFmt).toBe('0.0%')
     // words that look like a formula are words, and a day nobody can read is what was written
     expect(first.getCell('A3').value).toBe('=1+1')
     expect(first.getCell('D3').value).toBe('soon')
