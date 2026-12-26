@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useFocusBack } from '../lib/use-focus-back.ts'
 
 /**
  * A layer's presence, owning the exit the widget library cannot play.
@@ -12,18 +13,25 @@ import { useEffect, useState } from 'react'
  * turns false - however the close arrived - and is marked closing for the
  * stylesheet to play the way out.
  *
- * It is always shown from an effect, the first time as well. The library
- * remembers what held the focus only when it sees itself open, so a layer
- * fetched when it was first asked for, and mounted open, would otherwise
- * leave its reader at the top of the page once it closed. And an effect runs
+ * It is always shown from an effect, the first time as well. Until then
+ * nothing of the layer is there, and whatever holds the focus is what asked
+ * for it and is owed it back (lib/use-focus-back.ts). And an effect runs
  * after the key that asked for the layer is done with: an Escape that brings
  * up a question must not be heard by the question.
  */
-export function useExit(open: boolean, ms: number): { shown: boolean; closing: boolean } {
+export function useExit(
+  open: boolean,
+  ms: number,
+  layer: RefObject<HTMLElement | null>,
+): { shown: boolean; closing: boolean } {
   const [shown, setShown] = useState(false)
   const [closing, setClosing] = useState(false)
+  const opener = useRef<HTMLElement | null>(null)
+  useFocusBack(shown, opener, layer)
   useEffect(() => {
     if (open) {
+      const at = document.activeElement
+      if (!shown) opener.current = at instanceof HTMLElement && at !== document.body ? at : null
       setClosing(false)
       setShown(true)
       return

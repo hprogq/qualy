@@ -255,7 +255,8 @@ function AlertDialogContent({
   size?: 'default' | 'sm'
 }) {
   const { open, setOpen, descriptionId, hasDescription } = useAlert()
-  const { shown, closing } = useExit(open, EXIT_MS)
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const { shown, closing } = useExit(open, EXIT_MS, contentRef)
   const [hasMedia, setHasMedia] = React.useState(false)
   const layout = React.useMemo<AlertLayout>(
     () => ({ roomy: size === 'default', hasMedia, setHasMedia }),
@@ -274,7 +275,6 @@ function AlertDialogContent({
   // description arrives later (effect).
   const a11y = React.useRef({ hasDescription, descriptionId })
   a11y.current = { hasDescription, descriptionId }
-  const contentRef = React.useRef<HTMLDivElement | null>(null)
   const applyA11y = React.useCallback((el?: HTMLDivElement | null) => {
     const node = el === undefined ? contentRef.current : el
     if (el !== undefined) contentRef.current = el
@@ -297,7 +297,8 @@ function AlertDialogContent({
       onClose={() => setOpen(false)}
       centered
       trapFocus
-      returnFocus
+      // see lib/use-focus-back.ts
+      returnFocus={false}
       lockScroll
       closeOnEscape={!closing}
       // an alert is answered, not dismissed by a stray click on the page

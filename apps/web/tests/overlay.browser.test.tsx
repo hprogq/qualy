@@ -1,8 +1,14 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { ConfirmDialog, FormDialog, SidePanel } from '@qualy/ui/admin'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogTitle,
+} from '@qualy/ui/alert-dialog'
 import { Button } from '@qualy/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
@@ -256,6 +262,87 @@ describe('a layer that mounts already open', () => {
       await expect.poll(() => document.activeElement).toBe(from)
     }
   })
+})
+
+/**
+ * A layer over a page that takes its time to be drawn. The widget's own
+ * memory of what held the focus was written after the widget had moved the
+ * focus into the layer, whenever drawing took longer than a timer does, and
+ * the keyboard was given back to the layer that had just gone.
+ */
+describe('a layer over a heavy page', () => {
+  /** as long as a page of a few thousand marks takes to be put up */
+  function Heavy() {
+    useLayoutEffect(() => {
+      const until = performance.now() + 60
+      while (performance.now() < until);
+    }, [])
+    return <p>Held</p>
+  }
+  function Page({ stays }: { stays: boolean }) {
+    const [open, setOpen] = useState<'panel' | 'form' | 'question' | null>(null)
+    const shut = () => setOpen(null)
+    // a layer may stay on the page while it is shut, or be gone with it
+    const is = (one: 'panel' | 'form' | 'question') => stays || open === one
+    return (
+      <UiProvider scheme="light">
+        {(['panel', 'form', 'question'] as const).map((one) => (
+          <Button key={one} onClick={() => setOpen(one)}>
+            {one}
+          </Button>
+        ))}
+        {is('panel') && (
+          <SidePanel open={open === 'panel'} title="Held" onClose={shut}>
+            <Heavy />
+          </SidePanel>
+        )}
+        {is('form') && (
+          <FormDialog
+            open={open === 'form'}
+            title="Held"
+            onClose={shut}
+            footer={<Button>save</Button>}
+          >
+            <Heavy />
+          </FormDialog>
+        )}
+        {is('question') && (
+          <AlertDialog open={open === 'question'} onOpenChange={(next) => !next && shut()}>
+            <AlertDialogContent>
+              <AlertDialogTitle>Held</AlertDialogTitle>
+              <Heavy />
+              <AlertDialogCancel>Close</AlertDialogCancel>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </UiProvider>
+    )
+  }
+
+  for (const [how, stays] of [
+    ['stays on it while it is shut', true],
+    ['is gone from it as it is shut', false],
+  ] as const)
+    it(`gives the focus back to what opened it, where it ${how}`, async () => {
+      await render(<Page stays={stays} />)
+      for (const [opener, role] of [
+        ['panel', 'dialog'],
+        ['form', 'dialog'],
+        ['question', 'alertdialog'],
+      ] as const) {
+        const key = page.getByRole('button', { name: opener })
+        await expect.element(key).toBeVisible()
+        const from = key.element() as HTMLElement
+        from.focus()
+        await userEvent.keyboard('{Enter}')
+        const layer = page.getByRole(role)
+        await expect.element(layer).toBeVisible()
+        await expect.poll(() => layer.element().contains(document.activeElement)).toBe(true)
+        await userEvent.keyboard('{Escape}')
+        await expect.poll(() => layer.elements().length).toBe(0)
+        await expect.poll(() => document.activeElement).toBe(from)
+      }
+    })
 })
 
 describe('two modals trading places', () => {

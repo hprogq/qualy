@@ -296,7 +296,8 @@ function DialogContent({
   xstyle?: stylex.StyleXStyles
 }) {
   const { open, setOpen, descriptionId, hasDescription } = useDialog()
-  const { shown, closing } = useExit(open, EXIT_MS)
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const { shown, closing } = useExit(open, EXIT_MS, contentRef)
   // Compensation, not preference: the library hard-codes aria-describedby
   // after spreading props (undefined without its own Body element), so the
   // association with the product's description paragraph is written on the
@@ -310,7 +311,6 @@ function DialogContent({
   // component's renders) and when the description arrives later (effect).
   const a11y = React.useRef({ hasDescription, descriptionId })
   a11y.current = { hasDescription, descriptionId }
-  const contentRef = React.useRef<HTMLDivElement | null>(null)
   const applyA11y = React.useCallback((el?: HTMLDivElement | null) => {
     const node = el === undefined ? contentRef.current : el
     if (el !== undefined) contentRef.current = el
@@ -332,7 +332,8 @@ function DialogContent({
       onClose={() => setOpen(false)}
       centered
       trapFocus
-      returnFocus
+      // see lib/use-focus-back.ts
+      returnFocus={false}
       lockScroll
       closeOnEscape={!closing}
       closeOnClickOutside={!closing}

@@ -386,11 +386,11 @@ function SheetContent({
   xstyle?: stylex.StyleXStyles
 }) {
   const { open, setOpen } = useSheet()
-  const { shown, closing } = useExit(open, EXIT_MS)
-  const photoOpen = usePhotoViewerOpen(open)
   // a STABLE ref object - the focus trap re-runs its focus routine when
   // the content ref identity changes
   const contentRef = React.useRef<HTMLDivElement>(null)
+  const { shown, closing } = useExit(open, EXIT_MS, contentRef)
+  const photoOpen = usePhotoViewerOpen(open)
   const dragHandlers = useDragDismiss(
     side === 'bottom',
     closing,
@@ -398,7 +398,7 @@ function SheetContent({
     () => setOpen(false),
   )
   // the page behind a modal leaves the conversation entirely - once the panel
-  // is there, and has seen what held the focus as it came
+  // is there, and no longer than it is open
   const standing = open && shown
   React.useEffect(() => {
     if (!standing) return
@@ -410,7 +410,8 @@ function SheetContent({
       onClose={() => setOpen(false)}
       position={side}
       trapFocus
-      returnFocus
+      // see lib/use-focus-back.ts
+      returnFocus={false}
       lockScroll
       closeOnEscape={!photoOpen && !closing}
       closeOnClickOutside
