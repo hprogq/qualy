@@ -62,7 +62,7 @@ describe('what has the keyboard', () => {
   }, 20_000)
 
   it('is the value that is still owed, and then why it was changed', async () => {
-    await open({ reviews: [reviewOf({ recognitionForm: form({}) as never })] })
+    await open({ reviews: [reviewOf({ recognitionForm: form({}) })] })
     await userEvent.keyboard('a')
     await expect.poll(has).toBe(field())
     // tried all the same, it is gone to again
@@ -79,7 +79,7 @@ describe('what has the keyboard', () => {
   })
 
   it('is why, where a value was changed before the window was opened', async () => {
-    await open({ reviews: [reviewOf({ recognitionForm: form({ place: 1 }) as never })] })
+    await open({ reviews: [reviewOf({ recognitionForm: form({ place: 1 }) })] })
     await userEvent.fill(field(), '2')
     await userEvent.keyboard('{Escape}')
     await userEvent.keyboard('a')

@@ -47,7 +47,7 @@ export function DeskOutline({
   quiet?: boolean
 }) {
   const words = [m.queue_waiting(), m.queue_asked(), m.queue_done()]
-  const at = Math.max(0, VIEWS.indexOf(place.view as (typeof VIEWS)[number]))
+  const at = Math.max(0, VIEWS.indexOf(place.view))
   return (
     <FolioOutline
       quiet={quiet}

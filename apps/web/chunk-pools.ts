@@ -80,7 +80,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|outline[\\/][a-z]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-enters|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|outline[\\/][a-z]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
@@ -122,7 +122,16 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // it follows what happens.
     {
       name: 'page-parts',
-      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:folio[\\/][A-Za-z.]+|tabs|ring|search-field|live-mark|admin[\\/]page)\.tsx?$/,
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:folio[\\/][A-Za-z.]+|tabs|search-field|live-mark|admin[\\/]page)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // The product's ring, and what stands under it where a list has nothing
+    // in it: every list may come to that, those of pages without a sheet too.
+    // How things come onto a page and go over to one another stands with them.
+    {
+      name: 'ring',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/](?:lib[\\/]entrance|hooks[\\/]use-sliding-mark|components[\\/](?:ring|nothing))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

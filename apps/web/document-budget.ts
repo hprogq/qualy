@@ -29,62 +29,61 @@ const STAFF_BADGES = [
   'slot:workspace-shell/navigation-badge:assessment/reviews-waiting',
 ]
 
-// Brotli q11 per JS file. Requests: baseline + max(5, ceil(5%)); bytes:
-// +10%, rounded up to 5 KiB (ADR 0011). Baselines measured 2026-11-08 on
-// the server-drawn build, pooled as the page-rendered one was
-// (chunk-pools.ts): login 61 / 390345, batches 85 / 449342, batch-overview
-// 83 / 434414, my-entries 113 / 526976, org-tree 75 / 421652 (JS requests /
-// Brotli bytes). The requests are the page-rendered build's within four;
-// the bytes 7-10% more, the server-drawn router and the Flight client.
+// Brotli q11 per JS file. Measured on 2026-12-26, after the pages of a round
+// had been rebuilt and the files of a page pooled by what is asked for
+// together (chunk-pools.ts): login 42 / 410025, batches 60 / 497752,
+// batch-overview 60 / 497616, my-entries 75 / 561846, org-tree 51 / 463843
+// (JS requests / Brotli bytes). On 2026-11-08 the same five were 61 / 390345,
+// 85 / 449342, 83 / 434414, 113 / 526976 and 75 / 421652: a third of the
+// requests went, and part of the bytes that came are what a pool brings along.
 //
-// batch-overview was measured again on 2026-12-25 at 80 / 481371, once the
-// round's front page had been rebuilt; it is held 4% over that rather than
-// 10%, which is room for the endpoints every page of a round knows of and
-// for little else.
+// Each is held to what it was measured at and a little: five requests, 3% of
+// the bytes, four of the smallest files. A budget further off lets a page
+// grow for months before anybody hears of it.
 export const documentBudgets: readonly ScreenBudget[] = [
   {
     name: 'login',
     surfaces: ['page:auth/login', 'layout:blank-shell/v1', 'login:local'],
-    requests: 66,
-    brotli: 420 * 1024,
-    small1: 23,
-    small2: 26,
+    requests: 47,
+    brotli: 413 * 1024,
+    small1: 12,
+    small2: 17,
   },
   {
     name: 'batches',
     surfaces: ['page:assessment/batches', 'layout:app-shell/v1'],
     slots: TOP_BAR_SLOTS,
-    requests: 90,
-    brotli: 485 * 1024,
-    small1: 27,
-    small2: 38,
+    requests: 65,
+    brotli: 501 * 1024,
+    small1: 12,
+    small2: 21,
   },
   {
     name: 'batch-overview',
     surfaces: ['page:assessment/batch', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...STAFF_BADGES, ...RAIL_SLOTS],
-    requests: 88,
-    brotli: 490 * 1024,
-    small1: 29,
-    small2: 38,
+    requests: 65,
+    brotli: 501 * 1024,
+    small1: 12,
+    small2: 20,
   },
   {
     name: 'my-entries',
     surfaces: ['page:assessment/batch-my-entries', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...RAIL_SLOTS],
-    requests: 119,
-    brotli: 570 * 1024,
-    small1: 39,
-    small2: 53,
+    requests: 80,
+    brotli: 566 * 1024,
+    small1: 14,
+    small2: 23,
   },
   {
     name: 'org-tree',
     surfaces: ['page:org/page', 'layout:app-shell/v1'],
     slots: [...TOP_BAR_SLOTS, 'slot:app-shell/navigation-badge:llm/attention'],
-    requests: 80,
-    brotli: 455 * 1024,
-    small1: 28,
-    small2: 34,
+    requests: 56,
+    brotli: 467 * 1024,
+    small1: 13,
+    small2: 19,
   },
 ]
 

@@ -107,6 +107,8 @@ export function AccessOutline({
       ) : place.tab === 'people' ? (
         <OutlineTable
           facts
+          // what may be done and what may be seen have a name over their columns
+          headHeight={93}
           height={42}
           columns={[
             { name: m.access_columnPerson(), width: 208, lead: 'box', beside: true },

@@ -9,7 +9,7 @@ import { earlyPressesScript } from '../src/rsc/early-presses.ts'
 // each node it takes over, which is put there here by hand.
 
 const start = () => {
-  // eslint-disable-next-line no-implied-eval, no-new-func -- the document's own way of running it
+  // eslint-disable-next-line no-implied-eval -- the document's own way of running it
   new Function('root', `${earlyPressesScript}(root)`)(document.documentElement)
 }
 const takeOver = (node: Element) => {
