@@ -60,13 +60,13 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // page's included; and how that reader is shown once there is one.
     {
       name: 'own-session',
-      test: /[\\/]packages[\\/]plugins[\\/](?:base[\\/]auth[\\/]src[\\/](?:api[\\/](?:session|login-icons|self)|client[\\/](?:api|locale-choice))|infra[\\/]captcha[\\/]src[\\/]contract)\.tsx?$/,
+      test: /[\\/]packages[\\/]plugins[\\/](?:base[\\/]auth[\\/]src[\\/](?:api[\\/](?:session|login-icons|self|users|user-types)|api|client[\\/](?:api|locale-choice))|infra[\\/]captcha[\\/]src[\\/]contract)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
     {
       name: 'reader-marks',
-      test: /[\\/]base[\\/]auth[\\/]src[\\/]client[\\/](?:initials|identity|identity-bits)\.tsx?$/,
+      test: /[\\/]base[\\/]auth[\\/]src[\\/]client[\\/](?:initials|identity|identity-bits|UserMenu|DrawerAccount|DrawerIdentity|DrawerSignOut)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -80,8 +80,19 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|outline[\\/][a-z]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
+      includeDependenciesRecursively: false,
+    },
+    // What every document draws with besides that foundation: the boxes that
+    // open over a page, the words for what failed, the gate around a page
+    // being left and the slots a shell offers. Each is a file or two that
+    // nothing asks for alone, and by who imports them they were twenty
+    // requests of every document, the sign-in page's included.
+    {
+      name: 'document-parts',
+      test: /[\\/]packages[\\/]web[\\/](?:ui[\\/]src[\\/](?:hooks[\\/]use-exit|components[\\/](?:toast|button|dialog|dropdown-menu|sheet|alert-dialog|resource-state|admin[\\/]dialog))|runtime[\\/]src[\\/](?:surfaces[\\/](?:registry|component-boundary|slot-reference|surfaces)|feedback[\\/](?:ProblemReference|load-failure)|document[\\/]document-title))\.tsx?$/,
+      priority: 3,
       includeDependenciesRecursively: false,
     },
     // The parts of a form, in two: what the sign-in page draws as well, and
@@ -94,7 +105,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     },
     {
       name: 'form-parts',
-      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:field|separator|empty-field|radio-group|textarea|count)\.tsx$/,
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/](?:lib[\\/]instant|components[\\/](?:field|separator|empty-field|radio-group|textarea|count|select|switch|stepper|alert|admin[\\/](?:async|field)))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -106,13 +117,31 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       priority: 3,
       includeDependenciesRecursively: false,
     },
+    // What a page with contents beside a sheet is laid out with: the sheet and
+    // its head, its tabs, the field it is searched in and the mark that says
+    // it follows what happens.
+    {
+      name: 'page-parts',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:folio[\\/][A-Za-z.]+|tabs|ring|search-field|live-mark|admin[\\/]page)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // The assistant's place beside every page: whether it is there, and what
+    // it is asked with. What it shows is fetched when it is opened.
+    {
+      name: 'assistant-frame',
+      test: /[\\/]packages[\\/]plugins[\\/]infra[\\/](?:assistant[\\/]src[\\/](?:errors|input|view|api|client[\\/](?:api|access|dock|dock-state))|llm[\\/]src[\\/](?:tenant-errors|api))\.ts$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
     // What stands over every page of a round and beside it: where the round
-    // is in its timeline, how long is left, and the word that something
-    // changed. The whole timeline and what each stage allows open from there,
-    // and are fetched then.
+    // is in its timeline, how long is left, the word that something changed,
+    // and what waits on the reader, told beside the pages of the rail. The
+    // whole timeline and what each stage allows open from there, and are
+    // fetched then.
     {
       name: 'round-frame',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|use-now|absence|capabilities|deadline-clock)|desk[\\/]Unreadable|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]stage-words)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|use-now|absence|capabilities|deadline-clock|admin-alerts|admin-alert-reads|BatchScreen)|desk[\\/](?:Unreadable|DeskBadge)|overview-reads|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]QueueBadge)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -121,7 +150,24 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // a page that asks only what state it is in stands under that bar.
     {
       name: 'batch-marks',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone|progress|countdown\.stylex)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone|progress|BatchProgress|calendar|countdown\.stylex)|review[\\/]stage-words|table[\\/]place)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // What the pages that list what a round holds are made of: the table and
+    // its columns, the filters, the questions beside it and the foot. Five
+    // pages draw them all, and none of the others draws any. The outline a
+    // page of a round waits in stands apart, with the two leaves of these
+    // that pages without a table use.
+    {
+      name: 'round-lists',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:table[\\/](?!place\.|use-find\.|unit-lines\.)[A-Za-z-]+|contents[\\/][A-Za-z-]+|review[\\/]desk[\\/]NothingHere|round-claims[\\/](?:Worth|standing|to-check))\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: 'round-outline',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:outline[\\/][A-Za-z]+|table[\\/](?:use-find|unit-lines))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -147,7 +193,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // and what it waits for. What opens one is fetched when one is opened.
     {
       name: 'claim-shape',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/]claims[\\/](?:model|words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:claims[\\/](?:model|words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)|desk[\\/](?:stages|tasks))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
