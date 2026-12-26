@@ -5,7 +5,15 @@ import { SLOT_REFERENCE_PATH, slotReferenceHref } from '@qualy/ui-contract'
 import { collectWebPlugins } from '@qualy/web-build/collect'
 import { acceptAccessPaint } from './access-paint.ts'
 import { acceptEntries } from './entries.ts'
-import { hydrated, inPage, manifestOf, pageOf, signedInContext, signIn } from './reader.ts'
+import {
+  hydrated,
+  inPage,
+  manifestOf,
+  pageOf,
+  signedInContext,
+  sessionOf,
+  signIn,
+} from './reader.ts'
 import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
 import { LANGUAGE } from '../support/formula-chain.ts'
 import { accounts, check, type Scratch, site } from './run.ts'
@@ -51,7 +59,7 @@ export const underPolicy = async (browser: Browser) => {
   const markup = await response!.text()
   check('draws the recent login method in the initial HTML', markup.includes('data-last="true"'))
   const bootstrap = markup.match(
-    /<script\b[^>]*>(\(function\(\)\{var root=document\.documentElement;[\s\S]*?)<\/script>/,
+    /<script\b[^>]*>((?:(?!<\/script>)[\s\S])*var root=document\.documentElement;[\s\S]*?)<\/script>/,
   )?.[1]
   check(
     'emits the first-paint bootstrap compactly',
@@ -384,12 +392,14 @@ export const guardedNavigation = async (browser: Browser, batch: string) => {
     await name.fill('RSC acceptance preserved draft')
     await dirty()
     const original = await name.elementHandle()
+    // a page nobody was on yet: the one just left is kept, and asks the server nothing
+    const elsewhere = `${address}/phases`
     await page.route(
-      (url) => url.pathname === address + '.rsc',
+      (url) => url.pathname === elsewhere + '.rsc',
       (route) =>
         route.continue({ headers: { ...route.request().headers(), [RELEASE_HEADER]: 'r-older' } }),
     )
-    await navigate(address)
+    await navigate(elsewhere)
     await question.getByRole('button', { name: /放弃修改|Discard/ }).click()
     await page.locator('[data-release-recovery]').waitFor({ timeout: 10_000 })
     const preserved = await original.evaluate((element) => {
@@ -481,7 +491,7 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
   )
   const response = await fetch(`${site}/api/assessment/formula-functions`, {
     method: 'POST',
-    headers: { cookie: await signIn('admin'), 'content-type': 'application/json' },
+    headers: { cookie: await sessionOf('admin'), 'content-type': 'application/json' },
     body: JSON.stringify({ name: 'RSC entry acceptance', language: LANGUAGE }),
   })
   if (!response.ok) throw new Error(`could not create the entry's formula: ${response.status}`)

@@ -31,11 +31,16 @@ export const loginMethodsUnread = async (browser: Browser) => {
       () => true,
       () => false,
     )
+  // a page and the frame it stands in are each asked for once, and not again
+  // for as long as the ways in stay unread
+  await page.waitForTimeout(3000)
+  const again = new Set(redraws).size
   check(
     'hands no login renderer over when the ways in could not be read, and asks to be drawn again',
     handed.includes('"login":{}') &&
       unavailable &&
-      redraws.length === 1 &&
+      again > 0 &&
+      redraws.length === again &&
       (await page.getByTestId('sign-in-tile').count()) === 0,
     { renderers: handed.includes('"login":{}') ? 'none' : 'some', unavailable, redraws },
   )

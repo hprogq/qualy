@@ -2,6 +2,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Browser, BrowserContext } from 'playwright'
 import { repoRoot } from '../../lib/manifest.ts'
+import { holdPoints } from './host.ts'
+import { hydrated } from './reader.ts'
 
 /**
  * The people of a round while their reads are slow: the outline of the list
@@ -73,7 +75,7 @@ export async function acceptRosterLoading({
     const decoder = new TextDecoder()
     let outline = ''
     try {
-      while (!outline.includes('data-testid="list-pending"')) {
+      while (!outline.includes('data-slot="outline"')) {
         const part = await reader.read()
         if (part.done) break
         outline += decoder.decode(part.value, { stream: true })
@@ -81,8 +83,12 @@ export async function acceptRosterLoading({
       check(
         'streams the outline of a slow roster as real html, before its people',
         slow.ok &&
-          /<div\b[^>]*data-testid="list-pending"/.test(outline) &&
+          /<div\b[^>]*data-slot="outline"/.test(outline) &&
           !outline.includes('data-testid="claims-table"'),
+        {
+          status: slow.status,
+          bytes: outline.length,
+        },
       )
     } finally {
       await reader.cancel()
@@ -98,7 +104,7 @@ export async function acceptRosterLoading({
       await page.goto(site + address)
       check(
         `keeps the outline of a slow roster visible without hydration (${String(width)}px)`,
-        await page.getByTestId('list-pending').filter({ visible: true }).first().isVisible(),
+        await page.locator('[data-slot="outline"]').filter({ visible: true }).first().isVisible(),
       )
       await page.screenshot({
         path: path.join(directory, `before-hydration-${String(width)}.png`),
@@ -109,7 +115,8 @@ export async function acceptRosterLoading({
     await unhydrated.close()
     unhydrated = undefined
 
-    // the first answer has nobody's points yet, the ones after it have them
+    // nobody's points are known until the page has been seen without them
+    const known = holdPoints()
     await context.addCookies([{ name: 'acceptance_fault', value: 'points-slow', url: site }])
     const points = await context.newPage()
     await points.setViewportSize({ width: 1440, height: 900 })
@@ -143,6 +150,9 @@ export async function acceptRosterLoading({
       if (/hydration|hydrated/i.test(message.text())) errors.push(message.text())
     })
     await points.goto(site + address)
+    await points.locator(`[data-testid="claims-table"] [data-row="${person}"]`).waitFor()
+    await hydrated(points)
+    known()
     interface Paint {
       readonly id: number
       readonly x: number

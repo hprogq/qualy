@@ -29,7 +29,14 @@ export const overviewFixtureKey = (url: URL) => {
 }
 export let slowActivityReads = 0
 /** how many times a roster was answered with nobody scored yet */
-let unscoredReads = 0
+/** whether the points of a round are still being worked out, for a reader with that fault */
+let unscored = false
+export const holdPoints = () => {
+  unscored = true
+  return () => {
+    unscored = false
+  }
+}
 let activityGate: Promise<void> = Promise.resolve()
 export const holdActivity = () => {
   let release!: () => void
@@ -172,8 +179,8 @@ export const mountHandler = async () => {
             redirect: 'manual',
           }),
         )
-        // A round somebody files in whose people are not scored yet on the first
-        // read of them: what a large one answers while it works the points out.
+        // A round somebody files in whose people are not scored yet: what a large
+        // one answers while it works the points out.
         if (
           web.method === 'GET' &&
           upstream.ok &&
@@ -183,7 +190,7 @@ export const mountHandler = async () => {
           const data = (yield* Effect.promise(() => upstream.json())) as Record<string, unknown>
           const said = url.pathname.endsWith('/roster')
             ? { ...data, begun: true }
-            : unscoredReads++ > 0
+            : !unscored
               ? data
               : {
                   ...data,

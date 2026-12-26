@@ -31,9 +31,10 @@ export const acceptRouteErrors = async ({
         ? [target.path]
         : [],
     )
-    const [from, to] = [...new Set(paths)]
-    if (from === undefined || to === undefined)
-      throw new Error('Route error acceptance needs two authorized navigation entries')
+    // the third is one nobody was on: a page just left is kept, and is not asked for again
+    const [from, to, unseen] = [...new Set(paths)]
+    if (from === undefined || to === undefined || unseen === undefined)
+      throw new Error('Route error acceptance needs three authorized navigation entries')
     const page = await context.newPage()
     let documents = 0
     page.on('request', (request) => {
@@ -41,16 +42,21 @@ export const acceptRouteErrors = async ({
     })
     await page.goto(`${site}${from}`)
     await hydrated(page)
+    // the line is down until the reader is told so: a page and its frame are
+    // asked for apart, and what a pointer near a link asks ahead fails unseen
     let attempts = 0
-    await page.route(/\.rsc(?:\?|$)/, (route) =>
-      ++attempts === 1 ? route.abort('failed') : route.continue(),
-    )
+    let down = true
+    await page.route(/\.rsc(?:\?|$)/, (route) => {
+      attempts++
+      return down ? route.abort('failed') : route.continue()
+    })
     await page
       .locator(`a[href=${JSON.stringify(to)}]`)
       .first()
       .click()
     const error = page.getByTestId('route-error')
     await error.waitFor({ state: 'visible' })
+    down = false
     const browserReference = error.locator('[data-problem-reference] code')
     await browserReference.waitFor()
     check(
@@ -81,7 +87,7 @@ export const acceptRouteErrors = async ({
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.locator('html[data-mode="dark"][data-mantine-color-scheme="dark"]').waitFor()
     await page.screenshot({ path: path.join(directory, 'dark.png'), animations: 'disabled' })
-    await error.locator('[data-emergency-primary]').click()
+    await error.getByRole('button', { name: '重试' }).click()
     await error.waitFor({ state: 'hidden' })
     check(
       'retries a failed RSC navigation successfully without a document reload',
@@ -117,7 +123,7 @@ export const acceptRouteErrors = async ({
       }),
     )
     await page
-      .locator(`a[href=${JSON.stringify(from)}]`)
+      .locator(`a[href=${JSON.stringify(unseen)}]`)
       .first()
       .click()
     const serverReference = page.locator('[data-problem-reference] code')

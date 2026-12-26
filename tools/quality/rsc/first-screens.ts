@@ -326,7 +326,8 @@ export const hydrationPositions = async (browser: Browser, batch: string) => {
           page,
           `(() => {
           const main = document.querySelector('main')
-          return main.offsetWidth - main.clientWidth
+          const { borderLeftWidth, borderRightWidth } = getComputedStyle(main)
+          return main.offsetWidth - main.clientWidth - parseFloat(borderLeftWidth) - parseFloat(borderRightWidth)
         })()`,
         )
         const before = await Promise.all(targets.map((target) => target.boundingBox()))

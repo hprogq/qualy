@@ -25,7 +25,7 @@ import { mountHandler } from './rsc/host.ts'
 import { overviewFirstScreen } from './rsc/overview-screen.ts'
 import { hydrated, signedInContext } from './rsc/reader.ts'
 import { cancellation, cookies, publicAssetNames, refusals } from './rsc/requests.ts'
-import { accounts, apiPort, check, dist, results, site } from './rsc/run.ts'
+import { accounts, apiPort, check, dist, results, site, step } from './rsc/run.ts'
 import { changedHands, loginMethodsUnread, ownSessionChanges, sessionWent } from './rsc/sessions.ts'
 import {
   frozenLiveChannels,
@@ -50,7 +50,7 @@ import { batchFor, publishedIn, reviewerIn, seedInto, startedBatchFor } from './
 // reader's requests meet there is checked. Everything this script starts it
 // stops, and the database goes last, failed run or not.
 //
-//   node tools/quality/rsc-acceptance.ts
+//   node tools/quality/rsc-acceptance.ts [words of the steps to make…]
 //
 // QUALY_TEST_DATABASE_URL names the test server (the compose stack's, on
 // 5433, unless set); RSC_ACCEPTANCE_PORT the first of the two ports used.
@@ -67,117 +67,151 @@ const { createTestContext } = await import('@qualy/plugin-database/testkit')
 
 const checks = async () => {
   publicAssetNames()
-  await refusals()
-  await cookies(scratch)
-  await cancellation()
-  browser = await chromium.launch({
+  await step('requests refused', () => refusals())
+  await step('cookies', () => cookies(scratch))
+  await step('requests given up', () => cancellation())
+  const browser = (opened = await chromium.launch({
     ignoreDefaultArgs: ['--hide-scrollbars'],
     args: ['--disable-features=OverlayScrollbar'],
-  })
-  await underPolicy(browser)
-  await loginMethodsUnread(browser)
-  await changedHands(browser)
-  await ownSessionChanges(browser)
-  await acceptRouteErrors({
-    context: await signedInContext(browser, 'admin'),
-    site,
-    hydrated,
-    check,
-  })
-  await sessionWent(browser)
+  }))
+  await step('the sign-in page', () => underPolicy(browser))
+  await step('the ways in unread', () => loginMethodsUnread(browser))
+  await step('another session', () => changedHands(browser))
+  await step('signing in and out', () => ownSessionChanges(browser))
+  await step('a page that fails', async () =>
+    acceptRouteErrors({
+      context: await signedInContext(browser, 'admin'),
+      site,
+      hydrated,
+      check,
+    }),
+  )
+  await step('a session that went', () => sessionWent(browser))
   const batch = await batchFor(scratch)
-  await batchListFirstScreen(browser, batch)
-  await overviewFirstScreen(browser, batch)
+  await step('the list of rounds', () => batchListFirstScreen(browser, batch))
+  await step('the front page of a round', async () => {
+    const running = await startedBatchFor(scratch, 'RSC front page')
+    await reviewerIn(scratch, running, 'admin')
+    await overviewFirstScreen(browser, { running, planned: batch })
+  })
   const editing = await batchFor(scratch, 'RSC editor acceptance')
-  await acceptItemEditor({
-    context: await signedInContext(browser, 'admin'),
-    site,
-    batchId: editing,
-    hydrated,
-    check,
-  })
+  await step('the editor of an item', async () =>
+    acceptItemEditor({
+      context: await signedInContext(browser, 'admin'),
+      site,
+      batchId: editing,
+      hydrated,
+      check,
+    }),
+  )
   const started = await startedBatchFor(scratch)
-  await acceptTitleNavigation({
-    context: await signedInContext(browser, 'student'),
-    site,
-    batchId: started,
-    hydrated,
-    check,
-  })
-  await pageFirstScreen(browser, {
-    name: "the participant's account",
-    who: 'student',
-    address: `/assessment/batches/${started}/my-result`,
-    content: 'score-total',
-    reads: [
-      /\/me\/result(?:\?|$)/,
-      /\/me\/result\/moves(?:\?|$)/,
-      /\/items(?:\?|$)/,
-      /\/me\/entries(?:\?|$)/,
-      /\/me\/courses(?:\?|$)/,
-      /\/score-groups(?:\?|$)/,
-    ],
-  })
-  await pageFirstScreen(browser, {
-    name: "the participant's filings",
-    who: 'student',
-    address: `/assessment/batches/${started}/my-entries`,
-    // a round nothing was filed in yet says so
-    content: 'claims-none',
-    reads: [
-      /\/me\/result(?:\?|$)/,
-      /\/items(?:\?|$)/,
-      /\/me\/entries(?:\?|$)/,
-      /\/me\/courses(?:\?|$)/,
-      /\/score-groups(?:\?|$)/,
-      /\/timeline(?:\?|$)/,
-    ],
-  })
-  await pageFirstScreen(browser, {
-    name: "the participant's front page",
-    who: 'student',
-    address: `/assessment/batches/${started}`,
-    content: 'desk-clear',
-    reads: [
-      /\/me\/overview(?:\?|$)/,
-      /\/me\/activity\?/,
-      /\/me\/result(?:\?|$)/,
-      /\/timeline(?:\?|$)/,
-    ],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the roster',
-    who: 'admin',
-    address: `/assessment/batches/${started}/results`,
-    content: 'roster-body',
-    reads: [
-      /\/roster(?:\?|$)/,
-      /\/roster\/people\?/,
-      /\/roster\/counts(?:\?|$)/,
-      /\/timeline(?:\?|$)/,
-    ],
-  })
-  await pageFirstScreen(browser, {
-    name: 'item settings with a warning',
-    who: 'admin',
-    address: `/assessment/batches/${started}/items`,
-    content: 'page-notices',
-    staticNotice: 'items-unreachable-notice',
-    withAdminNotices: true,
-    reads: [/\/review-alerts(?:\?|$)/],
-  })
+  await step('the title of a page', async () =>
+    acceptTitleNavigation({
+      context: await signedInContext(browser, 'student'),
+      site,
+      batchId: started,
+      hydrated,
+      check,
+    }),
+  )
+  // everybody in it is scored for the first time once it runs, and a page that
+  // is open then is told so: let that be over before pages are asked what they read
+  {
+    const context = await signedInContext(browser, 'student')
+    const page = await context.newPage()
+    await page.goto(`${site}/assessment/batches/${started}/my-result`)
+    await page.getByTestId('score-total').waitFor()
+    await page.waitForTimeout(2500)
+    await context.close()
+  }
+  await step("the participant's account", () =>
+    pageFirstScreen(browser, {
+      name: "the participant's account",
+      who: 'student',
+      address: `/assessment/batches/${started}/my-result`,
+      content: 'score-total',
+      reads: [
+        /\/me\/result(?:\?|$)/,
+        /\/me\/result\/moves(?:\?|$)/,
+        /\/items(?:\?|$)/,
+        /\/me\/entries(?:\?|$)/,
+        /\/me\/courses(?:\?|$)/,
+        /\/score-groups(?:\?|$)/,
+      ],
+    }),
+  )
+  await step("the participant's filings", () =>
+    pageFirstScreen(browser, {
+      name: "the participant's filings",
+      who: 'student',
+      address: `/assessment/batches/${started}/my-entries`,
+      // a round nothing was filed in yet says so
+      content: 'claims-none',
+      reads: [
+        /\/me\/result(?:\?|$)/,
+        /\/items(?:\?|$)/,
+        /\/me\/entries(?:\?|$)/,
+        /\/me\/courses(?:\?|$)/,
+        /\/score-groups(?:\?|$)/,
+        /\/timeline(?:\?|$)/,
+      ],
+    }),
+  )
+  await step("the participant's front page", () =>
+    pageFirstScreen(browser, {
+      name: "the participant's front page",
+      who: 'student',
+      address: `/assessment/batches/${started}`,
+      content: 'desk-clear',
+      reads: [
+        /\/me\/overview(?:\?|$)/,
+        /\/me\/activity\?/,
+        /\/me\/result(?:\?|$)/,
+        /\/timeline(?:\?|$)/,
+      ],
+    }),
+  )
+  await step('the roster', () =>
+    pageFirstScreen(browser, {
+      name: 'the roster',
+      who: 'admin',
+      address: `/assessment/batches/${started}/results`,
+      content: 'roster-body',
+      reads: [
+        /\/roster(?:\?|$)/,
+        /\/roster\/people\?/,
+        /\/roster\/counts(?:\?|$)/,
+        /\/timeline(?:\?|$)/,
+      ],
+    }),
+  )
+  await step('item settings with a warning', () =>
+    pageFirstScreen(browser, {
+      name: 'item settings with a warning',
+      who: 'admin',
+      address: `/assessment/batches/${started}/items`,
+      content: 'page-notices',
+      staticNotice: 'items-unreachable-notice',
+      withAdminNotices: true,
+      reads: [/\/review-alerts(?:\?|$)/],
+    }),
+  )
   const { id: person } = await scratch.row<{ id: string }>(
     `select p.id from batch_participants p join users u on u.id = p.user_id
       where p.batch_id = $1 and u.email = $2`,
     [started, accounts.student.email],
   )
-  await acceptShellHandoff({ context: await signedInContext(browser, 'student'), site, check })
-  await acceptRapidBack({
-    context: await signedInContext(browser, 'admin'),
-    site,
-    batchId: started,
-    check,
-  })
+  await step('from one frame to another', async () =>
+    acceptShellHandoff({ context: await signedInContext(browser, 'student'), site, check }),
+  )
+  await step('going back fast', async () =>
+    acceptRapidBack({
+      context: await signedInContext(browser, 'admin'),
+      site,
+      batchId: started,
+      check,
+    }),
+  )
   {
     const people = await scratch.row<{ first: string; second: string }>(
       `select (select id from users where email = $1)::text as first,
@@ -197,128 +231,155 @@ const checks = async () => {
       check,
     })
   }
-  await acceptRosterLoading({
-    browser,
-    context: await signedInContext(browser, 'admin'),
-    site,
-    address: `/assessment/batches/${started}/results`,
-    person,
-    check,
-  })
-  await pageFirstScreen(browser, {
-    name: 'one person on the roster',
-    who: 'admin',
-    address: `/assessment/batches/${started}/results?participant=${person}`,
-    // they open over the list, which is what the html has
-    content: 'roster-body',
-    reads: [
-      /\/participants\/[0-9a-f-]+(?:\?|$)/,
-      /\/participants\/[0-9a-f-]+\/result(?:\?|$)/,
-      /\/claims\?/,
-      /\/roster\/people\?/,
-      /\/roster(?:\?|$)/,
-    ],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the claims of a round',
-    who: 'admin',
-    address: `/assessment/batches/${started}/claims`,
-    content: 'desk-empty',
-    reads: [/\/claims\/contents(?:\?|$)/, /\/claims\?/, /\/items(?:\?|$)/],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the stages of a round',
-    who: 'admin',
-    address: `/assessment/batches/${started}/phases`,
-    content: 'stages-body',
-    reads: [/\/phases(?:\?|$)/, /\/items(?:\?|$)/, /\/score-groups(?:\?|$)/],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the statistics of a round',
-    who: 'admin',
-    address: `/assessment/batches/${started}/statistics?top=30%25`,
-    content: 'statistics-scores',
-    reads: [
-      /\/statistics(?:\?|$)/,
-      /\/statistics\/scores(?:\?|$)/,
-      /\/statistics\/groups\?share=30/,
-      /\/statistics\/units\?/,
-    ],
-  })
+  await step('a slow roster', async () =>
+    acceptRosterLoading({
+      browser,
+      context: await signedInContext(browser, 'admin'),
+      site,
+      address: `/assessment/batches/${started}/results`,
+      person,
+      check,
+    }),
+  )
+  await step('one person on the roster', () =>
+    pageFirstScreen(browser, {
+      name: 'one person on the roster',
+      who: 'admin',
+      address: `/assessment/batches/${started}/results?participant=${person}`,
+      // they open over the list, which is what the html has
+      content: 'roster-body',
+      reads: [
+        /\/participants\/[0-9a-f-]+(?:\?|$)/,
+        /\/participants\/[0-9a-f-]+\/result(?:\?|$)/,
+        /\/claims\?/,
+        /\/roster\/people\?/,
+        /\/roster(?:\?|$)/,
+      ],
+    }),
+  )
+  await step('the claims of a round', () =>
+    pageFirstScreen(browser, {
+      name: 'the claims of a round',
+      who: 'admin',
+      address: `/assessment/batches/${started}/claims`,
+      content: 'desk-empty',
+      reads: [/\/claims\/contents(?:\?|$)/, /\/claims\?/, /\/items(?:\?|$)/],
+    }),
+  )
+  await step('the stages of a round', () =>
+    pageFirstScreen(browser, {
+      name: 'the stages of a round',
+      who: 'admin',
+      address: `/assessment/batches/${started}/phases`,
+      content: 'stages-body',
+      reads: [/\/phases(?:\?|$)/, /\/items(?:\?|$)/, /\/score-groups(?:\?|$)/],
+    }),
+  )
+  await step('the statistics of a round', () =>
+    pageFirstScreen(browser, {
+      name: 'the statistics of a round',
+      who: 'admin',
+      address: `/assessment/batches/${started}/statistics?top=30%25`,
+      content: 'statistics-scores',
+      reads: [
+        /\/statistics(?:\?|$)/,
+        /\/statistics\/scores(?:\?|$)/,
+        /\/statistics\/groups\?share=30/,
+        /\/statistics\/units\?/,
+      ],
+    }),
+  )
   await publishedIn(started)
-  await pageFirstScreen(browser, {
-    name: 'a publication as its people read it',
-    who: 'student',
-    address: `/assessment/batches/${started}/published`,
-    content: 'publication',
-    // that they have it before them is the one thing the page says itself
-    reads: [/\/publications(?:\/[^?]*)?\/mine(?:\/|\?|$)/, /\/publications\/[0-9a-f-]+\/people\?/],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the publications of a round, for whoever runs it',
-    who: 'admin',
-    address: `/assessment/batches/${started}/publications`,
-    content: 'results-tab',
-    reads: [
-      /\/publications\?/,
-      /\/publications\/[0-9a-f-]+(?:\?|$)/,
-      /\/publications\/[0-9a-f-]+\/(?:units|results|accounts)(?:\?|$)/,
-    ],
-  })
-  await pageFirstScreen(browser, {
-    name: 'what the office records in a round',
-    who: 'admin',
-    address: `/assessment/batches/${started}/record`,
-    content: 'desk-empty',
-    reads: [
-      /\/office(?:\?|$)/,
-      /\/office\/records\?/,
-      /\/office\/counts(?:\?|$)/,
-      /\/items(?:\?|$)/,
-      /\/timeline(?:\?|$)/,
-    ],
-  })
+  await step('a publication as its people read it', () =>
+    pageFirstScreen(browser, {
+      name: 'a publication as its people read it',
+      who: 'student',
+      address: `/assessment/batches/${started}/published`,
+      content: 'publication',
+      // that they have it before them is the one thing the page says itself
+      reads: [
+        /\/publications(?:\/[^?]*)?\/mine(?:\/|\?|$)/,
+        /\/publications\/[0-9a-f-]+\/people\?/,
+      ],
+    }),
+  )
+  await step('the publications of a round, for whoever runs it', () =>
+    pageFirstScreen(browser, {
+      name: 'the publications of a round, for whoever runs it',
+      who: 'admin',
+      address: `/assessment/batches/${started}/publications`,
+      content: 'results-tab',
+      reads: [
+        /\/publications\?/,
+        /\/publications\/[0-9a-f-]+(?:\?|$)/,
+        /\/publications\/[0-9a-f-]+\/(?:units|results|accounts)(?:\?|$)/,
+      ],
+    }),
+  )
+  await step('what the office records in a round', () =>
+    pageFirstScreen(browser, {
+      name: 'what the office records in a round',
+      who: 'admin',
+      address: `/assessment/batches/${started}/record`,
+      content: 'desk-empty',
+      reads: [
+        /\/office(?:\?|$)/,
+        /\/office\/records\?/,
+        /\/office\/counts(?:\?|$)/,
+        /\/items(?:\?|$)/,
+        /\/timeline(?:\?|$)/,
+      ],
+    }),
+  )
   await reviewerIn(scratch, started)
-  await pageFirstScreen(browser, {
-    name: 'the staff of a round',
-    who: 'admin',
-    address: `/assessment/batches/${started}/access`,
-    content: 'open-person',
-    reads: [/\/access(?:\?|$)/, /\/access\/people\?/],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the steps of review and who does them',
-    who: 'admin',
-    address: `/assessment/batches/${started}/access?tab=duties`,
-    content: 'duties-body',
-    reads: [/\/access(?:\?|$)/, /\/access\/duties\?/],
-  })
-  await pageFirstScreen(browser, {
-    name: 'the review queue',
-    who: 'student',
-    address: `/assessment/batches/${started}/reviews`,
-    content: 'desk-empty',
-    reads: [/\/review(?:\?|$)/, /\/review\/queue\?/, /\/timeline(?:\?|$)/],
-  })
-  await pageFirstScreen(browser, {
-    name: "the reader's rounds",
-    who: 'student',
-    address: '/account/batches',
-    content: 'person-batches',
-    reads: [/^\/assessment\/me\/batches(?:\?|$)/],
-  })
-  await hydrationPositions(browser, batch)
-  await shellFirstPaint(browser)
-  await recoveryLinkHydration(browser)
-  await grantSurfaces(browser, scratch, batch)
-  await guardedNavigation(browser, batch)
-  await frozenLiveChannels(browser, batch)
-  await pluginEntries(browser, scratch, batch)
+  await step('the staff of a round', () =>
+    pageFirstScreen(browser, {
+      name: 'the staff of a round',
+      who: 'admin',
+      address: `/assessment/batches/${started}/access`,
+      content: 'open-person',
+      reads: [/\/access(?:\?|$)/, /\/access\/people\?/],
+    }),
+  )
+  await step('the steps of review and who does them', () =>
+    pageFirstScreen(browser, {
+      name: 'the steps of review and who does them',
+      who: 'admin',
+      address: `/assessment/batches/${started}/access?tab=duties`,
+      content: 'duties-body',
+      reads: [/\/access(?:\?|$)/, /\/access\/duties\?/],
+    }),
+  )
+  await step('the review queue', () =>
+    pageFirstScreen(browser, {
+      name: 'the review queue',
+      who: 'student',
+      address: `/assessment/batches/${started}/reviews`,
+      content: 'desk-empty',
+      reads: [/\/review(?:\?|$)/, /\/review\/queue\?/, /\/timeline(?:\?|$)/],
+    }),
+  )
+  await step("the reader's rounds", () =>
+    pageFirstScreen(browser, {
+      name: "the reader's rounds",
+      who: 'student',
+      address: '/account/batches',
+      content: 'person-batches',
+      reads: [/^\/assessment\/me\/batches(?:\?|$)/],
+    }),
+  )
+  await step('positions through hydration', () => hydrationPositions(browser, batch))
+  await step('the first paint of a frame', () => shellFirstPaint(browser))
+  await step('the way out of a failure', () => recoveryLinkHydration(browser))
+  await step('who holds what', () => grantSurfaces(browser, scratch, batch))
+  await step('a page with edits', () => guardedNavigation(browser, batch))
+  await step('live channels', () => frozenLiveChannels(browser, batch))
+  await step('every page of the plugins', () => pluginEntries(browser, scratch, batch))
 }
 
 let server: QualyServer | undefined
 let host: ReturnType<typeof Effect.runFork> | undefined
-let browser: Browser | undefined
+let opened: Browser | undefined
 const scratch = await createTestContext('rsc_acceptance')
 let failure: unknown
 try {
@@ -364,7 +425,7 @@ try {
 } catch (error) {
   failure = error
 } finally {
-  await browser?.close().catch(() => {})
+  await opened?.close().catch(() => {})
   if (host !== undefined) await Effect.runPromise(Fiber.interrupt(host)).catch(() => {})
   // the backend first: a database is not dropped from under its own server
   await server?.stop().catch(() => {})

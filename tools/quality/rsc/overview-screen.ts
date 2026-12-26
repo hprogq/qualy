@@ -14,7 +14,7 @@ import {
   pageOf,
   painted,
   signedInContext,
-  signIn,
+  sessionOf,
 } from './reader.ts'
 import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
 import { check, site } from './run.ts'
@@ -29,7 +29,18 @@ const judged = (reading: boolean) =>
   `[data-testid=desk-judged]${reading ? '[aria-busy=true]' : ':not([aria-busy])'}`
 
 /** the batch overview's first screen, as the server draws it and the page takes it over */
-export const overviewFirstScreen = async (browser: Browser, batch: string) => {
+export const overviewFirstScreen = async (
+  browser: Browser,
+  {
+    running: batch,
+    planned,
+  }: {
+    /** a round in its stage, which the reader manages and reviews in */
+    readonly running: string
+    /** one whose plan nobody has made yet */
+    readonly planned: string
+  },
+) => {
   const address = `/assessment/batches/${batch}`
   const missing = '/assessment/batches/01a1b345-0000-7000-8000-000000000000'
   const firstReads = [`/assessment/batches/${batch}`, '/timeline', '/me/overview', '/me/activity']
@@ -129,27 +140,19 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
     const before = slowActivityReads
     const releaseStatic = holdActivity()
     const response = await staticPage.goto(`${site}${address}`, { waitUntil: 'commit' })
-    await staticPage
-      .locator(judged(true))
-      .waitFor({ state: 'visible', timeout: 10000 })
-      .finally(releaseStatic)
+    // the page follows the frame it stands in as one part, which only a script
+    // puts in its place: without one the outline of it stays
+    const waits = staticPage.locator('[data-slot="outline"]').filter({ visible: true }).first()
+    await waits.waitFor({ timeout: 10_000 }).finally(releaseStatic)
     await staticPage.waitForLoadState('load')
     const shown = await Promise.all([
-      painted(staticPage.getByTestId('batch-note')),
-      painted(staticPage.getByTestId('desk-clear')),
-      painted(staticPage.locator(judged(true))),
-      painted(staticPage.locator(judged(false))),
+      painted(staticPage.getByTestId('workspace-rail')),
+      painted(waits),
       painted(staticPage.locator('.qualy-scripts-off')),
     ])
     check(
       'keeps the overview shell and script notice when activity is slow without JavaScript',
-      response?.status() === 200 &&
-        slowActivityReads > before &&
-        shown[0] &&
-        shown[1] &&
-        shown[2] &&
-        !shown[3] &&
-        shown[4],
+      response?.status() === 200 && slowActivityReads > before && shown.every(Boolean),
       { status: response?.status(), slowReads: slowActivityReads - before, shown },
     )
     await staticContext.close()
@@ -232,10 +235,10 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
   {
     const context = await signedInContext(browser, 'admin')
     const page = await context.newPage()
-    await ownReads(page, address)
+    await ownReads(page, `/assessment/batches/${planned}`)
     await inPage(page, 'window.__same = true')
-    const admin = await signIn('admin')
-    const written = await fetch(`${site}/api/assessment/batches/${batch}/phases`, {
+    const admin = await sessionOf('admin')
+    const written = await fetch(`${site}/api/assessment/batches/${planned}/phases`, {
       method: 'PUT',
       headers: { cookie: admin, 'content-type': 'application/json' },
       body: JSON.stringify({

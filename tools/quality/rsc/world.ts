@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { repoRoot } from '../../lib/manifest.ts'
-import { signIn } from './reader.ts'
+import { sessionOf } from './reader.ts'
 import { accounts, type Scratch, site } from './run.ts'
 
 // What the run's scratch database holds: the accounts, and the batches made
@@ -34,7 +34,7 @@ export const seedInto = (url: string) =>
  * through the business api, importing the student's class and type.
  */
 export const batchFor = async (scratch: Scratch, name = 'RSC acceptance'): Promise<string> => {
-  const admin = await signIn('admin')
+  const admin = await sessionOf('admin')
   const { org, type } = await scratch.row<{ org: string; type: string }>(
     `select primary_org_node_id as org, user_type_id as type from users where email = $1`,
     [accounts.student.email],
@@ -61,9 +61,12 @@ export const batchFor = async (scratch: Scratch, name = 'RSC acceptance'): Promi
  * `batchFor` makes one, given a stage, and moved into it - a participant
  * sees a round once a stage of it is current, not while it waits to begin.
  */
-export const startedBatchFor = async (scratch: Scratch): Promise<string> => {
-  const batch = await batchFor(scratch, 'RSC acceptance running')
-  const admin = await signIn('admin')
+export const startedBatchFor = async (
+  scratch: Scratch,
+  name = 'RSC acceptance running',
+): Promise<string> => {
+  const batch = await batchFor(scratch, name)
+  const admin = await sessionOf('admin')
   const write = async (method: string, path: string, body: unknown) => {
     const response = await fetch(`${site}/api/assessment/batches/${batch}${path}`, {
       method,
@@ -80,7 +83,7 @@ export const startedBatchFor = async (scratch: Scratch): Promise<string> => {
   })
   await write('PUT', '/phase', { to: phases[0]!.id })
   const seen = await fetch(`${site}/api/assessment/batches/${batch}`, {
-    headers: { cookie: await signIn('student') },
+    headers: { cookie: await sessionOf('student') },
   })
   const standing = seen.ok
     ? ((await seen.json()) as { batch: { capabilities: { personal: boolean } } }).batch.capabilities
@@ -92,7 +95,7 @@ export const startedBatchFor = async (scratch: Scratch): Promise<string> => {
 
 /** What a round comes to as of now, on show with everybody's place and results. */
 export const publishedIn = async (batch: string): Promise<string> => {
-  const cookie = await signIn('admin')
+  const cookie = await sessionOf('admin')
   const write = async (method: string, path: string, input: object) => {
     const response = await fetch(`${site}/api/assessment${path}`, {
       method,
@@ -136,15 +139,19 @@ export const publishedIn = async (batch: string): Promise<string> => {
 }
 
 /**
- * The student made a reviewer in a batch, through the business api: a role
+ * Somebody made a reviewer in a batch, the student unless said otherwise, through the business api: a role
  * that processes reviews, granted to them over their own unit there.
  */
-export const reviewerIn = async (scratch: Scratch, batch: string) => {
+export const reviewerIn = async (
+  scratch: Scratch,
+  batch: string,
+  who: keyof typeof accounts = 'student',
+) => {
   const { id: userId, primary_org_node_id: orgNodeId } = await scratch.row<{
     id: string
     primary_org_node_id: string
-  }>('select id, primary_org_node_id from users where email = $1', [accounts.student.email])
-  const cookie = await signIn('admin')
+  }>('select id, primary_org_node_id from users where email = $1', [accounts[who].email])
+  const cookie = await sessionOf('admin')
   const write = async <A>(method: string, path: string, input: object): Promise<A> => {
     const response = await fetch(`${site}/api${path}`, {
       method,
@@ -159,7 +166,7 @@ export const reviewerIn = async (scratch: Scratch, batch: string) => {
   const { id: roleId, version: draft } = await write<{ id: string; version: number }>(
     'POST',
     '/iam/roles',
-    { name: 'RSC review queue', kind: 'org' },
+    { name: `RSC review queue, ${who}`, kind: 'org' },
   )
   const role = `/iam/roles/${roleId}`
   const { version: eligible } = await write<{ version: number }>('PUT', `${role}/eligibility`, {

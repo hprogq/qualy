@@ -53,6 +53,13 @@ export const pageOf = async () => {
 // sign-in and sign-out checks create their own sessions through the form.
 export const browserSessions = new Map<keyof typeof accounts, string>()
 
+/** the session everything but a sign-in itself goes by: too many of those, and one is asked for a challenge */
+export const sessionOf = async (who: keyof typeof accounts): Promise<string> => {
+  const cookie = browserSessions.get(who) ?? (await signIn(who))
+  browserSessions.set(who, cookie)
+  return cookie
+}
+
 /** a browser signed in as `who`, with the document's own scripts on or off */
 export const signedInContext = async (
   browser: Browser,
@@ -70,11 +77,7 @@ export const signedInContext = async (
     ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
     ...(options.locale === undefined ? {} : { locale: options.locale }),
   })
-  let cookie = browserSessions.get(who)
-  if (cookie === undefined) {
-    cookie = await signIn(who)
-    browserSessions.set(who, cookie)
-  }
+  const cookie = await sessionOf(who)
   await context.addCookies([
     { name: 'qualy_session', value: cookie.slice('qualy_session='.length), url: site },
     ...(options.locale === undefined

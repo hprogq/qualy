@@ -24,6 +24,24 @@ export const check = (name: string, ok: boolean, detail?: unknown) => {
   results.push({ name, ok, ...(ok ? {} : { detail: JSON.stringify(detail) }) })
 }
 
+/** the words of the steps asked for; none asks for all of them */
+const asked = process.argv.slice(2)
+
+/**
+ * One part of the acceptance. A part that stops is a check that failed, and
+ * the ones after it are still made: they stand on data of their own.
+ */
+export const step = async (name: string, run: () => Promise<unknown>) => {
+  if (asked.length > 0 && !asked.some((word) => name.includes(word))) return
+  const from = Date.now()
+  try {
+    await run()
+  } catch (error) {
+    check(`${name}: goes through to its end`, false, String(error).slice(0, 600))
+  }
+  console.log(`${name}  ${((Date.now() - from) / 1000).toFixed(1)}s`)
+}
+
 /** the run's own database, as far as the checks read it */
 export interface Scratch {
   readonly row: <Row>(text: string, params?: readonly unknown[]) => Promise<Row>
