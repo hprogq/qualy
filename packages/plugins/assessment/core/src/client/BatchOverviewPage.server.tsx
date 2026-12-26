@@ -62,6 +62,14 @@ export default function BatchOverview({
         keyed('getMyOverview', reads.overview, (client) =>
           client.assessment.getMyOverview(reads.overview),
         ),
+        // a round that has not begun is told by what it still lacks
+        ...(batch.capabilities.manage && batch.status === 'draft'
+          ? [
+              keyed('listItems', { params: { batchId } }, (client) =>
+                client.assessment.listItems({ params: { batchId } }),
+              ),
+            ]
+          : []),
         ...(batch.capabilities.personal
           ? [
               keyed('listMyActivity', reads.news, (client) =>

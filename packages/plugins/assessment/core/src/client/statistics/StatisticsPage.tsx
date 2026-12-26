@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { UsersIcon } from 'lucide-react'
 import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { getApiErrorCode } from '@qualy/web-i18n/format'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
+import { Nothing, type NothingState } from '@qualy/ui/nothing'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import { useIsMobile } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
@@ -41,19 +42,6 @@ const styles = stylex.create({
     lineHeight: { default: '22px', [breakpoints.phone]: '23px' },
     fontVariantNumeric: 'tabular-nums',
   },
-  none: {
-    display: 'flex',
-    flexGrow: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingBlock: '72px 112px',
-    paddingInline: 24,
-    textAlign: 'center',
-  },
-  noneTitle: { margin: 0, fontSize: 18, lineHeight: '26px', fontWeight: 600 },
-  noneSays: { margin: 0, color: tokens.surfaceMutedForeground },
 })
 
 /** how soon it is asked again while everybody is being scored */
@@ -119,7 +107,7 @@ function Statistics({ batch }: { batch: BatchDto }) {
     tab !== 'reviews' && !waiting && (shown.data as { ready: boolean }).ready === false
   const body = () => {
     if (batch.status === 'draft')
-      return <Nothing title={m.statistics_draft()} says={m.statistics_draftHint()} />
+      return <Blank state="shut" title={m.statistics_draft()} says={m.statistics_draftHint()} />
     if (failed)
       return (
         <LoadFailure
@@ -131,15 +119,13 @@ function Statistics({ batch }: { batch: BatchDto }) {
     if (waiting) return <StatisticsOutline tab={tab} />
     if (working)
       return (
-        <div role="status">
-          <Nothing title={m.statistics_working()} says={m.statistics_workingHint()} />
-        </div>
+        <Blank state="working" title={m.statistics_working()} says={m.statistics_workingHint()} />
       )
     if (scope.people === 0)
       return scope.all ? (
-        <Nothing title={m.statistics_empty()} says={m.statistics_emptyHint()} />
+        <Blank state="none" title={m.statistics_empty()} says={m.statistics_emptyHint()} />
       ) : (
-        <Nothing title={m.statistics_nobody()} says={m.statistics_nobodyHint()} />
+        <Blank state="narrowed" title={m.statistics_nobody()} says={m.statistics_nobodyHint()} />
       )
     if (tab === 'scores')
       return (
@@ -207,11 +193,7 @@ function Statistics({ batch }: { batch: BatchDto }) {
   )
 }
 
-function Nothing({ title, says }: { title: string; says: string }) {
-  return (
-    <div {...stylex.props(styles.none)}>
-      <h2 {...stylex.props(styles.noneTitle)}>{title}</h2>
-      <p {...stylex.props(styles.noneSays)}>{says}</p>
-    </div>
-  )
+/** a page of statistics with none to show, and why */
+function Blank(told: { state: NothingState; title: string; says: string }) {
+  return <Nothing fills headingLevel={2} icon={UsersIcon} {...told} />
 }

@@ -1,5 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
+import { CalendarClockIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
+import { Nothing } from '@qualy/ui/nothing'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useTemplateChoices } from '../phase/template-choices.tsx'
@@ -8,11 +10,9 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   root: {
-    paddingBlock: '26px 32px',
+    paddingBlockEnd: 32,
     paddingInline: { default: 28, [breakpoints.phone]: 0 },
   },
-  title: { margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 600 },
-  says: { margin: 0, marginBlock: '2px 16px', color: tokens.surfaceMutedForeground },
   line: {
     display: 'flex',
     alignItems: 'center',
@@ -42,11 +42,13 @@ export function NoStages({ work }: { work: Stages }) {
   const lines = useTemplateChoices('timeline')
   const { apply, may } = work
   return (
-    <div {...stylex.props(styles.root)}>
-      <h3 {...stylex.props(styles.title)}>{m.stages_noneYet()}</h3>
-      <p {...stylex.props(styles.says)}>
-        {may ? (lines.items.length > 0 ? m.stages_noneSays() : m.stages_noneAdd()) : ''}
-      </p>
+    <div {...stylex.props(lines.items.length > 0 && styles.root)}>
+      <Nothing
+        icon={CalendarClockIcon}
+        headingLevel={3}
+        title={m.stages_noneYet()}
+        says={may ? (lines.items.length > 0 ? m.stages_noneSays() : m.stages_noneAdd()) : undefined}
+      />
       {may &&
         lines.items.map(({ id, name, phases }) => (
           <div key={id} {...stylex.props(styles.line)}>

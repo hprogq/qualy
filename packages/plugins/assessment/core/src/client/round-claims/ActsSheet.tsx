@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { HistoryIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -170,7 +171,12 @@ export function ActsSheet({
           skeleton={<WaitingClaims columns={table.columns} />}
         >
           {page === undefined ? null : total === 0 && !narrowed ? (
-            <NothingHere state="none" title={m.records_noActsYet()} says={m.records_noActsSays()} />
+            <NothingHere
+              state="none"
+              icon={HistoryIcon}
+              title={m.records_noActsYet()}
+              says={m.records_noActsSays()}
+            />
           ) : (
             <>
               <ClaimsTable
@@ -199,11 +205,8 @@ export function ActsSheet({
                   state="narrowed"
                   title={m.records_noActMatch()}
                   says={m.queue_noMatchSays()}
-                >
-                  <Button variant="outline" onClick={clear}>
-                    {m.queue_clear()}
-                  </Button>
-                </NothingHere>
+                  onClear={clear}
+                />
               )}
             </>
           )}

@@ -58,6 +58,44 @@ const both = batch({ capabilities: { ...batch().capabilities, review: true } })
 beforeEach(() => page.viewport(1440, 900))
 afterEach(() => page.viewport(414, 896))
 
+describe('a round that has not begun', () => {
+  const runs = batch({
+    status: 'draft',
+    manageable: true,
+    participantCount: 0,
+    capabilities: { ...batch().capabilities, personal: false, manage: true },
+  })
+  const steps = () =>
+    [...document.querySelectorAll('[data-testid="desk-setup"] [data-task]')].map((one) => [
+      one.getAttribute('data-task'),
+      one.getAttribute('data-done'),
+    ])
+  const alone = { participant: null, reviewer: null }
+
+  it('tells whoever runs it what it still lacks, and leads to the page that makes it', async () => {
+    await show(base, { round: runs, desk: alone, stages: [], items: [] })
+    await until(() => expect(steps()).toHaveLength(4))
+    expect(steps()).toEqual([
+      ['people', 'false'],
+      ['stages', 'false'],
+      ['items', 'false'],
+      ['begin', 'false'],
+    ])
+    // there is work to do, so it does not say that there is none
+    expect(page.getByTestId('desk-clear').elements()).toHaveLength(0)
+    await task('stages').getByRole('button').last().click()
+    await until(() => expect(addressNow()).toContain('/phases'))
+  })
+
+  it('goes through them as they are made, and then to where it is started', async () => {
+    await show(base, { round: { ...runs, participantCount: 12 }, desk: alone })
+    await until(() => expect(steps().filter(([, done]) => done === 'true')).toHaveLength(3))
+    await expect.element(page.getByTestId('desk-setup')).toHaveAttribute('data-done', '3')
+    await task('begin').getByRole('button').last().click()
+    await until(() => expect(addressNow()).toContain('/settings?section=state'))
+  })
+})
+
 describe('what waits on the reader', () => {
   it('lists what was asked, what came back and what was begun, and marks when each runs out', async () => {
     await show(base)

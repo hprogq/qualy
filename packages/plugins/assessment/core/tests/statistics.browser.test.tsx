@@ -549,7 +549,7 @@ describe('the reviews of a round', () => {
 
   it('say that there is nothing yet where nobody handed anything in', async () => {
     await open('?tab=reviews', { reviews: { flow: null, steps: [], again: [], reasons: [] } })
-    await expect.element(page.getByText('还没有提交的申报')).toBeVisible()
+    await expect.element(page.getByText('暂无已提交的申报')).toBeVisible()
   })
 })
 

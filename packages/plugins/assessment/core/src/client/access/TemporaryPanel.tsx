@@ -1,4 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
+import { ShieldPlusIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -229,13 +230,15 @@ export function TemporaryKeys({
   )
 }
 
-export function NoTemporary({ work }: { work: Staff }) {
+export function NoTemporary({ work, go }: { work: Staff; go: StaffGo }) {
   const plain = isPlain(work.place)
   return (
     <NothingHere
       state={plain ? 'none' : 'narrowed'}
       title={plain ? m.access_noTemporary() : m.access_noTemporaryMatch()}
-      says={plain ? '' : m.queue_noMatchSays()}
+      says={plain ? m.access_noTemporarySays() : m.queue_noMatchSays()}
+      icon={ShieldPlusIcon}
+      onClear={go.clear}
     />
   )
 }
@@ -293,7 +296,7 @@ export function TemporaryPanel({
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
-            <NoTemporary work={work} />
+            <NoTemporary work={work} go={go} />
           ) : (
             <PlainTable
               label={m.access_tabTemporary()}

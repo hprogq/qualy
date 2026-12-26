@@ -1,4 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
+import { HistoryIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -134,7 +135,9 @@ export function ActsList({
           <NothingHere
             state={plain ? 'none' : 'narrowed'}
             title={plain ? m.access_noActs() : m.access_noActMatch()}
-            says={plain ? '' : m.queue_noMatchSays()}
+            says={plain ? m.access_noActsSays() : m.queue_noMatchSays()}
+            icon={HistoryIcon}
+            onClear={go.clear}
           />
         ) : (
           <div data-testid="acts-list" {...stylex.props(styles.list)}>

@@ -203,11 +203,8 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
                     state="narrowed"
                     title={m.queue_noMatch()}
                     says={m.queue_noMatchSays()}
-                  >
-                    <Button variant="outline" onClick={moves.clearAll}>
-                      {m.queue_clear()}
-                    </Button>
-                  </NothingHere>
+                    onClear={moves.clearAll}
+                  />
                 )}
               </>
             )

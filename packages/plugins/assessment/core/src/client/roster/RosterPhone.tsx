@@ -429,7 +429,7 @@ export function RosterPhone({
         {tab === 'moved' && (
           <>
             <MovedKinds work={work} go={go} />
-            {reading(moved, <MovedList work={work} onOpen={onOpen} onDeed={onDeed} />)}
+            {reading(moved, <MovedList work={work} go={go} onOpen={onOpen} onDeed={onDeed} />)}
             {moved.data !== undefined && (
               <Pages
                 page={moved.data.page}
@@ -442,7 +442,7 @@ export function RosterPhone({
         )}
         {tab === 'removed' && (
           <>
-            {reading(removed, <RemovedList work={work} onOpen={onOpen} onDeed={onDeed} />)}
+            {reading(removed, <RemovedList work={work} go={go} onOpen={onOpen} onDeed={onDeed} />)}
             {removed.data !== undefined && (
               <Pages
                 page={removed.data.page}

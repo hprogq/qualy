@@ -439,7 +439,7 @@ export function StaffPhone({
             {reading(
               changes,
               changes.data === undefined ? null : changes.data.total === 0 ? (
-                <NoChanges work={work} />
+                <NoChanges work={work} go={go} />
               ) : (
                 <div data-testid="changes-list" {...stylex.props(shared.list)}>
                   {changes.data.items.map((change) => (
@@ -494,7 +494,7 @@ export function StaffPhone({
             {reading(
               temporary,
               temporary.data === undefined ? null : temporary.data.total === 0 ? (
-                <NoTemporary work={work} />
+                <NoTemporary work={work} go={go} />
               ) : (
                 <div data-testid="temporary-list" {...stylex.props(shared.list)}>
                   {spans.length > 0 && (
@@ -548,7 +548,7 @@ export function StaffPhone({
             {reading(
               duties,
               duties.data === undefined ? null : duties.data.total === 0 ? (
-                <NoDuties work={work} />
+                <NoDuties work={work} go={go} />
               ) : (
                 <div data-testid="duties-list">
                   {duties.data.items.map((duty) => (

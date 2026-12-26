@@ -207,7 +207,7 @@ describe('whom the round brought in', () => {
     await body.getByRole('button', { name: '撤销', exact: true }).click()
     await expect.element(page.getByTestId('lack')).toMatchTextContent(/网络工程/)
     await dialog.getByRole('button', { name: '撤销授权', exact: true }).click()
-    await expect.element(page.getByText('还没有临时授权')).toBeVisible()
+    await expect.element(page.getByText('暂无临时授权')).toBeVisible()
   })
 })
 

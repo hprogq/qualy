@@ -5,14 +5,13 @@ import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 import { clsx } from 'clsx'
 import { tokens } from '../theme/tokens.stylex.ts'
+import { useEnters } from '../hooks/use-enters.ts'
 import { useHydrating } from '../hooks/use-hydrating.ts'
 
 /** Play an entrance only for content added to an already interactive page. */
 export function useEntryMotion(): boolean {
-  const hydrating = useHydrating()
-  const reduced = useReducedMotion() === true
-  const [enter] = useState(!hydrating)
-  return enter && !reduced
+  const enters = useEnters()
+  return useReducedMotion() !== true && enters
 }
 
 /** A short fade and lift for newly opened screen content. */

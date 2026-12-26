@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon, FileInputIcon, PencilLineIcon, PlusIcon, Undo2Icon } from 'lucide-react'
+import {
+  ChevronDownIcon,
+  FileInputIcon,
+  HistoryIcon,
+  PencilLineIcon,
+  PlusIcon,
+  Undo2Icon,
+} from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -434,6 +441,8 @@ export function ActsPanel({
           state={sought ? 'narrowed' : 'none'}
           title={sought ? m.mine_logNone() : m.office_noActs()}
           says={sought ? m.queue_noMatchSays() : m.office_noActsSays()}
+          icon={HistoryIcon}
+          onClear={go.clear}
         />
       ) : (
         <div data-testid="office-acts" {...stylex.props(styles.list)}>

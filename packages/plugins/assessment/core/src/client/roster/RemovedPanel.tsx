@@ -1,4 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
+import { UserMinusIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -44,7 +45,7 @@ const styles = stylex.create({
   back: { height: 44, flexShrink: 0 },
 })
 
-function Nobody({ work }: { work: Roster }) {
+function Nobody({ work, onClear }: { work: Roster; onClear: () => void }) {
   const { place } = work
   const sought = place.table.search.trim() !== '' || place.table.unitId !== null
   return (
@@ -52,6 +53,8 @@ function Nobody({ work }: { work: Roster }) {
       state={sought ? 'narrowed' : 'none'}
       title={sought ? m.people_noRemovedMatch() : m.people_noRemoved()}
       says={sought ? m.queue_noMatchSays() : m.people_noRemovedSays()}
+      icon={UserMinusIcon}
+      onClear={onClear}
     />
   )
 }
@@ -100,7 +103,7 @@ export function RemovedPanel({
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
-            <Nobody work={work} />
+            <Nobody work={work} onClear={go.clear} />
           ) : (
             <PlainTable
               label={m.people_removed()}
@@ -201,10 +204,12 @@ export function RemovedPanel({
 /** the same in the hand, one under the other */
 export function RemovedList({
   work,
+  go,
   onOpen,
   onDeed,
 }: {
   work: Roster
+  go: RosterGo
   onOpen: (personId: string) => void
   onDeed: (deed: RosterDeed) => void
 }) {
@@ -212,7 +217,7 @@ export function RemovedList({
   const when = useWhen()
   const page = removed.data
   if (page === undefined) return null
-  if (page.total === 0) return <Nobody work={work} />
+  if (page.total === 0) return <Nobody work={work} onClear={go.clear} />
   return (
     <div data-testid="removed-list" {...stylex.props(styles.list)}>
       {page.items.map((row) => (

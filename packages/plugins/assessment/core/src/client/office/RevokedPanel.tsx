@@ -1,8 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
+import { Undo2Icon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Button } from '@qualy/ui/button'
 import { FolioBody } from '@qualy/ui/folio'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -59,13 +59,9 @@ export function NothingRevoked({ work, onClear }: { work: Office; onClear: () =>
       state={sought ? 'narrowed' : 'none'}
       title={sought ? m.office_noMatch() : m.office_noneRevoked()}
       says={sought ? m.queue_noMatchSays() : m.office_noneRevokedSays()}
-    >
-      {sought && (
-        <Button variant="outline" onClick={onClear}>
-          {m.queue_clear()}
-        </Button>
-      )}
-    </NothingHere>
+      onClear={onClear}
+      icon={Undo2Icon}
+    />
   )
 }
 

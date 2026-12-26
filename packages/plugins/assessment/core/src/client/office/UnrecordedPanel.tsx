@@ -74,16 +74,11 @@ export function EverybodyHas({ work, onClear }: { work: Office; onClear: () => v
   const sought = search.trim() !== '' || unitId !== null
   return (
     <NothingHere
-      state={sought ? 'narrowed' : 'none'}
+      state={sought ? 'narrowed' : 'clear'}
       title={sought ? m.roster_noMatch() : m.office_noneOpen()}
       says={sought ? m.queue_noMatchSays() : m.office_noneOpenSays()}
-    >
-      {sought && (
-        <Button variant="outline" onClick={onClear}>
-          {m.queue_clear()}
-        </Button>
-      )}
-    </NothingHere>
+      onClear={onClear}
+    />
   )
 }
 

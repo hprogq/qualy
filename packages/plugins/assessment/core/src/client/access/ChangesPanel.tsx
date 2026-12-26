@@ -1,4 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
+import { HistoryIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -167,12 +168,12 @@ export function ChangeKeys({
   )
 }
 
-export function NoChanges({ work }: { work: Staff }) {
+export function NoChanges({ work, go }: { work: Staff; go: StaffGo }) {
   const { place } = work
   const plain = isPlain(place)
   return (
     <NothingHere
-      state={plain ? 'none' : 'narrowed'}
+      state={!plain ? 'narrowed' : place.made === 'pending' ? 'clear' : 'none'}
       title={
         plain
           ? {
@@ -183,7 +184,18 @@ export function NoChanges({ work }: { work: Staff }) {
             }[place.made]
           : m.access_noChangeMatch()
       }
-      says={plain ? '' : m.queue_noMatchSays()}
+      says={
+        plain
+          ? {
+              pending: m.access_noPendingSays(),
+              refused: m.access_noRefusedSays(),
+              accepted: m.access_noAcceptedSays(),
+              read: m.access_noReadSays(),
+            }[place.made]
+          : m.queue_noMatchSays()
+      }
+      icon={HistoryIcon}
+      onClear={go.clear}
     />
   )
 }
@@ -281,7 +293,7 @@ export function ChangesPanel({
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
-            <NoChanges work={work} />
+            <NoChanges work={work} go={go} />
           ) : (
             <PlainTable
               label={m.access_tabChanges()}

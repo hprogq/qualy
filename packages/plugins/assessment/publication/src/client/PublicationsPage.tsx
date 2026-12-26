@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { MegaphoneIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BatchScreen, useWalk } from '@qualy/plugin-assessment/client/round'
 import {
@@ -13,6 +14,7 @@ import {
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Button } from '@qualy/ui/button'
+import { Nothing } from '@qualy/ui/nothing'
 import { Folio, FolioBody, FolioFoot, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { Tabs } from '@qualy/ui/tabs'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -43,7 +45,6 @@ import { SettingsTab } from './manage/settings/SettingsTab.tsx'
 import { type Somebody, useAnybody } from './manage/settings/use-anybody.ts'
 import { useAccounts } from './manage/use-accounts.ts'
 import { useChecks } from './manage/use-checks.ts'
-import { blankRing, BOX } from './paper/rings.ts'
 import { detailRead, listRead, managedOf, resultsRead, unitsRead } from './reads.ts'
 import { sayFailure } from './refusals.ts'
 import * as m from '#messages'
@@ -77,23 +78,10 @@ const styles = stylex.create({
   footKey: { height: 46, flexGrow: 1, flexBasis: 0 },
   // ---- none yet ----
   none: {
-    display: 'flex',
-    flexGrow: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingBlock: '72px 112px',
-    paddingInline: 24,
     borderBlockStartWidth: 1,
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
-    textAlign: 'center',
   },
-  ring: { width: 132, height: 132 },
-  piece: { fill: `color-mix(in oklab, ${tokens.foreground} 10%, transparent)` },
-  noneTitle: { margin: 0, marginBlockStart: 16, fontSize: 18, lineHeight: '26px', fontWeight: 600 },
-  noneSays: { margin: 0, color: tokens.surfaceMutedForeground },
 })
 
 const FRESH = 30_000
@@ -535,14 +523,15 @@ function Export({
 /** nothing published yet, and what comes of making one */
 function NoneYet({ canMake }: { canMake: boolean }) {
   return (
-    <div data-testid="publications-none" {...stylex.props(styles.none)}>
-      <svg aria-hidden viewBox={`0 0 ${String(BOX)} ${String(BOX)}`} {...stylex.props(styles.ring)}>
-        {blankRing().map((path) => (
-          <path key={path} d={path} {...stylex.props(styles.piece)} />
-        ))}
-      </svg>
-      <h2 {...stylex.props(styles.noneTitle)}>{m.list_none()}</h2>
-      <p {...stylex.props(styles.noneSays)}>{canMake ? m.list_noneHint() : m.list_noneClosed()}</p>
-    </div>
+    <Nothing
+      data-testid="publications-none"
+      fills
+      headingLevel={2}
+      state={canMake ? 'none' : 'shut'}
+      icon={MegaphoneIcon}
+      title={m.list_none()}
+      says={canMake ? m.list_noneHint() : m.list_noneClosed()}
+      xstyle={styles.none}
+    />
   )
 }

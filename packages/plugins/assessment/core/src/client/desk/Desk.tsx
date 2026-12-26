@@ -28,6 +28,7 @@ import type { BatchDto } from '../phase/model.ts'
 import type { Meant } from './ClaimLayer.tsx'
 import { DeskNote, type DrawnNote } from './DeskNote.tsx'
 import { DeskPart, Judged, News, UnreadCount } from './Lately.tsx'
+import { SetupList } from './SetupList.tsx'
 import { StageHead } from './StageHead.tsx'
 import { TaskList } from './TaskList.tsx'
 import { type Task, tasksOf } from './tasks.ts'
@@ -176,6 +177,12 @@ function Page({
     enabled: personal,
   })
   const alerts = useAdminAlerts(batch.id, owesAdministration(batch))
+  // before it begins what waits on whoever runs it is the round itself
+  const preparing = manage && batch.status === 'draft'
+  const questions = useQuery({
+    ...query.assessment.listItems.queryOptions({ params: { batchId: batch.id } }),
+    enabled: preparing,
+  })
   const params = { batchId: batch.id }
   useBatchLive(batch.id, ({ kinds, stale }) => {
     const moves = [
@@ -230,7 +237,7 @@ function Page({
   )
   const note = batch.descriptionMd?.trim() ?? ''
   const showsNews = personal && (rows.length > 0 || news.isPending || news.isError)
-  const showsJudged = review
+  const showsJudged = review && !preparing
   const current = timeline.find((stage) => stage.status === 'current')
   const mayFile = personal && current?.operations?.includes('assessment.entry.create') === true
   const handsIn = timeline.find(
@@ -288,35 +295,46 @@ function Page({
               near={near?.dueAt ?? null}
             />
             <div onPointerEnter={onReach} onFocus={onReach} onTouchStart={onReach}>
-              <TaskList
-                tasks={tasks}
-                now={now}
-                pending={desk.isPending || (manage && alerts.pending)}
-                busy={busy}
-                clear={clear}
-                failed={
-                  manage && alerts.failed
-                    ? { retrying: alerts.retrying, retry: alerts.retry }
-                    : null
-                }
-                before={
-                  <UiSlot
-                    token={roundNoticeSlot}
-                    context={{ batchId: batch.id, personal, manage }}
-                    waitForFirstPaint
-                  />
-                }
-                onNear={setNear}
-                onOpen={(task) =>
-                  task.entryId === null ? go(task) : onMean?.({ act: 'open', id: task.entryId })
-                }
-                onAct={(task) =>
-                  task.entryId === null ? go(task) : onMean?.({ act: 'proceed', id: task.entryId })
-                }
-                onDrop={(task) => {
-                  if (task.entryId !== null) onMean?.({ act: 'giveUp', id: task.entryId })
-                }}
-              />
+              {preparing && (
+                <SetupList
+                  batch={batch}
+                  stages={plan.data?.timeline.length}
+                  items={questions.data?.items.filter((item) => item.status === 'active').length}
+                />
+              )}
+              {(!preparing || tasks.length > 0) && (
+                <TaskList
+                  tasks={tasks}
+                  now={now}
+                  pending={desk.isPending || (manage && alerts.pending)}
+                  busy={busy}
+                  clear={clear}
+                  failed={
+                    manage && alerts.failed
+                      ? { retrying: alerts.retrying, retry: alerts.retry }
+                      : null
+                  }
+                  before={
+                    <UiSlot
+                      token={roundNoticeSlot}
+                      context={{ batchId: batch.id, personal, manage }}
+                      waitForFirstPaint
+                    />
+                  }
+                  onNear={setNear}
+                  onOpen={(task) =>
+                    task.entryId === null ? go(task) : onMean?.({ act: 'open', id: task.entryId })
+                  }
+                  onAct={(task) =>
+                    task.entryId === null
+                      ? go(task)
+                      : onMean?.({ act: 'proceed', id: task.entryId })
+                  }
+                  onDrop={(task) => {
+                    if (task.entryId !== null) onMean?.({ act: 'giveUp', id: task.entryId })
+                  }}
+                />
+              )}
               {columns > 0 && (
                 <div
                   {...stylex.props(

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { WorkflowIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -97,13 +98,15 @@ export function DutyReviewers({ duty }: { duty: DutyDto }) {
   )
 }
 
-export function NoDuties({ work }: { work: Staff }) {
+export function NoDuties({ work, go }: { work: Staff; go: StaffGo }) {
   const plain = isPlain(work.place)
   return (
     <NothingHere
       state={plain ? 'none' : 'narrowed'}
       title={plain ? m.access_noDuties() : m.access_noDutyMatch()}
-      says={plain ? '' : m.queue_noMatchSays()}
+      says={plain ? m.access_noDutiesSays() : m.queue_noMatchSays()}
+      icon={WorkflowIcon}
+      onClear={go.clear}
     />
   )
 }
@@ -178,7 +181,7 @@ export function DutiesPanel({
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
-            <NoDuties work={work} />
+            <NoDuties work={work} go={go} />
           ) : (
             <PlainTable
               label={m.access_tabDuties()}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { UsersIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -60,17 +61,13 @@ export function NoPeople({
         state="narrowed"
         title={isSought(place) ? m.roster_noMatch() : m.people_noneIn()}
         says={isSought(place) ? m.queue_noMatchSays() : m.people_noneInSays()}
-      >
-        {isSought(place) && (
-          <Button variant="outline" onClick={onClear}>
-            {m.queue_clear()}
-          </Button>
-        )}
-      </NothingHere>
+        onClear={isSought(place) ? onClear : undefined}
+      />
     )
   return (
     <NothingHere
       state="none"
+      icon={UsersIcon}
       title={m.people_none()}
       says={onAdd === undefined ? m.people_noneRead() : m.people_noneSays({ number: numberName })}
     >

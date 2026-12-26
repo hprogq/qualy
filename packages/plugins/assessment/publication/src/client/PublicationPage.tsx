@@ -1,6 +1,6 @@
 'use client'
 import { useEffect } from 'react'
-import * as stylex from '@stylexjs/stylex'
+import { MegaphoneIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BatchScreen, useWhen } from '@qualy/plugin-assessment/client/round'
 import {
@@ -14,16 +14,15 @@ import {
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
+import { Nothing } from '@qualy/ui/nothing'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { type OwnPublication, type OwnPublications, publicationApi, type Seen } from './api.ts'
 import { Paper } from './paper/Paper.tsx'
 import { PublicationChoice } from './paper/PaperHead.tsx'
 import { PaperParts } from './paper/PaperOutline.tsx'
 import { useAddressedPlace } from './paper/place.ts'
-import { blankRing, BOX } from './paper/rings.ts'
 import { useSeen } from './paper/source.ts'
 import { mineRead, openingOf, seenRead } from './reads.ts'
 import * as m from '#messages'
@@ -31,24 +30,6 @@ import * as m from '#messages'
 // What was published of the round, for the people in it. It opens on the
 // publication that is on show; the ones before it are behind its name, since
 // everybody keeps their own result in every one of them.
-
-const styles = stylex.create({
-  none: {
-    display: 'flex',
-    flexGrow: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    paddingBlock: '48px 96px',
-    paddingInline: 24,
-    textAlign: 'center',
-  },
-  ring: { width: 132, height: 132 },
-  piece: { fill: `color-mix(in oklab, ${tokens.foreground} 10%, transparent)` },
-  noneTitle: { margin: 0, marginBlockStart: 10, fontSize: 18, lineHeight: '26px', fontWeight: 600 },
-  noneSays: { margin: 0, color: tokens.surfaceMutedForeground },
-})
 
 /** how long an answer stands before the page asks again on its own */
 const FRESH = 60_000
@@ -201,19 +182,20 @@ function Publications({ batchId }: { batchId: string }) {
 /** nothing to read yet, and when there will be */
 function NoneYet({ coming }: { coming: OwnPublication | undefined }) {
   const { moment } = useWhen()
+  const opens = coming?.opensAt ?? null
   return (
-    <div data-testid="publication-none" {...stylex.props(styles.none)}>
-      <svg aria-hidden viewBox={`0 0 ${String(BOX)} ${String(BOX)}`} {...stylex.props(styles.ring)}>
-        {blankRing().map((path) => (
-          <path key={path} d={path} {...stylex.props(styles.piece)} />
-        ))}
-      </svg>
-      <h1 {...stylex.props(styles.noneTitle)}>{m.shown_none()}</h1>
-      <p {...stylex.props(styles.noneSays)}>
-        {coming?.opensAt == null
+    <Nothing
+      data-testid="publication-none"
+      fills
+      headingLevel={2}
+      state={opens === null ? 'none' : 'shut'}
+      icon={MegaphoneIcon}
+      title={m.shown_none()}
+      says={
+        opens === null
           ? m.shown_noneHint()
-          : m.shown_coming({ name: coming.name, at: moment(Date.parse(coming.opensAt)) })}
-      </p>
-    </div>
+          : m.shown_coming({ name: coming?.name ?? '', at: moment(Date.parse(opens)) })
+      }
+    />
   )
 }

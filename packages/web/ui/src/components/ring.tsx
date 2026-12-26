@@ -4,10 +4,15 @@ import type { StyleXStyles } from '@stylexjs/stylex'
 
 import { marks } from '../theme/marks.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
+import { useEnters } from '../hooks/use-enters.ts'
 
 // How far along one thing is, as a ring of pieces: a piece for each step it
 // goes through, told apart by what became of that step. The product's own
 // mark is such a ring.
+//
+// The large one is drawn round as it comes onto a page that is there already,
+// a piece after another, and what stands in its middle after it. The small
+// ones stand in lists, a page of them at once, and are simply there.
 //
 // However many steps there are the ring stays one size and its pieces get
 // shorter, so a list of them lines up; at the small sizes it stands in for a
@@ -19,8 +24,33 @@ export type RingTone = 'settled' | 'ink' | 'due' | 'past' | 'ahead'
 /** what stands in the middle of the ring */
 export type RingMark = 'check' | 'cross' | 'due'
 
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+/** how long it takes to be drawn round, whatever it is made of */
+const ROUND_MS = 420
+
+const drawnRound = stylex.keyframes({ from: { strokeDashoffset: 'var(--ring-piece)' } })
+const told = stylex.keyframes({ from: { opacity: 0, scale: '0.6' } })
+
 const styles = stylex.create({
   ring: { display: 'block', flexShrink: 0, overflow: 'visible' },
+  piece: { transitionProperty: 'stroke', transitionDuration: '200ms' },
+  drawn: (length: number, at: number, of: number) => ({
+    '--ring-piece': length.toFixed(2),
+    animationName: { default: drawnRound, [REDUCE]: 'none' },
+    animationDuration: `${String(Math.round(ROUND_MS / of))}ms`,
+    animationDelay: `${String(Math.round((ROUND_MS * at) / of))}ms`,
+    animationTimingFunction: of === 1 ? 'cubic-bezier(0.4, 0, 0.2, 1)' : 'linear',
+    animationFillMode: 'backwards',
+  }),
+  told: {
+    transformBox: 'fill-box',
+    transformOrigin: 'center',
+    animationName: { default: told, [REDUCE]: 'none' },
+    animationDuration: '240ms',
+    animationDelay: '300ms',
+    animationTimingFunction: 'cubic-bezier(0.2, 0.9, 0.3, 1.3)',
+    animationFillMode: 'backwards',
+  },
   settled: { stroke: marks.settled },
   ink: { stroke: tokens.foreground },
   due: { stroke: marks.due },
@@ -192,6 +222,7 @@ export function Ring({
   const drawn: readonly RingTone[] = faint
     ? Array.from({ length: FAINT[shape] }, () => 'past' as const)
     : pieces
+  const enters = useEnters() && shape === 'large'
   const around = 2 * Math.PI * radius
   const each = around / Math.max(1, drawn.length)
   // one step is a whole ring; the gaps between many never eat the pieces
@@ -220,7 +251,11 @@ export function Ring({
             90 +
             (gap / 2 / around) * 360
           ).toFixed(1)} ${String(box / 2)} ${String(box / 2)})`}
-          {...stylex.props(styles[tone])}
+          {...stylex.props(
+            styles[tone],
+            styles.piece,
+            enters && styles.drawn(each - gap, index, drawn.length),
+          )}
         />
       ))}
       {mark !== undefined && (
@@ -229,7 +264,7 @@ export function Ring({
           strokeWidth={shape === 'large' ? 2.6 : 1.6}
           strokeLinecap="round"
           strokeLinejoin="round"
-          {...stylex.props(mark === 'due' ? styles.dueMark : styles[mark])}
+          {...stylex.props(mark === 'due' ? styles.dueMark : styles[mark], enters && styles.told)}
         />
       )}
       {words !== undefined && (
@@ -238,7 +273,7 @@ export function Ring({
           y={box / 2}
           textAnchor="middle"
           dominantBaseline="central"
-          {...stylex.props(styles.words)}
+          {...stylex.props(styles.words, enters && styles.told)}
         >
           {words}
         </text>

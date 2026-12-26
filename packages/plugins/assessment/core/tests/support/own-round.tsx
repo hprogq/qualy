@@ -500,6 +500,8 @@ const PAGES = [
   { id: 'assessment/batch-access', path: '/assessment/batches/:batchId/access' },
   { id: 'assessment/batch-items', path: '/assessment/batches/:batchId/items' },
   { id: 'assessment/batch-results', path: '/assessment/batches/:batchId/results' },
+  { id: 'assessment/batch-phases', path: '/assessment/batches/:batchId/phases' },
+  { id: 'assessment/batch-settings', path: '/assessment/batches/:batchId/settings' },
 ].map((entry) => ({ ...entry, layout: 'admin' }))
 
 /** the browser's own back key, which a router held in memory has no button for */

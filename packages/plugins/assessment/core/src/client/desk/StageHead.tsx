@@ -196,7 +196,7 @@ export function StageHead({
     stage?.name ??
     (status === 'archived'
       ? m.status_archived()
-      : first?.at != null && first.at > now
+      : status === 'draft' || (first?.at != null && first.at > now)
         ? m.desk_notBegun()
         : m.desk_between())
   const span = (one: FlowStage): string =>

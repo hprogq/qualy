@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import * as stylex from '@stylexjs/stylex'
+import { UsersIcon, WorkflowIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
+import { Nothing } from '@qualy/ui/nothing'
 import { Button } from '@qualy/ui/button'
 import { FolioBody } from '@qualy/ui/folio'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
 import type { People, StaffDeed } from './deeds.ts'
@@ -20,38 +20,33 @@ import * as m from '#messages'
 
 // The list of everybody, with what may be done with the ones that are taken.
 
-const local = stylex.create({
-  start: { paddingBlock: 44, paddingInline: 28, textAlign: 'center' },
-  startName: { fontSize: 16, fontWeight: 600 },
-  startSays: { color: tokens.surfaceMutedForeground },
-  startKeys: { display: 'flex', justifyContent: 'center', gap: 10, marginBlockStart: 18 },
-})
-
 /** a round with steps of review and nobody for any of them */
 export function NobodyYet({ work, onDeed }: { work: Staff; onDeed: (deed: StaffDeed) => void }) {
   const told = work.contents.data
   if (work.over || told === undefined || told.duties === 0 || told.vacant < told.duties) return null
   return (
-    <div data-testid="nobody-yet" {...stylex.props(local.start)}>
-      <div {...stylex.props(local.startName)}>{m.access_noReviewers()}</div>
-      <div {...stylex.props(local.startSays)}>{m.access_dutiesNeed({ count: told.duties })}</div>
-      <div {...stylex.props(local.startKeys)}>
-        <Button variant="outline" onClick={() => onDeed({ kind: 'import' })}>
-          {m.access_importList()}
-        </Button>
-        <Button onClick={() => onDeed({ kind: 'grant', begun: {} })}>{m.access_grant()}</Button>
-      </div>
-    </div>
+    <Nothing
+      data-testid="nobody-yet"
+      icon={WorkflowIcon}
+      title={m.access_noReviewers()}
+      says={m.access_dutiesNeed({ count: told.duties })}
+    >
+      <Button variant="outline" onClick={() => onDeed({ kind: 'import' })}>
+        {m.access_importList()}
+      </Button>
+      <Button onClick={() => onDeed({ kind: 'grant', begun: {} })}>{m.access_grant()}</Button>
+    </Nothing>
   )
 }
 
 export function NobodyFound({ go }: { go: StaffGo }) {
   return (
-    <NothingHere state="narrowed" title={m.access_nobodyFound()} says={m.queue_noMatchSays()}>
-      <Button variant="outline" onClick={go.clear}>
-        {m.queue_clear()}
-      </Button>
-    </NothingHere>
+    <NothingHere
+      state="narrowed"
+      title={m.access_nobodyFound()}
+      says={m.queue_noMatchSays()}
+      onClear={go.clear}
+    />
   )
 }
 
@@ -161,7 +156,12 @@ export function StaffPeople({
                 <NobodyYet work={work} onDeed={onDeed} />
               )}
               {page.total === 0 && !isSought(place) && place.unitId !== null && (
-                <NothingHere state="none" title={m.access_nobodyHere()} says="" />
+                <NothingHere
+                  state="none"
+                  icon={UsersIcon}
+                  title={m.access_nobodyHere()}
+                  says={m.access_nobodyHereSays()}
+                />
               )}
             </>
           )}

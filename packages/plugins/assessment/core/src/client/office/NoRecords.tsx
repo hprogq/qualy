@@ -1,4 +1,4 @@
-import { Button } from '@qualy/ui/button'
+import { StampIcon } from 'lucide-react'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import type { Office } from './use-office.ts'
 import * as m from '#messages'
@@ -14,15 +14,17 @@ export function NoRecords({
 }) {
   if (onClear !== undefined)
     return (
-      <NothingHere state="narrowed" title={m.office_noMatch()} says={m.queue_noMatchSays()}>
-        <Button variant="outline" onClick={onClear}>
-          {m.queue_clear()}
-        </Button>
-      </NothingHere>
+      <NothingHere
+        state="narrowed"
+        title={m.office_noMatch()}
+        says={m.queue_noMatchSays()}
+        onClear={onClear}
+      />
     )
   return (
     <NothingHere
-      state="none"
+      state={work.may ? 'none' : 'shut'}
+      icon={StampIcon}
       title={m.office_none()}
       says={work.may ? m.office_noneSays() : m.office_noneShut()}
     />

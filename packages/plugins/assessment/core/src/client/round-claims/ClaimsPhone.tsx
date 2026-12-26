@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowLeftIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
+import { ArrowLeftIcon, ChevronRightIcon, DownloadIcon, HistoryIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -617,6 +617,7 @@ function Acts({
             state={narrowed ? 'narrowed' : 'none'}
             title={(narrowed ? m.records_noActMatch : m.records_noActsYet)()}
             says={(narrowed ? m.queue_noMatchSays : m.records_noActsSays)()}
+            icon={HistoryIcon}
           />
         ) : (
           <div data-testid="claims-list" {...stylex.props(styles.list)}>

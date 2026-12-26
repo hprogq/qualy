@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { PaperclipIcon } from 'lucide-react'
 import { PageLink, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -264,7 +265,8 @@ export function AskedList({
       <AskedRows work={work} onTakeBack={onTakeBack} />
       {asked.data?.items.length === 0 && (
         <NothingHere
-          state={sought ? 'narrowed' : 'clear'}
+          state={sought ? 'narrowed' : 'none'}
+          icon={PaperclipIcon}
           title={(sought ? m.queue_noMatch : m.queue_askedNone)()}
           says={(sought ? m.queue_noMatchFind : m.queue_askedNoneSays)()}
         />

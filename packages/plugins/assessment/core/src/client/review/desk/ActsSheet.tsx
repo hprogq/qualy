@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { HistoryIcon } from 'lucide-react'
 import { PageLink, useLoadFailure, usePageQueryUpdate } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -371,7 +372,8 @@ export function ActsList({ work }: { work: ReviewDesk }): ReactNode {
       <ActDays work={work} />
       {none && (
         <NothingHere
-          state={narrowed ? 'narrowed' : 'clear'}
+          state={narrowed ? 'narrowed' : 'none'}
+          icon={HistoryIcon}
           title={(narrowed ? m.queue_actsNoMatch : m.queue_actsNone)()}
           says={(narrowed ? m.queue_noMatchSays : m.queue_actsNoneSays)()}
         />

@@ -504,9 +504,9 @@ describe('what a round asks of whoever administers it', () => {
     )
   })
 
-  // On a wide page a line has its key at the end of it, level with its words;
-  // in the hand the key has a line of its own under them, wide enough for a
-  // finger. Either way what is said is never pushed into the key.
+  // A line has its key at the end of it, level with its words, in the hand as
+  // at a desk; what it says is never pushed into the key, which stays large
+  // enough there for a finger.
   it.each([
     [1280, 800],
     [390, 844],
@@ -525,14 +525,10 @@ describe('what a round asks of whoever administers it', () => {
         one.getBoundingClientRect(),
       )
       expect(key!.right, task).toBeLessThanOrEqual(bounds.right + 0.5)
-      if (width >= 768) {
-        expect(key!.left, task).toBeGreaterThanOrEqual(open!.right)
-        const middle = (box: DOMRect) => box.top + box.height / 2
-        expect(Math.abs(middle(open!) - middle(key!)), task).toBeLessThan(2)
-      } else {
-        expect(key!.top, task).toBeGreaterThanOrEqual(open!.bottom - 0.5)
-        expect(key!.height, task).toBeGreaterThanOrEqual(44)
-      }
+      expect(key!.left, task).toBeGreaterThanOrEqual(open!.right)
+      const middle = (box: DOMRect) => box.top + box.height / 2
+      expect(Math.abs(middle(bounds) - middle(key!)), task).toBeLessThan(2)
+      if (width < 768) expect(key!.height, task).toBeGreaterThanOrEqual(44)
     }
   })
 

@@ -1,3 +1,4 @@
+import { Table2Icon, UserSearchIcon } from 'lucide-react'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Button } from '@qualy/ui/button'
@@ -30,11 +31,12 @@ export function NoClaims({
   )
   if (onClear !== undefined)
     return (
-      <NothingHere state="narrowed" title={m.queue_noMatch()} says={m.queue_noMatchSays()}>
-        <Button variant="outline" onClick={onClear}>
-          {m.queue_clear()}
-        </Button>
-      </NothingHere>
+      <NothingHere
+        state="narrowed"
+        title={m.queue_noMatch()}
+        says={m.queue_noMatchSays()}
+        onClear={onClear}
+      />
     )
   if (place.people.length > 0) {
     const people = contents.data?.people ?? []
@@ -42,7 +44,9 @@ export function NoClaims({
     const elsewhere = [...counts.values()].reduce((all, one) => all + one.all, 0)
     return (
       <NothingHere
-        state="nobody"
+        state="none"
+        told="nobody"
+        icon={UserSearchIcon}
         title={(place.itemId === null ? m.records_noneOf : m.records_noneOn)({ name })}
         says={elsewhere > 0 ? m.records_elsewhere({ count: elsewhere }) : m.records_noneSays()}
       >
@@ -56,9 +60,14 @@ export function NoClaims({
   }
   return (
     <NothingHere
-      state="none"
+      state={item?.status === 'voided' ? 'shut' : 'none'}
+      icon={Table2Icon}
       title={m.records_none()}
-      says={(item?.status === 'voided' ? m.records_noneVoided : m.records_noneSays)()}
+      says={(item?.status === 'voided'
+        ? m.records_noneVoided
+        : batch.status === 'draft'
+          ? m.records_noneDraft
+          : m.records_noneSays)()}
     />
   )
 }

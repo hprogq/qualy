@@ -2,7 +2,6 @@ import * as stylex from '@stylexjs/stylex'
 import { PageLink, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Button } from '@qualy/ui/button'
 import { FolioSheet } from '@qualy/ui/folio'
 import { Pager } from '@qualy/ui/pager'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -272,11 +271,12 @@ function Waiting({ work }: { work: ReviewDesk }) {
               </PageLink>
             ))}
             {page !== undefined && total === 0 && (
-              <NothingHere state="narrowed" title={m.queue_noMatch()} says={m.queue_noMatchSays()}>
-                <Button variant="outline" size="lg" onClick={moves.clearAll}>
-                  {m.queue_clear()}
-                </Button>
-              </NothingHere>
+              <NothingHere
+                state="narrowed"
+                title={m.queue_noMatch()}
+                says={m.queue_noMatchSays()}
+                onClear={moves.clearAll}
+              />
             )}
           </div>
         )}

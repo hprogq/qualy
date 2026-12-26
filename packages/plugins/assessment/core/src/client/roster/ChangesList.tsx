@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon } from 'lucide-react'
+import { ChevronDownIcon, HistoryIcon } from 'lucide-react'
 import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
@@ -250,6 +250,8 @@ export function ChangesList({ work, go }: { work: Roster; go: RosterGo }) {
           state={sought ? 'narrowed' : 'none'}
           title={sought ? m.mine_logNone() : m.people_noChanges()}
           says={sought ? m.queue_noMatchSays() : m.people_noChangesSays()}
+          icon={HistoryIcon}
+          onClear={go.clear}
         />
       ) : (
         <div data-testid="roster-changes" {...stylex.props(styles.list)}>

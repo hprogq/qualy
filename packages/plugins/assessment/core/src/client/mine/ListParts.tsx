@@ -1,9 +1,9 @@
 import * as stylex from '@stylexjs/stylex'
-import { SearchIcon } from 'lucide-react'
+import { FileTextIcon, SearchIcon, StampIcon } from 'lucide-react'
 import { useList } from '@qualy/web-i18n'
 import { Button } from '@qualy/ui/button'
+import { Nothing } from '@qualy/ui/nothing'
 import { Input } from '@qualy/ui/input'
-import { Ring } from '@qualy/ui/ring'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { BehindNotice } from '../claims/own/BehindNotice.tsx'
@@ -43,22 +43,6 @@ const styles = stylex.create({
   freshOn: { backgroundColor: tokens.surfaceMuted },
   freshDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: tokens.danger },
   freshMany: { fontWeight: 600, color: tokens.foreground, fontVariantNumeric: 'tabular-nums' },
-  none: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 14,
-    paddingBlockStart: 84,
-    paddingBlockEnd: 40,
-    textAlign: 'center',
-  },
-  noneTitle: { fontSize: 16, lineHeight: '24px', fontWeight: 600 },
-  noneSays: {
-    margin: 0,
-    maxWidth: 340,
-    color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
-  },
   notice: { marginBlockStart: 16 },
 })
 
@@ -104,21 +88,21 @@ export function NoClaims({ item, group }: { item: ItemDto; group: string | null 
   const files = filedOn(item)
   const withdrawn = item.status === 'voided'
   return (
-    <div data-testid="item-empty" {...stylex.props(styles.none)}>
-      <Ring size={84} pieces={[]} faint />
-      <div {...stylex.props(styles.noneTitle)}>
-        {(files ? m.mine_none : withdrawn ? m.mine_withdrawn : m.mine_noneQuiet)()}
-      </div>
-      <p {...stylex.props(styles.noneSays)}>
-        {withdrawn
+    <Nothing
+      data-testid="item-empty"
+      state={withdrawn ? 'shut' : 'none'}
+      icon={files ? FileTextIcon : StampIcon}
+      title={(files ? m.mine_none : withdrawn ? m.mine_withdrawn : m.mine_noneQuiet)()}
+      says={
+        withdrawn
           ? m.mine_withdrawnSays()
           : !files
             ? m.mine_byOffice()
             : steps.length === 0
               ? m.mine_noneSaysDirect({ group: group ?? item.title })
-              : m.mine_noneSays({ steps: listed(steps), group: group ?? item.title })}
-      </p>
-    </div>
+              : m.mine_noneSays({ steps: listed(steps), group: group ?? item.title })
+      }
+    />
   )
 }
 
@@ -142,23 +126,19 @@ export function Lists({
         (item !== null ? (
           <NoClaims item={item} group={groupOf(own, item)} />
         ) : (
-          <div data-testid="claims-none" {...stylex.props(styles.none)}>
-            {narrowed ? (
-              <>
-                <p role="status" {...stylex.props(styles.noneSays)}>
-                  {m.mine_noMatch()}
-                </p>
-                <Button variant="outline" onClick={query.clear}>
-                  {m.mine_clear()}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Ring size={84} pieces={[]} faint />
-                <div {...stylex.props(styles.noneTitle)}>{m.mine_none()}</div>
-              </>
+          <Nothing
+            data-testid="claims-none"
+            state={narrowed ? 'narrowed' : 'none'}
+            icon={FileTextIcon}
+            title={(narrowed ? m.mine_noMatch : m.mine_none)()}
+            says={(narrowed ? m.queue_noMatchSays : m.mine_noneHint)()}
+          >
+            {narrowed && (
+              <Button variant="outline" onClick={query.clear}>
+                {m.mine_clear()}
+              </Button>
             )}
-          </div>
+          </Nothing>
         ))}
       <ClaimSections own={own} parts={parts} here={item !== null} />
       {!narrowed && (

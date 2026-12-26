@@ -131,14 +131,15 @@ export function MovedKinds({ work, go }: { work: Roster; go: RosterGo }) {
   )
 }
 
-function Nobody({ work }: { work: Roster }) {
+function Nobody({ work, onClear }: { work: Roster; onClear: () => void }) {
   const { place } = work
   const sought = place.table.search.trim() !== '' || place.table.unitId !== null
   return (
     <NothingHere
-      state={sought ? 'narrowed' : 'none'}
+      state={sought ? 'narrowed' : 'clear'}
       title={sought ? m.people_noMovedMatch() : m.people_noMoved()}
       says={sought ? m.queue_noMatchSays() : m.people_noMovedSays()}
+      onClear={onClear}
     />
   )
 }
@@ -185,7 +186,7 @@ export function MovedPanel({
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
-            <Nobody work={work} />
+            <Nobody work={work} onClear={go.clear} />
           ) : (
             <PlainTable
               label={m.people_moved()}
@@ -311,17 +312,19 @@ function Acts({
 /** the same in the hand, one under the other */
 export function MovedList({
   work,
+  go,
   onOpen,
   onDeed,
 }: {
   work: Roster
+  go: RosterGo
   onOpen: (personId: string) => void
   onDeed: (deed: RosterDeed) => void
 }) {
   const { moved, may, place } = work
   const page = moved.data
   if (page === undefined) return null
-  if (page.total === 0) return <Nobody work={work} />
+  if (page.total === 0) return <Nobody work={work} onClear={go.clear} />
   return (
     <div data-testid="moved-list" {...stylex.props(styles.list)}>
       {page.items.map((row) => {
