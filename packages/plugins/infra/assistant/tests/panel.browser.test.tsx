@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Effect } from 'effect'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
 import {
@@ -69,7 +69,8 @@ describe('docked assistant', () => {
       }),
     )
     const upload = vi.fn(async () => {})
-    const dispose = registerUploadDriver({ driver: 'test-text', upload })
+    // gone however this ends: another try registers a driver of its own
+    onTestFinished(registerUploadDriver({ driver: 'test-text', upload }))
     const sendMessage = vi.fn(() =>
       Effect.sync(() => {
         of.go({
@@ -170,7 +171,6 @@ describe('docked assistant', () => {
     await expect
       .element(page.getByTestId('assistant-current'))
       .toHaveTextContent('正在查看空闲时间')
-    dispose()
     expect(upload).toHaveBeenCalledOnce()
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
