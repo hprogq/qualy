@@ -31,7 +31,7 @@ const styles = stylex.create({
   },
   ground: { fill: `color-mix(in oklab, ${tokens.foreground} 6%, transparent)` },
   stroke: { fill: 'none', stroke: tokens.foreground, strokeWidth: 1.7, strokeLinejoin: 'round' },
-  mark: { fill: tokens.background, stroke: tokens.foreground, strokeWidth: 1.5 },
+  mark: { fill: tokens.foreground },
   near: { fill: tokens.foreground },
   drop: { stroke: tokens.border, strokeWidth: 1 },
   word: { fill: tokens.mutedForeground, fontSize: 12, fontVariantNumeric: 'tabular-nums' },
@@ -94,7 +94,7 @@ export function TotalLine({
             key={spot.position}
             cx={spot.x}
             cy={spot.y}
-            r={2.6}
+            r={spot === last ? 3.6 : 1.9}
             {...stylex.props(styles.mark)}
           />
         ))}

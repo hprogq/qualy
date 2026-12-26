@@ -325,7 +325,6 @@ function PersonFace({
                     <StatementTable
                       statement={statement}
                       closed={batch.status === 'archived'}
-                      whole
                       onOpen={opened.openClaim}
                     />
                   ),

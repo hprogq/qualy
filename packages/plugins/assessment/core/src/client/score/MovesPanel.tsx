@@ -9,6 +9,7 @@ import { useBatchZone } from '../batch/zone.ts'
 import { points } from '../claims/words.ts'
 import { Unreadable } from '../desk/Unreadable.tsx'
 import { moveTitle, moveWords, type ScoreMove, signed } from './moves.ts'
+import { page } from './page.styles.ts'
 import { TotalLine } from './TotalLine.tsx'
 import type { useScoreMoves } from './use-score-moves.ts'
 import { MovesOutline } from './ScoreSkeleton.tsx'
@@ -20,19 +21,18 @@ import * as m from '#messages'
 // the reason it added nothing.
 
 const styles = stylex.create({
-  panel: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
-  line: { flexShrink: 0, paddingBlockStart: 10 },
-  rows: {
-    minHeight: 0,
-    flexGrow: 1,
-    overflowY: { default: 'auto', [breakpoints.phone]: 'visible' },
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${tokens.border} transparent`,
-    paddingBlockEnd: 48,
-    // the ground of a line reaches past its words on both sides
+  line: { paddingBlockStart: 10 },
+  // beside the statement its name and its line stay, and the changes go by
+  top: {
+    position: 'sticky',
+    zIndex: 1,
+    insetBlockStart: 0,
     marginInline: -10,
     paddingInline: 10,
+    paddingBlockEnd: 6,
+    backgroundColor: tokens.surfaceInset,
   },
+  rows: { paddingBlockEnd: 32 },
   day: { marginBlockStart: 18 },
   dayName: {
     display: 'flex',
@@ -89,12 +89,15 @@ export function MovesPanel({
   near,
   onNear,
   onOpen,
+  beside = false,
 }: {
   moves: ReturnType<typeof useScoreMoves>
   /** the changes pointed at, here or on the statement */
   near: ReadonlySet<string>
   onNear: (position: string | null) => void
   onOpen: (claim: string) => void
+  /** in the column at the side of the statement, which has no name yet */
+  beside?: boolean
 }) {
   const zone = useBatchZone()
   const when = useWhen()
@@ -109,28 +112,40 @@ export function MovesPanel({
       })),
     [over],
   )
+  const heading = beside && <h2 {...stylex.props(page.heading)}>{m.score_moves()}</h2>
   if (moves.data === undefined)
-    return moves.isError ? (
-      <Unreadable
-        says={m.score_movesFailed()}
-        again={{ retrying: moves.isFetching, retry: () => void moves.refetch() }}
-      />
-    ) : (
-      <div aria-hidden>
-        <MovesOutline />
-      </div>
+    return (
+      <>
+        {heading}
+        {moves.isError ? (
+          <Unreadable
+            says={m.score_movesFailed()}
+            again={{ retrying: moves.isFetching, retry: () => void moves.refetch() }}
+          />
+        ) : (
+          <div aria-hidden>
+            <MovesOutline />
+          </div>
+        )}
+      </>
     )
   const rows = moves.data.pages.flatMap(({ items }) => items)
   if (rows.length === 0)
     return (
-      <p data-testid="score-moves-none" {...stylex.props(styles.empty)}>
-        {m.score_noMoves()}
-      </p>
+      <>
+        {heading}
+        <p data-testid="score-moves-none" {...stylex.props(styles.empty)}>
+          {m.score_noMoves()}
+        </p>
+      </>
     )
   return (
-    <div {...stylex.props(styles.panel)}>
-      <div {...stylex.props(styles.line)}>
-        <TotalLine points={line} near={near} onNear={onNear} />
+    <>
+      <div {...stylex.props(beside && styles.top)}>
+        {heading}
+        <div {...stylex.props(styles.line)}>
+          <TotalLine points={line} near={near} onNear={onNear} />
+        </div>
       </div>
       <div data-testid="score-moves" {...stylex.props(styles.rows)}>
         {byDay(rows, (row) => Date.parse(row.at), zone).map((day) => {
@@ -168,7 +183,7 @@ export function MovesPanel({
           </div>
         )}
       </div>
-    </div>
+    </>
   )
 }
 

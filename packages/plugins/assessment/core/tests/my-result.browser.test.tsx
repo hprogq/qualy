@@ -20,6 +20,7 @@ import {
   score,
   show,
   until,
+  SERVICE,
 } from './support/own-round.tsx'
 import { addressNow, apiError } from './support/screen.tsx'
 
@@ -163,17 +164,17 @@ describe('the statement of a result', () => {
       ...document.querySelectorAll<HTMLElement>(
         '[data-testid="statement"] section > [data-testid^="statement-"]',
       ),
-    ]
+    ].filter((row) => row.dataset['testid'] !== 'statement-claim')
     expect(rows.map((row) => [row.dataset['testid']?.slice(10), said(row)])).toEqual([
-      ['group', '学业表现1.50 / 10.00'],
+      ['group', '学业表现1.50/ 10.00'],
       ['item', '学科竞赛待修改 1，审核中 11.50'],
-      ['group', '文体表现1.00 / 10.00'],
-      ['group', '文体活动1.00 / 1.00'],
+      ['group', '文体表现1.00/ 10.00'],
+      ['group', '文体活动1.00/ 1.00'],
       ['item', '校园文化活动2 条，待补充材料 11.40'],
       ['item', '志愿服务草稿 10.00'],
       ['cut', '超出分组上限−0.40'],
     ])
-    await expect.element(page.getByTestId('statement-total')).toMatchTextContent('2.50 / 20.00')
+    await expect.element(page.getByTestId('score-head')).toMatchTextContent('2.50/ 20.00')
     // what may still be added is said beside the total, and what was never handed in apart
     await expect
       .element(page.getByTestId('score-note'))
@@ -182,13 +183,16 @@ describe('the statement of a result', () => {
     expect(all('score-band')[0]!.children).toHaveLength(2)
   })
 
-  it('opens a question to its claims, those that count first, by hand or from the keyboard', async () => {
+  it('stands open to its claims, those that count first, and folds by hand or from the keyboard', async () => {
     await open()
     await until(() => expect(itemRow(CULTURE)).toBeDefined())
-    expect(all('statement-claim')).toHaveLength(0)
-    itemRow(CULTURE).focus()
+    expect(all('statement-claim')).toHaveLength(9)
+    expect(itemRow(CULTURE).getAttribute('aria-expanded')).toBe('true')
+    // the others folded away, by hand and from the keyboard
+    await userEvent.click(itemRow(SERVICE))
+    itemRow(CONTEST).focus()
     await userEvent.keyboard('{Enter}')
-    await expect.poll(() => itemRow(CULTURE).getAttribute('aria-expanded')).toBe('true')
+    await expect.poll(() => itemRow(CONTEST).getAttribute('aria-expanded')).toBe('false')
     expect(all('statement-claim').map(said)).toEqual([
       '主题摄影比赛 时长 8 0.80'.replace(' 0.80', '0.80'),
       '校运动会 时长 9 0.60'.replace(' 0.60', '0.60'),
@@ -197,12 +201,12 @@ describe('the statement of a result', () => {
       // handed in and then given up: the account still speaks of it
       '迎新晚会 时长 7已放弃',
     ])
-    await userEvent.click(itemRow(CULTURE))
-    await expect.poll(() => all('statement-claim').length).toBe(0)
     // and all of them at once, there and back
     const turn = page.getByTestId('statement-turn')
+    await expect.element(turn).toHaveTextContent('全部展开')
     await turn.click()
     await expect.poll(() => all('statement-claim').length).toBe(9)
+    await expect.element(turn).toHaveTextContent('全部收起')
     await turn.click()
     await expect.poll(() => all('statement-claim').length).toBe(0)
   })
@@ -211,8 +215,6 @@ describe('the statement of a result', () => {
     const looked = vi.fn(() => Effect.succeed({ ok: true as const }))
     await open({ stubs: { markMyEntryRead: looked } })
     await until(() => expect(itemRow(CONTEST)).toBeDefined())
-    await userEvent.click(itemRow(CONTEST))
-    await expect.poll(() => all('statement-claim').length).toBe(3)
     // the statement on its own is no result read
     expect(looked).not.toHaveBeenCalled()
     claimRow(CLAIMS.settled).focus()
@@ -271,11 +273,11 @@ describe('the statement of a result', () => {
     await expect.element(page.getByText('不设上限')).toBeVisible()
     expect(all('score-band')).toHaveLength(0)
     expect(all('statement-group')).toHaveLength(12)
-    expect(all('statement-item')).toHaveLength(0)
+    expect(all('statement-item')).toHaveLength(12)
+    await page.getByTestId('statement-turn').click()
+    await expect.poll(() => all('statement-item').length).toBe(0)
     await page.getByRole('button', { name: '分组3', exact: true }).click()
     await expect.poll(() => all('statement-item').map(said)).toEqual(['项目31.00'])
-    await page.getByTestId('statement-turn').click()
-    await expect.poll(() => all('statement-item').length).toBe(12)
   })
 
   it('asks nobody to act on a round that is over, and says why it no longer moves', async () => {
@@ -286,7 +288,6 @@ describe('the statement of a result', () => {
     expect(all('score-as-of')).toHaveLength(0)
     // what was still open says what never happened
     expect(said(itemRow(CONTEST))).toBe('学科竞赛未重新提交 1，未审结 11.50')
-    await userEvent.click(itemRow(CONTEST))
     await expect.poll(() => said(claimRow(CLAIMS.review))).toMatch(/未审结$/)
     expect(claimRow(CLAIMS.returned).querySelector('[data-tone="due"]')).toBeNull()
   })
@@ -337,7 +338,6 @@ describe('how the total came about', () => {
   it('shows a claim, its change and its place on the line as one, whichever is pointed at', async () => {
     await open()
     await until(() => expect(all('score-move')).toHaveLength(3))
-    await userEvent.click(itemRow(CULTURE))
     await expect.poll(() => claimRow(SINGER)).toBeDefined()
     const lit = () =>
       [...document.querySelectorAll<HTMLElement>('[data-lit]')].map((one) => [
@@ -547,6 +547,38 @@ describe('a result kept current', () => {
   })
 })
 
+describe('the result on a desk', () => {
+  it('keeps the total over its lines, and runs each column to its own edge', async () => {
+    await page.viewport(1440, 420)
+    await open()
+    await until(() => expect(all('score-move')).toHaveLength(3))
+    const body = page.getByTestId('score-body').element()
+    const head = page.getByTestId('score-head').element()
+    const at = () => head.getBoundingClientRect().top
+    const before = at()
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+    body.scrollTop = body.scrollHeight
+    await expect.poll(() => body.scrollTop).toBeGreaterThan(0)
+    expect(at()).toBe(before)
+    await expect.element(total).toBeVisible()
+    // the group being read stands at the top of what goes by
+    const group = all('statement-group').findLast(
+      (one) => getComputedStyle(one).position === 'sticky',
+    )!
+    expect(group.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      body.getBoundingClientRect().top - 1,
+    )
+    // each scrolls at an edge: of the sheet, and of the window
+    const beside = page.getByRole('region', { name: '得分变动' }).element()
+    expect(
+      Math.abs(body.getBoundingClientRect().right - beside.getBoundingClientRect().left),
+    ).toBeLessThan(2)
+    expect(
+      Math.abs(document.documentElement.clientWidth - beside.getBoundingClientRect().right),
+    ).toBeLessThan(2)
+  })
+})
+
 describe('the result in a narrower window', () => {
   it('has the statement and the changes as two faces of one sheet, kept in the address', async () => {
     await page.viewport(1100, 800)
@@ -575,8 +607,7 @@ describe('the result in a narrower window', () => {
         expect(all(face === '' ? 'statement-item' : 'score-move').length).toBeGreaterThan(2),
       )
       if (face === '') {
-        await page.getByTestId('statement-turn').click()
-        await expect.poll(() => all('statement-claim').length).toBe(9)
+        expect(all('statement-claim')).toHaveLength(9)
       }
       const scroller = page.getByTestId('page-scroller').element()
       expect(scroller.scrollWidth).toBe(scroller.clientWidth)
@@ -587,7 +618,11 @@ describe('the result in a narrower window', () => {
       ].filter((one) => one.getBoundingClientRect().height < 43.5)
       expect(small.map(said)).toEqual([])
       await clearsTheBar(scroller, () =>
-        face === '' ? all('statement-total')[0]! : all('score-move').at(-1)!,
+        face === ''
+          ? document.querySelector<HTMLElement>(
+              '[data-testid="statement"] section:last-of-type > :last-child',
+            )!
+          : all('score-move').at(-1)!,
       )
       await unmount()
     }

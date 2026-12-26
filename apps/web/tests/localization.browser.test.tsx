@@ -317,7 +317,6 @@ describe('the words themselves', () => {
     expect(page.getByText('我的成绩').elements()).toHaveLength(0)
     // and that line is not scored in words that cannot be read as the
     // participant having been taken off the roster
-    await page.getByRole('button', { name: /退役复学/, expanded: false }).click()
     await expect.element(page.getByText('Not approved', { exact: true })).toBeVisible()
     expect(page.getByText(/excluded/i).elements()).toHaveLength(0)
   })
@@ -404,7 +403,6 @@ describe('one claim in one word', () => {
       '/assessment/batches/:batchId/my-result',
       `/assessment/batches/${BATCH_ID}/my-result`,
     )
-    await page.getByRole('button', { name: /退役复学/, expanded: false }).click()
     const line = page.getByTestId('statement-claim').filter({ hasText: '已放弃' })
     await expect.element(line).toBeVisible()
     // the filing page's word for a withdrawn record is not this one

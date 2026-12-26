@@ -4,8 +4,6 @@ import { usePageNavigate, usePageQueryState } from '@qualy/web-runtime'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { BehindNotice } from '../claims/own/BehindNotice.tsx'
@@ -16,7 +14,9 @@ import type { Standing } from '../entry/standing.ts'
 import { MovesPanel } from './MovesPanel.tsx'
 import { ownStated } from './own-stated.ts'
 import { ScoreHead } from './ScoreHead.tsx'
+import { page } from './page.styles.ts'
 import { type Statement, statementOf } from './statement.ts'
+import { useStatementFolds } from './folds.ts'
 import { StatementTable } from './StatementTable.tsx'
 import { type Near, tieOf } from './tie.ts'
 import { useScoreMoves } from './use-score-moves.ts'
@@ -29,31 +29,10 @@ import * as m from '#messages'
 // sheet. A claim opens in its drawer over the page, from either.
 
 const styles = stylex.create({
-  // a statement read across a whole wide window is a line of dots
-  room: { width: '100%', maxWidth: 1240, marginInline: 'auto' },
-  body: {
-    // the sheet's own corner makes the rest of the room over it (FolioBody)
-    paddingBlockStart: { default: 6, [breakpoints.phone]: 16 },
-    paddingBlockEnd: { default: 24, [breakpoints.phone]: 32 },
-    paddingInline: { default: 40, [breakpoints.phone]: layout.pageGutter },
-  },
-  faces: { maxWidth: 360, marginBlockStart: 20 },
+  faces: { maxWidth: 360, marginBlockStart: 16 },
   notice: { marginBlockEnd: 16 },
-  table: { marginBlockStart: { default: 16, [breakpoints.phone]: 6 } },
-  beside: {
-    boxSizing: 'border-box',
-    display: 'flex',
-    width: 340,
-    minHeight: 0,
-    flexShrink: 0,
-    flexDirection: 'column',
-    marginInlineEnd: 16,
-    paddingBlockStart: 38,
-    paddingInlineStart: 20,
-  },
-  heading: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
   // as a face of the sheet: a name and its amount are not pulled a page apart
-  face: { maxWidth: 640, marginBlockStart: 8 },
+  face: { maxWidth: 640, paddingBlockStart: 18 },
   none: {
     display: 'flex',
     flexDirection: 'column',
@@ -91,6 +70,7 @@ export function ScoreFolio({ own, standing }: { own: OwnClaims; standing: Standi
 
 function Pages({ own, statement }: { own: OwnClaims; statement: Statement }) {
   const hand = useClaimHand()
+  const folding = useStatementFolds(statement)
   const [faced, setFace] = usePageQueryState('face')
   const face: Face = faced === 'moves' ? 'moves' : 'statement'
   const moves = useScoreMoves(own.batch.id, own.live.live ? 60_000 : 30_000)
@@ -112,59 +92,65 @@ function Pages({ own, statement }: { own: OwnClaims; statement: Statement }) {
     [near, told],
   )
   const empty = statement.sections.length === 0
-  const panel = <MovesPanel moves={moves} near={tie.moves} onNear={nearMove} onOpen={hand.open} />
+  const lines = { moves, near: tie.moves, onNear: nearMove, onOpen: hand.open }
   const table = empty ? (
     <NothingAsked batchId={own.batch.id} />
   ) : (
-    <div {...stylex.props(styles.table)}>
-      <StatementTable
-        statement={statement}
-        closed={own.closed}
-        lit={tie.claims}
-        onOpen={hand.open}
-        onNear={nearClaim}
-      />
-    </div>
+    <StatementTable
+      statement={statement}
+      closed={own.closed}
+      folding={folding}
+      lit={tie.claims}
+      onOpen={hand.open}
+      onNear={nearClaim}
+    />
   )
   return (
-    <Folio xstyle={styles.room}>
-      <FolioSheet alone label={m.score_statement()}>
-        <FolioBody xstyle={styles.body} data-testid="score-body">
-          <BehindNotice own={own} xstyle={styles.notice} />
-          <ScoreHead own={own} statement={statement} />
-          <AtWidth below={1200}>
-            <div {...stylex.props(styles.faces)}>
-              <ToggleGroup
-                aria-label={m.score_faces()}
-                fill
-                size="touch"
-                value={face}
-                onValueChange={(next) => setFace(next === 'moves' ? 'moves' : '')}
-              >
-                {FACES.map((one) => (
-                  <ToggleGroupItem key={one} value={one}>
-                    {FACE_WORD[one]()}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-          </AtWidth>
-          {face === 'statement' ? (
-            table
-          ) : (
-            <>
-              <AtWidth from={1200}>{table}</AtWidth>
-              <AtWidth below={1200}>
-                <div {...stylex.props(styles.face)}>{panel}</div>
-              </AtWidth>
-            </>
-          )}
+    <Folio xstyle={page.ground}>
+      <FolioSheet label={m.score_statement()} xstyle={page.sheet}>
+        <div data-testid="score-head" {...stylex.props(page.head)}>
+          <div {...stylex.props(page.measure)}>
+            <BehindNotice own={own} xstyle={styles.notice} />
+            <ScoreHead own={own} statement={statement} all={empty ? null : folding.all} />
+            <AtWidth below={1200}>
+              <div {...stylex.props(styles.faces)}>
+                <ToggleGroup
+                  aria-label={m.score_faces()}
+                  fill
+                  size="touch"
+                  value={face}
+                  onValueChange={(next) => setFace(next === 'moves' ? 'moves' : '')}
+                >
+                  {FACES.map((one) => (
+                    <ToggleGroupItem key={one} value={one}>
+                      {FACE_WORD[one]()}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+            </AtWidth>
+          </div>
+        </div>
+        <FolioBody xstyle={page.body} data-testid="score-body">
+          <div {...stylex.props(page.measure)}>
+            {face === 'statement' ? (
+              table
+            ) : (
+              <>
+                <AtWidth from={1200}>{table}</AtWidth>
+                <AtWidth below={1200}>
+                  <div {...stylex.props(styles.face)}>
+                    <MovesPanel {...lines} />
+                  </div>
+                </AtWidth>
+              </>
+            )}
+          </div>
         </FolioBody>
       </FolioSheet>
       <AtWidth from={1200}>
-        <section aria-label={m.score_moves()} {...stylex.props(styles.beside)}>
-          <h2 {...stylex.props(styles.heading)}>{m.score_moves()}</h2>
-          {panel}
+        <section aria-label={m.score_moves()} {...stylex.props(page.beside)}>
+          <MovesPanel {...lines} beside />
         </section>
       </AtWidth>
     </Folio>

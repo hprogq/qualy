@@ -1,13 +1,14 @@
 import { memo, type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
+import { Strip } from '@qualy/ui/strip'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
 import { restingState } from '../claims/model.ts'
 import { points } from '../claims/words.ts'
+import { piecesOf } from './pieces.ts'
 import { barOf, type CutRow, type GroupRow, type ItemRow, type StatedClaim } from './statement.ts'
 import { statement as at } from './widths.stylex.ts'
 import * as m from '#messages'
@@ -38,15 +39,34 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
   lit: { backgroundColor: tokens.surfaceMuted },
-  inset: (depth: number) => ({ paddingInlineStart: depth * 20 }),
+  inset: (depth: number) => ({ paddingInlineStart: depth * 22 }),
   cut: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  number: { textAlign: 'end', whiteSpace: 'nowrap' },
+  number: {
+    gridColumnStart: { default: '3', [breakpoints.phone]: '2' },
+    textAlign: 'end',
+    whiteSpace: 'nowrap',
+  },
   quiet: { color: tokens.mutedForeground },
   less: { color: tokens.danger },
   calls: { color: tokens.warningForeground },
+  // a hair between one line and the next, short of the ground of a line on both sides
+  ruled: {
+    backgroundImage: `linear-gradient(${tokens.divider}, ${tokens.divider})`,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: '50% 0',
+  },
+  hair: { backgroundSize: '100% 1px' },
+  hairShort: { backgroundSize: `calc(100% - 2 * ${at.outset}) 1px` },
   // ---- a group ----
-  top: { minHeight: 44, fontSize: 16, fontWeight: 600 },
-  part: { minHeight: 38, fontWeight: 600 },
+  top: { minHeight: 48, fontSize: 16, fontWeight: 600 },
+  part: { minHeight: { default: 42, [breakpoints.phone]: 46 }, fontWeight: 600 },
+  // the group being read stays over its lines
+  held: {
+    position: 'sticky',
+    zIndex: 1,
+    insetBlockStart: 0,
+    backgroundColor: { default: tokens.surface, [breakpoints.phone]: tokens.background },
+  },
   name: {
     display: 'flex',
     minWidth: 0,
@@ -81,70 +101,82 @@ const styles = stylex.create({
     transitionDuration: '160ms',
   },
   shut: { transform: 'rotate(-90deg)' },
-  bar: {
-    display: { default: 'flex', [breakpoints.phone]: 'none' },
-    gridColumn: '2 / 4',
-    width: 104,
+  full: {
+    display: { default: 'block', [breakpoints.phone]: 'none' },
+    gridColumnStart: 2,
+    width: 112,
     justifySelf: 'end',
-    gap: 3,
   },
-  within: (share: number) => ({ width: `${share * 100}%` }),
-  track: {
-    display: 'block',
-    height: 6,
-    borderRadius: 2,
-    overflow: 'hidden',
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 11%, transparent)`,
+  pieces: { height: 10 },
+  of: {
+    gridColumnStart: { default: '4', [breakpoints.phone]: '3' },
+    paddingInlineStart: 5,
+    fontSize: 13,
+    fontWeight: 400,
+    whiteSpace: 'nowrap',
+    color: tokens.mutedForeground,
   },
-  full: { display: 'block', height: '100%', backgroundColor: tokens.foreground },
-  // what went past the limit: there, and counting for nothing
-  beyond: {
-    display: 'block',
-    height: 6,
-    borderRadius: 2,
-    backgroundImage: `repeating-linear-gradient(115deg, ${marks.due} 0 2px, transparent 2px 5px)`,
+  // nothing in it counts, which takes the place of both
+  worthless: {
+    gridColumnStart: { default: '3', [breakpoints.phone]: '2' },
+    gridColumnEnd: { default: '5', [breakpoints.phone]: '4' },
+    textAlign: 'end',
+    fontSize: 13,
+    fontWeight: 400,
+    color: tokens.mutedForeground,
   },
-  held: { gridColumnStart: { default: 4, [breakpoints.phone]: 2 } },
-  of: { fontSize: 13, fontWeight: 400, color: tokens.mutedForeground },
   // ---- a question ----
-  item: { minHeight: { default: 36, [breakpoints.phone]: 44 } },
+  item: { minHeight: { default: 42, [breakpoints.phone]: 46 } },
   words: {
+    position: 'relative',
     display: 'flex',
     minWidth: 0,
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
     gridColumnStart: 1,
     gridColumnEnd: { default: 3, [breakpoints.phone]: 2 },
   },
+  // what opens it hangs in the margin of its name, so every name begins on one line
+  turn: {
+    width: 14,
+    height: 14,
+    flexShrink: 0,
+    marginInlineStart: -20,
+    marginInlineEnd: -3,
+    color: tokens.mutedForeground,
+    transitionProperty: { default: 'transform', '@media (prefers-reduced-motion: reduce)': 'none' },
+    transitionDuration: '160ms',
+  },
+  turned: { transform: 'rotate(90deg)' },
   title: { flexShrink: 1, minWidth: 0 },
   note: {
     flexShrink: 0,
     fontSize: { default: 12.5, [breakpoints.phone]: 13 },
     color: tokens.mutedForeground,
   },
-  leader: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 12,
-    height: 0,
-    marginInlineStart: 4,
-    marginInlineEnd: { default: 2, [breakpoints.phone]: 10 },
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'dotted',
-    borderBlockEndColor: marks.past,
-    transform: 'translateY(5px)',
-  },
-  worth: { gridColumnStart: { default: '3', [breakpoints.phone]: '2' }, fontWeight: 500 },
+  worth: { fontWeight: 500 },
   // ---- a claim ----
   claim: {
-    minHeight: { default: 32, [breakpoints.phone]: 44 },
+    minHeight: { default: 34, [breakpoints.phone]: 44 },
     fontSize: { default: 13.5, [breakpoints.phone]: 14 },
     color: tokens.surfaceMutedForeground,
   },
-  claimWords: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 9 },
-  claimAmount: { gridColumnStart: '2', paddingInlineStart: 12 },
+  claimWords: {
+    display: 'flex',
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 9,
+    gridColumnStart: 1,
+    gridColumnEnd: 2,
+  },
+  // words take the room a figure leaves
+  claimSays: {
+    gridColumnStart: 2,
+    gridColumnEnd: { default: 4, [breakpoints.phone]: 3 },
+    paddingInlineStart: 12,
+  },
   rest: {
-    minHeight: { default: 32, [breakpoints.phone]: 44 },
+    minHeight: { default: 34, [breakpoints.phone]: 44 },
     fontSize: { default: 13, [breakpoints.phone]: 14 },
     color: tokens.surfaceMutedForeground,
     textDecorationLine: 'underline',
@@ -153,7 +185,7 @@ const styles = stylex.create({
   },
   // ---- what a limit took ----
   trimmed: {
-    minHeight: { default: 32, [breakpoints.phone]: 40 },
+    minHeight: { default: 38, [breakpoints.phone]: 42 },
     fontSize: { default: 13.5, [breakpoints.phone]: 14 },
     color: tokens.warningForeground,
   },
@@ -179,11 +211,14 @@ export function GroupLine({
   row,
   open,
   onTurn,
+  held = false,
 }: {
   row: GroupRow
   open: boolean
   /** folds what the group holds; none where everything stands open */
   onTurn?: (() => void) | undefined
+  /** its name stays at the top of what scrolls, for as long as its lines go by under it */
+  held?: boolean
 }) {
   const bar = barOf(row)
   const { capCents } = row
@@ -191,7 +226,11 @@ export function GroupLine({
     <div
       data-testid="statement-group"
       data-group={row.id}
-      {...stylex.props(styles.row, row.depth === 0 ? styles.top : styles.part)}
+      {...stylex.props(
+        styles.row,
+        row.depth === 0 ? styles.top : [styles.part, styles.ruled, styles.hair],
+        held && row.depth === 0 && styles.held,
+      )}
     >
       <div
         role="heading"
@@ -215,27 +254,22 @@ export function GroupLine({
         )}
       </div>
       {bar !== null && (
-        <span aria-hidden {...stylex.props(styles.bar)}>
-          <span {...stylex.props(styles.track, styles.within(bar.within))}>
-            <span {...stylex.props(styles.full, styles.within(bar.full))} />
-          </span>
-          {bar.beyond > 0 && <span {...stylex.props(styles.beyond, styles.within(bar.beyond))} />}
-        </span>
+        <div {...stylex.props(styles.full)}>
+          <Strip pieces={piecesOf(bar, 14)} xstyle={styles.pieces} />
+        </div>
       )}
-      <span {...stylex.props(styles.number, styles.held)}>
-        {capCents === 0 ? (
-          <span {...stylex.props(styles.of)}>{m.mine_worthless()}</span>
-        ) : (
-          <>
-            {points(row.cents / 100)}
-            {capCents !== null && (
-              <span {...stylex.props(styles.of)}>
-                {m.mine_outOf({ cap: points(capCents / 100) })}
-              </span>
-            )}
-          </>
-        )}
-      </span>
+      {capCents === 0 ? (
+        <span {...stylex.props(styles.worthless)}>{m.mine_worthless()}</span>
+      ) : (
+        <>
+          <span {...stylex.props(styles.number)}>{points(row.cents / 100)}</span>
+          {capCents !== null && (
+            <span {...stylex.props(styles.of)}>
+              {m.mine_outOf({ cap: points(capCents / 100) }).trim()}
+            </span>
+          )}
+        </>
+      )}
     </div>
   )
 }
@@ -289,16 +323,24 @@ export const ItemLine = memo(function ItemLine({
   const line: ReactNode = (
     <>
       <span {...stylex.props(styles.words, styles.inset(row.depth))}>
-        <span {...stylex.props(styles.cut, styles.title)}>{row.title}</span>
+        {onTurn !== undefined && row.claims.length > 0 && (
+          <ChevronRightIcon aria-hidden {...stylex.props(styles.turn, open && styles.turned)} />
+        )}
+        <span title={row.title} {...stylex.props(styles.cut, styles.title)}>
+          {row.title}
+        </span>
         {note !== '' && <span {...stylex.props(styles.note)}>{note}</span>}
-        <span aria-hidden {...stylex.props(styles.leader)} />
       </span>
       <Amount cents={row.cents} xstyle={styles.worth} />
     </>
   )
   const [sole] = row.claims
   const itself = (
-    <div data-testid="statement-item" data-item={row.id} {...stylex.props(styles.row, styles.item)}>
+    <div
+      data-testid="statement-item"
+      data-item={row.id}
+      {...stylex.props(styles.row, styles.item, styles.ruled, styles.hair)}
+    >
       {line}
     </div>
   )
@@ -312,7 +354,7 @@ export const ItemLine = memo(function ItemLine({
         data-item={row.id}
         data-claim={sole.id}
         onClick={() => onOpen(sole.id)}
-        {...stylex.props(styles.row, styles.key, styles.item)}
+        {...stylex.props(styles.row, styles.key, styles.item, styles.ruled, styles.hairShort)}
       >
         {line}
       </button>
@@ -328,7 +370,7 @@ export const ItemLine = memo(function ItemLine({
           data-item={row.id}
           aria-expanded={open}
           onClick={() => onTurn(row.id)}
-          {...stylex.props(styles.row, styles.key, styles.item)}
+          {...stylex.props(styles.row, styles.key, styles.item, styles.ruled, styles.hairShort)}
         >
           {line}
         </button>
@@ -393,12 +435,12 @@ function ClaimLine({
         <ClaimName name={claim.name} question={claim.question} fresh={claim.fresh} />
       </span>
       {claim.state === 'settled' && claim.worth !== null ? (
-        <Amount cents={Math.round(Number(claim.worth) * 100)} xstyle={styles.claimAmount} />
+        <Amount cents={Math.round(Number(claim.worth) * 100)} />
       ) : (
         <span
           {...stylex.props(
             styles.number,
-            styles.claimAmount,
+            styles.claimSays,
             styles.quiet,
             claim.calls === true && styles.calls,
           )}
@@ -415,7 +457,7 @@ export function CutLine({ row, whole = false }: { row: CutRow; whole?: boolean }
     <div
       data-testid="statement-cut"
       data-rule={row.rule}
-      {...stylex.props(styles.row, styles.trimmed)}
+      {...stylex.props(styles.row, styles.trimmed, styles.ruled, styles.hair)}
     >
       <span {...stylex.props(styles.inset(row.depth))}>
         {(whole ? m.score_cutWhole : m.score_cut)({ rule: row.rule })}

@@ -12,7 +12,6 @@ import * as m from '#messages'
 // is drawn - only why, and what can be done.
 
 const styles = stylex.create({
-  room: { width: '100%', maxWidth: 1240, marginInline: 'auto' },
   words: {
     display: 'flex',
     flexDirection: 'column',
@@ -39,7 +38,7 @@ export function Unscored({ own }: { own: OwnClaims }) {
   const navigate = usePageNavigate()
   const tooLarge = isApiErrorCode(own.scoreless, 'ASSESSMENT_SCORING_ACCOUNT_TOO_LARGE')
   return (
-    <Folio xstyle={styles.room}>
+    <Folio>
       <FolioSheet alone label={m.result_tab()}>
         <FolioBody>
           <section
